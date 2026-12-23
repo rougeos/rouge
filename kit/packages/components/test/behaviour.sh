@@ -7,13 +7,41 @@
 #   packages/components/test/behaviour.sh --only lists,blur  # the parts named (or KIT_ONLY=lists,blur)
 #   packages/components/test/behaviour.sh --list             # the parts, in the order they run
 #
-# The parts are the unit CI splits the suite by (tests/ci/behaviour-shards): a part that is not
-# listed here does not run in CI, so a new check goes in a part, or in a new part added here.
+# The parts are the unit CI splits the suite by: each is declared in a file of its own in
+# packages/components/test/parts/, its name, its shard and how it runs, so that two branches that
+# each add a part touch no line in common (T436). A part's file:
+#
+#   # What it checks, in a sentence or two (T123).
+#   part NAME SHARD                    # one line a part; a file may declare several
+#   build() { ... }                    # optional: builds its test app, before the session starts
+#   run() { timeout 300 python3 packages/components/test/name.py; }
+#
+# run's exit status is the part's number of failures; a script that stops before its end adds a
+# FAIL line of its own (`stopped`, below). The files run in their names' order
+# (NNN-NAME.sh): a new part takes a free number below 990, which blur holds (it must run last).
+# Its shard is the shortest by measured time (kit/docs/ci.md, "The behaviour shards"); the parts
+# that use our compositor go in shard 2, the one job that fetches it. tests/ci/shards.py check
+# fails a run where a part is in no shard or in two.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
-# test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
-parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling blur)
+partdir="$kit/packages/components/test/parts"
+partfiles=()
+while IFS= read -r f; do partfiles+=("$f"); done < <(LC_ALL=C ls "$partdir"/*.sh)
+parts=()
+part() { parts+=("$1"); declared+=("$1"); }
+# The parts each file declares, in run order. Sourcing a part's file only declares: what it
+# does is in its functions.
+file_parts=()
+for f in "${partfiles[@]}"; do
+  declared=()
+  unset -f run build
+  # shellcheck source=/dev/null
+  source "$f"
+  declare -F run >/dev/null || { echo "behaviour.sh: $f has no run()" >&2; exit 2; }
+  [ ${#declared[@]} -gt 0 ] || { echo "behaviour.sh: $f declares no part" >&2; exit 2; }
+  file_parts+=("${declared[*]}")
+done
+part() { :; }
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -28,6 +56,9 @@ for p in ${only//,/ }; do
 done
 export KIT_ONLY=$only
 want() { [ -z "$only" ] || [[ ",$only," == *",$1,"* ]]; }
+# The file at index $1 runs when one of the parts it declares is wanted.
+wanted() { local p; for p in ${file_parts[$1]}; do want "$p" && return 0; done; return 1; }
+cli="$kit/packages/cli/node/cli.mjs"
 
 node "$kit/packages/cli/node/fonts.mjs" check "the behaviour tests"
 cd "$kit/packages/components/test/app"
@@ -44,6 +75,8 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx -
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry truncateFade.tsx --css app.css --out dist/truncateFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry edgeFade.tsx --css app.css --out dist/edgeFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shellAppearance.tsx --css app.css --out dist/shellAppearance.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusAtStart.tsx --css app.css --out dist/focusAtStart.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
@@ -53,85 +86,60 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry animatedNumber.t
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry crossFade.tsx --css app.css --out dist/crossFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry spelling.tsx --css app.css --out dist/spelling.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fallbackFonts.tsx --css app.css --out dist/fallbackFonts.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry wordBreaks.tsx --css app.css --out dist/wordBreaks.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
+(cd "$kit/apps/dev-strip" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
+# The parts' own builds, for the parts that run.
+for i in "${!partfiles[@]}"; do
+  wanted "$i" || continue
+  unset -f run build
+  # shellcheck source=/dev/null
+  source "${partfiles[$i]}"
+  if declare -F build >/dev/null; then build; fi
+done
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
+# Every part's run() goes through `stopped`. A script that stops on an error (an exception, a
+# timeout) prints no line for the checks it did not reach, and its exit status alone did not say
+# so: a part that died after 397 PASS lines read as 397 PASS and 0 FAIL (T440). When run() exits
+# with a failing status and either printed no FAIL line, was stopped by `timeout`, or printed a
+# traceback, `stopped` adds a FAIL line of its own that names the script, the error, the script's
+# line it was on, and the last check it printed: the checks after that one were not run.
+stopped() {
+  local out code=0
+  out=$(mktemp)
+  "$@" 2>&1 | tee "$out" || code=${PIPESTATUS[0]}
+  if [ "$code" -ne 0 ] && { [ "$code" -ge 124 ] || ! grep -q '^FAIL' "$out" || grep -q '^Traceback (most recent call last)' "$out"; }; then
+    local scripts script s last error at
+    # The scripts run() names: the one a traceback is in, else the first.
+    scripts=$(declare -f "$1" | grep -oE '[A-Za-z0-9_./-]+\.(py|mjs|sh)\b' || true)
+    script=${scripts%%$'\n'*}
+    for s in $scripts; do
+      if grep -qE "^ +File \"[^\"]*/${s##*/}\", line" "$out"; then script=$s; break; fi
+    done
+    last=$(grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED) [^:]+:' "$out" | tail -1 | sed -E 's/^[A-Z]+ ([^:]+):.*/\1/' || true)
+    error=$(grep -E '^[A-Za-z_][A-Za-z0-9_.]*(Error|Exception|Interrupt)\b' "$out" | tail -1 | cut -c1-200 || true)
+    at=$(grep -E "^ +File \"[^\"]*/${script##*/}\", line [0-9]+, in " "$out" | tail -1 | sed -E 's/.*\/([^/"]+)", line ([0-9]+), in (.*)/\1:\2 in \3/' || true)
+    [ "$code" -eq 124 ] && error="stopped by its timeout"
+    echo "FAIL stopped.${script:-$part_names}: exit $code after ${last:-its start}${at:+, at $at}: ${error:-no error printed}; the checks after that were not run"
+  fi
+  rm -f "$out"
+  return "$code"
+}
 failed=0
-if want main || want menus || want desktop || want tables; then
-  # A guard against a hang, not a budget: main, menus and tables in one process take about 295 s
-  # on a runner (measured 2026-12-18), and all four about 375 s on a slower machine.
-  timeout 900 python3 packages/components/test/behaviour.py || failed=$((failed + $?))
-fi
-if want prototypes; then timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?)); fi
-# No frame between an action and its settled picture (D70): the popups, then the prototypes.
-if want settled; then timeout 300 python3 packages/components/test/settled.py || failed=$((failed + $?)); fi
-if want prototypes-settled; then timeout 300 python3 apps/prototypes/test/settled.py || failed=$((failed + $?)); fi
-# Every kind of list lands an added, removed or moved row in one frame, at rest and gliding (T044).
-if want lists; then timeout 600 python3 packages/components/test/lists.py || failed=$((failed + $?)); fi
-if want caret; then timeout 300 python3 packages/components/test/caret_height.py || failed=$((failed + $?)); fi
-# A text area's selection over several lines: one shape, out to the text's edges (T207).
-if want caret; then timeout 300 python3 packages/components/test/selection_shape.py || failed=$((failed + $?)); fi
-# The switch's thumb on its curve, both ways, frame by frame (T147).
-if want switch; then timeout 300 python3 packages/components/test/switch_curve.py || failed=$((failed + $?)); fi
-# The scroll fade's length against the scroll position, its ends, and the keyboard's reveal (T149).
-if want fade; then timeout 300 python3 packages/components/test/fade.py || failed=$((failed + $?)); fi
-# The code example pages move under two fingers from anywhere on them, in the owner's window
-# size; a long line still scrolls inside its code view (T159).
-if want canvas-pan; then timeout 300 python3 apps/canvas/test/pan.py || failed=$((failed + $?)); fi
-# The canvas in dev mode keeps its tree through every kind of hot reload: a component, the
-# barrel with it, an entry file added and deleted, overlapping saves, a program reload, the
-# renderer, many files at once (T278; a dev-mode canvas of its own).
-if want canvas-reload; then timeout 600 python3 apps/canvas/test/reload.py || failed=$((failed + $?)); fi
-# The window animations' page opens, closes, holds the expected geometry, turns back without a
-# jump, and only fades with reduced motion (T146; a headless canvas of its own).
-if want windows; then timeout 300 node apps/prototypes/test/window-motion.mjs "$kit/tests/results/window-motion" || failed=$((failed + $?)); fi
-# The standard motion's page: each motion of each candidate set ends exactly at rest, and those
-# proposed without bounce never pass their target, read frame by frame (T291; a headless canvas).
-if want motion-set; then timeout 300 node apps/canvas/test/motion-set.mjs || failed=$((failed + $?)); fi
-# Runs inside a text: links pressed and focused with real input, the accessibility tree, a refused
-# run's warning (T169).
-if want inline-text; then timeout 300 python3 packages/components/test/inline_text.py || failed=$((failed + $?)); fi
-# Fade truncation: the fade where a one-line text is cut, none where it fits, its side for a
-# Hebrew title, over an opaque and a translucent ground, light and dark; the whole string as
-# the accessible name (T315).
-if want truncate-fade; then timeout 300 python3 packages/components/test/truncate_fade.py || failed=$((failed + $?)); fi
-if want edge-fade; then timeout 300 python3 packages/components/test/edge_fade.py || failed=$((failed + $?)); fi
-# A table's pressed header and its resizable columns, with real pointer input (T191).
-if want table-columns; then timeout 300 python3 packages/components/test/table_columns.py || failed=$((failed + $?)); fi
-# Shell surfaces: a background, a bar that reserves its height, an overlay presses go through, a
-# panel that holds the keyboard while shown, the window's app id (T242).
-if want shell; then timeout 300 python3 packages/components/test/shell.py || failed=$((failed + $?)); fi
-# Image elements: the fits, an alignment, a missing file, bytes, one decode for one source (T252).
-if want images; then timeout 300 python3 packages/components/test/images.py || failed=$((failed + $?)); fi
-# Off-screen pictures: pixels of two trees at two scales, too large, busy; which of the window
-# frame's pieces the CPU painter draws (T258).
-if want pictures; then timeout 300 python3 packages/components/test/pictures.py || failed=$((failed + $?)); fi
-# The desktop's painter against our compositor, at scale 1 and 2: pieces read back, refusals on
-# our side, sets (T258). UNJUDGED without the compositor's binary, FAIL on main.
-if want painter; then timeout 300 python3 packages/components/test/painter.py || failed=$((failed + $?)); fi
-# An app's window shape against our compositor, at scale 1 and 2: the region, the controls and
-# the radius declared, a stopped app moved by its region, the probe's bound (T258). UNJUDGED
-# without the compositor's binary, FAIL on main.
-if want shape; then timeout 300 python3 packages/components/test/shape.py || failed=$((failed + $?)); fi
-# The animated number: rolls up and down, clipped to its line, settled as drawn from nothing, steady
-# width, bursts that leave nothing behind, reduced motion (T283).
-if want animated-number; then timeout 300 python3 packages/components/test/animated_number.py || failed=$((failed + $?)); fi
-# The blur cross-fade: in place, the box's size on a spring or at once, alignment, streams that end
-# on the latest and leave nothing behind, the name, reduced motion (T318).
-if want cross-fade; then timeout 300 python3 packages/components/test/cross_fade.py || failed=$((failed + $?)); fi
-# A dialog's controls are large and its title one line; a popover's and the window's controls are
-# regular; a size written out wins (T286).
-if want dialogs; then timeout 300 python3 packages/components/test/dialogs.py || failed=$((failed + $?)); fi
-# The Files and Messages prototypes as windows of their own: started as they ship, made their
-# minimum size, a middle size and full screen, re-laid out without a fault (T304).
-if want prototype-windows; then timeout 300 python3 apps/prototypes/test/windows.py || failed=$((failed + $?)); fi
-# Spell checking: a prose field marks a misspelled word and only it; a password, a search field,
-# a token field and a field turned off mark none; turned off and on again (T317).
-if want spelling; then timeout 300 python3 packages/components/test/spelling.py || failed=$((failed + $?)); fi
-# A window that loses focus with the pointer resting over it still scrolls, and cancels a held
-# press (T071). Last: it takes the session's keyboard away and gives it back.
-if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi
+for i in "${!partfiles[@]}"; do
+  wanted "$i" || continue
+  unset -f run build
+  # shellcheck source=/dev/null
+  source "${partfiles[$i]}"
+  t0=$SECONDS
+  part_names=${file_parts[$i]// /,}
+  stopped run || failed=$((failed + $?))
+  # Each file's time, which the shards are evened by (kit/docs/ci.md, "The behaviour shards").
+  echo "behaviour.sh: part ${file_parts[$i]// /, } took $((SECONDS - t0)) s"
+done
 exit "$failed"

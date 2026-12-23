@@ -44,6 +44,8 @@ on the renderer, and how the fork is rebased).
 
 | Document | For |
 | --- | --- |
+| [changes.md](changes.md) | What changed in the framework that someone writing an app must know, newest first; how an app's need reaches the framework |
+| [making-an-app.md](making-an-app.md) | Making an app: `kit-react create` from the template app, building, starting and checking it, running it on macOS and on our OS, where apps live, what is decided and what is missing (T244) |
 | [ci.md](ci.md) | Pushing a branch and reading the workflow's checks (D79); what each job runs; the behaviour shards |
 | [remote.md](remote.md) | Builds and targeted checks on the remote build machine |
 | [../apps/canvas/README.md](../apps/canvas/README.md) | Running the canvas: in the Linux VM, natively on the Mac, headless; writing entries |
@@ -60,6 +62,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [records/accessibility-cost.md](records/accessibility-cost.md) | What keeping the accessibility tree costs a first visit (T088, T089) |
 | [icons-at-1x.md](icons-at-1x.md) | Icons at scale 1: fitting against drawing unfitted (T034, T041; Q91) |
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
+| [perf-review/2026-12-22.md](perf-review/2026-12-22.md) | The first weekly review of the framework's and the compositor's bottlenecks, the build system and the product, with its ranked cuts (T389) |
 
 `threads.md`, `scrolling.md` and `caret.md` also hold measurements of their time beside the
 reference; the parts dated in their text are records.
@@ -78,6 +81,11 @@ reference; the parts dated in their text are records.
 | [proposals/controls-inventory.md](proposals/controls-inventory.md) | Which controls to build next: SwiftUI's standard controls and its fancier pieces (the animated number, symbol effects, gauges) against the library and the renderer, in six groups for the owner to choose from (T177, 2026-12-18) |
 | [proposals/drag-constraints.md](proposals/drag-constraints.md) | How an app declares where a dragged element may go, after Floating UI: an ordered list of small constraints the interface thread evaluates, the place it gives sent back to the app, fourteen cases written with it, the migration of `follow`; for the owner's choice (D206, T135, 2026-12-21) |
 | [proposals/interface-thread-code.md](proposals/interface-thread-code.md) | Whether code the app writes can run on the interface thread (JavaScript worklets, Rust functions): our threads, what others do, five ways with their costs, and a spike measuring calls on the main thread's own JavaScript engine; for the owner's choice (D206, T135, 2026-12-21) |
+| [proposals/app-lifetime.md](proposals/app-lifetime.md) | An app that outlives its last window, and a launch that reaches the running app: what an app declares, where its state lives (measured: a kept process against a helper, a reopen against a cold start), several windows, the freedesktop application interface on the session bus and who can call it, activation tokens, starting, stopping and failures, what it asks of the compositor and the base system, the smallest build and the owner's questions (T486, 2026-12-22) |
+| [proposals/opens.md](proposals/opens.md) | What an app opens (T558): `kit.opens` as MIME types, a path's kind by `stat` and the MIME database's globs, an open launch the app does not declare refused before any of its code runs (a start by the bus that waits for its first call), `MimeType=` in the desktop entry; what stays open (a refusal after the check, defaults by kind) |
+| [proposals/default-apps.md](proposals/default-apps.md) | Which app opens a kind of file, and how the person changes it (T558, part 2): the standard files (desktop entries' `MimeType=`, the MIME cache, the person's `mimeapps.list`), one way to open a file with named outcomes, the chooser, Settings, what must never be reachable, what it asks of the base system and the apps |
+| [proposals/hybrid-components.md](proposals/hybrid-components.md) | Hybrid apps: components written in Rust inside an app and used typed from TSX; what a developer writes, three places the component could run, four ways to produce its TypeScript types, loading and shipping its native part, the path to an all-Rust app, a prototype of the type generation; for the owner's choice (T395, 2026-12-22) |
+| [proposals/held-input.md](proposals/held-input.md) | Input in order: a press or a key that comes while the app is still answering the one before is held until the app has answered; what is held, what never waits, the bound, the cost and the checks (T444, 2026-12-22; the choices are the kit coordinator's) |
 
 ## The design language
 

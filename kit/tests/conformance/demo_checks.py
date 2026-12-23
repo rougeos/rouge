@@ -4,6 +4,7 @@ import json, os, subprocess, time
 from kitapp import App, NODE, RESULTS, find, ids, centre, pointer  # noqa: E402
 from verdicts import check
 from helpers import fresh_db, light, shot
+from atspi import Client
 
 
 # ---------------------------------------------------------------------------------------------
@@ -65,6 +66,50 @@ def t_accessibility():
         name = find(a.tree(), "name")
         check("a11y.textbox", name and name["role"] == "textbox" and name.get("label") == "Name" and name.get("value") == "",
               name and {k: name.get(k) for k in ("role", "label", "value", "states")})
+    finally:
+        a.stop()
+
+
+A11Y_TREE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "a11y", "basics.txt")
+
+
+def t_accessibility_tree():
+    """What an assistive client reads (over AT-SPI, through the renderer's bridge; tests/lib/atspi.py)
+    from the demo's basics tab, against the tree stored in tests/data/a11y/basics.txt (T042): any
+    change of the renderer's accessibility tree or of the library that exposes it shows here, so
+    a renderer rebase lists what changed and someone sorts it before the stored tree moves. Run
+    with an assistive client reading (the `assistive` group). KIT_A11Y_RECORD=1 writes the stored
+    tree instead of comparing."""
+    a = App(tab="basics", size="1000x760", db=fresh_db("a11y-tree.db"))
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        light(a)
+        a.inspect.idle(5)
+        lines, error = [], None
+        try:
+            c = Client(a.p.pid, wait=10)
+            time.sleep(1.0)
+            lines = c.tree()
+        except (LookupError, RuntimeError) as e:
+            error = str(e)
+        out = os.path.join(RESULTS, "a11y-basics.txt")
+        with open(out, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        if os.environ.get("KIT_A11Y_RECORD") == "1":
+            os.makedirs(os.path.dirname(A11Y_TREE), exist_ok=True)
+            with open(A11Y_TREE, "w") as f:
+                f.write("\n".join(lines) + "\n")
+        want = open(A11Y_TREE).read().splitlines() if os.path.exists(A11Y_TREE) else []
+        import difflib
+        diff = list(difflib.unified_diff(want, lines, "stored", "now", n=1, lineterm=""))
+        if diff:
+            # The whole difference in the log, so a run's tree can be read (and stored) from it.
+            for d in diff:
+                print("a11y-tree " + d, flush=True)
+        check("a11y.tree-unchanged", bool(lines) and bool(want) and not diff,
+              {"error": error, "objects": len(lines), "stored": len(want), "diff": diff[:40],
+               "now": "tests/results/a11y-basics.txt"})
     finally:
         a.stop()
 

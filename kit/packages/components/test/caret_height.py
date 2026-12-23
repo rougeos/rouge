@@ -219,8 +219,9 @@ def warm_rows(rows, scale):
 
 def caret_rows(a, fid, keys, scale):
     """The caret's top and bottom rows, in device pixels, after `keys`."""
-    for k in keys:
-        key(k)
+    # The keys in one call, 30 ms apart, in order (T359): a call a key, each followed by 0.25 s, took
+    # most of this check's time.
+    key(*keys)
     time.sleep(0.25)
     p = os.path.join(KIT, "tests", "results", "caret-height", f"{fid}.caret.png")
     a.inspect.call("snapshot", path=p, id=fid)
@@ -262,8 +263,7 @@ def multi_check(a, tag, scale, shots, fid="f-multi", cases=MULTI):
     for name, (select, first, last) in cases.items():
         top = caret_rows(a, fid, first, scale)
         bottom = caret_rows(a, fid, last, scale)
-        for k in select:
-            key(k)
+        key(*select)
         time.sleep(0.25)
         p = os.path.join(shots, f"{fid}.{name}{'.dark' if '.dark' in tag else ''}.png")
         a.inspect.call("snapshot", path=p, id=fid)

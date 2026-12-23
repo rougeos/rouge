@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 
 use kit_core::NodeId;
-use kit_core::liquid::{FILLET, PILL_EXPONENT, Params, Shape, emerge, held, offset, retreat};
+use kit_core::liquid::{FILLET, Params, Shape, emerge, held, offset, pill_end, retreat};
 use rune::compose::{DeviceKey, PaintFrame};
 use rune::render::EffectSite;
 use rune::{El, el, wgpu};
@@ -269,6 +269,8 @@ impl Liquids {
             Some(d) => (d.top, d.half_width, 1.0),
             None => (shape.top, p.width / 2.0, 0.0),
         };
+        // The pill's ends: the bar's black pills' (corner-smoothing-bar-pill), as the element draws them.
+        let end = pill_end();
         let u = [
             x, y, scale, p.bar,
             half_width, h / 2.0, top, element,
@@ -276,7 +278,7 @@ impl Liquids {
             // The width of the dip, from the pill's height; the neck's radius.
             0.0, 0.3 * h, 0.0, shape.radius,
             c(cr) * ca, c(cg) * ca, c(cb) * ca, ca,
-            r[2] / scale, shape.ends, PILL_EXPONENT, 0.0,
+            r[2] / scale, shape.ends, end.exponent, end.run,
         ];
         pipes.queue.write_buffer(&slot.uniform, 0, &bytes(&u));
         pass.set_scissor_rect(x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32);

@@ -1,0 +1,37 @@
+# Where the elements of the variant apple may install files, checked by
+# os/tools/variant-check within its own outer bound. One pattern a line.
+#
+# Its universal M1-M5 16 KiB kernel, modules, device trees, and relink kit.
+usr/lib/modules/*-rouge-apple/**
+usr/src/rouge-kernel-relink/*-rouge-apple/**
+
+# Variant modprobe, udev, kernel command line additions, and dracut drop-in.
+usr/lib/modprobe.d/50-rouge-apple.conf
+usr/lib/udev/rules.d/70-rouge-apple.rules
+usr/lib/bootc/kargs.d/50-rouge-apple.toml
+usr/lib/dracut/dracut.conf.d/50-rouge-apple.conf
+
+# Apple Silicon SEP machine-secret keeper (os/docs/hardware-variant.md).
+usr/libexec/rouge/variants/apple/machine-secret
+usr/lib/rouge/variants/apple/machine-secret.conf
+usr/share/licenses/rouge-machine-secret-apple/LICENSE
+
+# Apple Silicon per-machine read-only vendor firmware extractor (T462).
+usr/libexec/rouge/variants/apple/fwextract
+usr/lib/rouge/variants/apple/fwextract/apfs.py
+usr/lib/rouge/variants/apple/fwextract/img4.py
+usr/lib/rouge/variants/apple/fwextract/fwextract.py
+usr/lib/sysusers.d/rouge-apple-fwextract.conf
+usr/lib/systemd/system/rouge-apple-fwextract.service
+usr/lib/systemd/system/rouge-apple-wireless-load.service
+usr/lib/systemd/system/multi-user.target.wants/rouge-apple-fwextract.service
+usr/lib/systemd/system/multi-user.target.wants/rouge-apple-wireless-load.service
+usr/share/licenses/rouge-fwextract-apple/LICENSE
+
+# Apple Silicon Touch ID D-Bus service (io.rouge.Biometrics, T463).
+usr/libexec/rouge/variants/apple/biometrics
+usr/lib/sysusers.d/rouge-apple-biometrics.conf
+usr/lib/systemd/system/rouge-apple-biometrics.service
+usr/share/dbus-1/system.d/io.rouge.Biometrics.conf
+usr/share/dbus-1/system-services/io.rouge.Biometrics.service
+usr/share/licenses/rouge-biometrics-apple/LICENSE

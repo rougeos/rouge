@@ -111,8 +111,8 @@ const Card = tiwi(Column)`
     place: {
       banner: `
         w-[360px]
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-hairline
         border-line-1
         shadow-menu
@@ -368,13 +368,13 @@ const Ramp = tiwi.view`
     place: {
       banner: `
         bg-linear-to-r
-        from-frosted-2/0
-        to-frosted-2
+        from-material/0
+        to-material
       `,
       center: `
         bg-linear-to-r
-        from-frosted-2/0
-        to-frosted-2
+        from-material/0
+        to-material
       `,
       column: `
         bg-linear-to-r
@@ -391,8 +391,8 @@ const Cover = tiwi(Row)`
 
   ${{
     place: {
-      banner: `bg-frosted-2`,
-      center: `bg-frosted-2`,
+      banner: `bg-material`,
+      center: `bg-material`,
       column: `bg-surface-2`,
     },
   }}

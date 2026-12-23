@@ -1,12 +1,14 @@
-// The animated number (test/animated_number.py): two numbers on one value, on white, each in a
+// The animated number (test/animated_number.py): three numbers on one value, on white, each in a
 // row between two texts, so that a check can read where the digits and their neighbors are drawn
-// in every frame.
-//   an        proportional figures, between an-before ("Total") and an-after ("items")
-//   as        steady width (tabular figures), between as-before and as-after
+// in every frame. Their digits blur by the text's size (the default: 12 points at text-xl).
+//   an        as a caller writes it, with no option: proportional figures, unclipped, a place
+//             that changes while it rolls queues; between an-before ("Total") and an-after
+//   as        steady width (tabular figures), clipped to its line
+//   ar        a place that changes while it rolls retargets (whileRolling="retarget")
 //   am        mounted by am-show, after the app's first frame (in an animated batch)
-// Their digits are an-<place>-<digit> (as-…, am-…), their signs and units an-prefix and
-// an-suffix. Buttons:
-//   b-inc +1, b-dec -1, b-jump +1000, b-nine sets 9, b-thousand sets 1234;
+// Their digits are an-<place>-r<n> (as-…, ar-…, am-…; the recorder names each by its text).
+// Buttons:
+//   b-inc +1, b-dec -1, b-ten +10, b-jump +1000, b-nine sets 9, b-thousand sets 1234;
 //   b-burst 200 changes in one second (one every 5 ms), to scattered values, ending on 1234;
 //   b-frames a count by one every 16 ms for one second (1175 to 1234);
 //   b-fresh draws both again from nothing at their value (a fresh render, at once);
@@ -19,6 +21,9 @@
 //   bf-plain  64 points square, a plain fade
 // bf-no-blur turns every blur fade here off, digits included (plain fades), for measuring what
 // the blur costs.
+// And, below the buttons, three numbers at rest, each beside the same text as plain text, for
+// their widths (T360): aw-plain (1,204) and aw-plain-text; aw-prefix ($1,204, a prefix) and
+// aw-prefix-text; aw-steady (1,204, steady width) and aw-steady-text (tabular figures).
 import { useState, type FC } from "react";
 import { instantly, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -32,6 +37,8 @@ interface NumberLineProps {
   readonly value: number;
   readonly isPlain: boolean;
   readonly hasSteadyWidth?: boolean;
+  readonly isClipped?: boolean;
+  readonly whileRolling?: "retarget" | "queue";
   readonly testID: string;
 }
 
@@ -47,9 +54,10 @@ const Page = tiwi(Column)`
   h-full
 `;
 
-// Apart by more than the check's margin above and below a line (animated_number.py).
+// Apart by more than an unclipped roll reaches (a line, and its blur) and the check's margin
+// above and below a line (animated_number.py).
 const Numbers = tiwi(Column)`
-  gap-6
+  gap-16
 `;
 
 const Line = tiwi(Row)`
@@ -128,17 +136,30 @@ const Buttons = tiwi(Row)`
   gap-2
 `;
 
+const Widths = tiwi(Row)`
+  items-center
+  gap-4
+  text-xl
+  text-primary
+`;
+
+const TabularWords = tiwi.text`
+  text-xl
+  text-primary
+  tabular-nums
+`;
+
 //
 // Component.
 //
 
 const NumberLine: FC<NumberLineProps> = props => {
-  const { value, isPlain, hasSteadyWidth, testID } = props;
+  const { value, isPlain, hasSteadyWidth, isClipped, whileRolling, testID } = props;
 
   return (
     <Line>
       <Words testID={`${testID}-before`}>Total</Words>
-      <AnimatedNumber value={value} blurFade={isPlain ? "none" : "bySize"} hasSteadyWidth={hasSteadyWidth} testID={testID} />
+      <AnimatedNumber value={value} blurFade={isPlain ? "none" : undefined} hasSteadyWidth={hasSteadyWidth} isClipped={isClipped} whileRolling={whileRolling} testID={testID} />
       <Words testID={`${testID}-after`}>items</Words>
     </Line>
   );
@@ -160,7 +181,8 @@ const App: FC = () => {
     <Page>
       <Numbers key={generation}>
         <NumberLine value={value} isPlain={isPlain} testID="an" />
-        <NumberLine value={value} isPlain={isPlain} hasSteadyWidth testID="as" />
+        <NumberLine value={value} isPlain={isPlain} hasSteadyWidth isClipped testID="as" />
+        <NumberLine value={value} isPlain={isPlain} whileRolling="retarget" testID="ar" />
       </Numbers>
       {isThirdShown ? <NumberLine value={value} isPlain={isPlain} testID="am" /> : undefined}
       <Faders key={`faders-${faders}`}>
@@ -172,6 +194,7 @@ const App: FC = () => {
       <Buttons>
         <Button testID="b-inc" onPress={() => setValue((v) => v + 1)}>+1</Button>
         <Button testID="b-dec" onPress={() => setValue((v) => v - 1)}>−1</Button>
+        <Button testID="b-ten" onPress={() => setValue((v) => v + 10)}>+10</Button>
         <Button testID="b-jump" onPress={() => setValue((v) => v + 1000)}>+1000</Button>
         <Button testID="b-nine" onPress={() => setValue(9)}>9</Button>
         <Button testID="b-thousand" onPress={() => setValue(1234)}>1234</Button>
@@ -183,6 +206,14 @@ const App: FC = () => {
         <Button testID="bf-no-blur" onPress={() => setIsPlain((p) => !p)}>No blur</Button>
         <Button testID="bf-fresh" onPress={() => instantly(() => { setAreFadersShown(true); setFaders((f) => f + 1); })}>Faders at once</Button>
       </Buttons>
+      <Widths>
+        <AnimatedNumber value={1204} locale="en-US" testID="aw-plain" />
+        <Words testID="aw-plain-text">1,204</Words>
+        <AnimatedNumber value={1204} format={{ kind: "number", prefix: "$" }} locale="en-US" testID="aw-prefix" />
+        <Words testID="aw-prefix-text">$1,204</Words>
+        <AnimatedNumber value={1204} locale="en-US" hasSteadyWidth testID="aw-steady" />
+        <TabularWords testID="aw-steady-text">1,204</TabularWords>
+      </Widths>
     </Page>
   );
 };

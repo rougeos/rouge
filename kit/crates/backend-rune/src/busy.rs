@@ -17,9 +17,16 @@
 //!   window is drawn with a dimmed layer and a loader over it, which takes every pointer event,
 //!   until the app answers. A worker that has ended (`app_gone`) leaves the window busy for good,
 //!   and says so in the log.
+//!
+//! The watchdog is a thread that polls every 20 ms, but only while there is something to watch:
+//! a script running on the interface thread, or events the app has not answered. Otherwise it is
+//! parked, and costs an idle app no wake-up at all (T416; it used to wake 50 times a second in
+//! every process of ours). See [`wake`] for why a stall that begins while it is parked is never
+//! missed.
 
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
+use std::sync::{Mutex, OnceLock};
+use std::thread::Thread;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -30,6 +37,8 @@ use crate::now_ms;
 static JS_SINCE: AtomicU64 = AtomicU64::new(0);
 /// The window is drawn busy (worker model).
 static SHOWN: AtomicBool = AtomicBool::new(false);
+/// Since when it is (wall clock, ms).
+static SHOWN_AT: AtomicU64 = AtomicU64::new(0);
 
 struct Log {
     /// Since when the app has not answered, if it has not.
@@ -48,6 +57,7 @@ pub fn limit() -> Duration {
 /// JavaScript starts running on the interface thread (node-host's interface-thread model).
 pub fn js_enter() {
     JS_SINCE.store(now_ms() as u64, Ordering::Release);
+    wake();
 }
 
 /// JavaScript returned on the interface thread.
@@ -82,6 +92,12 @@ fn end() {
 
 /// Events sent to the app (not counting pings, `presented`, `error` and `closed`).
 static SENT: AtomicU64 = AtomicU64::new(0);
+/// The count of the last event an input made (`input_made`), and the batches the app had
+/// submitted when it answered it: what a held input waits for.
+static INPUT_SENT: AtomicU64 = AtomicU64::new(0);
+static INPUT_BATCHES: AtomicU64 = AtomicU64::new(0);
+/// The input whose answer `INPUT_BATCHES` was read at.
+static INPUT_ANSWERED: AtomicU64 = AtomicU64::new(0);
 /// The highest count the app has answered.
 static ANSWERED: AtomicU64 = AtomicU64::new(0);
 /// Since when (wall clock, ms) events have waited for the app, or 0.
@@ -92,25 +108,42 @@ static GONE: AtomicBool = AtomicBool::new(false);
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
 /// An event was handed to the app's sink.
-pub fn sent(e: &kit_core::protocol::Event) {
+pub fn sent(e: &kit_core::protocol::Event) -> bool {
     use kit_core::protocol::Event;
-    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed) {
-        return;
+    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. }) {
+        return false;
     }
-    SENT.fetch_add(1, Ordering::AcqRel);
+    let n = SENT.fetch_add(1, Ordering::AcqRel) + 1;
+    if input_made(e) {
+        INPUT_SENT.store(n, Ordering::Release);
+    }
+    ANSWERED_ALL.store(false, Ordering::Release);
     let _ = WAITING_SINCE.compare_exchange(0, now_ms() as u64, Ordering::AcqRel, Ordering::Acquire);
+    // With the app on the interface thread these events arm nothing ([`armed`]).
+    if !crate::rows::js_here() {
+        wake();
+    }
+    true
 }
 
 /// The app answered the ping numbered `seq`: it has handled every event sent before it.
 pub fn pong(seq: u64) {
     ANSWERED.fetch_max(seq, Ordering::AcqRel);
+    input_answered(ANSWERED.load(Ordering::Acquire));
     if ANSWERED.load(Ordering::Acquire) >= SENT.load(Ordering::Acquire) {
         WAITING_SINCE.store(0, Ordering::Release);
     }
     if !GONE.load(Ordering::Acquire) && SHOWN.swap(false, Ordering::AcqRel) {
         end();
         redraw();
+    } else if held_input() && input_outstanding() == (0, 0) {
+        // Input waits in the renderer for this answer: the loop goes on with it. A turn of the
+        // loop, not a rebuild: the answer's own batch rebuilds the tree when it is applied, and
+        // the renderer feeds the input once that is done. A rebuild here would make every list
+        // on screen report its range again, an event that a held input then waited for.
+        wake_loop();
     }
+    settle_held();
 }
 
 /// A JavaScript thread connected (a new worker): it answers from now on.
@@ -118,6 +151,240 @@ pub fn connected() {
     GONE.store(false, Ordering::Release);
     ANSWERED.store(SENT.load(Ordering::Acquire), Ordering::Release);
     WAITING_SINCE.store(0, Ordering::Release);
+}
+
+// ------------------------------------------------------------------ an answer outstanding
+//
+// The inspect interface's `act` names a node as it is once the app has answered every event sent
+// before it (T440): until then the renderer's tree is the one from before the app's answer, and
+// a press on a control that answer enables is refused (inspect.rs, `act`).
+
+/// Batches the app has submitted, and those the interface thread has applied.
+static SUBMITTED: AtomicU64 = AtomicU64::new(0);
+static APPLIED: AtomicU64 = AtomicU64::new(0);
+
+/// A batch from the app was handed to the interface thread.
+pub fn batch_submitted() {
+    SUBMITTED.fetch_add(1, Ordering::AcqRel);
+}
+
+/// The interface thread applied a batch.
+pub fn batch_applied() {
+    APPLIED.fetch_add(1, Ordering::AcqRel);
+    settle_held();
+}
+
+/// Asks the app at once whether it has reached every event sent so far, with a ping as the
+/// watchdog's: an act waiting for the answer then waits for the app, not for the watchdog's next
+/// ping, which comes at most every 50 ms.
+pub fn ask() {
+    if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
+        return;
+    }
+    let sent = SENT.load(Ordering::Acquire);
+    if sent > ANSWERED.load(Ordering::Acquire) {
+        crate::emit(kit_core::protocol::Event::Ping { seq: sent });
+    }
+}
+
+/// The answer to the last input the app was sent: whether it is still to come (none while the
+/// app is gone, or runs on the interface thread, where nothing pings it), then the batches it
+/// had sent by that answer that are not applied yet (the input hold, and `act` and `idle`).
+pub fn input_outstanding() -> (u64, u64) {
+    if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
+        return (0, 0);
+    }
+    let answered = ANSWERED.load(Ordering::Acquire);
+    if answered < INPUT_SENT.load(Ordering::Acquire) {
+        return (1, 0);
+    }
+    input_answered(answered);
+    (0, INPUT_BATCHES.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+}
+
+/// The app has answered every event up to `answered`: once that covers the last input, the
+/// batches it had sent by then are read, once an input. The batches answering an event come
+/// before the pong that says it was answered, on the same path; read later (the count of the
+/// input set just after a ping took it), the count only grows.
+fn input_answered(answered: u64) {
+    let input = INPUT_SENT.load(Ordering::Acquire);
+    if input <= answered && INPUT_ANSWERED.fetch_max(input, Ordering::AcqRel) < input {
+        INPUT_BATCHES.store(SUBMITTED.load(Ordering::Acquire), Ordering::Release);
+    }
+}
+
+/// The event is one a person's press, key or text directly causes. Anything the renderer sends
+/// because something scrolled, loaded, moved or was laid out is a stream (a list's ranges and
+/// rows, scrolling, hovering, the pointer's place, a drag's moves, a pinch, a picture's load),
+/// which an input never waits for: an app is sent those without pause while a list or a drag
+/// moves, and an input waiting for all of them would wait for a lull.
+fn input_made(e: &kit_core::protocol::Event) -> bool {
+    use kit_core::protocol::Event;
+    match e {
+        Event::Press { .. }
+        | Event::DoublePress { .. }
+        | Event::Context { .. }
+        | Event::Row { .. }
+        | Event::Key { .. }
+        | Event::KeyDown { .. }
+        | Event::Input { .. }
+        | Event::Submit { .. }
+        | Event::Focus { .. }
+        | Event::FocusWithin { .. }
+        | Event::Adjust { .. }
+        | Event::Dismiss { .. } => true,
+        Event::Track { phase, .. } => *phase != "move",
+        _ => false,
+    }
+}
+
+/// The events the app has not answered (none while it is gone, or runs on the interface thread,
+/// where nothing pings it), and the batches it sent that are not applied yet.
+pub fn outstanding() -> (u64, u64) {
+    let events = if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
+        0
+    } else {
+        SENT.load(Ordering::Acquire).saturating_sub(ANSWERED.load(Ordering::Acquire))
+    };
+    (events, SUBMITTED.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+}
+
+// ------------------------------------------------------------------ the input hold
+//
+// T444 (docs/proposals/held-input.md): the renderer asks, for each discrete input (a button, a
+// key, input-method text), whether it must wait; a held input waits with everything after it, in
+// order, and is judged once the app has answered the last input sent before it (`input_made`:
+// not the streams a list or a drag sends meanwhile) and the tree is rebuilt from that answer.
+// Nothing waits while that answer is in. The bound is the busy
+// limit: once the window is drawn busy, presses are dropped (the busy layer took them before;
+// the renderer never drops a release, which then goes at once), and keys wait for the answer
+// (type-ahead through a stall), for at most `TYPE_AHEAD_MS` more.
+
+/// How long keys wait through a stall, past the moment the window was drawn busy.
+const TYPE_AHEAD_MS: u64 = 10_000;
+
+/// The hold is on: always, but with `KIT_INPUT_HOLD=0`, a diagnostic to measure without it (not
+/// a setting).
+pub fn hold_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KIT_INPUT_HOLD").map_or(true, |v| v != "0"))
+}
+
+/// Input waits in the renderer's hold.
+fn held_input() -> bool {
+    hold_on() && rune::input_held()
+}
+
+/// Input waits in the renderer's hold (from any thread; the inspect interface's `act`).
+pub fn input_waiting() -> bool {
+    held_input()
+}
+
+/// The highest input's count a ping of the hold's own has asked about.
+static ASKED: AtomicU64 = AtomicU64::new(0);
+
+/// The renderer's question: may this input go now?
+pub fn hold_verdict(kind: rune::HoldInput) -> rune::InputHold {
+    use rune::{HoldInput, InputHold};
+    if input_outstanding() == (0, 0) {
+        return InputHold::Go;
+    }
+    if shown() {
+        let busy_for = (now_ms() as u64).saturating_sub(SHOWN_AT.load(Ordering::Acquire));
+        return match kind {
+            HoldInput::Pointer => InputHold::Drop,
+            HoldInput::Key if GONE.load(Ordering::Acquire) || busy_for > TYPE_AHEAD_MS => InputHold::Drop,
+            HoldInput::Key => InputHold::Wait,
+        };
+    }
+    // Ask the app now whether it has reached the last input, once for it: its answer, not the
+    // watchdog's next ping (at most every 50 ms), lets the input go.
+    let input = INPUT_SENT.load(Ordering::Acquire);
+    if ASKED.fetch_max(input, Ordering::AcqRel) < input {
+        ask();
+    }
+    InputHold::Wait
+}
+
+// ------------------------------------------------------------------ input that strict order holds
+//
+// T444 (docs/proposals/held-input.md): a discrete input that comes while the app has an answer
+// outstanding waits for that answer. With `KIT_HOLD_TRACE` set, each event sent to the app is
+// followed by a ping, so its answer is known the moment the app has handled it, and each
+// discrete input that reaches the window's hook is logged on stderr when the app has answered
+// everything sent before it:
+//
+//     {"event":"hold","kind":"key","at":<arrival, wall ms>,"waited":<ms>,"held":<ms>}
+//
+// `waited` is from its arrival to the hook, `held` from the hook to that answer (0 when nothing
+// was outstanding), `replayed` whether it came out of the renderer's hold (then `waited` is
+// mostly the time it was held). Without the hold (`KIT_INPUT_HOLD=0`) strict order would hold
+// the input for `held`. Each time the app has answered
+// everything sent to it, `{"event":"answered","at":<wall ms>}`: how long the app took to answer
+// an input, whether or not the next one came in time to wait for it.
+
+/// The trace is on (`KIT_HOLD_TRACE`).
+pub fn hold_trace() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KIT_HOLD_TRACE").is_ok_and(|v| !v.is_empty() && v != "0"))
+}
+
+/// An input that reached the hook while the app had an answer outstanding.
+struct Held {
+    kind: &'static str,
+    arrived: f64,
+    reached: f64,
+    replayed: bool,
+}
+
+static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+/// Every event sent has been answered since the last `answered` line.
+static ANSWERED_ALL: AtomicBool = AtomicBool::new(true);
+
+/// An event the app counts was handed to it: a ping behind it, while the trace is on.
+pub fn trail() {
+    if hold_trace() && !GONE.load(Ordering::Acquire) && !crate::rows::js_here() {
+        crate::emit(kit_core::protocol::Event::Ping { seq: SENT.load(Ordering::Acquire) });
+    }
+}
+
+/// A discrete input reached the window's hook, `waited_ms` after it arrived.
+pub fn input_reached(kind: &'static str, waited_ms: f64) {
+    let reached = now_ms();
+    let arrived = reached - waited_ms;
+    let replayed = rune::input_replayed();
+    if outstanding() == (0, 0) {
+        log_held(kind, arrived, reached, reached, replayed);
+        return;
+    }
+    HELD.lock().unwrap().push(Held { kind, arrived, reached, replayed });
+    // The answer may have come between the two reads.
+    settle_held();
+}
+
+/// Logs the inputs waiting for the app's answer, once it has answered everything.
+fn settle_held() {
+    if !hold_trace() || outstanding() != (0, 0) {
+        return;
+    }
+    let done = std::mem::take(&mut *HELD.lock().unwrap());
+    let at = now_ms();
+    if !ANSWERED_ALL.swap(true, Ordering::AcqRel) {
+        eprintln!("{}", json!({"event": "answered", "at": (at * 100.0).round() / 100.0}));
+    }
+    for h in done {
+        log_held(h.kind, h.arrived, h.reached, at, h.replayed);
+    }
+}
+
+fn log_held(kind: &str, arrived: f64, reached: f64, answered: f64, replayed: bool) {
+    let r = |v: f64| (v * 100.0).round() / 100.0;
+    eprintln!("{}", json!({"event": "hold", "kind": kind, "at": r(arrived), "waited": r(reached - arrived), "held": r(answered - reached), "replayed": replayed}));
+}
+
+/// The app's JavaScript thread has ended (and no new one has connected).
+pub fn gone() -> bool {
+    GONE.load(Ordering::Acquire)
 }
 
 /// The window has closed; the app's thread is expected to end with the process.
@@ -142,6 +409,7 @@ pub fn app_gone(why: &str) {
 
 fn show() {
     if !SHOWN.swap(true, Ordering::AcqRel) {
+        SHOWN_AT.store(now_ms() as u64, Ordering::Release);
         redraw();
     }
 }
@@ -152,6 +420,68 @@ fn redraw() {
     }
 }
 
+/// A turn of the interface thread's loop, the view not run again.
+fn wake_loop() {
+    if let Some(h) = crate::HANDLE.get() {
+        h.update_if(|_, _| false);
+    }
+}
+
+// ------------------------------------------------------------------ the watchdog's thread
+//
+// It polls every 20 ms while something is armed, and is parked otherwise. Two states arm it, and
+// each is set in one place, which wakes it:
+//
+// - `JS_SINCE` set: [`js_enter`];
+// - events the app has not answered (`SENT` above `ANSWERED`, worker and single models):
+//   [`sent`].
+//
+// Everything else it does follows from those two: pings are sent only while events wait, the
+// busy state begins only past the limit of one of them, and a list waiting for rows reports
+// itself ([`rows_unanswered`]) from the thread that waits. So while neither is armed there is
+// nothing for it to notice, and it parks.
+
+/// The watchdog's thread, once started.
+static WATCHER: OnceLock<Thread> = OnceLock::new();
+/// The watchdog is parked, or about to park.
+static PARKED: AtomicBool = AtomicBool::new(false);
+/// How many times it has been woken from parking (the inspect request `busy`).
+static WAKES: AtomicU64 = AtomicU64::new(0);
+
+/// After setting an armed state: wakes the watchdog if it is parked.
+///
+/// No wake is missed. The setter stores its state, then (after a full fence) reads `PARKED`; the
+/// watchdog stores `PARKED`, then (after a full fence) reads the states. Of two such sequences
+/// with sequentially consistent fences, at least one reads the other's store: either the
+/// watchdog sees the state and does not park, or the setter sees `PARKED` and unparks it. An
+/// unpark that comes between the watchdog's last look and its `park()` is kept as the thread's
+/// token, and `park()` then returns at once. A stall that begins while it is parked is therefore
+/// seen at the next 20 ms poll after it begins, as when it never parked; the conformance check
+/// `busy.noticed-while-parked` holds that, in both models that arm it.
+///
+/// The cost on the setter's side is a fence and a load, and a system call only when the watchdog
+/// was parked (the first script or event after a quiet period).
+fn wake() {
+    fence(Ordering::SeqCst);
+    // Acquire: having seen `PARKED`, the setter also sees `WATCHER`, set before it.
+    if PARKED.load(Ordering::Acquire)
+        && let Some(t) = WATCHER.get()
+    {
+        t.unpark();
+    }
+}
+
+/// Whether something is armed: a script is running on the interface thread, or events wait for
+/// an app whose JavaScript is elsewhere and still running.
+fn armed() -> bool {
+    JS_SINCE.load(Ordering::Relaxed) != 0
+        || (!GONE.load(Ordering::Relaxed) && !crate::rows::js_here() && SENT.load(Ordering::Relaxed) > ANSWERED.load(Ordering::Relaxed))
+}
+
+/// How long the watchdog keeps polling after it last saw something armed, before it parks: a run
+/// of short scripts (one a frame while something moves) then costs it no wake each.
+const LINGER_MS: f64 = 250.0;
+
 /// Starts the watchdog thread (once): it notices a script that has run on the interface thread
 /// for longer than the limit, and, in the worker model, events the app has not reached.
 pub fn start_watchdog() {
@@ -160,9 +490,23 @@ pub fn start_watchdog() {
         return;
     }
     let _ = std::thread::Builder::new().name("kit-busy".into()).spawn(|| {
+        // Set here, before it can first park, so that a setter that sees `PARKED` finds it.
+        let _ = WATCHER.set(std::thread::current());
         let limit = limit().as_secs_f64() * 1000.0;
         let (mut pinged, mut pinged_at, mut last) = (0u64, 0.0f64, now_ms());
+        let mut armed_at = last;
         loop {
+            if !armed() && now_ms() - armed_at >= LINGER_MS {
+                PARKED.store(true, Ordering::Release);
+                fence(Ordering::SeqCst);
+                while !armed() {
+                    std::thread::park();
+                }
+                PARKED.store(false, Ordering::Relaxed);
+                WAKES.fetch_add(1, Ordering::Relaxed);
+                // Parked is not held: the time asleep is not the machine's sleep (below).
+                last = now_ms();
+            }
             std::thread::sleep(Duration::from_millis(20));
             let now = now_ms();
             // This thread itself was held (the machine slept): the app was too, so the wait
@@ -171,6 +515,9 @@ pub fn start_watchdog() {
                 let _ = WAITING_SINCE.try_update(Ordering::AcqRel, Ordering::Acquire, |s| (s != 0).then_some(now as u64));
             }
             last = now;
+            if armed() {
+                armed_at = now;
+            }
             let since = JS_SINCE.load(Ordering::Acquire);
             if since != 0 && now - since as f64 >= limit {
                 begin(since as f64, "a script is running on the interface thread");
@@ -252,5 +599,6 @@ pub fn report() -> Value {
         "unanswered_events": SENT.load(Ordering::Acquire).saturating_sub(ANSWERED.load(Ordering::Acquire)),
         "limit_ms": limit().as_millis() as u64,
         "stalls": l.stalls,
+        "watcher": {"parked": PARKED.load(Ordering::Relaxed), "wakes": WAKES.load(Ordering::Relaxed)},
     })
 }

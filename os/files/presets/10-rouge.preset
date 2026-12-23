@@ -144,9 +144,8 @@ enable systemd-storage-fs.socket
 enable systemd-imdsd.socket
 
 # --- Containers ---------------------------------------------------------------
-# Unsure: the root podman API on demand; depends on whether dev environments
-# use root podman.
-enable podman.socket
+# Root's podman API socket is NOT enabled: containers are per person only
+# (D400); each person's socket is in 10-rouge-user.preset.
 # Unsure: DHCP for containers on macvlan networks, on demand.
 enable netavark-dhcp-proxy.socket
 
@@ -172,6 +171,9 @@ enable netavark-dhcp-proxy.socket
 # - bootc-fetch-apply-updates.timer (orchestrator, 2026-12-16): it fetches,
 #   applies and reboots without asking; the update policy is not decided, and
 #   such a timer must not be one condition away from running.
+# - rouge-update.timer (T262): our own, which replaces it and only stages
+#   the next version (rouge-update, through the account service for room);
+#   off too until the update policy is decided.
 # - systemd-homed and its units: our own account service replaced it
 #   (D134); the homed build option enables them in its own file.
 # - bootc-publish-rhsm-facts.service (Red Hat), ostree-remount.service (not

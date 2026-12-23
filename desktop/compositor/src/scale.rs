@@ -1,0 +1,962 @@
+//! The output's scale (T292; docs/proposals/display-scale.md; D205, D208).
+//!
+//! - **The default** comes from the screen's density (D208): the step whose
+//!   points per inch are nearest to about 125 on a laptop's own panel
+//!   (eDP, LVDS, DSI) and about 110 on any other screen. The physical size
+//!   is the connector's, which the kernel reads from the EDID. With no size
+//!   (a projector, a VM, an EDID that gives an aspect ratio instead), or one
+//!   that cannot be a screen's (a density under 50 or over 700 pixels an
+//!   inch, or width and height that disagree on the density by more than a
+//!   sixth, the larger over the smaller), the default is 1, and the log
+//!   says why. The steps the default picks from are whole numbers (1, 2,
+//!   3), for now: the nudged quarter steps of D208 become its candidates
+//!   once the owner has compared the two ways below on a real panel.
+//! - **Set** at start (`--scale F`, or `auto` for the default) and at run
+//!   time through the control socket (`set_scale`). A scale is kept in
+//!   120ths (what `wp_fractional_scale_v1` speaks), from a quarter to eight,
+//!   checked before it is rounded.
+//! - **A change at run time** (`set_scale`), in this order, before the next
+//!   frame, so that no frame mixes scales: a move or resize held by the
+//!   pointer ends, and popups are dismissed (each would otherwise be
+//!   configured again, once a change, without bound); the output's scale
+//!   (Smithay sends `wl_output.scale`, the next whole number, and
+//!   xdg-output's logical size); every surface told its preferred scale
+//!   (`wl_surface.preferred_buffer_scale`, the next whole number, and the
+//!   fractional scale), before any configure; the cursor; the layer
+//!   surfaces laid out again; toplevels' bounds, then maximized and
+//!   fullscreen windows fitted again (one configure each); the other
+//!   windows placed again from their home (below); the pointer on the same
+//!   device pixel; the whole output drawn
+//!   again. A client's last buffer is drawn at the new scale until it draws
+//!   a new one (scaled by the compositor, smoothed: the renderers' linear
+//!   filter), so there is no blank frame.
+//! - **Windows after a change** (T361). Each window has a home: the place
+//!   and size it had before a change first fitted it, with the usable area
+//!   it was in (a maximized or fullscreen window's: its saved place). At
+//!   each change it is fitted from its home, not from what the last change
+//!   left: each side on its own keeps the home's length if that fits the
+//!   place area, else the area's less `FIT_MARGIN` at each end (a new
+//!   window's rule, T299), and the compositor asks the window for that size
+//!   when it is not the one it has (one configure, with the bounds). Its
+//!   place: the cascade's, from the home's size, if nobody moved it (its
+//!   step is kept while it does not fit, so it goes back to it); else the
+//!   home's place at the same proportion of the room around it; kept in
+//!   reach. So a window fitted at 1.5 is back at its place and size at 1,
+//!   and one of which only a side fits gets that side back. A window is
+//!   taken out of a mode the same way, from its home. The home goes when
+//!   the person moves or resizes the window (where they put it is its place
+//!   from then), when it is unmapped, and when its client takes a size of
+//!   its own: once the size asked is acknowledged, a size that is not,
+//!   each side, between the one asked and the one it had (a client that
+//!   cannot shrink as far still follows). A usable area that changes for
+//!   another reason (a reserving piece of the shell, its zone in after the
+//!   windows were placed) leaves the homes, and places again, once, a window
+//!   nobody moved that is no longer inside it, by the same rule
+//!   (`refit_to_usable`); one the person moved stays where they put it, and
+//!   one still inside gets nothing.
+//! - **Who is told.** Windows (shown or waiting for their first buffer,
+//!   their subsurfaces and popups), layer surfaces and their popups, the
+//!   cursor's surface, and a drag's icon, at a change; a surface when it is
+//!   made, at each commit, when it becomes the cursor and when a drag takes
+//!   it as its icon. A surface with no role yet is told at its creation and
+//!   at its commit, not at a change: what it is told at its first commit
+//!   with a role is the scale then.
+//! - **Two ways for the scales between whole numbers** (stage 2; the owner
+//!   compares them on a real screen, D208 leaves the choice open):
+//!   - *Exact* (the proposal's (d) with (e1)): every surface is told the
+//!     exact scale (`wp_fractional_scale_v1`, in 120ths) and composed at it;
+//!     a client that draws at it is shown one for one; one that knows only
+//!     whole scales is told the next whole number and shrunk. Our own
+//!     pieces are asked at the exact scale.
+//!   - *Shrink* (the proposal's (b1), the macOS way): every surface is told
+//!     the next whole number above the scale (2 for any scale between 1 and
+//!     2), everything is composed at that number into a picture of its own,
+//!     kept between frames with its own damage, and that picture is shrunk
+//!     to the screen in one pass with the renderer's linear filter
+//!     (render.rs). The pointer is drawn after, at the screen's own
+//!     resolution. Only above 1, and only while the picture is within
+//!     `SHRINK_MAX_SIDE` pixels a side, the renderer's own limit, and
+//!     `SHRINK_MAX_PIXELS` (64 << 20, 67,108,864 pixels, 256 MiB): past
+//!     these, `set_scale` and the start refuse the way (the start falls
+//!     back to exact and says why). If the picture still cannot be made
+//!     when drawing, the way becomes exact for real (`shrink_failed`): the
+//!     surfaces are told, `scale` reports it and why, and nothing is tried
+//!     again at each frame.
+//!   - *Either*: at a whole scale the two are the same. `--scale-way` sets
+//!     it at start, `set_scale`'s `way` at run time.
+//! - **Nudging** (D208, the proposal's (e1)): a step is moved to the
+//!   nearest scale in 120ths, measured from the scale asked and within 8% of
+//!   it (the lower of two as near), at which the screen is a whole number of
+//!   points each way (`nudge`). `steps` are the 25% steps from 1 to 3 nudged
+//!   for the screen; `set_scale` nudges when asked to.
+//! - **Who can set it.** `scale` and `set_scale` are on the control socket,
+//!   which exists only with `--control`: made with mode 0600 in the user's
+//!   runtime folder, so any process of the same user (and root) can call
+//!   them. A process of the user can so make the compositor lay out again
+//!   and draw again as often as it asks; that is accepted, as it can do as
+//!   much to its own session by other means. The product session never
+//!   passes `--control` (the test image's session does).
+
+use std::cell::{Cell, RefCell};
+
+use smithay::{
+    desktop::{PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Window, layer_map_for_output},
+    input::pointer::CursorImageStatus,
+    output::{Output, Scale},
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    utils::{IsAlive, Logical, Point, Rectangle, Size},
+    wayland::{
+        compositor::{SurfaceData, get_parent, send_surface_state, with_states},
+        fractional_scale::with_fractional_scale,
+    },
+};
+
+use crate::state::{Comp, WinData};
+
+/// Where a window goes back to after a change of scale fitted it (the
+/// module's notes, "Windows after a change").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Home {
+    /// Its place and size, in points, and the usable area it was in.
+    pub rect: Rectangle<i32, Logical>,
+    pub area: Rectangle<i32, Logical>,
+    /// The size it was asked to take at the last change, and the size it
+    /// had then.
+    pub asked: Size<i32, Logical>,
+    pub was: Size<i32, Logical>,
+}
+
+impl Home {
+    fn at(rect: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Home {
+        Home { rect, area, asked: rect.size, was: rect.size }
+    }
+}
+
+fn with_home<T>(w: &Window, f: impl FnOnce(&mut Option<Home>) -> T) -> Option<T> {
+    w.user_data().get::<RefCell<WinData>>().map(|d| f(&mut d.borrow_mut().home))
+}
+
+/// Whether a window of size `now` still follows what it was asked at the
+/// last change: each side between the one asked and the one it had.
+fn followed(now: Size<i32, Logical>, asked: Size<i32, Logical>, was: Size<i32, Logical>) -> bool {
+    let between = |v: i32, a: i32, b: i32| a.min(b) <= v && v <= a.max(b);
+    between(now.w, asked.w, was.w) && between(now.h, asked.h, was.h)
+}
+
+/// A window's home at a change: the one it has while it follows it (or
+/// while the size asked is not yet acknowledged), else where and how large
+/// it is now, in the usable area before the change.
+fn home_of(w: &Window, now: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Home {
+    let fresh = Home::at(now, area);
+    let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return fresh };
+    let d = d.borrow();
+    match d.home {
+        Some(h) if d.fit.is_some() || followed(now.size, h.asked, h.was) => h,
+        _ => fresh,
+    }
+}
+
+/// The window asked to take `size` (it has `now`), unless it has it and
+/// nothing else is asked, or it is already asked: the pending size until a
+/// configure carrying it is acknowledged, then the client's choice again
+/// (state.rs, `fit_acked`). A crop left by a restore no longer stands.
+fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
+    let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
+    let mut d = d.borrow_mut();
+    let asked = d.fit.map(|(f, _)| f);
+    if asked == Some(size) || (asked.is_none() && size == now) {
+        return;
+    }
+    crate::mode::crop_clear(w);
+    tl.with_pending_state(|s| s.size = Some(size));
+    d.fit = Some((size, None));
+    d.placed_size = Some(size);
+}
+
+/// How a scale between whole numbers is drawn (above).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Way {
+    #[default]
+    Exact,
+    Shrink,
+}
+
+impl Way {
+    pub fn name(self) -> &'static str {
+        match self {
+            Way::Exact => "exact",
+            Way::Shrink => "shrink",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Way> {
+        match s {
+            "exact" => Some(Way::Exact),
+            "shrink" => Some(Way::Shrink),
+            _ => None,
+        }
+    }
+}
+
+/// The largest picture the shrink way composes into: 16384 pixels a side
+/// and 64 << 20 pixels (67,108,864, 256 MiB) in all; the renderer's own
+/// limit too (`Comp::max_texture`).
+pub const SHRINK_MAX_SIDE: i64 = 16384;
+pub const SHRINK_MAX_PIXELS: i64 = 64 << 20;
+
+/// The shrink way's picture for a screen: the one calculation that both
+/// admits the way (`shrink_refusal`) and draws it (render.rs), so the two
+/// never disagree (B1 of the outside review).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShrinkPlan {
+    /// The whole scale the picture is composed at: the next one up.
+    pub at: i32,
+    /// The picture's size in pixels: the screen in points, rounded up, at
+    /// `at`.
+    pub picture: (i32, i32),
+    /// The part of the picture the screen shows, in its pixels: the
+    /// screen's pixels × `at` / the scale (not whole numbers in general).
+    pub shown: (f64, f64),
+    /// The screen in pixels, where `shown` is drawn.
+    pub screen: (i32, i32),
+}
+
+/// The shrink way's plan for a screen of `px` pixels at `scale`, if it is
+/// drawn that way (a scale above 1 between whole numbers, a screen with a
+/// size) and within the bounds above and `max_side`, whatever `max_side`
+/// is (it is lowered to `SHRINK_MAX_SIDE`); None otherwise, and for a scale
+/// that is not one (`to_120`: not finite, out of bounds). In whole 120ths.
+pub fn shrink_plan(px: (i32, i32), scale: f64, max_side: i64) -> Option<ShrinkPlan> {
+    let ticks = to_120(scale)? as i64;
+    if ticks <= 120 || ticks % 120 == 0 || px.0 <= 0 || px.1 <= 0 {
+        return None;
+    }
+    let to = (ticks + 119) / 120;
+    let side = |p: i32| (p as i64 * 120 + ticks - 1) / ticks * to;
+    let (w, h) = (side(px.0), side(px.1));
+    let max = max_side.min(SHRINK_MAX_SIDE);
+    if !(w <= max && h <= max && w * h <= SHRINK_MAX_PIXELS) {
+        return None;
+    }
+    let shown = |p: i32| (p as i64 * to * 120) as f64 / ticks as f64;
+    Some(ShrinkPlan { at: to as i32, picture: (w as i32, h as i32), shown: (shown(px.0), shown(px.1)), screen: px })
+}
+
+/// The size of the shrink way's picture (`shrink_plan`), for the tests.
+#[cfg(test)]
+fn shrink_size(px: (i32, i32), scale: f64, max_side: i64) -> Option<(i32, i32)> {
+    shrink_plan(px, scale, max_side).map(|p| p.picture)
+}
+
+/// The largest output in points a scale may make, a side: a scale below 1
+/// that makes more is refused (A4 of the outside review: at 0.25 a 4K
+/// screen is 15360x8640 points, and a maximized window that draws at 1
+/// would need a buffer of half a gigabyte). The renderer's limit too, if
+/// lower. A scale of 1 or more makes no more points than the screen has
+/// pixels, and is never refused for this.
+pub const LOGICAL_MAX_SIDE: i64 = 8192;
+
+/// Why `scale` cannot be a screen of `px` pixels' (`LOGICAL_MAX_SIDE`,
+/// lowered to `max`), if it cannot.
+pub fn logical_refused(px: (i32, i32), scale: f64, max: i64) -> Option<String> {
+    let ticks = to_120(scale)? as i64;
+    if ticks >= 120 || px.0 <= 0 || px.1 <= 0 {
+        return None;
+    }
+    let max = LOGICAL_MAX_SIDE.min(max.max(1));
+    let side = |p: i32| (p as i64 * 120 + ticks - 1) / ticks;
+    let (w, h) = (side(px.0), side(px.1));
+    (w > max || h > max).then(|| {
+        format!("at {scale} this {}x{} screen would be {w}x{h} points, over {max} a side (the bound of {LOGICAL_MAX_SIDE}, or the renderer's limit if lower)", px.0, px.1)
+    })
+}
+
+/// The way in force, kept on the output (its user data), and why it is
+/// not the one asked, when it is not (the shrink way refused at the start,
+/// or failed when drawing).
+#[derive(Default)]
+pub struct WayCell {
+    way: Cell<Way>,
+    note: RefCell<Option<String>>,
+}
+
+impl WayCell {
+    pub fn get(&self) -> Way {
+        self.way.get()
+    }
+
+    pub fn note(&self) -> Option<String> {
+        self.note.borrow().clone()
+    }
+
+    fn set(&self, way: Way, note: Option<String>) {
+        self.way.set(way);
+        *self.note.borrow_mut() = note;
+    }
+}
+
+/// The output's mode in pixels, if it has one of some size.
+pub fn mode_px(output: &Output) -> Option<(i32, i32)> {
+    output.current_mode().map(|m| (m.size.w, m.size.h)).filter(|(w, h)| *w > 0 && *h > 0)
+}
+
+/// The scale nearest `step`, in 120ths and within 8% of it (measured from
+/// `step` itself; the lower of two as near), at which a screen of `px`
+/// pixels is a whole number of points each way (D208's nudging; the
+/// proposal's (e1)); `step` in 120ths when there is none.
+pub fn nudge(step: f64, px: (i32, i32)) -> f64 {
+    let Some(c) = to_120(step) else { return step };
+    let v = step * 120.0;
+    let reach = v * 0.08;
+    let (w, h) = (px.0.max(1) as u64 * 120, px.1.max(1) as u64 * 120);
+    let lo = ((v - reach).ceil() as u32).max(MIN_120);
+    let hi = ((v + reach).floor() as u32).min(MAX_120);
+    (lo..=hi)
+        .filter(|k| w % *k as u64 == 0 && h % *k as u64 == 0)
+        .filter(|k| (*k as f64 - v).abs() <= reach)
+        .min_by(|a, b| (*a as f64 - v).abs().total_cmp(&(*b as f64 - v).abs()).then(a.cmp(b)))
+        .unwrap_or(c) as f64
+        / 120.0
+}
+
+/// The 25% steps from 1 to 3, each nudged for a screen of `px` pixels:
+/// (the step, the scale offered for it).
+pub fn steps(px: (i32, i32)) -> Vec<(f64, f64)> {
+    (4..=12).map(|q| q as f64 / 4.0).map(|s| (s, nudge(s, px))).collect()
+}
+
+/// The scales the compositor takes, in 120ths: from a quarter to eight.
+pub const MIN_120: u32 = 30;
+pub const MAX_120: u32 = 960;
+
+/// Points per inch the default aims at (D208): a laptop's own panel, and
+/// any other screen.
+pub const TARGET_INTERNAL: f64 = 125.0;
+pub const TARGET_EXTERNAL: f64 = 110.0;
+
+/// The steps the default picks from, for now: whole numbers.
+const STEPS: [f64; 3] = [1.0, 2.0, 3.0];
+
+/// What the default is made from: the mode's pixels, the physical size in
+/// millimetres (None: not known), and whether it is a laptop's own panel.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Panel {
+    pub px: (i32, i32),
+    pub mm: Option<(u32, u32)>,
+    pub internal: bool,
+}
+
+/// What the default was made from, kept on the output (its user data) for
+/// the control socket's `scale`.
+pub struct Defaults {
+    pub panel: Panel,
+    pub default: f64,
+    pub why: String,
+}
+
+/// The default scale for a panel, and why (for the log and the control
+/// socket's `scale`).
+pub fn default_for(p: &Panel) -> (f64, String) {
+    let Some((wmm, hmm)) = p.mm.filter(|(w, h)| *w > 0 && *h > 0) else {
+        return (1.0, "no physical size: 1".into());
+    };
+    let (wpx, hpx) = (p.px.0.max(1) as f64, p.px.1.max(1) as f64);
+    let (win, hin) = (wmm as f64 / 25.4, hmm as f64 / 25.4);
+    let (dx, dy) = (wpx / win, hpx / hin);
+    if !(50.0..=700.0).contains(&dx) || !(50.0..=700.0).contains(&dy) {
+        return (1.0, format!("{wmm}x{hmm} mm gives {dx:.0}x{dy:.0} pixels an inch, not a screen's: 1"));
+    }
+    if dx.max(dy) / dx.min(dy) - 1.0 > 1.0 / 6.0 {
+        return (1.0, format!("{wmm}x{hmm} mm gives {dx:.0} pixels an inch across and {dy:.0} down: 1"));
+    }
+    let ppi = (wpx.hypot(hpx)) / win.hypot(hin);
+    let target = if p.internal { TARGET_INTERNAL } else { TARGET_EXTERNAL };
+    let best = STEPS
+        .iter()
+        .copied()
+        .min_by(|a, b| (ppi / a - target).abs().total_cmp(&(ppi / b - target).abs()))
+        .unwrap_or(1.0);
+    let kind = if p.internal { "a laptop's panel" } else { "a screen" };
+    (best, format!("{wmm}x{hmm} mm, {ppi:.0} pixels an inch, {kind} (about {target:.0} points an inch): {best}"))
+}
+
+/// A scale as kept: in 120ths, within bounds (checked before rounding);
+/// None if it cannot be one.
+pub fn to_120(scale: f64) -> Option<u32> {
+    let v = scale * 120.0;
+    if !v.is_finite() || v < MIN_120 as f64 || v > MAX_120 as f64 {
+        return None;
+    }
+    Some(v.round() as u32)
+}
+
+/// The whole number a client that only knows whole scales is told: the
+/// next one up (`wl_output.scale` and `preferred_buffer_scale`).
+pub fn whole(scale: f64) -> i32 {
+    (scale.ceil() as i32).max(1)
+}
+
+/// Every surface the compositor knows of, with its data and the scale it
+/// is drawn at (`Comp::scale_for`): windows (shown or waiting for their
+/// first buffer, their subsurfaces and popups), layer surfaces and their
+/// popups, the cursor's surface, a drag's icon (those two to
+/// `CURSOR_NODES` surfaces).
+fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
+    // Smithay's `with_surfaces` of a window and of a layer surface walks
+    // its subsurfaces and its popups.
+    let drawn = c.draw_scale();
+    for w in c.space.elements().chain(c.unmapped.iter()) {
+        w.with_surfaces(|s, d| f(s, d, drawn));
+    }
+    for l in layer_map_for_output(&c.output).layers() {
+        l.with_surfaces(|s, d| f(s, d, drawn));
+    }
+    if let CursorImageStatus::Surface(s) = &c.cursor_status {
+        let own = c.scale();
+        crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
+    }
+    if let Some(icon) = c.drag_icon.as_ref().filter(|i| i.alive()) {
+        crate::render::each_in_cursor_tree(icon, |s, d| f(s, d, drawn));
+    }
+}
+
+impl Comp {
+    /// The output's scale now.
+    pub fn scale(&self) -> f64 {
+        self.output.current_scale().fractional_scale()
+    }
+
+    /// The way scales between whole numbers are drawn now.
+    pub fn scale_way(&self) -> Way {
+        self.output.user_data().get::<WayCell>().map(|w| w.get()).unwrap_or_default()
+    }
+
+    /// Why the way in force is not the one asked, if it is not.
+    pub fn scale_way_note(&self) -> Option<String> {
+        self.output.user_data().get::<WayCell>().and_then(|w| w.note())
+    }
+
+    /// The scale the scene is composed at, and that clients and the painter
+    /// are told: the output's in the exact way, its next whole number in the
+    /// shrink way (the composed picture is then shrunk to the screen).
+    pub fn draw_scale(&self) -> f64 {
+        let s = self.scale();
+        match self.scale_way() {
+            Way::Shrink if s > 1.0 && s.fract() != 0.0 => s.ceil(),
+            _ => s,
+        }
+    }
+
+    /// Why the shrink way cannot draw `scale` on this output, if it cannot
+    /// (and is asked to: at a whole scale or below 1 there is nothing to
+    /// refuse).
+    pub fn shrink_refusal(&self, scale: f64, way: Way) -> Option<String> {
+        if way != Way::Shrink || scale <= 1.0 || scale.fract() == 0.0 {
+            return None;
+        }
+        let Some(px) = mode_px(&self.output) else {
+            return Some("the shrink way needs the output's size, and it has none".into());
+        };
+        let max = (self.max_texture as i64).min(SHRINK_MAX_SIDE);
+        shrink_plan(px, scale, max).is_none().then(|| {
+            format!(
+                "the shrink way at {scale} would compose a picture over {max} pixels a side (the renderer's limit within {SHRINK_MAX_SIDE}) or {SHRINK_MAX_PIXELS} pixels"
+            )
+        })
+    }
+
+    /// Why `scale` cannot be the output's, if it cannot: below 1, one that
+    /// makes the output larger in points than `LOGICAL_MAX_SIDE` (or the
+    /// renderer's limit, if lower) a side.
+    pub fn logical_refusal(&self, scale: f64) -> Option<String> {
+        logical_refused(mode_px(&self.output)?, scale, self.max_texture as i64)
+    }
+
+    /// The way at the start: the one asked, if the shrink way can draw the
+    /// scale; else exact, and why (in the log and the control socket's
+    /// `scale`).
+    pub fn start_way(&mut self, way: Way) {
+        let note = self.shrink_refusal(self.scale(), way);
+        if let Some(n) = &note {
+            tracing::warn!("{n}: drawn the exact way");
+        }
+        if let Some(w) = self.output.user_data().get::<WayCell>() {
+            w.set(if note.is_some() { Way::Exact } else { way }, note);
+        }
+    }
+
+    /// The shrink way's picture could not be made when drawing: the way
+    /// becomes exact for real, every surface is told, and why is kept for
+    /// the control socket's `scale`. Nothing is tried again at each frame.
+    /// The caller schedules the next frame (unless its own frame failed:
+    /// frame_failed's retry keeps its backoff).
+    pub fn shrink_failed(&mut self, why: String) {
+        tracing::warn!("the shrink way's picture: {why}; drawn the exact way from now on");
+        if let Some(w) = self.output.user_data().get::<WayCell>() {
+            w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
+        }
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        self.backend.redraw_all();
+    }
+
+    /// A surface told the scale it is to draw at (`scale_for`): its
+    /// preferred buffer scale (the next whole number) and its fractional
+    /// scale. Each is sent only when it changes, so this is cheap at every
+    /// commit.
+    pub fn tell_scale(&self, surface: &WlSurface, data: &SurfaceData, scale: f64) {
+        send_surface_state(surface, data, whole(scale), smithay::utils::Transform::Normal);
+        with_fractional_scale(data, |fs| fs.set_preferred_scale(scale));
+    }
+
+    /// The scale a surface is drawn at: the cursor's (its surface and its
+    /// subsurfaces), in the output's pass, at the output's scale; any other
+    /// at `draw_scale` (in the shrink way, the whole number the picture is
+    /// composed at). 9 of the outside reading of T352. The surface's
+    /// parents are walked up to `CURSOR_NODES` (a deeper one is no cursor
+    /// that is drawn: `render::cursor_surface_ok`).
+    pub fn scale_for(&self, surface: &WlSurface) -> f64 {
+        if let CursorImageStatus::Surface(c) = &self.cursor_status {
+            let mut s = surface.clone();
+            for _ in 0..=crate::render::CURSOR_NODES {
+                if &s == c {
+                    return self.scale();
+                }
+                match get_parent(&s) {
+                    Some(p) => s = p,
+                    None => break,
+                }
+            }
+        }
+        self.draw_scale()
+    }
+
+    /// `tell_scale` for one surface, at its scale.
+    pub fn tell_scale_one(&self, surface: &WlSurface) {
+        let scale = self.scale_for(surface);
+        with_states(surface, |data| self.tell_scale(surface, data, scale));
+    }
+
+    /// `tell_scale` for a surface and its subsurfaces (a cursor, an icon),
+    /// to `CURSOR_NODES` of them, at `scale`.
+    pub fn tell_scale_tree(&self, surface: &WlSurface, scale: f64) {
+        crate::render::each_in_cursor_tree(surface, |s, d| self.tell_scale(s, d, scale));
+    }
+
+    /// Change the output's scale at run time (the control socket's
+    /// `set_scale`). Everything follows before the next frame, in the
+    /// order of this module's documentation. `way`: the way to draw it in
+    /// (None: as now).
+    pub fn set_scale(&mut self, scale: f64, way: Option<Way>) -> Result<f64, String> {
+        let s120 = to_120(scale).ok_or_else(|| format!("a scale is between {} and {}", MIN_120 as f64 / 120.0, MAX_120 as f64 / 120.0))?;
+        let new = s120 as f64 / 120.0;
+        let old = self.scale();
+        let old_way = self.scale_way();
+        let asked = way;
+        let way = way.unwrap_or(old_way);
+        if let Some(why) = self.shrink_refusal(new, way).or_else(|| self.logical_refusal(new)) {
+            return Err(why);
+        }
+        if (new - old).abs() < f64::EPSILON {
+            // The same scale: the way changes only when one is asked (the
+            // way in force and why are kept otherwise).
+            if let Some(way) = asked
+                && (way != old_way || self.scale_way_note().is_some())
+            {
+                self.set_way(way);
+            }
+            return Ok(new);
+        }
+        let now = smithay::backend::input::InputTime::now();
+        // A move or resize held by the pointer ends before anything moves:
+        // it counts from where the pointer and the window were in points.
+        let pointer = self.seat.get_pointer().unwrap();
+        let held = pointer
+            .with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>() || g.is::<PopupPointerGrab<Comp>>())
+            .unwrap_or(false);
+        if held {
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), now);
+        }
+        // Popups are dismissed: their place was chosen at the old size. A
+        // popup grab ends here, not when the client answers popup_done
+        // (B2): the keyboard goes back to the popup's window.
+        self.dismiss_popups();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        if keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
+            keyboard.unset_grab(self);
+            // Back to the popup's window if it is one on screen, else on
+            // (T441).
+            let root = self.client_grab.as_ref().and_then(|g| g.popup_root.clone());
+            match root.filter(|r| r.alive() && self.window_of(r).is_some()) {
+                Some(root) if keyboard.current_focus().as_ref() != Some(&root) => {
+                    keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+                }
+                Some(_) => {}
+                None => self.keyboard_to_top(),
+            }
+        }
+        if self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
+            self.client_grab = None;
+        }
+        if let Some(w) = self.output.user_data().get::<WayCell>() {
+            w.set(way, None);
+        }
+        // The pointer stays on the same device pixel.
+        let at = pointer.current_location();
+        let before = self.usable_rect();
+        // Which windows nobody has moved or resized since they were placed.
+        let placed: Vec<(Window, bool)> = self.space.elements().map(|w| (w.clone(), crate::state::untouched(w))).collect();
+
+        self.output.change_current_state(None, None, Some(Scale::Fractional(new)), None);
+        self.cursor_arrow = crate::cursor::arrow(whole(new));
+        tracing::info!("the output's scale: {old} to {new}");
+        // Every surface told its scale before any configure.
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+
+        // The shell's layer surfaces laid out on the new size (each told its
+        // new size); every toplevel's bounds; then the usable area, and
+        // maximized and fullscreen windows fitted to it (one configure each,
+        // bounds included).
+        layer_map_for_output(&self.output).arrange();
+        let bounds = self.usable_rect().size;
+        let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
+        for w in &windows {
+            if let Some(tl) = w.toplevel() {
+                tl.with_pending_state(|s| s.bounds = Some(bounds));
+            }
+        }
+        self.layers_changed_with(false);
+
+        // The other windows, from their homes (the module's notes); a
+        // maximized or fullscreen window's saved place is its home.
+        for (w, untouched) in placed {
+            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
+                if let Some(r) = crate::mode::saved_of(&w) {
+                    with_home(&w, |h| {
+                        h.get_or_insert(Home::at(r, before));
+                    });
+                }
+                continue;
+            }
+            let Some(loc) = self.space.element_location(&w) else { continue };
+            let now = crate::shape::geometry(&w).size;
+            let home = home_of(&w, Rectangle::new(loc, now), before);
+            let size = self.fit_size(home.rect.size, Comp::bar_of(&w)).unwrap_or(home.rect.size);
+            let want = if untouched { self.place_home(&w, home.rect.size) } else { self.keep_proportion(home.rect.loc, home.rect.size, home.area, size) };
+            let at = self.mode_reach_sized(&w, want, size);
+            if at != loc {
+                self.space.relocate_element(&w, at);
+            }
+            ask_size(&w, size, now);
+            with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
+        }
+        // The configures of what changed (bounds): sent once.
+        for w in &windows {
+            if let Some(tl) = w.toplevel()
+                && tl.is_initial_configure_sent()
+            {
+                crate::mode::configure(tl, true);
+            }
+        }
+
+        // The pointer on the same device pixel, in the new points (inside
+        // the output: its far edges keep their pixel); what is under it is
+        // told where it is now.
+        let out = self.output_rect();
+        let inside = |v: f64, n: i32| v.clamp(0.0, (n.max(1) as f64 - 1.0 / 1024.0).max(0.0));
+        let p: Point<f64, Logical> = (inside(at.x * old / new, out.size.w), inside(at.y * old / new, out.size.h)).into();
+        self.pointer_to(p, now);
+
+        // Drawn again in full.
+        self.backend.redraw_all();
+        tracing::info!("drawn the {} way", way.name());
+        self.pointer_moved = true;
+        self.schedule_redraw();
+        Ok(new)
+    }
+
+    /// The way changed, the scale not: the layout in points is the same;
+    /// every surface is told the scale it is to draw at now, the frames'
+    /// pieces are asked again at it, and the output is drawn again.
+    pub fn set_way(&mut self, way: Way) {
+        if let Some(w) = self.output.user_data().get::<WayCell>() {
+            w.set(way, None);
+        }
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        tracing::info!("the output's scale {} drawn the {} way", self.scale(), way.name());
+        self.backend.redraw_all();
+        self.schedule_redraw();
+    }
+
+    /// Every popup dismissed (a change of scale).
+    fn dismiss_popups(&mut self) {
+        let mut roots: Vec<WlSurface> = self.space.elements().chain(self.unmapped.iter()).filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
+        roots.extend(layer_map_for_output(&self.output).layers().map(|l| l.wl_surface().clone()));
+        for root in roots {
+            let popups: Vec<PopupKind> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
+            for p in popups {
+                tracing::debug!(target: "rouge_compositor::popup_grab", "popup dismissed: the scale changed");
+                let _ = PopupManager::dismiss_popup(&root, &p);
+            }
+        }
+    }
+
+    /// The usable area changed for another reason than the scale (a
+    /// reserving piece came, or its zone grew), from `before`: a window in
+    /// `Normal` that nobody moved or resized (`untouched`: the person's
+    /// grabs, or a size its client took on its own) whose frame, its bar
+    /// included, is no longer inside the area is placed again from its
+    /// home, as at a change of scale, once: the cascade from the home's size
+    /// if that fits (moved in, its size kept, nothing asked), else the
+    /// fitted size at the area's top left (one configure). One the person
+    /// moved stays where they put it; one still inside is not touched.
+    pub(crate) fn refit_to_usable(&mut self, before: Rectangle<i32, Logical>) {
+        let u = self.usable_rect();
+        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        for w in windows {
+            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal || !crate::state::untouched(&w) {
+                continue;
+            }
+            let Some(loc) = self.space.element_location(&w) else { continue };
+            let now = crate::shape::geometry(&w).size;
+            let bar = Comp::bar_of(&w);
+            let frame = Rectangle::new((loc.x, loc.y.saturating_sub(bar)).into(), (now.w, now.h.saturating_add(bar)).into());
+            if u.contains_rect(frame) {
+                continue;
+            }
+            let home = home_of(&w, Rectangle::new(loc, now), before);
+            let size = self.fit_size(home.rect.size, bar).unwrap_or(home.rect.size);
+            let want = self.place_home(&w, home.rect.size);
+            let at = self.mode_reach_sized(&w, want, size);
+            tracing::info!(
+                "window {} placed again in the usable area: {},{} {}x{} to {},{} {}x{}",
+                crate::state::win_id(&w),
+                loc.x,
+                loc.y,
+                now.w,
+                now.h,
+                at.x,
+                at.y,
+                size.w,
+                size.h
+            );
+            if at != loc {
+                self.space.relocate_element(&w, at);
+            }
+            ask_size(&w, size, now);
+            with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
+            if let Some(tl) = w.toplevel()
+                && tl.is_initial_configure_sent()
+            {
+                crate::mode::configure(tl, true);
+            }
+        }
+    }
+
+    /// A window taken out of a mode with a home (kept at a change of scale
+    /// while it was in the mode): the home fitted to the area as it is now,
+    /// at its proportion of the room; None without one.
+    pub(crate) fn home_restore(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
+        let h = with_home(w, |h| *h).flatten()?;
+        let size = self.fit_size(h.rect.size, Comp::bar_of(w)).unwrap_or(h.rect.size);
+        let at = self.keep_proportion(h.rect.loc, h.rect.size, h.area, size);
+        with_home(w, |slot| *slot = Some(Home { asked: size, was: size, ..h }));
+        Some(Rectangle::new(at, size))
+    }
+
+    /// A moved window's place when the usable area's size in points
+    /// changes: at the same fraction (0 to 1) of the room around it, its
+    /// size `s0` in `before` and `s1` now; a window that overhung an edge
+    /// keeps its offset (`mode_reach` keeps it in reach).
+    fn keep_proportion(&self, loc: Point<i32, Logical>, s0: Size<i32, Logical>, before: Rectangle<i32, Logical>, s1: Size<i32, Logical>) -> Point<i32, Logical> {
+        let now = self.usable_rect();
+        let along = |p: i32, o0: i32, l0: i32, o1: i32, l1: i32, s0: i32, s1: i32| -> i32 {
+            let (room0, room1, off) = (l0 as i64 - s0 as i64, l1 as i64 - s1 as i64, p as i64 - o0 as i64);
+            let at = if room0 <= 0 || room1 <= 0 || off < 0 || off > room0 {
+                o1 as i64 + off
+            } else {
+                o1 as i64 + ((off as f64 / room0 as f64).clamp(0.0, 1.0) * room1 as f64).round() as i64
+            };
+            at.clamp(i32::MIN as i64, i32::MAX as i64) as i32
+        };
+        Point::from((
+            along(loc.x, before.loc.x, before.size.w, now.loc.x, now.size.w, s0.w, s1.w),
+            along(loc.y, before.loc.y, before.size.h, now.loc.y, now.size.h, s0.h, s1.h),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn panel(w: i32, h: i32, mm: (u32, u32), internal: bool) -> Panel {
+        Panel { px: (w, h), mm: Some(mm), internal }
+    }
+
+    #[test]
+    fn defaults_from_density() {
+        // A 13.3-inch 2560x1600 laptop panel (about 227 pixels an inch): 2
+        // among whole steps (1.75 with the quarter steps of D208).
+        assert_eq!(default_for(&panel(2560, 1600, (286, 179), true)).0, 2.0);
+        // A 27-inch 4K screen (163): 2 among whole steps (1.5 later).
+        assert_eq!(default_for(&panel(3840, 2160, (597, 336), false)).0, 2.0);
+        // A 27-inch 5K screen (218): 2.
+        assert_eq!(default_for(&panel(5120, 2880, (597, 336), false)).0, 2.0);
+        // A 24-inch 1080p screen (92): 1.
+        assert_eq!(default_for(&panel(1920, 1080, (531, 299), false)).0, 1.0);
+        // A 14-inch 3024x1964 panel (254): 2.
+        assert_eq!(default_for(&panel(3024, 1964, (302, 196), true)).0, 2.0);
+    }
+
+    #[test]
+    fn missing_or_absurd_sizes_give_one() {
+        assert_eq!(default_for(&Panel { px: (2560, 1600), mm: None, internal: true }).0, 1.0);
+        assert_eq!(default_for(&panel(2560, 1600, (0, 0), true)).0, 1.0);
+        assert_eq!(default_for(&panel(2560, 1600, (0, 179), true)).0, 1.0);
+        // A projector that says 3 metres: 1.
+        assert_eq!(default_for(&panel(1920, 1080, (3000, 1700), false)).0, 1.0);
+        // An aspect ratio given as a size (16x9 mm): far too dense.
+        assert_eq!(default_for(&panel(1920, 1080, (16, 9), false)).0, 1.0);
+        // Width and height that disagree.
+        assert_eq!(default_for(&panel(2560, 1600, (286, 90), true)).0, 1.0);
+        // Pixels of nothing.
+        assert_eq!(default_for(&panel(0, 0, (286, 179), true)).0, 1.0);
+    }
+
+    #[test]
+    fn nudged_so_the_screen_divides() {
+        // 3840x2160 at 1.5 is 2560x1440: kept.
+        assert_eq!(nudge(1.5, (3840, 2160)), 1.5);
+        // 2256x1504 at 1.5 is 1504x1002.67: nudged to 188/120 (1440x960).
+        assert_eq!(nudge(1.5, (2256, 1504)), 188.0 / 120.0);
+        // 2560x1600 at 1.5: 192/120 (1600x1000).
+        assert_eq!(nudge(1.5, (2560, 1600)), 1.6);
+        // 2560x1600 at 1.25: 2048x1280, kept.
+        assert_eq!(nudge(1.25, (2560, 1600)), 1.25);
+        // Whole scales of an even screen are kept.
+        assert_eq!(nudge(2.0, (2560, 1600)), 2.0);
+        // A screen no scale near divides (a prime width): the step itself.
+        assert_eq!(nudge(1.5, (1999, 1000)), 1.5);
+        for (step, got) in steps((2560, 1600)) {
+            assert!((got - step).abs() <= step * 0.08 + 1e-9, "{step} -> {got}");
+        }
+    }
+
+    #[test]
+    fn shrink_bounded() {
+        // 2560x1600 at 1.6: 1600x1000 points, composed at 2.
+        assert_eq!(shrink_size((2560, 1600), 1.6, SHRINK_MAX_SIDE), Some((3200, 2000)));
+        // 3840x2160 at 1.5: 5120x2880.
+        assert_eq!(shrink_size((3840, 2160), 1.5, SHRINK_MAX_SIDE), Some((5120, 2880)));
+        // Whole scales and scales up to 1 are not shrunk.
+        assert_eq!(shrink_size((3840, 2160), 2.0, SHRINK_MAX_SIDE), None);
+        assert_eq!(shrink_size((3840, 2160), 0.75, SHRINK_MAX_SIDE), None);
+        assert_eq!(shrink_size((3840, 2160), 0.25, SHRINK_MAX_SIDE), None);
+        // 4K just above 1: 3809x2143 points at 2 is 7618x4286, 32.6 million
+        // pixels: within.
+        assert!(shrink_size((3840, 2160), 121.0 / 120.0, SHRINK_MAX_SIDE).is_some());
+        // 8K just above 1: 15234x8570, over the bounds.
+        assert_eq!(shrink_size((7680, 4320), 121.0 / 120.0, SHRINK_MAX_SIDE), None);
+        // 8K at 1.5: 10240x5760, 59 million pixels: within.
+        assert_eq!(shrink_size((7680, 4320), 1.5, SHRINK_MAX_SIDE), Some((10240, 5760)));
+        // At 7.5 the next whole scale is 8: 4K is 512x288 points, 4096x2304.
+        assert_eq!(shrink_size((3840, 2160), 7.5, SHRINK_MAX_SIDE), Some((4096, 2304)));
+        // A screen of no size, or none at all: not shrunk (review 8).
+        assert_eq!(shrink_size((0, 0), 1.5, SHRINK_MAX_SIDE), None);
+        assert_eq!(shrink_size((1920, 0), 1.5, SHRINK_MAX_SIDE), None);
+        // Sizes in whole 120ths, not floating division (review 13): 1.4
+        // divides these exactly.
+        assert_eq!(shrink_size((2688, 1512), 168.0 / 120.0, SHRINK_MAX_SIDE), Some((3840, 2160)));
+        assert_eq!(shrink_size((2800, 1750), 168.0 / 120.0, SHRINK_MAX_SIDE), Some((4000, 2500)));
+        assert_eq!(shrink_size((1400, 1050), 168.0 / 120.0, SHRINK_MAX_SIDE), Some((2000, 1500)));
+        // A scale that does not divide: the size in points rounded up, as
+        // the output's (1920 at 361/120 is 638.2 points: 639, at 4).
+        assert_eq!(shrink_size((1920, 1080), 361.0 / 120.0, SHRINK_MAX_SIDE), Some((2556, 1440)));
+        // The renderer's own limit (review 9).
+        assert_eq!(shrink_size((1200, 900), 1.5, 1000), None);
+        assert_eq!(shrink_size((1200, 900), 1.5, 1600), Some((1600, 1200)));
+    }
+
+    #[test]
+    fn review_nudge_and_bounds() {
+        // Within 8% of the scale asked, never more (review 12): 1.85 on
+        // 1366x768 has no scale within 8% that divides: kept.
+        assert_eq!(nudge(1.85, (1366, 768)), 1.85);
+        // The nearest measured from the scale asked, before rounding.
+        assert_eq!(nudge(1.295, (1920, 1080)), 160.0 / 120.0);
+        // Every result within 8%, over many screens and steps.
+        for w in (600..4000).step_by(37) {
+            for h in (400..2600).step_by(53) {
+                for q in 4..=12 {
+                    let step = q as f64 / 4.0;
+                    let got = nudge(step, (w, h));
+                    assert!((got - step).abs() <= step * 0.08 + 1e-12, "{step} on {w}x{h}: {got}");
+                }
+            }
+        }
+        // The range checked before rounding (review 14).
+        assert_eq!(to_120(0.249), None);
+        assert_eq!(to_120(8.001), None);
+        assert_eq!(to_120(0.25), Some(30));
+        assert_eq!(to_120(8.0), Some(960));
+        // The same panel either way round (review 15).
+        let a = default_for(&panel(1700, 1000, (200, 100), false)).0;
+        let b = default_for(&panel(1000, 1700, (100, 200), false)).0;
+        assert_eq!(a, b);
+        let a = default_for(&panel(1904, 1600, (406, 406), false)).0;
+        let b = default_for(&panel(1600, 1904, (406, 406), false)).0;
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn scales_in_120ths() {
+        assert_eq!(to_120(2.0), Some(240));
+        assert_eq!(to_120(1.5), Some(180));
+        assert_eq!(to_120(0.0), None);
+        assert_eq!(to_120(-1.0), None);
+        assert_eq!(to_120(f64::NAN), None);
+        assert_eq!(to_120(f64::INFINITY), None);
+        assert_eq!(to_120(100.0), None);
+        assert_eq!(whole(1.25), 2);
+        assert_eq!(whole(2.0), 2);
+        assert_eq!(whole(0.5), 1);
+    }
+
+    /// A3 and B1 of the outside review: one calculation, bounded whatever
+    /// it is given, and its picture shown on exactly the screen.
+    #[test]
+    fn shrink_plans() {
+        // The case where the two calculations disagreed: Smithay's space
+        // makes 2688 / 1.4 1921 points (1920.0000000000002 rounded up).
+        let p = shrink_plan((2688, 1512), 1.4, 3840).unwrap();
+        assert_eq!((p.at, p.picture, p.shown, p.screen), (2, (3840, 2160), (3840.0, 2160.0), (2688, 1512)));
+        // At a scale that does not divide the screen, the part shown is
+        // within the picture, and shown × scale / at is the screen.
+        for (px, scale) in [((1920, 1080), 1.75), ((1001, 1001), 7.25), ((2560, 1600), 1.25), ((3840, 2160), 1.5)] {
+            let p = shrink_plan(px, scale, SHRINK_MAX_SIDE).unwrap();
+            assert!(p.shown.0 <= p.picture.0 as f64 && p.shown.1 <= p.picture.1 as f64, "{px:?} {scale}");
+            assert!((p.shown.0 * scale / p.at as f64 - px.0 as f64).abs() < 1e-9, "{px:?} {scale}");
+            assert!((p.shown.1 * scale / p.at as f64 - px.1 as f64).abs() < 1e-9, "{px:?} {scale}");
+            assert_eq!(p.screen, px);
+        }
+        // Its own bounds, whatever limit it is given; no scale that is not one.
+        assert_eq!(shrink_plan((20000, 100), 1.5, i64::MAX), None);
+        assert_eq!(shrink_plan((10000, 10000), 1.5, i64::MAX), None);
+        assert_eq!(shrink_plan((1920, 1080), f64::NAN, i64::MAX), None);
+        assert_eq!(shrink_plan((1920, 1080), 0.0, i64::MAX), None);
+        assert_eq!(shrink_plan((1920, 1080), 2.0, i64::MAX), None);
+        assert_eq!(shrink_plan((0, 1080), 1.5, i64::MAX), None);
+    }
+
+    /// A4 of the outside review: a bound on the output's size in points.
+    #[test]
+    fn logical_bound() {
+        assert!(logical_refused((3840, 2160), 0.25, i64::MAX).is_some());
+        assert_eq!(logical_refused((3840, 2160), 0.5, i64::MAX), None);
+        assert!(logical_refused((3840, 2160), 0.5, 4096).is_some());
+        assert_eq!(logical_refused((1280, 800), 0.25, i64::MAX), None);
+        // 1 or more: never, whatever the screen and the limit.
+        assert_eq!(logical_refused((15360, 8640), 1.0, 4096), None);
+        assert_eq!(logical_refused((3840, 2160), f64::NAN, i64::MAX), None);
+    }
+}

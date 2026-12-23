@@ -9,6 +9,7 @@ import { x, minus, plus } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";
 import { Icon } from "./icon.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -27,7 +28,7 @@ export interface WindowControlProps {
   readonly hasGlyph?: boolean;
   /** Drawn pressed, for a picture of it (a pressed control otherwise darkens on its own). */
   readonly isPressed?: boolean;
-  readonly label?: string;
+  readonly label?: Text;
   readonly testID?: string;
   readonly onPress?: () => void;
 }

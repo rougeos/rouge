@@ -18,6 +18,11 @@ where the code still leans on things only Rune does, and what is left on Rune's 
   (`inspect.rs`) with its review requests (`review.rs`), the tree described for them
   (`describe.rs`) and style overrides (`overrides.rs`). Its dependencies are serde and
   serde_json. Its tests run with no window and no display.
+- `crates/autocorrect` (`kit-autocorrect`): ours, and names no renderer and no dictionary. The
+  rule that corrects a typed word, its word lists (`data/`, under their own licences) and their
+  loader, which reads them off the asking thread (its README; docs/proposals/autocorrect.md).
+  Its one dependency is flate2. The caller says which words the user's dictionary accepts: in
+  kit, the renderer's `accepted_in`, from stage 3.
 - `crates/backend-rune` (`kit-backend-rune`): the only crate that names Rune. It turns the
   core's tree into Rune elements each time Rune runs its view (`view.rs`, `paint.rs`,
   `motion.rs`, `live.rs`, `icons.rs`), turns Rune's callbacks into the core's events
@@ -91,20 +96,42 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | --- | --- |
 | `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `value`, `bounds` `[x, y, w, h]` in window points, `states`, `misspelled` (a text field's words marked as misspelled, in order; absent when none) and `children`. |
 | `{"op":"commands"}` | The window's commands as its registry last published them ([commands.md](commands.md)): the platform, each command with its `id`, `title`, `shortcuts`, `isEnabled`, `isClaimed`, `isChecked`, `handlers` and `hasConflict`, the menus as drawn, and the last errors. `null` for an app that has no command registry. |
-| `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id. |
+| `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id, on the node as it is once the app has answered the input sent before the request (T440): it first waits, up to 2 s, until the app has answered the last input it was sent and the batches it sent with that answer are applied (not the streams: `idle` below), then acts. Input held in the renderer for the app's answer (T444) is waited for too: it came first. A refusal ("target declined action") is retried while an answer is outstanding and for 200 ms after, within the 2 s, and a tree revision refused because the window still has a commit or input queued is retried 5 ms later, within the same 2 s; its error then says which: "still refused N ms after the app had answered the input before it", or "the app had not answered after N ms: the last input unanswered, B batches not applied". |
 | `{"op":"snapshot","path":P}` | Write a PNG of the window as the backend drew it. |
-| `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending and no image element is loading its picture, or the timeout. |
+| `{"op":"idle","timeout":S}` | Wait until the app has answered the last input it was sent (the events a press, key or text made, not the streams a list or a drag sends: `busy.rs`, `input_made`), the batches it sent with that answer are applied and no input waits in the renderer's hold (T444), then until no animation or rebuild is pending and no image element is loading its picture, or the timeout. Held input let go sends the app its event, so the app is waited for again, up to three times. |
 | `{"op":"frames"}` | The number of frames presented so far. |
 | `{"op":"present","timeout":S}` | Draws one more frame, even with nothing changed, and answers once it is on screen: `frame` (its sequence number), `batch` (the last batch applied before it), and `shown`: `"display"` when the display system confirmed it (with `shownAt`, ms on the wall clock), `"sent"` when the platform only took it; `discarded: true` if the window hid first. A picture taken after the answer shows at least everything applied before the request: `kitapp.screenshot` asks for it before each capture, and returns the answer (T173). It sees only what the backend has applied: an app still answering an input commits later, so a check that acted waits for the app first. The software painter on Wayland answers `"sent"` until the renderer carries `patches/rune/proposed/cpu-presentation-feedback.patch`, then `"display"`. |
 | `{"op":"drawn","id":S}` or `{"op":"drawn","ids":[S…]}` | What is drawn now for a node (by `id`, else key), mid-animation included: `bounds` as drawn, `target` (where it is going), `opacity` (its own times its layer's), `scale`, `fill` (`#rrggbbaa`, absent when none), `moving`, `exiting` (removed and still drawn). `null` for a node not drawn. With `ids`, an object keyed by id, all read from the same frame. The motion checks sample it in wall time. |
 | `{"op":"appearance","dark":true\|false\|null}` | Draw the window light or dark, or follow the system again (`null`). |
 | `{"op":"reduced_motion","on":true\|false\|null}` | Tests only: draw as if the system asked for reduced motion, or did not, or follow the system again (`null`). Under it the renderer drops travel (slides, rolls, scales) and keeps a short fade. The interface cannot read the setting; nothing but tests should set it. |
 | `{"op":"lists"[,"record":B]}` | Each list's rows in the last presented frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns the recording (docs/lists.md, "Checking it"). |
-| `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"). Answered without the interface thread. |
+| `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"); `watcher`: whether the watchdog is parked (nothing to watch) and how often it has been woken. Answered without the interface thread. |
 | `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
 | `{"op":"drags"}` | The delay of the recent drags, from each pointer input to the frame that showed it, with its stages (docs/protocol.md, "Drag delay"). Read only, recorded always, answered off the interface thread. |
 | `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`. |
 | `{"op":"unsettled"}` | Every element drawn in the last frame that is not at rest: entering, leaving, or with any change playing (one drawn invisible or of no size is left out: it shows nothing). Each with `id` (else the backend's key), `path`, `opacity` as drawn, `bounds`, and `target` when it differs. The first-frame checks sample it (`tests/lib/frames.py`). |
+
+**In an app of shell surfaces** ([shell-surfaces.md](shell-surfaces.md), T543), the requests
+that take a window take a surface: `act`, `snapshot`, `idle` and `drawn` take `"surface"`, the
+surface's name. Without one they take the one surface asked to be shown (opening or shown), and
+answer an error when none is or several are; in an app with a window, a `surface` is an error.
+`tree` answers every surface, each with its content (below). What the renderer gives a surface
+is not all it gives a window, so:
+
+- `tree`: each `shellSurface` node holds the surface's content as the renderer describes it, with
+  the same roles, ids, labels and states as a window's, its bounds in the surface's points.
+  Nothing while the surface is hidden.
+- `idle`: the renderer's own wait takes windows only. The backend reads the overlay's idle and
+  frame count in the renderer's `windows` answer, every 16 ms, until two reads in a row say idle
+  with the same frame, the app has answered every event and every batch it sent is applied, and
+  no picture is loading (`wait_overlay_idle` says why two reads).
+- `act`: the renderer takes actions on windows only. A press is sent as a pointer press at the
+  node, through the renderer's input path (its hit test, as a person's press goes); `focus`
+  answers an error that says so.
+- `snapshot`: the renderer draws no picture of a surface, and the request answers an error. A
+  surface's picture is what the display shows there: `kitapp.surface_picture(app, surface, rect,
+  path)` takes it from the display (grim), at the place the caller gave the surface, checked
+  against the surface's size in the tree. It is not the app's own render.
 
 **Review requests** (`crates/core/src/review.rs`), for tools that look at, measure and adjust an
 interface precisely (the canvas's control API, [canvas-control.md](canvas-control.md)). The core
@@ -120,7 +147,7 @@ drawn (`layout`), read and write access to the core's tree and overrides on the 
 | `{"op":"force","id":S,"states":{"press":true}}` | Forces states for the next frames: `hover`, `press`, `focus` (the focus style and ring drawn always, as keyboard focus shows them; real focus does not move), `open`, `checked`, `selected`, `highlighted`, `invalid`, `disabled`; `false` releases one. `press` and `focus` are the states the `force` prop sets ([protocol.md](protocol.md)): the core joins the two and paints them in one place (`Style::forced`), so it works for any element, not only our components. |
 | `{"op":"override","id":S,"style":{…},"replace":B,"label":L}` | Tries a style object on an element, merged after its own (or, with `replace`, instead of its classes); `"style":null` removes it. |
 | `{"op":"overrides"}`, `{"op":"clear"[,"id":S]}` | The overrides in effect; remove all, or one element's. |
-| `{"op":"resize","width":W,"height":H}` | Asks for the window's content size in points. |
+| `{"op":"resize","width":W,"height":H}` | Asks for the window's content size in points; answers `{"width","height"}`, the size it was given: never below the window's minimum ([shell-surfaces.md](shell-surfaces.md), `minSize`), and a clamped size is said in the app's log. |
 
 Overrides live in the core (`crates/core/src/overrides.rs`, `Overrides::effective_style`): the
 backend asks it for the style to draw instead of merging `tw` and `style` itself, which without
@@ -398,9 +425,8 @@ carry (`patches/rune/README.md`).
   overshoots; `u` is the speed a glide reaches the end with (`a` 0.31), or the fingers' speed
   when they lift past the end while still pulling (`a` 0.273, the renderer's
   `ScrollPhysics::lift_carry`: a native list's, fitted on its returns under real fingers, T331),
-  zero after a held drag. The earlier 0.31 for a lift stays a switch away: the protocol's request
-  `{"op":"lift-return","lift":"native"|"earlier"}` (core `LiftReturn`, default `Native`) sets it
-  for the process, and the canvas's "Glide and stretch" entry has the switch.
+  zero after a held drag. There is no switch for it since the owner chose the native one (T331,
+  2026-12-22).
 - **Mouse wheel on macOS:** 10 points a line, at once (AppKit's); elsewhere the renderer's own.
 
 The values, how each was read and checked against AppKit, and the replay checks that hold them

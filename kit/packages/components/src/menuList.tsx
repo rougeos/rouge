@@ -15,9 +15,10 @@
 //     still moving: AppKit opened it 207 to 215 ms after the pointer arrived, either way) or by
 //     the arrow keys. A press on it, Right (the end direction), Return or Space open it at once
 //     with its first item highlighted and the keys in it.
-//   - The submenu's first row lines up with its item; it opens 1 pt past the menu's end edge
-//     and flips to the start edge where the window has no room. (AppKit lays it 5 pt over the
-//     edge, measured; the owner asked for a point of space between the two, 2026-12-18, T125.)
+//   - The submenu's first row lines up with its item; it lies 4 pt over the menu's end edge
+//     (SUBMENU_GAP) and flips to the start edge where the window has no room. (AppKit lays it
+//     5 pt over the edge, measured. The owner asked for a point of space between the two on
+//     2026-12-18, T125, and replaced it with an overlap of 4 on 2026-12-21, T337.)
 //   - Moving to another item closes the submenu at once (AppKit: 3 ms), unless the pointer is on
 //     its way to the submenu (the safe triangle; the owner asked for it by name, 2026-12-18,
 //     T141). The triangle runs from the apex, the last point the pointer was accepted at, to the
@@ -43,6 +44,16 @@
 // row lies over the trigger with its text in the same place (AppKit gives a pop-up button's menu
 // the button's font). The menu bar (MenuBar) opens one menu at a time and, while one is open,
 // moves to another title under the pointer or with Left and Right, as AppKit's does.
+//
+// A row's parts, from its start (the owner settled them in the canvas's Dropdowns page,
+// 2026-12-21, T337): 10 pt of padding; an icon of the size's icon (14 pt in a menu) and 9 pt to
+// the label, on every row of a menu where any row has an icon (a row without one keeps the space,
+// so the labels line up); the label; a shortcut, lighter; and one end column, 12 pt after the
+// shortcut, that holds a check or a submenu's chevron. The end column is kept only on a row that
+// can be checked or has a submenu, so every other row's shortcut runs to the row's end padding,
+// as a check and a chevron do. A row that can be checked draws no shortcut (the owner: "the case
+// with checkmark + shorcuts doesn't look good. I don't think we should support both for now."):
+// its key still works, being its command's.
 import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
 import { native, type KeyDownEvent, type OverlaySpec } from "@rouge-kit/react";
@@ -53,6 +64,7 @@ import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, 
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -78,7 +90,7 @@ function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
 
 export interface MenuListProps {
   /** The popup's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly entries: MenuEntry[];
   readonly role: "menu" | "listbox";
   readonly overlay: OverlaySpec;
@@ -115,7 +127,7 @@ export interface MenuListProps {
 // Style.
 //
 
-// frosted-2 over the popup blur, a hairline, radius 12, the soft short shadow (shadow-menu: the
+// The material (bg-material over backdrop-material, T061), a hairline, radius 12, the soft short shadow (shadow-menu: the
 // Shadows entry's candidate C in light), 4 pt above and below the rows.
 const Surface = tiwi.view`
   flex
@@ -124,8 +136,8 @@ const Surface = tiwi.view`
   min-w-40
   rounded-xl
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
   dark:border-line-2
@@ -189,7 +201,7 @@ const Slot = tiwi.view`
 
   ${{
     at: {
-      lead: "me-2",
+      lead: "me-[9px]",
       trail: `
         ms-3
         text-secondary
@@ -242,8 +254,6 @@ export const MenuList: FC<MenuListProps> = props => {
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
   const typed = useRef({ text: "", at: 0 });
   const hasIcons = items.some((i) => i.icon);
-  const hasChecks = role === "listbox" || items.some((i) => i.isChecked !== undefined);
-  const hasSubmenus = items.some((i) => i.submenu);
   const isPreview = useInPreview();
   const lk = useAnchorKey(testID);
   const subSurface = useRef<any>(null);
@@ -402,7 +412,7 @@ export const MenuList: FC<MenuListProps> = props => {
     ty.at = now;
     const at = enabled.findIndex((i) => i.value === hi);
     const order = [...enabled.slice(at + (ty.text.length === 1 ? 1 : 0)), ...enabled.slice(0, at + (ty.text.length === 1 ? 1 : 0))];
-    const found = order.find((i) => i.label.toLowerCase().startsWith(ty.text));
+    const found = order.find((i) => String(i.label).toLowerCase().startsWith(ty.text));
     if (found) highlight(found.value);
   };
 
@@ -465,6 +475,7 @@ export const MenuList: FC<MenuListProps> = props => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
             if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
             const isOn = role === "listbox" ? e.value === selected : !!e.isChecked;
+            const isCheckable = role === "listbox" || e.isChecked !== undefined;
             return (
               <Row
                 key={e.value}
@@ -488,9 +499,8 @@ export const MenuList: FC<MenuListProps> = props => {
                 {hasIcons ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
                 <Label style={labelStyle(m)}>{e.label}</Label>
                 <Spacer />
-                {e.shortcut ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
-                {hasChecks ? <Slot $at="trail" style={slotStyle}>{isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
-                {hasSubmenus ? <Slot $at="trail" style={slotStyle}>{e.submenu ? <Icon icon={chevronRight} /> : undefined}</Slot> : undefined}
+                {e.shortcut && !isCheckable ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
+                {isCheckable || e.submenu ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-end`} role="none">{e.submenu ? <Icon icon={chevronRight} /> : isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
                 {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}
               </Row>
             );

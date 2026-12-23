@@ -1,11 +1,11 @@
 ---
 id: T080
 title: Scrolling: a native Mac list's physics become the default
-status: in-progress
+status: done
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T02:20Z
+updated: 2026-12-22T00:16Z
 parent: T020
 ---
 
@@ -102,3 +102,11 @@ Which is the default?
 - 2026-12-18T02:20Z Landed on main (333ab45) on run 50205580668, read by the coordinator (16 of 16 jobs passed):
   - the launch fitted to a native list is the default (our glide travels a median of 1.006 times the native list's distance over the owner's 22 recorded flicks, 0.96 to 1.30), the earlier launch a switch on the Glide and stretch entry.
   - The Mac module rebuilt (189 s) and the owner's canvas restarted healthy (135 entries, every file loaded). Left open for the owner: the feel under a real trackpad.
+- 2026-12-22T00:16Z done
+
+## Result
+
+Closed after the board review of 2026-12-22.
+Scrolling is a native Mac list's by default, with the launch fitted to the owner's recorded flicks, on main (333ab45 and what followed).
+The owner chose the fitted launch on 2026-12-18 and has used it daily since; their later remarks on the feel became tasks of their own (two-way panning, T220; the stretch at an edge, T331; the lift after a pause, T098).
+Scrolling on our own desktop is a different matter: T369.

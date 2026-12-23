@@ -10,12 +10,12 @@
 // and with a second window taking the selection, in the light and the dark appearance (T155). The
 // first pixel outside the edge is a thin outline in macOS's drawing and is not compared.
 //
-// Checks, in dark (the appearance T155 changed): the selected window's shadow is about as dark as
-// macOS's at 4, 16 and 32 points below (within 0.1 of its opacity) and about as large (the distance
-// where it falls under 2% within 12 points of macOS's); the unselected window's the same against
-// macOS's unselected one; and the selected one's clearly larger than the unselected one's. In
-// light: unchanged from before T155 (within 0.02); the proposed light values, behind the entry's
-// switch, are printed with --table and not judged. Exit status: the number of failed checks.
+// Checks, in each appearance: the selected window's shadow is about as dark as macOS's at 4, 16 and
+// 32 points below and beside (within 0.1 of its opacity) and about as large (the distance where it
+// falls under 2% within 12 points of macOS's); the unselected window's the same against macOS's
+// unselected one; and the selected one's clearly larger than the unselected one's. Dark was sized
+// first; light took the values fitted the same way when the owner chose them (2026-12-22). Exit
+// status: the number of failed checks.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readPng, at } from "./picture.mjs";
@@ -68,30 +68,30 @@ const fmt = (xs) => xs.map((v) => v.toFixed(2)).join(" ");
 const R = {};
 for (const ap of ["light", "dark"]) {
   const pic = readPng(join(dir, `${slug}.${ap}.png`), scale);
-  for (const when of ["before", "after", "proposed"]) for (const state of ["active", "inactive"]) R[`${ap}.${when}.${state}`] = profile(pic, box(`wsh-probe-${when}-${state}`));
+  for (const when of ["before", "after"]) for (const state of ["active", "inactive"]) R[`${ap}.${when}.${state}`] = profile(pic, box(`wsh-probe-${when}-${state}`));
 }
 if (table) {
   console.log(`opacity at ${D.join(", ")} pt beyond the edge; reach: where it falls under 2% below`);
   for (const ap of ["light", "dark"]) for (const state of ["active", "inactive"]) {
     const m = MACOS[`${ap}.${state}`];
-    for (const [who, p] of [["macOS", null], ["before", R[`${ap}.before.${state}`]], ["after", R[`${ap}.after.${state}`]], ...(ap === "light" ? [["proposed", R[`light.proposed.${state}`]]] : [])]) {
+    for (const [who, p] of [["macOS", null], ["before", R[`${ap}.before.${state}`]], ["after", R[`${ap}.after.${state}`]]]) {
       const v = (edge) => (p ? fmt(pick(p, edge)) : fmt(m[edge]));
       console.log(`${ap} ${state} ${who}: below ${v("below")} | side ${v("side")} | above ${v("above")} | reach ${p ? p.reach : m.reach}`);
     }
   }
 }
 const near = (p, m, edge) => [4, 16, 32].every((d) => Math.abs(p[edge][d - 1] - m[edge][D.indexOf(d)]) <= 0.1);
-for (const state of ["active", "inactive"]) {
-  const p = R[`dark.after.${state}`], m = MACOS[`dark.${state}`];
-  check(`shadows.window-macos.dark.${state}.darkness`, near(p, m, "below") && near(p, m, "side"),
-    `below ${fmt(pick(p, "below"))} against macOS ${fmt(m.below)}; side ${fmt(pick(p, "side"))} against ${fmt(m.side)}`);
-  check(`shadows.window-macos.dark.${state}.size`, Math.abs(p.reach - m.reach) <= 12, `falls under 2% at ${p.reach} pt below, macOS at ${m.reach} pt`);
-  const lb = R[`light.before.${state}`], la = R[`light.after.${state}`];
-  // To 32 pt: further out, the probes beside and below add their own shadows (110 and 130 pt apart).
-  const same = ["below", "side", "above"].every((e) => la[e].slice(0, 32).every((v, i) => Math.abs(v - lb[e][i]) <= 0.02));
-  check(`shadows.window-macos.light.${state}.unchanged`, same, `after ${fmt(pick(la, "below"))}, before ${fmt(pick(lb, "below"))} below`);
+for (const ap of ["light", "dark"]) {
+  for (const state of ["active", "inactive"]) {
+    const p = R[`${ap}.after.${state}`], m = MACOS[`${ap}.${state}`];
+    check(`shadows.window-macos.${ap}.${state}.darkness`, near(p, m, "below") && near(p, m, "side"),
+      `below ${fmt(pick(p, "below"))} against macOS ${fmt(m.below)}; side ${fmt(pick(p, "side"))} against ${fmt(m.side)}`);
+    check(`shadows.window-macos.${ap}.${state}.size`, Math.abs(p.reach - m.reach) <= 12, `falls under 2% at ${p.reach} pt below, macOS at ${m.reach} pt`);
+  }
+  const A = R[`${ap}.after.active`], I = R[`${ap}.after.inactive`];
+  // Light's step is macOS's own: 52 pt against 17, and .22 against .03 at 16 pt below.
+  const step = ap === "dark" ? 0.15 : 0.1;
+  check(`shadows.window-macos.${ap}.selected-over-unselected`, A.reach >= I.reach + 20 && A.below[15] > I.below[15] + step,
+    `selected reaches ${A.reach} pt and is ${A.below[15].toFixed(2)} at 16 pt; unselected ${I.reach} pt and ${I.below[15].toFixed(2)}`);
 }
-const A = R["dark.after.active"], I = R["dark.after.inactive"];
-check("shadows.window-macos.dark.selected-over-unselected", A.reach >= I.reach + 20 && A.below[15] > I.below[15] + 0.15,
-  `selected reaches ${A.reach} pt and is ${A.below[15].toFixed(2)} at 16 pt; unselected ${I.reach} pt and ${I.below[15].toFixed(2)}`);
 process.exitCode = failed;

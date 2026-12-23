@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T09:05Z
+updated: 2026-12-23T01:07Z
 ---
 
 ## Goal
@@ -448,6 +448,57 @@ Lean: 1
   - The background app itself came with stage 3, whose sizes are in this log above.
 - 2026-12-21T09:05Z checked: The desktop's background installed as a piece with its generated declaration;
 - 2026-12-21T09:05Z done
+- 2026-12-22T08:52Z t257-image: the root-workspace pin is named (main at 152a5462, T244 stage 2). Preparing the element changes for the new layout, the resolver, and G7's lower-corner check; no push before the kit coordinator's 'pin: go'.
+- 2026-12-22T08:55Z t257-image: the root-workspace pin (152a5462) is prepared on base/kit-root and committed locally, waiting for the kit coordinator's 'pin: go'.
+  - The resolver lays out the workspace from the repository's root and takes one trailing /*. Its 7 unit tests pass, and 9 fail against the old resolver.
+  - The three elements run it on the root.
+  - The lock's 127 outside packages are unchanged, so the npm sources stand.
+  - G7 judges a framed window's lower corners against 18.
+- 2026-12-22T09:03Z t257-image: base/kit-root pushed (794ab75d, the root-workspace pin 152a5462) on the kit coordinator's 'pin: go'. Full run 51017273529, no job named.
+- 2026-12-22T09:51Z t257-image: paused at the owner's request (09:51Z): nothing local runs; only the wait on GitHub run 51017273529 continues.
+- 2026-12-22T10:08Z t257-image: run 51017273529 (pin 152a5462) was red on G7's new corner check only. The test was at fault: the window opened with --title-bar hidden has no frame of ours.
+  - Fixed in b668f3b9: the session's demo is closed, and a framed demo is opened and kept.
+  - Full run 51029963631.
+  - The resolver's unit test runs in both lint jobs, about 0.3 to 0.6 s.
+- 2026-12-22T10:44Z t257-image: run 51029963631 on base/kit-root (pin 152a5462, the root workspace) is green, every job. Ready for the OS coordinator's merge.
+  - G7 passes every check: the lower corners read 18.25 and 18.0 against 18, and the console switch passes.
+- 2026-12-22T10:45Z t257-image: base/kit-root merged to main as 2d1085a0 by the OS coordinator (desktop at 152a5462; the npm workspace at the root). Main's run is 51037532333.
+- 2026-12-22T10:47Z t257-image: build/t257/ cleaned on the kit coordinator's word: 5.2 GB deleted. Only the last run's report remains (run-51029963631, 7 MB), kept until the lab machine's look at the corners is logged.
+- 2026-12-22T11:10Z t257-image: the owner's pause is lifted (11:10Z). Nothing of mine was waiting on it. Next: the next desktop pin on the kit coordinator's 'pin: go'.
+- 2026-12-22T12:39Z The five elements pinned to 3f53d06b on base/kit-hold; full run 51059433370.
+- 2026-12-22T12:44Z For the pin that brings T343 (OS coordinator, #1945): the element that installs the framework's native module installs each word list's NOTICE as /usr/share/licenses/<that element>/data/<set>/NOTICE, in the same commit, said in the message to the OS coordinator.
+  - 3f53d06b does not bring T343 (no NOTICE file in the tree yet), so nothing for this pin.
+- 2026-12-22T13:25Z T343's autocorrect is on main as 21acae15 (kit coordinator, #1995).
+  - For the first pin that includes it: kit/crates/autocorrect/data/NOTICE goes under /usr/share/licenses/<element>/data/<set>/NOTICE, in the commit that moves the pin.
+  - tests/data/NOTICE is build-time only and does not ship.
+  - No pin is asked for today.
+- 2026-12-22T15:02Z Pin 3f53d06b on main as 65d8a8a5. Next pin: autocorrect's data NOTICE under /usr/share/licenses/<element>/data/<set>/NOTICE.
+- 2026-12-22T18:06Z For the pin after 3f948386 (kit coordinator, #2703): its workspace holds apps/files and the material's renamed tokens.
+  - Before that push: compare the npm lock's outside packages against today's 127 and the offline inputs, and tell the kit and apps coordinators the difference.
+  - Files goes into the image only on the apps coordinator's word (T519), from their packaging list.
+- 2026-12-22T18:18Z A commit that is green on main could not be pinned by the image, for the second time: the image's package resolver refuses a folder under apps/ with no package file, which npm and kit's checks skip, and the Files merge added such a folder for Settings' tests. The apps coordinator fixed the tree (kit/t559-files-image). The coordinator asked for a guard: kit's own checks run the image's resolver on a clean copy of the workspace, so such a tree is red on its branch. Given to the spell agent, since the image's agent did not answer; both land on one run.
+- 2026-12-22T18:20Z The kit coordinator asked the spell-check agent for a guard, on branch kit/t257-resolver-guard (from kit/t559-files-image), now at 3bb6b898 [skip ci]. It makes 'green on main' mean 'the image's resolver accepts the tree'.
+  - kit/tests/ci/image-resolver.sh [REV]: git archive of REV into a temp folder, a stand-in tools folder with one package.json per outside package in package-lock.json, then that tree's own os/files/kit-launcher/node-modules.mjs run on it. It prints PASS, or FAIL with the resolver's message. If the file is missing or its usage line changes, it says so by name (the OS coordinator's request).
+  - It runs as the stage image-resolver in the unit suite, beside cargo-lock. The OS coordinator agreed to the shape.
+  - Which job runs it: the unit-pictures test job, on both architectures, after the build. On a branch, the build runs when the plan finds a changed file under the workflow's paths: kit/ (not its prose), apps/ (not *.md), the root package.json and package-lock.json, tools/task, the workflow, and the two compositor protocols. So a change under apps/ alone starts it; a change to os/ alone does not.
+  - The remote check (red on main, green on the branch) is waiting for a slot.
+- 2026-12-22T18:25Z The guard proven on the remote machine (run 20261222-182024-0ee0), head 3bb6b898; docs at 4a3a1149, all [skip ci].
+  - On the branch: PASS image-resolver: os/files/kit-launcher/node-modules.mjs accepts HEAD's tree (344 ms). That is 21 of the workspace's packages linked and 125 from the stand-in.
+  - On origin/main (ac2210f5): FAIL image-resolver: os/files/kit-launcher/node-modules.mjs refuses FETCH_HEAD's tree: workspace apps/settings: no package.json (171 ms).
+  - kit/docs/ci.md: the stage in the unit row of the checks' table, with its time and why it exists.
+  - No workflow run yet: the kit coordinator gives one for the fix and the guard together.
+- 2026-12-22T18:25Z The guard is written (kit/t257-resolver-guard): a stage of kit's unit suite copies the commit's tree clean, builds a stand-in for the build tools from the lock, and runs the image's own resolver on it. On the remote machine it fails on main's tree with the resolver's message (apps/settings has no package file) and passes with the apps coordinator's fix, in 0.2 to 0.4 s. It names the resolver's file if it moves or its arguments change, as the OS coordinator asked. Its one workflow run is given.
+- 2026-12-22T18:27Z Main merged into the guard branch (no conflicts); the one run for the fix and the guard together: run 51135823742 on 97f60cb7, [x86_64-now].
+  - The lock's 127 outside paths are 125 top-level packages and 2 nested copies of @oxc-project/types 0.161.0 (under rolldown and @rolldown/binding-wasm32-wasi). The stand-in holds the 125, as the resolver links only the tools folder's top level.
+- 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
+- 2026-12-22T18:32Z The kit coordinator cancelled run 51135823742 and put the guard with the apps' fix (97f60cb7) on one train, kit/train-1222a (run 51137026675), which they read and land from themselves. Nothing more to push from the guard branch.
+- 2026-12-22T18:53Z The image's agent has written nothing since about 18:06Z and reads no message; no command of its own is running. Nothing waits on it now: its pin's commit rides the OS coordinator's integration branch unchanged, and the resolver guard went to another agent. If the combined image run fails in something of the desktop's and it is still silent, the coordinator puts another agent on the branch.
+- 2026-12-22T19:09Z The resolver guard landed on main as ecfa615d with the apps side's fix: PASS image-resolver on both architectures in the combined run (about 0.2 s).
+- 2026-12-22T19:09Z The resolver guard landed on main as ecfa615d (the kit coordinator, from the combined run 51137026675). Nothing of the spell-check agent's part remains.
+- 2026-12-22T23:31Z The menu bar pin (cee5fa24) runs inside the OS coordinator's integration branch base/next; base/kit-menubar is not pushed.
+  - The Files pin goes to the OS coordinator's agent (base/files); none of mine.
+  - The resolver guard in kit's lock check went to another agent (kit/t257-resolver-guard): red on main's tree with apps/settings, green with the apps fix.
+- 2026-12-23T01:07Z The coordinator, 2026-12-23: the base system's combined image run on the desktop pin cee5fa24 (x86_64, software rendering) passed its desktop lines but two of 26 in one step: a misspelled word typed in Messages' draft was not marked. The coordinator's reading, sent to the OS coordinator: autocorrect landed between the two pins (T343), the draft is a text area and now corrects 'wrnog' to 'wrong' when the word ends, so no mark is left; the check's premise changed, not the keyboard's focus. To be confirmed by the next run, which prints the field's value and the focus. The other 24 pass, the bar's among them (its surface black to row 28, ready 1.1 s after start, all four shell processes in).
 
 ## Result
 

@@ -26,6 +26,9 @@ import sizeSelectRs from "./rust-proposed/size_select.rs.txt?raw";
 import { NoteCommands } from "./tsx/noteCommands.tsx";
 import commandsTsx from "./tsx/noteCommands.tsx?raw";
 import commandsRs from "./rust-proposed/commands.rs.txt?raw";
+import { PanelCommands } from "./tsx/panelCommands.tsx";
+import panelCommandsTsx from "./tsx/panelCommands.tsx?raw";
+import panelCommandsRs from "./rust-proposed/panel_commands.rs.txt?raw";
 import { EditMenus } from "./tsx/editMenus.tsx";
 import editMenusTsx from "./tsx/editMenus.tsx?raw";
 import editMenusRs from "./rust-proposed/edit_menus.rs.txt?raw";
@@ -80,6 +83,7 @@ const SOURCES: Record<string, ExampleSources> = {
   "select": { live: () => <SizeSelect />, tsx: sizeSelectTsx, rust: sizeSelectRs },
   "menus": { live: () => <EditMenus />, tsx: editMenusTsx, rust: editMenusRs },
   "commands": { live: () => <NoteCommands />, tsx: commandsTsx, rust: commandsRs },
+  "focus-scopes": { live: () => <PanelCommands />, tsx: panelCommandsTsx, rust: panelCommandsRs },
   "toggles": { live: () => <Notifications />, tsx: notificationsTsx, rust: notificationsRs },
   "segmented": { live: () => <LayoutPicker />, tsx: layoutPickerTsx, rust: layoutPickerRs },
   "table": { live: () => <Documents />, tsx: documentsTsx, rust: documentsRs },
@@ -270,6 +274,7 @@ export const TextField = entry("Text field", () => <Page id="text-field" />, set
 export const Select = entry("Select", () => <Page id="select" />, settings);
 export const Menus = entry("Menus", () => <Page id="menus" />, settings);
 export const Commands = entry("Commands", () => <Page id="commands" />, settings);
+export const FocusScopes = entry("Focus scopes", () => <Page id="focus-scopes" />, settings);
 export const SwitchAndCheckbox = entry("Switch and checkbox", () => <Page id="toggles" />, settings);
 export const SegmentedControl = entry("Segmented control", () => <Page id="segmented" />, settings);
 export const Table = entry("Table", () => <Page id="table" />, settings);

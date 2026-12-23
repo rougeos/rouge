@@ -1,11 +1,11 @@
 ---
 id: T199
 title: Overlay compare entry: the picture changes after the first frame, now and then
-status: in-progress
+status: done
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T18:10Z
+updated: 2026-12-22T00:16Z
 parent: T194
 ---
 
@@ -57,3 +57,11 @@ The owner's rule is that the first frame is the content: find what arrives late 
   - The task stays open: its cause is still unknown, and the next failure of first-frame.entries on any run is to be read from the artifact kit-logs-conformance-<arch>, folder first-frame-failures.
 - 2026-12-18T17:32Z checked: The entry's first frame is its content: first-frame.entries passes for it 20 times in a row on a runner, and the other overlay entries with it
 - 2026-12-18T18:10Z The check's change is proven on main's run 50350465579 (on ad98cdbe): passed, both architectures.
+- 2026-12-22T00:16Z done
+
+## Result
+
+Closed after the board review of 2026-12-22.
+The capture of a failing first frame is on main (ad98cdbe), and its pictures are kept automatically if the failure comes back.
+The entry passed 20 times in a row and about 190 switches without the fault, and no run on main has failed on it since.
+The cause is not named: the one failure was a whole-window frame and has not come back.

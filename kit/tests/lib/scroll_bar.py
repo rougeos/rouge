@@ -217,8 +217,8 @@ def shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade):
     time.sleep(hold + fade + 0.5)
     calib = -(offset(c, list_id, 0) or 0) + (0 if end == "top" else span)
     start = time.monotonic()
-    # 8 moves of 12 points 16 ms apart past the end, 0.6 s at rest, then the lift.
-    pointer("swipe", -12 if end == "top" else 12, 8, 16, 600)
+    # 8 moves of 144 points 16 ms apart past the end, 0.6 s at rest, then the lift.
+    pointer("swipe", -144 if end == "top" else 144, 8, 16, 600)
     seen = []
     while time.monotonic() - start < 1.6:
         # The offset read before and after the picture: the picture is of a moment between.
@@ -265,8 +265,8 @@ def insets(c, check, inset, hold, fade):
         pointer("move", *c.screen(b, b[2] / 2, H / 2))
         time.sleep(0.15)
         # At rest just off the top, at the end, and stretched past each end.
-        for name, act in (("near-top", ("scroll", 15)), ("end", ("scroll", 20000)), ("past-end", ("swipe", 12, 8, 16, 300)),
-                          ("top", ("scroll", -20000)), ("past-top", ("swipe", -12, 8, 16, 300))):
+        for name, act in (("near-top", ("scroll", 15)), ("end", ("scroll", 20000)), ("past-end", ("swipe", 144, 8, 16, 300)),
+                          ("top", ("scroll", -20000)), ("past-top", ("swipe", -144, 8, 16, 300))):
             if name.startswith("past"):
                 time.sleep(hold + fade + 0.3)
             pointer(*act)
@@ -359,8 +359,8 @@ def corners(c, check):
 
 
 def bounces(c, check, hold, fade, entry="Bounce when it fits", on=("bounce-on",), off=("bounce-off",), long="bounce-long", name="bounce.always"):
-    """`bounce.always`: on the "Bounce when it fits" entry, two fingers drag 80 points (8 moves
-    of 10, 16 ms apart), rest 0.3 s and lift, down and then up, over a 5 row list with
+    """`bounce.always`: on the "Bounce when it fits" entry, two fingers drag 960 points (8 moves
+    of 120, 16 ms apart), rest 0.3 s and lift, down and then up, over a 5 row list with
     bounce-always-y, the same list without, and a 100 row list at its top. The stretch is read
     from where the rows are drawn. The list that bounces stretches as far as the long list does
     at its top (within 15%), both ways, and returns to rest with no bar; the other never moves."""
@@ -372,7 +372,7 @@ def bounces(c, check, hold, fade, entry="Bounce when it fits", on=("bounce-on",)
         pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
         time.sleep(0.15)
         calib = -(offset(c, list_id, 0) or 0)
-        for way, dy in (("down", -10), ("up", 10)):
+        for way, dy in (("down", -120), ("up", 120)):
             if list_id == long and way == "up":
                 continue  # the long list scrolls that way
             start = time.monotonic()
@@ -411,7 +411,7 @@ def grid_offset(c, scroll_id):
 
 def panning(c, check, hold, fade):
     """`pan.live.locked` and `pan.live.free`: on the "Panning both ways" entry, two fingers move
-    diagonally (8 moves of 12 right and 6 down, 16 ms apart), rest 0.3 s and lift, over each grid.
+    diagonally (8 moves of 144 right and 72 down, 16 ms apart), rest 0.3 s and lift, over each grid.
     The locked grid moves along one axis only; the free one along both, in the fingers'
     proportion (2:1, within 25%), and stays where they left it."""
     c.open("Panning both ways", ["pan-locked", "pan-free"])
@@ -422,7 +422,7 @@ def panning(c, check, hold, fade):
         pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
         time.sleep(0.15)
         before = grid_offset(c, scroll_id)
-        pointer("swipe2", 12, 6, 8, 16, 300)
+        pointer("swipe2", 144, 72, 8, 16, 300)
         time.sleep(hold + fade)
         after = grid_offset(c, scroll_id)
         out[scroll_id] = {"before": before, "after": after}
@@ -599,7 +599,7 @@ def run(check):
         pointer("move", *c.screen(b, b[2] / 2, H / 2))
         time.sleep(hold_leave + fade + 0.3)  # the bar gone first
         sent = time.monotonic()
-        pointer("swipe", -2, 6, 16, 400)  # 6 small moves, then 0.4 s at rest, then the lift
+        pointer("swipe", -24, 6, 16, 400)  # 6 moves of 24 points, then 0.4 s at rest, then the lift
         lift = sent + 6 * 0.016 + 0.4  # the input tool plays it after the command returns
         time.sleep(max(0.0, lift + 0.1 - time.monotonic()))
         late = []
@@ -612,7 +612,7 @@ def run(check):
 
         # A flick: our own glide, and the bar held for its own time after the content stops.
         time.sleep(hold + fade + 0.3)
-        pointer("swipe", -40, 6, 8)
+        pointer("swipe", -480, 6, 8)
         last_move, prev, fading = None, offset(c, "bar-long", calib), None
         start = time.monotonic()
         while time.monotonic() - start < 6:

@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T09:36Z
+updated: 2026-12-23T04:53Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -74,6 +74,36 @@ Lean: 1
   - Still a known limit of the preview: on a banner over the desktop, the fade behind the buttons shows as a darker patch. Notifications from one app with several notices still have a line with the app's name above them; tell me if it should go.
   - The menus alone: "Desktop: Control Center, a menu open (compare)".
   - Your turn: yes, or what to change (including precise notes on the notification layout).
+- 2026-12-21T12:50Z agent, iteration 3: Third iteration: the fade under a notification's controls is now the system's own edge fade.
+  - What changed under the hood: the text itself fades, where before a color ramp was laid over it. The look in the column should be the same as before.
+  - On a banner over the desktop the lighter patch behind the buttons is gone, because nothing is drawn over the see-through material any more.
+  - A body cut at two lines now fades the end of its last line instead of ending with an ellipsis.
+  - To compare, the new Fade switch shows the edge fade (proposed) or the color ramp from before. The switch stays for this iteration only.
+  - Your turn: yes, or what to change (the earlier question on the notification layout still stands).
+- 2026-12-22T08:12Z owner: Adding the "in progress" ring above the control center items shifts their content. That shouldn't be the case.
+  - I still don't like the notification design at all. The various texts need more space in between them. Is it just one font size? The button placement doesn't work. Maybe fade two lines like macOS does? The notification settings button should be a regular size button.
+  - I think we should start work on standardizing the padding/margin options used throughout kit. Have the coordinator have a new task+agent for that. Things are all over the place right now.
+- 2026-12-22T08:12Z agent, state: seen
+- 2026-12-22T08:15Z agent, iteration 4: Iteration 4 (80b8acc4):
+  - The busy ring no longer shifts a tile: every state has the same 1.5 pt edge, clear but for busy ("Desktop: Control Center, a tile's states": the icons line up across all four rows).
+  - The notice's text in three sizes with room between them: app name and time 11 pt, 4 pt, title 13 pt semibold, 2 pt, body 13 pt on 17 pt lines; 12 pt from the app's tile.
+  - Buttons: the close control takes the place of the time and the unread dot, which hide whole instead of being cut; the actions are centered on the text's last two lines, which fade to their left as macOS does. Hover a notice, or see "…open, controls shown".
+  - Notification Settings is a regular-size button.
+  - Your turn: does the notice read better, and is this button placement right?
+- 2026-12-23T04:47Z owner: - Let's move the delay to 40ms.
+  - Notification layout is WAY better now. Thank you. Buttons on hover should be placed relative to the notifications border. Right now they float randomly.
+  - I don't understand the categories headers for notifications. One says "Notifications", the other "messages"?
+  - Let's try with just the time at the top, without the control center icon.
+  - Also: a final design was validated for the rest of the menu bar, make sure you're building on the latest.
+- 2026-12-23T04:47Z agent, state: seen
+- 2026-12-23T04:48Z owner: For the animation: let's also try our standard springs that were shipped (or are in the process of shipping) in addition to the current animation.
+- 2026-12-23T04:52Z agent, iteration 5: Fifth iteration, in the same two entries.
+  - The fade-in now starts 40 ms behind the edge (it was 60).
+  - A notice's controls sit in its corners, each 10 pt from the border, top and side, whatever the text: the close control at the top right, where the time gives way to it; the actions at the bottom right, over the last lines, which fade.
+  - The headers: "Notifications" was the column's one heading; "Messages" was a group's header, for an app with several notices. In the column a group no longer has a header, since each notice already names its app. It shows its newest notice, and under it a button, "2 more from Messages", that shows the rest.
+  - The clock is the time only, with no Control Center icon. A Clock switch brings the icon back to compare.
+  - On the latest main: this needs a fresh build of the renderer on the Mac, which this round does not allow, so I have asked the coordinator. This iteration is still on the earlier base; the bar's new design is not in it yet.
+  - Your turn: are the corners right, and does a group read better without its header?
 
 ## Done when
 
@@ -246,3 +276,33 @@ Lean: 1
   - the overlaid controls 12 pt from the end, centered on the lines they cover;
   - the motion at 0.25 s.
   - Preview entries now: the on-black compare, and "Desktop: Control Center, a menu open (compare)" (renamed from "a detail open").
+- 2026-12-21T12:50Z Round 3, iteration 3 posted (local commit on kit/t203-round3, not pushed).
+  - main merged at 72ac54e4, with main's native module reused, so nothing was built on the Mac.
+  - The controls' ramp is replaced by the edge fade: the header with an inset of 24 pt, the body's last line with a band of 16 pt and the measured width of the actions.
+  - The body has truncate-fade.
+  - The old ramp is kept on a Fade switch for one iteration.
+- 2026-12-22T08:12Z Owner, round 3 iteration 3 (2026-12-22, 08:12Z), in their words:
+  - "Adding the \"in progress\" ring above the control center items shifts their content. That shouldn't be the case."
+  - "I still don't like the notification design at all. The various texts need more space in between them. Is it just one font size? The button placement doesn't work. Maybe fade two lines like macOS does? The notification settings button should be a regular size button."
+  - Passed to the coordinator, not this change: "I think we should start work on standardizing the padding/margin options used throughout kit. Have the coordinator have a new task+agent for that. Things are all over the place right now."
+- 2026-12-22T08:14Z The owner's remark for the coordinator (standardizing padding and margins) is now T454, with its own agent: an audit and a proposal first.
+- 2026-12-22T08:15Z Iteration 4 (80b8acc4), answering the owner's 08:12Z remarks: busy tile edge kept on every state so nothing moves; notice text 11/13/13 pt with 4 and 2 pt between; close control replaces the time and unread dot; actions over the last two lines with the edge fade; regular Notification Settings button. tsc passed; light and dark pictures looked at.
+- 2026-12-22T09:51Z Paused local work at the owner's request (relayed by the coordinator, 09:51Z): nothing of mine was running on the Mac; no snapshot or type-check until the coordinator says to resume. Iteration 4 (80b8acc4) is posted and waits for the owner in the thread.
+- 2026-12-22T11:10Z Pause lifted (coordinator, 11:10Z). Iteration 4 (80b8acc4) still waits for the owner in the thread; nothing to resume locally.
+- 2026-12-23T04:48Z Owner, iteration 4 (2026-12-23, 04:47Z), in their words:
+  - "Let's move the delay to 40ms."
+  - "Notification layout is WAY better now. Thank you. Buttons on hover should be placed relative to the notifications border. Right now they float randomly."
+  - "I don't understand the categories headers for notifications. One says \"Notifications\", the other \"messages\"?"
+  - "Let's try with just the time at the top, without the control center icon."
+  - "Also: a final design was validated for the rest of the menu bar, make sure you're building on the latest."
+- 2026-12-23T04:52Z Round 3, iteration 5 (commit 28a20657, local). The owner's remarks of 2026-12-23:
+  - "Let's move the delay to 40ms.": revealDelay 40 in CROP_MOTION.
+  - "Buttons on hover should be placed relative to the notifications border. Right now they float randomly.": the close control and the actions in the card's corners, 10 pt from the border.
+  - "I don't understand the categories headers for notifications. One says "Notifications", the other "messages"?": groups in the column have no header; a "2 more from Messages" button sits under the newest.
+  - "Let's try with just the time at the top, without the control center icon.": the clock alone, the icon on a Clock switch.
+  - "make sure you're building on the latest": a merge of main was tried; no built native module matches the merged tree, and building one is outside the round's limits, so it was undone and asked of the coordinator.
+  - tsc clean; 10 entries rendered, 0 failed; the column (dark) and the bar (light) looked at.
+- 2026-12-23T04:53Z The coordinator's rulings for round 3, on the owner's remarks of 04:47Z and 04:48Z:
+  - The round moves onto the latest main (a merge, then one native build on the Mac, as a design round allows).
+  - "The rest of the menu bar" is read as: the bar in these entries is the validated one (T430, and the pill's place as T555 landed it), drawn from the real bar's own components where the packages allow, with this round's changes on top.
+  - The standard springs are tried as a knob beside the current animation, with the values of the motion standard (T291, not on main yet), the same as that round's own notification column entry.

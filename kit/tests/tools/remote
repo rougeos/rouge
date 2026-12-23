@@ -16,8 +16,14 @@
     kit/tests/tools/remote wait ID                     waits for it to end, printing its output;
                                                        exits with its status
     kit/tests/tools/remote log ID                      its whole output so far
-    kit/tests/tools/remote list                        the newest runs
+    kit/tests/tools/remote list                        the newest runs (a waiting one with its place in the
+                                                       line), the free disk and kit's own use
+    --proof, after run, start or suite                 the run is a landing's proof: it goes before the
+                                                       other waiting runs, never before a running one.
+                                                       On the coordinator's word only.
     kit/tests/tools/remote stop ID                     stops a run
+
+Waiting runs take a slot in the order they were started, a landing's proof first (T540).
 
 A started run lives on the machine: it goes on when this computer sleeps or this command is killed,
 and its output and status stay readable (`wait`, `log`) for 14 days.
@@ -29,8 +35,10 @@ of the main checkout), never in tracked files:
     KIT_REMOTE_SESSION=<the remote tool's session to run in>
 
 Exit status: the run's own status for run, suite, wait; 2 for a usage or configuration error; 3 when
-the machine cannot be reached (use the workflow instead, kit/docs/ci.md); for status, 0 passed,
-1 failed or lost, 4 queued or running.
+the machine cannot be reached (use the workflow instead, kit/docs/ci.md); 5 when the remote-access
+tool kept refusing for three to five minutes (the machine is up: try again later); for
+status, 0 passed, 1 failed or lost, 4 queued or running. A call is asked again while the
+remote-access tool refuses it before it runs anything; a run's start is never given twice.
 """
 import json, os, re, secrets, shlex, subprocess, sys, time
 
@@ -40,6 +48,7 @@ COMMON = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-co
 SUITES = ("unit", "behaviour", "pictures", "conformance")
 WAIT_CHUNK = 150          # seconds one remote call waits before handing back the output so far
 UNREACHABLE = 3
+BUSY = 5                  # the remote-access tool refused every try: no answer, try again later
 END = re.compile(r"^KR-END (\d+) (\S+) (\S+)\s*$")
 
 # The machine's side: a bash script (bash 3.2: the machine is a Mac) sent whole with every call,
@@ -59,14 +68,21 @@ KR_JOBS=6           # cargo's parallel jobs per kit job
 KR_MEM=6656m        # memory one job's container may use: the slots' sum is what the host has free
 KR_MIN_FREE_GB=15   # no run starts with less free disk
 KR_TARGET_MAX_GB=8  # a slot's target folder is emptied before a run when it has grown past this
+KR_SCRATCH_DAYS=3   # what runs left in a slot (its build/, ...) is removed before a run after this many days unwritten
+KR_SCRATCH_MAX_GB=5 # ... and, oldest first, while it holds more than this
+KR_CARGO_MAX_GB=3   # cargo's home past this: its checkouts and unpacked sources go, before a run that is alone
 [ -f "$R/limits.env" ] && . "$R/limits.env"
 # This script, kept on the machine for the image setup's lock (bash -c gives its own text).
 [ -n "${BASH_EXECUTION_STRING:-}" ] && printf '%s\n' "$BASH_EXECUTION_STRING" >"$R/bin/driver.sh.new.$$" \
   && mv -f "$R/bin/driver.sh.new.$$" "$R/bin/driver.sh"
 
-put() { # put FILE: writes stdin to FILE through a new file, so a script being run keeps its copy
-  cat >"$1.new.$$" && chmod +x "$1.new.$$" && mv -f "$1.new.$$" "$1"
+put() { # put FILE: writes stdin to FILE through a new file, so a script being run keeps its copy;
+  # FILE.PID stays as this call's own copy until it ends (a run's start copies the job scripts from
+  # it, T540: so no other copy of the tool can change what a waiting run will execute)
+  cat >"$1.$$" && chmod +x "$1.$$" && cp -p "$1.$$" "$1.new.$$" && mv -f "$1.new.$$" "$1"
 }
+trap 'rm -f "$R"/bin/*."$$"' EXIT
+find "$R/bin" -name '*.[0-9]*' -mmin +180 -delete 2>/dev/null  # copies left by a call that was killed
 
 # Inside the container: as root, takes a free slot (the one that last ran this branch if it is
 # free) and makes /src that slot's worktree; then as the user ci, checks out the run's commit
@@ -75,43 +91,134 @@ put() { # put FILE: writes stdin to FILE through a new file, so a script being r
 put "$R/bin/job.sh" <<'EOF'
 #!/bin/bash
 set -uo pipefail
+# Once a container, as root, before the run's command (T540: on 2026-12-22 a command that sent this
+# script as its own steps ran it again as ci, and its errors read like the tool's set-up failing).
+if [ -e /run/kr-job.once ] || [ "$(id -u)" != 0 ]; then
+  echo "kit-remote: this is the tool's own set-up script, run by the run's command; send only your own steps" >&2
+  exit 2
+fi
+: >/run/kr-job.once
 run=/kr/runs/$KR_ID
 exec >>"$run/log" 2>&1
 finish() { echo "$1" >"$run/exit.new"; mv -f "$run/exit.new" "$run/exit"; date -u +%FT%TZ >"$run/ended"; exit "$1"; }
 trap 'echo "kit-remote: stopped"; finish 143' TERM INT
 order=$( { grep -lx "$KR_BRANCH" /kr/locks/slot*.branch 2>/dev/null | sed 's/.*slot\([0-9]*\).branch/\1/'; seq 1 "$KR_SLOTS"; } | awk '!s[$0]++')
-got=
+# The line (T540): a job waits in the order it was submitted, its run id (the time it was made,
+# then four random hex digits), and a landing's proof (runs/ID/priority, written by `--proof`)
+# before the others; only the first in the line tries the slots. A job in the line touches its
+# runs/ID/queued every 2 s: one not touched for 10 s is a job that died (its container killed, the
+# machine's VM restarted) and is passed over; one that ended has its exit file. A job started by
+# a tool older than this one does not join the line and takes a slot whenever it finds one free.
+line() { # the jobs in the line, first first
+  local d now; now=$(date +%s)
+  for d in /kr/runs/*/queued; do
+    d=${d%/queued}
+    [ -f "$d/queued" ] && [ ! -f "$d/exit" ] || continue
+    [ $(( now - $(stat -c %Y "$d/queued" 2>/dev/null || echo 0) )) -le 10 ] || continue
+    if [ -f "$d/priority" ]; then echo "0 ${d##*/}"; else echo "1 ${d##*/}"; fi
+  done | sort | cut -d' ' -f2
+}
+got= place=
+touch "$run/queued"
 while [ -z "$got" ]; do
-  for s in $order; do
-    exec 9>"/kr/locks/slot$s.lock"
-    if flock -n 9; then got=$s; break; fi
-    exec 9>&-
-  done
+  touch "$run/queued"
+  q=$(line); first=${q%%$'\n'*}
+  if [ "$first" = "$KR_ID" ] || [ -z "$first" ]; then
+    for s in $order; do
+      exec 9>"/kr/locks/slot$s.lock"
+      if flock -n 9; then got=$s; break; fi
+      exec 9>&-
+    done
+  fi
   if [ -z "$got" ]; then
-    [ -f "$run/waiting" ] || { echo "kit-remote: waiting for a slot ($KR_SLOTS kit jobs at once)"; touch "$run/waiting"; }
-    sleep 5
+    p=$(printf '%s\n' "$q" | grep -nx "$KR_ID" | cut -d: -f1)
+    if [ "${p:-?}" != "$place" ]; then
+      place=${p:-?}
+      echo "kit-remote: waiting for a slot ($KR_SLOTS kit jobs at once): place $place of $(printf '%s\n' "$q" | grep -c .) in the line$([ -f "$run/priority" ] && echo ", as a landing's proof")"
+      touch "$run/waiting"
+    fi
+    sleep 2
   fi
 done
+rm -f "$run/queued"
 echo "$KR_BRANCH" >"/kr/locks/slot$got.branch"
 rm -rf /src; ln -sfn "/slots/$got" /src
 export KR_GOT=$got
-exec runuser -u ci -- bash /kr/bin/job-ci.sh
+j=$run/job-ci.sh; [ -f "$j" ] || j=/kr/bin/job-ci.sh  # the run's own copy (T540), or a run of an older tool's
+exec runuser -u ci -- bash "$j"
 EOF
 
 put "$R/bin/job-ci.sh" <<'EOF'
 #!/bin/bash
 set -uo pipefail
+if [ -e /tmp/kr-job-ci.once ]; then  # once a container, as job.sh is
+  echo "kit-remote: this is the tool's own set-up script, run by the run's command; send only your own steps" >&2
+  exit 2
+fi
+: >/tmp/kr-job-ci.once
 run=/kr/runs/$KR_ID
+# A run executes its own copy of this file, runs/ID/job-ci.sh, written at its start (T540). A run
+# started by an older tool runs the shared one in bin/ instead, when its turn comes: one that a
+# newer tool may have written. So a value a newer tool hands down has its default here, for a
+# container that was started without it (seen 2026-12-22: "KR_SCRATCH_DAYS: unbound variable").
+: "${KR_TARGET_MAX_GB:=8}" "${KR_SCRATCH_DAYS:=3}" "${KR_SCRATCH_MAX_GB:=5}" "${KR_CARGO_MAX_GB:=3}"
 finish() { echo "$1" >"$run/exit.new"; mv -f "$run/exit.new" "$run/exit"; date -u +%FT%TZ >"$run/ended"; exit "$1"; }
 trap 'echo "kit-remote: stopped"; finish 143' TERM INT
 got=$KR_GOT
 echo running >"$run/state"; date -u +%FT%TZ >"$run/started"
 git -C /src checkout -q --detach -f "$KR_SHA" && git -C /src clean -fdq || finish 125
+# Since T244 the npm workspace is the repository's root. A slot keeps ignored files between runs,
+# and a kit/node_modules from a run of an older commit would make npm take kit/ for the workspace.
+if [ -f /src/package.json ]; then rm -rf /src/kit/node_modules; fi
 rm -rf /src/kit/target/target.kr-new
 size=$(du -sk /src/kit/target 2>/dev/null | cut -f1)
 if [ "${size:-0}" -gt $(( KR_TARGET_MAX_GB * 1024 * 1024 )) ]; then
   echo "kit-remote: the target folder holds $(( size / 1024 / 1024 )) GB, over $KR_TARGET_MAX_GB: emptied (a cold build)"
   rm -rf /src/kit/target
+fi
+# What runs leave in the slot (T456): agents' commands write their own folders under build/
+# (cargo output folders, renderer checkouts, pictures), and the framework's build/, its test
+# results and the compositor's target stay too, since a slot keeps its ignored files. An entry
+# where nothing was written for KR_SCRATCH_DAYS days goes; then, the least recently written first,
+# entries go while the rest holds more than KR_SCRATCH_MAX_GB.
+now=$(date +%s); kept=$(mktemp); gone=0 n=0
+drop() { # drop ENTRY KB WRITTEN WHY: removes it, naming it when it is 100 MB or more
+  rm -rf "$1"; gone=$(( gone + $2 )); n=$(( n + 1 ))
+  [ "$2" -lt 102400 ] || echo "kit-remote: removed ${1#/src/} ($(( $2 / 1024 )) MB, last written $(( (now - $3) / 3600 )) h ago): $4"
+}
+for e in /src/build/* /src/kit/build /src/kit/tests/results /src/desktop/compositor/target; do
+  [ -e "$e" ] || continue
+  t=$(find "$e" -printf '%T@\n' 2>/dev/null | awk '$1 > m {m = $1} END {printf "%d\n", m}')
+  k=$(du -sk "$e" 2>/dev/null | cut -f1)
+  if [ $(( now - ${t:-0} )) -gt $(( KR_SCRATCH_DAYS * 86400 )) ]; then drop "$e" "${k:-0}" "${t:-0}" "over $KR_SCRATCH_DAYS days old"
+  else echo "${t:-0} ${k:-0} $e" >>"$kept"; fi
+done
+total=$(awk '{s += $2} END {print s + 0}' "$kept"); sort -n -o "$kept" "$kept"
+while [ "$total" -gt $(( KR_SCRATCH_MAX_GB * 1024 * 1024 )) ] && read -r t k e; do
+  drop "$e" "$k" "$t" "the slot's leftovers were over $KR_SCRATCH_MAX_GB GB"; total=$(( total - k ))
+done <"$kept"
+rm -f "$kept"
+echo "kit-remote: the slot's leftovers (its build/, kit/build, test results, the compositor's target): $(( total / 1024 )) MB kept, $n entries of $(( gone / 1024 )) MB removed"
+# cargo's home is shared by the slots. Its git checkouts (one a renderer commit, about 300 MB) and
+# its unpacked crates are made again from its own database and archives, offline, when a build
+# needs them; past KR_CARGO_MAX_GB they go, but only while no other kit job runs, as a build
+# reads them: this run holds every other slot's lock meanwhile.
+c=$(du -sk /cargo 2>/dev/null | cut -f1)
+if [ "${c:-0}" -gt $(( KR_CARGO_MAX_GB * 1024 * 1024 )) ]; then
+  alone=1; fds=
+  for s in $(seq 1 "$KR_SLOTS"); do
+    [ "$s" = "$got" ] && continue
+    eval "exec $(( 20 + s ))<\"/kr/locks/slot$s.lock\"" 2>/dev/null || { alone=; break; }
+    flock -n $(( 20 + s )) || { alone=; break; }
+    fds="$fds $(( 20 + s ))"
+  done
+  if [ -n "$alone" ]; then
+    rm -rf /cargo/git/checkouts/* /cargo/registry/src/*
+    echo "kit-remote: cargo's home held $(( c / 1024 )) MB, over $KR_CARGO_MAX_GB GB: its checkouts and unpacked crates removed, now $(( $(du -sk /cargo | cut -f1) / 1024 )) MB"
+  else
+    echo "kit-remote: cargo's home holds $(( c / 1024 )) MB, over $KR_CARGO_MAX_GB GB; left for a run that is alone on the machine"
+  fi
+  for f in $fds; do eval "exec $f<&-"; done
 fi
 echo "kit-remote: $KR_BRANCH at ${KR_SHA:0:10}, slot $got, $(nproc) CPUs, $CARGO_BUILD_JOBS cargo jobs"
 t=$(date +%s)
@@ -133,6 +240,23 @@ done
 [ $big = 1 ] && exec flock /kr/locks/big.lock "$@"
 exec "$@"
 EOF
+
+line() { # the jobs in the line for a slot, first first (as job.sh orders them, T540)
+  local d now; now=$(date +%s)
+  for d in "$R"/runs/*/queued; do
+    d=${d%/queued}
+    [ -f "$d/queued" ] && [ ! -f "$d/exit" ] || continue
+    [ $(( now - $(stat -f %m "$d/queued" 2>/dev/null || echo 0) )) -le 10 ] || continue
+    if [ -f "$d/priority" ]; then echo "0 ${d##*/}"; else echo "1 ${d##*/}"; fi
+  done | sort | cut -d' ' -f2
+}
+
+waiting() { # waiting ID LINE: "place N of M" for a job in the line, or why it is not in it
+  local p n; p=$(printf '%s\n' "$2" | grep -nx "$1" | cut -d: -f1); n=$(printf '%s\n' "$2" | grep -c .)
+  if [ -n "$p" ]; then echo "place $p of $n$([ -f "$R/runs/$1/priority" ] && echo ", a landing's proof")"
+  elif [ -f "$R/runs/$1/waiting" ]; then echo "outside the line (started by an older tool)"
+  fi
+}
 
 state() { # state ID: prints "STATE CODE"
   local d=$R/runs/$1
@@ -185,7 +309,7 @@ build_image() { # build_image TAG: the workflow's container, set up once by its 
 cmd=$1; shift
 case "$cmd" in
 start)
-  id=$1 branch=$2 command=$3
+  id=$1 branch=$2 command=$3 proof=${4:-}
   case "$branch" in *[!A-Za-z0-9._/-]*|'') echo "KR-ERROR bad branch name"; exit 2 ;; esac
   find "$R/runs" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null
   f=$(free_gb)
@@ -195,7 +319,20 @@ start)
   mounts=()
   for s in $(seq 1 "$KR_SLOTS"); do
     w=$(slot "$s")
-    if [ ! -d "$w" ]; then git worktree add -q --detach "$w" "$sha" || { echo "KR-ERROR cannot make a worktree"; exit 1; }; fi
+    if [ ! -d "$w" ]; then
+      git worktree add -q --detach "$w" "$sha" || { echo "KR-ERROR cannot make a worktree"; exit 1; }
+    elif ! git -C "$w" rev-parse --git-dir >/dev/null 2>&1; then
+      # The slot's git record is gone, its files are not (2026-12-22: a job ran `git worktree prune`
+      # in its container, where no slot's real path exists, and every slot's record went). It is
+      # made again over the files, so the slot keeps its target folder and its files' times.
+      t=$root/build/worktrees/.kr-repair-$$/kit-remote-$s; mkdir -p "${t%/*}"
+      git worktree add -q --detach --no-checkout "$t" "$sha" && git worktree repair "$w" >/dev/null 2>&1
+      rm -rf "${t%/*}"
+      git -C "$w" reset -q "$sha" || { echo "KR-ERROR slot $s has lost its git record and could not be given it back"; exit 1; }
+      echo "kit-remote: slot $s had lost its git record; made again over its files"
+    fi
+    # Locked: neither `git worktree prune` nor git's own housekeeping removes a locked worktree.
+    git worktree lock --reason "a job slot of the framework's remote tool" "$w" 2>/dev/null
     mounts+=(-v "$w:/slots/$s")
   done
   # A slot with no compiled renderer gets a copy-on-write clone of another slot's target folder
@@ -224,16 +361,21 @@ start)
   d=$R/runs/$id; mkdir "$d" || exit 1
   printf '%s\n' "$branch" >"$d/branch"; printf '%s\n' "$sha" >"$d/sha"; printf '%s\n' "$command" >"$d/command"
   date -u +%FT%TZ >"$d/created"; : >"$d/log"
+  [ "$proof" = proof ] && : >"$d/priority"
+  # The run's own job scripts, this call's copies: what it executes when its turn comes (T540).
+  cp -p "$R/bin/job.sh.$$" "$d/job.sh" && cp -p "$R/bin/job-ci.sh.$$" "$d/job-ci.sh" \
+    || { echo 125 >"$d/exit"; echo "KR-ERROR cannot copy the job scripts"; exit 1; }
   gitdir=$(git rev-parse --path-format=absolute --git-common-dir)
   docker run -d --rm --name "kr-$id" --label kit-remote=1 \
     --shm-size=2g --cap-add SYS_NICE --memory "$KR_MEM" -w / \
     "${mounts[@]}" -v "$gitdir:$gitdir" -v "$R/cargo:/cargo" -v "$R/npm:/home/ci/.npm" \
     -v "$R/locks:/kr/locks" -v "$R/runs:/kr/runs" -v "$R/bin:/kr/bin:ro" \
     -e KR_ID="$id" -e KR_SHA="$sha" -e KR_BRANCH="$branch" -e KR_CMD="$command" -e KR_SLOTS="$KR_SLOTS" \
-    -e KR_TARGET_MAX_GB="$KR_TARGET_MAX_GB" -e CARGO_BUILD_JOBS="$KR_JOBS" -e RUSTC_WRAPPER=/kr/bin/rustc-one-big \
+    -e KR_TARGET_MAX_GB="$KR_TARGET_MAX_GB" -e KR_SCRATCH_DAYS="$KR_SCRATCH_DAYS" -e KR_SCRATCH_MAX_GB="$KR_SCRATCH_MAX_GB" \
+    -e KR_CARGO_MAX_GB="$KR_CARGO_MAX_GB" -e CARGO_BUILD_JOBS="$KR_JOBS" -e RUSTC_WRAPPER=/kr/bin/rustc-one-big \
     -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs \
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
-    "$tag" bash /kr/bin/job.sh >/dev/null || { echo 125 >"$d/exit"; echo "KR-ERROR docker run failed"; exit 1; }
+    "$tag" bash "/kr/runs/$id/job.sh" >/dev/null || { echo 125 >"$d/exit"; echo "KR-ERROR docker run failed"; exit 1; }
   echo "KR-STARTED $id ${sha:0:10}"
   ;;
 image) build_image "$1" ;;
@@ -250,13 +392,30 @@ status)
   check_id "$1"; d=$R/runs/$1
   echo "branch $(cat "$d/branch") at $(cut -c1-10 "$d/sha"), created $(cat "$d/created"), started $(cat "$d/started" 2>/dev/null || echo -), ended $(cat "$d/ended" 2>/dev/null || echo -)"
   echo "command: $(cat "$d/command")"
+  case "$(state "$1")" in queued*) w=$(waiting "$1" "$(line)"); [ -z "$w" ] || echo "waiting for a slot: $w" ;; esac
   echo "KR-END $(wc -l <"$d/log" | tr -d ' ') $(state "$1")"
   ;;
 list)
-  for d in $(ls -1t "$R/runs" 2>/dev/null | head -n 20); do
-    printf '%-26s %-8s %-30s %s\n' "$d" "$(state "$d" | cut -d' ' -f1)" "$(cat "$R/runs/$d/branch")" "$(cut -c1-60 "$R/runs/$d/command")"
+  q=$(line)
+  # Every run whose container is up (waiting or running, in the order started), then the 20 newest
+  # of the others: a run that waits long is not pushed off the list by newer ones (T540).
+  up=$(docker ps --filter label=kit-remote=1 --format '{{.Names}}' 2>/dev/null | sed -n 's/^kr-//p' | sort)
+  for d in $up $(ls -1t "$R/runs" 2>/dev/null | grep -vxF "${up:-^}" | head -n 20); do
+    [ -d "$R/runs/$d" ] || continue
+    st=$(state "$d" | cut -d' ' -f1)
+    printf '%-26s %-8s %-30s %s\n' "$d" "$st" "$(cat "$R/runs/$d/branch")" "$(head -n 1 "$R/runs/$d/command" | cut -c1-60)"
+    if [ "$st" = queued ]; then w=$(waiting "$d" "$q"); [ -z "$w" ] || echo "                           waiting for a slot: $w"; fi
   done
-  echo "free disk: $(free_gb) GB"
+  # kit's own use (T456): its folder (cargo's home, npm's cache, the runs) and each slot, then
+  # its image. du reads them all: a few seconds to half a minute.
+  use="kit's folder $(du -sk "$R" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}') GB (cargo's home $(du -sk "$R/cargo" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}'))"
+  for s in $(seq 1 "$KR_SLOTS"); do
+    w=$(slot "$s"); [ -d "$w" ] || continue
+    use="$use, slot $s $(du -sk "$w" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}') GB (target $(du -sk "$w/kit/target" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}'))"
+  done
+  img=$(docker image ls kit-remote-env --format '{{.Size}}' 2>/dev/null | head -n 1)
+  echo "free disk: $(free_gb) GB (no run starts under $KR_MIN_FREE_GB)"
+  echo "kit's use: $use, image ${img:-none}"
   ;;
 stop) check_id "$1"; docker stop -t 20 "kr-$1" >/dev/null 2>&1; echo "KR-END 0 $(state "$1")" ;;
 *) echo "KR-ERROR unknown command $cmd"; exit 2 ;;
@@ -286,11 +445,27 @@ def config():
     return out
 
 
-def call(cfg, *args, tries=4):
-    """Runs the driver on the machine with ARGS; returns (output, exit status). Retries a call the
-    remote tool could not make; exits 3 when the machine stays unreachable."""
+# A call the remote-access tool refuses before it makes a block ran nothing on the machine: it is
+# asked again, after waits that grow, three to five minutes in all (T540). Seen on
+# 2026-12-22: every call refused for an hour, "the session already has its maximum of 64 windows",
+# when 57 windows left open by another task's agent filled the session.
+BACKOFF = (3, 6, 12, 24, 45, 60, 60)
+FULL = re.compile(r"maximum of (\d+) windows")
+DOWN = re.compile(r"connection refused|no route to host|no such host|i/o timeout|deadline exceeded|"
+                  r"could not connect|cannot connect|network is unreachable|connection reset", re.I)
+
+
+def call(cfg, *args, once=False):
+    """Runs the driver on the machine with ARGS; returns (output, exit status).
+
+    A call that made no block is asked again (BACKOFF): it ran nothing. Once a block exists the
+    command was given; reading its output is retried, but the command is not given again when
+    ONCE (a run's start: a second submit would start a second run), and None is returned when its
+    output could not be read. Exits BUSY when the remote-access tool kept refusing (the machine is
+    up; try again later) and UNREACHABLE when it could not be reached at all."""
     rex = ["rex", "-S", cfg["KIT_REMOTE_HOST"]]
-    for attempt in range(tries):
+    why = ""
+    for attempt, pause in enumerate(BACKOFF + (None,)):
         p = subprocess.run(rex + ["run", "-s", cfg["KIT_REMOTE_SESSION"], "--label", "kit-remote", "--keep-open",
                                   "--focus=false", "--json", "--wait", "--", "bash", "-c",
                                   DRIVER,
@@ -300,10 +475,22 @@ def call(cfg, *args, tries=4):
             made = json.loads(p.stdout[: p.stdout.rindex("}") + 1])
             block, window = made["block_ids"][0], made.get("window_id")
         except (ValueError, KeyError, IndexError):
-            time.sleep(5 * (attempt + 1))
+            why = (p.stderr.strip().splitlines() or ["no answer"])[-1][:300]
+            if FULL.search(why):
+                sweep(cfg)  # our own windows left by killed callers, at least
+            if pause is None:
+                break
+            if attempt == 0 or attempt == 3:
+                print(f"remote: no block made ({why}); asking again in {pause} s", file=sys.stderr)
+            time.sleep(pause + secrets.randbelow(1000) / 1000 * pause / 2)
             continue
-        c = subprocess.run(rex + ["capture", "-s", cfg["KIT_REMOTE_SESSION"], "-b", block, "--trim", "--unwrap"],
-                           capture_output=True, text=True)
+        c = None
+        for wait in (0, 2, 5, 10):
+            time.sleep(wait)
+            c = subprocess.run(rex + ["capture", "-s", cfg["KIT_REMOTE_SESSION"], "-b", block, "--trim", "--unwrap"],
+                               capture_output=True, text=True)
+            if c.returncode == 0:
+                break
         if window:
             subprocess.run(rex + ["window", "close", "-s", cfg["KIT_REMOTE_SESSION"], window], capture_output=True)
         sweep(cfg)
@@ -313,33 +500,79 @@ def call(cfg, *args, tries=4):
             if m:
                 sys.exit(f"remote: {m.group(1)}")
             return out, p.returncode
-        time.sleep(5 * (attempt + 1))
-    print("remote: the machine cannot be reached. Use the workflow instead (kit/docs/ci.md); "
-          "a run already started goes on there and can be read later.", file=sys.stderr)
-    sys.exit(UNREACHABLE)
+        if once:
+            return None, None
+        why = (c.stderr.strip().splitlines() or ["no answer"])[-1][:300]
+        if pause is None:
+            break
+        time.sleep(pause)
+    if DOWN.search(why):
+        print(f"remote: the machine cannot be reached ({why}). Use the workflow instead (kit/docs/ci.md); "
+              "a run already started goes on there and can be read later.", file=sys.stderr)
+        sys.exit(UNREACHABLE)
+    m = FULL.search(why)
+    print("remote: no answer from the machine after three to five minutes of asking: "
+          + (f"its session is full ({m.group(1)} windows), which only closing windows there frees"
+             if m else why)
+          + ". The machine is up: try again later; a run already started goes on and can be read then.",
+          file=sys.stderr)
+    sys.exit(BUSY)
+
+
+WINDOWS_MAX = 64  # the remote-access tool's windows a session, as it said when it refused (2026-12-22)
+
+
+def windows(cfg):
+    """The session's windows, or None when they cannot be listed."""
+    p = subprocess.run(["rex", "-S", cfg["KIT_REMOTE_HOST"], "window", "ls", "-s", cfg["KIT_REMOTE_SESSION"], "--json"],
+                       capture_output=True, text=True)
+    try:
+        return json.loads(p.stdout)["windows"]
+    except (ValueError, KeyError):
+        return None
 
 
 def sweep(cfg):
-    """Closes this tool's windows left behind by a caller that was killed: a window labelled
-    kit-remote older than 15 minutes (no call lasts more than a few). The age is in the window's
-    id, a UUIDv7, whose first 48 bits are its creation time in milliseconds."""
+    """Closes windows left in the session, which has room for WINDOWS_MAX:
+    - this tool's (labelled kit-remote) older than 15 minutes, left by a caller that was killed (no
+      call lasts more than a few);
+    - any window older than a day whose every block reports its program's exit (T540: 56 windows
+      of a finished task's agent filled the session on 2026-12-22 and every call was refused).
+      A block counts as ended only when `process` answers with a `last_exit` and no `child`: so
+      did those 56 (`{"last_exit":{"exit_code":0},"home":…}`). The session's interactive 'shell'
+      block answered `ancestors`, `child`, `foreground`, `home` and `"last_exit":null` that day:
+      it is left, and so is any block whose answer cannot be read.
+    Each window closed that is not this tool's own is named on stderr, with its label and age.
+    A window's age is in its id, a UUIDv7, whose first 48 bits are its creation time in ms."""
     rex = ["rex", "-S", cfg["KIT_REMOTE_HOST"]]
-    p = subprocess.run(rex + ["window", "ls", "-s", cfg["KIT_REMOTE_SESSION"], "--json"], capture_output=True, text=True)
-    try:
-        windows = json.loads(p.stdout)["windows"]
-    except (ValueError, KeyError):
-        return
     now = time.time() * 1000
-    for w in windows:
+    for w in windows(cfg) or []:
         blocks = [b for layer in w.get("layers", []) for b in layer.get("blocks", [])]
-        if not blocks or any(b.get("label") != "kit-remote" for b in blocks):
-            continue
         try:
-            made = int(w["window_id"].split(":", 1)[1].replace("-", "")[:12], 16)
+            age = now - int(w["window_id"].split(":", 1)[1].replace("-", "")[:12], 16)
         except (KeyError, ValueError, IndexError):
             continue
-        if now - made > 15 * 60 * 1000:
-            subprocess.run(rex + ["window", "close", "-s", cfg["KIT_REMOTE_SESSION"], w["window_id"]], capture_output=True)
+        ours = blocks and all(b.get("label") == "kit-remote" for b in blocks)
+        if not (ours and age > 15 * 60 * 1000) and age <= 24 * 3600 * 1000:
+            continue
+        if not ours:
+            ended = bool(blocks)
+            for b in blocks:
+                p = subprocess.run(rex + ["block", "call", "-s", cfg["KIT_REMOTE_SESSION"], "-b", b.get("block_id", ""), "process"],
+                                   capture_output=True, text=True)
+                try:
+                    d = json.loads(p.stdout)
+                    ended = p.returncode == 0 and isinstance(d.get("last_exit"), dict) and not d.get("child")
+                except (ValueError, AttributeError):
+                    ended = False
+                if not ended:
+                    break
+            if not ended:
+                continue
+        c = subprocess.run(rex + ["window", "close", "-s", cfg["KIT_REMOTE_SESSION"], w["window_id"]], capture_output=True)
+        if not ours:
+            print(f"remote: closed an ended window of the session, {blocks[0].get('label') or 'unlabelled'}, "
+                  f"{age / 3600000:.0f} h old" + ("" if c.returncode == 0 else " (the close failed)"), file=sys.stderr)
 
 
 def split_end(out):
@@ -369,9 +602,17 @@ def follow(cfg, rid):
             return 1
 
 
-def start(cfg, branch, command):
+def start(cfg, branch, command, proof=False):
     rid = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + "-" + secrets.token_hex(2)
-    out, _ = call(cfg, "start", rid, branch, command)
+    out, _ = call(cfg, "start", rid, branch, command, *(["proof"] if proof else []), once=True)
+    if out is None:
+        # The start was given and its answer was lost: ask whether the run exists, never start it again.
+        st, _ = call(cfg, "status", rid)
+        if not re.search(r"^KR-END ", st, re.M):
+            sys.exit(f"remote: the start of run {rid} was given but its answer was lost, and the run is not "
+                     "on the machine; start it again")
+        print(f"remote: run {rid} started for {branch} (its start's answer was lost; status found it)", file=sys.stderr)
+        return rid
     for line in out.splitlines():
         if line.startswith("kit-remote:"):
             print(line, file=sys.stderr)
@@ -396,12 +637,16 @@ def main():
     if not a or a[0] in ("-h", "--help"):
         print(__doc__); return 0
     cmd, rest = a[0], a[1:]
+    # --proof: a landing's proof goes before the other waiting jobs (T540), on the coordinator's word only.
+    proof = cmd in ("run", "start", "suite") and "--proof" in rest[: rest.index("--") if "--" in rest else len(rest)]
+    if proof:
+        rest.remove("--proof")
     if cmd in ("run", "start"):
         if len(rest) < 3 or rest[1] != "--":
-            print(f"usage: remote {cmd} BRANCH -- COMMAND...", file=sys.stderr); return 2
+            print(f"usage: remote {cmd} [--proof] BRANCH -- COMMAND...", file=sys.stderr); return 2
         command = " ".join(rest[2:]) if len(rest) > 3 else rest[2]
         cfg = config()
-        rid = start(cfg, rest[0], command)
+        rid = start(cfg, rest[0], command, proof)
         if cmd == "start":
             print(rid); return 0
         return follow(cfg, rid)
@@ -409,9 +654,9 @@ def main():
         detach = bool(rest) and rest[0] == "--start"
         rest = rest[1:] if detach else rest
         if len(rest) != 2 or rest[1] not in SUITES:
-            print("usage: remote suite [--start] BRANCH " + "|".join(SUITES), file=sys.stderr); return 2
+            print("usage: remote suite [--start] [--proof] BRANCH " + "|".join(SUITES), file=sys.stderr); return 2
         cfg = config()
-        rid = start(cfg, rest[0], suite_command(rest[1]))
+        rid = start(cfg, rest[0], suite_command(rest[1]), proof)
         if detach:
             print(rid); return 0
         return follow(cfg, rid)
@@ -430,8 +675,13 @@ def main():
         print(f"{st}" + (f" (exit {code})" if code not in ("-", "0") else ""))
         return {"passed": 0, "failed": 1, "lost": 1}.get(st, 4)  # queued, running, unknown: 4
     if cmd == "list" and not rest:
-        out, _ = call(config(), "list")
-        print(out.rstrip()); return 0
+        cfg = config()
+        out, _ = call(cfg, "list")
+        print(out.rstrip())
+        ws = windows(cfg)
+        print(f"the remote session: {len(ws) if ws is not None else '?'} windows of the {WINDOWS_MAX} it may hold"
+              + (" (nearly full: no call opens one once it is)" if ws is not None and len(ws) >= WINDOWS_MAX - 8 else ""))
+        return 0
     print(__doc__, file=sys.stderr)
     return 2
 

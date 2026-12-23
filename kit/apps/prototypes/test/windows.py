@@ -34,12 +34,12 @@ SCROLLS = ("scroll",)
 
 
 def start_args(folder):
-    """The `start` script's options after the bundle (size, title bar), as shipped (kitapp's App
-    puts its own `--size` first: it is given the same one)."""
+    """The `start` script's options after the bundle, as shipped. The window's size and title bar
+    are the declaration's (`kit.size`, `kit.titleBar`), as the shipped start reads them: kitapp's
+    App is given no `--size`."""
     script = json.load(open(os.path.join(folder, "package.json")))["scripts"]["start"]
     args = shlex.split(script)
-    args = args[args.index("--bundle") + 2:]
-    return args, args[args.index("--size") + 1]
+    return args[args.index("--bundle") + 2:]
 
 
 def sway(*a):
@@ -115,12 +115,12 @@ def run(name, apart, title, keeps):
     folder = os.path.join(KIT, "apps", "prototypes", name)
     decl = json.load(open(os.path.join(folder, "package.json")))["kit"]
     bundle = os.path.join(folder, "dist", "app.mjs")
-    args, size = start_args(folder)
+    args = start_args(folder)
     minimum = tuple(decl["minSize"])
-    sent = declared_minimum(folder, bundle, size, args, 1)
+    sent = declared_minimum(folder, bundle, None, args, 1)
     check(f"prototype-windows.{name}.states-minimum", sent and sent[-1] == minimum, {"set_min_size": sent, "declared": minimum})
 
-    a = App(bundle=bundle, size=size, n=0, cwd=folder, args=args)
+    a = App(bundle=bundle, size=None, n=0, cwd=folder, args=args)
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -129,7 +129,7 @@ def run(name, apart, title, keeps):
         v = view_of(a.p.pid)
         tree = a.tree()
         frame = find(tree, name) or {}
-        w, h = map(int, size.split("x"))
+        w, h = decl["size"]
         check(f"prototype-windows.{name}.opens", v.get("app_id") == decl["id"] and v.get("name") == decl["name"]
               and frame.get("role") == "window" and frame.get("bounds") == [0, 0, w, h] and find(tree, f"{name}-close") is None,
               {"app id": v.get("app_id"), "title": v.get("name"), "frame": [frame.get("role"), frame.get("bounds")],

@@ -11,6 +11,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 kit-core.workspace = true
+# The autocorrect rule's dev setting (src/lib.rs, `dev_autocorrect_variant`; T343).
+kit-autocorrect.workspace = true
 # The one line that chooses the renderer backend.
 kit-backend-rune.workspace = true
 napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
@@ -30,6 +32,9 @@ hunspell = ["kit-backend-rune/hunspell"]
 web = ["dep:kit-web", "dep:kit-web-cef", "dep:serde_json"]
 # Per-frame timings by stage, for measurements (crates/backend-rune/Cargo.toml).
 frame-profile = ["kit-backend-rune/frame-profile"]
+# What the behaviour checks set that a shipped app must never read (crates/backend-rune/Cargo.toml):
+# the checks' build only, through build-addon.sh's KIT_ADDON_FEATURES.
+test-hooks = ["kit-backend-rune/test-hooks"]
 
 [build-dependencies]
 napi-build = "=2.7.0"

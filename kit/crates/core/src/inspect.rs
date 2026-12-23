@@ -92,16 +92,21 @@ impl Action {
     }
 }
 
+/// The requests that take a window take a shell surface in an app of shell surfaces
+/// (`docs/backend.md`, "The inspect interface"; T543): `surface`, the surface's name. Without one they take
+/// the window, or in an app of shell surfaces the one surface shown, and answer an error when
+/// none or several are. A `surface` in an app with a window is an error.
 pub trait Inspector: Send + Sync {
-    /// The accessibility tree of the window.
+    /// The accessibility tree of the window; in an app of shell surfaces, a `shell` root with a
+    /// `shellSurface` node per surface, each holding its content.
     fn tree(&self) -> Result<InspectNode, String>;
     /// Performs an action on the node with this id.
-    fn act(&self, id: &str, action: Action) -> Result<(), String>;
+    fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String>;
     /// Writes an image of the window's content to `path` (PNG): the whole window, or only the
     /// area `[x, y, width, height]` in window points.
-    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String>;
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>, surface: Option<&str>) -> Result<(), String>;
     /// Waits until nothing is animating and no work is pending, or `timeout_s` passes.
-    fn wait_idle(&self, timeout_s: f64) -> Result<(), String>;
+    fn wait_idle(&self, timeout_s: f64, surface: Option<&str>) -> Result<(), String>;
     /// How many frames have been presented.
     fn frames(&self) -> Result<u64, String>;
     /// Draws one more frame, even with nothing changed, and answers once it is on screen: what
@@ -127,7 +132,7 @@ pub trait Inspector: Send + Sync {
     }
     /// What is drawn now for each of these ids, all from the same frame, in order; `None` for
     /// an id with nothing drawn. Tests sample motion with it (docs/backend.md).
-    fn drawn(&self, _ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+    fn drawn(&self, _ids: &[String], _surface: Option<&str>) -> Result<Vec<Option<Drawn>>, String> {
         Err("this backend cannot report what it draws".into())
     }
     // The review requests (crate::review) need these three.
@@ -145,8 +150,9 @@ pub trait Inspector: Send + Sync {
         Err("this backend gives no access to the core's tree".into())
     }
     /// Asks for the window's content to be this size in points (a test or review tool's request;
-    /// the platform may refuse).
-    fn resize(&self, _width: f32, _height: f32) -> Result<(), String> {
+    /// the platform may refuse), and answers the size the window was given: never smaller than
+    /// the minimum it states (kit.minSize; kit/docs/shell-surfaces.md).
+    fn resize(&self, _width: f32, _height: f32) -> Result<(f32, f32), String> {
         Err("this backend cannot resize its window".into())
     }
     /// Virtual lists, for checks that no frame shows an empty row slot (D70). Without `record`,
@@ -161,6 +167,13 @@ pub trait Inspector: Send + Sync {
     /// not, and each period it did not past the limit. Answered without the interface thread.
     fn busy(&self) -> Result<Value, String> {
         Err("this backend cannot report a busy state".into())
+    }
+    /// What the process holds, by who holds it (T541): the core's tree (the entries of each of
+    /// its tables) and the backend's own, and the allocator's bytes in use against those it
+    /// keeps free. Answered with no window too. `trim`: the allocator first gives back what it
+    /// can, to measure how much of what it holds is free (a measurement's, not an app's).
+    fn memory(&self, _trim: bool) -> Result<Value, String> {
+        Err("this backend cannot report its memory".into())
     }
     /// The delay of the recent drags (docs/protocol.md, "Drag delay"): for each pointer input
     /// of a `track` gesture, the time to the frame that showed it and the stages between, and
@@ -193,17 +206,40 @@ pub trait Inspector: Send + Sync {
     }
 }
 
+/// Which of an app's shell surfaces a request for `surface` takes (T543): `declared`, each
+/// surface's name and whether it is asked to be shown, in order. The one named, which must be
+/// shown; without a name, the one shown, and an error when none or several are.
+pub fn surface_for(surface: Option<&str>, declared: &[(&str, bool)]) -> Result<Option<usize>, String> {
+    let names = |shown_only: bool| declared.iter().filter(|d| d.1 || !shown_only).map(|d| d.0).collect::<Vec<_>>().join(", ");
+    match surface {
+        Some(n) => {
+            let i = declared.iter().position(|d| d.0 == n).ok_or_else(|| format!("no shell surface {n:?} (declared: {})", names(false)))?;
+            if declared[i].1 { Ok(Some(i)) } else { Err(format!("shell surface {n:?} is not shown")) }
+        }
+        None => {
+            let shown: Vec<usize> = (0..declared.len()).filter(|&i| declared[i].1).collect();
+            match shown.as_slice() {
+                [one] => Ok(Some(*one)),
+                [] => Err(format!("no shell surface is shown (declared: {})", names(false))),
+                many => Err(format!("{} shell surfaces are shown ({}): name one with \"surface\"", many.len(), names(true))),
+            }
+        }
+    }
+}
+
 /// Answers one request line.
 pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
     let reply = (|| -> Result<Value, String> {
         let v: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
         let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+        let surface = s("surface");
+        let surface = surface.as_deref();
         match v.get("op").and_then(Value::as_str).unwrap_or("") {
             "tree" => Ok(serde_json::to_value(ins.tree()?).map_err(|e| e.to_string())?),
             "act" => {
                 let id = s("id").ok_or("act needs an id")?;
                 let action = s("action").unwrap_or_else(|| "press".into());
-                ins.act(&id, Action::parse(&action).ok_or_else(|| format!("unknown action {action}"))?)?;
+                ins.act(&id, Action::parse(&action).ok_or_else(|| format!("unknown action {action}"))?, surface)?;
                 Ok(json!(true))
             }
             "snapshot" => {
@@ -223,7 +259,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 {
                     return Err("the area to snapshot is empty".into());
                 }
-                ins.snapshot(&s("path").ok_or("snapshot needs a path")?, area)?;
+                ins.snapshot(&s("path").ok_or("snapshot needs a path")?, area, surface)?;
                 Ok(json!(true))
             }
             "appearance" => {
@@ -245,7 +281,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 Ok(json!(true))
             }
             "idle" => {
-                ins.wait_idle(v.get("timeout").and_then(Value::as_f64).unwrap_or(5.0))?;
+                ins.wait_idle(v.get("timeout").and_then(Value::as_f64).unwrap_or(5.0), surface)?;
                 Ok(json!(true))
             }
             "frames" => Ok(json!(ins.frames()?)),
@@ -254,7 +290,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 // One node (`id`: its state or null), or several from the same frame (`ids`: an
                 // object by id).
                 if let Some(id) = s("id") {
-                    let one = ins.drawn(std::slice::from_ref(&id))?.into_iter().next().flatten();
+                    let one = ins.drawn(std::slice::from_ref(&id), surface)?.into_iter().next().flatten();
                     return serde_json::to_value(one).map_err(|e| e.to_string());
                 }
                 let ids: Vec<String> = v
@@ -264,7 +300,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                     .iter()
                     .map(|x| x.as_str().map(str::to_string).ok_or("drawn: ids are strings"))
                     .collect::<Result<_, _>>()?;
-                let got = ins.drawn(&ids)?;
+                let got = ins.drawn(&ids, surface)?;
                 let mut out = serde_json::Map::new();
                 for (id, d) in ids.into_iter().zip(got) {
                     out.insert(id, serde_json::to_value(d).map_err(|e| e.to_string())?);
@@ -273,6 +309,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
             }
             "lists" => ins.lists(v.get("record").and_then(Value::as_bool)),
             "busy" => ins.busy(),
+            "memory" => ins.memory(v.get("trim").and_then(Value::as_bool).unwrap_or(false)),
             // Off-screen pictures (crate::picture): kept by the core, whichever backend renders.
             "pictures" => crate::picture::report(s("path").as_deref()),
             "drags" => ins.drags(),

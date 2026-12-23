@@ -7,7 +7,6 @@ export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export { Pressable, type PressableProps } from "./pressable.tsx";
 export { usePressable, PressableContext, type PressableControlProps, type PressableInput, type PressableInjection, type PressableHost } from "./usePressable.ts";
-export { ButtonSurfaceContext, type ButtonSurface } from "./button-surface.ts";
 export { Button, type ButtonProps, type ButtonVariant } from "./button.tsx";
 export { IconButton, type IconButtonProps, type IconButtonVariant } from "./iconButton.tsx";
 export { ButtonGroup } from "./buttonGroup.tsx";
@@ -27,7 +26,6 @@ export { TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInW
 export { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "@rouge-kit/commands";
 export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
-export { strings, type Strings } from "./strings.ts";
 export { Menu, type MenuProps } from "./menu.tsx";
 export { MenuBar, type MenuBarProps, type MenuBarMenu } from "./menuBar.tsx";
 export { ContextMenu, type ContextMenuProps } from "./contextMenu.tsx";

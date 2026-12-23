@@ -1,10 +1,12 @@
 // A window's commands (docs/commands.md, "Scopes and dispatch"): the scope at the root of a
 // window, with its registry. While the window is active it hears the window's keys and
 // publishes its commands to the core, where the inspect interface (and later the shell's menu
-// bar) reads them.
+// bar) reads them. It draws again whenever the registry changes (its children do not), and looks
+// for conflicts then: after the commit that changed the registry, never in the middle of one
+// (D220: a conflict throws in a development build).
 import { addKeyListener, native } from "@rouge-kit/react";
-import { useEffect, useLayoutEffect, type FC, type ReactNode } from "react";
-import { CommandPlaceContext } from "./hooks.ts";
+import { useEffect, useLayoutEffect, useMemo, type FC, type ReactNode } from "react";
+import { CommandPlaceContext, useRegistryVersion } from "./hooks.ts";
 import type { CommandRegistry } from "./registry.ts";
 
 //
@@ -26,6 +28,9 @@ export interface CommandWindowProps {
 
 export const CommandWindow: FC<CommandWindowProps> = props => {
   const { registry, isActive = true, children } = props;
+  useRegistryVersion(registry);
+  registry.verify();
+  const place = useMemo(() => ({ registry, scope: registry.root }), [registry]);
   useEffect(() => (isActive ? addKeyListener((e) => { registry.key(e); }) : undefined), [registry, isActive]);
   // Published in the batch of the commit that changed it: computed when the batch is sent.
   useLayoutEffect(() => {
@@ -37,5 +42,5 @@ export const CommandWindow: FC<CommandWindowProps> = props => {
     return registry.subscribe(publish);
   }, [registry, isActive]);
 
-  return <CommandPlaceContext.Provider value={{ registry, scope: registry.root }}>{children}</CommandPlaceContext.Provider>;
+  return <CommandPlaceContext.Provider value={place}>{children}</CommandPlaceContext.Provider>;
 };

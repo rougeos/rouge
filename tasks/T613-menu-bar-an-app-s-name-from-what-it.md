@@ -1,0 +1,51 @@
+---
+id: T613
+title: Menu bar: an app's name from what it installed, not from a table (Files shows its id today)
+status: in-progress
+owner: t194-overlays
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T04:26Z
+---
+
+## Goal
+
+Seen by the OS coordinator on the lab PC, 2026-12-23: with the Files window in front, the menu bar's app name reads "com.rougeos.Files" (the id), where the demo's reads "Demo".
+
+Cause: the bar keeps a small table of our apps' names by id for this early version (focusedAppName.tsx), and an app outside it is shown by its id. The real Files app is not in it.
+
+Two steps:
+
+- now: the apps the image ships are named in the table, Files first, so that no app of ours shows its id;
+- then: the table goes. The bar takes an app's name from what the app installed (its declaration, or its desktop entry for an app that is not ours), read by the system helper, in the session's language. A design first: which file is read, who reads it and when, what is shown while it is not known, and what a client that lies about its app id can make the bar show (a name is shown, never trusted).
+
+## Done when
+
+- [ ] Every app in the image shows its name in the bar; a check holds it for Files
+- [ ] A design for names from installed declarations and desktop entries, read by the coordinator
+- [ ] Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
+
+## Log
+
+- 2026-12-23T04:12Z Step 1 on kit/t613-bar-names at 36c8038f [skip ci], from origin/main at 256169b9.
+  - The bar's table names com.rougeos.Files (Files); the image's other apps with a window (Tasks, Demo, the Messages prototype) were already in it.
+  - A new line of the bar's check, menubar.names-our-apps: each shipped app's id read from its declaration (apps/files, kit/apps/tasks, demo, prototypes/messages), sent as the focus, its name read back.
+  - One remote job with the bar's part started.
+- 2026-12-23T04:14Z Step 2's design note pushed: kit/docs/proposals/app-names.md on kit/t613-bar-names at c900811b [skip ci], for the coordinator to read. No code.
+  - Read: our apps' installed declarations (kit.name), other apps' desktop entries (Name in the session's language), by <id>.desktop then StartupWMClass.
+  - Reader: the system helper, a family apps with one value, the map of id to name; inotify on the folders.
+  - Not known yet: no name for 1 s at most, then the id; no entry: the id.
+  - A lying client: can borrow any installed app's name or show any text through an id, as today; new rule: an id the image names keeps the image's name, the person's and Flatpak's folders name only other ids.
+  - Length: cleaned as the feed cleans an id, cut at 64 characters; the bar truncates.
+- 2026-12-23T04:16Z Remote job on 36c8038f, the bar's part (arm64, 141 s): every line PASS, menubar.names-our-apps among them (Files, Tasks, Demo, Messages each named).
+  - One FIXED line: menubar.caps-lock-pill.on-time asks for its known mark (T577) to be removed; not this change's.
+- 2026-12-23T04:25Z Step 1 built (branch kit/t613-bar-names): Files named in the bar's table, and a check that reads each shipped app's id from its own declaration and reads its name back from the bar; the bar's part passes on the build machine; the hosted run is going.
+  - Step 2's design note read by the coordinator and accepted as the direction: names from our installed declarations and from other apps' desktop entries, read by the system helper as one map; an id the image names keeps the image's name.
+  - The coordinator's rulings: with no entry the whole id is shown, never its last part alone; our apps' names in other languages come from the apps' catalogs, to agree with the apps coordinator; a sandboxed app's real id waits for the compositor's security-context work.
+  - Conditions for the build: the reader parses files any process of the person can write, so both outside readers read it before it merges and its parser is tested against hostile entries with stated bounds.
+- 2026-12-23T04:26Z The coordinator accepted the note as the direction, with rulings (2026-12-23), now in its sections 8 and 9 (commit 8aebe9d4, held locally so as not to cancel the hosted run on the branch).
+  - No entry: the whole id.
+  - Localized names: through the declaration and the intl catalogs (D217); kit.name until then.
+  - A sandboxed app's id waits for the compositor's security-context work (T609); when known, the bar takes it over the window's claim.
+  - Icons later, same family.
+  - Build conditions: both outside readers, a property test over hostile entries with bounds as numbers, the inotify crate and licence named first, the first scan measured with 500 entries.

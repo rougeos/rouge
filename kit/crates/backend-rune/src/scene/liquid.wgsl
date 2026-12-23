@@ -2,7 +2,7 @@
 // surface (T226). One pass, drawn in the element's place with transparency: the outline is the
 // zero of a signed distance made of three shapes: the bar's lower edge (a line, pressed down a
 // little at the middle where the pill goes back in), the pill (a rectangle whose ends are the
-// superellipse `corner-continuous` draws on a pill, exponent 2^1.1, so its curvature is
+// bar's black pills', `corner-smoothing-bar-pill`, as the renderer draws them, so its curvature is
 // continuous), and the neck (a vertical stroke from inside the bar to the pill's middle, of a
 // given thickness). The neck flares into the bar and into the pill through a polynomial smooth
 // minimum of a wide radius; the bar and the pill meet each other only through a narrow fillet, so
@@ -35,7 +35,8 @@ struct U {
     // The color, premultiplied, in the target's values.
     color: vec4f,
     // x: the element's width in points; y: the neck's thickness where it meets the bar and the
-    // pill (widths.w is its thickness at the middle of the gap); z: the pill ends' exponent.
+    // pill (widths.w is its thickness at the middle of the gap); z: the pill ends' exponent where
+    // they meet the long edges; w: how far each end runs along them, in half heights.
     frame: vec4f,
 };
 
@@ -61,16 +62,22 @@ fn smin(a: f32, b: f32, k: f32) -> f32 {
     return min(a, b) - h * h * kk * 0.25;
 }
 
-// The pill's signed distance, about: a rectangle whose ends are the superellipse
-// |x|^n + |y|^n = r^n of the half height r. With n near 2 that norm is within 3% of the
-// Euclidean one, so near the outline it is a distance, as the antialiasing and the smoothing need.
+// The pill's signed distance, about: a rectangle whose ends are |x / (L r)|^n + |y / r|^2 = 1, of
+// the half height r, each running L half heights along the long edges (no further than the
+// middle) and leaving them with exponent n: the renderer's `sd_pill_end` (clip.wgsl), the same
+// level over its gradient's length, so the outline and its antialiasing are the element's. Along
+// the straight edges it is the distance to them.
 fn pill_field(p: vec2f) -> f32 {
     let r = u.pill.y;
     let cy = u.place.w + u.pill.z + r;
-    let e = abs(vec2f(max(abs(p.x) - (u.pill.x - r), 0.0), p.y - cy));
+    let ex = min(u.frame.w * r, u.pill.x);
+    let v = vec2f(abs(p.x) - (u.pill.x - ex), abs(p.y - cy));
+    if (v.x <= 0.0 || r <= 0.0) { return v.y - r; }
     let n = u.frame.z;
-    let m = max(e, vec2f(1e-4));
-    return pow(pow(m.x, n) + pow(m.y, n), 1.0 / n) - r;
+    let a = vec2f(v.x / ex, v.y / r);
+    let ax = pow(a.x, n - 1.0);
+    let g = vec2f(n * ax / ex, 2.0 * a.y / r);
+    return (ax * a.x + a.y * a.y - 1.0) / max(length(g), 1e-6);
 }
 
 // The signed distance in points (negative inside) of the whole outline at a point: x from the

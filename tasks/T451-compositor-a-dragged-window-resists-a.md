@@ -1,0 +1,109 @@
+---
+id: T451
+title: Compositor: a dragged window resists a little where it lines up with another window or the screen's edge
+status: in-progress
+owner: window snapping agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-23T04:52Z
+---
+
+## Goal
+
+The owner, 2026-12-21, using the desktop on the laptop:
+
+"New compositor task: Let's have a little bit of magnetic snapping for windows against other windows, borders. Like what macOS. Magnetic is the wrong word, more like a little resistance when it's aligned with something. Do some research first."
+
+So: while a window is dragged, when one of its edges comes into line with another window's edge or with an edge of the screen's usable area, it holds there for a little of the pointer's travel, then lets go. It does not jump toward the edge from a distance.
+
+Research first: what macOS does (which edges, how much travel is held, whether speed matters, how it is let go, resizing as well as moving), and what other systems do, from public documentation and behavior observed from outside.
+
+Then a proposal with values for the owner, then the build.
+
+## Choice
+
+A dragged window's resistance where it lines up: the study is done, and macOS was measured. Four choices before it is built.
+
+What macOS does, measured: it holds the window for 33 to 34 pt of pointer travel when an edge meets another window's edge or the screen's side. It never pulls a window toward an edge. Holding Option, or dragging fast, passes freely.
+
+(1) How much resistance?
+(a) 32 pt, about macOS's; my pick.
+(b) 16 pt, lighter.
+(c) 48 pt, firmer.
+
+(2) After it lets go?
+(a) The window moves on from where it held and the pointer stays ahead of it, as macOS does; my pick.
+(b) The window jumps back under the pointer at once.
+
+(3) What does it line up with?
+(a) Edges that face each other, same-side edges of windows that already touch, the menu bar and dock's area, and the screen's edges, as macOS; my pick.
+(b) Also same-side edges of windows that are far apart.
+(c) The screen's edges only.
+
+(4) When resizing by an edge too?
+(a) Yes, as a second step; my pick.
+(b) Moving only.
+
+All three numbers (the hold, the speed that passes, the gap left between windows) can be changed on a running session, so you can tune them on the laptop afterwards.
+
+You can answer with four letters, for example: a a a a.
+
+1. a a a a: as macOS does, as measured
+2. My own four letters, in a note
+
+Lean: 1
+
+## Answer
+
+- 2026-12-23T04:35Z option 1: a a a a: as macOS does, as measured; For 4: Not as a second step, right for the get go.
+
+## Done when
+
+- [x] A written study: what macOS does, measured or cited, and what two or three other systems do; what we take and what we leave.
+- [ ] A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
+- [ ] Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
+- [ ] The owner has tried it on the laptop; their words recorded here. Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T07:51Z started
+- 2026-12-22T07:53Z Research, first pass (public sources only, general searches).
+  - macOS has done it since 10.12 Sierra (2016): against other windows' edges on both axes, the menu bar, the top of the Dock and the screen's sides; Option held passes; a fast drag passes; resizing an edge stops at an adjacent window's edge too.
+  - Sources: Apple's Mac Help (Move and arrange app windows), TidBITS 2016, OSXDaily 2016, MacMost 2022, TidBITS Talk 2026.
+  - No source gives the numbers (travel held, the speed that passes): only forum hearsay. Asked the coordinator whether to measure on the macOS test VM.
+- 2026-12-22T07:54Z From the agent's reading (its message, 2026-12-22T07:54Z): macOS has done this since 10.12. Edges of other windows on both axes, the menu bar, the Dock's top and the screen's sides; holding Option passes freely; a fast drag passes; resizing an edge stops at a neighbor's edge too.
+  - No source gives the numbers (the travel held, the speed that passes), nor whether edges in line count as well as edges that meet.
+  - The coordinator allowed a measurement from outside on the macOS test machine: the agent's own two windows, synthetic pointer steps, the window's place read through the public window list.
+- 2026-12-22T08:04Z Measured on the macOS test VM (macOS 27.0.1, 1472 by 920 points at scale 1), with the coordinator's yes: two windows of a small probe of my own, synthetic pointer steps of 1 point, the frame read through the public window list after each step. Folder and session removed after.
+  - Meeting (my right edge to your left edge, and the other three) holds the window 1 point short of touching for about 33 points of pointer travel at 25 to 100 points a second, then lets go; the window does not catch up: the pointer keeps the 33 points it gained on the title bar.
+  - Only when the windows overlap on the other axis. Sharing (left to left) holds only when the windows already touch on the other axis (a gap of 0 or 1 point), not at 2 or 5 points apart, nor overlapping.
+  - A window wholly or partly behind another was not held against. The screen's left side holds the same way (at 0, no gap); the menu bar is a hard stop; the Dock holds only where it is drawn, as a window.
+  - Fast passes: at 333 points a second and above, little or no hold; from 125 to 250 the runs were split (the VM's timing jitter).
+  - Option held: no hold. Released while held: the window stays where it was held. Resizing an edge: the same 1-point gap and about 34 points of hold, and then the edge jumps back under the pointer.
+  - One slip, fixed: the Option test left the window server thinking Option was held for three runs (seen as tiles on release); an Option key-up event cleared it, and a plain drag behaved as before.
+- 2026-12-22T08:05Z Two more runs on the VM: sharing holds for left to left and for right to right alike (windows touching on the other axis). Folder and session removed again.
+- 2026-12-22T08:09Z checked: A written study: what macOS does, measured or cited, and what two or three other systems do; what we take and what we leave.
+- 2026-12-22T08:09Z The study and the proposal are written: desktop/compositor/docs/proposals/window-alignment.md on branch kit/t451-window-align, commit 4484849b (signed, docs only, [skip ci]).
+  - The rule: a hold of 32 points, no pull, no catch-up after; meeting edges where the windows overlap, same-side edges only when they touch, the usable area's and the output's edges; covered windows do not count; above 250 points a second or with Option, it passes.
+  - Three settings for the control socket (hold, pass_speed, gap) and four questions for the owner. Summary sent to the coordinator. Stage 2 waits for the owner's answer and for T448.
+- 2026-12-22T08:09Z The study and the proposal are written (the agent's message, 2026-12-22T08:09Z; desktop/compositor/docs/proposals/window-alignment.md on branch kit/t451-window-align).
+  - Measured on the macOS test machine, about 60 runs of synthetic 1 pt steps with the window's place read through the public window list: macOS holds a dragged window for 33 to 34 pt of pointer travel, 1 pt short of touching another window and at 0 at the screen's side. After letting go the window does not catch up: the pointer stays ahead by what was held.
+  - Edges that face each other count only where the windows overlap on the other axis. Edges on the same side count only when the two windows already touch. A window whose edge is covered by another above it does not count.
+  - Holding Option passes freely; so does a fast drag, somewhere between 150 and 300 pt a second (the test machine's timing did not allow closer).
+  - Resizing an edge holds the same way, and there the edge returns under the pointer at once.
+  - Not verified: reversing during a hold, corners, two displays, scale 2, a real trackpad.
+  - The test machine's folder of this work is removed.
+- 2026-12-22T08:09Z asked: A dragged window's resistance where it lines up: the study is done, and macOS was measured. Four choices before it is built. What macOS does, measured: it holds the window for 33 to 34 pt of pointer travel when an edge meets another window's edge or the screen's side. It never pulls a window toward an edge. Holding Option, or dragging fast, passes freely. (1) How much resistance? (a) 32 pt, about macOS's; my pick. (b) 16 pt, lighter. (c) 48 pt, firmer. (2) After it lets go? (a) The window moves on from where it held and the pointer stays ahead of it, as macOS does; my pick. (b) The window jumps back under the pointer at once. (3) What does it line up with? (a) Edges that face each other, same-side edges of windows that already touch, the menu bar and dock's area, and the screen's edges, as macOS; my pick. (b) Also same-side edges of windows that are far apart. (c) The screen's edges only. (4) When resizing by an edge too? (a) Yes, as a second step; my pick. (b) Moving only. All three numbers (the hold, the speed that passes, the gap left between windows) can be changed on a running session, so you can tune them on the laptop afterwards. You can answer with four letters, for example: a a a a. (1: a a a a: as macOS does, as measured; 2: My own four letters, in a note)
+- 2026-12-23T04:35Z answered: option 1 (a a a a: as macOS does, as measured); For 4: Not as a second step, right for the get go.
+- 2026-12-23T04:36Z started
+- 2026-12-23T04:36Z The owner answered, 2026-12-23T04:35Z: option 1, "a a a a: as macOS does, as measured", with the note "For 4: Not as a second step, right for the get go."
+  - So: a hold of about 32 pt; the window moves on from where it held and the pointer stays ahead; facing edges, same-side edges of windows that touch, the usable area and the screen's edges; and resizing by an edge in the same landing as moving.
+  - Stage 2 given to the study's agent, on kit/t451-window-align: the rule for move and for resize, three settings changeable on a running session, checks in the headless check with their measured time. The cases the study left open (reversing during a hold, two outputs, scale 2, tiled windows) are designed in the proposal first and read by the coordinator.
+- 2026-12-23T04:38Z Stage 2 started, on the owner's answer (a a a a, resizing in the same landing). Branch merged with main.
+  - The key in Option's place is Alt; the compositor's own bindings are Ctrl+Logo and Ctrl+Alt+F1..F12, so it collides with none. Told the coordinator.
+  - My choices for the cases the study left open sent to the coordinator; building the main path meanwhile.
+- 2026-12-23T04:52Z Stage 2: the rule is built and its 23 unit tests pass on the build machine.
+  - src/align.rs: one pure function for a move (aligned) and one for a resized edge (aligned_edges), with the small state of each axis.
+  - The move and resize grabs call them; the scene is every other mapped window's frame (a maximized or fullscreen one only covers) and the output with its usable area.
+  - The control socket has alignment and set_alignment (hold, pass_speed, gap; default true for the defaults).
+  - The headless check's new step window_align is written; its first run on the build machine is started.

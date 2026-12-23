@@ -28,9 +28,19 @@
 //!   extra N W H RRGGBB [newbind]                 N more windows on this connection, mapped (newbind:
 //!                                                on a second xdg_wm_base); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
+//!   toplevel ... within                          at each `frame` with no size configured, shrunk into the
+//!                                                last bounds (as a toolkit that keeps within them)
 //!   popup-at X Y W H RRGGBB [grab SERIAL]        `popup` moved by (X, Y) (xdg_positioner.set_offset)
+//!   popup-up W H RRGGBB                          a popup above the window's point (10, 0), growing up,
+//!                                                that may only slide to stay in view (a menu over a
+//!                                                window's top edge); answers "ok X Y", where the
+//!                                                compositor put it in the window's coordinates
 //!   move-serial N                                xdg_toplevel.move with that serial
-//!   kfocus                                       where the keyboard is: "kfocus main|other|none"
+//!   kfocus                                       where the keyboard is: "kfocus main|popup|submenu|other|none"
+//!   keys-on                                      where each key pressed since the last `keys-on` came:
+//!                                                "keys-on main,popup,..." (`kfocus`'s names; "-": none)
+//!   kevents                                      the keyboard's enters and leaves since the last `kevents`:
+//!                                                "kevents leave:popup,enter:submenu" (`kfocus`'s names)
 //!   decoration-toggle N                          N decoration set_mode requests, server and client in
 //!                                                turn, no commit: "configures C"
 //!   drag                                         wl_data_device.start_drag from the window with the
@@ -39,6 +49,7 @@
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
 //!                                                `extra ... newbind` windows stay)
 //!   nopong on|off                                stop (or go on) answering pings, even while reading
+//!   pong-delay MS                                answer each ping MS after it came (0: at once)
 //!   input-empty                                  an empty input region on the toplevel's surface
 //!   noack on|off                                 stop (or go on) acknowledging configures
 //!   ack-last                                     acknowledge the last configure once: the configures that follow
@@ -47,14 +58,22 @@
 //!   subsurface X Y W H / subsurface-size W H     a desynchronized child; its new size, its commit only
 //!   retoplevel [mapped]                          a new xdg_toplevel on the same surface, mapped (mapped:
 //!                                                the old one destroyed while still shown)
-//!   (a color of eight hex digits, AARRGGBB with AA not 0: a translucent ARGB buffer)
+//!   (a color of eight hex digits, AARRGGBB with AA not 0: a translucent ARGB buffer; 01RRGGBB:
+//!   a busy opaque picture around that color, bands of hue, checks and lines; 02000000: flat
+//!   blocks of six colors, 80 pixels a side, that a page of the framework can draw the same: the
+//!   material's comparison with the framework's own, test/material-look.py --match)
 //!   shape drag ... sub X Y W H ...               rectangles to subtract after `sub`
 //!   shape destroy-toplevel                       destroy the xdg_toplevel, keeping the surface
 //!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
 //!                                                "configures N modes M"
-//!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
-//!                                                grab: answers "ok done D" (D: popup_done seen)
+//!   popup W H RRGGBB [grab SERIAL] [fractional]  a popup at (10, 10) of the window, with a
+//!                                                grab: answers "ok done D" (D: popup_done seen);
+//!                                                fractional: with a wp_fractional_scale_v1 object
+//!   popup-told                                   "fractional F": the fractional scale (120ths) last
+//!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
+//!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
+//!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
 //!   popup-done                                   "done D configures C": popup_done and the popup's
 //!                                                configures seen since the start
 //!   popup-reposition N                           N xdg_popup.reposition requests: "configures C", the
@@ -65,15 +84,34 @@
 //!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
 //!   frame MS                                     a frame callback on a new commit (drawn again at the
 //!                                                last configure's size if it changed): "done N"
+//!   cursor-shape NAME                            a standard cursor by its CSS name (cursor-shape-v1), now and
+//!                                                at each pointer enter
 //!   order                                        "order E1 E2 ...": the press, release, keyboard enter and
 //!                                                leave, and activated changes since the last `order`, in
 //!                                                the order they came ("-": none)
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
+//!   leaves                                       "leaves L": pointer leaves seen so far
+//!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
+//!                                                scroll received since the start or the last
+//!                                                scrolled-reset (axis values summed; "-": no source)
+//!   scrolled-reset                               the scroll received forgotten; "ok"
+//!   log FILE / log-stop                          the probe log (T478, desktop/touchpad/docs/probe-log.md):
+//!                                                every pointer event from now written to FILE, a line each
+//!                                                as it is read (after a roundtrip: nothing sent before it);
+//!                                                log-stop reads all that was sent before it and closes it
+//!   hold                                         a pointer-gestures hold object on the pointer (T449),
+//!                                                once (asked again, the same one): "ok", or "no gestures"
+//!                                                when none is offered
+//!   held                                         "begins B ends E cancelled C fingers F open O wrong W":
+//!                                                the holds seen since `hold` (F: the last begin's fingers,
+//!                                                0 none; O: 1 while a begin has had no end; W: begins
+//!                                                while one was open and ends with none open)
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS]
+//!                                                (zone-later: the first commit without the zone, which comes MS after the configure with the buffer, as kit's does)
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
 //!                                                commit asks a frame callback and presentation feedback
@@ -82,14 +120,80 @@
 //!   layer-first MS D N                           wait until D frame callbacks and N feedbacks have come in
 //!                                                all: "done D presented P discarded X after A B" (A, B: ms
 //!                                                from the last layer commit to the last of each, or -1)
+//!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-destroy NAME                           destroy it
-//!   keys                                         "keys K enter E": key presses and keyboard enters seen
+//!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   pings                                        "pings N closes C": pings and close requests seen
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
 //!                                                has stopped answering) / read it again
 //!   pid                                          "pid N"
+//!   feed                                         the focused window's feed (ROUGE_SHELL_FEED), read now:
+//!                                                {"lines":[...],"partial":N,"eof":B}, every line so far;
+//!                                                "feed none" without the variable
+//!   feed-write                                   a write to the feed: "wrote" or "refused KIND"
+//!   title TEXT                                   the window's title set
+//!   title-flood N LEN                            N titles of LEN characters set in a row
+//!   title-hex HEX                                the title set to these UTF-8 bytes (any character)
+//!   title-each N LEN                             N titles of LEN characters, a roundtrip after each
+//!   title-for MS LEN                             for MS ms, titles of LEN characters (a count, then
+//!                                                U+1D54F, four bytes each), a roundtrip after each:
+//!                                                "ok K", K the titles set
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
+//!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
+//!                                                last state told (or "drawn none")
+//!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
+//!                                                use; nothing committed): "ok" or "dead ..."
+//!   material win|popup ints N...                 set_rects with these int32 as they are (not whole rects)
+//!   material win|popup none | commit | second | destroy | flood N | gone
+//!                                                an empty set; commit the surface; a second object for it;
+//!                                                destroy it; N set_rects of one rectangle, no commit;
+//!                                                (win) the window's surface destroyed, then a set_rects
+//!   toplevel ... whole | fractional              draw at the scale the compositor tells (scale.rs): whole,
+//!                                                at wl_surface.preferred_buffer_scale (set_buffer_scale);
+//!                                                fractional, at wp_fractional_scale_v1's (a buffer of
+//!                                                round(size x scale), wp_viewporter to the size). Either
+//!                                                draws a pattern, not a color: the pixel at (x, y) of the
+//!                                                buffer is (x & 255, y & 255, RR), so that a picture shows
+//!                                                whether it is shown one for one. Without either, the
+//!                                                window draws at 1 whatever it is told (`pattern`: the
+//!                                                same pattern, at 1).
+//!   scale-told                                   "buffer B fractional F": the last preferred buffer scale
+//!                                                and fractional scale (in 120ths) told, 0 when none came
+//!   redraw                                       draw the window again at its size and the scale told now
+//!   layer-size                                   "size W H": the last layer surface configure's size
+//!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
+//!   viewport W H                                 a `fractional` window's viewport destination, committed: "ok" or "dead ..."
+//!   scale-order                                  "scale configure ...": the scale events (preferred buffer scale,
+//!                                                fractional scale) and toplevel configures since the last `scale-order`
+//!   cursor-told / icon-told                      "buffer N": the preferred buffer scale last told to the
+//!                                                `cursor` surface / the drag icon (0: none)
+//!   cursor-xcursor FILE NOMINAL FRAME STYLE [DX DY] [flip] [turned] [cut]
+//!                                                a frame of an Xcursor file (the image of that nominal size,
+//!                                                the FRAME-th of them) as the pointer's cursor, its pixels as
+//!                                                they are; STYLE b1: at buffer scale 1 (GTK 3), b2: at buffer
+//!                                                scale 2 (Qt, SDL at 2), vp: through a viewport to its size
+//!                                                in points, NOMINAL / 24 (SDL); the hot spot is the frame's in
+//!                                                points (+ DX, DY); flip: one byte of its middle pixel changed;
+//!                                                turned: the buffer's transform 180; cut: its pool's file cut
+//!                                                to nothing before the commit (a read of it faults).
+//!                                                "ok WxH hot X Y"
+//!   cursor-frames MS                             the cursor surface committed again (damage, no new buffer)
+//!                                                with a frame callback each time the last one is done, for
+//!                                                MS ms: "done N"
+//!   cursor-hot HX HY                             the cursor surface set again with this hot spot: "ok"
+//!   cursor-offset DX DY                          the last cursor picture attached again in a new buffer with
+//!                                                wl_surface.offset DX DY, committed: "ok"
+//!   cursor-again                                 the last cursor-xcursor picture attached again in a new
+//!                                                buffer, committed: "released N", the buffers released so far
+//!   cursor-hide                                  wl_pointer.set_cursor with no surface: "ok"
+//!   cursor-tree RGB HX HY [X Y]...               a 16x16 cursor surface with its hotspot at (HX, HY) and a
+//!                                                16x16 subsurface at each (X, Y), set as the pointer's: "ok"
+//!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
+//!                                                with the last button serial: "ok"
+//!   paced N MS                                   N frames, each drawn when the last one's callback came, each
+//!                                                asking presentation feedback: "done D presented P ms T"
+//!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
 
 use std::{
@@ -98,6 +202,9 @@ use std::{
 };
 
 use std::io::Write as _;
+
+/// The last pool file `buffer` made, for `pool-cut`.
+static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::new(None);
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod shape_proto {
@@ -115,6 +222,25 @@ mod shape_proto {
 }
 use shape_proto::{rouge_window_shape_manager_v1::RougeWindowShapeManagerV1, rouge_window_shape_v1::RougeWindowShapeV1};
 
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod material_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-material-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-material-v1.xml");
+}
+use material_proto::{
+    rouge_material_manager_v1::{self, RougeMaterialManagerV1},
+    rouge_material_v1::RougeMaterialV1,
+};
+
+const _MATERIAL_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-material-v1.xml");
+
 /// The XML as an input of this file (see src/painter.rs).
 const _SHAPE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-window-shape-v1.xml");
 
@@ -123,12 +249,15 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
 };
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop,
     globals::{GlobalList, GlobalListContents, registry_queue_init},
     protocol::{
         wl_buffer::WlBuffer,
         wl_callback::{self, WlCallback},
         wl_compositor::WlCompositor,
+        wl_data_device::WlDataDevice,
+        wl_data_device_manager::WlDataDeviceManager,
+        wl_data_source::WlDataSource,
         wl_keyboard::{self, WlKeyboard},
         wl_pointer::{self, WlPointer},
         wl_registry::WlRegistry,
@@ -139,6 +268,19 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    wp::pointer_gestures::zv1::client::{
+        zwp_pointer_gesture_hold_v1::{self, ZwpPointerGestureHoldV1},
+        zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
+    },
+    wp::cursor_shape::v1::client::{
+        wp_cursor_shape_device_v1::{self, WpCursorShapeDeviceV1},
+        wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    },
+    wp::fractional_scale::v1::client::{
+        wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        wp_fractional_scale_v1::{self, WpFractionalScaleV1},
+    },
+    wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
     wp::presentation_time::client::{
         wp_presentation::WpPresentation,
         wp_presentation_feedback::{self, WpPresentationFeedback},
@@ -166,9 +308,13 @@ struct State {
     size: (i32, i32),
     popup_configured: bool,
     popup_pending: bool,
+    /// Where the last xdg_popup.configure put the popup, in its parent's coordinates.
+    popup_xy: (i32, i32),
     decorations: u32,
     kde_modes: u32,
     enters: u32,
+    /// Pointer leaves seen (`pointer`).
+    leaves: u32,
     buttons: u32,
     /// Do not acknowledge configures (`noack on`).
     noack: bool,
@@ -178,14 +324,38 @@ struct State {
     last_states: (bool, bool),
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
+    /// A standard shape asked by name (`cursor-shape`), set at each pointer
+    /// enter, with the device it is set through.
+    cursor_shape: Option<(WpCursorShapeDeviceV1, wp_cursor_shape_device_v1::Shape)>,
     enter_serial: u32,
     /// Where the pointer last entered or moved, surface-local.
     pointer_at: (f64, f64),
+    /// The scroll received (T369): the axis values summed, horizontal and
+    /// vertical; the stops; the wheel's discrete steps summed; the sources.
+    axis: [f64; 2],
+    axis_stops: u32,
+    axis_discrete: [i32; 2],
+    axis_sources: Vec<String>,
+    /// The holds received (T449): begins, ends, of them cancelled, and the
+    /// last begin's fingers.
+    hold: Option<ZwpPointerGestureHoldV1>,
+    holds: (u32, u32, u32, u32),
+    hold_open: bool,
+    hold_wrong: u32,
+    /// The probe log (T478; desktop/touchpad/docs/probe-log.md): every
+    /// pointer event received, a line each as it comes (`log FILE`), and the
+    /// axis events of the pointer frame in progress.
+    log: Option<std::fs::File>,
+    log_axis: LogAxis,
     pings: u32,
     closes: u32,
     presented: u32,
     discarded: u32,
     done: u32,
+    /// Buffers the compositor released (wl_buffer.release).
+    released: u32,
+    /// The last cursor-xcursor picture: its size and pixels.
+    cursor_px: Option<(i32, i32, Vec<u8>)>,
     /// When the last frame callback and presentation feedback came.
     done_at: Option<Instant>,
     feedback_at: Option<Instant>,
@@ -204,18 +374,52 @@ struct State {
     release_serial: u32,
     keys: u32,
     kb_enters: u32,
+    key_releases: u32,
+    /// The keys the last keyboard enter said were held (T555).
+    enter_held: Vec<u32>,
     /// Drags this client started that were cancelled (`drag`).
     drag_cancelled: u32,
     /// The surface the keyboard is on (its last enter, none after a leave).
     kb_on: Option<wayland_client::backend::ObjectId>,
+    /// Where each key press came (`kb_on` then), until `keys-on` reads them.
+    keys_on: Vec<Option<wayland_client::backend::ObjectId>>,
+    /// The keyboard's enters (true) and leaves, with their surfaces, until
+    /// `kevents` reads them.
+    kb_events: Vec<(bool, Option<wayland_client::backend::ObjectId>)>,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
+    /// The last wl_surface.preferred_buffer_scale and fractional scale
+    /// (120ths) told; 0: none.
+    told_buffer: i32,
+    told_fractional: u32,
+    /// The preferred buffer scale last told to each surface.
+    told_each: std::collections::HashMap<wayland_client::backend::ObjectId, i32>,
+    /// The fractional scale last told to each wp_fractional_scale_v1, and
+    /// the popup's (not the window's `told_fractional`).
+    told_fractional_each: std::collections::HashMap<wayland_client::backend::ObjectId, u32>,
+    popup_fractional: Option<wayland_client::backend::ObjectId>,
+    /// rouge_material_v1 (`material`): the manager, the last state it told,
+    /// and the window's and the popup's objects.
+    material_mgr: Option<RougeMaterialManagerV1>,
+    material_drawn: Option<u32>,
+    material_win: Option<RougeMaterialV1>,
+    material_popup: Option<RougeMaterialV1>,
+    /// Scale events and toplevel configures, in order (`order`).
+    events: Vec<&'static str>,
+    /// The drag icon and what keeps its drag alive (`drag-icon`).
+    icon: Option<WlSurface>,
+    drag: Option<(WlDataSource, WlDataDevice, WlDataDeviceManager)>,
     /// Do not answer pings (`nopong on`), even while reading.
     nopong: bool,
+    /// Answer a ping this long after it came (`pong-delay`).
+    pong_delay: Duration,
     /// The last xdg_toplevel.configure_bounds, and whether a new window
     /// takes it (`toplevel ... bounds`).
     bounds: Option<(i32, i32)>,
     use_bounds: bool,
+    /// Kept within the bounds at each `frame` (`toplevel ... within`), as a
+    /// toolkit that shrinks its window into the room it is told it has.
+    within: bool,
     /// The order of the events that tell an app about a press and its
     /// window's activation (`order`): kenter, kleave, press, release,
     /// active, inactive (the toplevel's activated state changing). At most
@@ -224,12 +428,80 @@ struct State {
     activated: bool,
 }
 
+/// A pointer frame's axis events, gathered for one line of the probe log.
+#[derive(Default)]
+struct LogAxis {
+    time: Option<u32>,
+    source: Option<String>,
+    value: [Option<f64>; 2],
+    stop: [bool; 2],
+    discrete: [Option<i32>; 2],
+}
+
+/// The monotonic clock, in microseconds: when an event was read.
+fn monotonic_us() -> u64 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: clock_gettime writes the struct given.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    ts.tv_sec as u64 * 1_000_000 + ts.tv_nsec as u64 / 1000
+}
+
 impl State {
+    /// One line of the probe log, if it is on: `t` the event's own time
+    /// (milliseconds on Wayland), `arr` when it was read.
+    fn log(&mut self, kind: &str, time_ms: u32, mut fields: serde_json::Value) {
+        let Some(f) = &mut self.log else { return };
+        fields["k"] = kind.into();
+        fields["t"] = (u64::from(time_ms) * 1000).into();
+        fields["arr"] = monotonic_us().into();
+        let _ = writeln!(f, "{fields}");
+    }
+
+    /// The scroll of the pointer frame that just ended, as one line.
+    fn log_frame(&mut self) {
+        let a = std::mem::take(&mut self.log_axis);
+        if a.time.is_none() && a.value.iter().all(Option::is_none) && !a.stop.contains(&true) {
+            return;
+        }
+        let mut line = serde_json::json!({
+            "unit": "pt",
+            "source": a.source,
+            "phase": if a.stop.contains(&true) { "end" } else { "change" },
+            "momentum": "none",
+        });
+        for (i, axis) in ["x", "y"].into_iter().enumerate() {
+            if let Some(v) = a.value[i] {
+                line[format!("d{axis}")] = v.into();
+            }
+            if let Some(d) = a.discrete[i] {
+                line[format!("discrete_{axis}")] = d.into();
+            }
+        }
+        let stops: Vec<&str> = ["x", "y"].into_iter().zip(a.stop).filter(|s| s.1).map(|s| s.0).collect();
+        if !stops.is_empty() {
+            line["stop"] = stops.into();
+        }
+        self.log("scroll", a.time.unwrap_or(0), line);
+    }
+
     fn note(&mut self, what: &'static str) {
         if self.order.len() < 64 {
             self.order.push(what);
         }
     }
+}
+
+/// How a window draws (`toplevel ... whole | fractional`).
+#[derive(Clone, Copy, PartialEq)]
+enum Draw {
+    /// At 1, whatever it is told: one color.
+    One,
+    /// At 1, whatever it is told: the pattern.
+    OnePattern,
+    /// At the preferred buffer scale, a pattern.
+    Whole,
+    /// At the fractional scale, a pattern, through a viewport.
+    Fractional,
 }
 
 struct Win {
@@ -244,12 +516,19 @@ struct Win {
     kde: Option<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration>,
     /// A child surface (`subsurface`), desynchronized.
     child: Option<(WlSurface, wayland_client::protocol::wl_subsurface::WlSubsurface)>,
+    /// Many child surfaces (`subsurfaces`), kept alive.
+    many: Vec<(WlSurface, wayland_client::protocol::wl_subsurface::WlSubsurface)>,
+    draw: Draw,
+    /// For `fractional`: the objects that tell its scale and size it.
+    fractional: Option<(WpFractionalScaleV1, WpViewport)>,
 }
 
 struct Popup {
     surface: WlSurface,
     xdg: XdgSurface,
     popup: XdgPopup,
+    /// `popup ... fractional`: its fractional scale object.
+    fractional: Option<WpFractionalScaleV1>,
 }
 
 struct Ctx {
@@ -278,6 +557,8 @@ fn main() {
     // More windows of the same connection (`extra`), kept mapped.
     let mut extras: Vec<Win> = Vec::new();
     let mut popup: Option<Popup> = None;
+    // A popup of `popup` (`submenu`).
+    let mut submenu: Option<Popup> = None;
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
@@ -290,6 +571,16 @@ fn main() {
         _ => (std::io::stdin().as_fd().try_clone_to_owned().unwrap(), Box::new(std::io::stdout())),
     };
     let mut frozen = false;
+    // The focused window's feed, when started as a piece of the shell
+    // (the compositor's feed.rs): read only when asked (`feed`).
+    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
+        // SAFETY: the descriptor the compositor handed us, ours from now on.
+        let f = unsafe { std::fs::File::from_raw_fd(fd) };
+        // SAFETY: fcntl on that descriptor.
+        unsafe { libc::fcntl(fd, libc::F_SETFL, libc::fcntl(fd, libc::F_GETFL) | libc::O_NONBLOCK) };
+        f
+    });
+    let (mut feed_buf, mut feed_lines, mut feed_eof): (Vec<u8>, Vec<String>, bool) = (Vec::new(), Vec::new(), false);
     loop {
         if !frozen {
             cx.wait_input(input_fd.as_raw_fd());
@@ -310,8 +601,23 @@ fn main() {
                 if flags.contains(&"fullscreen") {
                     toplevel.set_fullscreen(None);
                 }
-                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None };
+                let draw = if flags.contains(&"whole") {
+                    Draw::Whole
+                } else if flags.contains(&"fractional") {
+                    Draw::Fractional
+                } else if flags.contains(&"pattern") {
+                    Draw::OnePattern
+                } else {
+                    Draw::One
+                };
+                let fractional = (draw == Draw::Fractional).then(|| {
+                    let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                    let v: WpViewporter = cx.globals.bind(&cx.qh, 1..=1, ()).expect("viewporter");
+                    (m.get_fractional_scale(&surface, &cx.qh, ()), v.get_viewport(&surface, &cx.qh, ()))
+                });
+                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw, fractional };
                 cx.state.use_bounds = flags.contains(&"bounds");
+                cx.state.within = flags.contains(&"within");
                 cx.state.bounds = None;
                 // A server frame asked for before the first commit.
                 if flags.contains(&"server") {
@@ -341,7 +647,7 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
-                    let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None };
+                    let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
                     cx.map(&mut wn, false);
                     extras.push(wn);
                 }
@@ -445,14 +751,192 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["cursor-shape", name] => {
+                // A standard shape by its CSS name (cursor-shape-v1), set now
+                // and at each enter.
+                const NAMES: [&str; 34] = [
+                    "default", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias",
+                    "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "e-resize", "n-resize", "ne-resize", "nw-resize",
+                    "s-resize", "se-resize", "sw-resize", "w-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize",
+                    "col-resize", "row-resize", "all-scroll", "zoom-in", "zoom-out",
+                ];
+                let i = NAMES.iter().position(|n| n == name).expect("a cursor-shape name");
+                let shape = wp_cursor_shape_device_v1::Shape::try_from(i as u32 + 1).unwrap();
+                if cx.state.cursor_shape.is_none() {
+                    let m: WpCursorShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("cursor shape manager");
+                    let d = m.get_pointer(cx.state.pointer.as_ref().unwrap(), &cx.qh, ());
+                    cx.state.cursor_shape = Some((d, shape));
+                }
+                let d = cx.state.cursor_shape.as_ref().unwrap().0.clone();
+                cx.state.cursor_shape = Some((d.clone(), shape));
+                cx.state.cursor = None;
+                d.set_shape(cx.state.enter_serial, shape);
+                cx.roundtrip();
+                "ok".into()
+            }
             ["cursor", rgb] => {
                 let surface = cx.compositor.create_surface(&cx.qh, ());
+                let c = u32::from_str_radix(rgb, 16).unwrap() | 0xff00_0000;
+                cx.state.cursor_px = Some((16, 16, c.to_le_bytes().repeat(16 * 16)));
                 let buf = cx.buffer(16, 16, u32::from_str_radix(rgb, 16).unwrap());
                 surface.attach(Some(&buf), 0, 0);
                 surface.damage_buffer(0, 0, 16, 16);
                 surface.commit();
                 if let Some(p) = &cx.state.pointer {
                     p.set_cursor(cx.state.enter_serial, Some(&surface), 0, 0);
+                }
+                cx.state.cursor = Some(surface);
+                if let Some((d, _)) = cx.state.cursor_shape.take() {
+                    d.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor-xcursor", file, nominal, frame, style, rest @ ..] => {
+                let (nominal, frame): (u32, usize) = (nominal.parse().unwrap(), frame.parse().unwrap());
+                let (flip, turned, cut) = (rest.contains(&"flip"), rest.contains(&"turned"), rest.contains(&"cut"));
+                let d: Vec<i32> = rest.iter().filter_map(|s| s.parse().ok()).collect();
+                let (dx, dy) = (d.first().copied().unwrap_or(0), d.get(1).copied().unwrap_or(0));
+                let data = std::fs::read(file).expect("the Xcursor file");
+                let u = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap());
+                let mut found = Vec::new();
+                for k in 0..u(12) as usize {
+                    let pos = u(16 + k * 12 + 8) as usize;
+                    if u(16 + k * 12) == 0xfffd_0002 && u(pos + 8) == nominal {
+                        found.push(pos);
+                    }
+                }
+                let pos = *found.get(frame).expect("no such frame");
+                let (w, h, hx, hy) = (u(pos + 16) as i32, u(pos + 20) as i32, u(pos + 24) as i32, u(pos + 28) as i32);
+                let mut px = data[pos + 36..pos + 36 + (w * h * 4) as usize].to_vec();
+                if flip {
+                    let mid = ((h / 2 * w + w / 2) * 4) as usize;
+                    px[mid] ^= 1;
+                }
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let buf = if cut { cx.buffer_cut(w, h, &px) } else { cx.buffer_of(w, h, &px) };
+                cx.state.cursor_px = Some((w, h, px));
+                if turned {
+                    surface.set_buffer_transform(wayland_client::protocol::wl_output::Transform::_180);
+                }
+                let pt = |v: i32| (v as f64 * 24.0 / nominal as f64).round() as i32;
+                let (hot_x, hot_y) = match *style {
+                    "b1" => (hx, hy),
+                    "b2" => {
+                        surface.set_buffer_scale(2);
+                        (hx / 2, hy / 2)
+                    }
+                    "vp" => {
+                        let v: WpViewporter = cx.globals.bind(&cx.qh, 1..=1, ()).expect("viewporter");
+                        let vp = v.get_viewport(&surface, &cx.qh, ());
+                        vp.set_destination(pt(w), pt(h));
+                        (pt(hx), pt(hy))
+                    }
+                    _ => panic!("style b1, b2 or vp"),
+                };
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                let (hot_x, hot_y) = (hot_x + dx, hot_y + dy);
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&surface), hot_x, hot_y);
+                }
+                cx.state.cursor = Some(surface);
+                if let Some((d, _)) = cx.state.cursor_shape.take() {
+                    d.destroy();
+                }
+                if cut {
+                    // Its pool cut: the compositor ends this client when it reads the cursor,
+                    // with a protocol error. An expected end, said as such, not a panic.
+                    match cx.queue.roundtrip(&mut cx.state) {
+                        Ok(_) => format!("ok {w}x{h} hot {hot_x} {hot_y}"),
+                        Err(e) => format!("ended as expected ({e})"),
+                    }
+                } else {
+                    cx.roundtrip();
+                    format!("ok {w}x{h} hot {hot_x} {hot_y}")
+                }
+            }
+            ["cursor-frames", ms] => {
+                let s = cx.state.cursor.clone().expect("a cursor surface");
+                let end = Instant::now() + Duration::from_millis(ms.parse().unwrap());
+                let start = cx.state.done;
+                while Instant::now() < end {
+                    let before = cx.state.done;
+                    s.frame(&cx.qh, ());
+                    s.damage_buffer(0, 0, 1, 1);
+                    s.commit();
+                    while cx.state.done == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(5));
+                    }
+                }
+                format!("done {}", cx.state.done - start)
+            }
+            ["cursor-hot", hx, hy] => {
+                // The current cursor surface set again with this hot spot.
+                let s = cx.state.cursor.clone().expect("a cursor surface");
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&s), hx.parse().unwrap(), hy.parse().unwrap());
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor-offset", dx, dy] => {
+                // The last picture again in a new buffer, moved by
+                // wl_surface.offset: the hot spot moves by minus the offset.
+                let s = cx.state.cursor.clone().expect("a cursor surface");
+                let (w, h, px) = cx.state.cursor_px.clone().expect("a cursor picture");
+                let buf = cx.buffer_of(w, h, &px);
+                s.offset(dx.parse().unwrap(), dy.parse().unwrap());
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor-again"] => {
+                let s = cx.state.cursor.clone().expect("a cursor surface");
+                let (w, h, px) = cx.state.cursor_px.clone().expect("a cursor-xcursor picture");
+                let buf = cx.buffer_of(w, h, &px);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.commit();
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("released {}", cx.state.released)
+            }
+            ["cursor-hide"] => {
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, None, 0, 0);
+                }
+                cx.state.cursor = None;
+                if let Some((d, _)) = cx.state.cursor_shape.take() {
+                    d.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor-tree", rgb, hx, hy, rest @ ..] => {
+                let rgb = u32::from_str_radix(rgb, 16).unwrap();
+                let (hx, hy): (i32, i32) = (hx.parse().unwrap(), hy.parse().unwrap());
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                for at in rest.chunks(2) {
+                    let (x, y): (i32, i32) = (at[0].parse().unwrap(), at[1].parse().unwrap());
+                    let child = cx.compositor.create_surface(&cx.qh, ());
+                    let ss = sc.get_subsurface(&child, &surface, &cx.qh, ());
+                    ss.set_position(x, y);
+                    let buf = cx.buffer(16, 16, rgb);
+                    child.attach(Some(&buf), 0, 0);
+                    child.damage_buffer(0, 0, 16, 16);
+                    child.commit();
+                }
+                let buf = cx.buffer(16, 16, rgb);
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, 16, 16);
+                surface.commit();
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&surface), hx, hy);
                 }
                 cx.state.cursor = Some(surface);
                 cx.roundtrip();
@@ -521,6 +1005,34 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["subsurfaces", n, x, y, w, h] => {
+                // `n` opaque children stacked at one place, one buffer
+                // shared, applied with the parent's commit (synchronized).
+                let n: usize = n.parse().unwrap();
+                let (x, y, w, h): (i32, i32, i32, i32) = (x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                let buf = cx.buffer(w, h, 0x777777);
+                let wn = win.as_mut().unwrap();
+                for _ in 0..n {
+                    let s = cx.compositor.create_surface(&cx.qh, ());
+                    let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
+                    ss.set_position(x, y);
+                    s.attach(Some(&buf), 0, 0);
+                    s.damage_buffer(0, 0, w, h);
+                    s.commit();
+                    wn.many.push((s, ss));
+                    // A round trip now and then: the socket's buffer is not
+                    // filled faster than the compositor reads it.
+                    if wn.many.len().is_multiple_of(100) && cx.queue.roundtrip(&mut cx.state).is_err() {
+                        break;
+                    }
+                }
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => format!("ok {}", wn.many.len()),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
             ["subsurface-size", w, h] => {
                 let (w, h): (i32, i32) = (w.parse().unwrap(), h.parse().unwrap());
                 let wn = win.as_ref().unwrap();
@@ -552,6 +1064,117 @@ fn main() {
                 wn.toplevel.set_app_id("org.rouge.CompositorProbe".into());
                 cx.map(wn, false);
                 "ok".into()
+            }
+            ["material", "state"] => {
+                if cx.state.material_mgr.is_none() {
+                    cx.state.material_mgr = cx.globals.bind(&cx.qh, 1..=1, ()).ok();
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => match cx.state.material_drawn {
+                        Some(d) => format!("drawn {d}"),
+                        None => "drawn none".into(),
+                    },
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["material", "managers", n] => {
+                // Many managers bound by one client (reader two's S5): how
+                // long the compositor takes to answer them all, in ms.
+                // A roundtrip every 256, so that neither side's buffer of
+                // messages fills (each bind is answered by a state event).
+                let t = std::time::Instant::now();
+                let mut res = Ok(0);
+                for k in 0..n.parse::<usize>().unwrap() {
+                    let _: RougeMaterialManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager");
+                    if k % 256 == 255 && res.is_ok() {
+                        res = cx.queue.roundtrip(&mut cx.state);
+                    }
+                }
+                match res.and_then(|_| cx.queue.roundtrip(&mut cx.state)) {
+                    Ok(_) => format!("ok {:.1}", t.elapsed().as_secs_f64() * 1000.0),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["pool-cut"] => {
+                // The last buffer's pool file cut to nothing after the buffer was attached and
+                // read (T530, T588): the compositor's next read of it faults. Not committed.
+                let file = LAST_POOL.lock().unwrap().take();
+                match file {
+                    Some(f) => {
+                        f.set_len(0).expect("cut");
+                        "ok".into()
+                    }
+                    None => "no buffer".into(),
+                }
+            }
+            ["binds", what @ ("material" | "compositor"), n, when @ ("every" | "end")] => {
+                // Where the cost of many binds grows (T530): `n` binds of one
+                // global, a roundtrip every 256 or only at the end; in ms.
+                let t = std::time::Instant::now();
+                let mut res = Ok(0);
+                for k in 0..n.parse::<usize>().unwrap() {
+                    if *what == "material" {
+                        let _: RougeMaterialManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager");
+                    } else {
+                        let _: WlCompositor = cx.globals.bind(&cx.qh, 4..=6, ()).expect("wl_compositor");
+                    }
+                    if *when == "every" && k % 256 == 255 && res.is_ok() {
+                        res = cx.queue.roundtrip(&mut cx.state);
+                    }
+                }
+                match res.and_then(|_| cx.queue.roundtrip(&mut cx.state)) {
+                    Ok(_) => format!("ok {:.1}", t.elapsed().as_secs_f64() * 1000.0),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["material", which @ ("win" | "popup"), rest @ ..] => {
+                if cx.state.material_mgr.is_none() {
+                    cx.state.material_mgr = Some(cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager"));
+                }
+                let mgr = cx.state.material_mgr.clone().unwrap();
+                let surface = if *which == "win" { win.as_ref().unwrap().surface.clone() } else { popup.as_ref().unwrap().surface.clone() };
+                let slot = if *which == "win" { &mut cx.state.material_win } else { &mut cx.state.material_popup };
+                if slot.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["second"]) {
+                    *slot = Some(mgr.get_material(&surface, &cx.qh, ()));
+                }
+                if matches!(rest, ["gone"]) {
+                    // The window and its surface go; the material object stays, and is asked.
+                    if let Some(wn) = win.take() {
+                        wn.toplevel.destroy();
+                        wn.xdg.destroy();
+                        wn.surface.destroy();
+                    }
+                }
+                let m = slot.clone();
+                let bytes = |v: &[i32]| v.iter().flat_map(|n| n.to_ne_bytes()).collect::<Vec<u8>>();
+                match rest {
+                    ["rects", nums @ ..] | ["ints", nums @ ..] => {
+                        let n: Vec<i32> = nums.iter().map(|v| v.parse().unwrap()).collect();
+                        m.unwrap().set_rects(bytes(&n));
+                    }
+                    ["none"] => m.unwrap().set_rects(Vec::new()),
+                    ["gone"] => m.unwrap().set_rects(bytes(&[0, 0, 10, 10, 0])),
+                    ["commit"] => surface.commit(),
+                    ["second"] => {
+                        mgr.get_material(&surface, &cx.qh, ());
+                    }
+                    ["destroy"] => {
+                        if let Some(o) = slot.take() {
+                            o.destroy();
+                        }
+                    }
+                    ["flood", n] => {
+                        let o = m.unwrap();
+                        for i in 0..n.parse::<i32>().unwrap() {
+                            o.set_rects(bytes(&[i % 50, 0, 10, 10, i % 33]));
+                        }
+                    }
+                    _ => panic!("bad material command"),
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
@@ -635,24 +1258,46 @@ fn main() {
                 cx.roundtrip();
                 format!("configures {} modes {}", cx.state.configures - before, cx.state.kde_modes - mbefore)
             }
-            ["popup" | "popup-at", ..] => {
+            ["popup" | "popup-at" | "popup-up", ..] => {
                 // `popup-at X Y W H RGB`: moved by (X, Y) from where `popup` puts it.
                 let (offset, rest) = if a[0] == "popup-at" {
                     ((a[1].parse::<i32>().unwrap(), a[2].parse::<i32>().unwrap()), &a[3..])
                 } else {
                     ((0, 0), &a[1..])
                 };
+                let fractional = rest.last() == Some(&"fractional");
+                let rest = if fractional { &rest[..rest.len() - 1] } else { rest };
                 let [w, h, rgb, grab @ ..] = rest else { panic!("popup W H RGB") };
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                if !grab.is_empty() {
+                    // The input the check just gave through the control
+                    // socket is answered there before the compositor flushes
+                    // its events to this client: a roundtrip first, so that
+                    // `last` is that input's serial and not an older one.
+                    cx.roundtrip();
+                }
                 let done_before = cx.state.popup_done;
                 let parent = &win.as_ref().unwrap().xdg;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(w, h);
-                pos.set_anchor_rect(10, 10, 1, 1);
+                if a[0] == "popup-up" {
+                    use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
+                    pos.set_anchor_rect(10, 0, 1, 1);
+                    pos.set_anchor(Anchor::Top);
+                    pos.set_gravity(Gravity::Top);
+                    pos.set_constraint_adjustment(ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY);
+                } else {
+                    pos.set_anchor_rect(10, 10, 1, 1);
+                }
                 pos.set_offset(offset.0, offset.1);
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                let fs = fractional.then(|| {
+                    let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                    m.get_fractional_scale(&surface, &cx.qh, ())
+                });
+                cx.state.popup_fractional = fs.as_ref().map(|f| f.id());
                 if let ["grab", serial] = grab {
                     let serial = match *serial {
                         "last" => cx.state.input_serial,
@@ -671,13 +1316,42 @@ fn main() {
                 surface.damage_buffer(0, 0, w, h);
                 surface.commit();
                 cx.roundtrip();
-                popup = Some(Popup { surface, xdg, popup: p });
-                if grab.is_empty() {
+                popup = Some(Popup { surface, xdg, popup: p, fractional: fs });
+                if a[0] == "popup-up" {
+                    format!("ok {} {}", cx.state.popup_xy.0, cx.state.popup_xy.1)
+                } else if grab.is_empty() {
                     "ok".into()
                 } else {
                     cx.dispatch_for(Duration::from_millis(300));
                     format!("ok done {}", cx.state.popup_done - done_before)
                 }
+            }
+            ["submenu", w, h, rgb, "grab", serial] => {
+                cx.roundtrip();
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let done_before = cx.state.popup_done;
+                let parent = &popup.as_ref().expect("a popup first").xdg;
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(w, h);
+                pos.set_anchor_rect(5, 5, 1, 1);
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                let serial = if *serial == "last" { cx.state.input_serial } else { serial.parse().unwrap() };
+                p.grab(cx.state.seat.as_ref().unwrap(), serial);
+                surface.commit();
+                cx.state.popup_configured = false;
+                while !cx.state.popup_configured {
+                    cx.dispatch_for(Duration::from_millis(50));
+                }
+                let buf = cx.buffer(w, h, rgb);
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                cx.roundtrip();
+                submenu = Some(Popup { surface, xdg, popup: p, fractional: None });
+                cx.dispatch_for(Duration::from_millis(300));
+                format!("ok done {}", cx.state.popup_done - done_before)
             }
             ["popup-reposition", n] => {
                 let n: u32 = n.parse().unwrap();
@@ -704,6 +1378,10 @@ fn main() {
                 cx.state.nopong = *on == "on";
                 "ok".into()
             }
+            ["pong-delay", ms] => {
+                cx.state.pong_delay = Duration::from_millis(ms.parse().unwrap());
+                "ok".into()
+            }
             ["move"] => {
                 win.as_ref().unwrap().toplevel._move(cx.state.seat.as_ref().unwrap(), cx.state.input_serial);
                 cx.roundtrip();
@@ -720,7 +1398,25 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("done {} configures {}", cx.state.popup_done, cx.state.popup_configures)
             }
+            ["submenu-destroy"] => {
+                if let Some(p) = submenu.take() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
             ["popup-destroy"] => {
+                // Its material object outlives it, inert (material.rs); a new
+                // popup gets a new one.
+                cx.state.material_popup = None;
+                // Its submenu first, as the protocol asks.
+                if let Some(p) = submenu.take() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 if let Some(p) = popup.take() {
                     p.popup.destroy();
                     p.xdg.destroy();
@@ -741,13 +1437,21 @@ fn main() {
                 let wn = win.as_mut().unwrap();
                 let before = cx.state.done;
                 wn.surface.frame(&cx.qh, ());
-                // Drawn again at the size of the last configure, if it changed.
+                // Drawn again at the size of the last configure, if it
+                // changed; with `within` and no size, shrunk into the bounds.
                 let (cw, ch) = cx.state.size;
-                if cw > 0 && ch > 0 && (cw, ch) != (wn.w, wn.h) {
-                    (wn.w, wn.h) = (cw, ch);
-                    let buf = cx.buffer(wn.w, wn.h, wn.rgb);
-                    wn.surface.attach(Some(&buf), 0, 0);
-                    wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+                let to = if cw > 0 && ch > 0 {
+                    Some((cw, ch))
+                } else if cx.state.within {
+                    cx.state.bounds.filter(|(w, h)| *w > 0 && *h > 0).map(|(bw, bh)| (wn.w.min(bw), wn.h.min(bh)))
+                } else {
+                    None
+                };
+                if let Some(to) = to
+                    && to != (wn.w, wn.h)
+                {
+                    (wn.w, wn.h) = to;
+                    cx.draw(wn);
                 }
                 wn.surface.damage_buffer(0, 0, 1, 1);
                 wn.surface.commit();
@@ -766,6 +1470,238 @@ fn main() {
                 let (x, y) = cx.state.pointer_at;
                 format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
             }
+            ["leaves"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("leaves {}", cx.state.leaves)
+            }
+            ["scrolled"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let st = &cx.state;
+                format!(
+                    "axis {} {} stops {} discrete {} {} sources {}",
+                    st.axis[0], st.axis[1], st.axis_stops, st.axis_discrete[0], st.axis_discrete[1],
+                    if st.axis_sources.is_empty() { "-".to_string() } else { st.axis_sources.join(",") }
+                )
+            }
+            ["hold"] if cx.state.hold.is_some() => "ok".into(),
+            ["hold"] => {
+                match (cx.globals.bind::<ZwpPointerGesturesV1, _, _>(&cx.qh, 3..=3, ()), cx.state.pointer.clone()) {
+                    (Ok(m), Some(p)) => {
+                        cx.state.hold = Some(m.get_hold_gesture(&p, &cx.qh, ()));
+                        cx.roundtrip();
+                        "ok".into()
+                    }
+                    _ => "no gestures".into(),
+                }
+            }
+            ["held"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let (b, e, c, f) = cx.state.holds;
+                format!("begins {b} ends {e} cancelled {c} fingers {f} open {} wrong {}", u8::from(cx.state.hold_open), cx.state.hold_wrong)
+            }
+            ["scrolled-reset"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                cx.state.axis = [0.0; 2];
+                cx.state.axis_stops = 0;
+                cx.state.axis_discrete = [0; 2];
+                cx.state.axis_sources.clear();
+                "ok".into()
+            }
+            ["scale-told"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                format!("buffer {} fractional {}", cx.state.told_buffer, cx.state.told_fractional)
+            }
+            ["buffer-scale", n] => {
+                let wn = win.as_ref().unwrap();
+                wn.surface.set_buffer_scale(n.parse().unwrap());
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["view", sx, sy, sw, sh, dw, dh, bw, bh] => {
+                // A viewport's source and destination, with a new buffer of
+                // BWxBH at buffer scale 1 (T352: the filter is chosen from
+                // what is sampled; a renderer reads the view of a commit
+                // that attaches a buffer).
+                let wn = win.as_ref().unwrap();
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_source(sx.parse().unwrap(), sy.parse().unwrap(), sw.parse().unwrap(), sh.parse().unwrap());
+                    vp.set_destination(dw.parse().unwrap(), dh.parse().unwrap());
+                }
+                let (bw, bh): (i32, i32) = (bw.parse().unwrap(), bh.parse().unwrap());
+                let buf = cx.buffer(bw, bh, wn.rgb);
+                wn.surface.set_buffer_scale(1);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, bw, bh);
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["rescale", n] => {
+                // The window drawn at buffer scale N, the same size in
+                // points: a new buffer N times its size.
+                let n: i32 = n.parse().unwrap();
+                let wn = win.as_ref().unwrap();
+                let buf = cx.buffer(wn.w * n, wn.h * n, wn.rgb);
+                wn.surface.set_buffer_scale(n);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, wn.w * n, wn.h * n);
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["opaque-max"] => {
+                // The window's surface declared opaque from its origin to i32's end.
+                let wn = win.as_ref().unwrap();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(0, 0, i32::MAX, i32::MAX);
+                wn.surface.set_opaque_region(Some(&r));
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["opaque"] => {
+                // The window's surface declared opaque, whole.
+                let wn = win.as_ref().unwrap();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(0, 0, wn.w, wn.h);
+                wn.surface.set_opaque_region(Some(&r));
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["popup-rescale", n, w, h, rgb] => {
+                // The popup (WxH points) drawn at buffer scale N.
+                let (n, w, h, rgb): (i32, i32, i32, u32) = (n.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let p = popup.as_ref().unwrap();
+                let buf = cx.buffer(w * n, h * n, rgb);
+                p.surface.set_buffer_scale(n);
+                p.surface.attach(Some(&buf), 0, 0);
+                p.surface.damage_buffer(0, 0, w * n, h * n);
+                p.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["cursor-rescale", n] => {
+                // The cursor (16x16 points) drawn at buffer scale N.
+                let n: i32 = n.parse().unwrap();
+                let c = cx.state.cursor.clone().unwrap();
+                let buf = cx.buffer(16 * n, 16 * n, 0xff00ff);
+                c.set_buffer_scale(n);
+                c.attach(Some(&buf), 0, 0);
+                c.damage_buffer(0, 0, 16 * n, 16 * n);
+                c.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["cursor-fractional"] => {
+                // A fractional scale object made for the cursor surface after
+                // it became the cursor: the scale it is told.
+                let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                let c = cx.state.cursor.clone().unwrap();
+                let f = m.get_fractional_scale(&c, &cx.qh, ());
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("fractional {}", cx.state.told_fractional_each.get(&f.id()).copied().unwrap_or(0))
+            }
+            ["viewport", w, h] => {
+                let wn = win.as_ref().unwrap();
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_destination(w.parse().unwrap(), h.parse().unwrap());
+                }
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["layer-size"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let (w, h) = cx.state.layer_size.unwrap_or((0, 0));
+                format!("size {w} {h}")
+            }
+            ["redraw"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let wn = win.as_mut().unwrap();
+                cx.draw(wn);
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["scale-order"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let s = cx.state.events.join(" ");
+                cx.state.events.clear();
+                if s.is_empty() { "none".into() } else { s }
+            }
+            ["popup-told"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let f = popup.as_ref().and_then(|p| p.fractional.as_ref()).and_then(|f| cx.state.told_fractional_each.get(&f.id())).copied().unwrap_or(0);
+                format!("fractional {f}")
+            }
+            ["cursor-told"] | ["icon-told"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let which = if line.trim() == "cursor-told" { &cx.state.cursor } else { &cx.state.icon };
+                let n = which.as_ref().and_then(|c| cx.state.told_each.get(&c.id())).copied().unwrap_or(0);
+                format!("buffer {n}")
+            }
+            ["drag-icon"] => {
+                let icon = cx.compositor.create_surface(&cx.qh, ());
+                let buf = cx.buffer(8, 8, 0x00ffff);
+                icon.attach(Some(&buf), 0, 0);
+                icon.damage_buffer(0, 0, 8, 8);
+                icon.commit();
+                let mgr: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("wl_data_device_manager");
+                let src = mgr.create_data_source(&cx.qh, ());
+                src.offer("text/plain".into());
+                let dev = mgr.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
+                let wn = win.as_ref().unwrap();
+                dev.start_drag(Some(&src), &wn.surface, Some(&icon), cx.state.input_serial);
+                cx.state.icon = Some(icon);
+                cx.state.drag = Some((src, dev, mgr));
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["paced", n, ms] => {
+                let n: u32 = n.parse().unwrap();
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let (d0, p0) = (cx.state.done, cx.state.presented);
+                let start = Instant::now();
+                let end = start + Duration::from_millis(ms.parse().unwrap());
+                let mut sent = 0;
+                while cx.state.done - d0 < n && Instant::now() < end {
+                    if cx.state.done - d0 == sent {
+                        let wn = win.as_mut().unwrap();
+                        cx.draw(wn);
+                        wn.surface.frame(&cx.qh, ());
+                        p.feedback(&wn.surface, &cx.qh, ());
+                        wn.surface.commit();
+                        sent += 1;
+                    }
+                    cx.dispatch_for(Duration::from_millis(5));
+                }
+                let took = start.elapsed().as_millis();
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("done {} presented {} ms {took}", cx.state.done - d0, cx.state.presented - p0)
+            }
+            ["still", n] => {
+                let wn = win.as_ref().unwrap();
+                for _ in 0..n.parse::<u32>().unwrap() {
+                    wn.surface.commit();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
                 (if found { "yes" } else { "no" }).to_string()
@@ -783,6 +1719,11 @@ fn main() {
                 let (w, h, rgb): (u32, u32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let mut first = false;
+                // `zone-later=MS`: the first commit carries no exclusive
+                // zone; it comes MS after the configure, with the buffer,
+                // as kit's shell surface gives it (T351).
+                let mut zone_later: Option<u64> = None;
+                let mut zone: Option<i32> = None;
                 // The name is the namespace, as kit's ShellSurface's is.
                 let ls = shell.get_layer_surface(&surface, None, layer, name.to_string(), &cx.qh, ());
                 ls.set_size(w, h);
@@ -800,7 +1741,8 @@ fn main() {
                             }
                             ls.set_anchor(an);
                         }
-                        Some(("exclusive", n)) => ls.set_exclusive_zone(n.parse().unwrap()),
+                        Some(("exclusive", n)) => zone = Some(n.parse().unwrap()),
+                        Some(("zone-later", ms)) => zone_later = Some(ms.parse().unwrap()),
                         Some(("margin", n)) => {
                             // N, or TOP,RIGHT,BOTTOM,LEFT
                             let m: Vec<i32> = n.split(',').map(|v| v.parse().unwrap()).collect();
@@ -818,12 +1760,19 @@ fn main() {
                         _ => {}
                     }
                 }
+                if let (Some(n), None) = (zone, zone_later) {
+                    ls.set_exclusive_zone(n);
+                }
                 cx.state.layer_size = None;
                 surface.commit();
                 while cx.state.layer_size.is_none() {
                     cx.dispatch_for(Duration::from_millis(50));
                 }
                 let (cw, ch) = cx.state.layer_size.unwrap();
+                if let Some(ms) = zone_later {
+                    cx.dispatch_for(Duration::from_millis(ms));
+                    ls.set_exclusive_zone(zone.unwrap_or(0));
+                }
                 let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
                 let buf = cx.buffer(bw, bh, rgb);
                 surface.attach(Some(&buf), 0, 0);
@@ -882,6 +1831,13 @@ fn main() {
                 };
                 format!("done {} presented {} discarded {} after {} {}", st.done, st.presented, st.discarded, after(st.done_at), after(st.feedback_at))
             }
+            ["layer-zone", name, n] => {
+                let (s, l) = &layers[*name];
+                l.set_exclusive_zone(n.parse().unwrap());
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["layer-destroy", name] => {
                 if let Some((s, l)) = layers.remove(*name) {
                     l.destroy();
@@ -890,20 +1846,33 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["kfocus"] => {
-                // Where the keyboard is: the window, another surface, none.
+            ["kfocus" | "keys-on" | "kevents"] => {
+                // Where the keyboard is (or each key came): the window, its
+                // popup, the popup's submenu, another surface, none.
                 cx.dispatch_for(Duration::from_millis(100));
-                let main = win.as_ref().map(|wn| wayland_client::Proxy::id(&wn.surface));
-                match &cx.state.kb_on {
-                    None => "kfocus none".into(),
-                    Some(id) if Some(id) == main.as_ref() => "kfocus main".into(),
-                    Some(_) => "kfocus other".into(),
+                let id = |s: Option<&WlSurface>| s.map(wayland_client::Proxy::id);
+                let (main, menu, sub) = (id(win.as_ref().map(|w| &w.surface)), id(popup.as_ref().map(|p| &p.surface)), id(submenu.as_ref().map(|p| &p.surface)));
+                let name = |on: &Option<wayland_client::backend::ObjectId>| match on {
+                    None => "none",
+                    Some(_) if *on == main => "main",
+                    Some(_) if *on == menu => "popup",
+                    Some(_) if *on == sub => "submenu",
+                    Some(_) => "other",
+                };
+                if a[0] == "kfocus" {
+                    format!("kfocus {}", name(&cx.state.kb_on))
+                } else if a[0] == "kevents" {
+                    let on: Vec<String> =
+                        std::mem::take(&mut cx.state.kb_events).iter().map(|(enter, s)| format!("{}:{}", if *enter { "enter" } else { "leave" }, name(s))).collect();
+                    format!("kevents {}", if on.is_empty() { "-".to_string() } else { on.join(",") })
+                } else {
+                    let on: Vec<&str> = std::mem::take(&mut cx.state.keys_on).iter().map(name).collect();
+                    format!("keys-on {}", if on.is_empty() { "-".to_string() } else { on.join(",") })
                 }
             }
             ["drag"] => {
                 // wl_data_device.start_drag from the window, with the last
                 // press's serial (the press still held).
-                use wayland_client::protocol::{wl_data_device::WlDataDevice, wl_data_device_manager::WlDataDeviceManager, wl_data_source::WlDataSource};
                 let m: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("data device manager");
                 let source: WlDataSource = m.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
@@ -935,9 +1904,142 @@ fn main() {
             }
             ["keys"] => {
                 cx.dispatch_for(Duration::from_millis(100));
-                format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
+                format!("keys {} enter {} releases {}", cx.state.keys, cx.state.kb_enters, cx.state.key_releases)
+            }
+            // The keys the last keyboard enter listed as held, as evdev codes.
+            ["enter-keys"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let held: Vec<String> = cx.state.enter_held.iter().map(u32::to_string).collect();
+                format!("held {}", held.join(","))
             }
             ["pid"] => format!("pid {}", std::process::id()),
+            // The probe log (T478): every pointer event from now, written to
+            // FILE as it is read; `log-stop` reads what is still queued and
+            // closes it. Both start with a roundtrip: the compositor writes a
+            // client's events in order, so once the answer to our sync has
+            // come, every event it sent before it (a move the check made
+            // before asking for the log, the replay's last events) has been
+            // read and dispatched. So a log starts after everything sent
+            // before `log`, and holds everything sent before `log-stop`,
+            // whatever the timing of the compositor's flushes.
+            ["log", file] => match std::fs::File::create(file) {
+                Ok(mut f) => {
+                    cx.roundtrip();
+                    let head = serde_json::json!({"k": "probe", "v": 1, "writer": "probe-client", "level": "protocol", "clock": "monotonic", "times": "ms", "wl_pointer": cx.state.pointer.as_ref().map(|p| p.version())});
+                    let _ = writeln!(f, "{head}");
+                    cx.state.log = Some(f);
+                    cx.state.log_axis = LogAxis::default();
+                    "ok".into()
+                }
+                Err(e) => format!("error {e}"),
+            },
+            ["log-stop"] => {
+                cx.roundtrip();
+                cx.state.log = None;
+                "ok".into()
+            }
+            ["feed"] => match &feed {
+                None => "feed none".into(),
+                Some(f) => {
+                    use std::io::Read as _;
+                    let mut f: &std::fs::File = f;
+                    let mut chunk = [0u8; 65536];
+                    loop {
+                        match f.read(&mut chunk) {
+                            Ok(0) => {
+                                feed_eof = true;
+                                break;
+                            }
+                            Ok(n) => feed_buf.extend_from_slice(&chunk[..n]),
+                            Err(_) => break,
+                        }
+                    }
+                    while let Some(p) = feed_buf.iter().position(|b| *b == b'\n') {
+                        let line: Vec<u8> = feed_buf.drain(..=p).collect();
+                        feed_lines.push(String::from_utf8_lossy(&line[..line.len() - 1]).into_owned());
+                    }
+                    serde_json::json!({"lines": feed_lines, "partial": feed_buf.len(), "eof": feed_eof}).to_string()
+                }
+            },
+            // The piece closes its end of the feed and lives on (T555).
+            ["feed-close"] => match feed.take() {
+                None => "feed none".into(),
+                Some(f) => {
+                    drop(f);
+                    "closed".into()
+                }
+            },
+            ["feed-write"] => match &feed {
+                None => "feed none".into(),
+                Some(f) => {
+                    let mut f: &std::fs::File = f;
+                    match f.write_all(b"x\n") {
+                        Ok(_) => "wrote".into(),
+                        Err(e) => format!("refused {}", e.kind()),
+                    }
+                }
+            },
+            ["title", rest @ ..] => match &win {
+                Some(wn) => {
+                    wn.toplevel.set_title(rest.join(" "));
+                    cx.roundtrip();
+                    "ok".into()
+                }
+                None => "no window".into(),
+            },
+            ["title-hex", hex] => match &win {
+                Some(wn) => {
+                    let bytes: Option<Vec<u8>> = (0..hex.len()).step_by(2).map(|k| hex.get(k..k + 2).and_then(|h| u8::from_str_radix(h, 16).ok())).collect();
+                    match bytes.and_then(|b| String::from_utf8(b).ok()) {
+                        Some(t) => {
+                            wn.toplevel.set_title(t);
+                            cx.roundtrip();
+                            "ok".into()
+                        }
+                        None => "bad hex".into(),
+                    }
+                }
+                None => "no window".into(),
+            },
+            ["title-each", n, len] => match &win {
+                Some(wn) => {
+                    let (n, len): (usize, usize) = (n.parse().unwrap(), len.parse().unwrap());
+                    for k in 0..n {
+                        wn.toplevel.set_title(format!("{k:06}{}", "t".repeat(len.saturating_sub(6))));
+                        cx.roundtrip();
+                    }
+                    "ok".into()
+                }
+                None => "no window".into(),
+            },
+            ["title-for", ms, len] => match &win {
+                Some(wn) => {
+                    let (ms, len): (u64, usize) = (ms.parse().unwrap(), len.parse().unwrap());
+                    let until = std::time::Instant::now() + Duration::from_millis(ms);
+                    let mut k = 0;
+                    while std::time::Instant::now() < until {
+                        wn.toplevel.set_title(format!("{k:06}{}", "\u{1d54f}".repeat(len.saturating_sub(6))));
+                        cx.roundtrip();
+                        k += 1;
+                    }
+                    format!("ok {k}")
+                }
+                None => "no window".into(),
+            },
+            ["title-flood", n, len] => match &win {
+                Some(wn) => {
+                    let (n, len): (usize, usize) = (n.parse().unwrap(), len.parse().unwrap());
+                    for k in 0..n {
+                        wn.toplevel.set_title(format!("{k:06}{}", "t".repeat(len.saturating_sub(6))));
+                        if k % 64 == 63 {
+                            cx.roundtrip();
+                        }
+                    }
+                    cx.roundtrip();
+                    "ok".into()
+                }
+                None => "no window".into(),
+            },
             ["pings"] => format!("pings {} closes {}", cx.state.pings, cx.state.closes),
             ["freeze"] => {
                 frozen = true;
@@ -979,9 +2081,13 @@ impl Ctx {
 
     /// Read and dispatch the Wayland connection until the commands' input
     /// has something to read (so a ping is answered between commands).
+    /// A connection the compositor ended is left to the next command to say (a command that
+    /// expects the end says it as such; any other fails on it).
     fn wait_input(&mut self, input: i32) {
         loop {
-            self.queue.dispatch_pending(&mut self.state).expect("dispatch");
+            if self.queue.dispatch_pending(&mut self.state).is_err() {
+                return;
+            }
             self.conn.flush().ok();
             let Some(guard) = self.conn.prepare_read() else { continue };
             let mut pfds = [
@@ -998,7 +2104,7 @@ impl Ctx {
                 drop(guard);
             }
             if pfds[0].revents != 0 {
-                self.queue.dispatch_pending(&mut self.state).expect("dispatch");
+                let _ = self.queue.dispatch_pending(&mut self.state);
                 self.conn.flush().ok();
                 return;
             }
@@ -1025,6 +2131,35 @@ impl Ctx {
         }
     }
 
+    /// An ARGB8888 buffer of these pixels (premultiplied, as wl_shm holds
+    /// them).
+    fn buffer_of(&self, w: i32, h: i32, px: &[u8]) -> WlBuffer {
+        // SAFETY: memfd_create with a static name.
+        let fd = unsafe { libc::memfd_create(c"rouge-probe".as_ptr(), libc::MFD_CLOEXEC) };
+        assert!(fd >= 0, "memfd_create");
+        // SAFETY: a fresh fd we own.
+        let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        std::io::Write::write_all(&mut &file, px).expect("fill");
+        let pool = self.shm.create_pool(file.as_fd(), px.len() as i32, &self.qh, ());
+        pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &self.qh, ())
+    }
+
+    /// As `buffer_of`, its pool's file then cut to nothing: the pool is
+    /// mapped at its first size, so a read of it faults (SIGBUS).
+    fn buffer_cut(&self, w: i32, h: i32, px: &[u8]) -> WlBuffer {
+        // SAFETY: memfd_create with a static name.
+        let fd = unsafe { libc::memfd_create(c"rouge-probe".as_ptr(), libc::MFD_CLOEXEC) };
+        assert!(fd >= 0, "memfd_create");
+        // SAFETY: a fresh fd we own.
+        let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        std::io::Write::write_all(&mut &file, px).expect("fill");
+        let pool = self.shm.create_pool(file.as_fd(), px.len() as i32, &self.qh, ());
+        let buf = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &self.qh, ());
+        self.conn.flush().expect("flush");
+        file.set_len(0).expect("cut");
+        buf
+    }
+
     fn buffer(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {
         let stride = w * 4;
         let len = (stride * h) as usize;
@@ -1036,20 +2171,90 @@ impl Ctx {
         // RRGGBB: opaque (XRGB); AARRGGBB with AA set: translucent ARGB,
         // premultiplied.
         let a = rgb >> 24;
-        let px = if a == 0 {
+        let px = if a <= 2 {
             rgb | 0xff00_0000
         } else {
             let pm = |shift: u32| (((rgb >> shift) & 0xff) * a / 255) << shift;
             (a << 24) | pm(16) | pm(8) | pm(0)
         };
         let mut data = Vec::with_capacity(len);
-        for _ in 0..(w * h) {
-            data.extend_from_slice(&px.to_le_bytes());
+        if a == 2 {
+            for y in 0..h {
+                for x in 0..w {
+                    data.extend_from_slice(&blocks(x, y).to_le_bytes());
+                }
+            }
+        } else if a == 1 {
+            // 01RRGGBB: a busy opaque picture around that color (what a
+            // blur behind is judged over): bands of hue, checks, thin lines.
+            for y in 0..h {
+                for x in 0..w {
+                    data.extend_from_slice(&busy(x, y, rgb).to_le_bytes());
+                }
+            }
+        } else {
+            for _ in 0..(w * h) {
+                data.extend_from_slice(&px.to_le_bytes());
+            }
         }
         std::io::Write::write_all(&mut &file, &data).expect("fill");
         let pool = self.shm.create_pool(file.as_fd(), len as i32, &self.qh, ());
-        let format = if a == 0 { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Argb8888 };
+        *LAST_POOL.lock().unwrap() = file.try_clone().ok();
+        let format = if a <= 2 { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Argb8888 };
         pool.create_buffer(0, w, h, stride, format, &self.qh, ())
+    }
+
+    /// The window's buffer attached, as it draws (`Draw`), at its size and
+    /// the scale told now; not committed.
+    fn draw(&mut self, wn: &mut Win) {
+        let (w, h) = (wn.w, wn.h);
+        let (buf, bw, bh) = match wn.draw {
+            Draw::One => {
+                wn.surface.set_buffer_scale(1);
+                (self.buffer(w, h, wn.rgb), w, h)
+            }
+            Draw::OnePattern => {
+                wn.surface.set_buffer_scale(1);
+                (self.pattern(w, h, wn.rgb), w, h)
+            }
+            Draw::Whole => {
+                let s = self.state.told_buffer.max(1);
+                wn.surface.set_buffer_scale(s);
+                (self.pattern(w * s, h * s, wn.rgb), w * s, h * s)
+            }
+            Draw::Fractional => {
+                let f = if self.state.told_fractional == 0 { 120 } else { self.state.told_fractional } as f64 / 120.0;
+                let (bw, bh) = ((w as f64 * f).round() as i32, (h as f64 * f).round() as i32);
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_destination(w, h);
+                }
+                (self.pattern(bw, bh, wn.rgb), bw, bh)
+            }
+        };
+        wn.surface.attach(Some(&buf), 0, 0);
+        wn.surface.damage_buffer(0, 0, bw, bh);
+    }
+
+    /// A buffer whose pixel at (x, y) is (x & 255, y & 255, the color's
+    /// red as blue).
+    fn pattern(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {
+        let stride = w * 4;
+        let len = (stride * h) as usize;
+        // SAFETY: memfd_create with a static name.
+        let fd = unsafe { libc::memfd_create(c"rouge-probe".as_ptr(), libc::MFD_CLOEXEC) };
+        assert!(fd >= 0, "memfd_create");
+        // SAFETY: a fresh fd we own.
+        let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        let mut data = Vec::with_capacity(len);
+        for y in 0..h {
+            for x in 0..w {
+                let px = 0xff00_0000 | ((x as u32 & 0xff) << 16) | ((y as u32 & 0xff) << 8) | (rgb >> 16 & 0xff);
+                data.extend_from_slice(&px.to_le_bytes());
+            }
+        }
+        std::io::Write::write_all(&mut &file, &data).expect("fill");
+        let pool = self.shm.create_pool(file.as_fd(), len as i32, &self.qh, ());
+        pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &self.qh, ())
     }
 
     /// The initial commit, its configure, then a buffer of the configured
@@ -1069,9 +2274,7 @@ impl Ctx {
             // As a toolkit does: its own size, within the bounds.
             (wn.w, wn.h) = (wn.w.min(bw), wn.h.min(bh));
         }
-        let buf = self.buffer(wn.w, wn.h, wn.rgb);
-        wn.surface.attach(Some(&buf), 0, 0);
-        wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+        self.draw(wn);
         if feedback {
             let p: WpPresentation = self.globals.bind(&self.qh, 1..=1, ()).expect("wp_presentation");
             p.feedback(&wn.surface, &self.qh, ());
@@ -1086,12 +2289,68 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: ZwpPointerGesturesV1);
+
+impl Dispatch<ZwpPointerGestureHoldV1, ()> for State {
+    fn event(st: &mut Self, _: &ZwpPointerGestureHoldV1, ev: zwp_pointer_gesture_hold_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            zwp_pointer_gesture_hold_v1::Event::Begin { time, fingers, .. } => {
+                st.log("hold", time, serde_json::json!({"phase": "begin", "fingers": fingers}));
+                st.holds.0 += 1;
+                st.holds.3 = fingers;
+                st.hold_wrong += u32::from(st.hold_open);
+                st.hold_open = true;
+            }
+            zwp_pointer_gesture_hold_v1::Event::End { time, cancelled, .. } => {
+                st.log("hold", time, serde_json::json!({"phase": "end", "cancelled": cancelled != 0}));
+                st.holds.1 += 1;
+                st.holds.2 += u32::from(cancelled != 0);
+                st.hold_wrong += u32::from(!st.hold_open);
+                st.hold_open = false;
+            }
+            _ => {}
+        }
+    }
+}
+delegate_noop!(State: WpCursorShapeManagerV1);
+delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: wayland_client::protocol::wl_subcompositor::WlSubcompositor);
 delegate_noop!(State: wayland_client::protocol::wl_subsurface::WlSubsurface);
-delegate_noop!(State: ignore WlSurface);
+delegate_noop!(State: WpFractionalScaleManagerV1);
+delegate_noop!(State: WpViewporter);
+delegate_noop!(State: WpViewport);
+
+impl Dispatch<WlSurface, ()> for State {
+    fn event(st: &mut Self, s: &WlSurface, ev: wayland_client::protocol::wl_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_surface::Event::PreferredBufferScale { factor } = ev {
+            st.told_buffer = factor;
+            st.told_each.insert(s.id(), factor);
+            st.events.push("scale");
+        }
+    }
+}
+
+impl Dispatch<WpFractionalScaleV1, ()> for State {
+    fn event(st: &mut Self, f: &WpFractionalScaleV1, ev: wp_fractional_scale_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = ev {
+            st.told_fractional_each.insert(f.id(), scale);
+            if st.popup_fractional.as_ref() == Some(&f.id()) {
+                return;
+            }
+            st.told_fractional = scale;
+            st.events.push("scale");
+        }
+    }
+}
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: WlShmPool);
-delegate_noop!(State: ignore WlBuffer);
+impl Dispatch<WlBuffer, ()> for State {
+    fn event(st: &mut Self, _: &WlBuffer, ev: wayland_client::protocol::wl_buffer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_buffer::Event::Release = ev {
+            st.released += 1;
+        }
+    }
+}
 delegate_noop!(State: XdgPositioner);
 delegate_noop!(State: wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager);
 delegate_noop!(State: ignore wayland_client::protocol::wl_data_offer::WlDataOffer);
@@ -1147,17 +2406,24 @@ impl Dispatch<WlKeyboard, ()> for State {
             wl_keyboard::Event::Key { serial, state, .. } => {
                 if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
                     st.keys += 1;
+                    let on = st.kb_on.clone();
+                    st.keys_on.push(on);
                     st.input_serial = serial;
                 } else {
+                    st.key_releases += 1;
                     st.release_serial = serial;
                 }
             }
-            wl_keyboard::Event::Enter { surface, .. } => {
+            wl_keyboard::Event::Enter { surface, keys, .. } => {
                 st.kb_enters += 1;
+                // An array of u32 evdev codes, in the host's byte order.
+                st.enter_held = keys.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 st.note("kenter");
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
+                st.kb_events.push((true, st.kb_on.clone()));
             }
-            wl_keyboard::Event::Leave { .. } => {
+            wl_keyboard::Event::Leave { surface, .. } => {
+                st.kb_events.push((false, Some(wayland_client::Proxy::id(&surface))));
                 st.kb_on = None;
                 st.note("kleave");
             }
@@ -1176,8 +2442,13 @@ impl Dispatch<WlPointer, ()> for State {
                 if let (Some(c), Some(p)) = (&st.cursor, &st.pointer) {
                     p.set_cursor(serial, Some(c), 0, 0);
                 }
+                if let Some((d, shape)) = &st.cursor_shape {
+                    d.set_shape(serial, *shape);
+                }
             }
-            wl_pointer::Event::Button { serial, state, .. } => {
+            wl_pointer::Event::Button { serial, time, button, state } => {
+                let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
+                st.log("button", time, serde_json::json!({"button": button, "state": if pressed { "press" } else { "release" }}));
                 st.buttons += 1;
                 if state == WEnum::Value(wl_pointer::ButtonState::Pressed) {
                     st.input_serial = serial;
@@ -1187,7 +2458,40 @@ impl Dispatch<WlPointer, ()> for State {
                     st.release_serial = serial;
                 }
             }
-            wl_pointer::Event::Motion { surface_x, surface_y, .. } => st.pointer_at = (surface_x, surface_y),
+            wl_pointer::Event::Leave { .. } => st.leaves += 1,
+            wl_pointer::Event::Motion { time, surface_x, surface_y } => {
+                st.pointer_at = (surface_x, surface_y);
+                st.log("move", time, serde_json::json!({"x": surface_x, "y": surface_y}));
+            }
+            wl_pointer::Event::Axis { time, axis: WEnum::Value(a), value } => {
+                let i = usize::from(a == wl_pointer::Axis::VerticalScroll);
+                st.axis[i] += value;
+                st.log_axis.time = Some(time);
+                st.log_axis.value[i] = Some(st.log_axis.value[i].unwrap_or(0.0) + value);
+            }
+            wl_pointer::Event::AxisStop { time, axis } => {
+                st.axis_stops += 1;
+                st.log_axis.time = Some(time);
+                if let WEnum::Value(a) = axis {
+                    st.log_axis.stop[usize::from(a == wl_pointer::Axis::VerticalScroll)] = true;
+                }
+            }
+            wl_pointer::Event::AxisDiscrete { axis: WEnum::Value(a), discrete } => {
+                let i = usize::from(a == wl_pointer::Axis::VerticalScroll);
+                st.axis_discrete[i] += discrete;
+                st.log_axis.discrete[i] = Some(st.log_axis.discrete[i].unwrap_or(0) + discrete);
+            }
+            wl_pointer::Event::AxisSource { axis_source: WEnum::Value(src) } => {
+                let name = format!("{src:?}").to_lowercase();
+                st.log_axis.source = Some(match name.as_str() {
+                    "wheeltilt" => "wheel_tilt".into(),
+                    _ => name.clone(),
+                });
+                if st.axis_sources.last() != Some(&name) {
+                    st.axis_sources.push(name);
+                }
+            }
+            wl_pointer::Event::Frame => st.log_frame(),
             _ => {}
         }
     }
@@ -1218,6 +2522,7 @@ impl Dispatch<XdgWmBase, ()> for State {
         if let xdg_wm_base::Event::Ping { serial } = ev {
             st.pings += 1;
             if !st.nopong {
+                std::thread::sleep(st.pong_delay);
                 wm.pong(serial);
             }
         }
@@ -1239,6 +2544,7 @@ impl Dispatch<XdgSurface, ()> for State {
             } else {
                 st.configured = true;
                 st.configures += 1;
+                st.events.push("configure");
             }
         }
     }
@@ -1273,7 +2579,10 @@ impl Dispatch<XdgToplevel, ()> for State {
 impl Dispatch<XdgPopup, ()> for State {
     fn event(st: &mut Self, _: &XdgPopup, ev: xdg_popup::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            xdg_popup::Event::Configure { .. } => st.popup_pending = true,
+            xdg_popup::Event::Configure { x, y, .. } => {
+                st.popup_pending = true;
+                st.popup_xy = (x, y);
+            }
             xdg_popup::Event::PopupDone => st.popup_done += 1,
             _ => {}
         }
@@ -1281,6 +2590,13 @@ impl Dispatch<XdgPopup, ()> for State {
 }
 
 delegate_noop!(State: RougeWindowShapeManagerV1);
+delegate_noop!(State: RougeMaterialV1);
+impl Dispatch<RougeMaterialManagerV1, ()> for State {
+    fn event(st: &mut Self, _: &RougeMaterialManagerV1, ev: rouge_material_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let rouge_material_manager_v1::Event::State { drawn } = ev;
+        st.material_drawn = Some(drawn);
+    }
+}
 delegate_noop!(State: RougeWindowShapeV1);
 delegate_noop!(State: wayland_client::protocol::wl_region::WlRegion);
 delegate_noop!(State: ignore wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);
@@ -1325,4 +2641,29 @@ fn read_line(fd: i32) -> Option<String> {
             return if line.is_empty() { None } else { Some(String::from_utf8_lossy(&line).into_owned()) };
         }
     }
+}
+
+/// The colors of `blocks`, as kit/apps/prototypes/materials/compositorMatch.canvas.tsx has them.
+const BLOCKS: [u32; 6] = [0xd94a3a, 0xe8a33d, 0x4fa35a, 0x3a7bd5, 0x8a4fd0, 0x2b2f3a];
+
+/// A flat block's pixel (`02000000`): 80 pixels a side, its color by the
+/// block's column and row.
+fn blocks(x: i32, y: i32) -> u32 {
+    let (cx, cy) = ((x / 80) as usize, (y / 80) as usize);
+    0xff00_0000 | BLOCKS[(cx + 2 * cy) % BLOCKS.len()]
+}
+
+/// A busy opaque pixel around `rgb` (`01RRGGBB`): hue bands across, checks
+/// of 32 pixels, a thin white line every 64, so that a blur over it shows.
+fn busy(x: i32, y: i32, rgb: u32) -> u32 {
+    let band = ((x + y / 2) / 48).rem_euclid(6) as u32;
+    let hue = [0xe6_3946, 0xf4_a261, 0xe9_c46a, 0x2a_9d8f, 0x26_4653, 0x8e_44ad][band as usize];
+    let check = ((x / 32) + (y / 32)) % 2 == 0;
+    let line = x % 64 == 0 || y % 64 == 0;
+    let mix = |a: u32, b: u32, k: u32| -> u32 {
+        let c = |s: u32| ((((a >> s) & 0xff) * (8 - k) + ((b >> s) & 0xff) * k) / 8) << s;
+        c(16) | c(8) | c(0)
+    };
+    let base = mix(hue, rgb & 0xff_ffff, if check { 3 } else { 6 });
+    0xff00_0000 | if line { 0xf0_f0f0 } else { base }
 }

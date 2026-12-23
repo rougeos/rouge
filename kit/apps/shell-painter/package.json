@@ -6,14 +6,15 @@
   "license": "MIT",
   "description": "The desktop's painter: a shell process with nothing on screen that paints the pieces of every window's frame for the compositor",
   "kit": {
-    "id": "io.rouge.Painter",
+    "id": "com.rougeos.Painter",
     "name": "Painter",
     "hasWindow": false,
     "hasSurfaces": false
   },
   "scripts": {
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
-    "start": "kit-react start --bundle dist/app.mjs"
+    "start": "kit-react start --bundle dist/app.mjs",
+    "cursors": "node scripts/cursors.mjs"
   },
   "dependencies": {
     "@rouge-kit/components": "*",

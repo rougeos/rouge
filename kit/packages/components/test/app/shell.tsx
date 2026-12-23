@@ -2,13 +2,23 @@
 //   window      an ordinary window: a field (sh-field) and a button that counts presses
 //               (sh-press, its label "pressed N"), to sit under the surfaces
 //   background  a surface filling the display under everything, solid #20c040
-//   bar         a top bar of SHELL_TEST_BAR_HEIGHT points (28 by default) that reserves its
-//               height; the height is read again from the file SHELL_TEST_STATE (`{"barHeight": N}`)
+//   bar         a top bar that reserves its thickness, SHELL_TEST_BAR_HEIGHT points (28 by default),
+//               read again from the file SHELL_TEST_STATE (`{"barHeight": N}`); its content is as
+//               tall, or `{"contentHeight": N}` (T390). With SHELL_TEST_UNDECLARED=1 it declares no
+//               thickness, and is not shown
 //   overlay     a surface filling the display above everything, pointer="none", that draws a
 //               200 by 200 square (#2040c0) at its center
 //   panel       a panel above everything with keyboard="whileShown" and a field that prints what is
 //               typed in it ("shell-typed: TEXT" on standard error); unmounted when the state file
 //               says `{"panel": false}`
+//   regions     a top surface 300 high that reserves its first 28 points (reservedThickness) and
+//               takes the pointer by regions (T555): a strip 28 high along the top, which takes the
+//               pointer and counts presses (sr-bar, its label "pressed N"), and a box 120 by 60
+//               under it that draws but does not (sr-free, #2040c0); the rest is transparent
+//   inspect     a top bar 40 high (#c02040) whose content the inspect interface reads (T543): a text
+//               (si-clock, "12:34"), a button that counts presses (si-press, its label "pressed N"),
+//               and from the first press a square that fades in over 3 s (si-fader), mounted
+//               again at each press
 import { useEffect, useState, type FC } from "react";
 import { render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -19,6 +29,7 @@ import { tiwi } from "@rouge-kit/style";
 
 const MODE = process.env.SHELL_TEST_MODE ?? "window";
 const STATE = process.env.SHELL_TEST_STATE;
+const UNDECLARED = process.env.SHELL_TEST_UNDECLARED === "1";
 
 //
 // Style.
@@ -73,6 +84,47 @@ const Button = tiwi.view`
   bg-[#c0c0c0]
 `;
 
+const InspectRow = tiwi.view`
+  w-full
+  h-[40px]
+  flex-row
+  items-center
+  gap-4
+  px-4
+  bg-[#c02040]
+`;
+
+const Clock = tiwi.text`
+  text-white
+`;
+
+const SmallButton = tiwi.view`
+  h-[28px]
+  w-[80px]
+  bg-[#c0c0c0]
+`;
+
+const RegionStrip = tiwi.view`
+  w-full
+  h-[28px]
+  bg-[#c02040]
+`;
+
+const FreeBox = tiwi.view`
+  w-[120px]
+  h-[60px]
+  bg-[#2040c0]
+`;
+
+// A fade long enough that a check reads the surface while it plays.
+const Fader = tiwi.view`
+  size-6
+  bg-white
+  enter-fade
+  duration-3000
+  ease-linear
+`;
+
 //
 // Component.
 //
@@ -108,9 +160,35 @@ const WindowPage: FC = () => {
   );
 };
 
+const InspectBar: FC = () => {
+  const [count, setCount] = useState(0);
+
+  return (
+    <ShellSurface name="inspect-bar" level="aboveWindows" edge="top" thickness={40}>
+      <InspectRow>
+        <Clock testID="si-clock">12:34</Clock>
+        <SmallButton testID="si-press" role="button" aria-label={`pressed ${count}`} onPress={() => setCount(c => c + 1)} />
+        {count > 0 && <Fader key={count} testID="si-fader" />}
+      </InspectRow>
+    </ShellSurface>
+  );
+};
+
+const RegionsBar: FC = () => {
+  const [count, setCount] = useState(0);
+
+  return (
+    <ShellSurface name="regions-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={300} reservedThickness={28} pointer="regions">
+      <RegionStrip testID="sr-bar" role="button" aria-label={`pressed ${count}`} onPress={() => setCount(c => c + 1)} takesPointer />
+      <FreeBox testID="sr-free" />
+    </ShellSurface>
+  );
+};
+
 const App: FC = () => {
   const state = useTestState();
   const barHeight = Number(state.barHeight ?? process.env.SHELL_TEST_BAR_HEIGHT ?? 28);
+  const contentHeight = Number(state.contentHeight ?? barHeight);
 
   switch (MODE) {
     case "background":
@@ -121,8 +199,8 @@ const App: FC = () => {
       );
     case "bar":
       return (
-        <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved>
-          <Bar style={{ h: barHeight }} />
+        <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={UNDECLARED ? undefined : barHeight}>
+          <Bar style={{ h: contentHeight }} />
         </ShellSurface>
       );
     case "overlay":
@@ -141,6 +219,10 @@ const App: FC = () => {
           </Panel>
         </ShellSurface>
       );
+    case "inspect":
+      return <InspectBar />;
+    case "regions":
+      return <RegionsBar />;
     default:
       return <WindowPage />;
   }

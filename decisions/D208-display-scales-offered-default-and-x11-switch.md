@@ -127,6 +127,49 @@ The proposal's reasons, the coordinator's and not the owner's:
   right on one of them. An app switched to the compositor's scaling is blurry.
 - **The default's targets are not measured** on people; they may move once real screens are tried.
 
+## What is built (2026-12-21)
+
+The compositor's first two stages (task T292) are on `main`. This section says what they do
+against the decision; it changes nothing of it.
+
+- **Both ways, behind a switch.** A scale between whole numbers is drawn exactly, or composed at
+  the next whole number and shrunk to the screen, switched without a restart, so that the owner
+  can compare them on a real screen. That comparison has not been made yet.
+- **The default is in whole steps for now** (1, 2 or 3), from the same two targets: the Mac
+  laptops' own panels get 2 (when the screen reports its physical size; 1 when it does not), a
+  27-inch 4K screen 2, 1080p screens 1, and a 15.6-inch 1080p laptop 1. The quarter steps of this
+  decision would give about 1.75, 1.5, 1 and 1.25 there. The whole steps are the coordinator's
+  interim choice, taken so that no fractional scale is anyone's default before the two ways have
+  been compared; they are not a change of the decision.
+- **The scales offered in Settings** and **the switch for X11 apps** are not built: there is no
+  Settings app, and the compositor does not run X11 apps yet. A scale is given at the session's
+  start or over the compositor's development socket.
+- **Bounds added by review:** a scale that would make a screen larger than 8192 points a side is
+  refused, and the shrunk picture is bounded in size.
+
+## Refined 2026-12-22: exact drawing, for now
+
+The owner compared the two ways on a real screen (an Apple Silicon laptop's own panel, with the
+compositor's switch between them) and answered the question left open above, in task T292:
+
+> "option 1: Exact: apps draw at the fractional scale; It's honestly very close. Let's do exact
+> for now. I might do more tests with different displays in the future, so maybe keep it fairly
+> easy to switch. No need to expose in settings though."
+
+So:
+
+- Between 1 and 2, the exact way is the one Rouge uses. It already was the compositor's default.
+- Drawing at 2 and shrinking stays in the compositor, behind the same switch as before (the
+  compositor's `--scale-way`, and the session tool's `scale dev <scale> exact|shrink`, without a
+  restart), so that the comparison can be made again on other displays. Its checks stay.
+- The choice is not shown in Settings.
+
+The reason given is the comparison itself: the two were "very close" on that screen, and exact
+drawing was already the default. This is a choice "for now", made on one panel; the owner may
+compare again on other displays.
+
+What it costs: the shrinking way's code and checks are kept for a way no person is offered.
+
 ## Links
 
 - [D205](D205-display-scale-exact-drawing-and-whole-pixel-lines.md), which this refines.

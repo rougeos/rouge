@@ -93,9 +93,27 @@ coordinator's and the study's:
   the macOS test machine.
 - Until the rule exists, `correct` behaves as `check`.
 
+## What the measurement gave (2026-12-21)
+
+Point 4 asked for a permissive source to be measured before anything ships. It was (T343, first
+stage; the note is [kit/docs/proposals/autocorrect-data.md](../kit/docs/proposals/autocorrect-data.md)):
+
+- The source is Google Books Ngram, version 20200217, under CC BY 3.0, its terms read directly;
+  counts over 1990 to 2019, for English and German.
+- It is not worse than the list under CC BY-SA. With the same program, which first reproduced the
+  study's own figures, it fixes as many or more real misspellings and wrongly changes fewer
+  correct words (English web text: 0.19 per 10,000 words against 0.59; everyday German: 0.10
+  against 0.33).
+- Its one measured weakness: about two points fewer typing slips fixed in everyday prose
+  (English 50.3% against 52.6%), because conversational words rank low in books, and nothing
+  after 2019 is in it.
+
+So by the terms of point 4 the permissive list ships and the list under CC BY-SA does not; there
+was no figure to bring back to the owner. It costs one attribution line in the credits.
+
 ## Links
 
 - The study: [kit/docs/proposals/autocorrect.md](../kit/docs/proposals/autocorrect.md).
 - Tasks: T314 (the study and the choice), T317 (spell checking in our fields, with the prop),
-  and the task that builds the rule.
+  and T343 (the data, then the rule).
 - [D211](D211-the-mpl-spell-checker-ships-unchanged-for-now.md), [D83](D083-cursors-are-vector-drawings-the-compositor-draws.md), D122 (license).

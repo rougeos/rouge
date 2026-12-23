@@ -1,11 +1,11 @@
 ---
 id: T313
 title: Desktop: a centered now-playing indicator in the black bar (prototype)
-status: in-progress
+status: done
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:18Z
+updated: 2026-12-21T16:23Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -237,10 +237,10 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 
 ## Done when
 
-- [ ] Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
-- [ ] The first iteration in the owner's inbox with the focused canvas
-- [ ] The owner's remarks answered in the thread; the chosen direction and its values in the log
-- [ ] Only then: checks, a run, landing
+- [x] Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
+- [x] The first iteration in the owner's inbox with the focused canvas
+- [x] The owner's remarks answered in the thread; the chosen direction and its values in the log
+- [x] Only then: checks, a run, landing
 
 ## Log
 
@@ -392,3 +392,49 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - np.starts-as-a-pill-around-the-item: first frame 247.6 by 28 at the bar's top, for an item 235.6 wide.
   - np.comes-to-rest: last steps 0.09, 0.06, 0.06, 0.03, 0.05, 0.03 pt; at most 0.44 pt past rest; ends at 340, 36, 320, 90.
   - main has no kit change since the merge; workflow run 50798907054 started by hand on 540c4879 (the head commit carries [skip ci]).
+- 2026-12-21T12:46Z Workflow run 50798907054 (540c4879) failed two jobs; everything else that had finished passed (build, behaviour-1).
+  - unit-pictures: the structure check refused nowPlayingFade.tsx's fade variants written on one line (one utility a line).
+  - conformance, first-frame.entries: 4 failures, the first the bar's live entry. Both live entries play by themselves (the level moves, the time counts), which the check reads as a frame that does not settle.
+  - Fixed in 68f7ed1b-era commit below: the variants one class a line, and the two live entries declared moving: true (as the lock screen's entry is).
+  - main merged in (9932921a, the renderer's pin fa381538 from main, no conflict); type check clean; pushed, run 50803775608 started 12:46Z.
+- 2026-12-21T12:46Z Correction to the entry above: the fixes are dd379172 (not "68f7ed1b-era"); the branch head is 9932921a.
+- 2026-12-21T13:21Z Run 50803775608 (9932921a): the fixes held (the fade's variants pass; the two live entries are skipped as moving), and two more faults showed.
+  - conformance, first-frame: the every-state and 1280 pt entries drew the bar's item fading in on a switch to them; its place entered with a blur fade on mount. It now enters only when something starts playing after nothing was (as CrossFade's first layer is drawn at rest).
+  - unit-pictures: the picture checks measured the desktop's windows under the 1280 pt strip's clip, outside its 200 pt picture (it failed the same way in the first run, hidden behind the structure failure). The strip shows only the bar, so its desktop draws no windows: a previews-only hasWindows on Desktop, as hasDock. Rendered off-screen: the bar, the menus, the item and the status as before, the wallpaper under it.
+  - aa7042e2 pushed; run 50809748309 started 13:20Z.
+- 2026-12-21T13:50Z Run 50809748309 (aa7042e2): all green but unit-pictures. Its picture checks reached T313's entries for the first time (earlier runs stopped before them): 60 failures in three kinds.
+  - Captions and the panel's times read as labels of the buttons beside them: each still is now a group named by its caption, the panel's position row a group (Position) holding the times. 7e84a2cf.
+  - The notch entry's notes ran 36 pt past its 1000 pt size: the entry is 1064 pt tall. 7e84a2cf.
+  - Screens shown as a strip (the notch entry, the 1280 pt strip) draw a whole desktop inside a clipping box, which the check's overflow rule does not honor (it honors a scroll view's clip only). Asked the coordinator whether the check should honor such a clip or the screens be made as short as what is shown (which changes the wallpaper's colors in the strip).
+- 2026-12-21T13:50Z Fourth verification run: everything green but the picture checks, which reached this task's entries for the first time: captions read as labels of neighbouring controls and a notes column past its size (the agent's, being fixed), and screens shown as a strip, whose desktop is taller than the strip and cut by its mask.
+  - Ruled by the coordinator on the third: not a shorter mask (it changes colors in entries the owner settled) and not every clipping box honoured (content cut by a box is usually a fault the check should catch), but a declared viewport: the screen's mask is a named group the check treats as a clip, as it does a scroll view, with a case proving an ordinary cut label still fails.
+- 2026-12-21T13:52Z Coordinator's ruling on the clipped screens: a declared viewport, not a wider rule and not shorter screens.
+  - ScreenMask is now a group named Screen with the test id viewport-screen, shown down to a new shownHeight; checks.mjs overflow() honours a node whose id starts with VIEWPORT_PREFIX (viewport-) as it does a scroll view, and judges the viewport itself against the stage.
+  - overflow.test.mjs: a viewport and a scroll view clip what they hold; an ordinary clipping box declares nothing, so what it cuts off is still reported; a cut label is reported; a viewport that reaches outside the stage is reported. Documented in the components README.
+  - The notch entry and the 1280 pt strip use shownHeight. Their pictures, and the other two now-playing entries', are byte for byte as before.
+  - 2d5fcb4e pushed; run started 13:52Z.
+- 2026-12-21T14:18Z Run 50815585549 (2d5fcb4e): everything green but two picture failures, the viewport and the groups having cleared the rest.
+  - Left: the item in the 150 ms still, scaled and moved by its mover while it fades, read 2.09 pt off centre against its box at rest (light and dark).
+  - Fix 19efeb50: the held stills have their own test id (np-still-held), and that item is on checks.mjs's measured-not-held list with the reason; the item at rest stays held.
+  - Run started 14:18Z.
+- 2026-12-21T14:19Z Fifth run green but for two picture failures: an item held part way through the panel's growth read off centre against its box at rest; such a still is now named apart and not judged for centring, with the reason (the item at rest stays judged).
+  - For the overlays (T344), ruled by the coordinator: the per-control measurement skips a control wholly hidden by a declared viewport, by the same helper as the overflow rule, with unit cases and the count of skipped controls printed.
+- 2026-12-21T14:22Z Coordinator's ruling on controls a viewport hides (asked for T344's strips, put in T313 since its run was not yet green): the same narrow rule for the measurement of controls.
+  - One helper, hiddenByViewport, decides it for both overflow() and nodes(): wholly outside the viewport's box, nothing of it drawn. overflow() judges what a viewport cuts by its drawn part; the measurement skips a control it hides and counts it, and measures one it cuts as any control. The summary line prints the count.
+  - overflow.test.mjs, 6 cases, all pass on the remote machine: hidden is skipped and counted, cut is measured, an ordinary clipping box hides nothing.
+  - np-still-held accepted as done.
+  - 93a94520 pushed 14:21Z; it replaced the run on 19efeb50.
+- 2026-12-21T14:50Z Run 50820963776 (93a94520) passed, every arm64 job. The picture checks' summary: 0 controls hidden by a declared viewport on the components, 20 on the prototypes (the notch entry's windows under its strip, at scale 1 and 2).
+  - main had moved (renderer pin b928a1ff, CrossFade's blur trail, menus); merged it: c4c9d20c, no conflict, type check clean; its run started 14:50Z.
+- 2026-12-21T15:17Z Run 50826647324 on c4c9d20c (main merged, renderer pin b928a1ff) passed, every arm64 job. Ready to land: head c4c9d20c, run 50826647324; reported to the coordinator.
+- 2026-12-21T15:19Z Landed on main as 038c485a (branch head c4c9d20c, run 50826647324 green on every arm64 job; the owner's word in the thread: 'Ok. Let's ship it in the canvas like that. Actual implementation will come later.').
+  - Checked by the coordinator before landing: 28 pictures of the other entries that use the screen mask (the lock screen's square and rounded screen, a menu bar menu open, the twelve notifications-on-black entries, light and dark) rendered off-screen from main and from the branch are byte for byte the same.
+- 2026-12-21T16:23Z checked: Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
+- 2026-12-21T16:23Z checked: The first iteration in the owner's inbox with the focused canvas
+- 2026-12-21T16:23Z checked: The owner's remarks answered in the thread; the chosen direction and its values in the log
+- 2026-12-21T16:23Z checked: Only then: checks, a run, landing
+- 2026-12-21T16:23Z done
+
+## Result
+
+The now-playing item in the black bar, as a prototype in the canvas: one candidate, a panel on hover, the notch's song change. Landed as 038c485a after the owner's word; the real implementation comes later.

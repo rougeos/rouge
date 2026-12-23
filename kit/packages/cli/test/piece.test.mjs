@@ -17,7 +17,7 @@ test("the background's piece is made from its own package.json", () => {
   assert.equal(
     text,
     [
-      "# Background (io.rouge.Background): written by kit-react shell-piece from the app's package.json; do not edit.",
+      "# Background (com.rougeos.Background): written by kit-react shell-piece from the app's package.json; do not edit.",
       `command = ${DEFAULT_LAUNCHER} start --app /usr/lib/rouge/apps/background --bundle /usr/lib/rouge/apps/background/dist/app.mjs`,
       "order = 10",
       "",
@@ -31,6 +31,30 @@ test("the file is in the compositor's format: command and order, nothing else", 
   assert.deepEqual(keys, ["command", "order"]);
   assert.match(text, /^command = \/opt\/bin\/kit-react start --app \/opt\/dock --bundle \/opt\/dock\/dist\/app\.mjs$/m);
   assert.match(text, /^order = 500$/m);
+});
+
+test("a piece that keeps space from windows says so (T351)", () => {
+  const text = shellPiece({ hasWindow: false, name: "Strip" }, { name: "dev-strip", installed: "/opt/strip", launcher: "/opt/bin/kit-react", order: 90, reserves: true });
+  const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
+  assert.deepEqual(keys, ["command", "order", "reserves"]);
+  assert.match(text, /^reserves = yes$/m);
+});
+
+test("a piece that reads the compositor's feed says so, and only that one (T431)", () => {
+  const text = shellPiece({ hasWindow: false, name: "Menu bar", readsShellFeed: true }, { name: "menu-bar", installed: "/opt/bar", launcher: "/opt/bin/kit-react", order: 20, reserves: true });
+  const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
+  assert.deepEqual(keys, ["command", "order", "reserves", "feed"]);
+  assert.match(text, /^feed = yes$/m);
+  assert.doesNotMatch(shellPiece({ hasWindow: false, name: "Strip", readsShellFeed: false }, { name: "dev-strip", installed: "/opt/strip" }), /feed/);
+  assert.doesNotMatch(shellPieceOf(background, { name: "background", installed: "/usr/lib/rouge/apps/background" }), /feed/);
+});
+
+test("the piece that takes the system keys says so after its feed (T555)", () => {
+  const text = shellPiece({ hasWindow: false, name: "Menu bar", readsShellFeed: true, takesSystemKeys: true }, { name: "menu-bar", installed: "/opt/bar", launcher: "/opt/bin/kit-react", order: 20, reserves: true });
+  const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
+  assert.deepEqual(keys, ["command", "order", "reserves", "feed", "keys"]);
+  assert.match(text, /^keys = system$/m);
+  assert.doesNotMatch(shellPiece({ hasWindow: false, name: "Menu bar", readsShellFeed: true }, { name: "menu-bar", installed: "/opt/bar" }), /keys/);
 });
 
 test("an app with a window gets no piece", () => {
@@ -63,7 +87,7 @@ test("kit-react shell-piece writes the file, and refuses with the reason", () =>
     const out = join(dir, "background.shell");
     execFileSync(process.execPath, [cli, "shell-piece", "--name", "background", "--installed", "/usr/lib/rouge/apps/background", "--order", "10", "--out", out], { cwd: background });
     assert.match(readFileSync(out, "utf8"), /^command = \/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/background /m);
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "tasks", kit: { id: "io.rouge.Tasks" } }));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "tasks", kit: { id: "com.rougeos.Tasks" } }));
     let err;
     try {
       execFileSync(process.execPath, [cli, "shell-piece", "--name", "tasks", "--installed", "/opt/tasks"], { cwd: dir, stdio: "pipe" });
