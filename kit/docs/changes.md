@@ -34,6 +34,8 @@ Each entry says what changed, and one of:
   - In the app's `package.json`: `"opensReadOnly": true`. Without it nothing changes.
   - Its desktop entry then has the line `X-Rouge-OpensReadOnly=true`, in a package (a trial build's too)
     and in the image's files.
+  - `kit-react service-files` now refuses a field it does not know, as `kit-react package` does: a
+    misspelt one would give an app more than it says. Every app on `main` passes.
   - The line only says it. Files and the Open dialog giving such an app its files for reading alone is
     T625's and T844's.
 

@@ -23,7 +23,7 @@
 // with the declaration; a folder that fails is removed.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { APP_ID_NAMESPACE, appIdProblem, DECLARED_FIELDS, readDeclaration } from "./declaration.mjs";
+import { APP_ID_NAMESPACE, appIdProblem, readDeclaration, refuseUnknownFields } from "./declaration.mjs";
 import { mimeTypes, oneLine, opensReadOnly } from "./service-files.mjs";
 
 /** The architectures an app is packaged for, as Flatpak names them. */
@@ -88,9 +88,7 @@ function readApp(dir, trialId) {
     throw new Error(`${file}: kit.id ${decl.id}: an id of ours has exactly three parts, ${APP_ID_NAMESPACE}.<Name>: another installed app could take the name of a longer one`);
   }
   if (pkg.kit.permissions !== undefined) throw new Error(`${file}: kit.permissions: no permission can be declared yet; an app gets its window and the graphics card (D184)`);
-  for (const key of Object.keys(pkg.kit)) {
-    if (!DECLARED_FIELDS.includes(key)) throw new Error(`${file}: kit.${key} is not a field of the declaration (${DECLARED_FIELDS.join(", ")})`);
-  }
+  refuseUnknownFields(file, pkg.kit);
   if (decl.hasWindow === false) throw new Error(`${file}: kit.hasWindow is false: a piece of the desktop ships in the image, not as a package`);
   for (const key of ["name", "summary", "description", "icon"]) if (!decl[key]?.trim()) throw new Error(`${file}: kit.${key} is missing`);
   for (const key of ["name", "summary", "description"]) oneLine(`kit.${key}`, decl[key]);

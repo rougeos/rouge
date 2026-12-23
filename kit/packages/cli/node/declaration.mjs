@@ -63,8 +63,8 @@ import { join, resolve } from "node:path";
 /** The namespace of our own apps' ids: the one place it is written. */
 export const APP_ID_NAMESPACE = "com.rougeos";
 
-/** Every field of the declaration. A package refuses any other (package.mjs): a new field is added
- *  here and in readDeclaration. */
+/** Every field of the declaration. A package and an app's files in the image refuse any other
+ *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
 export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens", "opensWithin", "opensReadOnly"];
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
@@ -240,6 +240,14 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.opensReadOnly ? { opensReadOnly: true } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
+}
+
+/** Refuses a field of `kit`, the section of the package.json `file`, that is none of the declaration's:
+ *  a misspelt `opensReadOnly` would leave an app able to save, with nobody told (T920). */
+export function refuseUnknownFields(file, kit) {
+  for (const key of Object.keys(kit)) {
+    if (!DECLARED_FIELDS.includes(key)) throw new Error(`${file}: kit.${key} is not a field of the declaration (${DECLARED_FIELDS.join(", ")})`);
+  }
 }
 
 /**

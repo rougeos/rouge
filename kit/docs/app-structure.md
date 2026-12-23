@@ -664,7 +664,7 @@ type Launch =
   and `kit-react service-files` write it into the app's desktop entry as `X-Rouge-OpensReadOnly=true`,
   where those who give an app a file are to read it, so that an app in a sandbox gets the file for
   reading alone. Without it an app may read and save what it is given. Take it out when the app learns
-  to save. The word says nothing of a Save dialog, and an app outside a sandbox is not held to it.
+  to save. Both commands refuse a misspelt field. The word says nothing of a Save dialog, and an app outside a sandbox is not held to it.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,
   having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
   on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another

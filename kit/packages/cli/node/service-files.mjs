@@ -27,9 +27,9 @@
 //   restarted. No unit has a start limit (T693). A start that ends before it owns its name has the
 //   launches that wait for it answered by the unit's `ExecStopPost=` (T714). The unit is Type=dbus,
 //   BusName= the app's id: it follows the app's name (T579).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
+import { readDeclaration, refuseUnknownFields, unitName, unitNameProblem } from "./declaration.mjs";
 
 export { systemdEscape, unitName } from "./declaration.mjs";
 import { DEFAULT_LAUNCHER, pathProblem } from "./piece.mjs";
@@ -135,10 +135,13 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
   };
 }
 
-/** `kit-react service-files`: the app in `dir`, its files written under `out`; their paths. */
+/** `kit-react service-files`: the app in `dir`, its files written under `out`; their paths. Refuses a
+ *  field that is none of the declaration's, as a package does, and then writes nothing. */
 export function writeServiceFiles(dir, out, opts) {
   if (!out) throw new Error("--out DIR is missing: the folder the three files are written under");
   const files = serviceFiles(readDeclaration(dir), opts);
+  const file = join(dir, "package.json");
+  refuseUnknownFields(file, JSON.parse(readFileSync(file, "utf8")).kit);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(out, path)), { recursive: true });
     writeFileSync(join(out, path), text);
