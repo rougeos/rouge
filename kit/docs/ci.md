@@ -391,6 +391,7 @@ seconds either way; x86_64 gives the same order):
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
 | `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
+| `shorter-field` (a field that gets shorter keeps its caret's line in view, on both painters; T900, added after the measure) | 22 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
