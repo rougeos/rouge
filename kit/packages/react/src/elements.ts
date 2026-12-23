@@ -5,6 +5,7 @@
 // <text>, <input>, <scroll>, and <vlist> (a virtualised list; use <VirtualList> rather than this).
 // <image> draws a picture; use <Image> (image.tsx) rather than this.
 import type { Key, ReactNode, Ref } from "react";
+import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { HostNode } from "./reconciler.ts";
 
@@ -425,7 +426,7 @@ export type ImageErrorKind = "notFound" | "unreadable" | "unsupported" | "corrup
 
 export interface ImageElementProps extends BaseProps {
   image: {
-    source: { path: string } | { bytes: Uint8Array };
+    source: { path: string } | { bytes: Uint8Array } | { pixels: DecodedImage };
     fit?: string;
     align?: string;
   };

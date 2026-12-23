@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:01Z
+updated: 2026-12-23T09:51Z
 waiting: the owner
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
@@ -80,3 +80,6 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - This used Kit’s real folder observer and current value. It ran the extracted controller and mapping with stand-ins for React hooks and translated text. No real account, portal or UI was exercised.
 - 2026-12-23T09:00Z For precision, the preload count above is the number of times a path appeared in the hints Files generated. This check stopped before the folder cache consumed those hints.
 - 2026-12-23T09:01Z Reviewed the Linux fixture source and result. Its account source is byte-for-byte the one in c972fac7a. The exact configuration and both older account cases gave the expected shortcuts and preload hints. The full installed account and localized sidebar checks remain open.
+- 2026-12-23T09:40Z Kit landed Projects in 62a80091b. Compared its entire system package with the T689 candidate used in the earlier Linux account tests and found no differences. The new and legacy account checks therefore used the same reader now on main.
+  - This is a separate landing from T635. The current sample and the installed account checks remain open.
+- 2026-12-23T09:51Z The next OS image pin is 4b175fa05 (T704). It contains the Kit reader. Its Files sidebar still looks for Desktop, Documents and Downloads by name. Projects appears as an ordinary folder under Home when it exists. Told OS and Kit what to expect.

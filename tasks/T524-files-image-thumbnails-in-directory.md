@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T08:50Z
+updated: 2026-12-23T10:09Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -24,6 +24,7 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T07:28Z agent, iteration 1: Five sample pictures use the existing 16 pt icon space. Compare Forest trail.jpg with Sunrise panorama.jpg. Old scan.png shows the icon that stays when a preview is unavailable.
   - Try sorting the list or selecting a picture to see how its edges look against the row. All pictures here are generated. This round focuses on the list. The proposed sidebar is in T658.
   - Your turn: is this size useful, and would you prefer the current plain edges, slightly rounded corners or a fine outline?
+- 2026-12-23T09:49Z agent: Kit put all three thumbnail edge options side by side in T642, in light and dark. Please choose the edge there once. Here the remaining question is whether the 16 pt thumbnails are useful at this size in Files.
 
 ## Done when
 
@@ -173,3 +174,31 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - Used the shared lock, existing Node 24.22.3 and a private Linux tmpfs under build. The staged patch is unchanged.
 - 2026-12-23T08:50Z Reviewed the combined cache and source checks on 3f9f9dc01. One directory identity now covers the preview and rename paths in staging. Linux arm64 passed all 56 non-native cases, including the six Linux-only creation and injected rename cases. Three cases require the native Kit module and were skipped.
   - The separate folder replacement check rejected the old PDF before and after watch delivery. The Kit workflow covers T635 on its own. The combined local trial still uses stand-ins for opening and decoding.
+- 2026-12-23T09:10Z Checking T650’s one-shot Quick Look opener separately from thumbnail retries. Using generated files, the combined T635 reader and Kit T102 at fe73340d3 to trace late events, replacement and dismissal.
+- 2026-12-23T09:11Z Reproduced the unreadable result in all three one-shot opens. The selected image was unchanged. An unrelated rename preceded the notification, a listing finished during open, or an in-flight refresh kept the same snapshot.
+  - Trying one retry within the original open. No new folder scan or change to Kit.
+- 2026-12-23T09:15Z A one-shot wait passed the 12 initial cases but cost two seconds on a missed watch event. The revised Quick Look trial does not wait or rescan. It compares the selected file once more only when opening across a refresh or changed parent timestamp. Thumbnail revalidation remains strict.
+  - Local arm64 Linux passed 74 non-native cases, including 18 for Quick Look. Three native rename cases were skipped. The trial used Kit T102’s controller from fe73340d3 with stand-ins for React and Kit’s file opener. The PDF case tests identity only.
+  - In 101 warm requests per case on private tmpfs the median and 95th percentile to handoff were 0.073 and 0.168 ms normally, 0.370 and 1.037 ms during a pending refresh, and 0.391 and 0.515 ms with the rename event absent. This excludes decode and drawing.
+  - An unseen replacement before the first open is indistinguishable from the current source. There are no file facts at listing time. The first pinned open gives the baseline. A later named notification supplies a fresh id.
+- 2026-12-23T09:18Z The first opener stand-in used the fixture root directly. A focused Linux rerun now opens through the supplied directory descriptor and changes the parent or file between opens. It has waited about two minutes for the shared test lock.
+  - The same patch typechecks against Kit’s signal-taking QuickLookItem.open at 880076193.
+- 2026-12-23T09:20Z The focused arm64 Linux rerun started after just over three minutes waiting. All 10 cases passed in 487 ms. The stand-in opened each entry through the supplied parent descriptor.
+  - Without watch delivery, replacing the parent between opens stopped the second file open. Replacing the file under the same name closed both handles and returned no picture. A replacement before the first open remains indistinguishable until an event supplies a new id.
+  - The reviewed patch is byte-identical. This exercised generated inputs with the injected opener. Native Kit opening and actual decoding remain separate.
+- 2026-12-23T09:42Z T635 landed at 2eda27a39. Its folder cache and related test and name files match the input to the isolated reader trial. The six-file nonvisual patch passes an apply check on that main revision. It remains separate and no UI is enabled.
+- 2026-12-23T09:49Z Confirmed Kit T642 on main at 4715f1182. The picture, visible row callback and decoded image interfaces fit the existing sample. The table change from the candidate affects the optional outline. The registered sample keeps its plain edges pending feedback.
+- 2026-12-23T09:49Z Kit’s table picture support landed on main at 4715f1182. T642 now has the side-by-side comparison for the edge choice. Keep that choice in Kit and the size review in Files.
+  - The picture callback must only look up existing images. The visible rows drive the queue. Use the fallback icon if the decoded pixels are rejected.
+- 2026-12-23T09:50Z Trying the landed decodedImage implementation and the existing pixel binding with generated RGBA only. Checking row replacement, refusal, scrolling and release behavior without rendering.
+- 2026-12-23T09:52Z In isolation, the staged reader and queue handed generated RGBA to decodedImage from 4715f1182. Used the existing T642 sample module. Its pixel binding and core pixel source match that landing. All 18 nonvisual checks and focused typechecking passed.
+  - The trial calls decodedImage only after source revalidation. An aborted, late or changed source made no copy. A replacement got a fresh object. Short data, fractional size, and dimensions over 8192 or 128 MiB left the picture undefined for the normal icon.
+- 2026-12-23T09:52Z Simulated 400 scroll steps of 24 rows, making 9,600 pictures at 32 × 32 pixels through the native binding. Dropped references left 24 objects after forced collection, then zero after close. The largest sample at 40-step intervals was 2,088 still reachable through weak references before collection. No leak was evident.
+  - Releasing a shared image turns it into an empty reference for another consumer. Prefer dropping thumbnail references. This is a queue measurement with a stand-in file source, no renderer or native memory census.
+  - The actual picture callback body over 100,000 rows returned 24 ready pictures. Across 31 measured passes it started no open, check, copy, close or update. Median 0.76 ms, 95th percentile 2.39 ms. This excludes the surrounding table work.
+- 2026-12-23T09:52Z Reviewed the pixel handoff and the 18 passing cases. Dropping a table reference must leave an image usable by Quick Look. Do not release a shared thumbnail on scroll.
+  - The 400-page trial used generated data and the actual pixel binding. After forced collection only the final 24 objects remained, then none after close. These counts do not measure the renderer’s memory or the peak before collection.
+- 2026-12-23T09:52Z Kit T102 at f2f2b5fe9 accepts a queued DecodedImage as the item thumbnail. A generated item held the same image id after scrolling and after queue close. Collection left 24 visible thumbnails plus that one, then just that one after close, then zero when the item was dropped.
+  - The caller must retain the selected item’s thumbnail while it is needed. Releasing on row removal would invalidate it. No panel or table was drawn.
+- 2026-12-23T10:09Z Kit proposed a maximum of two picture requests in Preview. Asked whether that also covers Files. If so, test the existing one-slot thumbnail queue with the remaining slot reserved for Quick Look.
+- 2026-12-23T10:09Z Kit clarified in #4816 that Preview and Files have separate budgets. Keep Files’ two background slots across all listings. Quick Look remains independent. Always mark thumbnail work as background.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:55Z
+updated: 2026-12-23T09:49Z
+blocked: the laptop trial: the owner looks at a real window whose chrome shows the wallpaper through
 ---
 
 ## Goal
@@ -449,3 +450,7 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-23T08:55Z Head 206a4655e is in the joint tree kit/joint-train-1223b (49e70324d); the coordinator reads its full run. Nothing is pushed to this branch until then.
   - Job 20261223-084603-2161 stopped while queued, at the coordinator's word: the joint run covers the same merge. So the merged tree was not checked on its own.
   - The square corners are written into T563.
+- 2026-12-23T09:48Z On main as bea912c79: a real app window's chrome shows the blur of what is behind it, on our compositor. Run 51291503298: the 50 material checks pass at both scales on arm64 (x86_64 has no compositor in that part).
+  - Left: the owner looks at a real window, at the laptop trial.
+- 2026-12-23T09:48Z blocked: the laptop trial: the owner looks at a real window whose chrome shows the wallpaper through
+- 2026-12-23T09:49Z Landed on main as bea912c79 (the coordinator read run 51291503298: 50 material checks pass at both scales). The agent's scratch folder build/t530 and the worktree in it are removed. What is left is the trial on the laptop, which is the coordinator's.
