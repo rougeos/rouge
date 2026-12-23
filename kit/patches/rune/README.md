@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the name of a Linux application for assistive clients (`linux-app-name.patch`; its note is below), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -2275,6 +2275,20 @@ size.
 - **Tests**: none in the renderer. Behaviour `shell-menus` and `assistive`.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `ebdc7cf0` (tag `pin-2026-12-23f`), on `10292ab3`.
+
+### Linux: an application's name for assistive clients (T981)
+
+- **What**: `proposed/linux-app-name.patch`, on `ebdc7cf0`. `rune_a11y::linux::set_app_name(name)`
+  gives the name AT-SPI has for the application, in place of its program file's. Called before the
+  first window; the first call wins.
+- **Why**: every app of ours is started by the same program, so a screen reader had each of them as
+  an application named "node".
+- **Not covered**: macOS, where the system takes the name from the program or its bundle.
+- **With it, in kit**: `backend-rune`'s `run_loop` gives it the name of the app's window. That call
+  compiles only with the patch, so it lands with the pin that has it.
+- **Tests**: none in the renderer. Behaviour `description` (`description.window-name`) and
+  `assistive`, and the conformance check `a11y.tree-unchanged`, whose stored trees start with it.
+- **Upstream**: a candidate.
 
 ## Open
 
