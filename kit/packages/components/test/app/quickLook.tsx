@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { useEffect, useState, type FC } from "react";
-import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
+import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { addKeyListener, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { List, QuickLook, Table, type QuickLookItem, type TableColumn } from "../../src/index.ts";
@@ -21,7 +21,10 @@ const DIR = process.env.QL_DIR ?? "";
 const IS_TABLE = process.env.QL_FROM === "table";
 const START = process.env.QL_START ?? "f0";
 const COLORS = ["#c03030", "#3050c0"];
-const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], { "file.quickLook": "Space", "file.closeQuickLook": "Escape" });
+const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
+  "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
+  "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
+});
 const handles = { open: 0, listeners: new Set<() => void>() };
 
 const square = (color: string) => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="${color}"/></svg>`);

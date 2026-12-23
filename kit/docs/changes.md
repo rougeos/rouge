@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. `isPalette` on a view: a panel beside the work** (T102). A press on it does not reach what is
+  under it, and leaves the keyboard focus where it is. Without it, a press on a control that takes
+  no focus (`isFocusable={false}`) still takes the focus from the list or field that had it.
+  `QuickLook` has it already.
+
 - **Note. The arrows start from the row the app selected** (T102). In a list or a table with
   `selected`, Up and Down went to the last and the first row until a row had been pressed, and went
   on from the row pressed last when the app had moved the selection since (a "next" button, Quick
@@ -39,6 +44,9 @@ Each entry says what changed, and one of:
   - No shortcut changes: a held key or chord acts at each repetition, as before (`Mod+Z` goes on
     undoing). A command that should act once a press says so in the shortcut table:
     `{ key: "Space", modifiers: [], doesRepeat: false }`, as Quick Look does.
+  - **Act** for a table with its own `"file.quickLook": "Space"`: take
+    `STANDARD_SHORTCUTS["file.quickLook"]` instead, or a held Space shows and dismisses the panel
+    at each repetition.
 
 - **New. `QuickLook`: a file shown over the window it is chosen in** (T102;
   [proposals/quick-look.md](proposals/quick-look.md)). Render it while shown, with the item, and

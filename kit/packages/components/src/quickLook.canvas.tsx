@@ -44,7 +44,8 @@ function scene(width: number, height: number, hue: number, cells: number): Quick
     const [x, y] = [(column + 0.5) / columns, (row + 0.5) / rows];
     const isHill = y > 0.62 + 0.12 * Math.sin(x * 9 + hue);
     const color = isHill ? `hsl(${hue + 90} 35% ${Math.round(52 - y * 25)}%)` : `hsl(${hue} 70% ${Math.round(52 + y * 40)}%)`;
-    return `<rect x="${column * cell}" y="${row * cell}" width="${cell}" height="${cell}" fill="${color}"/>`;
+    // Larger than its cell, the next ones drawn over it: no seam between two when scaled.
+    return `<rect x="${column * cell}" y="${row * cell}" width="${cell * 1.5}" height="${cell * 1.5}" fill="${color}"/>`;
   });
   return {
     bytes: new TextEncoder().encode(

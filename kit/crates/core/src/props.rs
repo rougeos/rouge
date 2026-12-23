@@ -395,6 +395,9 @@ pub struct Props {
     /// element's box takes presses and hovering; elsewhere they go through to what is under the
     /// surface. Elsewhere it does nothing (T555).
     pub takes_pointer: bool,
+    /// A panel beside the work (a palette, Quick Look): a press on it stops at it and leaves the
+    /// keyboard focus where it is, also a press on a control in it that takes no focus.
+    pub palette: bool,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
     /// The window's corners are this round, in points, where the platform rounds and shades the

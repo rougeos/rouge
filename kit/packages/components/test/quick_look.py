@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, find, centre, pointer  # noqa: E402
+from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 from behaviour import bounds, check, click, failures, focused, key, out, wait_for  # noqa: E402
 
 RED, BLUE, GREEN = (0xc0, 0x30, 0x30), (0x30, 0x50, 0xc0), (0x30, 0xa0, 0x40)
@@ -95,6 +95,10 @@ def run(a, work):
 
     key("Escape")
     check("quick-look.escape-dismisses", wait_for(lambda: not shown()) and out(a, "said").endswith("close"), out(a, "said"))
+    # Space alone would not tell: with no focus at all it still reaches the window's commands.
+    key("Up")
+    moved = wait_for(lambda: out(a, "selected") != beside)
+    check("quick-look.keys-after-escape", moved and focused(a) == ["files"], {"selected": out(a, "selected"), "before": beside, "focused": focused(a)})
     key("space")
     again = wait_for(shown)
     key("space")
@@ -103,6 +107,9 @@ def run(a, work):
     wait_for(shown)
     click(a, "ql-close")
     check("quick-look.close-button", wait_for(lambda: not shown()), out(a, "said"))
+    before = out(a, "selected")
+    key("Down")
+    check("quick-look.keys-after-close-button", wait_for(lambda: out(a, "selected") != before), {"before": before, "after": out(a, "selected"), "focused": focused(a)})
     # The key Space (evdev 57) of the session's keyboard with a desktop's keymap, whose keys repeat
     # (after 600 ms, 25 a second); wtype's never do.
     runs = int(out(a, "runs"))
@@ -114,9 +121,6 @@ def run(a, work):
     check("quick-look.held-space-shows-once", held["runs"] == 1 and held["repeats"] >= 5 and held["shown"], held)
     key("Escape")
     wait_for(lambda: not shown())
-    key("Down")
-    moved = out(a, "selected")
-    check("quick-look.keys-after-close", moved != beside, {"before": beside, "after": moved})
     check("quick-look.no-file-left-open", wait_for(lambda: out(a, "open") == "0"), out(a, "open"))
 
 
@@ -158,8 +162,8 @@ def arrows(a, work, what):
 
     steps("row-selected", 3)
     # The row pressed: the selected one's place, two rows down, left of the panel.
-    b = bounds(a, "files")
-    pointer("move", int(b[0] + 40), int(b[1] + b[3] * 0.4))
+    b, o = bounds(a, "files"), window_rect(a.p.pid)
+    pointer("move", int(o["x"] + b[0] + 40), int(o["y"] + b[1] + b[3] * 0.4))
     pointer("click")
     wait_for(lambda: out(a, "selected") != "f3")
     steps("row-pressed", int(out(a, "selected")[1:]))

@@ -931,6 +931,7 @@ def table_checks(a):
     key("Return")
     key("space")
     check("table.return-space-keep-selection", out(a, "tsel") == "r7", out(a, "tsel"))
+    key("Home")  # "grape 2" scrolled the table down; the selection stays
     # Sorting: the app sorts; the header reports it.
     click(a, "t-h-name")
     check("table.sort-toggles", out(a, "sort") == "name:descending" and "descending" in states("t-h-name"),
