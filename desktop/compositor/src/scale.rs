@@ -760,6 +760,7 @@ impl Comp {
             );
             if at != loc {
                 self.space.relocate_element(&w, at);
+                self.dialogs_again(&w);
             }
             ask_size(&w, size, now);
             with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));

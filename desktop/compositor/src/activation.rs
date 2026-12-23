@@ -17,7 +17,6 @@
 //!   it with `{:?}`: neither it nor its data is ever formatted here.
 
 use std::{
-    collections::HashMap,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -196,6 +195,12 @@ impl<C: PartialEq> Presses<C> {
         if let Some(c) = &mut self.closed {
             c.used = true;
         }
+    }
+
+    /// Whether the person types: the last press was a plain key right after
+    /// another, and no longer ago than two of them are apart.
+    pub fn is_typing(&self, now: Instant) -> bool {
+        self.last.as_ref().is_some_and(|p| p.typed && now.saturating_duration_since(p.at) <= TYPING)
     }
 
     /// The press a program that connects now may have been started for: its
@@ -535,13 +540,21 @@ impl Comp {
     /// for it. A window that waits for a layer surface to let the keyboard go
     /// counts as having it, and the new one waits in its place
     /// (`focus_window`).
+    ///
+    /// A dialog goes by the window it belongs to: it takes the keyboard from
+    /// that window, or from another dialog of it, whichever app each is of; from
+    /// another app's not while the person types there. So a dialog of another
+    /// app's window never comes forward because its own app has the keyboard
+    /// somewhere else (T664).
     pub fn opens_in_front(&self, window: &Window) -> Option<InFront> {
         let client = client_id(window);
         let Activation { presses, life, .. } = &self.activation;
+        let (now, is_others) = (Instant::now(), self.is_of_another_app(window));
         match self.keyboard_window() {
             Ok(None) => Some(InFront::Free),
-            Ok(Some(w)) if client_id(&w) == client => Some(InFront::Free),
-            Ok(Some(_)) => client.filter(|c| presses.follows(c, Instant::now(), *life)).map(|_| InFront::Follows),
+            Ok(Some(w)) if client_id(&w) == client && !is_others => Some(InFront::Free),
+            Ok(Some(w)) if self.are_of_one_group(&w, window) && (client_id(&w) == client || !presses.is_typing(now)) => Some(InFront::Free),
+            Ok(Some(_)) => client.filter(|c| !is_others && presses.follows(c, now, *life)).map(|_| InFront::Follows),
             Err(()) => None,
         }
     }
@@ -549,25 +562,14 @@ impl Comp {
     /// A new window that does not take the keyboard by itself, just shown: it
     /// goes directly under the window that has it, or under the window that
     /// one is a dialog of, so that it covers nothing the person is at; if it
-    /// is a dialog itself, directly over its parent. If the last press asked
+    /// is a dialog itself, directly over its parent and its parent's other
+    /// dialogs (dialogs.rs, `stack`). If the last press asked
     /// for it, by a token, by starting its program or by going to its app, it
     /// comes forward from there before it is drawn; else it asks for
     /// attention.
     pub fn open_unasked(&mut self, window: &Window) {
-        let others: Vec<Window> = self.space.elements().filter(|w| *w != window).cloned().collect();
-        let places: HashMap<_, _> = others.iter().enumerate().filter_map(|(i, w)| Some((w.toplevel()?.wl_surface().id(), i))).collect();
-        let parent = |w: &Window| places.get(&w.toplevel()?.parent()?.id()).copied();
-        let above = parent(window).map(|p| p + 1).unwrap_or_else(|| {
-            let has_it = self.keyboard_window().ok().flatten();
-            let mut at = others.iter().rposition(|w| has_it.as_ref().is_none_or(|h| h == w)).unwrap_or(0);
-            while let Some(p) = others.get(at).and_then(parent).filter(|p| *p < at) {
-                at = p;
-            }
-            at
-        });
-        for w in &others[above..] {
-            self.space.raise_element(w, false);
-        }
+        let has_it = self.keyboard_window().ok().flatten();
+        self.stack(window, has_it.as_ref());
         if let Some(d) = window.user_data().get::<std::cell::RefCell<WinData>>() {
             d.borrow_mut().unasked = true;
         }
@@ -724,6 +726,20 @@ mod tests {
         assert!(p.follows(&MAIL, t, LIFE));
         p.forget();
         assert!(!p.follows(&MAIL, t, LIFE), "after the way out, with no press before it either");
+    }
+
+    #[test]
+    fn two_plain_keys_soon_after_each_other_are_typing_for_a_moment() {
+        let (mut p, t) = (Presses::<u32>::default(), Instant::now());
+        let at = |ms| t + Duration::from_millis(ms);
+        assert!(!p.is_typing(t), "no press at all");
+        p.pressed(at(0), STEP, true);
+        assert!(!p.is_typing(at(0)), "one key");
+        p.pressed(at(200), STEP, true);
+        assert!(p.is_typing(at(200)) && p.is_typing(at(1200)));
+        assert!(!p.is_typing(at(1201)), "a while after the last");
+        p.pressed(at(400), STEP, false);
+        assert!(!p.is_typing(at(400)), "Return, a shortcut or a button ends it");
     }
 
     #[test]

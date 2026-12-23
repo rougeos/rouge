@@ -402,6 +402,13 @@ use wayland_protocols::{
             zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
             zxdg_toplevel_decoration_v1::{self, ZxdgToplevelDecorationV1},
         },
+        dialog::v1::client::{xdg_dialog_v1::XdgDialogV1, xdg_wm_dialog_v1::XdgWmDialogV1},
+        foreign::zv2::client::{
+            zxdg_exported_v2::{self, ZxdgExportedV2},
+            zxdg_exporter_v2::ZxdgExporterV2,
+            zxdg_imported_v2::{self, ZxdgImportedV2},
+            zxdg_importer_v2::ZxdgImporterV2,
+        },
         shell::client::{
             xdg_popup::{self, XdgPopup},
             xdg_positioner::XdgPositioner,
@@ -443,6 +450,15 @@ struct State {
     /// enter, with the device it is set through.
     cursor_shape: Option<(WpCursorShapeDeviceV1, wp_cursor_shape_device_v1::Shape)>,
     enter_serial: u32,
+    /// The handles given and not yet read (`d export`), and the uses of
+    /// others' that have ended (`d ended`).
+    handles: Vec<String>,
+    ended: std::collections::HashSet<wayland_client::backend::ObjectId>,
+    /// The surface the pointer is on (`pfocus`).
+    pointer_on: Option<wayland_client::backend::ObjectId>,
+    /// Drags that came over a window of ours, and drops (`dragged`; needs
+    /// `clipboard`).
+    dragged: (u32, u32),
     /// The activation tokens given and not yet read (`token`).
     tokens: Vec<String>,
     /// Where the pointer last entered or moved, surface-local.
@@ -654,6 +670,229 @@ struct Win {
     fractional: Option<(WpFractionalScaleV1, WpViewport)>,
 }
 
+/// A window with a name (`d open`), and its xdg_dialog object, if it has one.
+struct Named {
+    win: Win,
+    dialog: Option<XdgDialogV1>,
+}
+
+/// Windows by name, which may be dialogs of one another, of the main window or
+/// of another client's (`d ...`), and windows' handles.
+#[derive(Default)]
+struct Dialogs {
+    windows: std::collections::HashMap<String, Named>,
+    exported: Vec<(String, ZxdgExportedV2)>,
+    imported: std::collections::HashMap<String, ZxdgImportedV2>,
+    /// xdg_dialog objects whose window has gone (`d close NAME keep`, `d again`).
+    old: Vec<XdgDialogV1>,
+}
+
+impl Dialogs {
+    fn mark(&mut self, cx: &Ctx, name: &str, is_modal: bool) {
+        let d = self.windows.get_mut(name).unwrap();
+        let toplevel = &d.win.toplevel;
+        let o = d.dialog.get_or_insert_with(|| {
+            let m: XdgWmDialogV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_wm_dialog_v1");
+            let o = m.get_xdg_dialog(toplevel, &cx.qh, ());
+            m.destroy();
+            o
+        });
+        if is_modal { o.set_modal() } else { o.unset_modal() }
+    }
+
+    fn command(&mut self, cx: &mut Ctx, main: Option<&Win>, a: &[&str]) -> String {
+        let surface = |all: &Self, name: &str| if name == "main" { main.unwrap().surface.clone() } else { all.windows[name].win.surface.clone() };
+        let toplevel = |all: &Self, name: &str| if name == "main" { main.unwrap().toplevel.clone() } else { all.windows[name].win.toplevel.clone() };
+        match a {
+            // `modal`, `over=NAME`, `via=IMPORT`; `later`: not shown yet;
+            // `again`: a new window on the surface of the one with that name,
+            // whose xdg_dialog object is kept.
+            ["open", name, w, h, rgb, flags @ ..] => {
+                let has = |f: &str| flags.contains(&f);
+                let with = |f: &str| flags.iter().find_map(|x| x.strip_prefix(f));
+                let surface = match self.windows.remove(*name).filter(|_| has("again")) {
+                    None => cx.compositor.create_surface(&cx.qh, ()),
+                    Some(d) => {
+                        self.old.extend(d.dialog);
+                        d.win.toplevel.destroy();
+                        d.win.xdg.destroy();
+                        d.win.surface.attach(None, 0, 0);
+                        d.win.surface.commit();
+                        d.win.surface
+                    }
+                };
+                let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                let top = xdg.get_toplevel(&cx.qh, ());
+                top.set_title(name.to_string());
+                top.set_app_id("org.rouge.CompositorProbe".into());
+                if let Some(over) = with("over=") {
+                    top.set_parent(Some(&toplevel(self, over)));
+                }
+                if let Some(i) = with("via=") {
+                    self.imported[i].set_parent_of(&surface);
+                }
+                let mut win = Win {
+                    surface, xdg, toplevel: top, w: w.parse().unwrap(), h: h.parse().unwrap(), rgb: u32::from_str_radix(rgb, 16).unwrap(),
+                    decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None,
+                };
+                if has("server") {
+                    let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
+                    let d = m.get_toplevel_decoration(&win.toplevel, &cx.qh, ());
+                    d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+                    win.decoration = Some(d);
+                }
+                self.windows.insert(name.to_string(), Named { win, dialog: None });
+                if has("modal") {
+                    self.mark(cx, name, true);
+                }
+                if !has("later") {
+                    cx.map(&mut self.windows.get_mut(*name).unwrap().win, false);
+                }
+                "ok".into()
+            }
+            // Many small windows with these flags, one in another with `chain`.
+            ["many", n, flags @ ..] => {
+                for i in 0..n.parse::<usize>().unwrap() {
+                    let (name, over) = (format!("m{i}"), if i > 0 && flags.contains(&"chain") { format!("over=m{}", i - 1) } else { "over=main".into() });
+                    let mut all = vec!["open", &name, "40", "30", "8855aa", &over];
+                    all.extend(flags);
+                    self.command(cx, main, &all);
+                }
+                "ok".into()
+            }
+            ["show", name] => {
+                cx.map(&mut self.windows.get_mut(*name).unwrap().win, false);
+                "ok".into()
+            }
+            ["hide", name] => {
+                let s = &self.windows[*name].win.surface;
+                s.attach(None, 0, 0);
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["activate", name, token] => {
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                act.activate(token.to_string(), &surface(self, name));
+                act.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["over", name, over] => {
+                let top = toplevel(self, name);
+                top.set_parent((*over != "none").then(|| toplevel(self, over)).as_ref());
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["over-flood", name, over, n] => {
+                let (top, over) = (toplevel(self, name), toplevel(self, over));
+                for i in 0..n.parse::<u32>().unwrap() {
+                    top.set_parent((i % 2 == 1).then_some(&over));
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["mark", name, how] => {
+                self.mark(cx, name, *how == "modal");
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["unmark", name] => {
+                if let Some(o) = self.windows.get_mut(*name).unwrap().dialog.take() {
+                    o.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            // The objects of windows that have gone are used and destroyed.
+            ["old"] => {
+                for o in self.old.drain(..) {
+                    o.set_modal();
+                    o.unset_modal();
+                    o.set_modal();
+                    o.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["close", name, how @ ..] => {
+                let d = self.windows.remove(*name).unwrap();
+                match d.dialog {
+                    Some(o) if how == ["keep"] => self.old.push(o),
+                    Some(o) => o.destroy(),
+                    None => {}
+                }
+                d.win.toplevel.destroy();
+                d.win.xdg.destroy();
+                d.win.surface.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["export", name, n @ ..] => {
+                let m: ZxdgExporterV2 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zxdg_exporter_v2");
+                let s = surface(self, name);
+                let n: usize = n.first().map_or(1, |n| n.parse().unwrap());
+                let made: Vec<_> = (0..n).map(|_| m.export_toplevel(&s, &cx.qh, ())).collect();
+                cx.roundtrip();
+                m.destroy();
+                let handles = std::mem::take(&mut cx.state.handles);
+                self.exported.extend(handles.iter().cloned().zip(made));
+                format!("handles {}", handles.join(" "))
+            }
+            ["unexport", handle] => {
+                self.exported.retain(|(h, o)| {
+                    if *handle == "all" || h == handle {
+                        o.destroy();
+                    }
+                    *handle != "all" && h != handle
+                });
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["import", name, handle, n @ ..] => {
+                let m: ZxdgImporterV2 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zxdg_importer_v2");
+                let n: usize = n.first().map_or(1, |n| n.parse().unwrap());
+                for i in 0..n {
+                    let name = if n == 1 { name.to_string() } else { format!("{name}{i}") };
+                    self.imported.insert(name, m.import_toplevel(handle.to_string(), &cx.qh, ()));
+                }
+                cx.roundtrip();
+                m.destroy();
+                "ok".into()
+            }
+            ["unimport", name] => {
+                self.imported.remove(*name).unwrap().destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["ended"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let mut names: Vec<&str> = self.imported.iter().filter(|(_, o)| cx.state.ended.contains(&o.id())).map(|(n, _)| n.as_str()).collect();
+                names.sort();
+                format!("ended {} of {}: {}", names.len(), self.imported.len(), names.join(","))
+            }
+            ["via", name, import] => {
+                self.imported[*import].set_parent_of(&surface(self, name));
+                cx.roundtrip();
+                "ok".into()
+            }
+            // A surface that is no window's: an error of the protocol.
+            ["wrong", what, import @ ..] => {
+                let s = cx.compositor.create_surface(&cx.qh, ());
+                if *what == "export" {
+                    let m: ZxdgExporterV2 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zxdg_exporter_v2");
+                    m.export_toplevel(&s, &cx.qh, ());
+                } else {
+                    self.imported[import[0]].set_parent_of(&s);
+                }
+                let r = cx.queue.roundtrip(&mut cx.state).is_err();
+                (if r { "the connection ended" } else { "ok" }).into()
+            }
+            _ => format!("unknown: d {}", a.join(" ")),
+        }
+    }
+}
+
 struct Popup {
     surface: WlSurface,
     xdg: XdgSurface,
@@ -725,6 +964,8 @@ fn main() {
     let mut submenu: Option<Popup> = None;
     // `popup-hide`: the hidden popup's surface, for `popup-over`.
     let mut kept: Option<WlSurface> = None;
+    // Windows by name, and windows' handles (`d ...`).
+    let mut dialogs = Dialogs::default();
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
@@ -831,6 +1072,11 @@ fn main() {
                     extras.push(wn);
                 }
                 format!("extras {}", extras.len())
+            }
+            ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
+            ["dragged"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("over {} dropped {}", cx.state.dragged.0, cx.state.dragged.1)
             }
             ["unmap"] => {
                 let wn = win.as_ref().unwrap();
@@ -2626,9 +2872,10 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["kfocus" | "keys-on" | "kevents"] => {
-                // Where the keyboard is (or each key came): the window, its
-                // popup, the popup's submenu, another surface, none.
+            ["kfocus" | "pfocus" | "keys-on" | "kevents"] => {
+                // Where the keyboard is (or the pointer, or each key came):
+                // the window, its popup, the popup's submenu, a window with a
+                // name, another surface, none.
                 cx.dispatch_for(Duration::from_millis(100));
                 let id = |s: Option<&WlSurface>| s.map(wayland_client::Proxy::id);
                 let (main, menu, sub) = (id(win.as_ref().map(|w| &w.surface)), id(popup.as_ref().map(|p| &p.surface)), id(submenu.as_ref().map(|p| &p.surface)));
@@ -2637,10 +2884,12 @@ fn main() {
                     Some(_) if *on == main => "main",
                     Some(_) if *on == menu => "popup",
                     Some(_) if *on == sub => "submenu",
-                    Some(_) => "other",
+                    Some(i) => dialogs.windows.iter().find(|(_, d)| d.win.surface.id() == *i).map_or("other", |(n, _)| n),
                 };
                 if a[0] == "kfocus" {
                     format!("kfocus {}", name(&cx.state.kb_on))
+                } else if a[0] == "pfocus" {
+                    format!("pfocus {}", name(&cx.state.pointer_on))
                 } else if a[0] == "kevents" {
                     let on: Vec<String> =
                         std::mem::take(&mut cx.state.kb_events).iter().map(|(enter, s)| format!("{}:{}", if *enter { "enter" } else { "leave" }, name(s))).collect();
@@ -3159,6 +3408,26 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 
 delegate_noop!(State: WlCompositor);
 delegate_noop!(State: XdgActivationV1);
+delegate_noop!(State: XdgWmDialogV1);
+delegate_noop!(State: XdgDialogV1);
+delegate_noop!(State: ZxdgExporterV2);
+delegate_noop!(State: ZxdgImporterV2);
+
+impl Dispatch<ZxdgExportedV2, ()> for State {
+    fn event(st: &mut Self, _: &ZxdgExportedV2, ev: zxdg_exported_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zxdg_exported_v2::Event::Handle { handle } = ev {
+            st.handles.push(handle);
+        }
+    }
+}
+
+impl Dispatch<ZxdgImportedV2, ()> for State {
+    fn event(st: &mut Self, o: &ZxdgImportedV2, ev: zxdg_imported_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zxdg_imported_v2::Event::Destroyed = ev {
+            st.ended.insert(o.id());
+        }
+    }
+}
 
 impl Dispatch<XdgActivationTokenV1, ()> for State {
     fn event(st: &mut Self, _: &XdgActivationTokenV1, ev: xdg_activation_token_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
@@ -3235,8 +3504,11 @@ delegate_noop!(State: ignore wayland_client::protocol::wl_data_offer::WlDataOffe
 
 impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for State {
     fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_device::WlDataDevice, ev: wayland_client::protocol::wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wayland_client::protocol::wl_data_device::Event::Selection { id } = ev {
-            st.selection = id;
+        match ev {
+            wayland_client::protocol::wl_data_device::Event::Selection { id } => st.selection = id,
+            wayland_client::protocol::wl_data_device::Event::Enter { .. } => st.dragged.0 += 1,
+            wayland_client::protocol::wl_data_device::Event::Drop => st.dragged.1 += 1,
+            _ => {}
         }
     }
 
@@ -3337,7 +3609,8 @@ impl Dispatch<WlKeyboard, ()> for State {
 impl Dispatch<WlPointer, ()> for State {
     fn event(st: &mut Self, _: &WlPointer, ev: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            wl_pointer::Event::Enter { serial, surface_x, surface_y, .. } => {
+            wl_pointer::Event::Enter { serial, surface_x, surface_y, surface } => {
+                st.pointer_on = Some(surface.id());
                 st.enters += 1;
                 st.enter_serial = serial;
                 st.pointer_at = (surface_x, surface_y);
@@ -3360,7 +3633,10 @@ impl Dispatch<WlPointer, ()> for State {
                     st.release_serial = serial;
                 }
             }
-            wl_pointer::Event::Leave { .. } => st.leaves += 1,
+            wl_pointer::Event::Leave { .. } => {
+                st.pointer_on = None;
+                st.leaves += 1;
+            }
             wl_pointer::Event::Motion { time, surface_x, surface_y } => {
                 st.pointer_at = (surface_x, surface_y);
                 st.log("move", time, serde_json::json!({"x": surface_x, "y": surface_y}));

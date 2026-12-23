@@ -121,17 +121,15 @@ impl MoveGrab {
 impl Comp {
     /// What a dragged window lines up with (align.rs): every other mapped
     /// window's frame, bottom to top (a maximized or fullscreen one only
-    /// covers), and the output with its usable area.
+    /// covers), and the output with its usable area. Not the dialogs that move
+    /// along with it.
     fn align_scene(&self, except: &Window) -> crate::align::Scene {
+        let along = self.along(except);
         let others = self
             .space
             .elements()
-            .filter(|w| *w != except)
-            .filter_map(|w| {
-                let loc = self.space.element_location(w)?;
-                let rect = self.frame_rect(w).unwrap_or_else(|| Rectangle::new(loc, crate::shape::geometry(w).size));
-                Some((rect, crate::mode::mode_of(w) == crate::mode::Mode::Normal))
-            })
+            .filter(|w| *w != except && !along.contains(w))
+            .map(|w| (self.whole_of(w), crate::mode::mode_of(w) == crate::mode::Mode::Normal))
             .collect();
         crate::align::Scene { others, outputs: vec![(self.output_rect(), self.usable_rect())] }
     }
@@ -146,7 +144,7 @@ impl Comp {
     /// a window that draws its own), and its content's place less the
     /// frame's.
     fn align_frame(&self, w: &Window, loc: Point<i32, Logical>) -> (Rectangle<i32, Logical>, Point<i32, Logical>) {
-        let frame = self.frame_rect(w).unwrap_or_else(|| Rectangle::new(loc, crate::shape::geometry(w).size));
+        let frame = self.whole_of(w);
         (frame, loc - frame.loc)
     }
 }
@@ -214,8 +212,10 @@ impl PointerGrab<Comp> for MoveGrab {
             None => want.to_i32_round(),
         };
         let loc = data.mode_reach(&self.window, loc);
+        let was = data.space.element_location(&self.window).unwrap_or(loc);
         data.space.relocate_element(&self.window, loc);
         crate::state::touch(&self.window);
+        data.dialogs_along(&self.window, loc - was);
         data.schedule_redraw();
     }
 
@@ -238,6 +238,7 @@ impl PointerGrab<Comp> for MoveGrab {
             data.grab_window = None;
         }
         data.grab_cursor = None;
+        data.dialogs_inside(&self.window);
         // A material frozen during the move is made again in the next frame
         // (blur.rs).
         data.schedule_redraw();

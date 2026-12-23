@@ -631,6 +631,7 @@ impl Comp {
         ));
         self.mode_apply(w, &tl, Some(size));
         self.space.relocate_element(w, at);
+        self.dialogs_again(w);
         at
     }
 
@@ -818,10 +819,11 @@ impl Comp {
         Some((r, buf))
     }
 
-    /// Whether the front window is fullscreen: it is then above the top
-    /// layer (below the overlay one).
+    /// Whether the front window is fullscreen, or a dialog over one that is
+    /// (T664): it is then above the top layer (below the overlay one).
     pub fn mode_front_fullscreen(&self) -> bool {
-        self.space.elements().last().is_some_and(|w| matches!(mode_of(w), Mode::Fullscreen { .. }))
+        let front = self.space.elements().last().cloned();
+        std::iter::successors(front, |w| self.parent_of(w)).take(crate::dialogs::PARENTS_MAX + 1).any(|w| matches!(mode_of(&w), Mode::Fullscreen { .. }))
     }
 
     /// The place the mode gives a window (None: the person's or the
@@ -981,6 +983,7 @@ impl Comp {
                 });
             }
         }
+        self.dialogs_again(w);
         // What is under a still pointer may have changed (state.rs,
         // `pointer_follow`).
         self.pointer_moved = true;
