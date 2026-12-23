@@ -72,13 +72,23 @@ const MADE_SHADOW_ALPHA: (f32, f32) = (0.28, 0.14);
 /// (kit/design/theme.css); `window-outline.test.mjs` in the kit keeps the two equal.
 const MADE_OUTLINE: [u8; 4] = [0, 0, 0, 56];
 
+/// How far the curve of a window's corner of radius `r` runs in from the
+/// window's sides, in points, with that of the line one point outside it:
+/// the design's continuous corner runs 1.25 times its radius
+/// (`corners::sd_continuous`), and the line's radius is a point larger. A
+/// shadow's picture with less room than this for its corners has them
+/// squashed, and the line stands off the window there (T622).
+fn corner_run(r: u32) -> u32 {
+    (1.25 * f64::from(r + 1) - 1.0).ceil() as u32
+}
+
 /// The shadow piece for a window of radius `r` (points), as a frame asks
-/// it: a square with room for the largest reach around the radius. None
-/// when it is over the piece's bound (a large radius at a large scale).
+/// it: a square with room for the largest reach around the corners' curves.
+/// None when it is over the piece's bound (a large radius at a large scale).
 pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance) -> Option<Key> {
     let px = |v: u32| (v as f64 * scale).round() as u32;
     let s120 = (scale * 120.0).round() as u32;
-    let side = 2 * (px(SHADOW_REACH_MAX) + px(r)) + 1;
+    let side = 2 * px(SHADOW_REACH_MAX + corner_run(r)) + 1;
     Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, appearance, "")
 }
 
@@ -537,10 +547,11 @@ impl Comp {
                     let made = (px(r) as i32, px(MADE_SHADOW_REACH) as i32, active);
                     if wf.shadow_made != Some(made) {
                         let (rp, b, _) = made;
-                        let n = 2 * (b + rp) + 1;
+                        let a = px(MADE_SHADOW_REACH + corner_run(r)) as i32;
+                        let n = 2 * a + 1;
                         let alpha = if active { MADE_SHADOW_ALPHA.0 } else { MADE_SHADOW_ALPHA.1 };
-                        wf.shadow = nine_slices(&made_shadow(n, rp, b, alpha, scale as f32), n, b + rp);
-                        wf.shadow_a = b + rp;
+                        wf.shadow = nine_slices(&made_shadow(n, rp, b, alpha, scale as f32), n, a);
+                        wf.shadow_a = a;
                         wf.shadow_b = b;
                         wf.shadow_made = Some(made);
                         wf.shadow_from = None;
@@ -634,21 +645,19 @@ impl Comp {
 }
 
 /// A plain shadow made in code (premultiplied), `n` pixels a side, around a
-/// window whose corners have radius `r` and whose edges are `b` in from the
-/// picture's: darkest at the window's edge, `alpha`, and fading to nothing
+/// window whose continuous corners have radius `r` and whose edges are `b` in
+/// from the picture's: darkest at the window's edge, `alpha`, and fading to nothing
 /// `b` pixels out, with [`MADE_OUTLINE`], `line` pixels wide, over it just
 /// outside the edge.
 fn made_shadow(n: i32, r: i32, b: i32, alpha: f32, line: f32) -> Vec<u8> {
     let mut px = vec![0u8; (n * n * 4) as usize];
     let [red, green, blue, opacity] = MADE_OUTLINE;
-    let half = n as f32 / 2.0;
-    // The window's rounded rectangle, centered: half its side, less the
-    // radius (the rest is the corner's arc).
-    let inner = half - b as f32 - r as f32;
+    // The window's rounded rectangle, centered: half its side.
+    let half = f64::from(n) / 2.0;
+    let side = half - f64::from(b);
     for y in 0..n {
         for x in 0..n {
-            let (qx, qy) = ((x as f32 + 0.5 - half).abs() - inner, (y as f32 + 0.5 - half).abs() - inner);
-            let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - r as f32;
+            let d = crate::corners::sd_continuous(f64::from(x) + 0.5 - half, f64::from(y) + 0.5 - half, side, side, f64::from(r)) as f32;
             let t = (1.0 - d.max(0.0) / b.max(1) as f32).clamp(0.0, 1.0);
             // How much of the pixel the line covers: whole, or in part on a
             // corner and at a fractional scale.
@@ -913,7 +922,8 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{MADE_OUTLINE, made_shadow, place};
+    use super::{MADE_OUTLINE, SHADOW_REACH_MAX, corner_run, made_shadow, place, shadow_key};
+    use crate::painter::{Appearance, RADIUS_MAX};
     use smithay::utils::Rectangle;
 
     /// A of the second outside reading of T352: a part placed at the
@@ -935,7 +945,7 @@ mod tests {
     fn made_shadow_has_the_outline() {
         for line in [1, 2] {
             let (r, b, alpha) = (18 * line, 16 * line, 0.28);
-            let n = 2 * (b + r) + 1;
+            let n = 2 * (b + corner_run(18) as i32 * line) + 1;
             let px = made_shadow(n, r, b, alpha, line as f32);
             // The opacity `out` pixels above the window's top edge, at its middle.
             let at = |out: i32| f32::from(px[(((b - 1 - out) * n + n / 2) * 4 + 3) as usize]) / 255.0;
@@ -947,6 +957,33 @@ mod tests {
             }
             for out in line..b {
                 assert!((at(out) - shadow(out)).abs() < 0.01, "{line} px: {out} out: {} for {}", at(out), shadow(out));
+            }
+        }
+    }
+
+    /// A shadow's picture is a nine-slice: its corner has to be that of a
+    /// window of any size, or the line stands off the window there. The one
+    /// made in code is compared with a larger one's, and the piece asked
+    /// of the painter has room for the same curve (T622).
+    #[test]
+    fn a_shadow_has_room_for_its_corners() {
+        for r in 1..=RADIUS_MAX {
+            for line in [1, 2] {
+                let (rp, b) = (r as i32 * line, 16 * line);
+                let a = b + corner_run(r) as i32 * line;
+                let (n, large) = (2 * a + 1, 2 * a + 101);
+                let (px, of) = (made_shadow(n, rp, b, 0.28, line as f32), made_shadow(large, rp, b, 0.28, line as f32));
+                let (row, row_of) = ((n * 4) as usize, (large * 4) as usize);
+                for y in 0..a as usize {
+                    let w = (a * 4) as usize;
+                    assert_eq!(px[y * row..y * row + w], of[y * row_of..y * row_of + w], "radius {r}, {line} px a point, row {y}");
+                }
+            }
+            for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
+                let Some(key) = shadow_key(r, true, scale, Appearance::Light) else { continue };
+                // Half the window's side in the piece, in points.
+                let half = f64::from(key.width()) / 2.0 / scale - f64::from(SHADOW_REACH_MAX);
+                assert!(half >= 1.25 * f64::from(r) && half + 1.0 >= 1.25 * f64::from(r + 1), "radius {r} at {scale}: {half}");
             }
         }
     }
