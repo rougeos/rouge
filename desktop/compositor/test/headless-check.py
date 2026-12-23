@@ -12883,8 +12883,10 @@ def fill_wallpaper(renderer, target, work):
             check(told == (MEAN if wall else None), f"{name}: the fills are tinted by the wallpaper's own color: {told} (tint)")
             for look, (rgb, alpha, tone) in LOOKS.items():
                 pr = Probe(target, cenv)
-                bad = [a for a in (pr(c) for c in ("material version 2", "toplevel 560 380 03000000", "shape radius 18", "shape commit",
-                                                   "material win rects 0 0 560 380 0", f"material win fill {rgb}ff", "material win commit"))[1:] if a != "ok"]
+                pr("material version 2")
+                pr("toplevel 560 380 03000000")
+                answers = [pr(c) for c in ("shape radius 18", "shape commit", "material win rects 0 0 560 380 0", f"material win fill {rgb}ff", "material win commit")]
+                bad = [a for a in answers if a != "ok"]
                 w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), None), 5)
                 at = [round((w["x"] + 280) * scale), round((w["y"] + 190) * scale), 1, 1]
                 want = tone if wall else tuple(int(rgb[k:k + 2], 16) for k in (0, 2, 4))
@@ -12894,7 +12896,7 @@ def fill_wallpaper(renderer, target, work):
                     got[0] = pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": at}, timeout=30)["png"])[2], 0, 0)
                     return close(got[0], want, 1)
                 ok = wait_for(there, 3, 0.1)
-                check(ok, f"{name}: {look}: an opaque fill: {got[0]}, want {want}; answers {bad} (tone)")
+                check(ok and not bad, f"{name}: {look}: an opaque fill: {got[0]}, want {want}; answers that are not ok: {bad} (tone)")
                 if PICTURES[0] and wall:
                     pr(f"material win fill {rgb}{alpha}")
                     pr("material win commit")
