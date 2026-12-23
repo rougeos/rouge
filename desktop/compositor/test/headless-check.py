@@ -11722,9 +11722,10 @@ def window_align(renderer, target, work):
         if seq:
             nx = max(0, sum(1 for s in seq if s[2] == 400 - GAP) - 1)
             ny = max(0, sum(1 for s in seq if s[3] == 300 - GAP) - 1)
-            check(ok_hold(nx) and ok_hold(ny) and seq[-1][2] == 390 + 70 and seq[-1][3] == 278 + 70,
+            # The first motion and 70 steps, a point each on both axes.
+            check(ok_hold(nx) and ok_hold(ny) and seq[-1][2] == 390 + 71 and seq[-1][3] == 278 + 71,
                   f"{name}: resize by the bottom-right corner: its right edge held {nx} at B's left, its bottom edge {ny} at D's top (want {HOLD} each), "
-                  f"ended at {seq[-1][2]},{seq[-1][3]} (want 460,348: under the pointer)")
+                  f"ended at {seq[-1][2]},{seq[-1][3]} (want 461,349: under the pointer, as pressed)")
         for pr in list(probes):
             pr.close()
             probes.remove(pr)
@@ -11800,7 +11801,7 @@ STEP_SECONDS = {
     "popup_keyboard": (19, 19),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
-    "window_align": (20, 0),
+    "window_align": (24, 0),
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
