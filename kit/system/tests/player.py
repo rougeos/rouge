@@ -316,6 +316,21 @@ try:
     line = out.json()
     report(value(line) and value(line)["title"] == "Near", "no-address-the-runtime-folders-bus", json.dumps(line))
     close(helper)
+
+    # A bus slow to say whose a connection is: the song is shown, with no app until it is known. The
+    # bus is slow until the song was seen. With one player on it, no other's answer is held back too,
+    # which would leave that one out, and the song with it (T1074).
+    path, was_seen = os.path.join(state, "slow-to-say-whose"), threading.Event()
+    between(path, b"GetConnectionCredentials", lambda n: n == 1 and was_seen.wait(30) and None)
+    helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+    out.json()
+    v = value(out.json())
+    was_seen.set()
+    near.tell({"artist": ["Its own"]})
+    now, _ = until_value(out, lambda v: v["artist"] == "Its own")
+    report(v and (v["title"], v["appId"]) == ("Near", None) and now and now["appId"] == "org.example.near", "a-song-does-not-wait-for-its-app",
+           f"{json.dumps(v and [v['title'], v['appId']])}, then {json.dumps(now and now['appId'])}")
+    close(helper)
     near.quit()
 
     # The bus, no player.
@@ -831,19 +846,7 @@ try:
     named.quit()
     out.drain()
 
-    # A bus slow to say whose a connection is: the song is shown, with no app until it is known.
     beta.tell({"status": "Paused"})
-    path = os.path.join(state, "slow-to-say-whose")
-    between(path, b"GetConnectionCredentials", lambda n: time.sleep(3) if n == 1 else None)
-    other, other_out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
-    other_out.json()
-    v = value(other_out.json(4.0))
-    time.sleep(1.5)
-    delta.tell({"artist": ["Its own"]})
-    now, _ = until_value(other_out, lambda v: v["artist"] == "Its own", 1.0)
-    report(v and (v["title"], v["appId"]) == ("Fourth", None) and now and now["appId"] == "org.example.delta", "a-song-does-not-wait-for-its-app",
-           f"{json.dumps(v and [v['title'], v['appId']])}, then {json.dumps(now and now['appId'])}")
-    close(other)
     out.drain()
 
     # One that says more than any player does (20 MB of title): it is not opened, nobody sees it, and it
