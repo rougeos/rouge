@@ -39,6 +39,9 @@ import { USERS, usersOf, type LockUser } from "./users.ts";
 
 type People = "1" | "3" | "8" | "12";
 
+/** One background for everybody, or each person's own choice (T310). */
+type LiveBackground = LockBackgroundKind | "mixed";
+
 interface FieldCase {
   readonly label: string;
   readonly text: string;
@@ -72,14 +75,25 @@ const BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [
   { value: "bright", label: "Bright wallpaper" },
 ];
 
-/** The live entry's switch: the gold (T232) first, then the backgrounds the other entries show. */
-/** The live entry's switch: the gold (T232) first, then the person's own wallpaper, sharp or
- *  blurred, which the desktop behind shows too (T310), then the backgrounds the other entries show. */
-const LIVE_BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [
+/** The live entry's switch: the gold (T232) first, then each person's own choice, then their own
+ *  wallpaper for everybody, sharp or blurred, which the desktop behind shows too (T310), then the
+ *  backgrounds the other entries show. */
+const LIVE_BACKGROUNDS: { value: LiveBackground; label: string }[] = [
   { value: "gold", label: "Gold" },
+  { value: "mixed", label: "Each their own" },
   { value: "own", label: "Their wallpaper" },
   { value: "ownBlurred", label: "Their wallpaper, blurred" },
   ...BACKGROUNDS,
+];
+
+/** "Each their own" (T310): what each person has chosen, in the order of the list, over again. The
+ *  first has the gold, the next two their wallpaper, sharp and blurred. */
+const THEIR_BACKGROUNDS: readonly LockBackgroundKind[] = ["gold", "own", "ownBlurred", "own"];
+
+/** How long one person's background takes to cross into another's. */
+const FADES: { value: string; label: string }[] = [
+  { value: "600", label: "0.6 s, as the gold's color" },
+  { value: "300", label: "0.3 s, as the person" },
 ];
 
 /** The gold's light: its strength, what it passes through, and the flakes' shine (goldBackground.tsx). */
@@ -373,14 +387,15 @@ const Crop: FC<CropProps> = props => {
 
 const Live: FC = () => {
   const [design, setDesign] = useState<LockDesign>("d");
-  const [background, setBackground] = useState<LockBackgroundKind>("gold");
+  const [liveBackground, setLiveBackground] = useState<LiveBackground>("gold");
+  const [fadeName, setFadeName] = useState("600");
   const [people, setPeople] = useState<People>("3");
   const [sessionPlace, setSessionPlace] = useState<SessionPlace>("field");
   const [machine, setMachine] = useState<LockMachine>("laptop");
   const [curveName, setCurveName] = useState("soft landing");
   const [lengthName, setLengthName] = useState("1 s");
   const [timeName, setTimeName] = useState("lit");
-  const [person, setPerson] = useState<LockUser>(USERS[0]!);
+  const [personID, setPersonID] = useState(USERS[0]!.id);
   const [travelName, setTravelName] = useState("1.6");
   const [streakName, setStreakName] = useState("keep their shape");
   const [lensFadeName, setLensFadeName] = useState("fade in slowly");
@@ -412,6 +427,11 @@ const Live: FC = () => {
     timeGlow: knob<number>(TIME_LOOK.glow, TIME_GLOW),
     timeContrast: knob<number>(TIME_LOOK.contrast, TIME_CONTRAST),
   });
+  // The person chosen, kept when the screen is locked again; the first when they are not listed.
+  const users = usersOf(Number(people));
+  const chosen = Math.max(0, users.findIndex(u => u.id === personID));
+  const person = users[chosen]!;
+  const background = liveBackground === "mixed" ? THEIR_BACKGROUNDS[chosen % THEIR_BACKGROUNDS.length]! : liveBackground;
   const speed = SPEEDS[k.speed] ?? 1;
   const [minutes, setMinutes] = useState(LOCK_MINUTES);
   const tick = isSnapshot() ? undefined : CLOCKS[k.clock];
@@ -482,10 +502,11 @@ const Live: FC = () => {
     <LockScreen
       key={`${design}-${people}`}
       design={design}
-      users={usersOf(Number(people))}
+      users={users}
       w={W}
       h={H}
       background={background}
+      fadeLength={fadeName === "300" ? 300 : 600}
       color={COLORS[k.color]}
       speed={speed === 0 ? 1 : speed}
       density={k.density}
@@ -501,10 +522,10 @@ const Live: FC = () => {
       timeLook={{ tint: k.timeTint, shade: k.timeShade, light: k.timeLight, glow: k.timeGlow, contrast: k.timeContrast }}
       cornerRadius={k.corners}
       isCapsLockOn={k.capsLock}
-      initialChosen={0}
+      initialChosen={chosen}
       isInitiallyAtRest={design === "b"}
       onUnlock={() => setPhase("leaving")}
-      onChoose={setPerson}
+      onChoose={u => setPersonID(u.id)}
       sessionPlace={sessionPlace}
       minutes={minutes}
       machine={machine}
@@ -533,7 +554,11 @@ const Live: FC = () => {
         </Control>
         <Control>
           <ControlLabel>Background</ControlLabel>
-          <SegmentedControl label="Background" options={LIVE_BACKGROUNDS} value={background} size="small" testID="lock-background-choice" onChange={setBackground} />
+          <SegmentedControl label="Background" options={LIVE_BACKGROUNDS} value={liveBackground} size="small" testID="lock-background-choice" onChange={setLiveBackground} />
+        </Control>
+        <Control>
+          <ControlLabel>One background into another</ControlLabel>
+          <SegmentedControl label="One background into another" options={FADES} value={fadeName} size="small" testID="lock-fade-choice" onChange={setFadeName} />
         </Control>
         <Control>
           <ControlLabel>People</ControlLabel>

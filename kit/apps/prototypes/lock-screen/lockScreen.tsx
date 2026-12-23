@@ -150,6 +150,8 @@ interface LockScreenProps {
   readonly shine?: number;
   /** How long the gold takes to change to another person's color, in seconds. */
   readonly colorLength?: number;
+  /** How long the background takes to cross into another person's, in milliseconds (T310). */
+  readonly fadeLength?: 300 | 600;
   /** How the gold lights the time (goldBackground.tsx). */
   readonly timeLook?: TimeLook;
   /** Over the gold, the time drawn by the scene, lit by it (the default), or drawn as the
@@ -191,6 +193,14 @@ const Zoom = tiwi.view`
   absolute
 `;
 
+const Front = tiwi.view`
+  absolute
+`;
+
+const Whole = tiwi.view`
+  relative
+`;
+
 const Place = tiwi.view`
   absolute
 `;
@@ -230,7 +240,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, timeLook, isTimeLit = true, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, onChoose, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, fadeLength = 600, timeLook, isTimeLit = true, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, onChoose, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -350,7 +360,10 @@ export const LockScreen: FC<LockScreenProps> = props => {
   // The gold is drawn around the clock's time: its far part under it, its near part and the time
   // itself, lit by the scene, over it.
   const isGold = background === "gold";
-  const timeID = `${testID}-time`;
+  const isTimeInScene = isGold && isTimeLit;
+  // The time over a wallpaper is another element than the one the gold draws: while the two cross,
+  // the scene leaves out only its own.
+  const timeID = isTimeInScene ? `${testID}-time` : `${testID}-time-plain`;
   const sceneColor = color ?? user.color;
   // Leaving: the move runs in the scene from the moment it is asked for, the fade on the
   // renderer's own curve; held, both stand at that point.
@@ -409,17 +422,22 @@ export const LockScreen: FC<LockScreenProps> = props => {
       spring={spring}
       style={{ w, h, ...leaveStyle }}
     >
-      <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold && isTimeLit ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} colorLength={colorLength} />
+      <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isTimeInScene ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} colorLength={colorLength} fadeLength={fadeLength} />
       {showsClock ? (
         <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
           <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : CLOCK_TOP)), 0, null] }}>
-            <LockClock timeID={timeID} minutes={minutes} isLarge={design === "b"} />
+            <LockClock timeID={timeID} fadeLength={fadeLength} minutes={minutes} isLarge={design === "b"} />
           </Across>
         </Zoom>
       ) : null}
-      {isGold && isTimeLit && showsClock ? (
-        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} timeBlur={blur * TIME_BLUR} />
-      ) : null}
+      {/* The gold's part over the time, and the time itself, cross with the background (T310). */}
+      <Front role="none" style={{ left: 0, top: 0, w, h }}>
+        <CrossFade contentKey={isTimeInScene && showsClock ? "gold" : "none"} duration={fadeLength} blurFade={12} resize="instant">
+          <Whole role="none" style={{ w, h }}>
+            {isTimeInScene && showsClock ? <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} timeBlur={blur * TIME_BLUR} /> : null}
+          </Whole>
+        </CrossFade>
+      </Front>
       <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
         {design === "b" && isAtRest ? (
           <>

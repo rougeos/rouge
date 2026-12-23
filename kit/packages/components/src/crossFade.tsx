@@ -55,8 +55,8 @@ export interface CrossFadeProps {
    *  (`animated`, the default), or at once (`instant`). The old content leaves where it stood
    *  either way. */
   readonly resize?: "animated" | "instant";
-  /** The fade's length, in milliseconds; 250 when absent. */
-  readonly duration?: 200 | 250 | 300;
+  /** The fade's length, in milliseconds; 250 when absent. 600 is for a whole screen's background. */
+  readonly duration?: 200 | 250 | 300 | 600;
   /** How much the content blurs as it fades: by its size (the default: an eighth of its smaller
    *  side, 2 to 12 points), a radius in points, or `none` for a plain cross-fade. */
   readonly blurFade?: "bySize" | "none" | 1 | 2 | 3 | 4 | 6 | 8 | 12;
@@ -103,6 +103,7 @@ const Layer = tiwi(Row)`
       ms200: `duration-200`,
       ms250: `duration-250`,
       ms300: `duration-300`,
+      ms600: `duration-600`,
     },
     blur: {
       bySize: `blur-fade`,

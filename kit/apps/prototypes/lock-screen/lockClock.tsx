@@ -2,10 +2,11 @@
 // sizes: 96 pt over 20 pt (with the users on the same screen) and 128 pt over 24 pt (the clock
 // alone, before a key). Semibold: at these sizes a lighter weight thins out over a busy background.
 // Read as one text, "10:24, Tuesday, March 3". The time is an animated number (T310): when the
-// minute changes, the digits that change roll up with a blur fade.
+// minute changes, the digits that change roll up with a blur fade. When what draws it changes (the
+// gold's light, or the interface over a wallpaper), it crosses with a blur fade, the date staying.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { AnimatedNumber, Column, Row } from "@rouge-kit/components";
+import { AnimatedNumber, Column, CrossFade, Row } from "@rouge-kit/components";
 import { strings } from "./strings.ts";
 
 //
@@ -23,8 +24,11 @@ const HOURS_MINUTES = { kind: "clock", pattern: "m:ss" } as const;
 //
 
 interface LockClockProps {
-  /** The time's id: a scene drawn around the clock names it (lockScreen.tsx). */
+  /** The time's id: a scene drawn around the clock names it (lockScreen.tsx). A new id crosses from
+   *  the old time to the new one. */
   readonly timeID: string;
+  /** How long that crossing takes, in milliseconds: the background's own. */
+  readonly fadeLength?: 300 | 600;
   /** The time, in minutes since midnight. */
   readonly minutes: number;
   readonly isLarge?: boolean;
@@ -90,15 +94,17 @@ const Day = tiwi.text`
 //
 
 export const LockClock: FC<LockClockProps> = props => {
-  const { timeID, minutes, isLarge } = props;
+  const { timeID, fadeLength = 600, minutes, isLarge } = props;
   const time = strings.time(minutes);
   const size = isLarge ? "large" : "medium";
 
   return (
     <Layout role="group" aria-label={`${time}, ${strings.date}`} testID="lock-clock">
-      <Time role="none" testID={timeID} $size={size}>
-        <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth testID={`${timeID}-number`} />
-      </Time>
+      <CrossFade contentKey={timeID} duration={fadeLength} blurFade={12} resize="instant">
+        <Time role="none" testID={timeID} $size={size}>
+          <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth testID={`${timeID}-number`} />
+        </Time>
+      </CrossFade>
       <Day role="none" $size={size}>{strings.date}</Day>
     </Layout>
   );

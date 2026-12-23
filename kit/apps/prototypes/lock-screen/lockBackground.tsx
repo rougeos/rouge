@@ -69,6 +69,8 @@ interface LockBackgroundProps {
   readonly enterAt?: number;
   /** The gold: how long a change of color takes, in seconds (T310). */
   readonly colorLength?: number;
+  /** How long one background takes to cross into another, in milliseconds (T310). */
+  readonly fadeLength?: 300 | 600;
 }
 
 //
@@ -88,8 +90,11 @@ const Bright = tiwi.view`
   absolute
 `;
 
-const Fill = tiwi.view`
+const Backdrop = tiwi.view`
   absolute
+`;
+
+const Fill = tiwi.view`
   overflow-hidden
 `;
 
@@ -111,29 +116,32 @@ const Veil = tiwi.view`
 //
 
 export const LockBackground: FC<LockBackgroundProps> = props => {
-  const { kind, person, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt, isReversed, curve, streak, lensFade, colorLength, cornerRadius } = props;
+  const { kind, person, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt, isReversed, curve, streak, lensFade, colorLength, cornerRadius, fadeLength = 600 } = props;
+  // What is drawn: a person's own wallpaper is one each; the others are one for everybody, and take
+  // another person's color in place (the gold eases to it).
+  const drawn = isOwnWallpaper(kind) && person ? `${kind}-${person.id}` : kind;
 
   return (
     <>
-      {kind === "wallpaper" ? <Wallpaper role="none" testID="lock-background" style={{ abs: [0, 0], w, h }} /> : null}
-      {kind === "bright" ? (
-        <Bright role="none" testID="lock-background" style={{ abs: [0, 0], w, h, blur: 40 }}>
-          <Poster w={w} h={h} seed={8} label="" />
-        </Bright>
-      ) : null}
-      {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
-      {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
-      {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} /> : null}
-      {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} curve={curve} streak={streak} lensFade={lensFade} cornerRadius={cornerRadius} colorLength={colorLength} /> : null}
-      {isOwnWallpaper(kind) && person ? (
-        <Fill role="none" style={{ abs: [0, 0], w, h }}>
-          {/* Another person chosen: their wallpaper crosses in (T310). */}
-          <CrossFade contentKey={person.id} duration={300} resize="instant" blurFade="none" testID="lock-wallpaper">
-            <PersonWallpaper user={person} w={w} h={h} isBlurred={kind === "ownBlurred"} />
-          </CrossFade>
-        </Fill>
-      ) : null}
-      {kind === "wallpaper" || kind === "bright" || isOwnWallpaper(kind) ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
+      {/* Another person chosen whose background is another: the two cross with a blur fade (T310). */}
+      <Backdrop role="none" style={{ abs: [0, 0], w, h }}>
+        <CrossFade contentKey={drawn} duration={fadeLength} blurFade={12} resize="instant" testID="lock-backdrop">
+          <Fill role="none" style={{ w, h }}>
+            {kind === "wallpaper" ? <Wallpaper role="none" testID="lock-background" style={{ abs: [0, 0], w, h }} /> : null}
+            {kind === "bright" ? (
+              <Bright role="none" testID="lock-background" style={{ abs: [0, 0], w, h, blur: 40 }}>
+                <Poster w={w} h={h} seed={8} label="" />
+              </Bright>
+            ) : null}
+            {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
+            {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
+            {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} /> : null}
+            {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} curve={curve} streak={streak} lensFade={lensFade} cornerRadius={cornerRadius} colorLength={colorLength} /> : null}
+            {isOwnWallpaper(kind) && person ? <PersonWallpaper user={person} w={w} h={h} isBlurred={kind === "ownBlurred"} /> : null}
+            {kind === "wallpaper" || kind === "bright" || isOwnWallpaper(kind) ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
+          </Fill>
+        </CrossFade>
+      </Backdrop>
       <Veil role="none" style={{ abs: [0, 0], w, h }} />
     </>
   );
