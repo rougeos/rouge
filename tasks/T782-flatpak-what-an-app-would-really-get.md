@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:23Z
+updated: 2026-12-23T13:38Z
 ---
 
 ## Goal
@@ -41,3 +41,11 @@ Wanted: one answer from the base for an app that is not installed, from the same
   - Real apps, their metadata from Flathub: 19 of 19 the same before and after (11 more of the list have no aarch64 build).
   - Cost for four of them, five calls each: 165 to 230 ms, and 165 to 255 ms for --show-metadata alone, so nothing measurable is added.
   - Next: the whole Flatpak suite again, then the commit.
+- 2026-12-23T13:34Z Committed on base/app-look (one commit, not pushed). The whole Flatpak suite in the VM: F1, F2, F3, F5, F6, F7, F9, F10, F11 and F13 pass, F8 is recorded.
+  - F12 fails there in two of its ten parts, the cleaning of tmp: the VM's image is older than T756 and has no tmpfiles line. T756's own run checks those.
+  - Not run yet: the BuildStream build of patch 0006, and x86_64.
+- 2026-12-23T13:35Z Coordinator: the store's reader (T508) needs real examples of the new function's output, from generated test apps: all granted, granted in part (all devices refused, rendering given), all refused.
+  - What an app would get at install and what an installed app has now are named apart. Neither says what it asks on its first run.
+- 2026-12-23T13:36Z Asked by the apps coordinator: three generated apps with their real answers as files beside F13 (all given, part given, all refused), for the store's reader and T807's types. F13 will compare the real output with the files.
+- 2026-12-23T13:38Z The three examples exist, from real output, in os/tests/flatpak-would-get on base/app-look (not pushed): all given, part given, all refused. F13 with them passes in the VM.
+  - The names keep apart what an app would get at the install, before any answer, and what an installed app has now with a grant.

@@ -1,10 +1,13 @@
 """The desktop as a person sees it, in pictures to look at (T810): our compositor with the pieces it
 runs in a session (the painter of the windows' frames and the menu bar, from their own bundles) and
 an app's window, light then dark, at scale 1 and 2. The wallpaper is the compositor's own: no
-program draws it.
+program draws it. Drawn with OpenGL ES (llvmpipe), as on a machine with a GPU: the software renderer
+leaves the corners of an app's window square at scale 2 (desktop/compositor/README.md, "cannot round").
 
 - `desktop-look.scale-N.<look>`: beside the window and under the bar, the display is the wallpaper's
   gradient (desktop/compositor/src/wallpaper.rs), to within 2 levels of 255;
+- `desktop-look.scale-N.corners`: the window's four corners are cut, the wallpaper under its shadow
+  showing a point inside each, in light, where the window is far lighter than both;
 - the pictures, `desktop-look/<look>-<scale>.png`, in the CI job's log folder (`build/ci-logs` of
   the checkout, uploaded with the job's logs) when there is one, else in tests/results.
 
@@ -55,7 +58,7 @@ def run(scale, work):
     log = open(log_path, "w")
     app = lambda folder, bundle: f"{NODE} {CLI} start --app {folder} --bundle {bundle}"
     comp = subprocess.Popen(
-        [COMPOSITOR, "--headless", "--size", f"{SCREEN[0] * scale}x{SCREEN[1] * scale}", "--scale", str(scale), "--renderer", "pixman",
+        [COMPOSITOR, "--headless", "--size", f"{SCREEN[0] * scale}x{SCREEN[1] * scale}", "--scale", str(scale), "--renderer", "gles",
          "--socket", name, "--control", "--no-shell-folders", "--shell", app(PAINTER, PAINTER_BUNDLE),
          "--shell-reserving", app(BAR, os.path.join(BAR, "dist", "app.mjs"))],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -80,6 +83,12 @@ def run(scale, work):
             spots = [(x, y) for x in (3, w - 4) for y in range(60 * scale, h, 40)]
             off = max((max(abs(p - q) for p, q in zip(pixel(rows, x, y), gradient(x, y, w, h))), (x, y)) for x, y in spots)
             check(f"{tag}.{look}", off[0] <= 2, {"largest difference": round(off[0], 2), "at": off[1], "of": len(spots)})
+            if look == "light":
+                win = next(v for v in ask(ctl, {"cmd": "windows"})["windows"] if v.get("mapped"))
+                xs, ys = (win["x"] + 1, win["x"] + win["width"] - 2), (win["y"] + 1, win["y"] + win["height"] - 2)
+                seen = [pixel(rows, x * scale, y * scale) for y in ys for x in xs]
+                inside = pixel(rows, (win["x"] + win["width"] // 2) * scale, (win["y"] + 3) * scale)
+                check(f"{tag}.corners", all(max(p) < 150 for p in seen) and min(inside) > 200, {"corners": seen, "top edge": inside})
     finally:
         if a:
             a.stop()

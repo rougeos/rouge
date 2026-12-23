@@ -2030,6 +2030,7 @@ impl Comp {
     /// spin.
     pub fn after_frame(&mut self, drawn: bool) {
         self.render_failures = 0;
+        self.keep_awake_look();
         self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
         if drawn {

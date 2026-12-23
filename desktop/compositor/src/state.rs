@@ -177,6 +177,8 @@ pub struct Comp {
     pub peers: crate::clients::Peers,
     /// The sandboxes whose apps may connect (sandbox.rs).
     pub contexts: crate::sandbox::Contexts,
+    /// Who is told that nobody is using the machine (idle.rs).
+    pub idle: crate::idle::Idle,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -420,6 +422,7 @@ impl Comp {
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let activation = crate::activation::Activation::new(&dh);
         let contexts = crate::sandbox::Contexts::new(&dh);
+        let idle = crate::idle::Idle::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -453,6 +456,7 @@ impl Comp {
             // Room for nobody until main says the limit.
             peers: crate::clients::Peers::new(0),
             contexts,
+            idle,
             space,
             popups: PopupManager::default(),
             output,
@@ -1924,6 +1928,7 @@ impl CompositorHandler for Comp {
         // The focused window's surface going (before its toplevel) is no
         // focus (feed.rs).
         self.feed_gone(surface);
+        self.keeper_gone(surface);
         // A subsurface or popup going takes its pixels with it.
         if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();
