@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:24Z
+updated: 2026-12-23T16:18Z
 blocked: The design is in T775 for review. T779 covers moving focus between columns. T789 is advancing the shared folder cache and history independently.
 parent: T775
 ---
@@ -36,3 +36,4 @@ Keep every column tied to the same directory and navigation model as list and ic
   - The shared T775 design keeps its existing host and fixed-width reveal until the Kit build supports these calls. No live keyboard run or implementation checks.
 - 2026-12-23T12:13Z blocked: The design is in T775 for review. T779 covers moving focus between columns. T789 is advancing the shared folder cache and history independently.
 - 2026-12-23T13:24Z T789 landed in e109d8483. Use useFolderColumn for neighbors and the browser rows for the active folder. All views share the same exact keys and history. The visible integration still awaits the design and focus work.
+- 2026-12-23T16:18Z Kit T779 landed on main at 46d500b7d. Use native.reveal for ordinary selection and native.focusFirst for Right into the next list. Where navigation awaited a folder, request focus in the layout effect after it mounts. T775 still awaits design review.
