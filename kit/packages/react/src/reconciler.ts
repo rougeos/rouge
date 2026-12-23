@@ -9,6 +9,7 @@ import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./plat
 import type { Glyph, ScrollPlace } from "./elements.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
+import { goesOnAfterErrors } from "./errors.ts";
 import { PictureScale, setWindowScale } from "./displayScale.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
@@ -1488,6 +1489,7 @@ function reportThreadEnd() {
   if (!inWorker) return;
   (globalThis as any).__kitReportsAppErrors = true; // dev mode's own handler then stays quiet
   process.on("uncaughtExceptionMonitor", (e, origin) => {
+    if (goesOnAfterErrors()) return; // the thread does not end, and errors.ts writes the error
     log(JSON.stringify({ event: "app-error", origin, error: String((e as Error)?.stack ?? e) }));
   });
   process.on("exit", (code) => {

@@ -5,8 +5,8 @@ status: in-progress
 owner: t903-files-proof
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:12Z
-blocked: Awaiting an x86_64 build with matching modules, then the native trial and joint workflow review. Check 51375569159 by 17:06 UTC.
+updated: 2026-12-23T16:37Z
+blocked: Native trials passed on both Linux architectures. Waiting on both results in the joint 51380399829 at 2b074cd70 by 17:28 UTC.
 parent: T785
 ---
 
@@ -44,3 +44,8 @@ Keep ordinary launches fresh. A trusted desktop key still belongs to T423 and T4
 - 2026-12-23T16:12Z checked: Exercise the actual startup path on generated Linux folders. Save a selection, then reopen it with a supplied test key. Keep a matching item selected and clear the selection on replacement or missing evidence.
 - 2026-12-23T16:12Z checked: Measure the extra work for 1, 100 and 12,000 selected names, including the native query. Keep selection responsive. Exercise late results during navigation and quit.
 - 2026-12-23T16:12Z blocked: Awaiting an x86_64 build with matching modules, then the native trial and joint workflow review. Check 51375569159 by 17:06 UTC.
+- 2026-12-23T16:30Z The Files tree in 2b074cd70 matches 0c2fc9c4c exactly. The separate x86_64 trial combines this with provisioned app data in 22da54855. No matching binaries were available, so gh-51382017841 builds its own.
+- 2026-12-23T16:30Z blocked: Waiting on joint 51380399829 at 2b074cd70 by 17:28 UTC and the separate x86_64 trial gh-51382017841 by 16:46 UTC.
+- 2026-12-23T16:37Z Read gh-51382017841 on x86_64 at 22da54855. Supplied-key restoration, replacement and deletion passed with native identity reads and SQLite. The 56 launch and state checks had no skips.
+  - For 1, 100 and 12,000 selected names, median synchronous updates took 0.08, 0.13 and 1.91 ms. With proof committed, totals were 0.58, 0.96 and 31.46 ms. Navigating took 0.21 ms and quitting 2.12 ms with 12,000 pending. These use the trial data folder. Desktop key delivery is still separate.
+- 2026-12-23T16:37Z blocked: Native trials passed on both Linux architectures. Waiting on both results in the joint 51380399829 at 2b074cd70 by 17:28 UTC.

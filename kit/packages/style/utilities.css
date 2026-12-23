@@ -44,6 +44,14 @@
 @utility exit-blur { --ui-exit: blur; }
 @utility exit-roll-up { --ui-exit: roll-up; }
 @utility exit-roll-down { --ui-exit: roll-down; }
+/* From or to a size in percent, any whole number from 50 to 110 (the renderer's range):
+   enter-scale-94 and exit-scale-106 fade as enter-scale does; enter-zoom-94 does not, for a whole
+   screen that something over it uncovers. With a blur-fade-N the element is drawn once and that
+   drawing is what moves and blurs, as long as nothing in it is frosted (backdrop-blur-*). */
+@utility enter-scale-* { --ui-enter: scale --value(integer); }
+@utility exit-scale-* { --ui-exit: scale --value(integer); }
+@utility enter-zoom-* { --ui-enter: zoom --value(integer); }
+
 /* A counter's roll (enter-roll-up: in from below by the element's own height; exit-roll-up: out
    upward by it; the leaving one fades before the entering one shows). The direction of a change
    is known only by the change that removes the old content, so the parent can say how its

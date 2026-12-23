@@ -1,11 +1,11 @@
 ---
 id: T899
 title: Power modes for the battery menu
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:14Z
+updated: 2026-12-23T16:27Z
 parent: T197
 ---
 
@@ -22,3 +22,5 @@ The battery menu's power modes: a service of the image that sets the processor's
 
 - 2026-12-23T16:14Z OS coordinator: comes before T897 now, because it needs no answer of the owner's. The same agent takes it as soon as T896 only waits.
   - The mode is not remembered over a restart for now: whether it should be is one of the later questions of T197.
+- 2026-12-23T16:27Z Taken by the agent of T896 and T897, after T896's push. First the reading, before any build: which kernel files the daemon drives, and what a caller reads on a machine that has none.
+- 2026-12-23T16:27Z started
