@@ -103,6 +103,44 @@ for call, do in calls.items():
     said[call] = "done" if do() >= 0 else errno.errorcode.get(ctypes.get_errno(), "?")
 os.write(0, json.dumps(said).encode())
 """
+# Kills the service six times, and each time calls it; the same with the
+# rules' unit, which is killed while it waits for a question. Then 300
+# connections at once to the rules' socket, far past its places.
+KILLED = r"""
+import json, socket, subprocess, sys, time
+def connect(path):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(30); s.connect(path)
+    return s
+def ask(path, message):
+    said = b""
+    try:
+        s = connect(path); s.sendall(message + b"\0")
+        while piece := s.recv(65536):
+            said += piece
+    except OSError as e:
+        said = said or str(e).encode()
+    return said[:12].decode()
+def kill(units):
+    subprocess.run(["systemctl", "--user", "kill", "-s", "KILL", units], check=True)
+apps, rules = sys.argv[1:]
+call, question = b'{"method":"io.rouge.Apps.List"}', b'{"id":"org.example.X","metadata":""}'
+said, start = {"apps": [], "rules": []}, time.time()
+for _ in range(6):
+    kill("rouge-apps.service"); said["apps"].append(ask(apps, call))
+said["seconds"] = round(time.time() - start, 1)
+for _ in range(6):
+    waits = connect(rules); time.sleep(0.2)
+    kill("rouge-apps-rules@*.service"); said["rules"].append(ask(rules, question))
+many = [connect(rules) for _ in range(300)]
+for s in many:
+    s.close()
+for _ in range(20):
+    said["after 300"] = ask(rules, question)
+    if said["after 300"].startswith('{"Ok"'):
+        break
+    time.sleep(0.5)
+print(json.dumps(said))
+"""
 # How long the rules' unit takes for an app that asks for as much as the most
 # demanding of Flathub's 4,224 does (43 things, December 2026), and for one at
 # the service's limit.
@@ -186,9 +224,8 @@ class Service:
         return fg.as_user(self.user, f"systemctl --user show -P {what} {UNIT}")[1].strip()
 
     def restart(self):
-        """The refusals that are logged are the first and one in a hundred.
-        More starts than five in ten seconds are the test's own doing."""
-        fg.as_user(self.user, f"systemctl --user stop {UNIT}; systemctl --user reset-failed {UNIT}")
+        """The refusals that are logged are the first and one in a hundred."""
+        fg.as_user(self.user, f"systemctl --user stop {UNIT}")
         self.mark = time.time()
 
     def logged(self, words, where=f"_SYSTEMD_USER_UNIT={UNIT}"):
@@ -563,6 +600,12 @@ def run(user):
 
     evidence.append(f"--- what it took (recorded, not judged)\nmemory now {s.show('MemoryCurrent')}, peak {s.show('MemoryPeak')}, tasks {s.show('TasksCurrent')}\n"
                     + fg.sh(f"journalctl -q -o cat _UID={s.uid} _SYSTEMD_USER_UNIT={UNIT} | tail -40")[1])
+    with open(f"{WORK}/killed.py", "w") as f:
+        f.write(KILLED)
+    out = fg.as_user(user, f"python3 -I {WORK}/killed.py {s.socket} {s.rules}", timeout=180)
+    killed, sockets = s.read(out), fg.as_user(user, f"systemctl --user show -P ActiveState {UNIT.replace('.service', '.socket')} rouge-apps-rules.socket")[1].split()
+    note("killed six times in a row, each is there for the next call", killed.get("apps") == ['{"parameters'] * 6 and killed.get("rules") == ['{"Ok":{"gets'] * 6
+         and killed.get("after 300") == '{"Ok":{"gets' and sockets == ["active"] * 2, (out, sockets))
     evidence.append("--- left as it was\n" + str([
         fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
                          f"flatpak remote-delete --user --force {SOURCE}; systemctl --user stop {UNIT}"),

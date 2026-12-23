@@ -458,7 +458,8 @@ def before(user, other, out_user, never_user):
     V.note("SV5", "after", rc == 0 and "rouge-example.socket" not in p5.get("After", ""), f"After={p5.get('After')}")
 
     # SV6: a restart and a kill keep the count and the secret; each is a new
-    # process (its main PID changed).
+    # process (its main PID changed). Killed six times in a row, more often
+    # than systemd's own start limit lets a service come back.
     h1 = secret_sha()
     c1 = call("Count")
     n1 = 1  # root's first since SV2's Reset
@@ -470,15 +471,17 @@ def before(user, other, out_user, never_user):
     p2 = main_pid()
     V.note("SV6", "c2", counted(c2, 0, n1 + 1, "root"), c2)
     V.note("SV6", "pid-restart", p1 > 0 and p2 > 0 and p2 != p1, f"{p1} then {p2}")
-    rc, _, e = sh(f"systemctl kill -s KILL {UNIT}")
-    V.note("SV6", "kill", rc == 0, f"rc={rc} {e}")
-    for _ in range(50):
-        if sh(f"systemctl is-active {UNIT}")[1] != "active":
-            break
-        time.sleep(0.1)
-    c3 = call("Count")
+    kills, start = [], time.time()
+    for _ in range(6):
+        kills.append(sh(f"systemctl kill -s KILL {UNIT}")[0])
+        for _ in range(50):
+            if sh(f"systemctl is-active {UNIT}")[1] != "active":
+                break
+            time.sleep(0.1)
+        c3 = call("Count")
     p3 = main_pid()
-    V.note("SV6", "c3", counted(c3, 0, n1 + 2, "root"), c3)
+    V.note("SV6", "kill", kills == [0] * 6, f"rc={kills}, in {time.time() - start:.1f} s")
+    V.note("SV6", "c3", counted(c3, 0, n1 + 7, "root"), c3)
     V.note("SV6", "pid-kill", p3 > 0 and p3 not in (p1, p2), f"{p2} then {p3}")
     h2 = secret_sha()
     V.note("SV6", "secret", HEX64.match(h1) and h1 == h2, f"{h1[:16]} then {h2[:16]}")
@@ -494,7 +497,7 @@ def before(user, other, out_user, never_user):
     procs = [p for p in os.listdir("/proc") if p.isdigit() and os.path.exists(f"/proc/{p}") and _owner(p) == UID]
     V.note("SV7", "processes", procs == [], f"processes of {UID}: {procs}")
     c4 = call("Count")
-    V.note("SV7", "again", counted(c4, 0, n1 + 3, "root"), f"next Count (activated again): {c4}")
+    V.note("SV7", "again", counted(c4, 0, n1 + 8, "root"), f"next Count (activated again): {c4}")
     sv9(V, user, uid)
     sv10(V, user, out_user, never_user)
     # Last: its flood of connections must not hide the others' log lines.

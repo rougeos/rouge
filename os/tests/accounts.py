@@ -1575,7 +1575,7 @@ def part_ct():
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
-APPS_CHECKS = 36  # so that one that is not reached fails
+APPS_CHECKS = 37  # so that one that is not reached fails
 
 
 def judge_would_get(lo):

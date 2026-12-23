@@ -13,8 +13,11 @@ DirectoryMode=0700
 # at a time at the most; twice that, for those that are on their way out.
 Accept=yes
 MaxConnections=16
-# That is the bound. systemd's own, 200 starts in two seconds, would close
-# the socket until the next sign-in.
+# A burst makes the socket wait, a second at most, and never breaks it.
+# systemd's other limit, 200 starts in two seconds, would close it until the
+# next sign-in. Refused connections count in both.
+PollLimitIntervalSec=1s
+PollLimitBurst=100
 TriggerLimitIntervalSec=0
 
 [Install]

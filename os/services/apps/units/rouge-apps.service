@@ -9,6 +9,11 @@ Requires=rouge-apps.socket
 Wants=rouge-apps-rules.socket
 After=rouge-apps.socket rouge-apps-rules.socket
 ConditionEnvironment=FLATPAK_USER_DIR
+# With systemd's own limit, five starts in ten seconds, a service that died
+# more often would take its socket with it until the next sign-in. The pause
+# before each new start (RestartSec=) is the bound. The socket's PollLimit
+# is none here: it counts anew each time the service has died.
+StartLimitIntervalSec=0
 
 [Service]
 # Not oneshot: it stays, and serves the next calls.
