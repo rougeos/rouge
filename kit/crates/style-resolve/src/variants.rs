@@ -19,6 +19,29 @@ pub(crate) fn rank(p: &str) -> u8 {
         _ => 3,
     }
 }
+/// Which part of a style lies over which where two apply at once, the lowest first: the core's own
+/// order (`kit_core::style::Style::resolve`), with the interaction states, which the backend paints
+/// over the rest, on top. A set of variants is a sum of these bits, and of two sets that apply the
+/// larger number is the one on top (as in variants.mjs).
+const LAYERS: &[&str] = &[
+    "open", "checked", "selected", "highlighted", "invalid", "disabled", "sm", "md", "lg", "xl", "xxl", "translucent", "inactive", "dark",
+    "hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "placeholder", "selection",
+];
+/// A path's variants as a set.
+pub(crate) fn layers_of(path: &[&str]) -> u32 {
+    path.iter().filter_map(|p| LAYERS.iter().position(|l| l == p)).fold(0, |m, i| m | 1 << i)
+}
+/// The path of a set of variants, outermost first: one path for one set, however it was written.
+pub(crate) fn path_of(layers: u32) -> Vec<&'static str> {
+    let mut path: Vec<&str> = LAYERS.iter().enumerate().rev().filter(|(i, _)| layers & 1 << i != 0).map(|(_, p)| *p).collect();
+    path.sort_by_key(|p| rank(p));
+    path
+}
+/// Whether a style has a part for these variants together: two component states, or two
+/// interaction states, have none.
+pub(crate) fn has_part(path: &[&str]) -> bool {
+    [2, 3].iter().all(|r| path.iter().filter(|p| rank(p) == *r).count() <= 1)
+}
 /// A text field's pseudo-element variants: the one property each may set, and where it goes.
 pub(crate) fn pseudo(p: &str) -> Option<(&'static str, &'static str)> {
     match p {
