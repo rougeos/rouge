@@ -278,6 +278,54 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 - **Only shells are known by name.** An entry that gives the file's name to another program as its code
   (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
 
+## Several files in one call (T850, proposed, not built)
+
+A person selects sixteen photographs and presses Return. The kit coordinator, 2026-12-23: that "is not a corner
+case".
+
+```ts
+/** Opens each file in the default app for its kind. Files that go to the same app go together, in their order.
+ *  One answer for each path, in the order of `paths`. */
+export function openFiles(paths: readonly FilePath[], options?: OpenOptions): Promise<readonly OpenResult[]>;
+
+/** The same, all in this app, once. */
+export function openFilesWith(paths: readonly FilePath[], appId: string, options?: OpenOptions): Promise<readonly OpenResult[]>;
+
+/** The most files that one call takes. */
+export const MAX_FILES: number;
+```
+
+- **One handoff for each app.** An app of ours gets one launch, `{ kind: "open", paths }`, as today for one
+  file, and it counts as one of the 10 calls a second. So the app knows that the files came together. How many
+  windows it opens for them is its own choice.
+- **An app started by its `Exec` line** gets them in one start if the line takes several (`%F`, `%U`). A line
+  that takes one (`%f`, `%u`) is started once for each file, one after the other: there is no other way to
+  give it a second one.
+- **Each file is judged by itself first.** One that is missing, cannot be read, has no app or needs a choice has
+  that answer, and the others go. Files then asks once for a kind and calls `openFilesWith` with its files.
+- **An app takes or refuses its launch whole,** so its answer is the answer of each of its files. A file outside
+  Home, sent to an app that opens only what is in Home, thus keeps that app's other files from opening. Nothing
+  is sent a second time.
+- **The promise settles when every app has answered,** after about 35 seconds at most for apps that get one
+  start. The apps are asked at the same time, so one that hangs does not hold up another.
+- **`signal`** gives up the whole request. Each file is `canceled`, or `noAnswer` if it was on its way.
+- **`openFile(path)`** stays, and is the same code with one path.
+
+**To settle:**
+
+1. **How many.** A launch carries at most 64 files today (`MAX_URIS`), a bound against a flood from another
+   program. A person can select 200 photographs. Lean: 256 for both. A launch could then be about 3 MB at
+   worst instead of 0.8; how long 256 files take to judge is to be measured before the number is fixed.
+2. **Past the bound.** Lean: nothing opens, and every file's answer is `refused` with `tooMany`. Opening the first
+   256 would look like all of them. Files knows `MAX_FILES` and can say so before it asks.
+3. **Many starts of an app that takes one file each.** Sixteen starts are what every desktop does; 256 would fill
+   the screen. Lean: at most 16 starts for one app in one call, and `tooMany` for all of that app's files past it.
+
+**Checks when it is built:** sixteen files in one launch and in their order, on two processors; two kinds and two
+apps, one launch each; one missing, one unreadable and one with no app among others that open; `%F` in one start
+and `%f` in as many as there are files; one file too many opens nothing; an app that hangs beside one that
+answers; a request given up between two apps.
+
 ## An app that only shows files (D239; decided, not built)
 
 The owner's ruling of 2026-12-23: a file that a person gives to an app, from Files or in an Open dialog, is the
