@@ -1,12 +1,11 @@
 ---
 id: T917
 title: Files — Stop the transfer queue when the session actually ends
-status: in-progress
+status: done
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:32Z
-blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
+updated: 2026-12-23T18:50Z
 parent: T856
 ---
 
@@ -47,3 +46,12 @@ Use generated requests. Leave the visual handoff and the Quit question with T856
   - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
 - 2026-12-23T18:32Z J5 run 51395703930 at e9e1406d4 did run both Linux targets. Read jobs 158804605974 and 158824952367. Each passed 282 Files and 12 Store checks. The Files missing-helper case skipped with its helper installed.
   - The run failed. Four x86_64 system helper checks failed in the area of T937. Two macOS Kit picture cases timed out. Told Kit and kept K2 verification separate.
+- 2026-12-23T18:50Z Read x86_64 job 158838993452 and arm64 job 158816070024 from 51398035679. Each passed 386 Apps checks with two missing-helper cases skipped. Five separate Kit system checks failed on x86_64 and are tracked in T937.
+  - The entire apps tree matches main. Kit landed the changes before we received both results. Asked Kit to preserve the order in future joint runs.
+- 2026-12-23T18:50Z done
+
+## Result
+
+Files stops admitting work on session shutdown and keeps running after a browser closes. Landed at 0c98a5a75. The installed sign-out check remains in T859.
+
+Both Linux app suites passed. The timing item remains unchecked because verification finished after landing.

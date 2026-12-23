@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:17Z
+updated: 2026-12-23T18:53Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-document-text: Components/Document/Document title and text (compare)
@@ -143,3 +143,11 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - It posts real keys. It fails with "the system keeps Control-Tab" if the text hears Control with another key and not with Tab. It is UNJUDGED, with why, where no press or key arrives.
   - Its verdicts were tried against a stand-in for the app, nine cases. The script itself and the new command of the input helper have never run on a Mac: nothing is compiled on the owner's.
   - The coordinator puts its step into the workflow with the renderer version that carries the patch.
+- 2026-12-23T18:43Z Tab's macOS check: a trial branch on tree D's base, `kit/d-tab-trial` at 26b2bcd46.
+  - It is for one run of the check and does not land: it holds the title and the text whose look waits for the owner.
+  - The base already has `aria-description` (T544), so that part of my change is gone. What is left is `insertsTab`, its two checks and the held key of the input helper.
+  - The input helper's new mouse commands (T548) and `heldkey` stand side by side.
+  - Type check and the style rules pass. A hosted Linux job is running: gh-51409958495. Nothing has run on a Mac yet.
+- 2026-12-23T18:53Z Tab on tree D's base: the hosted Linux job is green, gh-51409958495 (arm64, the renderer as pinned).
+  - `document-tab`, `field-caret`, `text-foot` and the core tests pass at 26b2bcd46.
+  - Not tried: x86_64, and the check on macOS. The head and the workflow step for it are with the coordinator.

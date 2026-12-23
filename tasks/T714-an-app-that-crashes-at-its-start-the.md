@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:54Z
+updated: 2026-12-23T18:34Z
 ---
 
 ## Goal
@@ -137,3 +137,4 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - Still not shown: anything against the real user manager, the image script, and a start by the bus whose request for its name fails.
 - 2026-12-23T16:54Z On main at a94452441. The apps coordinator is told of the revision, of openFile's startFailed and of com.rougeos.Launch.DidNotStart.
   - Still not shown: the real user manager and the image. That is the image's check.
+- 2026-12-23T18:34Z Nothing is left to do here: it is on main, and the apps' coordinator was told. Closing it is the coordinator's. What no run of ours can show, the real user manager and the image, comes with the image's own checks.

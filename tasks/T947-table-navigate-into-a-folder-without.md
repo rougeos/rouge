@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:24Z
+updated: 2026-12-23T18:49Z
 parent: T935
 ---
 
@@ -17,8 +17,8 @@ A Table with report.txt, a folder link to Projects and an unavailable file link 
 
 ## Done when
 
-- [ ] Agree a supported pattern with Apps. Explain how selection, focus, activation and Select All behave. Reuse existing Table behavior if it already covers this.
-- [ ] Exercise mouse, keyboard and accessible activation. The user can enter Projects, but neither link is confirmed. A disabled file stays inert. Tell Apps T943 how to wire it.
+- [x] Agree a supported pattern with Apps. Explain how selection, focus, activation and Select All behave. Reuse existing Table behavior if it already covers this.
+- [x] Exercise mouse, keyboard and accessible activation. The user can enter Projects, but neither link is confirmed. A disabled file stays inert. Tell Apps T943 how to wire it.
 
 ## Log
 
@@ -60,3 +60,13 @@ A Table with report.txt, a folder link to Projects and an unavailable file link 
 - 2026-12-23T18:24Z The check of a refused deselect was seen failing (hosted job gh-51404456735, Linux arm64).
   - With the line taken out that keeps a selected row from offering its press, 12 checks pass and 2 fail: client-deselect-is-no-press and client-actions. As written, all 14 pass.
   - The full run with the Mac on d5a37a796 is still going.
+- 2026-12-23T18:49Z The full run is green on d5a37a796: run 51404439871, every Linux arm64 job and the macOS job. Its x86_64 build was still going at 18:47Z.
+  - Behavior parts: 2,985 pass, none fails. The new part, table-open, passes 14 of 14.
+  - Four cases about launching apps could not be judged on that runner, and two about the display's scale on the Mac. None of them is about tables.
+  - Compared with the same pictures of the base branch's run: no picture changed but the emoji picker's page, which draws a time it measured.
+  - The accessibility trees changed only in rows that now say unselected or disabled.
+  - Apps is told how to wire folder links in T943 (message 7758).
+  - Not verified: VoiceOver, x86_64, and Files itself.
+  - Ready for the coordinator: kit/t947-open-action, d5a37a796.
+- 2026-12-23T18:49Z checked: Agree a supported pattern with Apps. Explain how selection, focus, activation and Select All behave. Reuse existing Table behavior if it already covers this.
+- 2026-12-23T18:49Z checked: Exercise mouse, keyboard and accessible activation. The user can enter Projects, but neither link is confirmed. A disabled file stays inert. Tell Apps T943 how to wire it.

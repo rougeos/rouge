@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:40Z
+updated: 2026-12-23T18:45Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -163,3 +163,4 @@ A person should be able to attach a picture in another app, try several pictures
   - Files released abandoned choices per attempt. In twelve controlled runs a new file appeared after the first destination check. No stale choice was sent and no file was overwritten. Native grants and real windows remain separate.
 - 2026-12-23T18:40Z Kit measured 14.9 seconds for 1,000 items on a simulated slow volume. During confirmation, keep the dialog visible with a progress indication and Cancel available. Do not give an estimate when the number of remaining items is unknown.
   - T948 checks the portal knows the user can still cancel. The design review remains open.
+- 2026-12-23T18:45Z Kit confirmed the waiting interval. Report true from first presentation to close, including matching, reloading and checking the selection. Report false while a closed dialog is handing off. Omit a caller that has gone away. T948 exercised both versions against controlled time.

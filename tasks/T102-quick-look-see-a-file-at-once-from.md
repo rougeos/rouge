@@ -5,7 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T17:09Z
+updated: 2026-12-23T18:49Z
+blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again
 ---
 
 ## Goal
@@ -295,3 +296,4 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - The frame is really late, not only its report. Any motion in the window does it; here the key fell into the scroll bar's fade
   - Nothing to change in Quick Look. The mend is in how keys are handed to the app, on that task's branch
   - To do once it is on main: the arrow steps measured again
+- 2026-12-23T18:49Z blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again

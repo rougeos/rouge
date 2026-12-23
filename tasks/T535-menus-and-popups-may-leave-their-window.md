@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:31Z
+updated: 2026-12-23T18:54Z
 ---
 
 ## Goal
@@ -557,3 +557,11 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - With no client there, 25 menus were opened and the renderer did no accessibility work at all.
   - Not verified: a real screen reader, a submenu, a menu of an ordinary window read from the bus, and all of macOS.
   - It lands only with a renderer pin that holds popup-accessibility.patch.
+- 2026-12-23T18:34Z Found by reading the code, not yet seen on the bus: with the arrows in a submenu, a screen reader goes on hearing the first menu's row. The keys stay with the first menu's list, so a submenu's rows never have the focus, in a window or in a popup.
+  - This corrects the report of today, which said it of submenus opened by the pointer only.
+  - Today's main is merged into kit/t535-screen-readers (4801eea7d).
+- 2026-12-23T18:54Z The three checks named today pass (hosted job gh-51408385395, head 008fd2861): the menus of an ordinary window read over the accessibility bus, in the window and in a popup; a submenu's rows found and pressed; nothing left of a bar's menu when the bar goes with it open, and read again when it is back.
+  - Beside them: shell-menus 23 PASS, assistive, overlay-surfaces and menus 107 PASS, 0 FAIL, 2 KNOWN; the core's tests 420, the backend's 44, clippy with no error and no remark on this work's lines.
+  - The 2 KNOWN are the submenu's focus, now seen on the bus: a reader goes on hearing the first menu's row, in a window and in a popup.
+  - macOS, the two trials on the test VM: VoiceOver reads the popup's panel though it is never the key window. It announces the rows only when the app answers with the row as its focus; telling it that the focus moved is not enough. Written in section 18 of overlay-surfaces.md.
+  - The work is on a new branch from the coordinator's base, kit/d-screen-readers, with its job running: remote: a hosted run's name says who and what for: add --task ID and --as NAME.

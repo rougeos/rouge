@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:28Z
+updated: 2026-12-23T18:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -73,3 +73,9 @@ Lean: 1
   - A flood of messages: 10 MB at most instead of 259, for a message past 512 KB is no longer kept.
   - A page's rule was missing: a Files that said it is ending and stays is asked again after 5 s.
   - Under way: the deliberate breaks, and both checks on x86_64.
+- 2026-12-23T18:42Z The framework's half, on kit/t625-default-apps at cc8830531; its checks and 48 deliberate faults run now, on hosted arm64 machines.
+  - First full pass, at 83b310928: the core (314 tests), the bus's own and the real app's check passed. Three of the package's twelve new tests failed, all three by mistakes in the tests.
+  - The faults of that pass were all caught, but four of them only by tests that failed anyway. The script now refuses to begin unless everything passes whole.
+  - Repaired since: a normal end no longer aborts the request's signal (found by the apps side's trial, T966). pinChoice waits while the look gets on: 5 s with nothing done, 30 s in all, as the page has it now.
+  - Next: one trial of the real service against this real half, then both heads to the outside readers.
+- 2026-12-23T18:42Z Correction: the faults running at cc8830531 are 52, not 48 (36 in the core, 11 in the package, 5 on the bus).

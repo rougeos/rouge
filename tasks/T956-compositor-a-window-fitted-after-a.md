@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:25Z
+updated: 2026-12-23T18:49Z
 ---
 
 ## Goal
@@ -31,3 +31,12 @@ Seen in a hosted check of T879: an output of 600 by 400 at scale 2, and the test
   - Beside it: a window the person moved can end 500 points past the side, and a window a little narrower than the screen loses its width; neither goes back to its size and place when the scale does. A window opened at the new scale has the fault too.
   - The repair is 73abfc04b, now being compiled and checked with the unit tests, clippy, nine steps of the headless check and the framework's own app (gh-51405652388).
 - 2026-12-23T18:25Z The repair's first form did not compile (gh-51405652388): one type the compiler could not tell. Mended; the same job runs again (gh-51406280380).
+- 2026-12-23T18:35Z The repair does what the rule says (gh-51406280380, 3a4d1de79, arm64): unit tests, clippy and nine steps of the headless check on both renderers, 596 PASS.
+  - The framework's own app, in the case where it was seen: 600 by 400 at 0, 56 after the change to 2, with a menu open, after it closed and after a press; back at 1 it is where it was.
+  - One line of the new check was red, by its own fault: its window took no notice of its room as it opened and kept to it later, which our apps never do. It keeps to it from its first frame now (9ed32e626).
+  - Each part of the repair is now taken out in turn, seven ways, to see that the check fails without it (gh-51408477678). The full headless check follows.
+- 2026-12-23T18:44Z Seven parts of the repair taken out in turn (gh-51408477678): the check fails for six of them. It did not see the seventh, a window asked to be narrower than its smallest width, as none of its windows was too wide.
+  - Three such cases are added, and the three faults of that kind run now (gh-51410285851).
+- 2026-12-23T18:49Z The three width faults are seen, and the check passes as it is, 25 lines (gh-51410285851). So each of the repair's parts, nine faults in all, fails the check when it is taken out.
+  - On the coordinator's new base (kit/base-d2, cb51f8ab5) as kit/d-fit-after-scale, 4edd972b0: two commits, the check and the repair, no conflict. A job compiles it and runs the unit tests, clippy and the nine steps it touches (gh-51410559862).
+  - The full headless check is the coordinator's, once for the whole tree.
