@@ -64,22 +64,16 @@ if (mode === "cancel") {
   }
 }
 
-if (mode === "bus") {
-  // `flatpak-spawn` killed at every moment of a start, the output left open: what --watch-bus ends.
-  const HELPER = "/app/lib/kit/libexec/rouge/picture-helper";
-  const took = [];
-  for (let i = 0; i < 200; i++) {
-    const file = await open(paths[0], "r");
-    const child = spawn("/usr/bin/flatpak-spawn", ["--sandbox", "--no-network", "--watch-bus", "--directory=/", HELPER, "--in-flatpak", "--fit", "4000x4000"], { stdio: [file.fd, "pipe", "ignore"] });
-    child.stdout.resume();
-    const gone = new Promise((done) => child.on("close", () => done(true)));
-    await new Promise((done) => setTimeout(done, 20 + (i % 40)));
-    const from = performance.now();
-    child.kill("SIGKILL");
-    const isGone = await Promise.race([gone, new Promise((done) => setTimeout(done, 3000, false))]);
-    took.push(isGone ? Math.round(performance.now() - from) : `after ${20 + (i % 40)} ms: never`);
-    child.stdout.destroy();
-    await file.close();
+if (mode === "die") {
+  // The app dies as it reads, at every moment of a start.
+  const file = await open(paths[0], "r");
+  void readPixels(request(file, { size: { width: 4000, height: 4000 } }));
+  setTimeout(() => process.kill(process.pid, "SIGKILL"), Number(paths[1]));
+}
+
+if (mode === "deaths") {
+  for (let i = 0; i < 400; i++) {
+    await new Promise((done) => spawn(process.execPath, [process.argv[1], "die", paths[0], String(20 + (i % 40))], { stdio: "ignore" }).on("close", done));
   }
-  console.log(`bus: ms until the output closed: ${took.join(" ")}`);
+  console.log("deaths: 400 apps died as they read");
 }

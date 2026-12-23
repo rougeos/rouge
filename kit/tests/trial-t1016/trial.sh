@@ -129,9 +129,11 @@ Q
   step "canceled at every moment, twice more"
   for i in 1 2; do app -- $APP $A/public.mjs cancel "$P/24mp.jpg" | sed 's/.* in \(.*\) ms.*/\1/' | sort -n | tail -3 | xargs echo "the three longest, ms:"; done
   sleep 1; echo "helpers left: $(helpers)"
-  step "the signal of --watch-bus alone"
-  app -- $APP $A/public.mjs bus "$P/24mp.jpg"
-  sleep 1; echo "left: $(helpers)"; pgrep -a -f "libexec/rouge/picture" | cut -c1-200 || true
+  step "an app that dies as it reads"
+  app -- $APP $A/public.mjs deaths "$P/24mp.jpg"
+  sleep 2; echo "left: $(helpers)"; pgrep -a -f "libexec/rouge/picture" | cut -c1-200 || true
+  for i in $(seq 20 60); do app -- $APP $A/public.mjs die "$P/24mp.jpg" $i 2>/dev/null >/dev/null || true; done
+  sleep 2; echo "left after 41 whole apps died: $(helpers)"
   step "a file from the document portal, which the app may not open by its name"
   mkdir -p "$W/hidden"; cp "$P/12mp.jpg" "$W/hidden/one.jpg"
   flatpak run --user --file-forwarding --command=/app/lib/kit/bin/node $APP $A/public.mjs kinds @@ "$W/hidden/one.jpg" @@ || echo "exit $?"
