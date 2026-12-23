@@ -387,7 +387,7 @@ seconds either way; x86_64 gives the same order):
 | `prototype-windows`, `blur`, `inline-text`, `truncate-fade`, `edge-fade` | 8, 8, 4, 4, 2 | 3 |
 | `assistive`, `images`, `pictures`, `dialogs`, `spelling`, `patches` | 1 or 2 each | 3, except `patches` (2) |
 | `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
-| `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
+| `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure; an app that fails around its first frame, T306) | about 12 on the remote machine (5 of them working starts left running); 15 on a hosted arm64 runner with T306's cases (6 of them one that must go on) | 4 |
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
 | `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
