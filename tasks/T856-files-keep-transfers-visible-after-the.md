@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:43Z
+updated: 2026-12-23T14:58Z
 blocked: Waiting for Kit T858 to verify native window close and Quit. The design round continues in T797.
 parent: T797
 ---
@@ -35,3 +35,7 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T14:42Z checked: Show the last-browser close and reopen in the T797 design. Preserve pop-outs and prevent hiding unfinished transfers, including conflicts.
 - 2026-12-23T14:43Z checked: Show the last-browser close and reopen in the T797 design. Preserve pop-outs and prevent hiding unfinished transfers, including conflicts.
 - 2026-12-23T14:43Z blocked: Waiting for Kit T858 to verify native window close and Quit. The design round continues in T797.
+- 2026-12-23T14:50Z Read the OS design in T859, spec 34 §5 and the app guide. Through Kit T858, report all active Files transfers in one localized summary while work is unfinished and clear it when idle. Sign-out may proceed immediately. SIGTERM must be safe even if the session gives no time for cleanup. Leave the login service connection to Kit.
+- 2026-12-23T14:56Z Read the proposed Kit interface at cc6f4581e. Accepted one public description for the whole queue, including conflicts and finalization. Use only the operation and count. Disable close and minimize on the only remaining progress window. D225 still keeps Quit out of the Files menu. The sample Quit button imitates an external request.
+  - SIGTERM has a proposed 200 ms callback. Do not depend on that time to finish cleanup. The ordinary Quit path can await an outcome. Asked Kit to avoid a gap between closing the last browser and restoring the dedicated view as required by D524.
+- 2026-12-23T14:58Z OS agreed in #6523 to the uninterrupted handoff in Kit T858. The system unit allows our apps five seconds on termination, distinct from Kit’s proposed 200 ms callback. Neither is a transfer completion guarantee.

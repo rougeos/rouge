@@ -119,6 +119,10 @@ The Mac variant's Touch ID service is on `main` since 2026-12-23 (T477): only ro
 
 The first run of a new computer, before anybody has an account (T863), waits for the owner's answer on where setup ends and the signed-in desktop begins (T864). Today the image has none of it: accounts are made by a command, and a language, keyboard or time zone that is set is forgotten at the next start. Its design is written meanwhile, so that it holds for either answer.
 
+The way out of a session (T878, since 2026-12-23): one call with which the desktop signs a person out, restarts or shuts down. Today only root can, so a menu with Sign Out in it has nothing to call. It is designed right after T863 and by the same agent, since both are about who may open and close a session.
+
+A stalled download no longer costs a run (T877, since 2026-12-23): on that day one stopped download cost a run on `main` its result after 100 minutes. It goes beside the bricks, because every landing waits on these downloads.
+
 Task Manager ships with the desktop, in the image (the owner, T787, 2026-12-23). It needs no service: it reads its own account's running apps from the kernel's groups. It goes in with the desktop's pin that first has the app (T853).
 
 Beside it, on a branch of its own: the one service through which the App Store sees and changes what is installed (T516's design, accepted by the coordinator on 2026-12-23; the owner's answer is D410). It runs for each person. It shows no question at an install, and checks that the request comes from our signed store. Apps update by themselves. In four steps: what is installed, what an app would be, and a source's catalogue (T807, in work); installing, updating and removing; the store itself as a sandboxed app, which needs T527 and the check of its signature; and the clean-up after a deleted app folder with the sign-in step (T770, T515).
