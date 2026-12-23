@@ -1,0 +1,566 @@
+#!/usr/bin/env python3
+"""Fetch one artifact of a GitHub Actions run into a folder, over several
+connections at once (task T877; os/docs/ci.md, "Fetching an image").
+
+    os/tools/ci-get-artifact NAME DEST [--run ID] [--connections N]
+        In a workflow's step, with the job's token in GH_TOKEN (it needs
+        `actions: read`, nothing more). NAME is the artifact's exact name;
+        when a run holds several of that name (a second attempt), the
+        newest. ID is the run that made it, by default this one.
+    os/tools/ci-get-artifact self-test
+        Every fault below against a server of its own, with no network.
+
+It takes the place of actions/download-artifact for what is large. That
+step reads the whole file over one connection. It gives up on one that is
+silent for 30 s, but waits for ever on one that trickles, and starts again
+from the first byte.
+
+The file is fetched in parts, each a range of bytes. A connection that is
+silent for 30 s, or slower than FLOOR over 30 s, is closed, and its part
+goes on from its last byte over a new one. When the storage refuses the
+address (it is signed, and expires), a new one is asked for. Nothing is
+written to DEST before the size and the SHA-256 are the ones GitHub's API
+gives for the artifact.
+
+Then the archive is unpacked into DEST, as the ready-made step does: over
+files already there, with no file mode kept (upload-artifact stores none:
+files get 644, folders 755). A name that leaves DEST is refused. Only zip
+archives: a file uploaded with `archive: false` is refused (we have none).
+
+The last line says the size, the time, the speed and how many times a part
+was started again. Neither the token nor a signed address is ever printed.
+
+Exit status: 0 fetched; 1 failed; 2 wrong arguments; 3 the run has no
+artifact of that name.
+"""
+import collections
+import contextlib
+import dataclasses
+import hashlib
+import http.client
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import zipfile
+
+MB = 1_000_000
+FAILED, USAGE, MISSING = 1, 2, 3
+
+
+@dataclasses.dataclass
+class Rules:
+    connections: int = 8
+    part: int = 64 << 20
+    # A connection with no byte for this long is dead; its speed is judged
+    # over the same time.
+    silence: float = 30
+    # Bytes a second under which a connection is given up.
+    floor: float = 2 * MB
+    # The whole, unpacking included. The longest download seen over one
+    # connection took 8 minutes (five runs, 2026-12-23); past twice that,
+    # the job failed and run again is sooner done than the wait.
+    limit: float = 15 * 60
+    # Before asking again after an answer that brought nothing; doubled each
+    # time, up to `silence`.
+    pause: float = 1
+
+
+class Stop(Exception):
+    """The end: asking again would change nothing."""
+
+    def __init__(self, text, status=FAILED):
+        super().__init__(text)
+        self.status = status
+
+
+class Again(Exception):
+    """This connection is given up; the part goes on over another."""
+
+
+class Refused(Again):
+    """The storage refuses the address: a new one is needed."""
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def reason(e):
+    """What went wrong, never with an address in it (http.client puts the
+    whole one in some of its messages)."""
+    if isinstance(e, Again):
+        return str(e)
+    if isinstance(e, TimeoutError):
+        return "silent"
+    return (isinstance(e, OSError) and e.strerror) or type(e).__name__
+
+
+def connect(address, rules):
+    u = urllib.parse.urlsplit(address)
+    kind = http.client.HTTPConnection if u.scheme == "http" else http.client.HTTPSConnection
+    # The timeout is the connection's own and that of each read.
+    return kind(u.netloc, timeout=rules.silence), u.path + (f"?{u.query}" if u.query else "")
+
+
+class GitHub:
+    def __init__(self, api, repo, token, rules):
+        self.api, self.repo, self.token, self.rules = api, repo, token, rules
+
+    def ask(self, path, want):
+        """The answer to one question: its JSON (want 200) or the address it
+        points at (want 302). Asked again for as long as GitHub cannot
+        answer; what it refuses is final."""
+        pause = self.rules.pause
+        while True:
+            conn, full = connect(f"{self.api}/repos/{self.repo}/actions/{path}", self.rules)
+            try:
+                conn.request("GET", full, headers={
+                    "Authorization": f"Bearer {self.token}", "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ci-get-artifact"})
+                r = conn.getresponse()
+                body = r.read()
+                if r.status == want:
+                    return r.headers["Location"] if want == 302 else json.loads(body)
+                why = f"HTTP {r.status}"
+                over_budget = r.status == 429 or r.headers.get("Retry-After") or r.headers.get("X-RateLimit-Remaining") == "0"
+                if r.status < 500 and not over_budget:
+                    hint = " (the job's token needs `actions: read`)" if r.status in (401, 403) else ""
+                    raise Stop(f"GitHub's API refuses {path.partition('?')[0]}: {why}{hint}")
+            except (OSError, http.client.HTTPException, ValueError) as e:
+                why = reason(e)
+            finally:
+                conn.close()
+            say(f"GitHub's API does not answer ({why}); asked again in {pause:.0f} s")
+            time.sleep(pause)
+            pause = min(pause * 2, self.rules.silence)
+
+    def find(self, name, run):
+        found = self.ask(f"runs/{run}/artifacts?per_page=100&name={urllib.parse.quote(name, safe='')}", 200)["artifacts"]
+        found = [a for a in found if a["name"] == name]
+        if not found:
+            raise Stop(f"run {run} has no artifact named {name}", MISSING)
+        a = max(found, key=lambda a: a["id"])
+        if a["expired"]:
+            raise Stop(f"{name} of run {run} has expired", MISSING)
+        if not (a.get("digest") or "").startswith("sha256:"):
+            raise Stop(f"GitHub's API gives no SHA-256 for {name}: it cannot be checked")
+        return a
+
+    def address(self, artifact):
+        return self.ask(f"artifacts/{artifact['id']}/zip", 302)
+
+
+class Download:
+    """One artifact's archive, fetched in parts into an open file."""
+
+    def __init__(self, github, artifact, file, rules):
+        self.github, self.artifact, self.rules = github, artifact, rules
+        self.fd = file.fileno()
+        self.size = artifact["size_in_bytes"]
+        self.have = [0] * -(-self.size // rules.part)
+        self.todo = collections.deque(range(len(self.have)))
+        self.again = 0
+        self.last_fault = ""
+        self.failed = None
+        self.changed = threading.Condition()
+        self.address, self.refused = None, 0
+        self.address_lock = threading.Lock()
+
+    def length(self, n):
+        return min(self.rules.part, self.size - n * self.rules.part)
+
+    def new_address(self, old):
+        """The address to use in place of `old`: another thread's, when one
+        has asked since."""
+        with self.address_lock:
+            if self.address == old:
+                # Each fresh address refused in turn: not a matter of age.
+                if self.refused >= 3:
+                    raise Stop(f"the storage refuses every new address ({self.last_fault})")
+                self.address = self.github.address(self.artifact)
+                self.refused += old is not None
+            return self.address
+
+    def read(self, conn, path, n):
+        """Part n, from the byte it has reached."""
+        start = n * self.rules.part + self.have[n]
+        end = n * self.rules.part + self.length(n)
+        conn.request("GET", path, headers={"Range": f"bytes={start}-{end - 1}", "User-Agent": "ci-get-artifact"})
+        r = conn.getresponse()
+        if r.status != 206:
+            why = f"HTTP {r.status} from the storage"
+            if r.status in (408, 429) or r.status >= 500:
+                raise Again(why)
+            if r.status >= 400:
+                raise Refused(why)
+            raise Stop(f"{why}: a range of bytes was asked for")
+        got = r.headers.get("Content-Range")
+        if got != f"bytes {start}-{end - 1}/{self.size}":
+            raise Stop(f"the storage's file is not the one GitHub's API describes: {self.size} bytes there, {got} here")
+        self.refused = 0
+        since, before = time.monotonic(), start
+        while start < end:
+            # At most one receive, so that the timeout is one of silence.
+            data = r.read1(min(1 << 18, end - start))
+            if not data:
+                raise Again("cut short")
+            try:
+                os.pwrite(self.fd, data, start)
+            except OSError as e:
+                raise Stop(f"cannot keep the archive: {e.strerror}")
+            start += len(data)
+            self.have[n] += len(data)
+            took = time.monotonic() - since
+            if took >= self.rules.silence:
+                if start - before < self.rules.floor * took:
+                    raise Again(f"{(start - before) / took / MB:.2f} MB/s")
+                since, before = time.monotonic(), start
+        r.read()  # Nothing is left: the connection is free for the next part.
+
+    def work(self):
+        """One connection: a part after another, until none is left."""
+        conn = address = None
+        try:
+            while self.todo and not self.failed:
+                try:
+                    n = self.todo.popleft()
+                except IndexError:
+                    break
+                pause = self.rules.pause
+                while self.have[n] < self.length(n):
+                    before = self.have[n]
+                    try:
+                        if address is None:
+                            address = self.new_address(None)
+                        if conn is None:
+                            conn, path = connect(address, self.rules)
+                        self.read(conn, path, n)
+                    except (Again, OSError, http.client.HTTPException) as e:
+                        if conn:
+                            conn.close()
+                        conn = None
+                        with self.changed:
+                            self.again += 1
+                            self.last_fault = reason(e)
+                        say(f"part {n + 1} of {len(self.have)}: {reason(e)}; it goes on from byte {self.have[n]:,} of {self.length(n):,}")
+                        if isinstance(e, Refused):
+                            address = self.new_address(address)
+                        if self.have[n] == before:
+                            time.sleep(pause)
+                            pause = min(pause * 2, self.rules.silence)
+                        else:
+                            pause = self.rules.pause
+                with self.changed:
+                    self.changed.notify_all()
+        except Stop as e:
+            self.failed = e
+        except Exception as e:
+            self.failed = Stop(f"a fault of this tool: {type(e).__name__} in a connection's thread")
+        finally:
+            with self.changed:
+                self.changed.notify_all()
+
+    def run(self):
+        """Fetches every part, and checks the whole as it grows."""
+        for _ in range(min(self.rules.connections, len(self.have))):
+            threading.Thread(target=self.work, daemon=True).start()
+        sha = hashlib.sha256()
+        for n in range(len(self.have)):
+            with self.changed:
+                self.changed.wait_for(lambda: self.failed or self.have[n] == self.length(n))
+            if self.failed:
+                raise self.failed
+            at, end = n * self.rules.part, n * self.rules.part + self.length(n)
+            while at < end:
+                data = os.pread(self.fd, min(1 << 22, end - at), at)
+                if not data:
+                    raise Stop("the archive kept here is shorter than what arrived")
+                sha.update(data)
+                at += len(data)
+        if f"sha256:{sha.hexdigest()}" != self.artifact["digest"]:
+            raise Stop(f"refused: the file's SHA-256 is {sha.hexdigest()}, GitHub's API says {self.artifact['digest'][7:]}")
+
+
+def workplace(size, dest):
+    """Where the archive waits until it is checked: in memory when that takes
+    less than half of what is free, so that the disk is written once; else
+    beside what it holds."""
+    with contextlib.suppress(OSError, StopIteration):
+        with open("/proc/meminfo") as f:
+            free = next(int(line.split()[1]) * 1024 for line in f if line.startswith("MemAvailable:"))
+        if free > 2 * size and shutil.disk_usage("/dev/shm").free > size * 1.05:
+            return "/dev/shm"
+    return dest
+
+
+def unpack(file, dest):
+    root = os.path.realpath(dest)
+    try:
+        with zipfile.ZipFile(file) as z:
+            entries = z.infolist()
+            for e in entries:
+                where = os.path.realpath(os.path.join(root, e.filename))
+                if ".." in e.filename.split("/") or os.path.commonpath([root, where]) != root:
+                    raise Stop(f"refused: the archive has an entry that leaves {dest}: {e.filename!r}")
+            for e in entries:
+                where = os.path.join(root, e.filename)
+                if e.is_dir():
+                    os.makedirs(where, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(where), exist_ok=True)
+                with z.open(e) as src, open(where, "wb") as out:
+                    shutil.copyfileobj(src, out, 1 << 20)
+    except zipfile.BadZipFile as e:
+        raise Stop(f"not a zip archive ({e}); a file uploaded with `archive: false` is not for this tool")
+    except OSError as e:
+        raise Stop(f"cannot unpack into {dest}: {e.strerror}")
+
+
+def get(github, name, dest, run, rules):
+    """The whole, within its limit: in a thread that is left behind when the
+    limit passes, whatever it waits for (a name lookup has no timeout)."""
+    done, download = [], None
+    t0 = time.monotonic()
+
+    def whole():
+        nonlocal download
+        try:
+            artifact = github.find(name, run)
+            size = artifact["size_in_bytes"]
+            os.makedirs(dest, exist_ok=True)
+            with tempfile.TemporaryFile(dir=workplace(size, dest)) as file:
+                download = Download(github, artifact, file, rules)
+                download.run()
+                t1 = time.monotonic()
+                unpack(file, dest)
+            t2 = time.monotonic()
+            done.append(f"{name}: {size:,} bytes in {t2 - t0:.1f} s, {size / (t2 - t0) / MB:.0f} MB/s, "
+                        f"{download.again} parts started again "
+                        f"(fetched in {t1 - t0:.1f} s over {rules.connections} connections, unpacked in {t2 - t1:.1f} s)")
+        except Stop as e:
+            done.append(e)
+        except Exception as e:
+            done.append(Stop(f"cannot fetch {name}: {reason(e)}"))
+
+    t = threading.Thread(target=whole, daemon=True)
+    t.start()
+    t.join(rules.limit)
+    if not done:
+        text = f"{name}: given up after {rules.limit / 60:.0f} minutes"
+        if download:
+            text += (f", with {sum(download.have):,} of {download.size:,} bytes and {download.again} parts started again; "
+                     f"the last fault: {download.last_fault or 'none'}")
+        raise Stop(text)
+    if isinstance(done[0], Stop):
+        raise done[0]
+    say(done[0])
+
+
+# -- self-test -----------------------------------------------------------------
+
+def self_test():
+    import http.server
+    import io
+    import random
+
+    TOKEN, SIGNED = "the-token", "signature-"
+    DATA = random.Random(877).randbytes(500_000)
+
+    def archive(*entries):
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w") as z:
+            for name, data, how in entries:
+                z.writestr(zipfile.ZipInfo(name), data, how)
+        return f.getvalue()
+
+    GOOD = archive(("image.tar.zst", DATA, zipfile.ZIP_STORED), ("logs/a.txt", b"a" * 5000, zipfile.ZIP_DEFLATED))
+
+    class Case:
+        """What the server does: `blob` is the file; `fault(asked, start)`
+        names what goes wrong with a request to the storage, the `asked`-th
+        from 1."""
+        def __init__(self, blob=GOOD, fault=lambda asked, start: None, listed=None, api_fault=lambda asked: None, **of_artifact):
+            self.blob, self.fault, self.api_fault = blob, fault, api_fault
+            self.artifact = {"id": 5, "name": "image", "expired": False, "size_in_bytes": len(blob),
+                             "digest": "sha256:" + hashlib.sha256(blob).hexdigest(), **of_artifact}
+            self.listed = [{**self.artifact, "id": 4, "digest": "sha256:0"}, self.artifact] if listed is None else listed
+            self.asked = self.api_asked = self.signed = 0
+            self.leaked = False
+            self.lock = threading.Lock()
+            self.over = threading.Event()
+
+    case = None
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def answer(self, status, body=b"", **headers):
+            self.send_response(status)
+            for k, v in headers.items():
+                self.send_header(k.replace("_", "-"), v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            c = case
+            with contextlib.suppress(OSError):
+                self.blob(c) if self.path.startswith("/blob") else self.api(c)
+
+        def api(self, c):
+            with c.lock:
+                c.api_asked += 1
+                fault = c.api_fault(c.api_asked)
+            if self.headers["Authorization"] != f"Bearer {TOKEN}":
+                return self.answer(401)
+            if fault:
+                return self.answer(fault)
+            if self.path == "/repos/o/r/actions/runs/7/artifacts?per_page=100&name=image":
+                return self.answer(200, json.dumps({"artifacts": c.listed}).encode())
+            if self.path == "/repos/o/r/actions/artifacts/5/zip":
+                with c.lock:
+                    c.signed += 1
+                    return self.answer(302, Location=f"http://127.0.0.1:{self.server.server_port}/blob?sig={SIGNED}{c.signed}")
+            self.answer(404)
+
+        def blob(self, c):
+            start, end = (int(x) for x in self.headers["Range"].removeprefix("bytes=").split("-"))
+            with c.lock:
+                c.asked += 1
+                fault = c.fault(c.asked, start)
+                if fault == "expired" and self.path.endswith(f"{SIGNED}1") or fault == "refused":
+                    return self.answer(403)
+                c.leaked = c.leaked or "Authorization" in self.headers
+            if fault == "busy":
+                return self.answer(503)
+            body = c.blob[start:end + 1]
+            self.send_response(206)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(c.blob)}")
+            self.end_headers()
+            if fault in ("stall", "cut"):
+                self.wfile.write(body[:len(body) // 2])
+                self.wfile.flush()
+                if fault == "stall":
+                    c.over.wait(20)
+                self.close_connection = True
+                return
+            if fault == "trickle":
+                for i in range(len(body)):
+                    self.wfile.write(body[i:i + 1])
+                    if c.over.wait(0.02):
+                        return
+            self.wfile.write(body)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    server.handle_error = lambda *a: None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    fails = 0
+
+    def expect(what, c, text=None, again=0, status=FAILED, limit=20, check=lambda dest: True):
+        """`text` None: the artifact arrives whole, with `again` parts
+        started again. Else the error's text, and DEST stays empty."""
+        nonlocal case, fails
+        case = c
+        rules = Rules(connections=4, part=64 << 10, silence=0.4, floor=20_000, limit=limit, pause=0.05)
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as top:
+            dest = os.path.join(top, "in")
+            t0 = time.monotonic()
+            try:
+                with contextlib.redirect_stdout(out):
+                    get(GitHub(f"http://127.0.0.1:{server.server_port}", "o/r", TOKEN, rules), "image", dest, 7, rules)
+                said, code = out.getvalue().strip().splitlines()[-1], 0
+            except Stop as e:
+                said, code = str(e), e.status
+            c.over.set()
+            files = sorted(os.path.relpath(os.path.join(d, f), top) for d, _, fs in os.walk(top) for f in fs)
+            if text is None:
+                ok = code == 0 and files == ["in/image.tar.zst", "in/logs/a.txt"] and f", {again} parts started again" in said
+                ok = ok and open(os.path.join(dest, "image.tar.zst"), "rb").read() == DATA and check(dest)
+            else:
+                ok = code == status and text in said and files == []
+        printed = out.getvalue() + said
+        ok = ok and TOKEN not in printed and SIGNED not in printed and not c.leaked
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {what} ({time.monotonic() - t0:.1f} s): {said}")
+        if not ok:
+            print("     " + "\n     ".join(out.getvalue().splitlines() + [f"files: {files}, exit status {code}"]))
+
+    def modes(dest):
+        umask = os.umask(0)
+        os.umask(umask)
+        return (os.stat(f"{dest}/image.tar.zst").st_mode & 0o777 == 0o666 & ~umask
+                and os.stat(f"{dest}/logs").st_mode & 0o777 == 0o777 & ~umask)
+
+    second = 64 << 10
+    expect("a file with no fault, the newest of its name, its modes", Case(), check=modes)
+    expect("a part that stalls", Case(fault=lambda asked, start: "stall" if start == second else None), again=1)
+    expect("a part that trickles", Case(fault=lambda asked, start: "trickle" if start == second else None), again=1)
+    expect("a part cut short", Case(fault=lambda asked, start: "cut" if start == second else None), again=1)
+    expect("a busy storage", Case(fault=lambda asked, start: "busy" if asked == 1 else None), again=1)
+    c = Case(fault=lambda asked, start: "expired" if start == 5 * second else None)
+    expect("an address that has expired: one new one", c, again=1, check=lambda dest: c.signed == 2)
+    expect("an address refused each time", Case(fault=lambda asked, start: "refused"), "the storage refuses every new address (HTTP 403")
+    expect("a storage that is always busy ends at the limit", Case(fault=lambda asked, start: "busy"), "given up after", limit=1)
+    expect("GitHub's API down for a moment", Case(api_fault=lambda asked: 502 if asked in (1, 3) else None))
+    expect("a token that may not read Actions", Case(api_fault=lambda asked: 403), "the job's token needs `actions: read`")
+    expect("a wrong checksum", Case(digest="sha256:" + "0" * 64), "refused: the file's SHA-256 is")
+    expect("no checksum", Case(digest=None), "gives no SHA-256")
+    expect("a wrong size", Case(size_in_bytes=len(GOOD) - 1), "is not the one GitHub's API describes")
+    expect("a missing artifact", Case(listed=[]), "run 7 has no artifact named image", status=MISSING)
+    expect("an expired artifact", Case(expired=True), "has expired", status=MISSING)
+    stored = zipfile.ZIP_STORED
+    expect("an entry with ..", Case(archive(("a.txt", b"a", stored), ("../b.txt", b"b", stored))), "leaves")
+    expect("an entry with .. further in", Case(archive(("a/../../b.txt", b"b", stored))), "leaves")
+    expect("an entry from the root", Case(archive(("/tmp/ci-get-artifact-b.txt", b"b", stored))), "leaves")
+    expect("a file that is no archive", Case(DATA), "not a zip archive")
+    server.shutdown()
+    print("all passed" if not fails else f"{fails} failed")
+    return FAILED if fails else 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["self-test"]:
+        return self_test()
+    rules, run = Rules(), os.environ.get("GITHUB_RUN_ID", "")
+    try:
+        name, dest, *rest = args
+        while rest:
+            option, value, *rest = rest
+            if option == "--run":
+                run = value
+            elif option == "--connections":
+                rules.connections = int(value)
+            else:
+                raise ValueError
+        if name.startswith("-") or not run.isdigit() or rules.connections < 1:
+            raise ValueError
+        github = GitHub(os.environ.get("GITHUB_API_URL", "https://api.github.com"),
+                        os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"], rules)
+    except (ValueError, KeyError):
+        print(__doc__.split("\n\n")[1] + "\n\nGITHUB_REPOSITORY and GH_TOKEN must be set, and the run's id be a number.", file=sys.stderr)
+        return USAGE
+    try:
+        get(github, name, dest, run, rules)
+    except Stop as e:
+        print(f"::error::{e}", flush=True)
+        return e.status
+    return 0
+
+
+if __name__ == "__main__":
+    status = main()
+    sys.stdout.flush()
+    # Not sys.exit: a thread left behind must not hold the end.
+    os._exit(status)

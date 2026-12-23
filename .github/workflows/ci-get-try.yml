@@ -1,0 +1,68 @@
+# Temporary (task T877), on this branch only and gone before the merge: how
+# long the newest green base run's TEST image takes to arrive, with the
+# ready-made step and with os/tools/ci-get-artifact over 1, 4, 8 and 16
+# connections. It builds nothing.
+name: ci-get-try
+
+on:
+  push:
+    branches: [base/ci-get-artifact]
+    paths: [.github/workflows/ci-get-try.yml, os/tools/ci-get-artifact]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - {arch: x86_64, runner: ubuntu-24.04}
+        - {arch: aarch64, runner: ubuntu-24.04-arm}
+    name: try (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NAME: image-${{ matrix.arch }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - run: python3 -I os/tools/ci-get-artifact self-test
+    - name: Find main's newest green base run
+      run: |
+        run=$(gh run list -R "$GITHUB_REPOSITORY" -w base.yml -b main -e push -s success -L 1 --json databaseId -q '.[0].databaseId')
+        echo "RUN=$run" | tee -a "$GITHUB_ENV"
+        nproc; free -m; df -h / /dev/shm
+    - name: Ready-made, first
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      timeout-minutes: 10
+      with:
+        name: ${{ env.NAME }}
+        path: ready
+        run-id: ${{ env.RUN }}
+        github-token: ${{ github.token }}
+    - name: The tool, over 1, 4, 8 and 16 connections, twice
+      run: |
+        ls -l ready; ( cd ready && sha256sum * ) > ready.sha256; rm -rf ready
+        for n in 8 4 16 1 16 8 4; do
+          time os/tools/ci-get-artifact "$NAME" in --run "$RUN" --connections $n
+          ( cd in && sha256sum -c --quiet ../ready.sha256 ); ls -l in | tail -n +2; rm -rf in; sync
+        done
+    - name: The same over 8, the archive kept on the disk
+      run: |
+        sudo mount -o remount,size=1G /dev/shm
+        for i in 1 2; do time os/tools/ci-get-artifact "$NAME" in --run "$RUN" --connections 8; rm -rf in; sync; done
+    - name: Ready-made, last
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      timeout-minutes: 10
+      with:
+        name: ${{ env.NAME }}
+        path: ready
+        run-id: ${{ env.RUN }}
+        github-token: ${{ github.token }}
