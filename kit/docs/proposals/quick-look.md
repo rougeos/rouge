@@ -1,6 +1,8 @@
 # Quick Look: what an app calls, and what the framework lacks
 
-T102, 2026-12-23. **Status: a proposal for the kit coordinator to rule on. Nothing of it is built.**
+T102, 2026-12-23. **Status: accepted by the kit coordinator on 2026-12-23.
+Built: the panel in the caller's own window (`packages/components/src/quickLook.tsx`), and Space from
+a focused list.** The rest is a proposal still.
 Kit's part only: the panel's look and its first sample are the Files app's (T650), decoding is the
 base system's (T640), and the path of decoded pixels is T642.
 
@@ -14,14 +16,14 @@ removing it dismisses it. There is no `show()` to call in the wrong order.
 
 ```tsx
 export interface QuickLookItem {
-  /** Names this content, not the file's name: a file replaced under the same name gets another
-   *  id. While the id stays the same, a render reads nothing again. */
+  /** Names this content, not the file: give another id when the file's content changes, also when
+   *  it is replaced under the same name. While the id stays the same, the file is not read again. */
   readonly id: string;
   readonly name: string;
   /** Its MIME type as the caller knows it: a hint. The decoder trusts only the bytes. */
   readonly kind: string;
   /** A small picture the caller already holds, shown until the file's own is ready. */
-  readonly thumbnail: DecodedImage | undefined;
+  readonly thumbnail: QuickLookPicture | undefined;
   /** Opens the file, read only. Called at most once each time the item is shown; the framework
    *  closes the file, also when it comes after the item or the panel has gone. */
   readonly open: () => Promise<FileHandle>;
@@ -45,7 +47,7 @@ In Files:
 const [isLooking, setLooking] = useState(false);
 const { item } = useQuickLookItem(path, selected); // Files' own controller
 
-useCommandHandler(QuickLookCommand, () => setLooking(!isLooking), { isEnabled: item !== undefined });
+useCommandHandler(ShowQuickLook, () => setLooking(!isLooking), { isEnabled: item !== undefined });
 
 {isLooking && item && (
   <QuickLook item={item} onStep={selectNext} onOpen={openSelected} onClose={() => setLooking(false)} />
@@ -58,7 +60,8 @@ useCommandHandler(QuickLookCommand, () => setLooking(!isLooking), { isEnabled: i
 - **An open file, never a path.** `open` returns a file that is already open. It is a function and
   not a handle, so that holding an arrow key opens nothing for the items passed over, and so that
   one side, the framework, always closes it. Anything but a regular file is refused.
-- **The thumbnail is pixels,** T642's `DecodedImage`. Files' stored thumbnails are private to Files
+- **The thumbnail is a picture the caller holds.** `QuickLookPicture` is a picture file's bytes today
+  and takes T642's decoded pixels when they land. Files' stored thumbnails are private to Files
   (T636), so no cache path is ever handed over.
 - **The sample needs no file.** Reading and decoding sit in a controller of the framework's. A
   canvas entry replaces it with `<Fakes>` and gives generated pictures; the interface is the same.
@@ -98,27 +101,24 @@ The interface holds for all three because the props are data and three handlers.
 **The focus stays in the caller,** on the list, while the panel shows. The panel's own controls take
 presses and never the focus.
 
-- **Space** shows and dismisses (D). It is a command of the caller's, bound in the list's scope, and
-  it already gets there. A focused table claims typed characters with `*` (`selectable.ts:29`), but
-  a space does not count as one (`view.rs:509`). `claims_key` then refuses it (`props.rs:476`), and
-  it goes on to the window's commands (`keys.rs:11`, `commandWindow.tsx:34`). For the same reason a
-  table's `onKeyDown` never sees Space.
+- **Space** shows and dismisses (D). It is a standard command, `ShowQuickLook`, handled by the caller
+  in the list's scope. While a name is being typed in the list, Space is a part of the name.
+  (Corrected 2026-12-23: this page said that Space already got there. It did not: gap 10.)
 - **Escape** dismisses. No table claims it, so it reaches the commands too. `<QuickLook>` handles it
   while mounted, so an app cannot forget it.
 - **Up and Down** stay the table's own (`selectable.ts:102`): the selection moves, the caller
   renders another `item`. Left and Right, which step in Apple's panel (D), are free in a table.
 - **A field keeps its keys.** A space in a focused field is text, and Escape there is the field's
   (`commands.md`, "Keys", step 1; `searchField.tsx:47`).
-- Kit would add Quick Look and its dismissal to the standard commands (`standard.ts`), so that every
-  app has one title and one key. Command-Y (D) fits macOS only: elsewhere it is Redo
-  (`standard.ts:46`).
-- One effect to know: a space typed in the middle of type-select shows the panel.
+- Quick Look and its dismissal (`CloseQuickLook`) are standard commands (`standard.ts`), so that
+  every app has one title and one key. Command-Y (D) is not bound: it fits macOS only, and elsewhere
+  it is Redo.
 
 ## 5. What the framework lacks
 
 A panel **inside the caller's window** needs no new primitive. An overlay that is not `modal` leaves
 the focus and the presses to what is under it (`backend-rune/src/overlay.rs:107`), and is not closed
-when the window loses the focus (`overlay.rs:48`). Gaps 1 and 2 are all the sample could want.
+when the window loses the focus (`overlay.rs:48`). Gaps 1, 2 and 10 are all the sample could want.
 
 | | Gap | Where | Smallest fix |
 | --- | --- | --- | --- |
@@ -131,6 +131,7 @@ when the window loses the focus (`overlay.rs:48`). Gaps 1 and 2 are all the samp
 | 7 | An entrance from the row's place | `native.rect` takes an element (`reconciler.ts:1234`), and a table's rows are the core's | A row's rect by its key. Only if the owner wants that motion |
 | 8 | Drawn by another process, it cannot be placed over the caller's window | The compositor has no way for one app to name another's window | A small protocol. In the desktop, a `ShellSurface` with `keyboard="never"` works today without it, placed against the screen |
 | 9 | An open file cannot be handed to another process | Nothing in `kit/` sends one: a launch carries paths (`opens.md`), the system helper lines of JSON | One call in the native module. The decoder needs it in every answer, so its form follows T640 |
+| 10 | Space never left a focused list: the renderer keeps it for pressing the focused control, and drops it when that has no press. And once it leaves, a name with a space could not be typed to find it | `view.rs:509` leaves Space out of `*`; type-select's time is in `selectable.ts` | Done (T102, step b): the list claims Space, gives it to type-select within a second of the last letter, and hands it on otherwise |
 
 **A real second window is not proposed.** An app has one window (`reconciler.ts:335`), and our
 compositor gives every new window the keyboard (`compositor/src/state.rs:1900`). A popup of the

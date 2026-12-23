@@ -1,0 +1,143 @@
+// Quick Look over a list that lies under it, on real files (test/quick_look.py, T102): twenty
+// pictures written to QL_DIR at the start, each opened after its own delay: the first after 1.5 s,
+// the others after 0.1 s. The readouts: the row selected, what the panel asked for, and how many
+// files are open. The keys arrive as an app's do: Space at the list's scope, Escape at the panel.
+import { writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
+import { join } from "node:path";
+import { useState, type FC } from "react";
+import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
+import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { List, QuickLook, type QuickLookItem } from "../../src/index.ts";
+
+//
+// Constants.
+//
+
+const DIR = process.env.QL_DIR ?? "";
+const COLORS = ["#c03030", "#3050c0"];
+const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], { "file.quickLook": "Space", "file.closeQuickLook": "Escape" });
+const handles = { open: 0, listeners: new Set<() => void>() };
+
+const square = (color: string) => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="${color}"/></svg>`);
+
+const ITEMS: readonly QuickLookItem[] = Array.from({ length: 20 }, (_, i) => {
+  const path = join(DIR, `${i}.svg`);
+  writeFileSync(path, square(COLORS[i % 2]!));
+  return {
+    id: `f${i}`,
+    name: `Picture ${i}.svg`,
+    kind: "image/svg+xml",
+    thumbnail: { bytes: square("#30a040") },
+    open: async () => {
+      await new Promise(done => setTimeout(done, i === 0 ? 1500 : 100));
+      const file = await open(path, "r");
+      const close = file.close.bind(file);
+      const count = (by: number) => {
+        handles.open += by;
+        handles.listeners.forEach(listener => listener());
+      };
+      count(1);
+      file.close = async () => {
+        await close();
+        count(-1);
+      };
+      return file;
+    },
+  };
+});
+const ROWS = ITEMS.map(({ id, name }) => ({ id, title: name }));
+
+//
+// Props.
+//
+
+interface OutProps {
+  readonly id: string;
+  readonly v: unknown;
+}
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  w-full
+  h-full
+  bg-surface-1
+`;
+
+const Pane = tiwi.view`
+  flex
+  flex-col
+  flex-1
+  min-h-0
+`;
+
+const Readout = tiwi.text`
+  text-xs
+`;
+
+//
+// Component.
+//
+
+const Out: FC<OutProps> = props => {
+  const { id, v } = props;
+  return <Readout testID={id} role="status" aria-label={`${id}=${String(v)}`}>{`${id}=${String(v)}`}</Readout>;
+};
+
+const Files: FC = () => {
+  const [selected, setSelected] = useState("f0");
+  const [isLooking, setIsLooking] = useState(false);
+  const [said, setSaid] = useState<string[]>([]);
+  const [opened, setOpened] = useState(0);
+  useState(() => handles.listeners.add(() => setOpened(handles.open)));
+  const at = ITEMS.findIndex(({ id }) => id === selected);
+  useCommandHandler(ShowQuickLook, () => setIsLooking(!isLooking));
+
+  return (
+    <>
+      <Pane>
+        <List label="Pictures" items={ROWS} selected={[selected]} shouldAutoFocus testID="files" onSelectionChange={ids => setSelected(ids[0] ?? selected)} />
+      </Pane>
+      <Out id="out-selected" v={selected} />
+      <Out id="out-said" v={said.join(",")} />
+      <Out id="out-open" v={opened} />
+      {isLooking ? (
+        <QuickLook
+          item={ITEMS[at]!}
+          testID="ql"
+          onStep={by => {
+            setSaid([...said, String(by)]);
+            setSelected(ITEMS[at + by]?.id ?? selected);
+          }}
+          onOpen={() => setSaid([...said, `open ${selected}`])}
+          onClose={() => {
+            setSaid([...said, "close"]);
+            setIsLooking(false);
+          }}
+        />
+      ) : undefined}
+    </>
+  );
+};
+
+const App: FC = () => {
+  const registry = useCommandRegistry(KEYMAP);
+
+  return (
+    <CommandWindow registry={registry}>
+      <Page>
+        <CommandScope name="files" className="grow">
+          <Files />
+        </CommandScope>
+      </Page>
+    </CommandWindow>
+  );
+};
+
+render(<App />);

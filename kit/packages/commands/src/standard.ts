@@ -20,8 +20,13 @@ export const Quit = command("app.quit", { title: t`Quit` });
 export const CloseWindow = command("window.close", { title: t`Close Window` });
 export const Minimize = command("window.minimize", { title: t`Minimize` });
 export const Zoom = command("window.zoom", { title: t`Zoom` });
+/** Shows the selected file in a `<QuickLook>`, or dismisses it: handled by the app, in its list's
+ *  scope. */
+export const ShowQuickLook = command("file.quickLook", { title: t`Quick Look` });
+/** Dismisses the panel: handled by `<QuickLook>` itself while it is shown. */
+export const CloseQuickLook = command("file.closeQuickLook", { title: t`Close Quick Look` });
 
-export const STANDARD_COMMANDS = [Undo, Redo, Cut, Copy, Paste, SelectAll, Settings, Hide, Quit, CloseWindow, Minimize, Zoom] as const;
+export const STANDARD_COMMANDS = [Undo, Redo, Cut, Copy, Paste, SelectAll, Settings, Hide, Quit, CloseWindow, Minimize, Zoom, ShowQuickLook, CloseQuickLook] as const;
 
 /** Each platform's own: macOS's from its guidelines (D63), the others' from Windows and the
  *  Linux desktops, which agree on these. */
@@ -39,6 +44,8 @@ export const STANDARD_SHORTCUTS = {
   "window.close": "Mod+W",
   "window.minimize": { mac: "Mod+M", default: "none" },
   "window.zoom": "none",
+  "file.quickLook": "Space",
+  "file.closeQuickLook": "Escape",
 } as const;
 
 /** Windows' Redo, which Linux apps accept too. */

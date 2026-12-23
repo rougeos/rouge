@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Quick Look over a list, with real keys, a real pointer and real files (T102;
+test/app/quickLook.tsx): the list lies under the panel, and its first picture's file opens 1.5 s
+after it is asked for, the others' after 0.1 s. The orders a late file can come in are in
+quickLook.test.mjs; here is what only a window shows:
+
+  - Space shows the panel with the thumbnail while the file is not there, and dismisses it; Escape
+    dismisses it;
+  - the arrows go on moving the list's selection, and the panel follows;
+  - the late first picture is not drawn over the item stepped to, and its file is closed;
+  - a press on the panel does not reach the row under it, and the list keeps the keys after a press
+    on the picture and after one on a control; a row beside the panel still takes its press;
+  - the picture drawn is the file's (its color, from the window's pixels).
+
+Linux, in the headless session (tests/lib/session.sh).
+  python3 quick_look.py"""
+import os, shutil, sys, tempfile, time
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, HERE)
+from kitapp import App, find, centre, pointer  # noqa: E402
+from behaviour import bounds, check, click, failures, key, out, wait_for  # noqa: E402
+
+RED, BLUE, GREEN = (0xc0, 0x30, 0x30), (0x30, 0x50, 0xc0), (0x30, 0xa0, 0x40)
+
+
+def run(a, work):
+    shown = lambda id="ql": find(a.tree(), id) is not None
+    name = lambda: (find(a.tree(), "ql-name") or {}).get("label") or (find(a.tree(), "ql-name") or {}).get("text")
+
+    def color():
+        """The color in the middle of the panel's picture area, from the window's pixels."""
+        b = bounds(a, "ql")
+        path = os.path.join(work, "shot.png")
+        a.inspect.call("snapshot", path=path, rect=[int(b[0]), int(b[1]), int(b[2]), int(b[3])])
+        im = Image.open(path).convert("RGB")
+        return im.getpixel((im.width // 2, int(im.height * 0.55)))
+
+    near = lambda c, want: max(abs(c[i] - want[i]) for i in range(3)) <= 6
+
+    key("space")
+    check("quick-look.space-shows", wait_for(shown) and out(a, "selected") == "f0", {"name": name()})
+    seen = color()
+    check("quick-look.thumbnail-first", near(seen, GREEN) and not shown("ql-size"), {"color": seen})
+
+    # Stepped away from while its file is not open yet: 1.5 s later it must not be drawn.
+    key("Down")
+    wait_for(lambda: shown("ql-size"))
+    first = (out(a, "selected"), color())
+    time.sleep(2)
+    later = (out(a, "selected"), color(), out(a, "open"))
+    check("quick-look.arrow-steps", first[0] == "f1" and near(first[1], BLUE), first)
+    check("quick-look.late-picture-dropped", later[0] == "f1" and near(later[1], BLUE) and later[2] == "0", later)
+
+    # The panel lies over the rows.
+    p, l = bounds(a, "ql"), bounds(a, "files")
+    x, y = centre(a, "ql")
+    check("quick-look.over-the-list", l[1] < p[1] and l[0] + l[2] > p[0] + p[2] and l[1] + l[3] > p[1] + 60, {"panel": p, "list": l})
+    pointer("move", int(x), int(y))
+    pointer("click")
+    time.sleep(0.3)
+    check("quick-look.press-stops-at-panel", out(a, "selected") == "f1" and shown(), out(a, "selected"))
+    key("Down")
+    wait_for(lambda: out(a, "selected") == "f2")
+    check("quick-look.keys-after-press-on-picture", out(a, "selected") == "f2", out(a, "selected"))
+    click(a, "ql-next")
+    click(a, "ql-next")
+    check("quick-look.step-buttons", out(a, "selected") == "f4" and out(a, "said") == "1,1", {"selected": out(a, "selected"), "said": out(a, "said")})
+    key("Up")
+    wait_for(lambda: out(a, "selected") == "f3")
+    check("quick-look.keys-after-press-on-control", out(a, "selected") == "f3", out(a, "selected"))
+    click(a, "ql-open")
+    check("quick-look.open", out(a, "said") == "1,1,open f3", out(a, "said"))
+
+    # A row beside the panel.
+    lx = centre(a, "ql")[0] - p[2] / 2 - 40
+    ly = centre(a, "ql")[1]
+    pointer("move", int(lx), int(ly))
+    pointer("click")
+    time.sleep(0.3)
+    beside = out(a, "selected")
+    check("quick-look.row-beside-takes-press", beside not in ("f3", None) and shown(), beside)
+
+    key("Escape")
+    check("quick-look.escape-dismisses", wait_for(lambda: not shown()) and out(a, "said").endswith("close"), out(a, "said"))
+    key("space")
+    again = wait_for(shown)
+    key("space")
+    check("quick-look.space-dismisses", bool(again) and wait_for(lambda: not shown()), {"shown again": bool(again)})
+    key("space")
+    wait_for(shown)
+    click(a, "ql-close")
+    check("quick-look.close-button", wait_for(lambda: not shown()), out(a, "said"))
+    key("Down")
+    moved = out(a, "selected")
+    check("quick-look.keys-after-close", moved != beside, {"before": beside, "after": moved})
+    check("quick-look.no-file-left-open", wait_for(lambda: out(a, "open") == "0"), out(a, "open"))
+
+
+def main():
+    work = tempfile.mkdtemp(prefix="kit-quick-look-")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "quick_look.mjs"), size="760x560", env={"QL_DIR": work})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        run(a, work)
+    finally:
+        a.stop()
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

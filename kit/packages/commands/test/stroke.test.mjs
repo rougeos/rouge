@@ -87,6 +87,9 @@ test("the standard commands follow each platform", () => {
   assert.deepEqual(km.strokes("edit.redo", "mac").map(notation), ["Shift+Mod+Z"]);
   assert.equal(km.shortcut("window.minimize", "other"), undefined);
   assert.equal(km.shortcut("app.settings", "mac"), "Mod+,");
+  assert.equal(km.shortcut("file.quickLook", "mac"), "Space");
+  assert.equal(km.shortcut("file.quickLook", "other"), "Space");
+  assert.equal(km.shortcut("file.closeQuickLook", "other"), "Escape");
 });
 
 test("a command id is lower case and dotted, camelCase inside a part (D220), and a wrong one is told its spelling", () => {
