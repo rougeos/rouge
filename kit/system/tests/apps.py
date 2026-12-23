@@ -363,6 +363,12 @@ def stuck():
     report(got and took < 1, "a-folder-that-never-answers", f"the others' names after {took * 1000:.0f} ms")
     hung.append(f"{site}/sites")
     put(f"{site}/sites.desktop", entry("Never Read"))
+    # Held, or what follows judges a folder that answers.
+    is_held = lambda: any(path.startswith(site) for path in calls.held)
+    end = time.monotonic() + 5
+    while not is_held() and time.monotonic() < end:
+        time.sleep(0.05)
+    report(is_held(), "the-check-holds-the-folder", str(calls.held).replace(root, ""))
     time.sleep(0.5)
     threads = h.status("Threads")
     for i in range(5):
