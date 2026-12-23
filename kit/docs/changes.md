@@ -125,6 +125,17 @@ Each entry says what changed, and one of:
     can’t be read." until its item has another id. In a folder that tells of no changes, the panel
     shows what it read until it is opened again.
   - `QuickLookPicture` is `{ pixels, originalSize }` alone: a fake that gave `{ bytes }` gives pixels.
+- **Note. The chrome of an app's window takes the wallpaper's tint on our desktop** (T815, D238;
+  [protocol.md](protocol.md), "The window's material"). An element marked `isWindowMaterial`, as
+  `WindowFrame` marks its frame in the unified layout, has its background painted by the compositor:
+  the same color, brought toward the wallpaper's. Nothing to change in an app, and nothing tells it
+  the wallpaper's color.
+  - A picture an app makes of its own window there (the inspector's `snapshot`) has no chrome in it:
+    a check that judges the chrome reads the compositor's picture. `node` gives the same `fill` as
+    before.
+  - An app that marks an element of its own: give it one plain background and no motion of its own.
+    With a gradient, an opacity or a `transition`, it paints itself, with no tint.
+  - Content is not tinted: it is the app's own.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
