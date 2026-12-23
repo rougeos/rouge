@@ -33,7 +33,9 @@
 //! the same. `{"track":N}` after a title makes its track the Nth, as when a song is played again.
 //! `{"atRead":{"title":"B",…,"announceAfter":MS}}` changes its song (title, track and address) as
 //! its metadata is next read, and answers that read with the new one; it says so on the bus MS
-//! later, or never with no `announceAfter`.
+//! later, or never with no `announceAfter`. `{"signalTrack":false}` leaves its track's id out of
+//! what it says on the bus, and only there; `{"newAtEachRead":true}` makes it another song at each
+//! read of its metadata, and says nothing of it.
 //! After `ready` it says `fake-player: is :1.42 PID`, its unique name and its process.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -68,6 +70,8 @@ struct State {
     art_url: Option<String>,
     /// The change to make as its metadata is next read.
     at_read: Option<serde_json::Value>,
+    is_track_unsaid: bool,
+    is_new_at_each_read: bool,
     rate: serde_json::Value,
     /// Where it was, in microseconds, and when.
     position: i64,
@@ -139,10 +143,15 @@ impl State {
         self.since = Instant::now();
     }
 
+    /// What it says on the bus at a change.
     fn player_props(&self) -> HashMap<&'static str, Value<'static>> {
+        let mut metadata = self.metadata();
+        if self.is_track_unsaid {
+            metadata.remove("mpris:trackid");
+        }
         let mut p = HashMap::from([
             ("PlaybackStatus", Value::from(self.status.clone())),
-            ("Metadata", Value::from(self.metadata())),
+            ("Metadata", Value::from(metadata)),
             ("CanControl", Value::from(true)),
             ("Rate", Value::from(self.rate())),
         ]);
@@ -238,6 +247,10 @@ impl Player {
     #[zbus(property)]
     fn metadata(&self) -> HashMap<String, OwnedValue> {
         let mut s = self.0.lock().unwrap();
+        if s.is_new_at_each_read {
+            s.new_track();
+            s.title = Some(format!("read {}", s.track));
+        }
         if let Some(change) = s.at_read.take() {
             s.set_song(&change);
             if let Some(ms) = change.get("announceAfter").and_then(|v| v.as_u64()) {
@@ -326,6 +339,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         length: None,
         art_url: None,
         at_read: None,
+        is_track_unsaid: false,
+        is_new_at_each_read: false,
         rate: serde_json::json!(1.0),
         position: 0,
         since: Instant::now(),
@@ -431,6 +446,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.set_song(&change);
                 if let Some(v) = change.get("atRead") {
                     s.at_read = Some(v.clone());
+                }
+                if let Some(v) = change.get("signalTrack").and_then(|v| v.as_bool()) {
+                    s.is_track_unsaid = !v;
+                }
+                if let Some(v) = change.get("newAtEachRead").and_then(|v| v.as_bool()) {
+                    s.is_new_at_each_read = v;
                 }
                 if let Some(v) = change.get("length") {
                     s.length = (!v.is_null()).then(|| v.clone());

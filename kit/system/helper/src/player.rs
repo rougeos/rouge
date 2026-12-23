@@ -154,6 +154,8 @@ pub async fn run() {
     let mut asker = Asker::default();
     let mut cancel: Option<oneshot::Sender<()>> = None;
     let mut last_artwork = None;
+    // The player being read because it told the program another song than it had told here.
+    let mut read_for_artwork: Option<String> = None;
 
     loop {
         if is_starting && reading.is_empty() {
@@ -175,7 +177,8 @@ pub async fn run() {
             writes.start_next(&conn, &tx, &model);
         }
         let now = Instant::now();
-        asker.want(model.song().filter(|_| is_artwork_watched && !is_starting), now);
+        let song = model.song();
+        asker.want(song.clone().filter(|_| is_artwork_watched && !is_starting), now);
         let ask_at = loop {
             match asker.next(now) {
                 Step::Start(key) => {
@@ -187,6 +190,12 @@ pub async fn run() {
                     });
                 }
                 Step::Cancel => drop(cancel.take()),
+                Step::Read(owner) => {
+                    if reading.insert(owner.clone()) {
+                        spawn_read(&conn, &tx, owner.clone());
+                    }
+                    read_for_artwork = Some(owner);
+                }
                 Step::Wait(until) => break until,
             }
         };
@@ -211,6 +220,11 @@ pub async fn run() {
                 Some(e) => e,
                 None => return,
             },
+        };
+        // Whether this is the answer of the read for the artwork, and if so whether there is one.
+        let was_read = match &event {
+            Event::Read(owner, props) if read_for_artwork.as_ref() == Some(owner) => Some(props.is_some()),
+            _ => None,
         };
         match event {
             Event::InputEnded | Event::BusEnded => return,
@@ -288,6 +302,16 @@ pub async fn run() {
                 }
                 None => writes.take(&line, &model),
             },
+        }
+        match was_read {
+            Some(is_answered) => {
+                read_for_artwork = None;
+                if is_answered {
+                    asker.was_read(Instant::now());
+                }
+            }
+            None if model.song() != song => asker.said_another(),
+            None => {}
         }
     }
 }

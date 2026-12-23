@@ -176,8 +176,10 @@ bus and what it read of its song, and only while the source is watched (`helper/
 - **When:** at a new song, and at a new address for the same one. The address itself is kept as a
   number, since it can be a megabyte of text; one longer than any that is followed is no address.
 - **A picture is that of the song it was asked for.** The program reads the player again, later than
-  the helper did. If the player then says another song or address, there is no picture, nothing is
-  kept, and it is not asked again by itself: the player's own word of the change is the next request.
+  the helper did. If the player then says another song or address, there is no picture and nothing is
+  kept: the player's own word of the change is the next request. With none in a second (a player whose
+  signals leave something out that its answers have, or that changes with no signal) the helper reads
+  it whole and asks once more, by what it said then. A second time is final for that song.
 - **One run at a time.** A newer wish ends the run there is and waits for its end; the latest is
   the one served. An answer for another song or address than the one wanted is dropped.
 - **Limits:** for each player three starts at once and then one a second, ten for one song; for all

@@ -241,8 +241,10 @@ number in both sources, so that a picture is never shown with another song. And:
   and an address that gives nothing takes nothing away.
 - **An answer is for the player and the track it was asked for.** If either has changed, or the bus
   was lost, it is dropped. If the player said another song to the program, there is none, it counts
-  in the limits, and it is not asked again by itself: the player's word of its change is the next
-  request.
+  in the limits, and the player's word of its change is the next request. With no such word in a
+  second, the player is read whole and asked once more, and what it says then is shown: some leave
+  out of a signal what they answer when read. The next mismatch is final, until the player itself
+  says another song.
 - **A picture that comes late:** a browser was seen to name it up to 2 seconds after the song
   starts, so a new address for the same track is the usual case, not a rare one. A file that is not
   there yet is asked for again after 1 second and after 3, while the track is the same.

@@ -6,7 +6,12 @@
 //! request is a line: the player's unique name, and the song and address wanted, as numbers
 //! (kit_artwork::song). The answer is `picture` on a line and the pixels; `none` on a line; or
 //! `changed`: the player, read again, says something else, so there is nothing to show for what was
-//! asked, and its own change brings the next request. No whole answer is `none`.
+//! asked. No whole answer is `none`.
+//!
+//! After `changed` the player's own word is the next request, and nearly always comes at once. For
+//! one whose signals and answers never say the same, it would never come: with no word in a
+//! second, the player is read whole and asked once more, by what it said then. A second `changed`
+//! is final until the player itself says another song.
 //!
 //! When it is asked (kit/docs/proposals/now-playing-artwork.md, "When a picture is asked for"):
 //! at a new song or a new address for the same one, one run at a time, the latest wish waiting; for
@@ -49,6 +54,8 @@ const WINDOW: Duration = Duration::from_secs(60);
 /// After an answer of none for a file, which its player may not have written yet: asked again a
 /// second after the first answer, and two after the second.
 const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(2)];
+/// After an answer of changed: how long the player has to say the change itself.
+const ITS_WORD: Duration = Duration::from_secs(1);
 /// The pictures kept.
 const MAX_KEPT: usize = 8;
 
@@ -108,6 +115,8 @@ pub enum Step {
     Start(Key),
     /// End the run there is: its answer is wanted no longer. Its end is still to come.
     Cancel,
+    /// Read the player of this unique name whole, then say so (`was_read`).
+    Read(String),
     /// Nothing until this moment, if none comes first from outside.
     Wait(Option<Instant>),
 }
@@ -130,6 +139,10 @@ pub struct Asker {
     /// What the run there is was started for, how many times that had been asked, and whether it is
     /// canceled.
     running: Option<(Key, usize, bool)>,
+    /// After an answer of changed: when the player is read whole, if it says nothing before.
+    read_at: Option<Instant>,
+    /// It was read whole for that, and has said no other song since: no second time.
+    is_read: bool,
     kept: VecDeque<(Key, Arc<Picture>)>,
     count: u64,
     for_song: u32,
@@ -148,6 +161,7 @@ impl Asker {
             self.address = None;
             self.picture = None;
             self.due = None;
+            self.read_at = None;
             self.for_song = 0;
         }
         let address = address.flatten();
@@ -156,6 +170,7 @@ impl Asker {
         }
         self.address = address;
         self.due = None;
+        self.read_at = None;
         if let Some(key) = self.key() {
             match self.kept.iter().position(|(k, _)| *k == key).and_then(|i| self.kept.remove(i)) {
                 Some(kept) => {
@@ -173,6 +188,19 @@ impl Asker {
         Some(Key { owner: song.owner.clone(), player: song.player, wanted })
     }
 
+    /// The player shown said another song or address, or is another: by itself, not by what was
+    /// read of it for `Step::Read`.
+    pub fn said_another(&mut self) {
+        self.is_read = false;
+    }
+
+    /// The player was read whole for `Step::Read`. What it said is given to `want` after this.
+    pub fn was_read(&mut self, now: Instant) {
+        if self.is_read && self.running.is_none() && self.address.is_some() {
+            self.due = Some((now, 0));
+        }
+    }
+
     pub fn next(&mut self, now: Instant) -> Step {
         let key = self.key();
         if let Some((running, _, is_canceled)) = &mut self.running {
@@ -181,6 +209,14 @@ impl Asker {
                 return Step::Cancel;
             }
             return Step::Wait(None);
+        }
+        if let (Some(at), Some(song)) = (self.read_at, &self.song) {
+            if at > now {
+                return Step::Wait(Some(at));
+            }
+            self.read_at = None;
+            self.is_read = true;
+            return Step::Read(song.owner.clone());
         }
         let (Some(key), Some((due, asked))) = (key, self.due) else { return Step::Wait(None) };
         if self.for_song >= MAX_FOR_SONG {
@@ -220,7 +256,7 @@ impl Asker {
                 self.kept.truncate(MAX_KEPT);
             }
             Answer::None if self.address.is_some_and(|a| a.is_file) => self.due = AGAIN.get(asked).map(|after| (now + *after, asked + 1)),
-            // Changed: not asked again until the player says what it said to the program.
+            Answer::Changed if !self.is_read => self.read_at = Some(now + ITS_WORD),
             Answer::None | Answer::Changed => {}
         }
     }
@@ -411,18 +447,67 @@ mod tests {
     }
 
     #[test]
-    fn a_player_that_said_another_song_has_no_picture_and_is_not_asked_again() {
+    fn a_player_that_said_another_song_has_no_picture_and_its_own_word_is_the_next_request() {
         let (mut a, t) = (Asker::default(), Instant::now());
         a.want(Some((song(1, 1), file(1))), t);
         assert_eq!(a.next(t), start(1, 1, 1));
         a.ended(Answer::Changed, t);
-        assert_eq!((pixels(&a), a.next(t + 60 * S)), (None, IDLE), "a file, which a plain none would have asked for twice more");
-        // Its own word of the change is the next request, and the first song kept nothing.
-        a.want(Some((song(1, 2), file(2))), t + 60 * S);
-        assert_eq!(a.next(t + 60 * S), start(1, 2, 2));
-        a.ended(picture("2"), t + 60 * S);
-        a.want(Some((song(1, 1), file(1))), t + 60 * S);
-        assert_eq!((pixels(&a), a.next(t + 60 * S)), (None, start(1, 1, 1)));
+        assert_eq!((pixels(&a), a.next(t)), (None, Step::Wait(Some(t + S))));
+        a.said_another();
+        a.want(Some((song(1, 2), file(2))), t + S / 2);
+        assert_eq!(a.next(t + S / 2), start(1, 2, 2));
+        a.ended(picture("2"), t + S / 2);
+        assert_eq!((pixels(&a).as_deref(), a.next(t + 9 * S)), (Some("2"), IDLE), "and it is not read");
+        // The first song kept nothing.
+        a.want(Some((song(1, 1), file(1))), t + 9 * S);
+        assert_eq!((pixels(&a), a.next(t + 9 * S)), (None, start(1, 1, 1)));
+    }
+
+    #[test]
+    fn a_player_silent_after_changed_is_read_once_and_asked_once_more() {
+        let after_a_read = |read: (Song, Option<Address>)| {
+            let (mut a, t) = (Asker::default(), Instant::now());
+            a.want(Some((song(1, 1), file(1))), t);
+            assert_eq!(a.next(t), start(1, 1, 1));
+            a.ended(Answer::Changed, t);
+            assert_eq!((a.next(t + S), a.next(t + S)), (Step::Read(":1.1".into()), IDLE));
+            a.was_read(t + S);
+            a.want(Some(read), t + S);
+            (a, t + S)
+        };
+        // What it said when read is another song, or the same; and a second changed is final.
+        for n in [2, 1] {
+            let (mut a, t) = after_a_read((song(1, n), file(n)));
+            assert_eq!(a.next(t), start(1, n, n));
+            a.ended(picture("A"), t);
+            assert_eq!((pixels(&a).as_deref(), a.next(t + 60 * S)), (Some("A"), IDLE));
+            let (mut a, t) = after_a_read((song(1, n), file(n)));
+            assert_eq!(a.next(t), start(1, n, n));
+            a.ended(Answer::Changed, t);
+            assert_eq!((pixels(&a), a.next(t + 60 * S)), (None, IDLE), "final");
+            // Until the player itself says another.
+            a.said_another();
+            a.want(Some((song(1, 3), file(3))), t + 60 * S);
+            assert_eq!(a.next(t + 60 * S), start(1, 3, 3));
+            a.ended(Answer::Changed, t + 60 * S);
+            assert_eq!(a.next(t + 61 * S), Step::Read(":1.1".into()));
+        }
+        // Read, and now it names no picture.
+        let (mut a, t) = after_a_read((song(1, 1), None));
+        assert_eq!(a.next(t + 60 * S), IDLE);
+        // Another song said while it is being read: that one is asked for, and once.
+        let (mut a, t) = (Asker::default(), Instant::now());
+        a.want(Some((song(1, 1), file(1))), t);
+        assert_eq!(a.next(t), start(1, 1, 1));
+        a.ended(Answer::Changed, t);
+        assert_eq!(a.next(t + S), Step::Read(":1.1".into()));
+        a.said_another();
+        a.want(Some((song(1, 2), file(2))), t + S);
+        assert_eq!(a.next(t + S), start(1, 2, 2));
+        a.ended(picture("2"), t + S);
+        a.was_read(t + S);
+        a.want(Some((song(1, 2), file(2))), t + S);
+        assert_eq!((pixels(&a).as_deref(), a.next(t + 60 * S)), (Some("2"), IDLE));
     }
 
     #[test]
