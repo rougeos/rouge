@@ -83,9 +83,9 @@ that is over, or has already brought a window forward, counts as none here.
 It opens at its usual place, **directly under the window that has the keyboard**, and asks for attention. A dialog
 opens directly over its parent instead.
 
-The window that has the keyboard is also the one that gets it back when a menu or the launcher lets it go. A layer
-surface that has the keyboard with no window waiting for it (a panel with a field) keeps it too, and the new window
-opens under the topmost one.
+The window that has the keyboard is also the one that gets it back when a menu or the launcher lets it go. A panel
+with a field, or a launcher that no window waits for, keeps the keyboard too, and the new window opens under the
+topmost one.
 
 **A program started for the press needs no token for its first window.** If the app with the last press started it
 ("Started by another app"), its window opens in front although it never asked. While it is not known yet who started

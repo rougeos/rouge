@@ -11964,6 +11964,22 @@ def activation(renderer, target, work):
         ok = wait_for(lambda: state()[0] == [ib], 2)
         check(during[1] == [id_, ia, i, ib] and m and ok, f"{renderer}: the same while a layer surface has the keyboard: {during}, marked ({m}), and the keyboard goes back: {state()} (T511)")
         gone(p)
+        for what, layer in (("a layer surface that no window waits for", "exclusive"), ("a panel that was pressed", "ondemand")):
+            reset()
+            if layer == "exclusive":
+                click(desk)
+            strip(f"layer launcher overlay 200 60 444444 anchor=tl margin=4,0,0,4 keyboard={layer}")
+            if layer == "ondemand":
+                click((40, 30))
+            n = int(strip("keys").split()[1])
+            p, i = opened("120 80", env=cenv)
+            key(KEY_A)
+            typed = int(strip("keys").split()[1]) - n
+            during, m = state(), byid(i)["attention"]
+            check(during == ([], [id_, ia, i, ib]) and m and typed == 1,
+                  f"{renderer}: the same while {what} has the keyboard, which keeps it: under the topmost window: {during}, marked ({m}), {typed} key of 1 (T511)")
+            strip("layer-destroy launcher")
+            gone(p)
         reset()
         click(desk)
         nobody = state()[0]
@@ -11977,14 +11993,18 @@ def activation(renderer, target, work):
         # The mark ends with the keyboard, and with the window's picture.
         reset()
         refused("to see the mark end", token(strip, "none"))
+        told = [wait_for(lambda: asking() == [APP], 2)]
         click(on_a)
-        check(byid(ia)["focused"] and not byid(ia)["attention"], f"{renderer}: a window that gets the keyboard loses the mark (T511)")
+        told.append(wait_for(lambda: asking() == [], 2))
+        check(byid(ia)["focused"] and not byid(ia)["attention"] and all(told), f"{renderer}: a window that gets the keyboard loses the mark, and the shell is told of both {told} (T511)")
         reset()
         refused("to see the mark end again", token(strip, "none"))
+        told = [wait_for(lambda: asking() == [APP], 2)]
         a("unmap")
-        gone = marked(ia)
+        mark = marked(ia)
+        told.append(wait_for(lambda: asking() == [], 2))
         a("remap")
-        check(not gone and not marked(ia), f"{renderer}: a window no longer shown has no mark, nor when it is shown again (T511)")
+        check(not mark and not marked(ia) and all(told), f"{renderer}: a window no longer shown has no mark, nor when it is shown again, and the shell is told {told} (T511)")
 
         # Limits: 16 a client; another's good token stays.
         click(on_b)

@@ -460,8 +460,8 @@ impl Comp {
     }
 
     /// The window that has the keyboard, or gets it back when the layer
-    /// surface that took it lets it go; `Err`: a layer surface has it, and
-    /// no window waits for it.
+    /// surface that holds it exclusively goes; `Err`: a layer surface has it
+    /// that no window waits for, or that a window would take it from.
     fn keyboard_window(&self) -> Result<Option<Window>, ()> {
         if self.exclusive_layer().is_some() {
             return self.focus_return.as_ref().and_then(|s| self.window_of(s)).map(Some).ok_or(());
