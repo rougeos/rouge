@@ -286,7 +286,7 @@ and they refuse whoever they cannot read.
    for: nothing there uses them. `GetId` is the one question added. The bus library sends one question
    at a time, so it is a trip of its own; the connection not made pays for it. Measured without
    Flatpak's proxy (aarch64, the middle of 7 starts each): the claim takes 0.34 ms with the rule and
-   0.33 ms without it. Behind the proxy it is not measured.
+   0.33 ms without it. Behind the proxy it is for the image's test (check 16).
 5. **At the owner's end** the name is let go first, and the file removed after. The other way round, a
    second copy would meet an owner that is not listed.
 6. **The file belongs to the claim, not to the call.** It goes on every way out that does not own the
@@ -350,6 +350,8 @@ Flatpak, and the image's checks hold it.
 13. Another test app, granted the name for the test: refused. The prefix pair: refused.
 14. The app updated while open: the open one comes forward.
 15. The folder as described here, under the image's patches and ceiling.
+16. The time a start's claim takes behind Flatpak's proxy: `KIT_TRACE_LAUNCH=1` writes it to the app's log
+    (`"what":"claimed"`, and `"what":"listed"` for the rule's part). Without the proxy it is 0.34 ms.
 
 **Only on the lab machine,** which is the base system's to run: the time from the click to the window
 in front, on real hardware and a real display. The window coming forward needs T511 as well.
