@@ -12,6 +12,18 @@ The owner chose Files as the first app in T118 on 2026-12-22. The first read-onl
 
 Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
 
+## Folder views
+
+**Decided on 2026-12-23 ([D514](../decisions/D514-files-folder-views.md), T775).** Offer large icons, list and columns. Files arranges the icons. There is no free placement or saved position for individual icons.
+
+**Design round (T775).** Try a single view switch in the toolbar. Keep the current folder, search, sort and selection as the person switches. Identify the selected item by its exact filename key, including when two display names look alike. Switching the presentation should leave Back and Forward intact.
+
+- **Large icons.** Try a grid in sort order that fits as many items on each row as the window allows. Keep the selected item in view on resize. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
+- **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
+- **Columns.** Try adjacent lists along the current folder path. Selecting a folder shows its contents to the right. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
+
+Restore the window’s working view with its other saved state ([D501](../decisions/D501-restoring-work-in-apps.md)). Whether to remember a choice for one folder in other windows remains open. [Folder sort options](#folder-sort-options) covers the separate question of sort order.
+
 ## Standard folders
 
 [D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
@@ -97,7 +109,7 @@ The storage layout, permanent deletion, automatic cleanup and other volumes rema
 
 ## Apps location under review
 
-The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar entry that lists installed apps by their localized names and icons. A double-click would start the app. Include built-in apps even before they have saved any data. Offer a separate action to see an app’s data folder when it exists.
+The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar entry that lists installed apps by their localized names and icons. A double-click would start the app. Include built-in apps even before they have saved any data. T778 asks whether a person should be able to browse an app’s saved data, settings and state and what they may change.
 
 The owner also suggested keeping removed apps visible when the person chose to keep their data. Try dimming these rows below the installed apps, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
 

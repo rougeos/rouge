@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:40Z
+updated: 2026-12-23T11:52Z
 blocked: Reviewed the import resolution, both app trees and lockfile. Pushed 0c180092d and sent Kit the joint run requirements including the T730 correction. Waiting for the T681 workflow.
 parent: T524
 ---
@@ -64,3 +64,4 @@ Use generated content and a controlled Kit call until T681 exists. Keep thumbnai
   - After the prerequisites the separate app patches reproduce both app directories and their lock byte for byte. No Kit code is needed in either app patch. The workflow and Linux results remain with the coordinators.
 - 2026-12-23T11:39Z blocked: Combined signed change is ready for coordinator review and the joint workflow with Kit T681, T102 and T726.
 - 2026-12-23T11:40Z blocked: Reviewed the import resolution, both app trees and lockfile. Pushed 0c180092d and sent Kit the joint run requirements including the T730 correction. Waiting for the T681 workflow.
+- 2026-12-23T11:52Z Kit started joint workflow 51324320934 at 11:46 UTC. Verified that cf5e0f863 includes 0c180092d, T681 with its timeout, T102, T726 and the test correction in e4e4e9a0d. Both app trees match the submitted source. Check the individual results by 12:31 UTC.

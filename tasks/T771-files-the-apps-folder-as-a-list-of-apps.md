@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:50Z
+updated: 2026-12-23T11:57Z
 ---
 
 ## Goal
@@ -41,3 +41,9 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T11:49Z Starting in the real Files shell with a generated Apps location and separate installed and uninstalled rows. The latter remain clickable. Kit Table supports secondary icons, but its text fades only for disabled rows. Asked for a selectable muted row.
   - The sample will show the storage consequence in the dialog before a simulated action. No external launch or path is connected.
 - 2026-12-23T11:50Z T772 asks Kit for a dimmed row that remains selectable. Use a status label while that work proceeds. T770 will distinguish installed apps from those removed with data retained. Asked Kit how Files can reuse the desktop list and start an app by ID.
+- 2026-12-23T11:52Z Kit accepted T772 and filed T773 for a shared installed app list and launching by ID. The sample will simulate the proposed data and a launch failure. OS T770 is responsible for the record an uninstalled app leaves when the person keeps their data.
+- 2026-12-23T11:52Z The generated window now uses the T773 candidate fields for the app list, with two built-in apps, one app with no data, two removed with data kept and a simulated launch failure for Radio. App folders open in the regular Files table and use the real navigation history.
+  - The design uses 9e2d8aa29 with a matching prebuilt module. Its Files shell and canvas sources matched the current main checkout. The focused typecheck passed.
+- 2026-12-23T11:56Z Offscreen dialog presets initially hid the snapshot navigation when rendered as live modals. The Kit Preview wrapper for static fixtures let me inspect Keep Data, Remove App and Data, Reinstall, Reset and Delete Data independently of the interactive sample.
+  - Applying T778’s proposed Show App Data scope to the sample. This will show generated durable data, settings and state only. The question about actual access remains open.
+- 2026-12-23T11:57Z All ten light and dark presets inspected for the design review. The interactive Apps entry uses the same Files shell, and is restored after drawing. Only the original publisher appears in the reinstall question. The reduced app data sample offers read-only browsing of Data, Settings and Saved State, with no real copy or read. T772 will supply muted text later.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:40Z
+updated: 2026-12-23T11:52Z
 blocked: Reviewed the separate Preview and combined app runs. Submitted 0c180092d to Kit for the shared T681 run. Waiting for the Linux workflows and dependencies.
 parent: T103
 ---
@@ -39,3 +39,4 @@ Keep the original untouched and release handles and decoded pictures at the righ
 - 2026-12-23T11:39Z Linux arm64 completed at 11:39:01 UTC, seven seconds before the grouped deadline. The corrected sandbox waited 196 seconds for the slot. All three checks exited 0 in three seconds. Preview passed 14 of 16, skipping only the native module and the no-helper environment cases. Both passed on the Mac.
   - The actual packaged Linux helper, Flatpak launch support and the two hosted targets remain integration checks. T711 will carry the combined branch for review.
 - 2026-12-23T11:40Z blocked: Reviewed the separate Preview and combined app runs. Submitted 0c180092d to Kit for the shared T681 run. Waiting for the Linux workflows and dependencies.
+- 2026-12-23T11:52Z Kit started joint workflow 51324320934 at 11:46 UTC. Verified that cf5e0f863 includes 0c180092d, T681 with its timeout, T102, T726 and the test correction in e4e4e9a0d. Both app trees match the submitted source. Check the individual results by 12:31 UTC.

@@ -5,8 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T11:42Z
-waiting: the owner
+updated: 2026-12-23T11:55Z
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -25,6 +24,9 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - Try sorting the list or selecting a picture to see how its edges look against the row. All pictures here are generated. This round focuses on the list. The proposed sidebar is in T658.
   - Your turn: is this size useful, and would you prefer the current plain edges, slightly rounded corners or a fine outline?
 - 2026-12-23T09:49Z agent: Kit put all three thumbnail edge options side by side in T642, in light and dark. Please choose the edge there once. Here the remaining question is whether the 16 pt thumbnails are useful at this size in Files.
+- 2026-12-23T11:52Z owner: Yes, still useful.
+- 2026-12-23T11:52Z agent, state: seen
+- 2026-12-23T11:53Z agent: We’ll keep the 16 pt thumbnails and the current row height. The file icon will stay in place while a picture loads or if none is available. The edge options are still in T642.
 
 ## Done when
 
@@ -207,3 +209,7 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T11:32Z Updated only canvas panning for T674 on the registered worktree. Typecheck passed at local 81ba6ae47. The image sample is unchanged.
 - 2026-12-23T11:42Z T758 kept both lookalike Linux names separate through restart. Against simulated 5 ms decodes, the 60-image warm median fell from 382 to 193 ms. With zero delay, uncached was 125 ms versus 183 ms warm. The first thumbnail was slower with the cache. A batch of 16 writes stalled for up to 190 ms. Keep storage work off the foreground thread.
   - The 30 MiB database trial used up to 31,973,376 allocated bytes. A larger file went over the 32 MiB test allowance. Keep the budget open until real helper measurements. T768 asks Kit for pixels from a single decode. The OS exclusions in T756 and app directories in T757 remain prerequisites for live storage.
+- 2026-12-23T11:53Z The owner on 2026-12-23, on the 16 pt size in the Files list, “Yes, still useful.”
+  - Keep the current icon slot and the original row height. The edge choice remains with Kit T642. Proceed with connecting visible rows in Files independently of that choice.
+- 2026-12-23T11:54Z Preparing the Files table connection in isolation with T767 and the proposed T762 display scale hook. The live session shares its folder cache with the listing, so the table can use the same source and exact entries. Keeping the existing row height, icon fallback and Kit edge behavior. No change to the registered preview or visual verification.
+- 2026-12-23T11:55Z Pausing staging before changes to the Files table to prepare the columns design for T775 and T776. T767 and the registered thumbnail sample remain separate.

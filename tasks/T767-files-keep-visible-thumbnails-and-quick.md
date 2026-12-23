@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:50Z
+updated: 2026-12-23T11:53Z
 parent: T650
 ---
 
@@ -38,3 +38,6 @@ Use generated content with the combined Kit reader. Keep the live design samples
 - 2026-12-23T11:49Z checked: Verify scrolling, dismissal, a replacement at the same name, a closed request and a failed background read. No stale picture, duplicate open, loop or lost Save draft. Account for handle and picture ownership.
 - 2026-12-23T11:49Z Rechecked the newer Kit T681 timeout revision a5ce1c0ba in the isolated package copy. The reader’s public contract is unchanged. Typecheck and all 11 visible-picture and selection tests passed.
 - 2026-12-23T11:50Z Reviewed 8f8b018bb and the scroll cancellation test. Asked for a mounted dialog to close and reopen on overlapping names before the next visibility report. Also checking what a size change followed by noRoom leaves on screen.
+- 2026-12-23T11:50Z Reproduced both review cases on 8f8b018bb. A mounted hook opened the same filename in dialog B before it received any row report, reusing keys from the retired dialog. A resize from 32 to 48 pixels followed by noRoom left the previous picture in the rendered row. Adding focused tests for both.
+- 2026-12-23T11:53Z Local signed 7fee972a2 fixes both review cases. A new dialog waits for its own visible rows, even when a delayed report from the last dialog arrives. The first child report still works before the controller commits. Changing width or height clears the old row picture immediately even when the new request returns noRoom.
+  - All three added cases failed on 8f8b018bb and passed on this change. Seven controller cases passed eight consecutive runs. Typecheck and the Kit picture hook probe passed, with no extra foreground open after a thumbnail or scroll and all handles closed. The broader Mac check passed 59 with three skipped. No new Linux queue request or visual verification.
