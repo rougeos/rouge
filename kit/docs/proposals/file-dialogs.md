@@ -63,7 +63,97 @@ started it.
     framework's bus thread, which goes on answering when the app hangs.
 - **The id is a number of the service's own**, never used twice, and not the portal's path for the
   request. The asking app chooses the end of that path and can use it again (tried), so a late answer to
+request. The asking app chooses the end of that path and can use it again (tried), so a late answer to
   one request could be taken for the next.
+- **A request that is canceled before Files holds its name is never sent to it** (the kit coordinator,
+  2026-12-23). Files may then start and find nothing to show, and it opens no window for that.
+
+### What Files gets in its code
+
+Decided by the kit coordinator on 2026-12-23: one `AbortSignal` for each request, each request delivered
+once, and an answer after a cancellation dropped by the service. **The types below are proposed,** for the
+kit and apps coordinators to agree on before they are built (T845, T659).
+
+```ts
+/** Files registers this once, before its first render, as `onLaunch`. Returns what removes it. */
+export function serveFileRequests(server: FileRequestServer): () => void;
+
+export interface FileRequestServer {
+  /** Called once for each request. It settles with what the person did. A rejection is a failure. */
+  readonly choose: (request: FileRequest, signal: AbortSignal) => Promise<FileAnswer>;
+  /** The ids of the requests that Files has: those being prepared and those on the screen. */
+  readonly active: () => readonly string[];
+}
+
+export type FileRequest = OpenRequest | SaveRequest | SaveSeveralRequest;
+
+interface AnyRequest {
+  /** Never the same twice while Files runs, also when the service was started again. */
+  readonly id: string;
+  /** Who asks, by the portal's word. The name is cleaned and cut: safe to show. */
+  readonly app: { readonly id: string | undefined; readonly name: string };
+  /** For the dialog's <Window>, and nothing else (section 7). None: a dialog of its own. */
+  readonly parent: WindowParent | undefined;
+  readonly isModal: boolean;
+  /** The app's own words, cleaned and cut. None: Files' own. */
+  readonly title: string | undefined;
+  readonly acceptLabel: string | undefined;
+  /** Where to begin. Not checked: it may be missing. */
+  readonly folder: FilePath | undefined;
+}
+
+export interface OpenRequest extends AnyRequest {
+  readonly kind: "open";
+  readonly picks: "files" | "folders";
+  readonly allowsSeveral: boolean;
+  readonly filters: readonly FileFilter[];
+  /** The index of the filter to begin with. */
+  readonly filter: number | undefined;
+}
+
+export interface SaveRequest extends AnyRequest {
+  readonly kind: "save";
+  /** One name, never a path. */
+  readonly name: string | undefined;
+  /** The file that is being saved again. */
+  readonly file: FilePath | undefined;
+  readonly filters: readonly FileFilter[];
+  readonly filter: number | undefined;
+}
+
+/** One folder for several files, whose names the app gives. */
+export interface SaveSeveralRequest extends AnyRequest {
+  readonly kind: "saveSeveral";
+  readonly names: readonly FilePath[];
+}
+
+export interface FileFilter {
+  readonly name: string;
+  /** MIME types ("image/*" too) and patterns of names ("*.png"). A file that fits one is shown. */
+  readonly kinds: readonly string[];
+  readonly patterns: readonly string[];
+}
+
+export type FileAnswer =
+  | { readonly kind: "chosen"; readonly paths: readonly FilePath[]; readonly filter: number | undefined }
+  | { readonly kind: "canceled" };
+```
+
+- **The signal** is aborted when the asking app gives up or ends, when the service ends the request, and when
+  the service itself goes away. It is already aborted if that came first. So Files never hears of a
+  connection, and closes exactly the dialogs that nobody waits for.
+- **`active` is Files' own list,** and `Alive` is answered with it, on the app's JavaScript thread. A request is in
+  it from the call to `choose`, before any async work. The framework does not fill it in from the open
+  promises: a dialog that Files lost would then be listed for ever.
+- **Requests that come before Files has registered** wait for it, as launches do. A request opens no ordinary
+  window and is no launch, so `onLaunch` hears nothing.
+- **`FilePath`** is that of `@rouge-kit/apps`: text, or bytes for a name that is not text.
+- **`paths`** holds one path for a save, and for `saveSeveral` one for each name, in the same order. Files may
+  have changed a name, when the folder has a file called that already.
+- **Which rights the app gets** is the service's to say (section 10), so the request does not carry it.
+- **Left out for now:** the extra menus an app may ask for in the dialog (the portal's `choices`, such as an
+  encoding). The service answers them with the values they came with. Open With is a request of its own,
+  with step 2.
 
 ## 4. Telling a hung Files from a slow person
 
@@ -104,6 +194,7 @@ The numbers are a first guess, to be set by a measurement of Files under load.
 | The person cancels or closes the dialog | nothing, response 1 | the dialog closes |
 | The asking app closes the window that asked | it gives the request up itself (section 7) | `Close`: the dialog goes away |
 | The asking app ends or gives up | nothing more, even if the person confirms at that moment | `Close`: the dialog goes away |
+| It gives up while Files still starts | nothing more | the request is never sent |
 | One dialog of two closes | its own answer; the other goes on | the other stays open |
 | Files crashes with two dialogs open | both get response 2 | the next request starts it |
 | Files hangs with a request waiting | response 2 after 15 s | the dialog stays on the screen until Files goes on or is quit |

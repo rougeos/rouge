@@ -273,7 +273,7 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 - **Only shells are known by name.** An entry that gives the file's name to another program as its code
   (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
 
-## An app that only shows files (D239; the form is proposed, not built)
+## An app that only shows files (D239; decided, not built)
 
 The owner's ruling of 2026-12-23: a file that a person gives to an app, from Files or in an Open dialog, is the
 app's to read and to save. "An app that says it only shows files gets reading only."
@@ -316,13 +316,14 @@ app's to read and to save. "An app that says it only shows files gets reading on
   `OpenURI` is served.
 - **Files dropped or pasted into an app,** and a folder picked in a dialog, are not in the ruling.
 
-**To settle:**
+**Decided by the kit coordinator, 2026-12-23:**
 
-1. The spelling, `opensReadOnly`. It stands with `opens` and `opensWithin`, and is right for Mail too, which
-   `onlyShowsFiles` is not.
-2. An app that is not ours and has the line in its entry. Lean: held to it like ours. It only gives a right
-   up, and telling the two apart would be more code. Whether we tell other authors about it is D239's open
-   point.
+- The spelling. It stands with `opens` and `opensWithin`, and is right for Mail too, which
+  `onlyShowsFiles` is not.
+- An app that is not ours and has the line in its entry is held to it like ours. It only gives a right up.
+  Whether we tell other authors about it is D239's open point.
+- Files opened through the portal by another app, dropped or pasted files and a picked folder: the owner is
+  asked before any of them is served.
 
 **Checks when it is built:** the declaration's (not a boolean, an app with no window); the word in the
 package's entry and in the service files' one; a stand-in for the document portal that sees `read` alone for
