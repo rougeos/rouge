@@ -97,11 +97,16 @@ With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the container
 
 The image's build runs `cargo test` for the account service, and that leaves out the tests that need root, dm-crypt and btrfs: they are listed as "ignored", so a green base run says nothing about them (found on 2026-12-23, task T617; until then they had run on one build machine only).
 
-`accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on a hosted runner, one at a time, when a push changes `os/accounts`. It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
+`accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on hosted runners when a push changes `os/accounts`. It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
 
-| Job | Measured |
+Its jobs run side by side, one test at a time in each. The longest tests are named in the workflow (`ALONE`) and have a job each; every other test, a new one too, is in the part `others`. A name there that is no test fails the run.
+
+| Part | Measured (run 51377534470, where all ran one after the other) |
 | --- | --- |
-| `space, as root (x86_64)` | not measured yet |
+| `others`, 31 tests | 438 s |
+| `two_folders_share_and_hand_back` | 682 s |
+| `a_full_partition_cannot_reach_an_open_folder` | 426 s |
+| Each job's setup, the build included | 47 s |
 
 The 15 others (8 in `folder.rs`, 6 in `session.rs`, 1 in `record.rs`) do not run there yet.
 

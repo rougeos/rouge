@@ -2,7 +2,8 @@
 # src/space.rs that need root, loop devices, dm-crypt and btrfs, and that
 # `cargo test` leaves out ("ignored"), so that the image's build
 # (os/elements/rouge/accounts.bst) runs none of them. Here they run on a
-# hosted runner, one at a time, in a private mount namespace.
+# hosted runner, one at a time, in a private mount namespace. The longest
+# (ALONE below) have a job each, side by side with a job for all the others.
 #
 # The kernel, btrfs-progs and libcryptsetup are the runner's, not the
 # image's: the booted machines of accounts.yml test the service on ours. A
@@ -30,12 +31,32 @@ defaults:
   run:
     shell: bash
 
+# The tests with a job of their own, by name. Every other one, a new one too,
+# is in the part `others`; a name here that is no test fails every part.
+env:
+  ALONE: two_folders_share_and_hand_back a_full_partition_cannot_reach_an_open_folder
+
 jobs:
-  space:
-    name: space, as root (x86_64)
+  parts:
+    name: the parts
     runs-on: ubuntu-24.04
-    # Not measured here yet; the suite alone took 20 min on a busy machine.
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.p.outputs.parts }}
+    steps:
+    - id: p
+      run: jq -cnr --arg alone "$ALONE" '"parts=" + (["others"] + ($alone | split(" ")) | tojson)' | tee -a "$GITHUB_OUTPUT"
+
+  space:
+    needs: parts
+    name: space, as root, ${{ matrix.part }} (x86_64)
+    runs-on: ubuntu-24.04
+    # Three times the longest part, about 12 min with its setup.
+    timeout-minutes: 36
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.parts.outputs.parts) }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -64,55 +85,27 @@ jobs:
         sudo install -d -o "$(id -u)" /var/tmp/accounts-root /var/tmp/accounts-root/tmp
         cargo test --locked --features test-hook --no-run
         cp "$(cargo test --locked --features test-hook --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)" /var/tmp/accounts-root/this
-    # Only for the merge of base/full-mark (task T617), taken out with it: the
-    # held sign-out on main's service and on this one in turn, two rounds.
-    # Main's program is main's space.rs with this branch's text of that one
-    # test, for the timing it prints. Fails if this branch's fails.
-    - name: The held sign-out, main's service and this one in turn
+    - name: The tests of this part
       env:
-        MAIN: d8c154a1a07bd1482cd15c4123a38afb3672ecdc
-      run: |
-        git fetch -q --depth=1 origin "$MAIN"
-        cp -r os/accounts /var/tmp/accounts-root/main-src
-        rm -rf /var/tmp/accounts-root/main-src/target
-        git show "$MAIN:os/accounts/src/space.rs" > /var/tmp/accounts-root/main-space.rs
-        git diff --stat "$MAIN" HEAD -- os/accounts
-        python3 - os/accounts/src/space.rs /var/tmp/accounts-root/main-space.rs /var/tmp/accounts-root/main-src/src/space.rs <<'PY'
-        import sys
-        ours, main = (open(p).read() for p in sys.argv[1:3])
-        def function(text, name):
-            """From the comment above the function to its closing brace."""
-            at = text.index(f"    fn {name}")
-            start = text.rindex("\n\n", 0, at) + 2
-            return text[start:text.index("\n    }\n", at) + 7]
-        test = "a_flush_past_the_ceiling_with_a_holder_elsewhere_takes_the_held_path"
-        assert main.count(function(main, test)) == 1
-        main = main.replace(function(main, test), function(ours, "waits_of") + "\n" + function(ours, test))
-        open(sys.argv[3], "w").write(main)
-        PY
-        diff /var/tmp/accounts-root/main-space.rs /var/tmp/accounts-root/main-src/src/space.rs || true
-        (cd /var/tmp/accounts-root/main-src
-         export CARGO_TARGET_DIR=/var/tmp/accounts-root/main-target
-         cargo test --locked --features test-hook --no-run
-         cp "$(cargo test --locked --features test-hook --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)" ../main)
-        cd /var/tmp/accounts-root; bad=0
-        for n in 1-main 1-this 2-this 2-main; do
-          disk=$(dd if=/dev/zero of=probe bs=1M count=512 conv=fsync 2>&1 | tail -1 | sed 's/.*, //'); rm -f probe
-          sudo env TMPDIR=/var/tmp/accounts-root/tmp timeout -k 10 600 unshare -m --propagation private \
-            "./${n#*-}" --ignored --test-threads=1 --nocapture a_flush_past_the_ceiling_with_a_holder 2>&1 | tee "held-$n.log" || true
-          grep -q '^test result: ok. 1 passed' "held-$n.log" && r=passed || r=FAILED
-          [ "$r-${n#*-}" != FAILED-this ] || bad=1
-          { echo "### Held sign-out, round ${n%-*}, ${n#*-}: $r (disk $disk)"; echo '```'; grep '^held sign-out' "held-$n.log" || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          left=$(sudo dmsetup ls | grep '^home-' || true)
-          [ -z "$left" ] || { echo "::error::round $n left a mapping: $left"; exit 1; }
-        done
-        exit "$bad"
-    - name: The space suite
-      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        PART: ${{ matrix.part }}
       run: |
         cd /var/tmp/accounts-root
+        ./this --list --ignored space:: | sed -n 's/: test$//p' | sort > all
+        for t in $ALONE; do
+          grep -qx "space::root::$t" all || { echo "::error::no root test is named $t (ALONE in accounts-root.yml)" >&2; exit 1; }
+          echo "space::root::$t"
+        done | sort > alone
+        if [ "$PART" = others ]; then comm -23 all alone > mine; else echo "space::root::$PART" > mine; fi
+        echo "$(wc -l < all) root tests of the space manager, $(wc -l < mine) in this part:"; cat mine
+        [ -s mine ]
+    - name: Run them
+      run: |
+        cd /var/tmp/accounts-root
+        mapfile -t mine < mine
         t=$(date +%s); rc=0
         sudo env TMPDIR=/var/tmp/accounts-root/tmp unshare -m --propagation private \
-          ./this --ignored --test-threads=1 --nocapture space::root 2>&1 | tee suite.log || rc=$?
-        { echo "### The space suite: $(( $(date +%s) - t )) s"; echo '```'; grep -E '^test result|^    space::|panicked|^held sign-out' suite.log | sort -u; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          ./this --ignored --exact --test-threads=1 --nocapture "${mine[@]}" 2>&1 | tee suite.log || rc=$?
+        { echo "### $(( $(date +%s) - t )) s"; echo '```'; grep -E '^test result|^    space::|panicked|^held sign-out|^taken back, attempt' suite.log | sort -u; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+        # Each was run, not only none failed.
+        grep -q "^test result: ok. ${#mine[@]} passed; 0 failed" suite.log || { echo "::error::not every one of the ${#mine[@]} tests passed"; exit 1; }
         exit "$rc"
