@@ -13,7 +13,7 @@ A new small package, `@rouge-kit/apps`. No call shows a window in this step.
 /** An absolute path. Text is passed as UTF-8, bytes exactly as they are. */
 export type FilePath = string | Uint8Array;
 
-export interface InstalledApp {
+export interface TargetApp {
   /** Its desktop entry's file name without ".desktop". */
   readonly id: string;
   /** Its name in the session's language, cleaned and cut: safe to show. */
@@ -43,7 +43,7 @@ export type AppsResult =
   | {
       readonly kind: "apps";
       readonly fileKind: string;
-      readonly apps: readonly InstalledApp[];
+      readonly apps: readonly TargetApp[];
       /** The default's id. None: opening asks. */
       readonly defaultId: string | undefined;
       /** None with no default. */
@@ -64,8 +64,9 @@ export type AppsResult =
   files is a task of its own, next (T850).
 - **A folder** has a kind too (`inode/directory`), and Files goes on handling folders itself.
 - **The promise rejects only for a mistake in the code**: a relative path, a NUL, a wrong type.
-- **Nothing is asked of the caller for bringing the app forward.** The framework will take the
-  token from the press being handled (T511). Until then the app may open behind.
+- **Nothing is asked of the caller for bringing the app forward.** The call takes the token of the press
+  being handled (T511) and passes it on, in the launch or in the program's environment. The renderer has
+  one for a press in the shell only: from an ordinary window the app may open behind, for now.
 - **Setting a default** is not here. It comes with the chooser (step 2), for it and Settings only.
 - **Links** get `openLink(url)` with the same results, after files.
 
@@ -196,10 +197,17 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
 
-**Run on Linux** (the build machine, arm64, 2026-12-23): the reader's tests and the package's 12, with
-real programs and a real session bus, all pass. A program started for a file had its two outputs closed
-at first, because Node marks its own so; its first files would have received what it printed. A test
-holds that now.
+**Run on Linux** (T625's last head, 2026-12-23, arm64 and x86_64): the reader's tests and the package's 27, with
+real programs and a real session bus. 26 of the package's pass. The 27th, that a started app is in none of the
+caller's namespaces, was skipped on every machine, since none lets a process make one. The same thing was
+read on the image with a script, not with this code. Ten repairs were each taken out again, and the test that
+holds it failed. This code has not met a real user manager or a real Flatpak yet. Two faults that the tests found, each held by one now:
+
+- **What a program printed would have gone into its first files.** Node marks its own two outputs to be closed
+  when a program starts, so the program had none, and the first files it opened took their place.
+- **A program started while another one was being started could wait for ever.** The C library copies one of its
+  own locks as taken into the new process, when a second thread is starting a program at that moment. The
+  new process now asks the system directly for the steps that need that lock.
 
 **What reading costs**, all folders together, optimized build:
 
@@ -280,7 +288,7 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 - **Only shells are known by name.** An entry that gives the file's name to another program as its code
   (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
 
-## Several files in one call (T850, proposed, not built)
+## Several files in one call (T850, being built)
 
 A person selects sixteen photographs and presses Return. The kit coordinator, 2026-12-23: that "is not a corner
 case".
@@ -302,7 +310,7 @@ export type SelectionAppsResult =
       /** What `appsForFile` says of each, in the order of `paths`. */
       readonly files: readonly AppsResult[];
       /** The apps that every file has. Empty: they have none in common. None: a file gave no list of apps. */
-      readonly common: readonly InstalledApp[] | undefined;
+      readonly common: readonly TargetApp[] | undefined;
     }
   | { readonly kind: "tooMany" };
 
@@ -325,28 +333,79 @@ export const MAX_FILES: number;
   start. The apps are asked at the same time, so one that hangs does not hold up another.
 - **`signal`** gives up the whole request. Each file is `canceled`, or `noAnswer` if it was on its way.
 - **`openFile(path)`** stays, and is the same code with one path.
+- **How the files are looked at:** four at a time, all within the 10 seconds that one file has today. A file on a
+  disk that does not answer is `fileUnreadable`, and the others open. More than three of them hold every place,
+  and those after them are answered the same.
+- **Then what the system has on them:** the entries, the lists and the MIME database, read once, in 3 seconds at
+  least. Then the apps' programs, each looked for by itself, in 3 seconds at least.
+- **The three are counted apart,** so a dead disk holds up only what is on it. Four files that never answer keep
+  no app from starting, and an app whose program is on such a disk keeps no other app from its files. That app
+  itself is not said to be gone: its own files are `startFailed`, and no other app is used in its place.
+- **A start that fails, or that nobody answers for,** ends that app's turn: the files after it are answered
+  `startFailed` and not tried, or sixteen starts would each wait their 10 seconds.
+- **A name that is not text** is left out where only text can go, and that app's other files go. It takes none of
+  the sixteen starts, and no app comes forward for it.
+- **Giving up stops everything that has not begun:** no further file is looked at, no app is started, and one that
+  answered "busy" is not asked again.
 
-**To settle:**
+**Decided by the kit coordinator, 2026-12-23:**
 
-1. **How many.** A launch carries at most 64 files today (`MAX_URIS`), a bound against a flood from another
-   program. A person can select 200 photographs. Lean: 256 for both. A launch could then be about 3 MB at
-   worst instead of 0.8; how long 256 files take to judge is to be measured before the number is fixed.
-2. **Past the bound.** Lean: nothing opens, and every file's answer is `refused` with `tooMany`. Opening the first
-   256 would look like all of them. Files knows `MAX_FILES` and can say so before it asks.
-3. **Many starts.** An app that takes one file at a time is started once for each, as on every desktop; 256 starts
-   would fill the screen. Lean, with the apps coordinator: **at most 16 programs started by one call, all apps
-   together.** The apps are taken in the order of their first files. One whose files would need more starts
-   than are left opens none of them, each answered `tooMany`, and the apps after it that fit still go. A launch
-   on the bus is not counted: there is one for each app.
+1. **256 files,** for a call and for a launch, once it is measured what they cost to judge: on two processors,
+   and from a cold cache too. A launch carries at most 64 today (`MAX_URIS`), a bound against a flood from
+   another program; with 256 it could be about 3 MB at worst instead of 0.8.
+2. **Past the bound nothing opens,** and every file's answer is `refused` with `tooMany`. Opening the first 256
+   would look like all of them. Files knows `MAX_FILES` and can say so before it asks.
+3. **At most 16 programs started by one call, all apps together.** An app that takes one file at a time is
+   started once for each, as on every desktop; 256 starts would fill the screen. The apps are taken in the
+   order of their first files. One whose files would need more starts than are left opens none of them, each
+   answered `tooMany`, and the apps after it that fit still go. A launch on the bus is not counted: there is
+   one for each app.
+4. **One outside reader reads the code before its run,** because a launch that carries more files changes what a
+   program of ours accepts from others. The code begins once step 1 is on `main`.
+
+**What 256 files cost,** measured on 2026-12-23 at 338c60bec, on a hosted arm64 runner (job 51384777115). They are
+photographs of a few bytes, all for one running app of ours, with the system's own MIME database and 121 entries. In
+milliseconds: the median, and the most in parentheses.
+
+| | 4 processors | 2 processors |
+| --- | --- | --- |
+| `appsForFiles`, 1 file | 2.8 (4.5) | 2.6 (4.3) |
+| `appsForFiles`, 256 files | 74.5 (76.5) | 78.3 (80.0) |
+| `openFiles`, 1 file | 3.6 (4.6) | 3.6 (4.4) |
+| `openFiles`, 256 files | 144.2 (147.6) | 146.5 (151.6) |
+| `appsForFiles`, 1 file, cache emptied | 18.0 (31.9) | 18.3 (19.6) |
+| `appsForFiles`, 256 files, cache emptied | 91.4 (97.7) | 93.8 (98.7) |
+| `openFiles`, 256 files, cache emptied | 157.9 (174.9) | 158.2 (158.6) |
+
+- The first four rows are of 7 times each, the last three of 5. `openFiles` has the app's own judging in it.
+- **The bound stays:** 256 files take about a seventh of a second, against the 10 seconds that the look may take and
+  the 10 that the app's judging may.
+- **The emptied cache is so in part.** Each of those calls read at least 584 KB from the disk, and one file read as
+  much as 256 did. So the database came from the disk, and the photographs' own entries most likely did not. What 256
+  files cost on a disk that has to look for each of them is not measured.
+- Another runner gives other figures: compare these with each other only.
 
 Added at the apps coordinator's word, 2026-12-23: `appsForFiles`, which tells "no app in common" from a file that
 is missing or cannot be read, and the bound on all starts together.
 
-**Checks when it is built:** sixteen files in one launch and in their order, on two processors; two kinds and two
-apps, one launch each; one missing, one unreadable and one with no app among others that open; `%F` in one start
-and `%f` in as many as there are files; one file too many opens nothing; two apps that need 10 starts each, of
-which the first goes and the second does not; a selection with no app in common, and one with a file that is gone; an app that hangs beside one that
-answers; a request given up between two apps.
+**Checks.** In Rust (`crates/core/src/apps.rs`): one launch or one start for each app, in the order given; one missing
+and one with no app among others; as many starts as there may be, one more, and an app that fits after one that
+does not; 256 files and 257; an app's refusal, which is its own files' alone; a request given up between two
+starts. With real processes (`packages/apps/test/openFile.test.mjs`): sixteen files in one launch, on two
+processors; two apps, a missing file and one with no app in one request; an app of ours given 256 files; four
+files whose disk does not answer and an app whose program is on one, beside two that open; an app that hangs
+beside one that answers, and giving that up; an app that is busy, asked again until the request is given up.
+
+**Read by one outside reader,** 2026-12-23, as the fourth decision asks: fifteen findings.
+
+- One came from an older copy of a file. Two changed nothing: one is about the system's own disk, without which
+  nothing runs, and the other is the limit below.
+- Twelve are repaired, and five checks that proved less than they said now prove it. The main ones: what can wait
+  for ever is counted apart; an app's answer is that of all its files at every moment; a start that was asked for
+  and given up is `noAnswer`; nothing is sent again once a request is given up.
+
+**A known limit:** 256 addresses near the longest a path may be, for a program that takes them (`%U`), are more than
+the system lets a program be given. It does not start, and each file is `startFailed`.
 
 ## An app that only shows files (D239; decided, not built)
 

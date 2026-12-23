@@ -40,7 +40,8 @@ pub(crate) fn laid_out(id: NodeId, size: (f32, f32)) {
 
 /// After the window's tree is built: forget the nodes that left it.
 pub(crate) fn after_build(h: &Host) {
-    SIZES.with(|m| m.borrow_mut().retain(|id, _| h.tree.nodes.get(id).is_some_and(|n| n.props.is_window_content)));
+    let tree = h.tree();
+    SIZES.with(|m| m.borrow_mut().retain(|id, _| tree.nodes.get(id).is_some_and(|n| n.props.is_window_content)));
 }
 
 /// The size the window takes to show `content`, laid out at `window` now, on a screen that gives
@@ -50,6 +51,12 @@ pub(crate) fn window_size(content: ContentSize, window: (f32, f32), room: Option
     let area = |(width, height): &(f32, f32)| width * height;
     let laid_out = SIZES.with(|m| m.borrow().values().copied().min_by(|a, b| area(a).total_cmp(&area(b)))).unwrap_or(window);
     let around = ((window.0 - laid_out.0).max(0.0), (window.1 - laid_out.1).max(0.0));
-    let min = crate::MIN_SIZE.get().copied().unwrap_or((1.0, 1.0));
-    window_size_for(content, around, min, room)
+    window_size_for(content, around, crate::min_size::current(), room)
+}
+
+/// The size a window is shown at that is to have `size`, on a screen that gives it `room`: within
+/// that, and never under its minimum.
+pub(crate) fn held_size(size: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
+    let size = ContentSize { width: size.0, height: size.1, is_proportional: false };
+    window_size_for(size, (0.0, 0.0), crate::min_size::current(), room)
 }

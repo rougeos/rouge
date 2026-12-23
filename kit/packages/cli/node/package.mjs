@@ -90,6 +90,7 @@ function readApp(dir, trialId) {
   if (pkg.kit.permissions !== undefined) throw new Error(`${file}: kit.permissions: no permission can be declared yet; an app gets its window and the graphics card (D184)`);
   refuseUnknownFields(file, pkg.kit);
   if (decl.hasWindow === false) throw new Error(`${file}: kit.hasWindow is false: a piece of the desktop ships in the image, not as a package`);
+  if (decl.links?.length) throw new Error(`${file}: kit.links: a link reaches an app that ships in the image, by the bus, and not a package`);
   for (const key of ["name", "summary", "description", "icon"]) if (!decl[key]?.trim()) throw new Error(`${file}: kit.${key} is missing`);
   for (const key of ["name", "summary", "description"]) oneLine(`kit.${key}`, decl[key]);
   if (typeof pkg.license !== "string" || !pkg.license) throw new Error(`${file}: license is missing`);

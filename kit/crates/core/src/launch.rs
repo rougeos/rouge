@@ -42,7 +42,9 @@
 //!    path of at most [`MAX_PATH_BYTES`] once its escapes are decoded; an action is one the app
 //!    exports, with the input its declaration gives it. Else refused (`TooLong`, `TooMany`,
 //!    `NotAFile`, `BadPath`, `NotText`, `UnknownAction`, `BadInput`). What an open names is then
-//!    judged by what the app opens (crate::opens), within a bound (`Stalled`).
+//!    judged by what the app opens (crate::opens), within a bound (`Stalled`). An app that declares
+//!    a scheme of links (`kit.links`, T646) is opened with one such link instead, alone and within
+//!    [`check_link`]'s bounds, else refused (`BadLink`).
 //!
 //! A path is passed on as given, its escapes decoded: `.`, `..` and repeated slashes are the file
 //! system's to resolve, on the app's own thread (a link on the way makes `/a/link/../x` another
@@ -69,8 +71,11 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-/// The most URIs one open may carry.
-pub const MAX_URIS: usize = 64;
+/// The longest link an app is given, in bytes (T646): the name of a page and of one thing on it.
+pub const MAX_LINK_BYTES: usize = 512;
+/// The most URIs one open may carry: a selection of photographs, not a folder of them. How long they
+/// take to judge is measured in docs/proposals/open-file.md.
+pub const MAX_URIS: usize = 256;
 /// The longest path an open may name, in bytes, its escapes decoded (Linux's `PATH_MAX`).
 pub const MAX_PATH_BYTES: usize = 4096;
 /// The longest URI an open may carry, as sent: the longest path, every byte escaped as three, and
@@ -134,6 +139,9 @@ pub enum Launch {
     Activate,
     /// Show these files or folders: absolute paths, as given.
     Open { paths: Vec<String> },
+    /// Follow this link, of a scheme the app declares: text anybody may have written, a web page
+    /// included. Within [`check_link`]'s bounds, and nothing else is known of it.
+    Link { uri: String },
     /// One of the actions the app exports, with its input when its declaration gives it one.
     Action {
         name: String,
@@ -168,6 +176,9 @@ pub enum Refusal {
     /// text (`onLaunch`'s paths are strings), so a name that is not text is refused on every
     /// route. A name that holds a real U+FFFD is text, and is passed on as it is.
     NotText,
+    /// An open with a link of a scheme the app declares that is not one link alone, or is out of
+    /// its bounds ([`check_link`]).
+    BadLink,
     /// An action the app does not export.
     UnknownAction,
     /// An action's input that is not the one its declaration gives.
@@ -214,6 +225,7 @@ impl Refusal {
             Refusal::NotAFile => "com.rougeos.Launch.NotAFile",
             Refusal::BadPath => "com.rougeos.Launch.BadPath",
             Refusal::NotText => "com.rougeos.Launch.NotText",
+            Refusal::BadLink => "com.rougeos.Launch.BadLink",
             Refusal::UnknownAction => "com.rougeos.Launch.UnknownAction",
             Refusal::BadInput => "com.rougeos.Launch.BadInput",
             Refusal::OpensNothing => "com.rougeos.Launch.OpensNothing",
@@ -254,6 +266,7 @@ impl Refusal {
             Refusal::NotAFile => "only local file: URIs are opened (file:///path or file://localhost/path)".into(),
             Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, or a raw character it must escape".into(),
             Refusal::NotText => "a file: URI whose path is not text (bytes that are not UTF-8): an app is given names as text".into(),
+            Refusal::BadLink => format!("a link is opened alone, at most {MAX_LINK_BYTES} bytes of visible ASCII"),
             Refusal::UnknownAction => "the app exports no such action".into(),
             Refusal::BadInput => "the action's input is not the one it takes".into(),
             Refusal::OpensNothing => "this app opens no file or folder (it declares none in kit.opens)".into(),
@@ -615,6 +628,29 @@ pub fn check_open_each(uris: &[String], mut each: impl FnMut(&str) -> Result<(),
         paths.push(path);
     }
     Ok(Launch::Open { paths })
+}
+
+/// Whether `s` is a scheme an app may declare it takes links of (declaration.mjs has the few that
+/// are): a lowercase letter, then at most 62 of lowercase letters, digits and `+.-`. Never `file`,
+/// whose addresses are the files an app opens.
+pub fn is_link_scheme(s: &str) -> bool {
+    let b = s.as_bytes();
+    s != "file" && b.len() <= 63 && b.first().is_some_and(u8::is_ascii_lowercase) && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"+.-".contains(c))
+}
+
+/// An open for an app that takes links of `schemes` (lowercase): None when none of `uris` is such
+/// a link, and it is judged as an open of files. One is taken alone, of at most [`MAX_LINK_BYTES`],
+/// each a visible ASCII character. The text is passed on as it came: what it names is the app's
+/// to read, and to distrust. Nothing on disk is read for it.
+pub fn check_link(uris: &[String], schemes: &[String]) -> Option<Result<Launch, Refusal>> {
+    let is_link = |uri: &String| uri.split_once(':').is_some_and(|(scheme, _)| schemes.iter().any(|s| s.eq_ignore_ascii_case(scheme)));
+    if !uris.iter().any(is_link) {
+        return None;
+    }
+    Some(match uris {
+        [uri] if uri.len() <= MAX_LINK_BYTES && uri.bytes().all(|b| b.is_ascii_graphic()) => Ok(Launch::Link { uri: uri.clone() }),
+        _ => Err(Refusal::BadLink),
+    })
 }
 
 /// This start's own open, from its command line (`kit-react start --open PATH`, made absolute by
@@ -1287,6 +1323,37 @@ mod tests {
         assert_eq!(open(&["file:///a#b"]), Err(Refusal::NotAFile));
         // One bad URI refuses the whole call.
         assert_eq!(open(&["file:///ok", "https://x"]), Err(Refusal::NotAFile));
+    }
+
+    #[test]
+    fn a_link_is_opened_alone_and_within_its_bounds() {
+        let schemes = ["one".to_string(), "x-two.b+c".to_string()];
+        let check = |u: &[&str]| check_link(&u.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &schemes);
+        let taken = |uri: &str| Some(Ok(Launch::Link { uri: uri.into() }));
+        for uri in ["one:page?a=b", "one:", "ONE:Page", "x-two.b+c://h/p#f"] {
+            assert_eq!(check(&[uri]), taken(uri));
+        }
+        // Another scheme, or none: judged as an open of files, as if no link could be opened.
+        for other in ["file:///one:", "https://one:1/", "one", "/one:page", "xone:a", ""] {
+            assert_eq!(check(&[other]), None, "{other}");
+        }
+        assert_eq!(check(&[]), None);
+        assert_eq!(check_link(&["one:a".into()], &[]), None);
+        // Beside another link, or a file: neither is opened.
+        for several in [&["one:a", "one:b"][..], &["file:///a", "one:b"], &["one:a", "file:///b"]] {
+            assert_eq!(check(several), Some(Err(Refusal::BadLink)), "{several:?}");
+        }
+        let longest = format!("one:{}", "a".repeat(MAX_LINK_BYTES - 4));
+        assert_eq!(check(&[&longest]), taken(&longest));
+        for bad in [format!("{longest}a").as_str(), "one:a b", "one:a\nb", "one:\0", "one:\u{7f}", "one:caf\u{e9}", "one:\u{202e}"] {
+            assert_eq!(check(&[bad]), Some(Err(Refusal::BadLink)), "{bad:?}");
+        }
+        for scheme in ["one", "x-two.b+c", "a"] {
+            assert!(is_link_scheme(scheme), "{scheme}");
+        }
+        for bad in ["", "file", "1a", "-a", "Ab", "a b", "a:", "a/b", "\u{e9}", "a".repeat(64).as_str()] {
+            assert!(!is_link_scheme(bad), "{bad}");
+        }
     }
 
     #[test]

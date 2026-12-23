@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T16:48Z
-blocked: Waiting for Kit T920 to write the required read-only declaration, T910 for the real image window, and T844 for both installed grant checks. PDF viewing in the package still needs the helper tools.
+updated: 2026-12-23T20:14Z
+blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
 ---
 
 ## Goal
@@ -93,3 +93,12 @@ Lean: 1
   - Exec=start --files %F and the executable kit-run wrapper preserve the file list. Kit parsed zero, one and two synthetic paths including a space.
   - The viewer revision lacks a main entry. The control re-exported Preview only. No real read-only package, runtime, bus, private folders or grant tests. The control must not be installed as Preview.
 - 2026-12-23T16:48Z blocked: Waiting for Kit T920 to write the required read-only declaration, T910 for the real image window, and T844 for both installed grant checks. PDF viewing in the package still needs the helper tools.
+- 2026-12-23T16:55Z unblocked: Rechecking the T920 candidate on generated inputs. No installation or grant checks yet.
+- 2026-12-23T16:56Z Retesting T920 at bd57a22c2 and the spelling check at 8f3993c91. Both use the viewer from 829a6291c and a generated bundle-only entry.
+- 2026-12-23T16:57Z T920 replacement 8f3993c91 passes both generators for com.rougeos.Preview and org.example.PreviewTrial on x86_64 and aarch64 package inputs. Package trees match bd57a22c2.
+  - Each exported and service desktop entry has exactly one X-Rouge-OpensReadOnly=true, the synthetic image type and --files %F. Both commands refuse opensReadonly without writing output.
+  - Checked package IDs, names, icons, runtime and SDK labels, launcher, generated bus names and units, and parsing zero to two synthetic paths including spaces.
+  - Used the T702 stand-in descriptor and a bundle-only viewer export from 829a6291c. No install, launch, default registration, runtime access or grant checks. T844 remains open.
+- 2026-12-23T16:58Z blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
+- 2026-12-23T20:10Z T910 has now passed the controlled one-window checks on both Linux targets. In T1014 the current public reader still reports unsupported in a Flatpak even for JPEG and PNG. Asked Kit to schedule the remaining Flatpak part of T681. A PDF also needs the Poppler tools.
+- 2026-12-23T20:14Z T1014 reproduced all 68 package files with a generated entry point. The trial opened the requested document through a controlled host, but produced no pixels. Asked Kit for the confined reader in T1016 and OS for the helper in the shared extension in T1017. T844 still needs installed grants.

@@ -106,6 +106,8 @@ struct Marks {
     firefox: bool,
     chromium: bool,
     embedded: bool,
+    /// It draws its own windows, whatever else it maps.
+    own_drawing: bool,
 }
 
 impl Marks {
@@ -122,6 +124,7 @@ impl Marks {
             n if n.starts_with("libxul.so") => self.firefox = true,
             n if n.starts_with("chrome_100_percent.pak") => self.chromium = true,
             n if n.starts_with("libcef.so") => self.embedded = true,
+            n if n.starts_with("libdecor") || n.starts_with("libSDL") => self.own_drawing = true,
             _ => {}
         }
     }
@@ -133,7 +136,8 @@ impl Marks {
             return Toolkit::Unknown;
         }
         // Both browsers map GTK 3 for their dialogs, and Qt does for GTK's
-        // look, so GTK 3 is the last asked.
+        // look, so GTK 3 is the last asked. libdecor maps it to draw a title
+        // bar for a program that is not GTK's (SDL's are such programs).
         if self.firefox {
             return Toolkit::Firefox;
         }
@@ -151,7 +155,7 @@ impl Marks {
         if self.gtk4 {
             return Toolkit::Gtk4;
         }
-        if self.gtk3 { Toolkit::Gtk3 } else { Toolkit::Unknown }
+        if self.gtk3 && !self.own_drawing { Toolkit::Gtk3 } else { Toolkit::Unknown }
     }
 }
 
@@ -341,6 +345,14 @@ mod tests {
         assert_eq!(of_list(&list(&["/app/chrome_100_percent.pak", "/app/libcef.so"])), Toolkit::Unknown);
         assert_eq!(of_list("ffff8000-ffff9000 rw-p 00000000 00:00 0                          [stack]\n"), Toolkit::Unknown);
         assert_eq!(of_list(""), Toolkit::Unknown);
+    }
+
+    #[test]
+    fn gtk_3_mapped_for_a_title_bar_is_not_the_app_s() {
+        assert_eq!(of_list(&list(&["/usr/lib64/libgtk-3.so.0"])), Toolkit::Gtk3);
+        assert_eq!(of_list(&list(&["/usr/lib64/libdecor-0.so.0", "/usr/lib64/libdecor/plugins-1/libdecor-gtk.so", "/usr/lib64/libgtk-3.so.0"])), Toolkit::Unknown);
+        assert_eq!(of_list(&list(&["/app/lib/libSDL2-2.0.so.0", "/usr/lib64/libgtk-3.so.0"])), Toolkit::Unknown);
+        assert_eq!(of_list(&list(&["/app/lib/libSDL3.so.0", "/usr/lib64/libgtk-4.so.1"])), Toolkit::Gtk4);
     }
 
     #[test]

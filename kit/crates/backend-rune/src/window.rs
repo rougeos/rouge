@@ -86,7 +86,9 @@ pub(crate) fn set_controls(c: WindowControls) {
     macos::set_buttons(controls());
 }
 
-/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it.
+/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it, which sends its
+/// word only when it is another. Nothing is told or drawn for it here, as nothing changes: the one
+/// before has ended, so both held already ([`controls`]) and were told with the busy frame.
 pub(crate) fn connected() {
     CLOSABLE.store(true, Ordering::Relaxed);
     MINIMIZABLE.store(true, Ordering::Relaxed);
@@ -94,7 +96,7 @@ pub(crate) fn connected() {
 
 /// What the person may do with the window now: what the app said, while it answers. Once its window
 /// is drawn busy, or its thread has ended, it could not take its word back: both then.
-fn controls() -> WindowControls {
+pub(crate) fn controls() -> WindowControls {
     let has_word = !crate::busy::shown();
     WindowControls {
         closable: CLOSABLE.load(Ordering::Relaxed) || !has_word,
@@ -195,7 +197,7 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     if !frameless() {
         return;
     }
-    let asked = ASKED.with(Cell::get).and_then(|id| h.tree.nodes.get(&id)).and_then(|n| n.props.window_controls);
+    let asked = ASKED.with(Cell::get).and_then(|id| h.tree().nodes.get(&id)?.props.window_controls);
     let Some(c) = asked else {
         ASKED.with(|a| a.set(None));
         return;

@@ -5,7 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T20:13Z
+blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again
 ---
 
 ## Goal
@@ -291,3 +292,11 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - Old code: 230 of 240 runs failed, in the two tests that were mended. New code: 240 of 240 passed, 23 tests in each
   - 0f8111ae3 is given to the coordinator for the landing
 - 2026-12-23T16:53Z The panel on the picture reader is on main (8c6c417e0), its code the same as on the branch. The motion waits for the owner's answer in T650
+- 2026-12-23T17:09Z Why a step in a scrolling list showed its picture later (21 of 60 over 100 ms at 12 megapixels): found by the performance work, T908
+  - The frame is really late, not only its report. Any motion in the window does it; here the key fell into the scroll bar's fade
+  - Nothing to change in Quick Look. The mend is in how keys are handed to the app, on that task's branch
+  - To do once it is on main: the arrow steps measured again
+- 2026-12-23T18:49Z blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again
+- 2026-12-23T20:13Z From the Apps side (T1010), arm64, for the waiting rule to come: a PDF page can be slow. A page of vectors is read in 17 ms at the median, one with a photo of 12 megapixels in 113 ms to the first byte alone, over 100 ms in 64 of 64 reads
+  - Files does not open a PDF in Quick Look today
+  - These are times of the reader, not from the key to the screen

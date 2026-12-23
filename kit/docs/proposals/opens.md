@@ -88,6 +88,10 @@ Subclasses (`text/x-python` is a `text/plain`) follow the database's `subclasses
 first build (the coordinator, 2026-12-22): an editor that declares `text/plain` takes a script.
 The chain is followed to a fixed depth, so that a loop in the file ends, with a test for one.
 
+Every file counts as an `application/octet-stream` in the end, and an app that declares that kind opens any file.
+`application/*` does not follow that last step (T942): it stands for the kinds that are applications, as `image/*`
+does for images, and for a file of no known kind.
+
 ## The place
 
 Files opens only what is in the person's Home, and an app that asks for another folder is told so
@@ -189,7 +193,7 @@ a time: while it is, another open is answered `Busy` before anything of it is de
 thread is begun for it. A judging begun for each `Busy` and let go would hold a place in the count
 of reads below, and a launcher sending its open again would soon fill it with its own retries.
 Before a judging's thread is begun, the open's count of URIs and each one's length are checked:
-a judging holds at most 64 URIs of at most 12,304 bytes (a path of 4 KiB with every byte escaped),
+a judging holds at most 256 URIs of at most 12,304 bytes (a path of 4 KiB with every byte escaped),
 however long it is stuck. An open of no URI is an activate, and begins none. The
 cost: while one open waits on a slow folder, another waits too, even one on a disk that answers,
 for up to 10 s. A written limit (the kit coordinator, 2026-12-23): a caller that keeps sending

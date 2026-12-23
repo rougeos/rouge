@@ -258,6 +258,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-system-fake-helper"
+version = "0.0.1"
+dependencies = [
+ "kit-system",
+ "kit-system-fake-artwork",
+]
+
+[[package]]
 name = "kit-system-fake-player"
 version = "0.0.1"
 dependencies = [

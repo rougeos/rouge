@@ -131,7 +131,10 @@ not those of what it says now, the answer is `changed`, before anything is opene
 song's picture was shown and kept with another's. A file is held to it a second time, once its picture
 is decoded, since a player can keep one file and write each song's picture into it. One written long
 before the player says its song is not caught. Both sides make it with one function, of a
-published algorithm with no key, since they are two processes and may be of two builds.
+published algorithm with no key, since they are two processes and may be of two builds. The song is
+its id, title, artists, album and address (`xesam:url`): a player with files that have no title can give
+one id to all of them. Of a text its length and its first 4096 bytes count, and of a list its length and
+its first 64.
 
 **A sandboxed app does not speak on the bus itself: a proxy process does** (seen on our image). So
 the process behind the name is not the app's, and finding no sign of a sandbox in it proves
@@ -139,7 +142,9 @@ nothing. What names the app is the proxy's control group, `app-flatpak-<app id>-
 which an app cannot leave. The number in it names the running instance, and its rights are in
 `$XDG_RUNTIME_DIR/.flatpak/<instance>/info`, as they are after the image's permission ceiling: the
 network is `shared=network;` there. The app cannot reach that file. The folder's `pid` file must name
-a process of the same scope. (All seen on our image, x86_64, 2026-12-23.) An app's id is never taken
+a process of the same scope. (All seen on our image, x86_64, 2026-12-23.) A browser may run a second
+instance of itself for its own sandboxed parts, with a scope of its own and no proxy: the player's
+proxy is in the first, which passes all of the above (seen with Chromium, the same day). An app's id is never taken
 from what the player says of itself: one browser gives another name there.
 
 | The player | May name |
@@ -243,18 +248,20 @@ number in both sources, so that a picture is never shown with another song. And:
 - **A new track, or a new address for the same track.** The same track at the same address is not
   asked again.
 - **One at a time.** A newer request cancels the one running; one waits at most, the latest.
-- **For each player:** three starts at once, then one a second; and ten for one track.
-- **For all players together:** 30 starts in any minute, canceled ones and second tries counted. A
-  player that changes its track every second, or takes a new name on the bus, spends this one.
-  Nothing has to be reset: the next start is allowed when the oldest is a minute old, and it is the
-  latest request that is then served.
+- **For each player:** three starts at once, then one a second; ten for one track; and 20 places,
+  which come back one every three seconds. So no player alone keeps another's picture waiting, and
+  whoever skips through a long list has the last song's picture within three seconds of stopping.
+- **For all players together:** 30 places, which come back one every two seconds, canceled starts and
+  second tries counted: 30 a minute in the long run, 60 in the first at most. A player that takes a
+  new name on the bus each time spends these. Nothing has to be reset, and it is the latest request
+  that has the next place.
 - **What is right stays.** While the track is the same, its picture stays until another has come,
   and an address that gives nothing takes nothing away.
 - **An answer is for the player and the track it was asked for.** If either has changed, or the bus
   was lost, it is dropped. If the player said another song to the program, there is none, it counts
   in the limits, and the player's word of its change is the next request. With no such word in a
-  second, the player is read whole and asked once more, and what it says then is shown: some leave
-  out of a signal what they answer when read. The next mismatch is final, until the player itself
+  second, the player is read again and asked once more, and what it says then is shown: some go on
+  with no signal. The next mismatch is final, until the player itself
   says another song.
 - **A picture that comes late:** a browser was seen to name it up to 2 seconds after the song
   starts, so a new address for the same track is the usual case, not a rare one. A file that is not

@@ -500,7 +500,7 @@ sandbox (Q170, T276) is what narrows it.
    send (dbus-daemon's session default is the same, dbus-broker's 16 MiB). What the framework
    bounds is what it decodes: no part of a body is decoded before its size is checked against its
    method's bound (`Activate`, its platform data of 16 KiB; `ActivateAction`, a name, one text and
-   the platform data; `Open`, 64 URIs at their bound and the platform data); an action's name is
+   the platform data; `Open`, 256 URIs at their bound and the platform data); an action's name is
    looked up before its parameter is decoded; and the platform data is decoded only for a call
    that passed every other check, its bound allowing the up to 3 bytes of padding that may come
    before it. A lower bound on reading would be a fork patch of the
@@ -618,6 +618,9 @@ ExecStopPost=-/usr/bin/kit-react did-not-start com.rougeos.Files
 TimeoutStopSec=5
 [Unit]
 StartLimitIntervalSec=0
+# Only for an app that runs without a window: follows the graphical session (T574).
+After=graphical-session.target
+PartOf=graphical-session.target
 ```
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
@@ -952,7 +955,7 @@ launcher's new start costs about 14 ms of every cold start of such an app; a uni
 - Checks, a part `launches`: a second `kit-react start` exits 0 and the first shows its window; a
   bus `Activate` and `Open` with a folder reach `onLaunch`; two launches at once give one process;
   a launch during a quit gives a new process after it; a caller in a scope named as a Flatpak's is
-  refused; more than 64 URIs, a scheme other than `file`, an action not exported are refused;
+  refused; more than 256 URIs, a scheme other than `file`, an action not exported are refused;
   an app without the field owns no name.
 - Measured: launch to the first frame with content, warm (`Activate` to a kept app) against cold
   (the same call, the app not running): the figure T485 asks for. In the container first; on the

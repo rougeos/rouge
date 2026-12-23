@@ -14,7 +14,7 @@ process of the session may make them. Checked:
   app is given the open, its path made absolute against the start's folder and nothing folded (the
   path the bus would carry).
 - **calls**: Activate, Open and ActivateAction from the bus reach the app as launches.
-- **refused**: more than 64 URIs, a URI longer than 4096 bytes, a URI that is not a local file,
+- **refused**: more than 256 URIs, a URI longer than 4096 bytes, a URI that is not a local file,
   an action the app does not export, an action's input that is not its own, a file to an app that
   opens folders, a path that cannot be read, and more than 10 calls in a second are each answered
   with the error of its name, and none reaches the app.
@@ -55,6 +55,13 @@ process of the session may make them. Checked:
   process, the ending start exiting 0, a stop signal sent the instant the gate shut being the
   ending under way; a panic in the handler ends the start at once, status 0. The quiet times and the hold are the checks' (the
   `test-hooks` feature), not the shipped 10 s.
+- **link** (T646, in from-bus): an app that is Settings by its id, and opens no file, is started by
+  a link of the scheme it declares and is given it as its first launch, and another while it runs. A
+  link with a blank, two links in one call, a link of another scheme and a file are each refused by
+  their names, before it runs and while it does, and it is given none of them.
+- **dialog** (T935, in from-bus): an app that is Files by its id, started by the bus, is asked for a file
+  dialog by the desktop's portal service (a stand-in): it goes on at once with no window, and as it is
+  stopped, its code not serving yet, it answers that the next process may have the request.
 - **together**: two starts at once give one process, which is given both launches.
 - **quitting**: a start while the app quits (its `quit` action; no unit, so nothing restarts it)
   gives a new process that owns the name.
@@ -412,7 +419,7 @@ def plain(work):
         pause()
         before = len(s.launches())
         cases = [
-            ("too-many", "TooMany", ("Open", gv_strings([f"file:///f{i}" for i in range(65)]), "{}")),
+            ("too-many", "TooMany", ("Open", gv_strings([f"file:///f{i}" for i in range(257)]), "{}")),
             ("too-long", "TooLong", ("Open", gv_strings(["file:///" + "a" * 4096]), "{}")),
             ("not-a-file", "NotAFile", ("Open", "['https://example.com/']", "{}")),
             ("other-host", "NotAFile", ("Open", "['file://otherhost/etc']", "{}")),
@@ -1418,9 +1425,17 @@ def from_bus(work):
     # An app that opens only what is in Home (T630).
     account = an_account(work, "from-bus-within-paths")
     in_home = App(ID + "InHome", "from-bus-in-home", extra={"HOME": f"{account}/linked"}, kit={"opensWithin": "home"})
+    # The one app that may declare links, by its id (declaration.mjs, LINK_SCHEMES): T646.
+    settings = App("com.rougeos.Settings", "from-bus-link", QUIET_MS, kit={"links": ["rouge-settings"], "opens": []})
+    # The one app that shows other apps' dialogs, by its id (T935). A quiet time that no check waits for.
+    files = App("com.rougeos.Files", "from-bus-dialog", 60_000, is_kept=True)
     app = App(ID, "from-bus")
-    subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
-                    "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
+
+    def reload_services():
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                        "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
+
+    reload_services()
 
     try:
         # Refused calls, then a valid one, to a stopped app: one process serves them all (one
@@ -1448,6 +1463,79 @@ def from_bus(work):
               {"refused": [[c, t[-160:]] for c, t in said], "before_valid": before_valid, "call": [code, ok[-200:]], "window": window,
                "launches": app.launches(), "starts": app.lines(app.starts), "owner": [pid, app.owner()], "first_call": fc})
         app.stop()
+
+        # Links (T646): four that are refused and one to no page, which the app never hears of, then a good
+        # one, to an app that is not running; the same to it running.
+        first, second = "rouge-settings:apps.defaults?kind=application/pdf", "ROUGE-SETTINGS:apps.defaults"
+        refused = [("BadLink", f"['{first} x']"), ("BadLink", f"['{first}', '{second}']"),
+                   ("OpensNothing", "['https://example.com/']"), ("OpensNothing", f"['file://{base}/folder']")]
+        seen = []
+        for link in (first, second):
+            for name, uris in refused:
+                code, said = settings.call("Open", uris, "{}")
+                seen.append((code != 0 and f"com.rougeos.Launch.{name}" in said) or [uris, code, said[-160:]])
+            code, said = settings.call("Open", "['rouge-settings:accounts']", "{}")
+            seen.append(code == 0 or ["no page", code, said[-160:]])
+            known = len(settings.launches())
+            code, said = settings.call("Open", f"['{link}']", "{}")
+            wait_for(lambda: len(settings.launches()) > known, 10, 0.02)
+            seen.append(code == 0 or [link, code, said[-160:]])
+            pause()
+        check("launches.from-bus.link", all(s is True for s in seen) and settings.launches() == [{"kind": "link", "uri": u} for u in (first, second)]
+              and settings.lines(settings.starts) == ["start"],
+              {"calls": seen, "launches": settings.launches(), "starts": settings.lines(settings.starts), "stderr": settings.lines(settings.err)[-5:]})
+        settings.stop()
+
+        # A link waits for no file: it is taken while an open is judged whose folder is slow to read, and
+        # another open of files is still answered Busy. The same id again, now with folders it opens.
+        judging = App("com.rougeos.Settings", "from-bus-link-judged", QUIET_MS, extra={"KIT_TEST_SLOW_STAT_MS": str(SLOW_STAT_MS)},
+                      kit={"links": ["rouge-settings"], "opens": ["inode/directory"]})
+        reload_services()
+        slow_link = os.path.join(base, "kit-slow-link")
+        os.makedirs(slow_link, exist_ok=True)
+        pending = judging.call_later("Open", f"['file://{slow_link}']", "{}")
+        is_deferred = wait_for(lambda: any('"what":"deferred"' in l for l in judging.lines(judging.err)), 20, 0.01)
+        code, said = judging.call("Open", f"['{first}']", "{}")
+        file_code, file_said = judging.call("Open", f"['file://{base}/folder']", "{}")
+        is_pending = pending.poll() is None
+        try:
+            open_out, _ = pending.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            pending.kill()
+            open_out, _ = pending.communicate()
+        wait_for(lambda: len(judging.launches()) >= 2, 5, 0.02)
+        check("launches.from-bus.link-while-judged", bool(is_deferred) and is_pending and code == 0 and file_code != 0 and "com.rougeos.Launch.Busy" in file_said
+              and pending.returncode == 0 and judging.launches() == [{"kind": "link", "uri": first}, {"kind": "open", "paths": [slow_link]}],
+              {"deferred": bool(is_deferred), "pending": is_pending, "link": [code, said[-160:]], "file": [file_code, file_said[-160:]],
+               "open": [pending.returncode, open_out.strip()[-160:]], "launches": judging.launches()})
+        judging.stop()
+
+        # A request for a dialog is no launch: a start whose first launch was refused goes on with it at once,
+        # without a window. Stopped before its code serves requests, it gives this one back,
+        # and says the same to the question.
+        service = subprocess.Popen(["python3", os.path.join(KIT, "packages", "apps", "test", "standIn.py"), "service"],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            tell = lambda line: (service.stdin.write(json.dumps(line) + "\n"), service.stdin.flush())
+            service.stdout.readline()
+            tell({"owns": True})
+            service.stdout.readline()
+            code, said = files.call("Open", "['https://example.com/']", "{}")
+            pid, before = files.owner(), files.events()
+            tell({"n": 1, "member": "Alive", "args": "()"})
+            went_on = wait_for(lambda: [e for e in files.events() if e.get("event") == "evaluated"], 20, 0.02)
+            tell({"n": 2, "member": "Choose", "args": "('1', 'open', @a{sv} {})"})
+            time.sleep(0.5)
+            has_window, is_same = bool(window_rect(pid)), files.owner() == pid
+            files.stop()
+            answers = sorted((json.loads(service.stdout.readline()) for _ in range(2)), key=lambda a: a["n"])
+        finally:
+            service.kill()
+        errors = [a.get("error", "").removeprefix("com.rougeos.FileDialogs1.Error.") for a in answers]
+        check("launches.from-bus.dialog", code != 0 and before == [] and bool(went_on) and is_same and not has_window and files.launches() == []
+              and errors == ["Ending", "Ending"] and files.lines(files.starts) == ["start"],
+              {"refused": said[-160:], "before": before, "went_on": bool(went_on), "window": has_window, "answers": answers,
+               "starts": files.lines(files.starts), "stderr": files.lines(files.err)[-5:]})
 
         # An app that opens only what is in Home, not running (T630): two opens outside it, the
         # second a while after the first, are refused with no window and none of the app's code run,
@@ -1865,7 +1953,7 @@ def from_bus(work):
                "first_call": fc[-1:], "stderr": None if fc else panics.lines(panics.err)[-5:]})
     finally:
         for x in (app, quiet, edge, held, panics, kept, unseen, slow_first, taken_refused, taken_ended, gone_early, late, late_kept,
-                  kept_gone_early, kept_panics, in_home):
+                  kept_gone_early, kept_panics, in_home, settings):
             os.remove(x.service)
             x.stop()
 

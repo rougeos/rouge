@@ -1,6 +1,7 @@
 # @rouge-kit/apps
 
-Opening a file in another app, and the apps that open it. It runs in the calling app, with that
+Opening files in other apps, the apps that open them, starting an app, opening Settings at a page, and matching
+names against the filters of a file dialog. It runs in the calling app, with that
 app's permissions; there is no service behind it. How a default is found, and why, is in
 [docs/proposals/default-apps.md](../../docs/proposals/default-apps.md); how it is built is in
 [docs/proposals/open-file.md](../../docs/proposals/open-file.md).
@@ -35,7 +36,13 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | --- | --- |
 | `openFile(path, options?)` | Opens a file in the default app for its kind: a double click, Open. |
 | `openFileWith(path, appId, options?)` | Opens it in this app, once: a line of the Open With menu. It changes no default. |
+| `openFiles(paths, options?)` | Opens each file in the default app for its kind: Return on a selection. One answer for each path, in their order. |
+| `openFilesWith(paths, appId, options?)` | The same, all in this app, once. |
+| `startApp(appId, options?)` | Starts an app, or has the one that runs come forward: a press on its icon. The section "Starting an app" has the rest. |
+| `openSettings({ page, kind? })` | Opens Settings at a page, for the person to change something there. The section "A page of Settings" has the rest. |
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
+| `appsForFiles(paths)` | For the Open With menu of a selection: `files`, what `appsForFile` says of each, and `common`, the apps that every file has. Empty, they have none in common; `undefined`, a file has no list, being missing or not readable. |
+| `matchFilters(names, filters, options?)` | Which names of a folder each filter of a file dialog lets through. The section "Filters of a file dialog" has the rest. |
 
 - **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is read byte for byte, for a Linux
   name that is not text: its kind and its apps are found, and most apps answer `nameNotCarried`. No
@@ -45,17 +52,171 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 - **Show that it waits.** The answer comes when the app has taken the file, usually well within a
   second, but it can take about 45 seconds: 10 for a disk that does not answer, 10 for the app to
   start and 22 for its answer. Do not send the same open twice meanwhile.
-- **Several files** are opened one after the other for now, each answer awaited. An app of ours takes at most
-  10 calls a second from one caller and refuses more (`refused`, `byApp`).
+- **Call it first thing in the press's handler.** The app that opens the file then comes in front with the
+  keyboard, for that press. Today this holds for a press in a piece of the shell (`<ShellSurface>`). From an
+  ordinary window the app opens all the same, maybe behind yours.
+- **Several files go in one call,** never in one `openFile` each: an app of ours takes at most 10 calls a
+  second from one caller and refuses more (`refused`, `byApp`). The section below has the rest.
 - **`options.signal`** gives the request up, and the promise settles at once: `canceled` if nothing
   was handed over, which then never is, else `noAnswer`. An app that was being started for the file may
   open all the same, without it.
 - **A promise rejects only for a mistake in the code**: a path that is not absolute, or a native
   module older than the package.
 
+## Several files
+
+- **An app gets its files together, in the order you passed them:** an app of ours as one launch,
+  `{ kind: "open", paths }`. How many windows it opens for them is its own choice.
+- **Each file is judged by itself.** One that is missing, has no app or needs a choice has that answer,
+  and the others open. To ask once for all the files of a kind, collect those that answered `needsChoice`
+  and call `openFilesWith`.
+- **An app takes or refuses its files together,** so its answer is that of each of them. One file outside
+  Home, sent to an app that opens only what is in Home, keeps that app's others from opening.
+- **One app comes forward,** the one of the first file that goes to any.
+- **At most `MAX_FILES` (256) in one call.** With more, nothing opens and every answer is `refused`, `tooMany`
+  (`appsForFiles`: `tooMany`). Say it before you ask.
+- **At most 16 programs are started by one call.** Some apps take one file at a time and are started once for
+  each. If such an app's files would need more starts than are left, it gets none of them, and each is
+  answered `tooMany`. When one start fails or is not answered, the app's next files are not tried
+  (`startFailed`). Apps of ours are not concerned: they get one launch, however many the files.
+- **It answers when every app has.** The apps are asked at the same time. An app that is started once for each
+  file can take longer than the 45 seconds; pass a `signal`. Giving up answers for each file: `delivered` if its
+  app had taken it, `noAnswer` if it was on its way, else `canceled`.
+
+## Starting an app
+
+`startApp(appId)` takes an id of `apps.names` ([@rouge-kit/system](../system/README.md)): the list is there. It is
+for the desktop's parts and the apps we ship.
+
+| `kind` | With | |
+| --- | --- | --- |
+| `activated` | `app` | It ran, and was asked to come forward. |
+| `started` | `app` | It did not run and has been started. |
+| `canceled` | | Given up through the `signal` before it was asked anything. |
+| `appMissing` | | It is not installed any more, or is disabled. |
+| `refused` | `reason`, `app` | `byApp`: the app refused. `sandboxed`, with no `app`: this app runs in a sandbox. |
+| `noAnswer` | `app` | It was asked, or was being started, and nothing came of it in time or before you gave it up. It may still open. |
+| `startFailed` | `app` | It could not be started, or needs a terminal. |
+
+- **An app that only its command line reaches is `started` every time,** also when a copy of it runs: any
+  installed as a Flatpak, for one. Only the compositor knows its windows. The dock brings one forward by
+  itself, and calls this when there is none.
+- **It comes in front for a press,** as with a file. With no press it opens behind, or asks for attention.
+- **An app that is not listed starts too** (`isUnlisted`): what to show is the caller's.
+
+## A page of Settings
+
+An app cannot change a setting, such as which app opens PDF files. It can take the person to the page:
+
+```ts
+const result = await openSettings({ page: "apps.defaults", kind: "application/pdf" });
+```
+
+- **Only for a press by the person,** first thing in its handler: a button such as "Choose the app for PDF
+  files…". Never by itself, at start or on a timer. Nothing checks this yet, so it is yours to keep.
+- **`page`** is one of a short list. Today that is `apps.defaults`, Default Apps. `kind` is the kind of file it
+  is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail. The links of
+  Settings itself (`x-scheme-handler/rouge-settings`) have no app to choose, and reject.
+- **It answers `delivered` or `unconfirmed`,** and no more: not whether the page has that kind, which app is
+  the default, or what the person did.
+- **`unconfirmed` means that nobody confirmed it,** not that nothing happened. Settings may be missing, or it may
+  have the request and still open. Say that Settings did not answer, if you say anything.
+- **A page or a kind that is not well formed rejects:** a mistake in the code.
+- **It goes to the system's own Settings,** whatever other app says it takes such links. Where there is none,
+  or in a sandbox, the answer is `unconfirmed`. Sandboxed apps will send the same link through the portal;
+  that is not built.
+
+Settings gets the link as a launch (`{ kind: "link", uri }`) and reads it with `readSettingsLink(uri)`: the page
+and the kind, or `undefined` for a page that is not on the list. It never shows the link's text, and does not say
+who asked, since it cannot know. In Default Apps it leaves the kind `x-scheme-handler/rouge-settings` out.
+
+## Filters of a file dialog
+
+An app that asks for an Open or Save dialog can send filters: "Images" for `image/*`, "Text" for `*.txt`.
+`matchFilters` says which names of a folder each of them lets through. It is for the app that shows the dialog.
+
+```ts
+const result = await matchFilters(names, filters, { signal });
+if (result.kind === "matched") {
+  const isShown = result.matches.fits(row, filter);
+}
+```
+
+- **Pass all the filters in one call.** When the person chooses another one, the answer is already there.
+- **`names`** are those of the folder's files, as text or as bytes. Leave folders out and show them always.
+  Answers go by the index in your list, so your own bytes stay as they are.
+- **No file is looked at.** A name is matched by its text alone, so nothing is read and no access is needed.
+- **A kind** (`text/plain`, `image/*`) lets through every file of that kind, and of the kinds that belong to it:
+  `text/plain` shows `x.py` too. The case of the name does not count.
+- **A pattern** (`*.png`) keeps its case: `*.png` does not show `A.PNG`, and `*.[pP][nN][gG]` does.
+- **A file that fits any kind or pattern of a filter is let through.** `*/*`, `application/octet-stream` and the
+  pattern `*` let through every file. A filter with neither kinds nor patterns lets through none.
+- **`isUnknown(row)`** is true for a name that the image's MIME database has no kind for. A filter by kind then
+  cannot tell, and does not let the name through: give the person a way to choose such a file all the same.
+  When no filter of the call needed the database, it is false for every name.
+- **A name that is not text** is matched with a stand-in character for what is not text, so `*.png` still finds
+  it. That is for the match alone and can differ from the label you show: pass the name's own bytes, and tell
+  two files apart by those.
+- **At most `MAX_NAMES` (65,536) names in one call,** 256 filters, and 2,048 kinds and patterns in all, each of at
+  most 255 bytes. Past one of these it rejects. Pass a longer folder in several calls.
+- **It runs on a thread of its own.** `signal` gives it up at once (`canceled`): use it when the person leaves
+  the folder. Filters come from another app and can be made to take long, so show the folder without waiting.
+
+## Dialogs for other apps
+
+A sandboxed app does not draw its own Open and Save dialogs: it asks the desktop, which has Files show them.
+`serveFileRequests` is Files' side of that. No other app is ever asked.
+
+```ts
+const stop = serveFileRequests({
+  serves: ["openFiles", "openSeveralFiles", "save", "filters"],
+  choose: async (request, turn) => {
+    const picked = await dialogs.open(request, turn.signal);
+    if (!picked) return { kind: "canceled" };
+    const result = await turn.pinChoice(picked);
+    // …say what `changed`, and let the person go on
+    return { kind: "chosen", choice: result.choice, filter: picked.filter };
+  },
+  active: () => dialogs.all.map(({ id, isShown }) => ({ id, isWaitingForPerson: isShown })),
+});
+```
+
+- **Call it once, before the first render,** and declare `runsWithoutWindow` in `package.json`: the desktop starts
+  Files for a request, and no window of its own opens. What comes before the call waits for it.
+- **`choose` is called once for each request.** Several can be open at once. What `serves` leaves out is refused
+  before `choose` hears of it. Without `openSeveralFiles`, a request for several files asks for one.
+- **When `turn.signal` is aborted, close the dialog at once.** The app that asked is gone or gave up, and nothing
+  you answer goes anywhere.
+- **What another app wrote is shown as text and nothing more.** `app.name` alone is safe as a name: it is that of
+  the installed app. `title` and `acceptLabel` are the app's own words, `parent` is for the dialog's window alone, and
+  `folder` and `file` may not exist.
+- **Confirm with `pinChoice`.** Pass the folder and each item as `identifyEntries` of `@rouge-kit/fs` saw them when
+  the person chose. It looks at them once more and holds them. Only what it `pinned` can be sent.
+
+| `kind` | With | |
+| --- | --- | --- |
+| `pinned` | `choice` | Everything is as it was shown. Return it as `chosen`, or let it go with `releaseChoice`. |
+| `changed` | `items` | These are now other files, are gone, or took a name that was free. Show them again, and ask again before anything is replaced. |
+| `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, or a folder where files are chosen. |
+| `folderUnavailable` | | The folder is gone, is another one, or could not be opened. |
+| `noAnswer` | | The disk stood still for 5 seconds, or it took 30 in all. The person can try again or choose another place. |
+| `superseded` | | Another `pinChoice` or `releaseChoice` came after it, or the request ended. It comes at once. |
+
+- **Many files on a slow disk can take up to 30 seconds.** Show that the dialog is at work, and keep Cancel
+  working: call `releaseChoice`, and `pinChoice` answers `superseded`.
+- **On a USB stick or a network folder nothing may prove which file is which.** The choice then goes on: only a file
+  that is gone, or one that took a free name, is `changed` there. A row that `identifyEntries` could not prove on
+  another disk is `changed` if it can be proved now: ask again, and let the person look.
+- **`active` says which requests you have,** when the desktop asks. One that is not in it for 15 seconds is ended.
+  If it throws, the log says so, and your requests stand as you last said.
+  `isWaitingForPerson` is true from the dialog's first picture until it closes, `pinChoice` included. The person has
+  no time limit. What you do before and after has one: about 10 seconds from the close to the answer.
+- **When Files quits,** a request that `choose` was called for has failed. One that it was not called for goes to the
+  next Files.
+
 ## What a request came to
 
-Only `delivered` handed the file over, and `noAnswer` may have. No second app is ever tried.
+For a file. Only `delivered` handed the file over, and `noAnswer` may have. No second app is ever tried.
 
 | `kind` | With | |
 | --- | --- | --- |
@@ -68,7 +229,7 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | `appMissing` | | `openFileWith`: that app is not installed any more, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | The app does not open this kind. |
 | `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which few apps can be given yet, or it is too long. |
-| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. The next two have no `app`, and `appsForFile` gives them too. `temporaryFolder`: the file is in `/tmp` or `/var/tmp`, or reached through one: no app is given it from there (below). `sandboxed`: this app runs in a sandbox, where files are not opened this way yet. |
+| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. The next two have no `app`, and `appsForFile` gives them too. `temporaryFolder`: the file is in `/tmp` or `/var/tmp`, or reached through one: no app is given it from there (below). `sandboxed`: this app runs in a sandbox, where files are not opened this way yet. `tooMany` has no `app` either (above). |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
 | `startFailed` | `app` | The app could not be started, ended while it was starting, or needs a terminal. |
 
@@ -86,6 +247,14 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
   A link that leads through one of them counts too.
 - **A name that is not text goes only where bytes can**, whether the app takes a path or an address: today
   to an app that is started where there is no user manager. Everywhere else it is `nameNotCarried`.
+- **The app is given the path, not the file you looked at.** If another document takes that name while the app is
+  starting, the app opens the new one, and the answer is `delivered`. Nothing is looked at again before the path is
+  sent. An app of ours looks at what is there when it gets the path: a file that is gone is `fileUnreadable`, with no
+  `code`, and none of the files sent with it are taken.
+- **More than three files on a disk that does not answer** can keep those after them in the call from being
+  looked at: all are then `fileUnreadable`, `ETIMEDOUT`, after 10 seconds. The files before them still open.
+- **An app whose program is on a disk that does not answer** is listed all the same, and its files are
+  `startFailed`. Whether it is there is not known, and another app is not used in its place unasked.
 - **An entry that would have a shell run the file's name is left out** (`sh -c %f`, `sh -c 'view '%f`): a
   name can hold a command. `sh -c 'view "$1"' sh %f` is taken.
 
@@ -93,4 +262,7 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 
 `npm test` in this folder. The rules and hostile entries are checked in Rust
 (`crates/core/src/apps.rs`, `crates/core/tests/entries_hostile.rs`). `test/openFile.test.mjs` opens
-files in real processes, on Linux, with the native module built with the checks' hooks.
+files and starts apps in real processes, on Linux, with the native module built with the checks' hooks. What a
+filter lets through is checked in `crates/core/src/filters.rs`, and the call in `test/matchFilters.test.mjs`. The
+dialogs of other apps are checked in `crates/core/src/file_requests.rs` and `test/serveFileRequests.test.mjs`, with a
+stand-in for the desktop's portal service.

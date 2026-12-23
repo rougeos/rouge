@@ -67,8 +67,8 @@ use smithay::{
                 WlrLayerShellState,
             },
             xdg::{
-                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XDG_POPUP_ROLE, XdgPopupSurfaceData, XdgShellHandler,
-                XdgShellState, XdgToplevelSurfaceData,
+                PopupSurface, PositionerState, ShellClient, SurfaceCachedState as XdgSurfaceCachedState, ToplevelSurface,
+                XDG_POPUP_ROLE, XdgPopupSurfaceData, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
                 decoration::{XdgDecorationHandler, XdgDecorationState},
             },
         },
@@ -103,6 +103,9 @@ pub struct WinData {
     /// configure until the client acknowledges one carrying it carries it
     /// too (one held back included); then the size before comes back.
     pub fit: Option<(Size<i32, Logical>, PendingSize)>,
+    /// The size its configures ask for (a person's resize, the size back
+    /// from maximized), once its client has had it (`size_left`, T983).
+    pub taken: PendingSize,
     /// Its size when the compositor placed it (`place`; the fitted size
     /// when it was asked for one), and whether the person has moved or
     /// resized it since: a window nobody moved or resized is placed again
@@ -118,6 +121,9 @@ pub struct WinData {
     /// not ask for it (activation.rs). Until it has the keyboard, or is no
     /// longer shown.
     pub attention: bool,
+    /// It opened without the person having asked for it, and has not had the
+    /// keyboard since (activation.rs, `open_unasked`).
+    pub unasked: bool,
 }
 
 /// Whether nobody has moved or resized a window since the compositor
@@ -677,7 +683,7 @@ impl Comp {
 
     /// Whether a surface is a mapped layer surface that takes the keyboard
     /// (on demand or exclusively).
-    fn layer_takes_keyboard(&self, surface: &WlSurface) -> bool {
+    pub fn layer_takes_keyboard(&self, surface: &WlSurface) -> bool {
         let map = layer_map_for_output(&self.output);
         map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some_and(|l| l.can_receive_keyboard_focus())
     }
@@ -742,7 +748,7 @@ impl Comp {
             && self.popups.find_popup(&f).is_none()
         {
             let back = self.focus_return.take().and_then(|s| self.window_for_surface(&s)).filter(|w| self.space.element_location(w).is_some());
-            match back.or_else(|| self.space.elements().last().cloned()) {
+            match back.or_else(|| self.next_window()) {
                 Some(w) => self.focus_window(&w),
                 None => kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial()),
             }
@@ -814,7 +820,7 @@ impl Comp {
 
     /// Where new windows go: the usable area, or the output when the
     /// usable area is shorter than a bar and a point (N8 C).
-    fn place_area(&self) -> Rectangle<i32, Logical> {
+    pub(crate) fn place_area(&self) -> Rectangle<i32, Logical> {
         let u = self.usable_rect();
         if u.size.w < 1 || u.size.h < crate::decorations::BAR + 1 { self.output_rect() } else { u }
     }
@@ -833,22 +839,38 @@ impl Comp {
     /// The size a new window too big for the place area is asked to take
     /// (T299), None when it fits: each side on its own, a side that fits
     /// kept, one that does not the area's less `FIT_MARGIN` at each end
-    /// (the bar counted in the height).
+    /// (the bar counted in the height), but never less than the smallest
+    /// size its client said it takes.
     fn first_fit(&self, window: &Window) -> Option<Size<i32, Logical>> {
-        self.fit_size(crate::shape::geometry(window).size, Self::bar_of(window))
+        self.fit_size(window, crate::shape::geometry(window).size)
     }
 
-    /// The size a window of `size` with a bar of `bar` points is fitted to
-    /// in the place area (`first_fit`'s rule), None when it fits.
-    pub(crate) fn fit_size(&self, size: Size<i32, Logical>, bar: i32) -> Option<Size<i32, Logical>> {
+    /// The smallest size a window's client said it takes
+    /// (xdg_toplevel.set_min_size); 0 on a side it said nothing of. The
+    /// client's numbers, bounded as its geometry is (`shape::sane_rect`).
+    pub(crate) fn smallest_of(window: &Window) -> Size<i32, Logical> {
+        let said = window.toplevel().map_or_else(Size::default, |t| {
+            with_states(t.wl_surface(), |s| s.cached_state.get::<XdgSurfaceCachedState>().current().min_size)
+        });
+        crate::shape::sane_rect(Rectangle::new(Point::default(), said)).size
+    }
+
+    /// The size `window`, were it of `size`, is fitted to in the place area
+    /// (`first_fit`'s rule), None when it fits. Asked for less than its
+    /// smallest size, an app may take that once and go back to its smallest
+    /// at its next choice, below the screen (T956); so it is not asked, and
+    /// what of it does not fit is past the area's far edge.
+    pub(crate) fn fit_size(&self, window: &Window, size: Size<i32, Logical>) -> Option<Size<i32, Logical>> {
+        let (bar, min) = (Self::bar_of(window), Self::smallest_of(window));
         let out = self.place_area();
         let fits_w = size.w <= out.size.w;
         let fits_h = size.h.saturating_add(bar) <= out.size.h;
         if fits_w && fits_h {
             return None;
         }
-        let w = if fits_w { size.w } else { out.size.w.saturating_sub(2 * FIT_MARGIN).max(1) };
-        let h = if fits_h { size.h } else { out.size.h.saturating_sub(2 * FIT_MARGIN).saturating_sub(bar).max(1) };
+        // Never larger than it is.
+        let w = if fits_w { size.w } else { out.size.w.saturating_sub(2 * FIT_MARGIN).max(min.w).min(size.w).max(1) };
+        let h = if fits_h { size.h } else { out.size.h.saturating_sub(2 * FIT_MARGIN).saturating_sub(bar).max(min.h).min(size.h).max(1) };
         Some((w, h).into())
     }
 
@@ -921,7 +943,7 @@ impl Comp {
     fn place_at_sized(&mut self, window: &Window, step: Option<i32>, size: Size<i32, Logical>) -> Point<i32, Logical> {
         let out = self.place_area();
         let bar = Self::bar_of(window);
-        let fit = self.fit_size(size, bar);
+        let fit = self.fit_size(window, size);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().placed_size = Some(fit.unwrap_or(size));
         }
@@ -954,6 +976,17 @@ impl Comp {
         let bar = if crate::decorations::frame_asked(tl) { crate::decorations::BAR } else { 0 };
         let within = |side: i32| side.saturating_sub(2 * FIT_MARGIN);
         (within(out.w).max(1), within(out.h).saturating_sub(bar).max(1)).into()
+    }
+
+    /// A window told its room anew, with its next configure. Never less than
+    /// `size`, the one a change of scale leaves it with, which may reach the
+    /// area's edges: told less, an app that keeps within its bounds would
+    /// shrink at the next configure that asks for no size (T956).
+    pub(crate) fn tell_room(&self, window: &Window, size: Size<i32, Logical>) {
+        if let Some(tl) = window.toplevel() {
+            let room = self.room_told(tl);
+            tl.with_pending_state(|s| s.bounds = Some((room.w.max(size.w), room.h.max(size.h)).into()));
+        }
     }
 
     /// A popup's parents are walked by the compositor, at most
@@ -1252,7 +1285,7 @@ impl Comp {
     /// A move or resize grab given to the client of `surface`.
     fn note_client_grab(&mut self, surface: &WlSurface, serial: Serial) {
         if let Some(c) = surface.client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, nobody: false });
         }
     }
 
@@ -1682,14 +1715,7 @@ impl Comp {
             return;
         }
         self.focus_return = None;
-        let kb = self.seat.get_keyboard().unwrap();
-        if kb.current_focus().is_some() {
-            kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
-            // Smithay calls `focus_changed` when the focus is set, never when it is
-            // unset: the selections, the popup serials and the feed are told here.
-            let seat = self.seat.clone();
-            SeatHandler::focus_changed(self, &seat, None);
-        }
+        self.keyboard_to_nobody();
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         for w in &windows {
             w.set_activated(false);
@@ -1701,7 +1727,7 @@ impl Comp {
     }
 
     /// A layer surface's layer (`root`: its own surface).
-    fn layer_of(&self, root: &WlSurface) -> Option<Layer> {
+    pub fn layer_of(&self, root: &WlSurface) -> Option<Layer> {
         layer_map_for_output(&self.output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).map(|l| l.layer())
     }
 
@@ -1897,6 +1923,9 @@ pub struct ClientGrab {
     /// For a popup grab, the grab itself: what it holds once one of its
     /// popups is gone (`popup_gone`).
     pub popup: Option<smithay::desktop::PopupGrab<Comp>>,
+    /// For a popup grab, that no window was active as it began (a press on
+    /// the desktop came before): a bar's menu leaves it so (T879).
+    pub nobody: bool,
 }
 
 /// How far in from the place area's edges a new window too big for it is
@@ -1916,6 +1945,27 @@ fn fit_acked(w: &Window, tl: &ToplevelSurface, acked: PendingSize) {
     } else if acked == Some(fit) {
         tl.with_pending_state(|s| s.size = before);
         d.borrow_mut().fit = None;
+    }
+}
+
+/// At a window's commit: once its client has had the size it was given (a
+/// person's resize, the size back from maximized) and has left it for one of
+/// its own, the configures to come ask for none. The size given would else
+/// stay in each of them, and the next one, sent for another reason (the
+/// window is no longer active), would undo the client's choice (T983). Not
+/// judged during a resize, nor before every configure is acknowledged: a
+/// client on its way to the size it was given has not left it.
+fn size_left(w: &Window) {
+    let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
+    let mut d = d.borrow_mut();
+    let (given, resizing) = tl.with_pending_state(|s| (s.size, s.states.contains(xdg_toplevel::State::Resizing)));
+    if given.is_none() || crate::mode::mode_of(w) != crate::mode::Mode::Normal {
+        d.taken = None;
+    } else if given == Some(w.geometry().size) {
+        d.taken = given;
+    } else if d.taken == given && d.fit.is_none() && !resizing && crate::mode::outstanding(tl) == 0 {
+        d.taken = None;
+        tl.with_pending_state(|s| s.size = None);
     }
 }
 
@@ -2060,6 +2110,7 @@ impl CompositorHandler for Comp {
                 if has_buffer(surface) {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
+                    size_left(&window);
                 } else {
                     unmapped = self.unmap_window(&window);
                 }
@@ -2102,9 +2153,9 @@ fn has_buffer(surface: &WlSurface) -> bool {
 }
 
 impl Comp {
-    /// A toplevel's first commit with a buffer: place it, show it, focus it.
-    /// (Taking the focus on map is what lets a window the user just opened
-    /// come to the front; README, "Security notes".)
+    /// A toplevel's first commit with a buffer: place it, show it, and give
+    /// it the keyboard if the person asked for it (activation.rs,
+    /// `opens_in_front`); else it goes under the window that has it.
     fn map_if_ready(&mut self, window: &Window) {
         let Some(idx) = self.unmapped.iter().position(|w| w == window) else { return };
         if window.geometry().size.w <= 0 {
@@ -2122,6 +2173,8 @@ impl Comp {
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = true;
         }
+        // Judged before it is shown, by who has the keyboard now.
+        let in_front = self.opens_in_front(window);
         self.space.map_element(window.clone(), loc, false);
         if self.frames.first_window_ms.is_none() {
             self.frames.first_window_ms = Some(self.ms_since_start());
@@ -2129,8 +2182,15 @@ impl Comp {
         // Not while a grab (a menu, a move) holds the input.
         let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
-        if !grabbed {
-            self.focus_window(window);
+        match in_front {
+            None => self.open_unasked(window),
+            Some(_) if grabbed => {}
+            Some(how) => {
+                if how == crate::activation::InFront::Follows {
+                    self.activation.presses.followed_by_one();
+                }
+                self.focus_window(window);
+            }
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
         self.feed_sync();
@@ -2182,8 +2242,10 @@ impl Comp {
             let mut d = d.borrow_mut();
             d.mapped = false;
             d.step = None;
-            d.attention = false;
+            (d.attention, d.unasked) = (false, false);
         }
+        // The mark goes with the picture.
+        self.feed_attention();
         self.unmapped.push(window.clone());
         self.focus_after_loss(window);
         self.refresh_pointer_focus();
@@ -2198,6 +2260,9 @@ impl Comp {
     fn focus_after_loss(&mut self, gone: &Window) {
         if !self.keyboard_on(gone) {
             return;
+        }
+        if let Some(c) = client_id(gone) {
+            self.activation.presses.closes(c, std::time::Instant::now());
         }
         let kb = self.seat.get_keyboard().unwrap();
         if kb.is_grabbed()
@@ -2229,16 +2294,64 @@ impl Comp {
         &root == tl.wl_surface()
     }
 
+    /// The window that gets the keyboard when the one that had it goes: the
+    /// topmost, but one that the person never asked for only when there is no
+    /// other. Such a one may lie right under a dialog, and would take the
+    /// keyboard from the app the person is in as the dialog closes.
+    fn next_window(&self) -> Option<Window> {
+        let is_asked = |w: &&Window| w.user_data().get::<RefCell<WinData>>().is_none_or(|d| !d.borrow().unasked);
+        self.space.elements().rfind(is_asked).or_else(|| self.space.elements().next_back()).cloned()
+    }
+
     /// The keyboard to where it goes when what had it went: an exclusive
-    /// layer surface, else the window on top, else nothing.
+    /// layer surface, else a window (`next_window`), else nothing.
     pub fn keyboard_to_top(&mut self) {
         if let Some(l) = self.exclusive_layer() {
             self.focus_layer(&l);
-        } else if let Some(next) = self.space.elements().last().cloned() {
+        } else if let Some(next) = self.next_window() {
             self.focus_window(&next);
         } else {
             let kb = self.seat.get_keyboard().unwrap();
             kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    /// The keyboard to nobody: until a window is pressed or maps.
+    fn keyboard_to_nobody(&mut self) {
+        let kb = self.seat.get_keyboard().unwrap();
+        if kb.current_focus().is_some() {
+            kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
+            // Smithay calls `focus_changed` when the focus is set, never when it is
+            // unset: the selections, the popup serials and the feed are told here.
+            let seat = self.seat.clone();
+            SeatHandler::focus_changed(self, &seat, None);
+        }
+    }
+
+    /// Whether the window on top is the active one: else none is.
+    fn top_is_active(&self) -> bool {
+        let top = self.space.elements().last().and_then(|w| w.toplevel());
+        top.is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated)))
+    }
+
+    /// The keyboard once a menu's grab has ended. `root`: the window or the
+    /// layer surface the menu hangs from; `nobody`: `ClientGrab::nobody`.
+    /// To the root, if it is a window on screen or a layer surface that takes
+    /// the keyboard. A bar never takes it: back to the window on top, which
+    /// stayed active while the menu had the keyboard; or to nobody, if no
+    /// window was active as the menu opened and none is now, so that a menu
+    /// opened and closed activates nothing (T879). With the root gone, on to
+    /// the top (T441).
+    pub fn keyboard_after_menu(&mut self, root: Option<WlSurface>, nobody: bool) {
+        let keyboard = self.seat.get_keyboard().unwrap();
+        match root.filter(|r| r.alive()) {
+            Some(r) if self.window_of(&r).is_some() || self.layer_takes_keyboard(&r) => {
+                if keyboard.current_focus().as_ref() != Some(&r) {
+                    keyboard.set_focus(self, Some(r), smithay::utils::SERIAL_COUNTER.next_serial());
+                }
+            }
+            Some(r) if nobody && !self.top_is_active() && self.layer_of(&r).is_some() && self.exclusive_layer().is_none() => self.keyboard_to_nobody(),
+            _ => self.keyboard_to_top(),
         }
     }
 
@@ -2252,7 +2365,7 @@ impl Comp {
     /// it was: nothing moves.
     fn popup_gone(&mut self) {
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
-        let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) else { return };
+        let Some((serial, grab, nobody)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?, g.nobody))) else { return };
         let keyboard = self.seat.get_keyboard().unwrap();
         let pointer = self.seat.get_pointer().unwrap();
         let holds_keyboard = keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
@@ -2268,14 +2381,17 @@ impl Comp {
         if holds_keyboard {
             if ended {
                 keyboard.unset_grab(self);
-                // To the window if it is one on screen (or a layer surface
-                // that takes the keyboard), else on (T441).
-                match to.filter(|r| r.alive() && (self.window_of(r).is_some() || self.layer_takes_keyboard(r))) {
-                    Some(root) if keyboard.current_focus().as_ref() != Some(&root) => {
-                        keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
-                    }
-                    Some(_) => {}
-                    None => self.keyboard_to_top(),
+                // A bar's press opens its next title's menu too (the pointer
+                // slides from one to the next), though the keyboard goes back
+                // to the window between the two, which drops the serials of
+                // the clients it left (`focus_changed`). Only the shell has
+                // layer surfaces.
+                let bar = to.as_ref().filter(|r| r.alive() && self.layer_of(r).is_some()).and_then(|r| r.client()).map(|c| c.id());
+                let presses: Vec<_> = self.recent_input.iter().filter(|(_, c)| Some(c) == bar.as_ref()).cloned().collect();
+                self.keyboard_after_menu(to, nobody);
+                if !presses.is_empty() {
+                    self.recent_input.retain(|(_, c)| Some(c) != bar.as_ref());
+                    self.recent_input.extend(presses);
                 }
             } else if keyboard.current_focus() != to {
                 // The grab takes the focus it holds itself.
@@ -2292,12 +2408,11 @@ impl Comp {
 
     /// A press at `pos` while a popup grab of ours holds the pointer, on
     /// nothing or on a surface of another client than the grab's: the whole
-    /// chain dismissed and both grabs ended here (the pointer grab's own end
-    /// puts the keyboard on the chain's window); true if so, and the press
+    /// chain dismissed and both grabs ended here; true if so, and the press
     /// is then the caller's to keep from every client (T583).
     fn menu_press_outside(&mut self, pos: Point<f64, Logical>) -> bool {
-        use smithay::desktop::{PopupPointerGrab, PopupUngrabStrategy};
-        let Some((client, serial, mut grab)) = self.client_grab.as_ref().and_then(|g| Some((g.client.clone(), g.serial, g.popup.clone()?))) else {
+        use smithay::desktop::PopupPointerGrab;
+        let Some((client, serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.client.clone(), g.serial, g.popup.clone()?))) else {
             return false;
         };
         let pointer = self.seat.get_pointer().unwrap();
@@ -2308,21 +2423,30 @@ impl Comp {
         if under.and_then(|s| s.client()).is_some_and(|c| c.id() == client) {
             return false;
         }
+        self.end_menus(serial, grab);
+        true
+    }
+
+    /// The chain of menus a popup grab of ours holds (`client_grab`, its
+    /// serial and its grab) dismissed, and what is left of the grab ended.
+    /// The keyboard's part first, as in `popup_gone`: the pointer grab's own
+    /// end would put the keyboard on the chain's root, also on a bar that
+    /// never takes it (T879).
+    fn end_menus(&mut self, serial: Serial, mut grab: smithay::desktop::PopupGrab<Self>) {
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
+        let (root, nobody) = self.client_grab.take().map_or((None, false), |g| (g.popup_root, g.nobody));
         let _ = grab.ungrab(PopupUngrabStrategy::All);
-        pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
         let keyboard = self.seat.get_keyboard().unwrap();
-        if keyboard.with_grab(|s, g| s == serial && g.is::<smithay::desktop::PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
-            // Not ended by the pointer grab's end (its serial no longer the
-            // keyboard grab's): ended here, the keyboard on the root.
+        if keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
             keyboard.unset_grab(self);
-            if let Some(root) = self.client_grab.as_ref().and_then(|g| g.popup_root.clone()).filter(|r| r.alive()) {
-                keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
-            }
+            self.keyboard_after_menu(root, nobody);
         }
-        self.client_grab = None;
+        let pointer = self.seat.get_pointer().unwrap();
+        if pointer.with_grab(|s, g| s == serial && g.is::<PopupPointerGrab<Comp>>()).unwrap_or(false) {
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
+        }
         // The pointer's focus follows what is under it now, at the loop's pass.
         self.pointer_recheck = true;
-        true
     }
 
     /// The pointer's focus again, where it stands: after the scene under it
@@ -2523,7 +2647,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None, attention: false }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false }));
         self.unmapped.push(window);
     }
 
@@ -2550,6 +2674,7 @@ impl XdgShellHandler for Comp {
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = window else { return };
         self.space.unmap_elem(&window);
+        self.feed_attention();
         self.end_move_resize(&window);
         self.focus_after_loss(&window);
         self.refresh_pointer_focus();
@@ -2653,7 +2778,8 @@ impl XdgShellHandler for Comp {
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
         if let Some(c) = surface.wl_surface().client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab) });
+            let nobody = !self.top_is_active();
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), nobody });
         }
     }
 
@@ -2757,6 +2883,12 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
+        // A menu of its still open goes with it: nobody would see it, and it
+        // would keep the keyboard (T879).
+        let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(surface.wl_surface())).and_then(|g| Some((g.serial, g.popup.clone()?)));
+        if let Some((serial, grab)) = menu {
+            self.end_menus(serial, grab);
+        }
         let mut map = layer_map_for_output(&self.output);
         let layer = map.layers().find(|l| l.layer_surface() == &surface).cloned();
         if let Some(layer) = layer {
@@ -2863,8 +2995,10 @@ impl SeatHandler for Comp {
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()
         {
-            d.borrow_mut().attention = false;
+            let mut d = d.borrow_mut();
+            (d.attention, d.unasked) = (false, false);
         }
+        self.feed_attention();
         self.feed_focus(focused);
     }
 }
@@ -2917,7 +3051,7 @@ impl WaylandDndGrabHandler for Comp {
                 if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
                     self.activating = None;
                 }
-                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None });
+                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, nobody: false });
             }
             GrabType::Touch => source.cancel(),
         }

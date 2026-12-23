@@ -1,0 +1,230 @@
+diff --git a/crates/rune-el/src/runtime/cx.rs b/crates/rune-el/src/runtime/cx.rs
+index 41b86598..27ec72d2 100644
+--- a/crates/rune-el/src/runtime/cx.rs
++++ b/crates/rune-el/src/runtime/cx.rs
+@@ -330,6 +330,7 @@ impl CxCore {
+         decoration_mode -> crate::DecorationMode => decoration_mode;
+         tiled_edges -> Option<crate::TiledEdges> => tiled_edges;
+         window_actions -> crate::WindowActions => actions;
++        is_being_resized -> bool => resizing;
+     }
+     cx_core_methods! { @pointer hover_none, touch_controls }
+ 
+diff --git a/crates/rune-el/src/runtime/cx/window.rs b/crates/rune-el/src/runtime/cx/window.rs
+index 4a10b3fa..73bb0c60 100644
+--- a/crates/rune-el/src/runtime/cx/window.rs
++++ b/crates/rune-el/src/runtime/cx/window.rs
+@@ -406,6 +406,19 @@ impl<S> Cx<S> {
+     /// ```
+     #[inline(always)]
+     pub fn tiled_edges(&self) -> Option<crate::TiledEdges> { self.core.tiled_edges() }
++    /// Whether the person is resizing this window: dragging an edge or a corner of it.
++    ///
++    /// A size the window takes meanwhile is the person's; any other was asked by the app, or given
++    /// by the window manager on its own. The view runs again when the drag starts and when it ends,
++    /// and at the end the window has the size it was left at.
++    ///
++    /// - **Linux Wayland**: the compositor's `xdg_toplevel` `RESIZING` state. A compositor may say
++    ///   it for a tiled window too: see [`Self::tiled_edges`].
++    /// - **macOS**: AppKit's live resize (`NSWindow.inLiveResize`).
++    /// - **X11, Windows, web, overlays and headless runs**: `false`, unless set in headless runs
++    ///   with [`Runtime::set_window_manager_state`].
++    #[inline(always)]
++    pub fn is_being_resized(&self) -> bool { self.core.is_being_resized() }
+     /// Window actions the window manager allows for this window, with `None` for any action the
+     /// platform or window manager did not report.
+     ///
+diff --git a/crates/rune-el/src/window/wm_state.rs b/crates/rune-el/src/window/wm_state.rs
+index fbc42969..44ea1048 100644
+--- a/crates/rune-el/src/window/wm_state.rs
++++ b/crates/rune-el/src/window/wm_state.rs
+@@ -219,6 +219,8 @@ pub struct WindowManagerState {
+     /// `None` when unknown; `Some(TiledEdges::NONE)` when known untiled.
+     pub tiled_edges: Option<TiledEdges>,
+     pub actions: WindowActions,
++    /// The person is dragging an edge or a corner of the window.
++    pub resizing: bool,
+ }
+ 
+ impl WindowManagerState {
+@@ -243,7 +245,15 @@ impl WindowManagerState {
+         self
+     }
+ 
+-    /// Packs the full state into 17 bits (bits `0..=16`) for `Measurement::chrome_bits`:
++    /// Sets [`Self::resizing`].
++    #[inline]
++    pub const fn with_resizing(mut self, resizing: bool) -> Self {
++        self.resizing = resizing;
++        self
++    }
++
++    /// Packs the state into 17 bits (bits `0..=16`) for `Measurement::chrome_bits`, all but
++    /// [`Self::resizing`], which has a bit of its own there:
+     /// - bits `0..=1`: `decoration_mode` (3 states)
+     /// - bit `2`: `tiled_edges.is_some()`
+     /// - bits `3..=6`: `tiled_edges` top/right/bottom/left when `Some`
+@@ -269,7 +279,7 @@ impl WindowActions {
+ impl WindowManagerState {
+     #[doc(hidden)]
+     pub const fn from_parts(decoration_mode: DecorationMode, tiled_edges: Option<TiledEdges>, actions: WindowActions) -> Self {
+-        Self { decoration_mode, tiled_edges, actions }
++        Self { decoration_mode, tiled_edges, actions, resizing: false }
+     }
+ }
+ 
+diff --git a/crates/rune-host/src/window/chrome.rs b/crates/rune-host/src/window/chrome.rs
+index 2bf8f252..1f4c0e56 100644
+--- a/crates/rune-host/src/window/chrome.rs
++++ b/crates/rune-host/src/window/chrome.rs
+@@ -137,9 +137,10 @@ fn place_chrome_for(window: &Window, chrome: Chrome, state: full_screen::State)
+ 
+ /// Reads platform window-manager state (decoration mode, tiled edges, allowed actions) and updates
+ /// `rt`, returning whether the view was dirtied. Wayland reads `xdg_toplevel` / `xdg-decoration`
+-/// configure state; X11 queries EWMH / `_GTK_EDGE_CONSTRAINTS` properties; macOS and Windows
+-/// honestly leave the state at its default unknown values. On Linux this also updates the titlebar
+-/// secondary-click window-menu trigger from the same state read.
++/// configure state; X11 queries EWMH / `_GTK_EDGE_CONSTRAINTS` properties; macOS reads only whether
++/// the person is resizing the window, and Windows leaves the state at its default unknown values.
++/// On Linux this also updates the titlebar secondary-click window-menu trigger from the same state
++/// read.
+ #[doc(hidden)] pub fn sync_wm_state_core(rt: &mut RuntimeCore, w: &Win) -> bool {
+     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+     {
+@@ -152,7 +153,12 @@ fn place_chrome_for(window: &Window, chrome: Chrome, state: full_screen::State)
+         rt.set_window_menu_trigger(resolve_window_menu_trigger(wayland, state.actions.window_menu, false));
+         rt.sync_window_manager_state(state)
+     }
+-    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
++    #[cfg(target_os = "macos")]
++    {
++        let resizing = crate::platform::macos::in_live_resize(&w.window);
++        rt.sync_window_manager_state(rt.window_manager_state().with_resizing(resizing))
++    }
++    #[cfg(not(any(target_os = "macos", all(unix, not(target_os = "ios"), not(target_os = "android")))))]
+     {
+         let _ = (rt, w);
+         false
+diff --git a/crates/rune-host/src/window/chrome/linux_wm_state.rs b/crates/rune-host/src/window/chrome/linux_wm_state.rs
+index 9e84cca0..6dc97a83 100644
+--- a/crates/rune-host/src/window/chrome/linux_wm_state.rs
++++ b/crates/rune-host/src/window/chrome/linux_wm_state.rs
+@@ -106,7 +106,8 @@ use crate::window::wm_state::{DecorationMode, TiledEdges, WindowActions, WindowM
+     let buttons = window.enabled_buttons();
+     let resizable = window.is_resizable() && buttons.contains(WindowButtons::MAXIMIZE);
+     let closeable = buttons.contains(WindowButtons::CLOSE);
+-    let raw = window.wayland_wm_state().map(|(server_decorations, tiled_edges, capabilities)| {
++    let state = window.wayland_wm_state_info();
++    let raw = state.map(|s| s.to_tuple()).map(|(server_decorations, tiled_edges, capabilities)| {
+         WaylandConfigureState {
+             server_decorations,
+             tiled_edges,
+@@ -115,5 +116,5 @@ use crate::window::wm_state::{DecorationMode, TiledEdges, WindowActions, WindowM
+             closeable,
+         }
+     });
+-    decode_wayland_wm_state(raw)
++    decode_wayland_wm_state(raw).with_resizing(state.is_some_and(|s| s.resizing))
+ }
+diff --git a/crates/rune-host/src/window/host/events/paint.rs b/crates/rune-host/src/window/host/events/paint.rs
+index d4729f48..36acdaf4 100644
+--- a/crates/rune-host/src/window/host/events/paint.rs
++++ b/crates/rune-host/src/window/host/events/paint.rs
+@@ -135,6 +135,13 @@ impl Host {
+         self.apply_window_color_scheme();
+         #[cfg(target_os = "macos")]
+         self.sync_macos_full_screen_if_changed();
++        // A drag of an edge that has ended resizes nothing more: the frame its end asks for says so.
++        #[cfg(target_os = "macos")]
++        if self.app.rt().window_manager_state().resizing
++            && let Some(l) = &self.win
++        {
++            let _ = chrome::sync_wm_state_core(self.app.rt_mut(), l);
++        }
+         // A `DisplayTick` that already drew and settled the queued work leaves a stale
+         // `RedrawRequested` in winit's queue. Skip it while resting with nothing changed so it
+         // cannot bump a coasting display link back to `Active` for a duplicate frame.
+diff --git a/crates/rune-runtime/src/runtime/commit/measure.rs b/crates/rune-runtime/src/runtime/commit/measure.rs
+index e2c6d8ef..a9bc7549 100644
+--- a/crates/rune-runtime/src/runtime/commit/measure.rs
++++ b/crates/rune-runtime/src/runtime/commit/measure.rs
+@@ -472,11 +472,12 @@ impl Measurement<'_> {
+     }
+ 
+     /// Combines [`Self::chrome_bits`] with the 17-bit [`crate::WindowManagerState`] encoding
+-    /// in bits `8..=24` of word 5 so `memo` closures rebuild on decoration mode, tiled edges,
+-    /// or window action changes without overlapping backdrop flags or growing the key.
++    /// in bits `8..=24` of word 5, and its `resizing` in bit `7`, so `memo` closures rebuild on
++    /// decoration mode, tiled edges, window action or resizing changes without overlapping backdrop
++    /// flags or growing the key.
+     #[doc(hidden)] pub fn memo_chrome_bits(&self) -> [u32; 6] {
+         let mut bits = self.chrome_bits();
+-        bits[5] |= self.wm_state.bits() << 8;
++        bits[5] |= (self.wm_state.bits() << 8) | (u32::from(self.wm_state.resizing) << 7);
+         bits
+     }
+ 
+diff --git a/crates/rune-runtime/src/runtime/commit/retained/eligibility.rs b/crates/rune-runtime/src/runtime/commit/retained/eligibility.rs
+index ae0e669f..4adca934 100644
+--- a/crates/rune-runtime/src/runtime/commit/retained/eligibility.rs
++++ b/crates/rune-runtime/src/runtime/commit/retained/eligibility.rs
+@@ -483,6 +483,7 @@ impl RuntimeCore {
+             | (u32::from(self.pointer_locked()) << 2)
+             | (u32::from(self.host.window_backdrop.to_u8()) << 3)
+             | (u32::from(self.host.renderer_kind.to_u8()) << 6)
++            | (u32::from(self.host.wm_state.resizing) << 7)
+             | (self.host.wm_state.bits() << 8)
+             | (u32::from(self.host.window_backdrop_supported) << 25)
+             | (u32::from(self.pointer_mode().to_u8()) << 26)
+diff --git a/crates/rune-window/src/macos/window_delegate.rs b/crates/rune-window/src/macos/window_delegate.rs
+index ac5658b0..adbfcd6e 100644
+--- a/crates/rune-window/src/macos/window_delegate.rs
++++ b/crates/rune-window/src/macos/window_delegate.rs
+@@ -142,6 +142,8 @@ unsafe extern "C-unwind" fn imp_did_end_live(this: *mut AnyObject, _cmd: Sel, _:
+             // SAFETY: `target` is a live `NSWindow` on the main thread.
+             unsafe { let (): () = msg_send![&*target, setContentResizeIncrements: NSSize::new(1.0, 1.0)]; }
+         }
++        // The size does not change here: the frame asked for tells the app that the drag is over.
++        d.request_redraw();
+     }
+ }
+ 
+diff --git a/crates/rune-window/src/unix/wayland/window/configure.rs b/crates/rune-window/src/unix/wayland/window/configure.rs
+index 7e50c255..0cc44c46 100644
+--- a/crates/rune-window/src/unix/wayland/window/configure.rs
++++ b/crates/rune-window/src/unix/wayland/window/configure.rs
+@@ -322,7 +322,8 @@ impl ConfirmedConfigure {
+             self.has_capabilities,
+             self.capabilities,
+         );
+-        WaylandWmState { server_decorations, tiled_edges, capabilities }
++        let resizing = self.states.contains(XdgWindowStates::RESIZING);
++        WaylandWmState { server_decorations, tiled_edges, capabilities, resizing }
+     }
+ }
+ 
+diff --git a/crates/rune-window/src/window.rs b/crates/rune-window/src/window.rs
+index 7159a47c..da16dd5f 100644
+--- a/crates/rune-window/src/window.rs
++++ b/crates/rune-window/src/window.rs
+@@ -222,6 +222,8 @@ pub struct WaylandWmState {
+     pub tiled_edges: Option<WaylandTiledEdges>,
+     /// Supported compositor capabilities (`Some` on `xdg_toplevel` v5+, `None` below v5).
+     pub capabilities: Option<WaylandWmCapabilities>,
++    /// The compositor said that the person is resizing the window (`RESIZING`).
++    pub resizing: bool,
+ }
+ 
+ impl WaylandWmState {
+diff --git a/crates/rune-window/src/window_tests.rs b/crates/rune-window/src/window_tests.rs
+index 85916791..ebc91f81 100644
+--- a/crates/rune-window/src/window_tests.rs
++++ b/crates/rune-window/src/window_tests.rs
+@@ -237,6 +237,7 @@ fn monitor_eq_ord_hash_consistency_and_unix_backend_last_call_wins() {
+         server_decorations: false,
+         tiled_edges: Some(WaylandTiledEdges::from_array([true, false, true, false])),
+         capabilities: Some(WaylandWmCapabilities::MAXIMIZE | WaylandWmCapabilities::MINIMIZE),
++        resizing: false,
+     };
+     assert_eq!(wm.to_tuple(), (false, Some([true, false, true, false]), Some(0b1010)));
+ 
