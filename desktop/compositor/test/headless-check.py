@@ -17479,6 +17479,7 @@ def opening_edges(renderer, target, work):
     - A modal dialog that opens over the window behind (T664) does not take the
       keyboard. It has it in that window's place once it is given back, and
       nothing is raised. That ends no press: a slower app still comes forward.
+      Nor does a dialog end one that takes the keyboard, as nobody had it.
     - The panel comes back for the app started at that opening, with its new
       picture or once that one's time is over, and not for another process.
     - Nobody had it: nobody gets it back from the launcher or a prompt (T1059)."""
@@ -17729,6 +17730,21 @@ def opening_edges(renderer, target, work):
         e(f"activate {t}")
         is_("the app's window comes after that, with nothing pressed since: it has it", state(), ([ie], [ie]))
         close(e)
+        f("d close theirs")
+
+        # Nobody had it, and another window takes it meanwhile.
+        for what, more in (("a window", ""), ("a dialog of another app's window", "modal via=i")):
+            click(bare)
+            had, t = state(), starts()
+            f(f"d open theirs 120 80 aa22aa {more}")
+            theirs = next(w["id"] for w in windows() if w["title"] == "theirs")
+            during = state()
+            e, ie = opened(rgb="aaaa22")
+            e(f"activate {t}")
+            is_(f"nobody had the keyboard as the app was started: {what} opens and has it, and the app's window still comes forward", (had, during, state()), (nobody, ([theirs], [theirs]), ([ie], [ie])))
+            close(e)
+            f("d close theirs")
+        click(on_b)
         close(f)
         is_("both gone: the window has it (set-up)", state(), ([ib], [ib]))
 
