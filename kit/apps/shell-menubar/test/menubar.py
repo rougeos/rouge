@@ -38,8 +38,8 @@ window, test/app/shell.tsx in the components' tests):
 The words are read from the inspect interface's tree, which holds a shell surface's content
 (docs/backend.md, "The inspect interface").
 
-The bar's bundle is apps/shell-menubar/dist/app.mjs, the sound helper kit/system's release build
-(`cargo build --release` there), and MENUBAR_BUNDLE (a build of the bar with
+The bar's bundle is apps/shell-menubar/dist/app.mjs, the sound helper the build job's (beside the
+native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of the bar with
 another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
 headless session:
 
@@ -74,8 +74,12 @@ MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 MARK_END = 40
 
 # The sound helper and its stand-in tools (pw-dump, wpctl), over a state folder made for the run.
+# The helper is KIT_SYSTEM_HELPER, the one the build job put beside the native module, or a
+# checkout's own build, the first that is there (the part's build makes the last where cargo is).
 SYSTEM = os.path.join(KIT, "system")
-HELPER = os.path.join(SYSTEM, "target", "release", "kit-system")
+HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "target", "addon", "kit-system"),
+                       os.path.join(SYSTEM, "target", "release", "kit-system")) if h]
+HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 STANDIN = os.path.join(SYSTEM, "tests", "standin")
 
 
@@ -108,7 +112,7 @@ def start_bar(feed, zone, n, power, sound):
     """The bar from its own folder, in `zone`, reading its battery from `power` and its sound from
     the stand-in server whose state is `sound`, handed `feed` (one end of a socket pair, or None)
     inheritable, as the compositor hands it."""
-    env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER, "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound}
+    env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound}
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)
@@ -320,7 +324,12 @@ def main():
             print(f"KNOWN menubar.caps-lock-pill.on-time: T577, black {black_at} s after the change, not within 1.5 s "
                   "(the driver compiles the blur's pipeline at its first use, with an empty shader cache)", flush=True)
 
-        volume_checks(bar, ours, sound)
+        if HELPER is None:
+            check("menubar.system-helper", False,
+                  {"error": "no system helper, so the volume's checks did not run: none at " + ", ".join(HELPERS)
+                            + ", and no cargo to build one (the build job puts it beside the native module)"})
+        else:
+            volume_checks(bar, ours, sound)
 
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
