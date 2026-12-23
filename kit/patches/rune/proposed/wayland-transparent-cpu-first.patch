@@ -1,3 +1,30 @@
+Subject: [PATCH] window: a transparent Wayland window opens on the CPU painter as an opaque one does
+
+A transparent window opened on the GPU unless none could be had, so its first frame waited for the
+driver, the device and its programs. An opaque window's first frame comes from the CPU painter,
+and the window moves to the GPU when that is ready.
+
+On Wayland, with the adapter chosen automatically, a transparent window now opens by the rules of
+an opaque one (CpuFirst::linux_transparent_opens_as_opaque, asked in opens_on_cpu). Its frames go
+into wl_shm buffers with alpha, which the painter and the handover already had for a window with
+no GPU. With a software GPU it stays on the painter, as an opaque one does. CpuFirst::Only now
+holds for such a window as well; CpuFirst::Off still opens it on the GPU. X11, an adapter named in
+WGPU_ADAPTER_NAME and the other systems are as before.
+
+An object that the application itself made on the window's wl_surface has to go before the window
+is destroyed, as before (App::on_window_released). A request on it after that uses freed memory,
+which ended far more processes with this change than without it.
+
+Tried under Wayland compositors with a software GPU, also with that GPU counted as a real one for
+the handover: the painter's last frame and the GPU's first were the same to the pixel. No unit
+case is added.
+---
+ .../2026-12-23-wayland-transparent-cpu-first.md    |    1 +
+ crates/rune-host/src/window/cpu_first.rs           |   32 ++++++++++++++++----
+ crates/rune-host/src/window/linux/cpu_frame.rs     |    3 +-
+ crates/rune-host/src/window/linux/handover.rs      |    3 +-
+ 4 files changed, 30 insertions(+), 9 deletions(-)
+
 diff --git a/changelog/unreleased/2026-12-23-wayland-transparent-cpu-first.md b/changelog/unreleased/2026-12-23-wayland-transparent-cpu-first.md
 new file mode 100644
 index 000000000..26ec8dcea
