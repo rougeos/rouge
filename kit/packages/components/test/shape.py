@@ -98,7 +98,9 @@ def stop(comp, log, log_path, saved_as):
 
 
 def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT, painter="cpu"):
-    env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, **(extra_env or {}))
+    # Opened as the person opens one, with a token for a press (T511): in front of those open.
+    token = ask(os.path.join(rt, display + ".control"), {"cmd": "test_token"})["token"]
+    env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, XDG_ACTIVATION_TOKEN=token, **(extra_env or {}))
     a = App(bundle=BUNDLE, size=size, n=n, painter=painter, env=env, cwd=cwd, args=("--title-bar", "hidden"))
     # The first frame can take long on a software GPU (drawn_on.py).
     a.wait_first_frame(30 if painter == "cpu" else 90)

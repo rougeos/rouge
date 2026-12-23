@@ -13,8 +13,9 @@ the session's first windows are. On each renderer (pixman, gles):
   before its first commit with a buffer when the compositor logged one (it logs commits only
   until READY=1, which the strip's zone now lets out before the strip draws);
 - then another app opens a window by itself (T511): it stays under the first one, which keeps the
-  keyboard, and the strip names its app as asking for attention until the window is gone. The
-  screen meanwhile is kept as a picture among the results.
+  keyboard and covers it whole, and the strip names its app as asking for attention. The screen
+  is kept as a picture among the results. Once the first window is closed, the other has the
+  keyboard and its first frame on the screen, and the strip names nobody.
 
 The window asks for a frame taller than what the strip leaves (as the image's first two windows
 did): placed against the whole screen it would reach behind the strip.
@@ -120,7 +121,7 @@ def run(renderer, work):
                              "--socket", name, "--control", "--shell-folders", folder],
                             cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     app = other = None
-    app_err = open(os.path.join(rt, "app.err"), "w")
+    app_err, other_err = (open(os.path.join(rt, n), "w") for n in ("app.err", "other.err"))
     try:
         r, _, _ = select.select([note], [], [], 10)
         ready = round((time.monotonic() - t0) * 1000) if r and "READY=1" in note.recv(4096).decode(errors="replace").split("\n") else None
@@ -184,21 +185,25 @@ def run(renderer, work):
 
         if w:
             before = wait_for(lambda: named() is None, 10) and windows()
-            other = subprocess.Popen(["node", CLI, "start", "--bundle", WINDOW_BUNDLE, "--size", "1000x300"],
-                                     cwd=app_folder(rt, "unasked", UNASKED), env=aenv, stdout=subprocess.DEVNULL, stderr=app_err)
+            other = subprocess.Popen(["node", CLI, "start", "--bundle", WINDOW_BUNDLE, "--size", "300x200"],
+                                     cwd=app_folder(rt, "unasked", UNASKED), env=aenv, stdout=subprocess.DEVNULL, stderr=other_err)
             says = f"Asking for attention: {UNASKED['id']}"
             told = wait_for(lambda: named() == says, 30)
             seen = list(windows().values())
             time.sleep(0.3)
             with open(os.path.join(rt, "asking.png"), "wb") as f:
                 f.write(ask(ctl, {"cmd": "picture"})["png"])
-            check(tag + ".unasked", before and told and [x["id"] for x in seen][-1] == w["id"]
+            drawn = lambda: '"event":"first-frame"' in open(other_err.name, errors="replace").read()  # noqa: E731
+            inside = lambda x, y: x["x"] >= y["x"] and x["y"] >= y["y"] and x["x"] + x["width"] <= y["x"] + y["width"] and x["y"] + x["height"] <= y["y"] + y["height"]  # noqa: E731
+            check(tag + ".unasked", before and told and len(seen) == 2 and inside(*seen) and not drawn()
                   and [(x["id"] == w["id"], x["focused"], x["attention"]) for x in seen] == [(False, False, True), (True, True, False)],
-                  {"the strip": named(), "wanted": says, "windows, the front one last": seen, "before": before})
-            other.terminate()
-            other.wait(10)
-            ended = wait_for(lambda: named() is None, 5)
-            check(tag + ".unasked-gone", told and ended, {"the strip": named(), "windows": windows()})
+                  {"the strip": named(), "wanted": says, "windows, the front one last": seen, "drawn": drawn(), "before": before})
+            app.terminate()
+            app.wait(10)
+            ended = wait_for(lambda: named() is None and drawn(), 10)
+            left = [(x["app_id"], x["focused"], x["attention"]) for x in windows().values()]
+            check(tag + ".uncovered", told and ended and left == [(UNASKED["id"], True, False)],
+                  {"the strip": named(), "drawn": drawn(), "windows": left})
     finally:
         for a in (app, other):
             if a and a.poll() is None:
@@ -208,6 +213,7 @@ def run(renderer, work):
                 except subprocess.TimeoutExpired:
                     a.kill()
         app_err.close()
+        other_err.close()
         comp.send_signal(signal.SIGTERM)
         try:
             comp.wait(10)
@@ -218,7 +224,8 @@ def run(renderer, work):
         saved = os.path.join(KIT, "tests", "results", "session-start")
         os.makedirs(saved, exist_ok=True)
         shutil.copy(log_path, os.path.join(saved, f"compositor-{renderer}.log"))
-        shutil.copy(os.path.join(rt, "app.err"), os.path.join(saved, f"app-{renderer}.err"))
+        for n in ("app", "other"):
+            shutil.copy(os.path.join(rt, n + ".err"), os.path.join(saved, f"{n}-{renderer}.err"))
         if os.path.exists(os.path.join(rt, "asking.png")):
             shutil.copy(os.path.join(rt, "asking.png"), os.path.join(saved, f"asking-{renderer}.png"))
 
