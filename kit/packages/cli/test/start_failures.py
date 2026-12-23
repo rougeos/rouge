@@ -53,7 +53,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import CLI, NODE, PAINTER_ENV, RUN  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 
 TEST_APP = os.path.join(KIT, "packages", "components", "test", "app")
 BUILT = os.path.join(TEST_APP, "dist", "app.mjs")

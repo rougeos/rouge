@@ -377,10 +377,18 @@ service is no client of the compositor.
 
 **The hold.** A modal dialog (one is, when the asking app does not say) holds its parent window: the
 parent takes no clicks and no keys, and a press on it brings the dialog forward.
-- The app's other windows are free. The parent can still be moved, minimized and closed from its frame,
+- The app's other windows are free. The parent can still be moved, resized and minimized from its frame,
   and the desktop's own shortcuts go on working.
+- **Its close button does not close it: it brings the dialog forward** (the kit coordinator, 2026-12-23,
+  T664). The app could not ask "Save changes?", because that question would be held too, or lie under the
+  dialog. Nobody is stuck: the dialog can be closed, and if its app hangs the hold ends. Quitting the app
+  from the menu bar or the dock is never held. If the app then asks "Save changes?", that question is under
+  the file dialog, and a press on it gives it the keyboard. No window of the asking app covers the file dialog.
 - The compositor keeps the hold, not the app. With `modal` off nothing is held.
-- **It begins when the dialog first has the keyboard.**
+- **It begins when the dialog is shown** (the kit coordinator, 2026-12-23, T664). If the person is typing in
+  the parent just then, their keys still go there until the next press on either of the two.
+- **A second file dialog of the same window** opens under the first, one step to the side, without the
+  keyboard: the person is in the first.
 - **It ends when the dialog closes, when the parent closes, or when Files does not answer.** The 15
   seconds of section 4 have no part in it: they are how the asking app learns that nobody will answer.
 
@@ -391,8 +399,10 @@ a slow start does not interrupt typing, and takes nothing from a draft opened la
 **Typing is two or more plain keys in the parent within the last second.** A modifier does not count. A
 shortcut sets the count to zero, and so does Return, because it asks for something too: a command's name
 typed in a palette, then Return, may open the dialog. So a dialog opened by Ctrl+O, or by Return on
-Attach, takes the keyboard although a key was pressed just before. The compositor keeps the count and the
-time, never which keys. Both numbers are to be tuned (the kit coordinator, 2026-12-23; with T511's rules).
+Attach, takes the keyboard although a key was pressed just before. Escape sets it to zero too: a dialog that
+is closed with it and asked for again at once has the keyboard. A Space right after a Tab is none either:
+it presses the button that the person went to. The compositor keeps the count, the time and whether the last
+key was a Tab, never which other. Both numbers are to be tuned (the kit coordinator, 2026-12-23; with T511's rules).
 
 What it costs: in running text, a slow dialog that appears just after a Return, before two more letters,
 takes the keyboard. The next letters then move the selection in its list. Nothing is confirmed unless

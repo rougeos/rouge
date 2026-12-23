@@ -139,7 +139,7 @@ pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId, lands: bool) -> El 
 
 /// The marked elements of the tree, those of the frame being built.
 fn marked(tree: &Tree) -> impl Iterator<Item = (&NodeId, &Node)> {
-    tree.nodes.iter().filter(|(_, n)| n.props.is_window_material)
+    tree.nodes.iter().map(|(id, n)| (id, &**n)).filter(|(_, n)| n.props.is_window_material)
 }
 
 /// Whether the frame being built is translucent (`Env::translucent`): the compositor draws the

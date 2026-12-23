@@ -111,6 +111,10 @@ has the token, so it gets the keys, and they are lost there. Nothing tells the t
   as after a press on the desktop, nobody gets it back; nor does closing the launcher give it to anyone.
 - **A window that nobody asked for** takes the keyboard meanwhile only if nobody had it. That the window
   that had it is gone is no reason.
+- **A modal dialog** that opens meanwhile over the window behind does not take the keyboard either, whichever
+  app it is of. Once the keyboard is given back, the dialog has it in that window's place. Nothing is raised.
+- **Giving it back ends no press.** An app slower than the 5 s still comes forward by its token, if nothing
+  was pressed since.
 - **It counts from the token.** Under a prompt of the system's a token starts nothing. A menu of the
   launcher's own is the launcher.
 - **After a menu,** whatever it was of, nobody has the keyboard: neither a window nor the surface of the

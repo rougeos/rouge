@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:14Z
+updated: 2026-12-23T20:47Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -240,3 +240,5 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T19:45Z T997 found sample callbacks that do nothing in the panel and chooser. Verify each action against the real caller when integrating T659. Keep the current samples for owner review.
 - 2026-12-23T20:14Z T1010 confirmed the existing Quick Look panel declines PDFs before opening them. Keep the current design available for review.
   - A separate check passed the selected item to the Preview reader. All 128 first pages arrived. All 96 interruptions stopped without showing an old page. The heavy photo page took over 100 ms before drawing on every read. Median time to the first byte alone was 113 ms. Told Kit for T102.
+- 2026-12-23T20:47Z T1030 kept the selected picture through 1,800 offscreen checks. Scrolling a row away or switching between 32 and 192 pixel thumbnails must leave the current Quick Look picture valid.
+  - No old image reached another selection in the headless trial. The running renderer, display latency and visible design still need separate review.

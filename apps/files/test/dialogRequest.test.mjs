@@ -1022,3 +1022,26 @@ test("an approval arriving after a file takes the checked name cannot close Save
   assert.equal(identify.mock.callCount(), 1);
   request.cancel();
 });
+
+test("a selected directory cannot submit or replace a draft in the parent folder", async t => {
+  const { cache } = await fixture(t);
+  const identify = async () => ({ directory: parentProof, entries: [parentProof] });
+  const check = t.mock.fn(async () => true);
+  const request = dialogRequest(cache, { ...save, name: "photo" }, new AbortController().signal, undefined, { identify, check });
+  const initial = await listed(request);
+  assert.equal(await request.confirm(initial), "askReplace");
+  request.update(initial, { selected: ["Work"] });
+  const selected = request.get();
+  assert.equal(await request.confirm(selected), undefined);
+  await request.confirm(selected, "replace");
+  request.update(selected, { name: "photo" });
+  const typed = request.get();
+  assert.deepEqual(typed.selected, []);
+  await request.confirm(initial, "replace");
+  await request.confirm(typed, "replace");
+  assert.equal(check.mock.callCount(), 0);
+  assert.equal(await request.confirm(typed), "askReplace");
+  await request.confirm(typed, "replace");
+  assert.equal(check.mock.callCount(), 1);
+  assert.deepEqual(await request.result, { kind: "confirmed", target: "photo" });
+});

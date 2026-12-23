@@ -61,6 +61,9 @@ const WHILE_HANGING: Duration = Duration::from_secs(2);
 /// How long a look may stand still, and how long it may take, the wait for its turn included.
 const LOOK_STILL: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_secs(30);
+/// How long what was looked at waits for the app's entry, where that decides what the app may do. It
+/// has had the time since the request. Only an answer within milliseconds, or a slow disk, needs this.
+const UNTIL_ENTRY: Duration = Duration::from_secs(1);
 /// All looks at the same time, one for a mount. Each has a thread, and one at a dead disk has it
 /// until the disk answers.
 const MAX_LOOKS: usize = 4;
@@ -207,6 +210,8 @@ enum Stage {
     Asked(Asked),
     /// Files has answered. The choice is here until it is its turn.
     Looking { choice: Option<Choice>, end: Instant },
+    /// It is given as soon as the app's entry has been read, and at this time without it.
+    Found { found: Found, until: Instant },
 }
 
 /// A thread that looks at a disk, also when nobody waits for it any more.
@@ -273,7 +278,7 @@ struct Open {
     stage: Stage,
     /// The filter that was in use, once Files has answered.
     filter: Option<u32>,
-    /// None: its entry has not been read yet.
+    /// None: its entry is still being read.
     only_shows: Option<bool>,
 }
 
@@ -377,11 +382,12 @@ impl Dialogs {
             Event::Called(message) => self.called(&message, now)?,
             Event::Named(name, owner) => self.has_name(name, owner, now)?,
             Event::Answered(call, serial, message) => self.answered(call, serial, &message, now)?,
-            Event::Looked(id, found) => self.looked(id, found)?,
+            Event::Looked(id, found) => self.looked(id, found, now)?,
             Event::Entry(id, only_shows) => {
                 if let Some(open) = self.requests.get_mut(&id) {
                     open.only_shows = Some(only_shows);
                 }
+                self.give(id, now)?;
             }
         }
         self.go_on(now)
@@ -432,27 +438,26 @@ impl Dialogs {
         self.last = self.last.wrapping_add(1);
         let id = self.last;
         let only_shows = match request.kind {
-            Kind::Open if !request.app.is_empty() => {
-                self.read_entry(id, request.app.clone());
-                None
-            }
+            Kind::Open if !request.app.is_empty() => self.read_entry(id, request.app.clone()),
             _ => Some(false),
         };
         let old_files = self.files.owner.clone();
         self.requests.insert(id, Open { request, answer, started: now, old_files, stage: Stage::Waiting, filter: None, only_shows });
     }
 
-    /// When it cannot be read now, it stays unread, and the app gets its files to read only.
-    fn read_entry(&self, id: u64, app: String) {
+    /// None: it is being read. When that cannot begin, nothing is waited for, and the app gets its
+    /// files to read only.
+    fn read_entry(&self, id: u64, app: String) -> Option<bool> {
         if Arc::strong_count(&self.entries_read) > MAX_ENTRIES {
-            return;
+            return Some(true);
         }
         let (tell, folders, under_way) = (self.tell.clone(), self.entries.clone(), self.entries_read.clone());
-        let _ = thread("entry").spawn(move || {
+        let begun = thread("entry").spawn(move || {
             let only_shows = entry::only_shows(&app, &folders);
             drop(under_way);
             let _ = tell.blocking_send(Event::Entry(id, only_shows));
         });
+        begun.is_err().then_some(true)
     }
 
     // ---- What Files and the bus answer.
@@ -576,17 +581,29 @@ impl Dialogs {
         Ok(())
     }
 
-    fn looked(&mut self, id: u64, found: Result<Found, &'static str>) -> zbus::Result<()> {
+    fn looked(&mut self, id: u64, found: Result<Found, &'static str>, now: Instant) -> zbus::Result<()> {
         self.looks.remove(&id);
         // A request that ended meanwhile has nobody to tell.
-        let Some(open) = self.requests.get(&id) else { return Ok(()) };
+        let Some(open) = self.requests.get_mut(&id) else { return Ok(()) };
         match found {
-            Ok(Found { uris, is_writable }) => {
-                let results = open.request.results(uris, is_writable && open.only_shows == Some(false), open.filter);
-                self.finish(id, DONE, results)
+            Ok(found) => {
+                open.stage = Stage::Found { found, until: after(now, UNTIL_ENTRY) };
+                self.give(id, now)
             }
-            Err(reason) => self.drop_with(id, reason, Instant::now()),
+            Err(reason) => self.drop_with(id, reason, now),
         }
+    }
+
+    /// What was found goes to the app, unless its entry can still say whether it may write it.
+    fn give(&mut self, id: u64, now: Instant) -> zbus::Result<()> {
+        let Some(open) = self.requests.get_mut(&id) else { return Ok(()) };
+        let Stage::Found { found, until } = &mut open.stage else { return Ok(()) };
+        if found.is_writable && open.only_shows.is_none() && *until > now {
+            return Ok(());
+        }
+        let is_writable = found.is_writable && open.only_shows == Some(false);
+        let results = open.request.results(std::mem::take(&mut found.uris), is_writable, open.filter);
+        self.finish(id, DONE, results)
     }
 
     // ---- Who holds which name.
@@ -716,6 +733,7 @@ impl Dialogs {
                     }
                 }
                 Stage::Looking { end, .. } => next.push(after(now, BETWEEN_LOOKS).min(*end)),
+                Stage::Found { until, .. } => next.push(*until),
             }
         }
         Ok(next.into_iter().min())
@@ -736,7 +754,7 @@ impl Dialogs {
         }
         let is_full = self.looks.len() >= MAX_LOOKS && self.looks.values().all(|look| look.is_stuck(now));
         let hangs = self.files.hangs(now);
-        let (mut failed, mut has_last_question) = (Vec::new(), false);
+        let (mut failed, mut late, mut has_last_question) = (Vec::new(), Vec::new(), false);
         for (id, open) in &mut self.requests {
             match &mut open.stage {
                 Stage::Asked(_) if hangs => failed.push((*id, "Files does not answer")),
@@ -758,6 +776,7 @@ impl Dialogs {
                         failed.push((*id, "too many disks do not answer"));
                     }
                 }
+                Stage::Found { until, .. } if *until <= now => late.push(*id),
                 _ => {}
             }
         }
@@ -765,6 +784,7 @@ impl Dialogs {
         if is_time || has_last_question {
             self.ask_files(now)?;
         }
+        late.into_iter().try_for_each(|id| self.give(id, now))?;
         failed.into_iter().try_for_each(|(id, reason)| self.fail(id, reason, now))
     }
 
@@ -783,7 +803,7 @@ impl Dialogs {
     }
 
     fn end_waiting(&mut self, reason: &'static str, now: Instant) -> zbus::Result<()> {
-        let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| !matches!(open.stage, Stage::Looking { .. })).map(|(id, _)| *id).collect();
+        let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| !matches!(open.stage, Stage::Looking { .. } | Stage::Found { .. })).map(|(id, _)| *id).collect();
         ids.into_iter().try_for_each(|id| self.fail(id, reason, now))
     }
 
