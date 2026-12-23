@@ -70,7 +70,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
     passed = {k: v for k, v in dict(os.environ, **PAINTER_ENV["cpu"], **ours).items() if k not in ("KIT_NEW_INSTANCE", "NOTIFY_SOCKET")}
     start = {"file": script, "args": [], "cwd": os.path.join(work, "app"), "env": passed}
     env = dict(os.environ, **PAINTER_ENV["cpu"], XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_COMPOSITOR_LOG="trace",
-               SHELL_TEST_MODE="launcher", SHELL_TEST_START=json.dumps(start))
+               KIT_SHELL="1", SHELL_TEST_MODE="launcher", SHELL_TEST_START=json.dumps(start))
     for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET"):
         env.pop(k, None)
     log_path = os.path.join(rt, "compositor.log")

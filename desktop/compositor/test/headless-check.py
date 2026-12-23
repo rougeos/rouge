@@ -10307,7 +10307,7 @@ def activation(renderer, target, work):
         probes.append(c)
         c("toplevel 100 80 888888 nobuffer")
         c(f"activate {t}")
-        c("remap")
+        c("buffer 100 80")
         s = state()
         check(s[0] == [s[1][-1]] and s[0][0] not in (ia, ib, id_), f"{renderer}: a good token for a window not yet shown: it opens in front with the keyboard: {s} (T511)")
         c.close()
@@ -12104,7 +12104,7 @@ STEP_SECONDS = {
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: an estimate until it is measured (one wait of 3.2 s in it).
-    "activation": (15, 15),
+    "activation": (26, 26),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),

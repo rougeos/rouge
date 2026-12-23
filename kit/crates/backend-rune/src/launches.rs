@@ -22,6 +22,8 @@ use std::sync::{Mutex, OnceLock};
 use kit_core::launch::Launch;
 use kit_core::protocol::Event;
 
+use crate::host::Host;
+
 /// The launches, the person's close and the process's `closing`, that came before the app's
 /// thread connected.
 static PENDING: Mutex<Vec<Event>> = Mutex::new(Vec::new());

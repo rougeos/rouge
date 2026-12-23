@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use smithay::{
     desktop::Window,
     input::Seat,
-    reexports::wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
+    reexports::wayland_server::{backend::ClientId, protocol::wl_surface::WlSurface},
     utils::IsAlive,
     wayland::xdg_activation::{XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData},
 };
