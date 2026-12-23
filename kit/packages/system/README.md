@@ -135,6 +135,25 @@ The picture of the song that `player.current` shows (`MediaArtwork`):
 - What gives a picture: a player that sends it inside its message, and a sandboxed app that names
   a file of its own. A web address, or a file elsewhere, gives none for now.
 
+### `apps.names`
+
+The names of the apps installed (`InstalledApps`), for showing which app a window is of:
+
+```tsx
+const installed = useSystemValue(apps.names);
+const name = installed.kind === "value" ? installed.value.names.get(window.appId) : undefined;
+```
+
+- `names` is a map from an app's id, as its window gives it, to its name: our apps' as they declare
+  it, any other's from its desktop entry, in the session's language. At most 64 characters.
+- An app installed, renamed or removed while yours runs is a new value, a moment later.
+- An id that is not there has no name to show. Show the whole id: a part of it could read as another
+  app's name.
+- **Show it, never trust it.** The id is what the window says of itself, and an app outside the image
+  names itself. Decide nothing by either.
+- `noService` never comes. `unknown` until the first read is over, a few milliseconds after the
+  helper starts.
+
 ### `folders.standard`
 
 The person's Documents, Downloads and Projects (`StandardFolders`, D407), as their account's
@@ -304,7 +323,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`power`, `sound`, `player`), started at the family's first watch and ended after
+one process per family (`power`, `sound`, `player`, `apps`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 

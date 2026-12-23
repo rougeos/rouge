@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The names of the apps installed: `apps.names` in `@rouge-kit/system`** (T613). A map from an
+  app's id to its name, from our apps' declarations and other apps' desktop entries, in the session's
+  language ([packages/system/README.md](../packages/system/README.md), "`apps.names`").
+  - The menu bar takes its names from it, and its own table is gone. Your app shows its `kit.name`
+    there once it is installed, with nothing to add anywhere.
+  - An app run from a checkout is not installed: the bar shows its id.
+  - Show a name, never decide by it: an app names itself.
+
 - **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
   [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
   `motion-appear enter-scale enter-delay-40`. For content that follows something else that moves.

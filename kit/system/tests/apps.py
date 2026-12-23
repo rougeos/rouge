@@ -168,6 +168,13 @@ try:
     got, took, _ = h.names_once(lambda n: n == want)
     report(got == want and took < 1, "a-flatpak-app-by-its-link", f"{took:.2f} s")
 
+    # Updated: what its link leads to is another file, and the folder's list of kinds is made again.
+    put(f"{root}/home/config/flatpak/app/org.example.Player/entry", entry("Player 2"))
+    put(f"{flatpak}/mimeinfo.cache", "[MIME Cache]\n")
+    want["org.example.Player"] = "Player 2"
+    got, took, _ = h.names_once(lambda n: n == want)
+    report(got == want and took < 1, "a-flatpak-app-updated", f"{took:.2f} s")
+
     # Changed, written in place; removed; and its folder with it, then all of it again.
     with open(f"{persons}/mine.desktop", "w") as out:
         out.write(entry("Mine, Renamed"))

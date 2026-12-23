@@ -1,8 +1,9 @@
 # An app's name in the menu bar, from what it installed (T613, step 2)
 
-**Status: a design note, accepted by the kit coordinator as the direction on 2026-12-23, with the
-rulings of section 8. Nothing of it is built; the build waits for the coordinator's word and the
-two conditions of section 9.** Step 1 of T613 named every app the image ships in the bar's own table
+**Status: accepted by the kit coordinator as the direction on 2026-12-23, with the rulings of
+section 8, and built the same day. Section 10 says what was built otherwise than written here, and
+gives the numbers section 9 asks for. How it works now is in `kit/system/README.md`, "`apps`".**
+Step 1 of T613 named every app the image ships in the bar's own table
 (`apps/shell-menubar/src/focusedAppName.tsx`). This note is how the table goes.
 
 **How claims are marked.**

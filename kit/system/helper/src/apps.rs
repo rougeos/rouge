@@ -52,6 +52,9 @@ const MAX_FOLDER: usize = 16 * 1024 * 1024;
 const MAX_DEPTH: usize = 3;
 /// How many folders of data are read.
 const MAX_FOLDERS: usize = 32;
+/// The folder's list of kinds, written again by Flatpak's trigger after each install, update and
+/// removal: an update may change what an entry's link leads to, and leave the link as it was.
+const LIST_OF_KINDS: &[u8] = b"mimeinfo.cache";
 /// The least time between two passes.
 const GAP: Duration = Duration::from_millis(100);
 /// Between two passes where a folder could not be watched.
@@ -371,7 +374,7 @@ impl Watches {
         }
         let name = name.unwrap_or_default();
         self.awaited.get(&watch).into_iter().flatten().any(|a| match a {
-            Awaited::Entries => what.contains(ReadFlags::ISDIR) || name.ends_with(b".desktop"),
+            Awaited::Entries => what.contains(ReadFlags::ISDIR) || name.ends_with(b".desktop") || name == LIST_OF_KINDS,
             Awaited::Folder(folder) => name == folder.as_bytes(),
         })
     }
