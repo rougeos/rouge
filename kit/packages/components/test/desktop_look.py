@@ -1,8 +1,8 @@
 """The desktop as a person sees it, in pictures to look at (T810): our compositor with the pieces it
-runs in a session (the painter of the windows' frames and the menu bar, from their own bundles) and
-an app's window, light then dark, at scale 1 and 2. The wallpaper is the compositor's own: no
-program draws it. Drawn with OpenGL ES (llvmpipe), as on a machine with a GPU: the software renderer
-leaves the corners of an app's window square at scale 2 (desktop/compositor/README.md, "cannot round").
+runs in a session (the painter of the windows' frames, and the desktop's program with the menu bar,
+from their own bundles) and an app's window, light then dark, at scale 1 and 2. The wallpaper is
+the compositor's own: no program draws it. Drawn with OpenGL ES (llvmpipe), as on a machine with a
+GPU: the software renderer leaves the corners of an app's window square at scale 2 (desktop/compositor/README.md, "cannot round").
 
 - `desktop-look.scale-N.<look>`: beside the window and under the bar, the display is the wallpaper's
   gradient (desktop/compositor/src/wallpaper.rs), to within 2 levels of 255;
@@ -19,7 +19,7 @@ where a missing one is a FAIL.
 
 Linux:
 
-    python3 packages/components/test/desktop_look.py   # after building appWindow.tsx, the painter and the bar
+    python3 packages/components/test/desktop_look.py   # after building appWindow.tsx, the painter and apps/shell
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, shutil, subprocess, sys, tempfile, time
@@ -33,7 +33,7 @@ from kitapp import CLI, NODE  # noqa: E402
 from painter import APP as PAINTER, APP_BUNDLE as PAINTER_BUNDLE, COMPOSITOR, ask, pixel, png_rows, wait_for  # noqa: E402
 from shape import open_app, stop  # noqa: E402
 
-BAR = os.path.join(KIT, "apps", "shell-menubar")
+PROGRAM = os.path.join(KIT, "apps", "shell")
 SCREEN = (1280, 800)  # points
 WINDOW = "820x520"
 # The gradient's colors, top left to bottom right.
@@ -62,7 +62,7 @@ def run(scale, work):
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{SCREEN[0] * scale}x{SCREEN[1] * scale}", "--scale", str(scale), "--renderer", "gles",
          "--socket", name, "--control", "--no-shell-folders", "--shell", app(PAINTER, PAINTER_BUNDLE),
-         "--shell-reserving", app(BAR, os.path.join(BAR, "dist", "app.mjs"))],
+         "--shell-reserving", app(PROGRAM, os.path.join(PROGRAM, "dist", "app.mjs"))],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     said = lambda words: words in open(log_path, errors="replace").read()
