@@ -59,7 +59,12 @@ How claims are marked: **(R)** read in our code or our documents; **(S)** read i
    window takes the keyboard but the one that had it, and only if nobody has typed or pressed anything yet.
    None asks for attention.
 
-- **An app that the person opens meanwhile** is started at once, out of turn.
+- **An app that the person opens before its turn** has its turn at once. Nobody loses their windows for being
+  quick: it starts with its `restore`, and the person's own launch follows right after, as a second one. That
+  one acts as on a running app: it comes forward, or opens the file it carries.
+  - The press decides who gets the keyboard. The restore never does.
+  - When nothing is restored this time (Shift was held, the setting is off, the last restore went wrong), the
+    app gets the person's launch alone.
 - **How long:** our first start on the image took about 0.8 s **(R)**. With ten apps that is about 5 s in
   all by calculation, the first of them after 1 s. To be measured.
 - **When memory is short,** the next app is not started. The rest are offered as below. The sign for it is
@@ -100,8 +105,7 @@ type Launch =
 - **The list can be empty:** none of the windows that were open had an `id`. It then means "open none of the
   old ones", and never "all that you have".
 - **It comes once, as the app's first launch,** when the desktop starts it to come back. A running app never
-  gets it. An app that the person opened meanwhile gets the person's launch alone, and that stays what it is:
-  in Files, a fresh window.
+  gets it. When the person opened the app before its turn, their launch is the second (above, "Coming back").
 - An app that ends with its last window, and whose database holds the open ones alone, has nothing to write: it
   shows them for `restore` as for `activate`. Nor has an app with one window, which needs no `id`.
 
