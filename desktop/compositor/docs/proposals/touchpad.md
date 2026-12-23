@@ -614,10 +614,9 @@ This needs a person and is done once per stage that changes the path (stages 3 a
 
 ## 7. One feel for every app
 
-This is where the design can fail. Everything in this section about other toolkits was read in
-their source at the versions named below, by a research agent on 2026-12-21, and **nothing was
-tried on a running system**. Stage 2 (section 10) is the experiment that tries it before anything
-is built on it.
+This is where the design could fail. What 7.1 to 7.3 say about other toolkits was read in their
+source at the versions named below, by a research agent on 2026-12-21. Stage 2 (section 10) then tried
+it on running windows: where the two differ, 7.4 and [toolkits.md](../toolkits.md) are right.
 
 Versions read: GTK 4.24.2 and 3.24.52, libadwaita 1.10.0, Qt 6.12.1 (and 5.15), Chromium's main
 branch at `c3980b79` (December 2026; it covers Electron apps), Firefox's main branch at `58d2c916`
@@ -675,8 +674,7 @@ Two findings that are not about the glide, and that matter as much:
 - **The same protocol point scrolls 1 to 12 points depending on the toolkit**, and in GTK 3 on the
   size of the page. So even with one glide, a stroke moves a GTK 4 list two and a half times as far
   as a Qt Quick list. The compositor sends what the protocol defines (points, as pointer motion);
-  the toolkits multiply on their own. The owner asked for this to be solved (D222); the ways are
-  tried in stage 2 (7.4).
+  the toolkits multiply on their own. The owner asked for this to be solved (D222); 7.4 says how.
 - **Ending a scroll later delays what toolkits do at its end**: GTK's edge glow and its release,
   Qt Quick's return inside its bounds, Firefox's snap-back, the fading of scroll bars.
 
@@ -692,78 +690,93 @@ of apps to leave alone **(S)**; in GTK such a glide comes on top of GTK's own un
 continuous event cancels it (our reading of GTK's code, **U**). That is
 the failure this design must avoid, and the reason for stage 2.
 
-### 7.4 Other toolkits: the lean, its costs, and the experiment
+### 7.4 Other toolkits: what stage 2 found, and what is built
 
-**The lean.** The compositor's glide (section 6.3, item 9) is sent to every app that does not
-speak our protocol as more `wl_pointer.axis` events of source `finger`, as if the fingers were
-still moving, and the stop is held back until the glide has ended. Then:
+**Decided** (the owner, 2026-12-23, answering T479: "Yes, build both"): the compositor's glide for
+apps of other toolkits, and one scroll distance, by a preset for each toolkit, applied to the
+touchpad only. Before that, stage 2 ran real windows of each toolkit under our headless compositor.
+How it was measured, with every table, is in [toolkits.md](../toolkits.md); this section says what
+follows from it.
 
-1. both axes' stops in **one frame** (a stop alone in a frame of its own makes GTK 4 start a new
-   scroll, which is what broke GTK's glide under KWin before 6.0 **(S)**
-   [KDE bug 454428](https://bugs.kde.org/show_bug.cgi?id=454428));
-2. sent after **three finger frames of value 0**, which give Chromium a velocity of zero whatever
-   the timing, and which GTK, Qt and Firefox ignore (read in their code; to be tried);
-3. and after **a quiet gap of 200 ms** from the last moving frame, longer than GTK's 150 ms and
-   Firefox's 100 ms windows, so that their launch is zero too.
+**The glide** (section 6.3, item 9) is sent as more `wl_pointer.axis` events of source `finger`, as
+if the fingers were still moving, and the stop is held back until the glide is over. Every toolkit
+tried follows it: its content moves by what is sent times its own factor, within 0.5%, one frame
+behind.
 
-The touch that stops our glide simply stops the frames: nothing an app would glide on was sent.
-A glide also ends (and its stop is sent at once, with no gap needed since no movement precedes it)
-when a key is pressed (a modifier during a glide would otherwise zoom a browser, as the stock
-library's documentation warns **(P)**), when any pointer moves, and when the surface goes away.
+**How a glide ends** is where this section was wrong before. It had three rules for every ending:
+both stops in one frame, three frames of value 0 before them, and a quiet gap of 200 ms.
 
-**What it costs**, said plainly:
+- The first two were needed by no toolkit, and the zeros did not stop Chromium's own glide.
+- The gap was needed, and 200 ms was too short: Chromium still glided in 3 of 8 tries.
+
+What replaces them:
+
+| The glide ends because | What is sent | Measured |
+|---|---|---|
+| it ran out | the stop, at once | no glide added by any toolkit (GTK 3 moves on by up to 18 points) |
+| a finger touches the pad | the stop at once, then the hold event that says fingers rest on the pad | no glide in GTK 4 (12 tries), Firefox (12), Chromium (16), Electron (2); Qt never glides |
+| the same, in a GTK 3 app | nothing more at once; the stop 300 ms after the last movement | GTK 3 does not know the hold event and glides without the wait (2 of 2); with it, none of 2 |
+| a key is pressed | the stop 300 ms after the last movement, in every toolkit | no glide in any, with the key inside the wait (4 tries each). With the stop at once, all but Qt glide |
+| the touchpad moves the pointer | as a finger's touch, which it is | the ending of a touch: as above. A movement right after it: **not measured** |
+| another device moves the pointer (a mouse) | open: stage 3 tries the endings on Chromium | the 300 ms wait with movements inside it: no glide in GTK 4, GTK 3, Qt and Firefox; Chromium and Electron glide in 4 of 4 |
+
+- **The last three rows correct a mistake.** This section said that the stop could be sent at once
+  there. It cannot: a stop that comes while the content moves fast is a flick to the app, whatever
+  ended the glide. For a key the hold event would not be true, as no finger is on the pad.
+- **In every row the content stands still from the moment the glide ends**, because nothing more is
+  sent. The 300 ms delay only what an app does at the stop: its scroll bar fades that much later.
+- **Why a key ends a glide**: a modifier pressed during one would otherwise zoom a browser, as the
+  stock library's documentation warns **(P)**.
+
+**The distance.** What the compositor sends to a window is divided by its toolkit's factor, for the
+finger's scroll and the glide alike. A mouse wheel is not touched.
+
+| Toolkit | Content points per point sent | After the correction |
+|---|---|---|
+| GTK 4 | 2.5 | 100 points for 100, within 0.2% |
+| Firefox | 4 | the same |
+| Chromium, Electron | 12 | the same in Chromium; Electron's was not tried |
+| Qt Widgets | 6 in a scroll area; 5.1 in a list, which moves by whole rows | the same in a scroll area; a list is close |
+| Qt Quick | 1, after the first three frames of a stroke, which it drops | none needed |
+| GTK 3 | depends on the height of what scrolls: 3.4, 5.0, 6.3 and 7.9 at 200, 350, 500 and 700 points | not tried. The compositor knows the window's height only, so it is close where the page fills the window |
+
+- **The toolkit is known from the files the app's process has mapped**, never from the app's name:
+  a toolkit's library, or for Chromium and Electron the engine's own data file, as their engine is
+  part of the program. An Electron app whose program was renamed was known too. The browsers load
+  GTK 3 as well, so a browser's mark wins.
+- **An app of no known toolkit gets no correction**: the protocol's plain values, as today.
+- **An app that mixes toolkits** (a web view in a Qt or GTK app) gets one factor for all of it.
+- **Settings from outside are not used.** Firefox and Chromium take a variable; GTK, Qt and Electron
+  take none that acts on the finger. Firefox's, and a settings file that Qt Widgets reads under KDE's
+  theme, change the mouse wheel too. An app that had both a setting and the correction would be
+  corrected twice.
+
+**What it costs:**
 
 - **It departs from the protocol's sentence** that the stop is sent "when the user lifts the
-  finger". Apps that rely on that moment (to fade a scroll bar, to snap) see it later: at the end
-  of the glide plus 200 ms.
+  finger". Apps that rely on that moment (to fade a scroll bar, to snap) see it at the end of the
+  glide.
 - **The edges are each toolkit's.** A glide into the end of a list arrives as fingers pulling past
-  the end: GTK shows its edge glow until the stop, Qt Quick and Firefox stretch the content and
-  return it at the stop, Chromium stops dead. None of them bounces as a native Mac list does. Only
-  our apps do (7.5).
-- **The distance per point still differs by toolkit** (7.2). The glide is one, its length on
-  screen is not. This is not accepted (D222): stage 2 (T479) measures each toolkit's factor and
-  tries the ways of making them agree (a correction per client by its toolkit, the high-resolution
-  scroll values, a setting the toolkit reads, a patch we would carry), and the owner chooses
-  before stage 3.
+  the end: GTK shows its edge effect until the stop, Firefox stretches the content and returns it at
+  the stop, Chromium and Qt drew nothing. None of them bounces as a native Mac list does. Only our
+  apps do (7.5).
 - **A swipe that snaps** (libadwaita's back gesture and carousels) gets no flick: it follows the
-  glide, then snaps to the nearest page.
+  glide, then snaps to the nearest page. Read in its code, not tried.
+- **A table of about five factors**, checked again at each toolkit's release with stage 2's check,
+  which is run by hand.
 
-**The experiment (stage 2), before anything is built on it.** Under our headless compositor, on
-the build machines, real windows of each toolkit: a GTK 4 list, a GTK 3 list, a libadwaita page
-with a back swipe, a Qt 6 Widgets list and a Qt Quick list, Chromium (and one Electron app) and
-Firefox on a long page. Each shows content whose position can be read from a frame grab (stripes
-that encode the offset). A scripted stroke goes through the compositor's test input (as T369's
-`test_scroll`): finger frames for a flick, then our glide as finger frames, then the stop as above.
-The content's position is read every frame.
+**Not tried yet**, for stage 3 to try where it can:
 
-What "works" means, per toolkit and version:
+- an app busy in its main thread during a glide, the case where Chromium's timing by arrival could
+  break;
+- an app inside a Flatpak sandbox, and the versions of GTK and Qt its runtime carries;
+- a glide at the left edge of a browser page (it must not go back in history), a pinch right after a
+  glide, a pull to refresh, and libadwaita's swipes;
+- a real touchpad.
 
-- **No glide of its own**: after the stop, the content moves less than 1 pixel over the next two
-  seconds.
-- **It follows ours**: during the glide, the content's travel since the stroke began equals the
-  points sent times that toolkit's own factor (7.2), within 2% and within one frame of delay.
-- **No side effects**: a horizontal glide at the left edge of a browser page does not go back in
-  history; Control pressed during a glide ends it and zooms nothing; a pinch right after a glide
-  zooms; an app with a pull to refresh does not refresh from a glide; a glide into the end of a list leaves the content at rest inside its bounds within half a
-  second of the stop (the stretch then return is recorded as pictures for the owner to judge).
-- **The same with a variation of the gap** (100, 200, 300 ms) and with the client busy (a long
-  task in its main thread during the glide), to find where Chromium's timing by arrival breaks.
-
-**The fallback, per toolkit, if it fails**, in order of preference:
-
-1. **A switch the app already has**: Firefox's preference that turns its glide off; Chromium's
-   feature switch for unscaled scrolling, which fixes its factor. Possible for apps we ship (our
-   own browser, D69) and the defaults we set; not for every app a person installs.
-2. **Its own glide left alone** for that toolkit: the stop at the lift, as on every Linux desktop.
-   The feel differs in that toolkit only, and the stop at the touch still works through the hold
-   gesture where the toolkit supports it (GTK 4, Chromium, Firefox).
-3. **The `continuous` source for the glide's frames**: it cancels Chromium's glide and is not
-   counted by it, but Qt Quick animates continuous scrolls as a wheel and Firefox turns them into
-   lines, so it fits Chromium at best.
-
-A choice by toolkit means the compositor must know which toolkit a window uses, which no protocol
-says. If stage 2 forces it, the choice is keyed on the app's id with a list in the image, which is
-exactly where the Hyprland attempts ended. It is the last resort, and the owner's to accept.
+**If a toolkit's new release breaks this**, its row in the table says so and that toolkit gets its
+own glide back: the stop at the lift, as on every Linux desktop. The feel then differs in that
+toolkit only, and the touch still stops it where the toolkit knows the hold event.
 
 ### 7.5 Our own apps
 
@@ -1136,9 +1149,9 @@ What makes (c) safe to start:
   touchpad back to it with one switch.
 
 For our own apps, macOS's split: the compositor decides, the framework draws. For other toolkits,
-the compositor's glide with the stop held back, if stage 2 holds; otherwise the fallbacks of 7.4,
-toolkit by toolkit. For the scroll distance that differs between toolkits, the solutions stage 2
-finds, as the owner asked.
+the compositor's glide with the stop held back, if stage 2 holds (it did, 7.4). For the scroll
+distance that differs between toolkits, the solutions stage 2 finds, as the owner asked (a preset for
+each toolkit in the compositor, 7.4).
 
 ## 13. The questions for the owner
 
@@ -1168,6 +1181,7 @@ differing per toolkit. Also: Tap to click on by default." What that decided is u
 - The compositor's glide even where it needs a list of apps by name.
 
 **Decided** (the owner, 2026-12-22, D222): the lean stands, subject to the experiment of stage 2 (T479).
+Confirmed on 2026-12-23 after the experiment: "Yes, build both" (the glide, and the distance).
 
 **4. Our own apps' glide.**
 - The compositor decides whether and how fast a lift glides and when it stops; the framework

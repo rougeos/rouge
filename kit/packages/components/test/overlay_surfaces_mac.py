@@ -13,9 +13,10 @@ outside, longer, submenu, submenu-press and closing (Command-W with the menu ope
 measure: from the view that asks for a menu to its first frame. `system` takes the steps a menu
 of the system's has, found by its window: opens, leaves, escape, keys, typing, press, held (a
 press held on the trigger, dragged and released on an item), place (as far under its button and
-no narrower than ours), outside, select, submenu, chord (an
-item's shortcut with the menu open, told and not judged), running (the window's frames and a
-timer of the app's go on while the menu is open) and closing.
+no narrower than ours), outside, select, submenu, chord (an item's shortcut with the menu open,
+told and not judged), running (the window's frames and a timer of the app's go on while the menu
+is open) and closing. One more in the window: no-ring-after-keys, no focus ring around the
+context menu once a key has been pressed (menu_ring.py on Linux).
 
 Then, each in an app of its own so that none can take another's lines with it:
 - pictures (with OS_MAC_KEEP, in that folder), light and dark: the menu, the select, the context
@@ -34,7 +35,7 @@ own three buttons, which lie over the content's top left in a window without its
 
 Exit status: 1 with any failure, 2 with any group UNJUDGED, else 0. The workflow's macOS job runs
 it after `npm ci` and the bundle's build, and takes 2 as a warning."""
-import json, os, statistics, subprocess, sys, tempfile, time
+import json, os, shutil, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -51,7 +52,7 @@ NODE = os.environ.get("KIT_NODE", "node")
 POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
 PICTURE_SRC = os.path.join(HERE, "macpicture.swift")
 WINDOW = "360x240"
-ESC, ENTER, DOWN, C, W = 53, 36, 125, 8, 13
+ESC, ENTER, DOWN, UP, C, W = 53, 36, 125, 126, 8, 13
 PATHS = ("window", "surface", "system")
 
 
@@ -288,6 +289,38 @@ def offsets_of(a, menu, rows):
     return out
 
 
+def ring_checks(a, w, at):
+    """The context menu in the window: its first plain row hovered, then reached by Down and Up.
+    The two pictures are the same: the renderer's own blue ring went around the menu once a key had
+    been pressed. Compared by node (no PIL here); kept with the logs."""
+    a.run("rclick", *at)
+    wait_for(lambda: is_open(a, CONTEXT), 3)
+    a.settle()
+    x, y, width, height = find(a.tree(), CONTEXT)["bounds"]
+    area = [max(0, x - 8), max(0, y - 8), width + 16, height + 16]
+    a.run("move", *on_screen(a, w, f"{CONTEXT}-copy"))
+    files = []
+    for how in ("pointer", "keys"):
+        if how == "keys":
+            a.run("key", DOWN)
+            a.settle()
+            a.run("key", UP)
+        time.sleep(0.4)
+        a.settle()
+        files.append(os.path.join(os.path.dirname(a.err_path), f"ring-{how}.png"))
+        a.call("snapshot", path=files[-1], rect=area)
+    count = (f"import {{ readPng }} from {json.dumps(os.path.join(HERE, 'picture.mjs'))};"
+             "const [a, b] = process.argv.slice(1).map((f) => readPng(f));"
+             "let n = a.w === b.w && a.h === b.h ? 0 : -1;"
+             "for (let i = 0; n >= 0 && i < a.px.length; i += 4) if ([0, 1, 2].reduce((d, k) => d + Math.abs(a.px[i + k] - b.px[i + k]), 0) > 24) n++;"
+             "console.log(n);")
+    r = subprocess.run([NODE, "--input-type=module", "-e", count, *files], capture_output=True, text=True, timeout=60)
+    check("os.window.no-ring-after-keys", r.stdout.strip() == "0", {"pixels_differ": r.stdout.strip(), "error": r.stderr[-300:]})
+    a.run("key", ESC)
+    wait_for(lambda: not is_open(a, CONTEXT), 3)
+    a.settle()
+
+
 def run(work, pointer, path, offsets):
     surfaces = path == "surface"
     if surfaces and not {"alpha", "bravo", "delta", "ctx-transform", "sub-upper"} <= offsets.keys():
@@ -415,6 +448,9 @@ def run(work, pointer, path, offsets):
         if is_open(a, CONTEXT):
             a.run("key", ESC)
         close_menu(a)
+        # A popup's menu is in no tree, so its place is not known: the window's menu alone.
+        if not surfaces:
+            ring_checks(a, w, at)
 
         # Command-W with the menu open: the window goes, with no fault.
         open_menu(a, w, trigger)
@@ -701,10 +737,13 @@ def main():
                 except Exception as e:
                     check(f"os.{name}.run", False, {"error": str(e)[:600]})
         finally:
-            for f in os.listdir(work) if keep else ():
-                if f.endswith(".err"):
-                    with open(os.path.join(work, f), errors="replace") as src, open(os.path.join(keep, f), "w") as dst:
-                        dst.write(src.read())
+            if keep:
+                for f in os.listdir(work):
+                    if f.endswith(".png"):
+                        shutil.copy(os.path.join(work, f), keep)
+                    if f.endswith(".err"):
+                        with open(os.path.join(work, f), errors="replace") as src, open(os.path.join(keep, f), "w") as dst:
+                            dst.write(src.read())
     return 1 if failures else 0 if all_judged else 2
 
 

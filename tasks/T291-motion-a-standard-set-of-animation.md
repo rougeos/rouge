@@ -5,8 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T07:30Z
-waiting: the owner
+updated: 2026-12-23T11:37Z
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
@@ -101,6 +100,13 @@ Lean: 1
   - 4. Boxes that change size, like the animated number: the same pace, without the tiny overshoot at the end.
   - You don't need to open the preview; it is only there if you want to compare them first. Nothing has changed yet, and the switch stays as it is.
   - your turn: 'yes', or the numbers to leave as they are today.
+- 2026-12-23T11:20Z owner: 1. Notification column: the agent working on it already picked the standard spring. Coordinate with it. I believe the delay and maybe other values to be lower.
+  - 2. For appearing and leaving, yes let's move to the spring. For dropdowns and menus: instant entrance, and standard exit.
+  - 3. Motion: yes.
+  - 4. Resize: yes.
+- 2026-12-23T11:20Z agent, state: seen
+- 2026-12-23T11:20Z agent, state: working on it: finding every place these four touch, menus and dropdowns first
+- 2026-12-23T11:21Z agent, state: your four answers are noted; the three changes of numbers come first. Menus and dropdowns have no motion today, so their exit has to be built: it follows as its own piece
 
 ## Done when
 
@@ -239,3 +245,21 @@ Lean: 1
   - The question was unclear: it named places without saying what a yes would do. Asked again as one yes or no, with what changes in each of the four and a recommendation (all four). Nothing is settled by this message.
 - 2026-12-23T07:30Z On main at 8ed3e353: what appears starts from 96% of its size, as the standard says; it drew 90%. Run 51268653589 clean on both processors and macOS.
   - The four places that would take up the standard motion still wait for the owner's yes or no.
+- 2026-12-23T11:20Z The owner answered which places take the standard motion. Owner, 2026-12-23, 11:20Z:
+  - '1. Notification column: the agent working on it already picked the standard spring. Coordinate with it. I believe the delay and maybe other values to be lower.'
+  - '2. For appearing and leaving, yes let's move to the spring. For dropdowns and menus: instant entrance, and standard exit.'
+  - '3. Motion: yes.' (3 in the question was the return of something dragged.)
+  - '4. Resize: yes.'
+- 2026-12-23T11:21Z Told the coordinator and T203's agent the answer, and what it changes.
+  - Numbers and classes only: fades with no spring of their own, a drag's return, changes of size. To go on one branch from main, on the coordinator's word.
+  - Menus and dropdowns have no motion today (D70), so 'instant entrance' already holds and 'standard exit' has to be built. Proposed as its own task, with popovers.
+  - Asked: whether to start now, whether the hosted run is enough without a second Mac compile, and who takes the menus.
+- 2026-12-23T11:22Z The notification column (the owner's point 1), from T203's agent: it is on the standard as listed (0.4 s in, 0.3 s back; the content 0.25 s and 0.2 s), with a 40 ms delay before its content, which the owner set at 04:47Z. No other value was settled lower.
+  - Its agent has asked the owner in T203's thread whether to keep these values or make the column faster than the standard.
+- 2026-12-23T11:23Z started
+- 2026-12-23T11:23Z The coordinator said yes (#5177): the changes of numbers start now on `kit/t291-adopt`, from main, judged by the hosted run with no second Mac compile. Popovers are included in the owner's answer. Menus and popovers are T760, after this and T744.
+- 2026-12-23T11:37Z The adoption is pushed: branch kit/t291-adopt, head a9aaf8ecf. It waits for its hosted run, after T744's.
+  - What appears and leaves, a drag's return and changes of size are on the standard motion, as the owner said on 2026-12-23. What the owner had settled before is unchanged.
+  - A fault found on the way is fixed in it: a scroll area appeared and left in 0.3 s whatever its class said. The new check line fails without the fix.
+  - Checked: types, 95 JavaScript tests, pictures at rest. Its Rust has not been compiled yet; the hosted run is the first.
+  - The three entries that compared today's motion with the standard are removed, as today's is now the standard.

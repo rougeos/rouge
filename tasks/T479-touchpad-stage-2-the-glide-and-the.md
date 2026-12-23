@@ -5,9 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:19Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T11:06Z
 ---
 
 ## Goal
@@ -36,6 +34,10 @@ My lean is to build both, then try them on the laptop.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T11:02Z option 1: Yes, build both; I still don't understand the "wait 300ms before stop". What does this mean? Why do we need that?
+
 ## Thread
 
 - 2026-12-23T07:09Z agent: Your idea of a stop sent right behind the scroll works, with one more event after it. The 300 ms wait is then needed only in GTK 3 apps.
@@ -61,13 +63,19 @@ Lean: 1
   - Chromium's variable, CHROME_EXTRA_FLAGS, has a cost I had not seen: it replaces the options an app's own start script gives in the same way, so they would be lost.
   - So of all the frameworks, two take a variable: Firefox (exactly 1) and Chromium (2.5). Electron, Qt, GTK 3 and GTK 4 have none.
   - My recommendation stays: presets in our compositor, for every framework. They leave the mouse wheel alone. We should not use both for one app, since it would be slowed twice.
+- 2026-12-23T11:06Z agent: What the 300 ms wait is, and why it is needed.
+  - After a flick, our desktop makes the page glide by sending the app more finger movement, as if your fingers were still moving. When you put a finger down to catch that glide, the page must stop dead. So we stop sending movement, and the app also has to be told that the scroll is over.
+  - The trouble is how an app hears "the scroll is over". It looks back at the last fraction of a second. If the page was still moving fast then, it decides you flicked, and starts a glide of its own. You caught the page, and it slides away from under your finger.
+  - For most apps your idea solves it: right after "it is over" we add "fingers are resting on the touchpad", and they stay still. No wait.
+  - GTK 3, an older toolkit, does not understand that second message. So for its apps we stop the movement at once, but say "it is over" only 300 ms later. By then the last fraction of a second holds no movement, so it has nothing to glide on.
+  - You do not wait for anything: the page stops the moment you touch it. The one visible trace is that the scroll bar in those older apps fades about a third of a second later.
 
 ## Done when
 
 - [x] Real GTK 4, Qt 6, Chromium and Firefox windows run under our headless compositor in a check, each showing a long list or page whose scroll position the check can read.
 - [x] For each toolkit: fed a glide as finger deltas with the stop held back as section 7.4 says (both axes' stops in one frame, three frames of value 0, a quiet gap), does it add a glide of its own, start a new scroll, or behave; the result as a table, with what each rule of 7.4 turned out to be needed for.
 - [x] For each toolkit: the points its content moves for the same finger movement, measured; and the solutions for making them agree, each tried where it can be: a correction by the compositor for each client by its toolkit (how the toolkit is known without a list of app names), the high-resolution scroll values, a setting the toolkit itself reads, a patch we would carry. For each: what it fixes, what it breaks, what it costs to keep.
-- [ ] A recommendation to the owner for the glide (does the lean hold, toolkit by toolkit) and for the distance (which solution), as a question in their inbox, before stage 3 starts.
+- [x] A recommendation to the owner for the glide (does the lean hold, toolkit by toolkit) and for the distance (which solution), as a question in their inbox, before stage 3 starts.
 - [ ] Read by the coordinator; the check kept in the desktop workflow if it is cheap enough, with its measured time; on main.
 
 ## Log
@@ -136,3 +144,5 @@ Lean: 1
   - The coordinator is asked to correct point 2 of the question in the owner's inbox, and to land the branch.
 - 2026-12-23T08:19Z reworded: Scrolling in other toolkits' apps (GTK, Qt, Firefox, Chromium) on our desktop. Your two answers were tried and measured; nothing is built yet. (1) The glide: your idea works. When a finger catches a glide, we send the stop at once, then the event that says "fingers are resting on the touchpad". GTK 4, Firefox, Chromium and Electron then stay still, in every try. GTK 3 apps ignore that second event, so for them alone we wait 300 ms before the stop; what shows is a scroll bar that fades a little later. Qt apps never glide by themselves. (2) The distance: presets by framework, as you said, kept in our compositor and applied to the touchpad only. You asked if a variable could do it instead. Two frameworks take one, and each has a cost. Firefox's gives exactly our distance, but its mouse wheel then scrolls about an eighth of what it did. Chromium's gives 2.5 times our distance instead of 12, and it replaces options that the app's own start script sets. Electron, Qt and GTK take none. What stays inexact: Qt Widgets and GTK 3 apps have no single factor, so they come close and no more. Not tried yet: apps installed from Flathub, and a real touchpad. My lean is to build both, then try them on the laptop. (1: Yes, build both; 2: Yes, with changes (I'll say which); 3: Not yet: I have questions)
 - 2026-12-23T08:19Z The measurements are on main: desktop/compositor/docs/toolkits.md. The question in the inbox is corrected: Firefox and Chromium do take a variable, each with a cost. The recommendation is the same.
+- 2026-12-23T11:02Z answered: option 1 (Yes, build both); I still don't understand the "wait 300ms before stop". What does this mean? Why do we need that?
+- 2026-12-23T11:06Z checked: A recommendation to the owner for the glide (does the lean hold, toolkit by toolkit) and for the distance (which solution), as a question in their inbox, before stage 3 starts.

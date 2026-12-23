@@ -23,7 +23,7 @@ Gains, the strongest first:
 
 Losses that small changes of ours fix. The width and the gap are written, in one patch of the
 renderer with the icons and the red below (`patches/rune/proposed/popup-menu-items.patch`,
-2026-12-23), for new pictures; not compiled yet. The look is not written: it goes in only if macOS
+2026-12-23), for new pictures; not run on a Mac yet. The look is not written: it goes in only if macOS
 takes the system's menus.
 
 - **The look**, about 15 lines in our backend, none in the renderer: the whole application is

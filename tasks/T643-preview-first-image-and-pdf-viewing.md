@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:04Z
+updated: 2026-12-23T11:32Z
 waiting: the owner
 parent: T103
 preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
@@ -96,3 +96,5 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - In screen pixels the picture is 432 × 270 pt with 26 pt either side in a 500 × 322 pt window. In points it fills the inside of an 880 × 592 pt window. The focused type check and light and dark draws used the existing host only. T685 remains open.
 - 2026-12-23T08:04Z preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
 - 2026-12-23T08:04Z Apps reviewed both 2× examples. All six entries drew in both appearances and the focused type check passed. Added the comparison last. No change to app defaults.
+- 2026-12-23T11:31Z Applied only the four canvas stage sources from T674 to fix panning while zoomed. The design entries, local samples and owner windows were left intact. Checking the exact patch in each active worktree.
+- 2026-12-23T11:32Z The exact T674 canvas patch passed typecheck and was signed locally at b2cfac5a1. No change to the six design entries or open windows. Actual pinch and wheel behavior remains an owner check.

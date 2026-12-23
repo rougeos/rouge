@@ -1,11 +1,11 @@
 ---
 id: T690
 title: Files: open an entry only if it is a regular file, with no link followed
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:17Z
+updated: 2026-12-23T11:08Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
 
 - [x] The interface is written first and agreed with the apps side: what it takes (a folder held open, a name), what it gives (an open file and its size), and each way it refuses
 - [x] The type is checked before the entry is opened for reading, and no link is followed; checks swap the entry for a link, a pipe and a folder in between
-- [ ] Linux on both processors and macOS, landed on main; Files uses it
+- [x] Linux on both processors and macOS, landed on main; Files uses it
 
 ## Log
 
@@ -81,3 +81,9 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
   - The job ended red for one test of another package (standard folders, T660): it fails whenever that package's whole suite runs on the remote machine, and passes alone. The kit coordinator has the figures.
   - Still open: x86_64 and a Mac; the joint hosted run shows both.
 - 2026-12-23T10:17Z checked: The type is checked before the entry is opened for reading, and no link is followed; checks swap the entry for a link, a pipe and a folder in between
+- 2026-12-23T11:08Z checked: Linux on both processors and macOS, landed on main; Files uses it
+- 2026-12-23T11:08Z done
+
+## Result
+
+On main as 21331ffa1. An app opens an entry of an open folder only if it is a regular file: no link is followed, and nothing that takes the name in between is opened. Checked on Linux on both processors and on macOS. Files uses it with the apps' own change (T706, T707).

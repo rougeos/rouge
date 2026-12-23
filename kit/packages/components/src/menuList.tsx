@@ -166,10 +166,12 @@ const Surface = tiwi.view`
   shadow-menu
 `;
 
-// The rows' column, which takes the keys.
+// The rows' column, which takes the keys. The highlighted row shows where they are, so it draws no
+// ring (focus.ts, NO_FOCUS_RING): without the class the renderer's own went around the whole menu.
 const Rows = tiwi.view`
   flex
   flex-col
+  outline-none
 `;
 
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes

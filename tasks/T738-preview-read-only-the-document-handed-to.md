@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:16Z
-blocked: Local source reviewed. Waiting on T690 for the native check and Preview’s package for the portal handoff.
+updated: 2026-12-23T11:37Z
+blocked: The real Kit T690 check passed locally. Submitted abb3474af for the next joint workflow. Awaiting both Linux results. The actual Flatpak handoff remains with T701.
 parent: T710
 ---
 
@@ -50,3 +50,5 @@ Keep the source independent of the window count, initial size, installation and 
 - 2026-12-23T11:13Z The combined tree 5ba774035 merges the local patch into 810fae12e unchanged. Typecheck and all 13 Preview tests passed on macOS, no skips. The native test opened the generated accented name and rejected a same-name replacement and a directory.
   - The standard module reuse tool verified the Mac artifact from 21331ffa1, run 51317206958. No local build. The Linux portal handoff through the native pin remains a package check for T701.
 - 2026-12-23T11:16Z Submitted kit/t738-preview-main at abb3474af0aec53dfbc747842b8315e354d27cb3 for the next shared workflow with T726 and T727. Verified 13 macOS passes and zero skips using Kit T690. The package launch with an actual document grant is separate in T701.
+- 2026-12-23T11:19Z blocked: The real Kit T690 check passed locally. Submitted abb3474af for the next joint workflow. Awaiting both Linux results. The actual Flatpak handoff remains with T701.
+- 2026-12-23T11:37Z Joint run 51322407810 started at 11:35 UTC on 953067770. Confirmed that Files matches 8c4ef6ee4 including T727, and Preview matches abb3474af. Kit lands T726 and T757 first. Check the individual Linux jobs by 12:21 UTC.

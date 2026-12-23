@@ -5,7 +5,8 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:18Z
+updated: 2026-12-23T11:30Z
+blocked: On main and in the owner's canvas since this morning. What is left is one look at a zoomed page's edges with a real pinch: the owner's word, or the coordinator's look once the owner's canvas is free.
 ---
 
 ## Goal
@@ -53,3 +54,7 @@ With a page zoomed in, every edge of it can be scrolled into view, by trackpad a
   - Not looked at yet on the Mac: its displays are asleep, and the canvas draws nothing while they are. The fix is proved on Linux, with real clicks, wheel and two-finger swipes.
   - Left: a look on the Mac with a real pinch, by the coordinator or the owner.
 - 2026-12-23T09:18Z Run 51285102852 is green on every job after the one failed job was run again, 2026-12-23. That job's one failure was the scroll bar's timing check (T698), not this change.
+- 2026-12-23T10:58Z blocked: On main and in the owner's canvas since this morning. What is left is one look at a zoomed page's edges with a real pinch: the owner's word, or the coordinator's look once the owner's canvas is free.
+- 2026-12-23T11:30Z The owner, 2026-12-23, to the coordinator: "Have we been working on fixing the canvas panning when zoomed?" and "It's slowing down my reviews."
+  - Found: the fix is on main and in the owner's main canvas, but a preview window runs its round's own branch, and all but two of the open rounds' branches were cut before the fix.
+  - The fix applies cleanly to every one of them (four TypeScript files, no native build). Each agent puts it in now; an open window takes it by hot reload.
