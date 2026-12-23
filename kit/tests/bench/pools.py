@@ -31,7 +31,7 @@ REFUSED = "0"  # the least it takes is 1
 POOL_BYTES = 64 << 20  # a pool's memory starts at a multiple of this
 APPS = {
     "messages": (f"{KIT}/apps/prototypes/messages", "main.tsx", "../app.css", "messages-thread"),
-    "tasks": (f"{KIT}/apps/tasks", "src/main.tsx", "src/app.css", "tasks-list"),
+    "tasks": (f"{KIT}/apps/tasks", "src/main.tsx", "src/app.css", "tasks-list-list"),
     "files": (f"{REPO}/apps/files", "src/main.tsx", "src/app.css", "files-table-list"),
     "pictures": (f"{KIT}/tests/bench/pools", "main.tsx", "app.css", "pools-list"),
 }
@@ -107,7 +107,7 @@ def glide(a, list_id):
     """The list through its first 9,000 points and back, three times; the frames while it moved."""
     a.inspect.call("scroll", id=list_id, y=0)
     time.sleep(0.6)
-    others = Others(a.p.pid)
+    others = Others(os.getpgid(a.p.pid))
     a.inspect.call("lists", record=True)
     for _ in range(3):
         for y in (9000, 0):
