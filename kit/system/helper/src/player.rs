@@ -1710,4 +1710,18 @@ mod tests {
         one(&mut m, &track("Paused", "x", None, Some(Value::from(3_600_000_000i64)), None), t0);
         assert_eq!(line(&m)["value"]["position"], json!({ "seconds": 3600.0, "rate": 0.0 }));
     }
+
+    #[test]
+    fn a_bus_that_ends_before_its_list_is_a_try_that_failed() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            // It takes what it is asked and never answers, so that only the signals' end is there.
+            let (ours, _bus) = tokio::net::UnixStream::pair().unwrap();
+            let conn = zbus::connection::Builder::authenticated_socket(ours, "0123456789abcdef0123456789abcdef").unwrap().build().await.unwrap();
+            let (_app, mut input) = channel(MAX_WAITING);
+            let outside = Arc::new(Outside { group_of: |_| None, units: "/".into() });
+            let failure = follow(&conn, stream::empty().boxed(), &mut input, &outside, &mut BeforeBus::default()).await;
+            assert_eq!(failure.map(|failure| failure.state), Some("unknown"));
+        });
+    }
 }
