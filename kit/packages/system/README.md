@@ -84,7 +84,7 @@ interface, MPRIS), which `useSystemWrite` also presses:
 | `isPresent` | false with no player. Not `noService` |
 | `player` | a number for the player shown; a write names it |
 | `track` | a number for its song; `player.artwork` names the song by it |
-| `name` | the player's own ("Music") |
+| `appId` | the id of the app behind the player; `undefined` where it is not known (below) |
 | `title`, `artist` | the item playing; the artists joined with ", " |
 | `state` | `playing`, `paused`, `stopped` |
 | `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` | what the player says it can do now |
@@ -95,8 +95,13 @@ The player shown is the last to start playing; when it goes, the one before it. 
 start since the app began watching, the first playing one, then the first paused, then the first,
 in the order of their bus names: so two apps can show different players until one starts playing.
 
-The text is another app's: `name` is cut to 128 characters, `title` and `artist` to 256, control
-characters become a space, the bidirectional controls go, and nothing left is `undefined`. The
+**Which app plays** is found from the process behind the player: a sandboxed app, or an app of the
+image in its own unit. Any program can take a player's name and say it is another app, so what a
+player says of itself is not passed on. For a program that is no app (one started in a terminal)
+`appId` is `undefined`: show the track, and no app.
+
+The text is another app's: `title` and `artist` are cut to 256 characters, control characters
+become a space, the bidirectional controls go, and nothing left is `undefined`. The
 value changes at most ten times a second: a change after a quiet moment shows at once, and those
 that follow it within 100 ms are held to the end of the 100 ms, the last one winning.
 
