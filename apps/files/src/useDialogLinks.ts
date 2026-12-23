@@ -10,9 +10,14 @@ type Request = Pick<ReturnType<typeof dialogRequest>, "get" | "subscribe" | "upd
 
 export interface DialogLinksController {
   readonly isDisabled: (key: string) => boolean;
+  readonly isOpenable: (key: string) => boolean;
   readonly show: (keys: readonly string[]) => void;
   readonly select: (keys: readonly string[]) => void;
   readonly selectAll: () => void;
+  readonly focusName: () => void;
+  // The presenter checks the original gesture against this window's
+  // presentation and focus times before open or confirm (including Replace).
+  // A held key cannot become eligible while selection commits.
   readonly open: (keys: readonly string[]) => void;
   readonly confirm: (replace?: "replace") => Promise<"askReplace" | undefined>;
 }
@@ -40,6 +45,15 @@ export const useDialogLinks = controller(function useDialogLinks(
 
   const isDisabled = (key: string) => !rows.byName.has(key)
     || (rows.byName.get(key)?.kind === "symlink" && !folders?.has(key));
+
+  function isOpenable(key: string) {
+    const kind = rows.byName.get(key)?.kind;
+    return kind === "directory" || (kind === "symlink" && !!folders?.has(key));
+  }
+  function destination(key: string) {
+    if (!isOpenable(key)) return;
+    return folders?.get(key) ?? (path ? `${path}/${key}` : key);
+  }
 
   // Retire work on the source notification, even if the same listing
   // comes back before the next render.
@@ -89,8 +103,9 @@ export const useDialogLinks = controller(function useDialogLinks(
       return;
     }
     const key = selected[0];
-    const target = folders?.get(key);
-    if (target !== opening.target) {
+    const target = destination(key);
+    const isLink = rows.byName.get(key)?.kind === "symlink";
+    if (target !== opening.target || (!isLink && cache.get(path) !== snapshot)) {
       setOpening(undefined);
       return;
     }
@@ -98,16 +113,18 @@ export const useDialogLinks = controller(function useDialogLinks(
     const { signal } = controller;
     const stop = request.subscribe(() => controller.abort());
     async function navigate(target: string) {
-      const answer = await cache.linkedFolders(path, snapshot!, [key], signal, lookup).catch(() => undefined);
-      if (signal.aborted || request.get() !== shown) return;
-      if (answer?.[0] !== target) {
-        setKnown(previous => {
-          const next = new Map(previous?.folders);
-          next.delete(key);
-          return { snapshot, folders: next };
-        });
-        request.update(shown, { selected: [] });
-        return;
+      if (isLink) {
+        const answer = await cache.linkedFolders(path, snapshot!, [key], signal, lookup).catch(() => undefined);
+        if (signal.aborted || request.get() !== shown) return;
+        if (answer?.[0] !== target) {
+          setKnown(previous => {
+            const next = new Map(previous?.folders);
+            next.delete(key);
+            return { snapshot, folders: next };
+          });
+          request.update(shown, { selected: [] });
+          return;
+        }
       }
       try {
         await cache.prepareForOpen(target);
@@ -125,24 +142,32 @@ export const useDialogLinks = controller(function useDialogLinks(
 
   function select(keys: readonly string[]) {
     if (current.current !== open || request.get() !== shown || keys.some(isDisabled)) return;
-    request.update(shown, { selected: keys });
-    justSelected = request.get();
+    justSelected = request.update(shown, { selected: keys });
+  }
+  function active() {
+    const state = request.get();
+    if (current.current === open && (state === shown || state === justSelected)) return state;
+  }
+  function focusName() {
+    const state = active();
+    if (state?.name !== undefined && state.selected.length) request.update(state, { name: state.name });
   }
   function open(keys: readonly string[]) {
-    const state = request.get();
-    if (current.current !== open || !state || (state !== shown && state !== justSelected)
-      || keys.length !== 1 || state.selected.length !== 1 || keys[0] !== state.selected[0] || isDisabled(keys[0])) return;
-    const target = folders?.get(keys[0]);
+    const state = active();
+    if (!state || keys.length !== 1 || state.selected.length !== 1 || keys[0] !== state.selected[0]) return;
+    const target = destination(keys[0]);
     if (target !== undefined) setOpening({ state, target });
   }
   async function confirm(replace?: "replace") {
-    if (current.current !== open || request.get() !== shown || selected.some(isDisabled)) return;
-    if (selected.some(key => rows.byName.get(key)?.kind === "symlink")) {
-      if (!replace) open(selected);
+    const state = active();
+    if (!state || state.selected.some(isDisabled)) return;
+    if (state.selected.some(isOpenable)) {
+      if (!replace) open(state.selected);
       return;
     }
-    return request.confirm(shown, replace);
+    // Only navigation can wait for the selection to commit.
+    if (state === shown) return request.confirm(shown, replace);
   }
   const selectAll = () => select(rows.rows.map(row => row.name).filter(key => !isDisabled(key)));
-  return { isDisabled, show, select, selectAll, open, confirm };
+  return { isDisabled, isOpenable, show, select, selectAll, focusName, open, confirm };
 });

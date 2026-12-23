@@ -142,6 +142,10 @@ export function dialogRequest(
     return selected.every(name => rows.get(name)?.kind === expected);
   }
 
+  function hasNavigationSelection({ selected, snapshot }: DialogState) {
+    return selected.some(key => !snapshot || folderIndex(snapshot).get(key)?.kind !== "file");
+  }
+
   function publish(next: DialogState | undefined, didSelect = false) {
     const previous = state;
     state = next && Object.freeze(next);
@@ -363,7 +367,8 @@ export function dialogRequest(
       }
       const path = change.path ?? state.path;
       const moved = path !== state.path;
-      const selected = change.selected ?? (moved ? [] : state.selected);
+      const isEditingName = isSaving && change.name !== undefined && hasNavigationSelection(state);
+      const selected = change.selected ?? (moved || isEditingName ? [] : state.selected);
       const next = {
         ...state,
         path,
@@ -381,6 +386,8 @@ export function dialogRequest(
       }
       if (state === shown) {
         publish(updated, change.selected !== undefined);
+        // A listener can change the request again before this call returns.
+        return updated;
       }
     },
     // Only a checked Save can ask the caller to offer Replace. The answer
@@ -395,7 +402,7 @@ export function dialogRequest(
       let names = shown.selected;
       let existingFile = false;
       if (isSaving) {
-        if (shown.selected.some(key => folderIndex(snapshot).get(key)?.kind === "symlink")) return;
+        if (hasNavigationSelection(shown)) return;
         const { name } = shown;
         if (!name || !isTextName(name)) return;
         const existing = folderIndex(snapshot).get(name);

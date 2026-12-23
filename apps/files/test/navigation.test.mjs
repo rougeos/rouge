@@ -841,3 +841,131 @@ test("an unchanged watch refresh cannot lose the only visible range report", asy
   await until(() => !d.current.links.isDisabled("places"));
   assert.equal(d.current.state.snapshot, shown);
 });
+
+test("folder activation and the default action enter the selected folder before Open or Save", async t => {
+  const { chooser } = await fixture(t);
+  for (const kind of [{ kind: "open" }, { kind: "save", name: "Draft" }]) {
+    const d = await chooser(kind);
+    await act(() => d.current.links.select(["Work"]));
+    await act(() => d.current.links.confirm());
+    await until(() => d.current.state.path === "Work" && d.current.state.snapshot);
+    // Table selects first, then requests Open in the same turn.
+    await act(() => {
+      d.current.links.select(["Notes"]);
+      d.current.links.open(["Notes"]);
+    });
+    await until(() => d.current.state.path === "Work/Notes" && d.current.state.snapshot);
+    assert.deepEqual(d.current.state.selected, []);
+    assert.equal(d.current.state.name, kind.name);
+    await act(() => d.current.step(-1));
+    await until(() => d.current.state.path === "Work" && d.current.state.snapshot);
+    assert.deepEqual(d.current.state.selected, ["Notes"]);
+    assert.equal(d.current.state.name, kind.name);
+    if (kind.kind === "save") {
+      await act(() => d.current.links.focusName());
+      assert.deepEqual(d.current.state.selected, []);
+      await act(() => d.current.links.confirm());
+      assert.deepEqual(await d.request.result, { kind: "confirmed", target: "Work/Draft" });
+    } else {
+      await act(() => d.request.cancel());
+      assert.deepEqual(await d.request.result, { kind: "cancelled" });
+    }
+  }
+});
+
+test("returning to the Save name cancels a selected link even without a text change", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.symlink("Photos", join(home, "places"));
+  await fs.writeFile(join(home, "file"), "");
+  const d = await chooser({ kind: "save", name: "Draft" }, async () => [folder("Photos")]);
+  await act(() => d.current.links.show(["places"]));
+  await until(() => !d.current.links.isDisabled("places"));
+  assert.ok(d.current.links.isOpenable("places"));
+  assert.ok(d.current.links.isOpenable("Photos"));
+  assert.equal(d.current.links.isOpenable("file"), false);
+  for (const key of ["places", "Work"]) {
+    await act(() => d.current.links.select([key]));
+    const old = d.current.links;
+    await act(() => d.current.update({ name: "Draft" }));
+    assert.deepEqual(d.current.state.selected, []);
+    await act(() => { old.open([key]); return old.confirm(); });
+    await act(() => d.current.links.select([key]));
+    await act(() => d.current.links.focusName());
+    assert.deepEqual(d.current.state.selected, []);
+    assert.equal(d.current.state.path, "");
+  }
+  await act(() => d.current.links.confirm());
+  assert.deepEqual(await d.request.result, { kind: "confirmed", target: "Draft" });
+});
+
+test("a file selection cannot defer confirmation until the next render", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.writeFile(join(home, "Work", "file"), "");
+  for (const kind of [{ kind: "open" }, { kind: "save", name: "Draft" }]) {
+    const d = await chooser(kind);
+    await act(() => d.current.go("Work"));
+    await until(() => d.current.state.snapshot);
+    await act(() => {
+      d.current.links.select(["file"]);
+      return d.current.links.confirm();
+    });
+    assert.deepEqual(d.request.get().selected, ["file"]);
+    await act(() => d.current.links.confirm());
+    assert.deepEqual(await d.request.result, { kind: "confirmed", target: "Work/" + (kind.name ?? "file") });
+  }
+});
+
+test("ordinary folders never submit mixed selections or reuse a changed selection", async t => {
+  const { chooser, session } = await fixture(t);
+  const d = await chooser({ kind: "save", name: "Draft" });
+  const prepare = t.mock.method(session.cache, "prepareForOpen");
+  await act(() => d.current.links.select(["Photos", "Work"]));
+  await act(() => d.current.links.confirm());
+  await act(() => d.request.confirm(d.current.state));
+  assert.ok(d.request.get());
+  await act(() => {
+    d.current.links.select(["Work"]);
+    d.current.links.open(["Photos"]);
+    d.current.links.open(["Work", "Photos"]);
+    return d.current.links.confirm("replace");
+  });
+  const unsubscribe = d.request.subscribe(() => {
+    unsubscribe();
+    d.request.update(d.request.get(), { direction: "descending" });
+  });
+  await act(() => {
+    d.current.links.select(["Work"]);
+    d.current.links.open(["Work"]);
+  });
+  assert.equal(d.current.state.direction, "descending");
+  assert.equal(prepare.mock.callCount(), 0);
+  assert.equal(d.current.state.path, "");
+  assert.equal(d.current.canGoBack, false);
+});
+
+test("a held folder visit loses to a Save edit or cancellation", async t => {
+  const { chooser, session } = await fixture(t);
+  const d = await chooser({ kind: "save", name: "Draft" });
+  const prepare = session.cache.prepareForOpen.bind(session.cache);
+  const held = [];
+  t.mock.method(session.cache, "prepareForOpen", async path => {
+    await prepare(path);
+    const job = Promise.withResolvers();
+    held.push(job);
+    await job.promise;
+  });
+  for (const change of [() => d.current.update({ name: "Typed" }), () => d.caller.abort()]) {
+    const before = held.length;
+    await act(() => {
+      d.current.links.select(["Work"]);
+      return d.current.links.confirm();
+    });
+    await until(() => held.length > before);
+    await act(change);
+    await act(async () => { held.at(-1).resolve(); await delay(0); });
+    assert.equal(d.current.state.path, "");
+    assert.equal(d.current.state.name, "Typed");
+    assert.equal(d.current.canGoBack, false);
+  }
+  assert.deepEqual(await d.request.result, { kind: "cancelled" });
+});
