@@ -518,6 +518,8 @@ impl Comp {
         let id = win_id(w);
         let pointer = self.seat.get_pointer().map(|p| p.current_location());
 
+        // In the window's own appearance (T812).
+        let appearance = crate::shape::appearance(w);
         let mut pieces: Vec<BarPiece> = Vec::new();
         let state = u32::from(!active);
         let cap = CAP.min(bar.size.w / 2);
@@ -572,7 +574,7 @@ impl Comp {
                 continue;
             }
             let (pw, ph) = (px(w_pt), px(h_pt));
-            let Some(key) = Key::new(kind, st, pw, ph, s120, Appearance::Light, &text) else { continue };
+            let Some(key) = Key::new(kind, st, pw, ph, s120, appearance, &text) else { continue };
             self.painter.want(&key);
             let number = self.painter.current(&key).map_or(0, |p| p.number);
             let rounded = matches!(kind, BAR_START | BAR_END);

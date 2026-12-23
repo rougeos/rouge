@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T15:31Z
+updated: 2026-12-23T16:24Z
 ---
 
 ## Goal
@@ -36,3 +36,10 @@ Follow up on two non-blocking DoS worst-case items accepted during T462 outside 
   - Added per-subsystem fault isolation, per-subsystem budgets, SIGTERM cleanup handling, APFS leaf-order validation, and 74/74 offline tests PASS
   - Measured live on bare-metal M1 as UID 852 under full sandbox: core (--exclude isp) 479 ms, 33.8 MiB peak (0B swap), 29 files; camera (--only isp) 499 ms, 38.1 MiB peak (0B swap), 8 files, all 29 core files byte-identical
   - Sent local commit 91e6c4244 to os-coordinator for diff review before rebasing onto main and running warm CI
+- 2026-12-23T16:02Z Rebased mac/t602-fwextract-isp onto origin/main (all 6 commits SSH-signed, HEAD 21b4fa959 pinning fwextract.bst to 9e751c5e4), pushed once, and started warm variant=apple CI run 51376326551.
+- 2026-12-23T16:24Z Warm variant=apple CI run 51376326551 on mac/t602-fwextract-isp (21b4fa959) completed GREEN in 21m 16s:
+  - variants/apple/fwextract.bst built and passed all 75 tests in 5 s
+  - variant-check apple: pass (196891 generic / 196995 variant files)
+  - service-check users: pass; kernel-check: 0 missing; bootc container lint: pass
+  - Seal with throwaway TEST keys: 3,077 signed modules + initramfs-check PASS (860 modules, 11/11 required)
+  - Handed to os-coordinator for merge onto main.
