@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:29Z
+updated: 2026-12-23T06:34Z
 waiting: the owner
 parent: T103
 preview: canvas kit/t643-preview-window: View an image; Read a PDF
@@ -52,3 +52,5 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T06:28Z preview: canvas kit/t643-preview-window: View an image; Read a PDF
 - 2026-12-23T06:29Z Reviewed the light image window, the dark PDF window, page two at actual size and the final page fitted to the window. Both entries are in the first design round.
   - These samples use artwork supplied by the app. T640 and T642 still cover opening real documents.
+- 2026-12-23T06:32Z T650 in Files and Kit T102 take priority over further viewer work. Keep the sample windows available for feedback and share useful artwork and page samples for Quick Look.
+- 2026-12-23T06:34Z Shared the original canvas image and three pages with the Files actions agent for T650. Keep the standalone designs available and hold expansion while Quick Look takes priority.

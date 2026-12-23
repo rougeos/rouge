@@ -37,6 +37,14 @@ The orchestrator's observations.
 - **Preview's scope is open.** On macOS, Preview also marks up and signs PDFs, fills forms, reorders and merges pages, and crops, resizes and converts images. Whether ours only views at first is the owner's to say.
 - **Shared rendering.** The same code should render a PDF or an image in Quick Look, in Preview, in the Files app's thumbnails and in the screenshot tool's preview ([D161](D161-screenshot-and-screen-capture.md)).
 
+## Priority clarified on 2026-12-23
+
+The owner confirmed the order in T118 after choosing Preview as the next standalone app.
+
+> Quick look is more important than preview by the way. Even though they will probably share some code.
+
+[Files](../specs/16-files-app.md) is the first place to try Quick Look (T650, Kit T102). The [Apps plan](../specs/apps-plan.md) keeps the standalone viewer behind it. The details of sharing code and where to keep thumbnails remain open.
+
 ## Links
 
 - The vision: [specs/00-vision.md](../specs/00-vision.md).

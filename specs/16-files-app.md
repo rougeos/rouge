@@ -33,6 +33,12 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 ## Next interactions under review
 
+The owner put Quick Look ahead of the Preview app on 2026-12-23 (T118). Files is the first place to try the shared Quick Look panel (Apps T650, Kit T102, [D168](../decisions/D168-quick-look-and-preview.md)).
+
+Try Space with an image selected, arrow keys to see the next selection and Space or Escape to dismiss. Keep typing in a text field independent. Dismissal should leave the current item selected in Files. A late image must never replace a newer selection or bring back a closed panel.
+
+Measure the time to show the first image and to switch images. A request from the person should not wait behind background thumbnails. The first design uses sample images. The key, panel controls, supported types and how to confine previewers are under review (Q163).
+
 T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. The interaction and implementation are still under review.
 
 ## Cache trial
@@ -63,6 +69,8 @@ The app can take a specific key to restore a window. The current launcher suppli
 - A containerized app's home goes inside that app's own data folder ("For flatpak apps, I think we'll put their home inside the folder mounted in their own app data or something"), so that what an app writes to its home is not among the user's files. It is the app model's to settle (Q205, with the OS coordinator).
 
 ## Open
+
+- **Quick Look and file dialogs (T651, Q508).** The owner suggested shipping Quick Look and the native Open and Save dialogs with Files. The proposal is to reuse the folder browser and preview panel, with separate selection and navigation for each request. Kit would expose the calls. The planned desktop backend (T340, T341) would handle the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html). Browsing and previewing should grant the caller no new access. The [portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html) would handle access to the confirmed selection. Whether the dialogs should run in the Files process or a separate helper remains open.
 
 - **Thumbnail storage (T636, Q506).** Should thumbnails survive sign-out? If they do, should Files and Quick Look reuse the same cache? [D168](../decisions/D168-quick-look-and-preview.md) covers sharing the renderer. Sharing stored images is a separate choice.
 - **Folder views (T637, Q507).** A saved window can restore its sort direction. Should visiting the same folder in a different window use a preference saved in Files, metadata on the folder or the window's own setting?

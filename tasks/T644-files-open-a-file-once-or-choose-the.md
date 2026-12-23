@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:17Z
+updated: 2026-12-23T06:30Z
 parent: T572
 ---
 
@@ -24,3 +24,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 ## Log
 
 - 2026-12-23T06:17Z Depends on the Kit T625 interface. The first example for Preview is opening a local image while keeping the default unchanged unless requested.
+- 2026-12-23T06:30Z Asked Kit how to pass exact Linux names through the chooser and distinguish cancellation, delivery, a missing handler and denied access. Two different byte names can look identical in Files (T526).
