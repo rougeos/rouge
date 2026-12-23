@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:14Z
+updated: 2026-12-23T04:16Z
 ---
 
 ## Goal
@@ -37,3 +37,5 @@ Two steps:
   - Not known yet: no name for 1 s at most, then the id; no entry: the id.
   - A lying client: can borrow any installed app's name or show any text through an id, as today; new rule: an id the image names keeps the image's name, the person's and Flatpak's folders name only other ids.
   - Length: cleaned as the feed cleans an id, cut at 64 characters; the bar truncates.
+- 2026-12-23T04:16Z Remote job on 36c8038f, the bar's part (arm64, 141 s): every line PASS, menubar.names-our-apps among them (Files, Tasks, Demo, Messages each named).
+  - One FIXED line: menubar.caps-lock-pill.on-time asks for its known mark (T577) to be removed; not this change's.

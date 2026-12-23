@@ -5,7 +5,7 @@ status: in-progress
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:06Z
+updated: 2026-12-23T04:16Z
 ---
 
 ## Goal
@@ -75,3 +75,8 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - No outside reading: nothing new that a client can ask or learn, the client is ended as before, and the extra work is one pass, once.
   - Not checked by anything: the two real-screen paths, compiled only. Added to the laptop trial's list.
   - Compositor run 51243681119 started on that head; the landing waits for it.
+- 2026-12-23T04:16Z Landed on main as 96722a46, 2026-12-23, after the coordinator read desktop run 51243681119 on fbb97362: green; four compositor parts 615, 529, 803 and 733 PASS, the touchpad part 30; 0 FAIL, 0 panics, no failed stage; one frame-time line not judged on a loaded machine.
+  - The new check on both painters: 100 rounds of a new client that cuts its buffer short, 0 frames not drawn on the CPU painter (each drawn again at once), a frame drawn after each cut 100 of 100, the compositor lives on.
+  - Main had changed nothing under the compositor since the branch's base, so the landed tree is the run's.
+  - Still to do: the step's hosted time in the check's table and the README's line that the real-screen paths are compiled but drawn by no check (the agent, a docs change); the real-screen paths at the laptop trial.
+- 2026-12-23T04:16Z checked: The probe as a check that fails on main: the frame in which a client's buffer cannot be read is still drawn for everyone else, on both painters

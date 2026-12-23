@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:02Z
+updated: 2026-12-23T04:16Z
 ---
 
 ## Goal
@@ -157,3 +157,9 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - Fixing them now, each with a check that fails before and passes after.
 - 2026-12-23T04:02Z A fresh reviewer of ours read the same four files, 2026-12-23: merge after named fixes. It found the lost launch independently, in two forms, and the same lock held across a send; no fault beyond the second outside reader's.
   - Added to the agent's list: the stuck count can pass 4 by one (a place reserved at the start would make the number true), a panicking judging thread is answered Stalled with a false text, and five places where the text does not match the code.
+- 2026-12-23T04:16Z Step 3, the review's fixes written and pushed (#3558, #3559).
+  - 1c979754b: the checks and the checks' hooks alone, on the code as it was, to show each check failing before.
+  - 1506b6c6d: the fixes. A launch given under the gate is the start's first whatever the order: the gate carries a mark, read under first then the gate as the end is decided, and a launch taken moves a refused state to taken.
+  - No start of an app that is not kept opens a window without a call; a call once the quiet time is over is answered Ending; no reply is sent or dropped under a lock.
+  - Busy before decoding, an open's bounds before its judging; each read holds a place in the count from its beginning, so it never passes four; a judging that panics is answered Failed.
+  - One remote job runs both: the new checks on 1c979754b, then all of the launches part on 1506b6c6d at 2 and 4 processors.
