@@ -898,13 +898,14 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         .on_window_focus(crate::activation::keyboard);
     root = content(h, crate::pointer::back_and_forward(root), env);
     // The window's edge, over the content and under what opens over it (shape.rs).
-    crate::shape::drawn_in(h.slot, env.dark);
+    let is_busy = crate::busy::shown();
+    crate::shape::drawn_in(h.slot, env.dark, is_busy);
     if let Some(rim) = crate::shape::rim(h.slot, cx, env.dark) {
         root = root.child(rim)
     }
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
     root = root.child(overlay::layer());
-    if crate::busy::shown() {
+    if is_busy {
         root = root.child(crate::busy::layer(env.dark));
     }
     crate::window::after_build(h, cx);

@@ -2318,6 +2318,20 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `ebdc7cf0` (tag `pin-2026-12-23f`), on `10292ab3`.
 
+### Linux: an app answers the compositor's ping itself (T662)
+
+- **What**: `proposed/wayland-ping-hook.patch`, on `5a8a5e42`. `rune_window::platform::wayland::set_ping_hook`
+  gives an app each of the compositor's pings (`xdg_wm_base.ping`) as a value, whose `answer` sends the
+  pong from any thread and at once. With no hook, the event loop answers as before.
+- **Why**: the event loop runs on the thread that draws. An app whose own code runs on another thread was
+  seen as answering for as long as its window could be drawn, however long that code had hung.
+- **With it, in kit**: `backend-rune`'s `ping.rs` keeps a ping until the app's code has turned. It compiles
+  only with the patch, so it lands with the pin that has it.
+- **Not covered**: a native popup's own connection to the display server's objects still answers at once.
+  Our compositor asks through the window's.
+- **Tests**: none in the renderer. Behaviour `answering`.
+- **Upstream**: a candidate.
+
 ### Linux: an application's name for assistive clients (T981)
 
 - **What**: `proposed/linux-app-name.patch`, on `ebdc7cf0`. `rune_a11y::linux::set_app_name(name)`

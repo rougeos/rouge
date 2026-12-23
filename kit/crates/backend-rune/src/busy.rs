@@ -170,9 +170,9 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
     true
 }
 
-/// The app has one more thing to answer, an event or a ping alone (a close its window refused,
-/// closing.rs: were nothing to answer, an app that is stuck would never be found so, and its window
-/// would refuse for good). The count it answers.
+/// The app has one more thing to answer, an event or a ping alone: the compositor's (ping.rs), and a
+/// close its window refused (closing.rs: were nothing to answer, an app that is stuck would never be
+/// found so, and its window would refuse for good). The count it answers.
 pub fn expect_answer() -> u64 {
     let n = SENT.fetch_add(1, Ordering::AcqRel) + 1;
     ANSWERED_ALL.store(false, Ordering::Release);
@@ -198,6 +198,8 @@ pub fn has_reached(count: u64) -> bool {
 /// The app answered the ping numbered `seq`: it has handled every event sent before it. Those still
 /// waiting are timed from now: an app that answers is slow, not stuck.
 pub fn pong(seq: u64) {
+    #[cfg(target_os = "linux")]
+    crate::ping::code_turned();
     let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
     input_answered(ANSWERED.load(Ordering::Acquire));
     let was_shown = {
@@ -235,6 +237,8 @@ pub fn connected() {
     GONE.store(false, Ordering::Release);
     ANSWERED.store(SENT.load(Ordering::Acquire), Ordering::Release);
     WAITING_SINCE.store(0, Ordering::Release);
+    #[cfg(target_os = "linux")]
+    crate::ping::code_turned();
 }
 
 // ------------------------------------------------------------------ an answer outstanding
@@ -247,8 +251,10 @@ pub fn connected() {
 static SUBMITTED: AtomicU64 = AtomicU64::new(0);
 static APPLIED: AtomicU64 = AtomicU64::new(0);
 
-/// A batch from the app was handed to the interface thread.
+/// A batch from the app was handed to the interface thread (on the app's own).
 pub fn batch_submitted() {
+    #[cfg(target_os = "linux")]
+    crate::ping::code_turned();
     SUBMITTED.fetch_add(1, Ordering::AcqRel);
 }
 

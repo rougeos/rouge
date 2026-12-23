@@ -128,6 +128,8 @@ struct Asked {
     dark: bool,
     /// The buttons drawn disabled, bits of the protocol's `control`.
     disabled: u32,
+    /// The window shows by itself that its app does not answer.
+    is_marked: bool,
 }
 
 /// Kept on the toplevel's surface, cleared with the toplevel.
@@ -162,7 +164,7 @@ pub struct ShapeGlobal {
 
 impl ShapeGlobal {
     pub fn new(dh: &DisplayHandle) -> ShapeGlobal {
-        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(3, ShapeManagerGlobal) }
+        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(4, ShapeManagerGlobal) }
     }
 }
 
@@ -272,7 +274,7 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                 d.pending.controls = Some(((x as i64).clamp(-SANE, SANE), (y as i64).clamp(-SANE, SANE)));
                 d.dirty = true;
             }),
-            // The two below are of later versions: on an older object the library ends the client itself
+            // The three below are of later versions: on an older object the library ends the client itself
             // (`invalid_method`), and they are not reached.
             shape::Request::SetDisabledControls { controls } => {
                 if controls & !(CLOSE_BIT | MINIMIZE_BIT) != 0 {
@@ -295,6 +297,20 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                 };
                 with_data(surface, |d| {
                     d.pending.dark = dark;
+                    d.dirty = true;
+                });
+            }
+            shape::Request::SetOwnMark { mark } => {
+                let is_marked = match mark {
+                    WEnum::Value(shape::OwnMark::None) => false,
+                    WEnum::Value(shape::OwnMark::NotAnswering) => true,
+                    _ => {
+                        violation(res, shape::Error::BadMark as u32, "bad_mark", "a mark that is neither none nor not_answering");
+                        return;
+                    }
+                };
+                with_data(surface, |d| {
+                    d.pending.is_marked = is_marked;
                     d.dirty = true;
                 });
             }
@@ -436,6 +452,12 @@ impl Comp {
         self.disabled_now(w) & CLOSE_BIT != 0
     }
 
+    /// Whether the window shows by itself that its app does not answer: then nothing is drawn over it for
+    /// that, and its close is still sent.
+    pub fn shows_not_answering(&self, w: &Window) -> bool {
+        w.toplevel().is_some_and(|tl| with_data(tl.wl_surface(), |d| d.current.as_ref().is_some_and(|s| s.is_marked)))
+    }
+
     /// Whether a press at `pos` (global) is in a window's drag region:
     /// inside its window geometry as it is now, and its region; never while
     /// it is fullscreen.
@@ -469,6 +491,7 @@ impl Comp {
         let radius_drawn = self.shape_radius(w).map(|_| drawn);
         let bits = self.disabled_now(w);
         let named = [(CLOSE_BIT, "close"), (MINIMIZE_BIT, "minimize")];
+        let marked = self.shows_not_answering(w);
         let disabled: Vec<&str> = named.into_iter().filter(|(bit, _)| bits & bit != 0).map(|(_, name)| name).collect();
         self.with_shape(w, |s| {
             let drag = s.drag.as_ref().map(|rects| {
@@ -478,9 +501,9 @@ impl Comp {
                     .map(|r| serde_json::json!([if r.add { "add" } else { "sub" }, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0]))
                     .collect::<Vec<_>>()
             });
-            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "disabled": disabled, "recomputes": recomputes})
+            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "disabled": disabled, "marked": marked, "recomputes": recomputes})
         })
-        // Under our own bar only the appearance and the disabled buttons apply.
-        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "disabled": disabled, "recomputes": recomputes}))
+        // Under our own bar only the appearance, the disabled buttons and the window's own mark apply.
+        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "disabled": disabled, "marked": marked, "recomputes": recomputes}))
     }
 }

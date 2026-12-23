@@ -7,6 +7,7 @@
 //   {"cmd":"tick","id":"b"}            changes the text of that window; answers once it is on screen
 //   {"cmd":"title","id":"b","to":"T"}  gives it another title
 //   {"cmd":"work"}, {"cmd":"done"}     it has work under way, or none (`setUnfinishedWork`)
+//   {"cmd":"hold","until":FILE}        holds the app's thread, once it has answered, until that file is there
 //   {"cmd":"state"}                    the names of the windows it renders
 //
 // What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
@@ -14,7 +15,7 @@
 // launch, a quit asked, and `closing`.
 //
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { useContext, useEffect, useLayoutEffect, useState, type FC } from "react";
 import { Button, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
@@ -132,7 +133,7 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd, id, ids, to } = JSON.parse(buf.slice(0, nl));
+      const { cmd, id, ids, to, until } = JSON.parse(buf.slice(0, nl));
       const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
       const onceShown = () => {
         const asked = Date.now();
@@ -157,6 +158,11 @@ if (SOCK) {
       } else if (cmd === "quit") {
         answer({});
         quit();
+      } else if (cmd === "hold") {
+        c.end("{}\n", () => {
+          const nothing = new Int32Array(new SharedArrayBuffer(4));
+          while (!existsSync(until)) Atomics.wait(nothing, 0, 0, 2);
+        });
       } else if (cmd === "state") {
         answer({ ids: rendered });
       } else {

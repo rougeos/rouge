@@ -310,7 +310,8 @@ impl Comp {
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
             let mut frame = Frame::default();
             self.bar_prepare(w, data, &mut frame);
-            let stuck = !self.answering(w);
+            // One that shows it by itself is not shown stuck twice (T662).
+            let stuck = !self.answering(w) && !self.shows_not_answering(w);
             // A server frame: our radius, the shadow around the whole frame,
             // the content's bottom corners (the bar rounds its own top).
             // Otherwise the radius the window declared, around its content.

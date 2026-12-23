@@ -4524,7 +4524,7 @@ def shapes(renderer, target, work):
 
         # The bounds as protocol errors.
         for cmds, word in ((["shape radius 33"], "bad_radius"), (["shape drag-many 65"], "too_complex"),
-                           (["shape disable 4"], "bad_control"),
+                           (["shape disable 4"], "bad_control"), (["shape mark 2"], "bad_mark"),
                            (["shape appearance 2"], "bad_appearance"), (["shape appearance 4294967295"], "bad_appearance"),
                            (["shape radius 1", "shape second"], "already_shaped")):
             pe, _ = new("777777", 100, 80)
@@ -10893,6 +10893,114 @@ def stuck(renderer, target, work):
         p1("thaw")
 
     run_one(renderer + "-stuck-rm", reduced, extra_env={"ROUGE_REDUCED_MOTION": "1"})
+
+    def own(ctl, new):
+        # A window that shows by itself that its app does not answer (T662): `nopong` is a client whose
+        # code is stuck while what draws its windows still runs.
+        name = renderer
+        closes = lambda pr: int(pr("pings").split()[3])
+        not_closed = lambda: sum("is not answering: not closed" in l for l in open(run_log[0], errors="replace"))
+        body = lambda i: (lambda w: pixel(pic(ctl), w["x"] + 20, w["y"] + 120))(byid(ctl, i))
+        marked = lambda i: (byid(ctl, i).get("shape") or {}).get("marked")
+
+        def shaped(*more):
+            pr, i = new()
+            for c in ("shape radius 10", "shape controls 10 20", *more, "shape commit"):
+                pr(c)
+            return pr, i
+
+        def press_close(i):
+            w = byid(ctl, i)
+            at = (w["x"] + 8 + 3, w["y"] - 14) if w["decorated"] else (w["x"] + 13, w["y"] + 20)
+            ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+            park(ctl)
+
+        def acted_on(i, within=3):
+            """A press in it, and whether its client is marked for not answering that one's ping."""
+            w = byid(ctl, i)
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+            park(ctl)
+            return bool(wait_for(lambda: byid(ctl, i).get("answering") is False, within))
+
+        def dragged(i):
+            w = byid(ctl, i)
+            ask(ctl, {"cmd": "test_drag", "x": w["x"] + 40, "y": w["y"] + 150, "to_x": w["x"] + 70, "to_y": w["y"] + 160})
+            park(ctl)
+            m = byid(ctl, i)
+            return m["x"] - w["x"], m["y"] - w["y"]
+
+        # One that says it always, though it answers: nothing is different.
+        p1, i1 = shaped("shape mark 1")
+        b0 = int(p1("pointer").split()[3])
+        is_marked = acted_on(i1, 1)
+        press_close(i1)
+        asked = wait_for(lambda: closes(p1) == 1, 3)
+        seen = {"said": marked(i1), "marked": is_marked, "buttons": int(p1("pointer").split()[3]) - b0, "closes": closes(p1), "body": body(i1), "moved": dragged(i1)}
+        check(seen["said"] is True and not is_marked and seen["buttons"] == 2 and asked and near(seen["body"], C1) and seen["moved"] == (0, 0),
+              f"{name}: a client that says it always and answers is as any other: {seen} (T662, own mark)")
+
+        # The same one, once it no longer answers: no layer of ours, its close sent; the rest as ever.
+        time.sleep(1.1)
+        p1("nopong on")
+        is_marked = acted_on(i1)
+        time.sleep(0.4)
+        b0 = int(p1("pointer").split()[3])
+        w = byid(ctl, i1)
+        rows = pic(ctl)
+        bare = all(near(p, C1) for p in ring(rows, w["x"] + 150, w["y"] + 100) + [pixel(rows, w["x"] + 20, w["y"] + 120)])
+        check(is_marked and bare, f"{name}: a window that shows by itself that its app does not answer is not shown so twice: no layer, no spinner (T662, own mark)")
+        press_close(i1)
+        check(wait_for(lambda: closes(p1) == 2, 3) and not_closed() == 0, f"{name}: and its close button still asks it to close: {closes(p1) - 1} asked (T662, own mark)")
+        d0 = int(p1("popup-done").split()[1])
+        p1("popup 100 60 22aa22")
+        gone = wait_for(lambda: int(p1("popup-done").split()[1]) == d0 + 1, 2)
+        p1("popup-destroy")
+        moved = dragged(i1)
+        check(moved == (30, 10) and int(p1("pointer").split()[3]) == b0 and gone,
+              f"{name}: the rest is as for any other: it moves from anywhere in it by {moved}, gets no press, and its new popup is dismissed: {bool(gone)} (T662, own mark)")
+
+        # It takes the word back while it does not answer: with the commit, and no sooner.
+        p1("shape mark 0")
+        time.sleep(0.3)
+        held = (marked(i1), body(i1))
+        p1("shape commit")
+        dark = wait_for(lambda: near(body(i1), DARK), 2)
+        press_close(i1)
+        logged = wait_for(lambda: not_closed() == 1, 3)
+        check(held[0] is True and near(held[1], C1) and dark and marked(i1) is False and logged and closes(p1) == 2,
+              f"{name}: it no longer says so: before the commit {held}, then our layer {body(i1)} and its close not sent (T662, own mark)")
+        p1("shape mark 1")
+        p1("shape commit")
+        check(wait_for(lambda: near(body(i1), C1), 2), f"{name}: it says so again: our layer goes: {body(i1)} (T662, own mark)")
+        p1.close()
+        time.sleep(0.2)
+
+        # One whose drawing stops too, after it said so: its last picture says it. The window moves, and
+        # what it was asked meanwhile it gets when it goes on.
+        p2, i2 = shaped("shape mark 1")
+        is_marked = stop_answering(ctl, p2, i2)
+        time.sleep(0.4)
+        press_close(i2)
+        seen = {"marked": is_marked, "body": body(i2), "moved": dragged(i2)}
+        p2("thaw")
+        back = wait_for(lambda: byid(ctl, i2).get("answering") is True, 3)
+        check(is_marked and near(seen["body"], C1) and seen["moved"] == (30, 10) and back and wait_for(lambda: closes(p2) == 1, 3),
+              f"{name}: a client that says it and then stops altogether: {seen}, then back with {closes(p2)} close (T662, own mark)")
+        p2.close()
+        time.sleep(0.2)
+
+        # In a frame of ours.
+        p3, i3 = new("server")
+        p3("shape mark 1")
+        p3("shape commit")
+        p3("nopong on")
+        is_marked = acted_on(i3)
+        time.sleep(0.4)
+        press_close(i3)
+        check(is_marked and byid(ctl, i3)["decorated"] and wait_for(lambda: closes(p3) == 1, 3) and near(body(i3), C1),
+              f"{name}: the same in our frame: {body(i3)}, {closes(p3)} close (T662, own mark)")
+
+    run_one(renderer + "-stuck-own", own)
 
     def many(ctl, new):
         # One client with two hundred windows that stops answering (S4):
@@ -19065,7 +19173,7 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 # the check prints each step's time to refresh these.
 STEP_SECONDS = {
     # T867: painter and painter_front on a hosted runner, with the checks of a refused picture.
-    "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (51, 51), "scale_follow": (31, 31),
+    "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (63, 63), "scale_follow": (31, 31),
     "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (22, 23),
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
