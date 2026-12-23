@@ -99,3 +99,64 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
 
 /** The sound family: the default output. */
 export const sound = { output } as const;
+
+export type MediaPlayerState = "playing" | "paused" | "stopped";
+
+/** The media player shown: the last to start playing among those on the session bus. Its text is
+ *  another app's, bounded and with no control characters; each field is undefined where the
+ *  player does not say. */
+export interface MediaPlayer {
+  /** False with no player (the bus answers, and none is there). */
+  readonly isPresent: boolean;
+  /** A number the helper gives the player shown; a write names it, so that a press lands on the
+   *  player it was made on, or on none. */
+  readonly player: number | undefined;
+  /** The player's own name ("Music"). */
+  readonly name: string | undefined;
+  readonly title: string | undefined;
+  /** The artists, joined with ", ". */
+  readonly artist: string | undefined;
+  readonly state: MediaPlayerState | undefined;
+  readonly canPlay: boolean;
+  readonly canPause: boolean;
+  readonly canGoNext: boolean;
+  readonly canGoPrevious: boolean;
+}
+
+export type MediaPlayerAction = "play" | "pause" | "next" | "previous";
+
+/** A press on the player shown: what, and on which (its `player`). */
+export interface MediaPlayerWrite {
+  readonly action: MediaPlayerAction;
+  readonly player: number;
+}
+
+const PLAYER_STATES: readonly MediaPlayerState[] = ["playing", "paused", "stopped"];
+
+function readMediaPlayer(json: unknown): MediaPlayer {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === "string" ? v : undefined);
+  const isPresent = o.isPresent === true;
+  return {
+    isPresent,
+    player: isPresent ? numberOf(o.player) : undefined,
+    name: text(o.name),
+    title: text(o.title),
+    artist: text(o.artist),
+    state: PLAYER_STATES.find((s) => s === o.state),
+    canPlay: o.canPlay === true,
+    canPause: o.canPause === true,
+    canGoNext: o.canGoNext === true,
+    canGoPrevious: o.canGoPrevious === true,
+  };
+}
+
+const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
+  family: "player",
+  name: "player.current",
+  read: readMediaPlayer,
+  write: (value) => ({ action: value.action, player: value.player }),
+};
+
+/** The player family: the media player shown. */
+export const player = { current } as const;
