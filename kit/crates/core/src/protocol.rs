@@ -146,8 +146,8 @@ pub struct Batch {
     /// sent when it changes; `Some(None)`: it gives none. The last one before the window is shown
     /// counts (docs/proposals/window-content-size.md).
     pub content_size: Option<Option<crate::backend::ContentSize>>,
-    /// The interface runs in development: a `content_size` that comes too late to be used is said
-    /// in the app's log.
+    /// The interface runs in development: a `content_size` that comes too late to be used, or one
+    /// used while the window's layout was still changing, is said in the app's log.
     pub tells_late_size: bool,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
     pub pixels: Vec<std::sync::Arc<crate::image::Pixels>>,

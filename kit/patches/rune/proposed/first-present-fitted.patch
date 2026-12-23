@@ -3,9 +3,13 @@ Subject: [PATCH] window: a held first present released at a size chosen from the
 AppHandle::release_first_present_fitted(fit) releases a window whose first present is held
 (App::hold_first_present), the window first taking the size that fit returns, so that the first
 frame shown already has it. While nothing is drawn, the content is laid out at the size the window
-has, and fit is called on the window's thread with that size and the room its screen gives it;
-what El::on_layout reported is then up to date. After a change it is laid out and asked once more,
-for content whose surroundings depend on the size.
+has, and fit is called on the window's thread with that size and the room its screen gives it.
+What El::on_layout reported is then up to date: its reports wait in the queue for the frame after
+the one that laid out, so layout_undrawn runs that frame too, drawing nothing, and one more while
+handlers change the layout, at most MAX_POLL_ROUNDS. If the layout has not settled by then the
+window opens all the same, with what is known, and fit's last argument says so. After a change of
+size the content is laid out and fit asked once more, for content whose surroundings depend on
+the size.
 
 On Wayland the choice waits for the gate of the next frame, which comes only after the window's
 first configure. The hold's bound no longer counts from then on: spent, it would wake the loop at
@@ -20,25 +24,26 @@ no time. A choice left by a window that closed before it was made is dropped.
 
 Tried under Wayland compositors only. No unit case is added.
 ---
- crates/rune-host/src/app/handle.rs                 |   17 ++++
+ crates/rune-host/src/app/handle.rs                 |   19 +++++
  crates/rune-host/src/app/requests.rs               |   47 +++++++++++-
  crates/rune-host/src/app.rs                        |    2 -
  .../rune-host/src/window/cpu_first/frame_host.rs   |    3 +
  crates/rune-host/src/window/host/any_host/turn.rs  |    2 -
- crates/rune-host/src/window/host/app.rs            |    5 +
- crates/rune-host/src/window/host/create/mod.rs     |   76 +++++++++++++++++++-
+ crates/rune-host/src/window/host/app.rs            |    6 ++
+ crates/rune-host/src/window/host/create/mod.rs     |   77 +++++++++++++++++++-
  crates/rune-host/src/window/host/draw/frame.rs     |    3 +
  .../rune-host/src/window/host/lifecycle/drain.rs   |    2 -
  crates/rune-host/src/window/state/first_frame.rs   |    5 +
+ crates/rune-runtime/src/runtime/frame/hidden.rs    |   22 ++++++
  crates/rune-window/src/platform/wayland.rs         |    6 ++
  crates/rune-window/src/unix/wayland/window/mod.rs  |    4 +
- 12 files changed, 160 insertions(+), 12 deletions(-)
+ 13 files changed, 186 insertions(+), 12 deletions(-)
 
 diff --git a/crates/rune-host/src/app/handle.rs b/crates/rune-host/src/app/handle.rs
-index 3183f39ae..be95504f0 100644
+index 3183f39ae..962f4ffa2 100644
 --- a/crates/rune-host/src/app/handle.rs
 +++ b/crates/rune-host/src/app/handle.rs
-@@ -101,6 +101,23 @@ impl<S: 'static> AppHandle<S> {
+@@ -101,6 +101,25 @@ impl<S: 'static> AppHandle<S> {
      #[inline]
      pub fn release_first_present(&self) { self.shared.core.release_first_present(); }
  
@@ -47,14 +52,16 @@ index 3183f39ae..be95504f0 100644
 +    /// drawn yet, the window is laid out at the size it has and `fit` is called on the window's
 +    /// thread (what `El::on_layout` reported is up to date) with that size and with the room its
 +    /// screen gives it: the bounds the compositor sent on Wayland, the screen's visible area on
-+    /// macOS, `None` where neither is known. The size it returns, in points, is held to the
++    /// macOS, `None` where neither is known. Its last argument is false when `on_layout` handlers
++    /// still changed the layout after the last round there is: the window opens all the same, with
++    /// what is known. The size it returns, in points, is held to the
 +    /// window's limits (never to the room, which is `fit`'s to respect) and applied at once,
 +    /// centred on macOS; `None` keeps the window's size. After a change the content is laid out
 +    /// again and `fit` is called once more, for content whose surroundings depend on the size.
 +    /// A maximized, tiled or fullscreen Wayland window keeps the size for when it floats again.
 +    pub fn release_first_present_fitted(
 +        &self,
-+        fit: impl FnMut((f32, f32), Option<(f32, f32)>) -> Option<(f32, f32)> + Send + 'static,
++        fit: impl FnMut((f32, f32), Option<(f32, f32)>, bool) -> Option<(f32, f32)> + Send + 'static,
 +    ) {
 +        self.shared.core.release_first_present_fitted(Box::new(fit));
 +    }
@@ -63,7 +70,7 @@ index 3183f39ae..be95504f0 100644
      /// `keep_running` the app quits).
      #[inline]
 diff --git a/crates/rune-host/src/app/requests.rs b/crates/rune-host/src/app/requests.rs
-index 1283c4c51..1a72324b7 100644
+index 1283c4c51..abe2c3040 100644
 --- a/crates/rune-host/src/app/requests.rs
 +++ b/crates/rune-host/src/app/requests.rs
 @@ -90,6 +90,10 @@ fn replace_handle_quit_consent(
@@ -71,8 +78,8 @@ index 1283c4c51..1a72324b7 100644
  }
  
 +/// `AppHandle::release_first_present_fitted`'s choice of the window's first size: its size and
-+/// the room its screen gives it, in points, to the size it takes.
-+#[doc(hidden)] pub type FirstPresentFit = Box<dyn FnMut((f32, f32), Option<(f32, f32)>) -> Option<(f32, f32)> + Send>;
++/// the room its screen gives it, in points, and whether the layout settled, to the size it takes.
++#[doc(hidden)] pub type FirstPresentFit = Box<dyn FnMut((f32, f32), Option<(f32, f32)>, bool) -> Option<(f32, f32)> + Send>;
 +
  /// The non-generic part of [`Requests<S>`], drained by the window host.
  #[derive(Default)]
@@ -209,26 +216,27 @@ index 60b1f9ab6..5d6bbd7e2 100644
          if let Some(w) = &mut self.win && let Some((retry, until)) = w.first_frame.deadline() && retry <= crate::time::now() {
              if until <= crate::time::now() {
 diff --git a/crates/rune-host/src/window/host/app.rs b/crates/rune-host/src/window/host/app.rs
-index b4aaf4d0f..d91c7a3dc 100644
+index b4aaf4d0f..81fe467fd 100644
 --- a/crates/rune-host/src/window/host/app.rs
 +++ b/crates/rune-host/src/window/host/app.rs
-@@ -308,6 +308,11 @@ impl dyn WindowApp + '_ {
+@@ -308,6 +308,12 @@ impl dyn WindowApp + '_ {
          self.driver(|rt, app| rt.build_for_show(app))
      }
  
-+    /// Runs the view and the layout now, drawing nothing (a held first present's size).
-+    #[doc(hidden)] pub fn layout_undrawn(&mut self) {
-+        self.driver(|rt, app| rt.hidden_timer_frame(app));
++    /// Runs the view and the layout now, drawing nothing, and what `El::on_layout` reports of it
++    /// (a held first present's size). Returns whether the layout settled.
++    #[doc(hidden)] pub fn layout_undrawn(&mut self) -> bool {
++        self.driver(|rt, app| rt.layout_undrawn(app))
 +    }
 +
      #[doc(hidden)] pub fn content_height(&mut self) -> f32 {
          self.driver(|rt, app| rt.content_height(app))
      }
 diff --git a/crates/rune-host/src/window/host/create/mod.rs b/crates/rune-host/src/window/host/create/mod.rs
-index e8db6bde3..cf3b79c1f 100644
+index e8db6bde3..720020d0c 100644
 --- a/crates/rune-host/src/window/host/create/mod.rs
 +++ b/crates/rune-host/src/window/host/create/mod.rs
-@@ -810,12 +810,84 @@ impl Host {
+@@ -810,12 +810,85 @@ impl Host {
      }
  
      /// `AppHandle::release_first_present`: a held window draws its next frame and shows it. With
@@ -268,10 +276,11 @@ index e8db6bde3..cf3b79c1f 100644
 +        const LOOKS: usize = 2;
 +        let Some(mut fit) = self.shared.take_first_present_fit() else { return false };
 +        for _ in 0..LOOKS {
-+            self.app.layout_undrawn();
++            // Not settled, the window opens all the same, at the size `fit` makes of what is known.
++            let settled = self.app.layout_undrawn();
 +            self.clipboard.flush_core(self.app.rt_mut());
 +            let size = self.app.rt().window_viewport();
-+            let Some(to) = fit(size, self.screen_room()) else { break };
++            let Some(to) = fit(size, self.screen_room(), settled) else { break };
 +            if (to.0 - size.0).abs() < 0.5 && (to.1 - size.1).abs() < 0.5 { break; }
 +            let request = crate::window::frame::FrameRequest {
 +                size: Some(to),
@@ -358,6 +367,39 @@ index 7d315d8be..6aa4a042f 100644
      /// Ends the hold: true when the window was held.
      #[doc(hidden)] pub fn release(&mut self) -> bool { self.held.take().is_some() }
  
+diff --git a/crates/rune-runtime/src/runtime/frame/hidden.rs b/crates/rune-runtime/src/runtime/frame/hidden.rs
+index 19566606d..8fa7b9250 100644
+--- a/crates/rune-runtime/src/runtime/frame/hidden.rs
++++ b/crates/rune-runtime/src/runtime/frame/hidden.rs
+@@ -33,6 +33,28 @@ impl RuntimeCore {
+         true
+     }
+ 
++    /// Builds and lays out what changed, drawing nothing, and delivers what the layout reported.
++    /// `El::on_layout` waits in the queue for the frame after the one that laid it out: that
++    /// frame runs now, and one more for each time a handler changed what is laid out, at most
++    /// [`drain::MAX_POLL_ROUNDS`]. Returns whether the layout settled. When it did not, the
++    /// caller goes on with what is known: the last reports delivered, those of the round before;
++    /// the rest wait for the next frame, as after any frame.
++    #[doc(hidden)] pub fn layout_undrawn(&mut self, app: &mut dyn AppDriver) -> bool {
++        self.hidden_timer_frame(app);
++        let polled = self.polled_at();
++        drain::drain_turn(
++            self,
++            // Not `has_input_waiting`: that leaves the layout's reports out.
++            |rt| !rt.frame.poll_capped() && rt.has_pending_input(),
++            |rt, _| {
++                rt.frame.set_follow_up_poll(polled);
++                rt.hidden_timer_frame(app);
++            },
++        );
++        // Past its own bound on echoes the layout stops reporting: an empty queue alone is not rest.
++        !self.has_pending_input() && self.layout_feedback_open()
++    }
++
+     /// A hidden or covered host's due timer or wake. `poll` and due timers run now; the view
+     /// and layout wait, dirty, for the frame that shows the host. Queued input and drag ends—
+     /// whether already waiting at entry or queued by `poll` (such as `Tx::send_key`,
 diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
 index 1287e2953..3e09de0a5 100644
 --- a/crates/rune-window/src/platform/wayland.rs

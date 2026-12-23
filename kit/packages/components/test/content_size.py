@@ -25,10 +25,10 @@ points of room (1456 by 836 less 8 at each end), at scale 1 and 2, on both paint
   document's size, and one with none at the app's first size, not the window's before it.
 - `content-size.windowless.*`: the same in an app that runs with no window and then opens one.
 - `content-size.flag.*`: `--size` wins.
-- `content-size.slow-compositor.*`: a compositor that answers the window's first requests 2 s late:
-  the size waits for its answer, which tells the room, and then is the document's; and the app's
-  thread that draws rests meanwhile (its processor time over one second of the wait), instead of
-  turning until the answer comes.
+- `content-size.slow-compositor.*`: a compositor whose first answer to the window comes 2 s late,
+  the rest at once: the size waits for that answer, which tells the room, and then is the
+  document's. Meanwhile the thread that draws is free (it answers the inspect interface) and rests
+  (its processor time over one second of the wait), instead of turning until the answer comes.
 - `content-size.cost.*`: from the window's release to its first frame, with the prop and without:
   measured, not judged.
 
@@ -42,7 +42,7 @@ where a missing one is a FAIL. Linux:
     python3 packages/components/test/content_size.py     # after building test/app/contentSize.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import json, os, re, shutil, signal, struct, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -64,6 +64,8 @@ SETTLE_S = 0.5
 ANSWERS_LATE_S = 2.0
 # Of one second, what the drawing thread may use while it waits: a loop that turns uses all of it.
 RESTS_WITHIN_S = 0.25
+# How soon it answers while the window waits: a thread stopped in a wait of its own does not.
+FREE_WITHIN_S = 0.3
 
 # name: (the fixture's environment, the windows' sizes in order, the last content's size or None)
 CASES = {
@@ -163,21 +165,76 @@ class Session:
 
 
 class LateProxy(Proxy):
-    """A socket in front of the compositor's that holds its answers for a while from the moment a
-    window names its app (`set_app_id`, just before the commit its first configure answers)."""
+    """A socket in front of the compositor's that holds back what it says to a window (the events
+    of its xdg_surface and xdg_toplevel, the first configure among them) for a while from the
+    moment the window names its app. Everything else goes on: an app that asks something else and
+    waits for its answer gets it, so that its drawing thread is free and only its window waits."""
+
+    WINDOW = ("xdg_surface", "xdg_toplevel")
 
     def __init__(self, path, target, app_id, wait_s):
         self.app_id, self.wait_s = app_id.encode(), wait_s
-        self.named = threading.Event()
-        self.until = 0.0
+        self.named, self.answered = threading.Event(), threading.Event()
+        self.objects = {}  # (connection, id): the interface, of those followed to the window
+        self.tails = {}  # (connection, direction): the start of a message whose end is not there yet
+        self.held = []
         super().__init__(path, target, hold_first=False)
 
-    def passing(self, data, from_client):
-        if from_client and self.app_id in data and not self.named.is_set():
-            self.until = time.monotonic() + self.wait_s
+    def messages(self, data, n, from_client):
+        """The whole messages of a piece: the object, the opcode, the arguments, all its bytes."""
+        data = self.tails.pop((n, from_client), b"") + data
+        while len(data) >= 8:
+            id, word = struct.unpack_from("=II", data)
+            size = max(word >> 16, 8)
+            if len(data) < size:
+                break
+            yield id, word & 0xFFFF, data[8:size], data[:size]
+            data = data[size:]
+        if data:
+            self.tails[n, from_client] = data
+
+    def passing(self, data, n, from_client):
+        if from_client:
+            for id, op, args, _ in self.messages(data, n, True):
+                self.asked(n, id, op, args)
+            return data
+        on = []
+        for id, op, args, whole in self.messages(data, n, False):
+            if (id, op) == (1, 1):  # wl_display.delete_id: the id may be another object's next
+                self.objects.pop((n, struct.unpack_from("=I", args)[0]), None)
+            if self.named.is_set() and not self.answered.is_set() and self.objects.get((n, id)) in self.WINDOW:
+                self.held.append(whole)
+            else:
+                on.append(whole)
+        return b"".join(on)
+
+    def asked(self, n, id, op, args):
+        """A request of the app's: follows the objects from the registry to the window."""
+        def made(interface, at=0):
+            self.objects[n, struct.unpack_from("=I", args, at)[0]] = interface
+
+        what = "wl_display" if id == 1 else self.objects.get((n, id))
+        if (what, op) == ("wl_display", 1):
+            made("wl_registry")
+        elif (what, op) == ("wl_registry", 0):  # bind: name, interface, version, id
+            length = struct.unpack_from("=I", args, 4)[0]
+            if args[8:8 + length - 1] == b"xdg_wm_base":
+                made("xdg_wm_base", 8 + (length + 3) // 4 * 4 + 4)
+        elif (what, op) == ("xdg_wm_base", 2):
+            made("xdg_surface")
+        elif (what, op) == ("xdg_surface", 1):
+            made("xdg_toplevel")
+        elif (what, op) == ("xdg_toplevel", 3) and self.app_id in args and not self.named.is_set():
             self.named.set()
-        elif not from_client:
-            time.sleep(max(0.0, self.until - time.monotonic()))
+            threading.Timer(self.wait_s, self.answer, (n,)).start()
+
+    def answer(self, n):
+        with self.sending[False]:
+            self.answered.set()
+            try:
+                self.clients[n].sendall(b"".join(self.held))
+            except OSError:
+                pass  # the app has gone
 
 
 def drawing_thread_s(pid):
@@ -192,16 +249,20 @@ def slow_compositor(folder, painter, where, session):
     a = start(folder, painter, {**session.env, "WAYLAND_DISPLAY": f"late-{painter}", "CONTENT_SIZES": "864x540", "WAYLAND_DEBUG": "client"})
     try:
         named = proxy.named.wait(60)
-        time.sleep(0.8)
-        before, shown_early = drawing_thread_s(a.p.pid), any(windows(a.err_path))
+        time.sleep(0.6)
+        before = drawing_thread_s(a.p.pid)
         time.sleep(1.0)
         used = drawing_thread_s(a.p.pid) - before
-        waiting = time.monotonic() < proxy.until
+        # The drawing thread answers this one itself: it is free, and not stopped somewhere.
+        at = time.monotonic()
+        a.inspect.call("drawn", ids=["cs-content"])
+        answers_s = time.monotonic() - at
+        shown_early, waited = any(windows(a.err_path)), bool(proxy.held) and not proxy.answered.is_set()
         shown = wait_for(lambda: any(windows(a.err_path)) or a.p.poll() is not None, 30, 0.05) and a.p.poll() is None
         time.sleep(SETTLE_S)
         seen = [sorted(set(w), key=w.index) for w in windows(a.err_path)]
-        check(f"content-size.slow-compositor.{where}", named and waiting and not shown_early and bool(shown) and seen == [[(880, 592)]] and used < RESTS_WITHIN_S,
-              {"frames": seen, "shown_before_the_answer": shown_early, "drawing_thread_s_of_1": round(used, 2), "still_waiting_after_it": waiting})
+        check(f"content-size.slow-compositor.{where}", named and waited and not shown_early and bool(shown) and seen == [[(880, 592)]] and used < RESTS_WITHIN_S and answers_s < FREE_WITHIN_S,
+              {"frames": seen, "shown_before_the_answer": shown_early, "drawing_thread_s_of_1": round(used, 2), "drawing_thread_answers_in_s": round(answers_s, 3), "still_waiting_after_it": waited})
     finally:
         a.stop()
         proxy.close()

@@ -38,6 +38,10 @@ struct State {
     sized: bool,
     /// A content size that came too late was said in the app's log for this window.
     said_late: bool,
+    /// The interface runs in development: what went wrong with a size is said in the app's log.
+    tells: bool,
+    /// A size chosen while the layout still changed was said in that log for this window.
+    said_unsettled: bool,
     /// A window of this process took its size from its content, and the renderer would give it to
     /// the next one made: that one is given the size the app's windows open at.
     left_size: bool,
@@ -51,6 +55,8 @@ static STATE: Mutex<State> = Mutex::new(State {
     content_size: None,
     sized: true,
     said_late: false,
+    tells: false,
+    said_unsettled: false,
     left_size: false,
 });
 
@@ -94,6 +100,7 @@ pub(crate) fn window_made() {
         s.waiting = false;
         s.sized = false;
         s.said_late = false;
+        s.said_unsettled = false;
         s.window
     };
     let _ = std::thread::Builder::new().name("kit-first-content".into()).spawn(move || {
@@ -120,6 +127,7 @@ pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Op
         }
         if let Some(size) = content_size {
             s.content_size = size;
+            s.tells = tells_late;
             if let Some(size) = size.filter(|_| s.sized && tells_late && !s.said_late)
                 && crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed)
             {
@@ -177,7 +185,7 @@ fn release(window: u64) {
     crate::launches::trace_first("release");
     let Some(h) = crate::HANDLE.get() else { return };
     if is_fitted {
-        h.app.release_first_present_fitted(move |size, room| first_size(window, size, room));
+        h.app.release_first_present_fitted(move |size, room, is_settled| first_size(window, size, room, is_settled));
     } else {
         h.app.release_first_present();
     }
@@ -185,7 +193,9 @@ fn release(window: u64) {
 
 /// The size the window numbered `window` is first shown at, laid out at `size` now and with
 /// `room` on its screen; None keeps the size it has. On the window's thread, nothing drawn yet.
-fn first_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
+/// `is_settled` is false when the layout still changed after the last round the renderer gives it:
+/// the size is then worked out from what is known, and in development a line says so.
+fn first_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>, is_settled: bool) -> Option<(f32, f32)> {
     let content = {
         let mut s = state();
         if s.window != window {
@@ -193,6 +203,13 @@ fn first_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>) -> Option
         }
         s.sized = true;
         s.left_size = s.content_size.is_some();
+        if let Some(content) = s.content_size.filter(|_| !is_settled && s.tells && !s.said_unsettled) {
+            s.said_unsettled = true;
+            eprintln!(
+                "kit: initialContentSize {}x{}: the window's layout was still changing when its first size was chosen, which may be off",
+                content.width, content.height
+            );
+        }
         s.content_size
     };
     match content {

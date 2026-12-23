@@ -61,7 +61,7 @@ window shows its loading state ([proposals/first-content.md](proposals/first-con
 "is_proportional"?}` in points, or null when the app gives none
 ([proposals/window-content-size.md](proposals/window-content-size.md)). The last one before the
 window is shown counts. With `tells_late_size: true` (development) one that comes later is said in
-the app's log.
+the app's log, and so is one used while the window's layout was still changing.
 
 ## Motion
 

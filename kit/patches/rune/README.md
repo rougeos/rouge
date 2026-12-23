@@ -1906,6 +1906,12 @@ once more, for content whose surroundings depend on the size.
   document's size, not what the frame draws around it, nor the room on the screen. Our backend
   measures the first and is told the second (`crates/backend-rune/src/content_size.rs`). A size
   asked after the first frame would be seen as a resize.
+- What `on_layout` reported is up to date when `fit` is called. A report waits in the queue for the
+  frame after the one that laid out, so the undrawn layout runs that frame too, and one more while
+  handlers change the layout, four at most. Without it the size was chosen from the measure of the
+  layout before: a window with nothing added for its frame (the part `content-size`, red on the
+  first run). Not settled after the fourth, the window opens with what is known; `fit` is told, and
+  kit says it in the log in development.
 - On Wayland the choice is made at the gate of the next frame, after the window's first configure,
   which carries the room (`xdg_toplevel.configure_bounds`; `WindowExtWayland::
   wayland_suggested_bounds`, new). A size asked by an app was never held to it before.
