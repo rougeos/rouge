@@ -78,6 +78,14 @@ def on(a, tool, pointer):
     check("swipe.mac.row-to-its-start", page() == 1 and row() == before, {"page": page(), "row": row(), "want": before})
     go(strip(), stroke(260))
     check("swipe.mac.row-at-its-start-goes-back", page() == 0, {"page": page(), "want": 0, "said": said()})
+    # A stroke with the fingers still down, to look at.
+    go(body(), stroke(-260))
+    held = stroke(-260, glide=False)
+    subprocess.run([tool, *map(str, body()), json.dumps(held[:-1])], check=True, timeout=30)
+    subprocess.run(["screencapture", "-x", os.path.join(OUT, "swipe-mac-held.png")], timeout=20)
+    before = page()
+    go(pointer.at, [[0, 0, 0, ENDED, 0]])
+    check("swipe.mac.held-then-lifted", before is not None and page() == before + 1, {"page": page(), "want": (before or 0) + 1, "said": said()})
     lines = [l for l in a.log().splitlines() if "rror" in l]
     check("swipe.mac.log", not lines, {"errors": lines[:4]})
 
@@ -107,6 +115,7 @@ def canvas(work):
 
 
 def main():
+    os.chdir(KIT)  # the sockets' paths are from here
     os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
     work = tempfile.mkdtemp(prefix="sw-", dir=os.path.join(KIT, "build"))
     a = None
