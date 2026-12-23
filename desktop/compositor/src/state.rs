@@ -296,6 +296,9 @@ pub struct Comp {
     /// Where a window's frame resizes it (grips.rs): the values in force,
     /// `set_grips` on the control socket.
     pub grips: crate::grips::Grips,
+    /// How a dragged window resists where it lines up (align.rs): the values
+    /// in force, `set_alignment` on the control socket.
+    pub align: crate::align::Align,
     /// Whether the grips are tinted over every window (grips_show.rs,
     /// `set_grips` `"show"`), and the tints.
     pub grips_show: bool,
@@ -488,6 +491,7 @@ impl Comp {
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
             grips: crate::grips::Grips::DEFAULT,
+            align: crate::align::Align::DEFAULT,
             grips_show: false,
             grip_tints: Default::default(),
             scroll_speed: Default::default(),

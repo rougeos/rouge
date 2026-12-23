@@ -2,9 +2,10 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `set_scale`, `set_scrolling`, `set_touchpad`, `set_grips` and
-//! `set_desktop_corners` (development tools: the display's scale, the
-//! finger's scrolling, the touchpads, where a window resizes and the
+//! except `set_scale`, `set_scrolling`, `set_touchpad`, `set_grips`,
+//! `set_alignment` and `set_desktop_corners` (development tools: the
+//! display's scale, the finger's scrolling, the touchpads, where a window
+//! resizes, how a dragged window resists where it lines up and the
 //! desktop's corners, until settings exist), and `test_click`, `test_drag`, `test_key`,
 //! `test_scroll`, `test_axis`, `test_hold` and `close`,
 //! which answer only on the headless backend started with
@@ -47,6 +48,12 @@
 //!                       kept; "default":true without them for the
 //!                       defaults; "show":true or false, with either or
 //!                       alone, tints the grips over every window
+//!   {"cmd":"alignment"} how a dragged window resists where it lines up
+//!                       (align.rs): `hold`, `pass_speed`, `gap`, the defaults
+//!   {"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":0}
+//!                       any of them set now, the others kept (a drag in
+//!                       progress takes them at its next motion);
+//!                       "default":true alone for the defaults; hold 0: off
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
 //!                       `output` may name it (there is one); `way`:
@@ -165,6 +172,11 @@ enum Request {
     /// Its values set, either or both: `gain`, `v_half`, or "default" for
     /// `gain` alone (both back to the defaults).
     SetScrolling { gain: Option<Value>, v_half: Option<f64>, top: Option<f64>, v_grow: Option<f64> },
+    /// How a dragged window resists where it lines up (align.rs, `Align`).
+    Alignment,
+    /// Any of its values set, the others kept; `default` true alone for the
+    /// defaults.
+    SetAlignment { hold: Option<f64>, pass_speed: Option<f64>, gap: Option<f64>, default: Option<bool> },
     /// Where a window's frame resizes it (grips.rs, `Grips`).
     Grips,
     /// Any of its values set, the others kept; `corner_reach` a number or
@@ -783,6 +795,29 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Err(e) => json!({"ok": false, "error": e}),
             }
         }
+        Request::Alignment => json!({"ok": true, "alignment": alignment_report(state)}),
+        Request::SetAlignment { hold, pass_speed, gap, default } => {
+            let any = hold.is_some() || pass_speed.is_some() || gap.is_some();
+            let cur = state.align;
+            let align = match default {
+                Some(true) if !any => Ok(crate::align::Align::DEFAULT),
+                Some(_) => Err("default is true, and alone".to_string()),
+                None if !any => Err("give hold, pass_speed or gap (numbers), or default: true".to_string()),
+                None => crate::align::Align::new(
+                    hold.unwrap_or(cur.hold),
+                    pass_speed.unwrap_or(cur.pass_speed),
+                    gap.map_or(cur.gap as f64, |g| g),
+                ),
+            };
+            match align {
+                Ok(a) => {
+                    state.align = a;
+                    tracing::info!("window alignment: hold {} pt, pass_speed {} pt/s, gap {} pt", a.hold, a.pass_speed, a.gap);
+                    json!({"ok": true, "alignment": alignment_report(state)})
+                }
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
         Request::SetScrolling { gain, v_half, top, v_grow } => {
             let cur = state.scroll_feel;
             let others = v_half.is_some() || top.is_some() || v_grow.is_some();
@@ -1190,6 +1225,15 @@ fn grips_report(state: &Comp) -> Value {
     v["show"] = json!(state.grips_show);
     v["units"] = json!("points, from the outline a person sees (grips.rs)");
     v
+}
+
+fn alignment_report(state: &Comp) -> Value {
+    let (a, d) = (state.align, crate::align::Align::DEFAULT);
+    json!({
+        "hold": a.hold, "pass_speed": a.pass_speed, "gap": a.gap,
+        "default": {"hold": d.hold, "pass_speed": d.pass_speed, "gap": d.gap},
+        "units": "points of the pointer's travel (hold), points a second (pass_speed, 0: never), points (gap)",
+    })
 }
 
 fn scrolling_report(state: &Comp) -> Value {
