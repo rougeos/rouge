@@ -48,12 +48,9 @@ const Text = tiwi.input`
   text-primary-solid
 `;
 
-const Form = tiwi.view`
-  flex
-  flex-col
+const Form = tiwi.scroll`
   flex-1
   min-h-0
-  overflow-y-auto
 `;
 
 const FormRow = tiwi.text`
