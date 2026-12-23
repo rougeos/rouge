@@ -71,6 +71,14 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
 - Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
 
+## Restoring a selection
+
+**Open in T739 (Q516).** Files saves the folder, selected names and sort order under the window’s key. If the folder is unavailable, Files keeps the saved state. If a name is missing, no row is highlighted for that name.
+
+With an explicit restore key in T737, a different item at the exact same path inherited the selection. Even a folder replacing a file was highlighted. Restoring the highlight did not open the item or change it.
+
+The proposal is to highlight only an item Files recognizes at that location. Some editors save by replacing a file, so this could clear the highlight on a normal save. The other options are to check the name and kind or keep matching the name alone. The desktop handoff of window keys remains open in T423 and T426.
+
 ## Renaming without overwriting
 
 [Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.

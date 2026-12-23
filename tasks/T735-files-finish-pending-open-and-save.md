@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:52Z
+updated: 2026-12-23T10:57Z
+blocked: Reviewed the Linux log. Both new session checks passed within 69 passes, with four native skips. The local queue took 442 seconds for 6.9 seconds of checks. Combined verification and Kit T102 remain before landing.
 parent: T707
 ---
 
@@ -33,3 +34,5 @@ Keep the dialog separate from browser windows. Let a session with no browser ser
   - After ensuring listeners are cleared even on a throwing observer, Files typecheck and the full macOS suite passed 62 checks, with 11 Linux skips. The local arm64 run is queued under the shared lock.
 - 2026-12-23T10:50Z Reviewed 2c91a8bd6. The existing request owns its one outcome. Session shutdown ends pending requests before closing the shared cache. Its three paths merge cleanly with the combined selection and navigation work at 5aef51aea. Local Linux checks pending.
 - 2026-12-23T10:52Z Still waiting after three minutes in the shared Linux queue, submitted 10:49:10 UTC. No duplicate. Bounded check at 11:00. Also confirmed that the T732 selection work a7bce818f merges cleanly.
+- 2026-12-23T10:56Z Linux arm64 passed 69 checks, four native skips, including both new session cases. Shared queue and setup took 442s and Node checks 6.90s. The combined branch check remains with the Preview agent. No duplicate.
+- 2026-12-23T10:57Z blocked: Reviewed the Linux log. Both new session checks passed within 69 passes, with four native skips. The local queue took 442 seconds for 6.9 seconds of checks. Combined verification and Kit T102 remain before landing.

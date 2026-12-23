@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:55Z
-blocked: Follow-up ready for review and combined Kit integration checks.
+updated: 2026-12-23T10:57Z
+blocked: Verified the mount regression, interrupted render and early dismissal in both local logs for 2b8d7ef98. Waiting for hosted checks with Kit T102.
 parent: T709
 ---
 
@@ -47,3 +47,8 @@ The other views must keep their own selections and a Save draft when a caller le
   - The follow-up merges cleanly with 7d9e2d3d3. The earlier Linux check covered a7bce818f. The follow-up awaits combined hosted checks. No panel, UI, preview or decoder changes.
 - 2026-12-23T10:55Z blocked: Follow-up ready for review and combined Kit integration checks.
 - 2026-12-23T10:55Z Reviewed the follow-up at c81b10072. A step and a same-name refresh now keep one shell mounted and produce three distinct content IDs. Opening a target from a suspended render is refused. Read all 17 passing Mac cases and two platform skips. The combined local branch is 2b8d7ef98 and still needs Linux checks.
+- 2026-12-23T10:57Z Verified 2b8d7ef98 has the exact merge tree of c81b10072 and 2c91a8bd6. The isolated Files copy matches that archive and the Kit sources match the focused check. Typecheck passed, full macOS Files run passed 79 with 13 platform skips in 5.09 seconds.
+  - The independent T735 call predates this commit and checks 2c91a8bd6. Submitted one combined Linux arm64 run for both tasks under the lock, bounded to 11:09 UTC.
+- 2026-12-23T10:57Z Combined 2b8d7ef98 Linux arm64 was submitted and started in the same second, 10:57:06 UTC. The full Files run took 6.93 seconds, passing 88 of 92. No failures. All selection, lifetime and remount checks passed.
+  - Four cases require native Kit. Three exercise rename, preservation and a concurrent create. One opens exact byte names without following links. These remain for hosted checks.
+- 2026-12-23T10:57Z blocked: Verified the mount regression, interrupted render and early dismissal in both local logs for 2b8d7ef98. Waiting for hosted checks with Kit T102.
