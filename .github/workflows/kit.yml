@@ -943,6 +943,30 @@ jobs:
         printf '%s\n' "$out"
         { echo; echo "view-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - name: A window that stays, its close and minimize buttons off (os.mac, T858)
+      # T858: the app of kit/packages/components/test/app/lifetime.tsx, with the native module and
+      # the workspace above, says that its window may not be closed or minimized; input is posted
+      # through the system. UNJUDGED (2): the session took no press on the window's buttons.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/window-controls-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry lifetime.tsx --css app.css --out dist/lifetime.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.window-stays: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/window_controls_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.window-stays: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.window-stays UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.window-stays: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
     - name: An element brought into view, and the focus given to the first thing in one (scroll-into-view, T779)
       # The Linux part's own script and app, driven through the inspect interface (no posted input,
       # so nothing here is UNJUDGED); the focus ring's check needs real keys and is Linux's. Uses

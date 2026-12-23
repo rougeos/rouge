@@ -35,6 +35,8 @@ export { useDisplayScale } from "./displayScale.ts";
 export { useViewSize } from "./viewSize.ts";
 export type { ViewSize, ViewSizeOptions } from "./viewSize.ts";
 export { onClosing } from "./closing.ts";
+export { quit, setUnfinishedWork, WindowActionsContext } from "./unfinishedWork.ts";
+export type { UnfinishedWork, WindowActions } from "./unfinishedWork.ts";
 export type { ClosingReason, ClosingHandler } from "./closing.ts";
 export { type CutText } from "./cutText.ts";
 export { launchEnvironment, onLaunch } from "./launch.ts";

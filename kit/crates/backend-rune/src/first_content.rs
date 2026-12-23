@@ -73,12 +73,16 @@ fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The app's id, for the log's line.
+/// The app's id, for the log's line and the login service's list (work_line.rs).
 static APP: OnceLock<Option<String>> = OnceLock::new();
 
 /// The app starts: its id names it in the log.
 pub(crate) fn start(app_id: Option<String>) {
     let _ = APP.set(app_id);
+}
+
+pub(crate) fn app_id() -> Option<&'static str> {
+    APP.get().and_then(|id| id.as_deref())
 }
 
 /// Whether the app's windows are held (none for a shell piece, or under our checks' variable).

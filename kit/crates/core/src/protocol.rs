@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::NodeId;
@@ -158,6 +158,9 @@ pub struct Batch {
     /// changes: the window's first present waits a little more for its content while it does
     /// (docs/proposals/first-content.md).
     pub loading: Option<bool>,
+    /// What the person may do with the app's open window (`<Window isClosable isMinimizable>`),
+    /// sent when it changes; both, until then.
+    pub controls: Option<WindowControls>,
     /// The size the app's open window is to be first shown at (`<Window initialContentSize>`),
     /// sent when it changes; `Some(None)`: it gives none. The last one before the window is shown
     /// counts (docs/proposals/window-content-size.md).
@@ -167,6 +170,14 @@ pub struct Batch {
     pub tells_late_size: bool,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
     pub pixels: Vec<Arc<crate::image::Pixels>>,
+}
+
+/// What the person may do with a window: close it, minimize it. The app says so for a window that
+/// has to stay (docs/app-structure.md, "A window that stays").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowControls {
+    pub closable: bool,
+    pub minimizable: bool,
 }
 
 /// `{"width": W, "height": H, "is_proportional": bool}`, the last left out when false; anything
@@ -270,6 +281,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
     let answers = v.get("answers").and_then(Value::as_u64);
     let loading = v.get("loading").and_then(Value::as_bool);
+    let controls = v.get("controls").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| format!("controls: {e}"))?;
     let content_size = v.get("content_size").map(content_size);
     let tells_late_size = v.get("tells_late_size").and_then(Value::as_bool).unwrap_or(false);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
@@ -333,7 +345,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         });
     }
     let pixels = crate::image::named_in(&ops);
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, content_size, tells_late_size, pixels })
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, controls, content_size, tells_late_size, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -372,6 +384,9 @@ pub fn encode_batch(b: &Batch) -> String {
     }
     if let Some(l) = b.loading {
         v["loading"] = json!(l);
+    }
+    if let Some(c) = b.controls {
+        v["controls"] = json!(c);
     }
     if let Some(size) = b.content_size {
         v["content_size"] = match size {
@@ -506,8 +521,19 @@ pub enum Event {
     /// The person closed the window of an app that runs without one (`kit.runsWithoutWindow`;
     /// docs/app-structure.md, "An app that runs without a window"): the window is gone and the
     /// process goes on. Never sent to any other app, whose window's close ends its process.
+    ///
+    /// While the app has work under way the window is still there (`hold: "asked"`): it stays until
+    /// the app has answered with [`Request::Window`], or a bound has passed (`hold: "over"`: it is
+    /// gone after all).
     #[serde(rename = "windowclosed")]
-    WindowClosed,
+    WindowClosed {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hold: Option<Hold>,
+    },
+    /// The person asked the app to quit, and it has work under way ([`Request::Unfinished`]): it
+    /// goes on, and quits when it says so itself ([`Request::Quit`]).
+    #[serde(rename = "quitrequest")]
+    QuitRequest,
     /// A launch reached the app (docs/app-structure.md, "Launches"): its own start, or a later
     /// one handed to it on the session bus, accepted by [`crate::launch`]'s rules:
     /// `{"t":"launch","kind":"open","paths":[…]}`.
@@ -662,6 +688,15 @@ pub enum Request {
     /// from the last frame, so it is for a pointer at rest, not for every move. Answered by one
     /// [`Event::CutText`] with the same number.
     CutText { req: u64, id: NodeId, at: [f32; 2] },
+    /// What the app is doing that a quit would cut short, in one line, or nothing any more
+    /// (`setUnfinishedWork`): `{"op":"unfinished","summary":"Copying 214 photos"}`.
+    Unfinished { summary: Option<String> },
+    /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
+    /// way is asked first ([`Event::QuitRequest`]).
+    Quit { asks: bool },
+    /// The app's Close Window command: the window closes as if the person had pressed its close
+    /// control, or stays if that would do nothing: `{"op":"closeWindow"}`.
+    CloseWindow,
 }
 
 impl Request {
@@ -700,6 +735,9 @@ impl Request {
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
             },
+            "unfinished" => Request::Unfinished { summary: v.get("summary").and_then(Value::as_str).map(str::to_string) },
+            "quit" => Request::Quit { asks: v.get("asks").and_then(Value::as_bool).unwrap_or(false) },
+            "closeWindow" => Request::CloseWindow,
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
@@ -707,6 +745,16 @@ impl Request {
             o => return Err(format!("unknown request {o}")),
         })
     }
+}
+
+/// Where the held close of a window is ([`Event::WindowClosed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Hold {
+    /// The window stays on screen, for the app to answer.
+    Asked,
+    /// The app did not answer in time: the window is gone.
+    Over,
 }
 
 /// Why the app's process is about to end ([`Event::Closing`]), the same on every platform.
