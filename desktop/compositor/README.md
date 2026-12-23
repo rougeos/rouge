@@ -591,7 +591,9 @@ shares no build with the renderer.
   protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep, with the design's line one point wide just outside the edge (T622), which is in
-  the piece too: a window is never left without one. The corners (T377, T563) are the same on
+  the piece too: a window is never left without one. The picture's corners are drawn pixel for pixel
+  at any scale, and its edges, stretched along the window, are read inside their ends, so that they
+  meet with no step (T622, T795). The corners (T377, T563) are the same on
   both renderers:
   - The window's surfaces (its subsurfaces too) are cut to its rounded rectangle as they are
     drawn (`src/render.rs`, `Rounded`): the design's continuous corner (a superellipse spanning
@@ -1261,8 +1263,16 @@ What a client can and cannot do today:
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
   processes, and 1,024 in all, a minute at most;
   one that was made for no press goes with its client. No line of the log holds a token.
+- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
+  `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
   (`popup_refused`, state.rs; `popup_parents`).
+  processes, and never more than 1,024 in all (a good one then takes the place of one that opens
+  nothing), a minute at most; one that was made for no press goes with its client. No line of the
+  log holds a token.
+  - A program that the app with the last press started after that press asks as that app would: a
+    command typed in a terminal (`src/launched.rs`; "Started by another app" in the same note). Who
+    started whom is read from `/proc` by a thread of its own, once, when the program connects.
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -1320,7 +1330,8 @@ What a client can and cannot do today:
   same in the middle of the window; one wholly behind an opaque one of its window is left out of
   the scene). Each commit walks the windows' list and the popups' list, so a client with
   thousands of windows makes every commit slower (not measured).
-  - The lists a surface sends are bounded (`src/damage.rs`).
+  - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded
+    together (`src/damage.rs`).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused

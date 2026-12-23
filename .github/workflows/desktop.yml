@@ -15,6 +15,10 @@
 # It needs the compositor and the probe too, so it builds both; it saves nothing to the cache
 # either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone.
 #
+# A sixth, `portal` (T340), builds and checks the portal backend (desktop/portal/: unit tests,
+# clippy, and its check on a private bus with the distribution's own xdg-desktop-portal). It needs
+# nothing of the compositor's, and a branch that changes only desktop/portal/ runs it alone.
+#
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.
 name: desktop
 
@@ -28,6 +32,9 @@ on:
       # which is part of the compositor (T755).
       - desktop/touchpad/**
       - '!desktop/touchpad/**/*.md'
+      # The portal backend (T340): the portal job only.
+      - desktop/portal/**
+      - '!desktop/portal/**/*.md'
       # The cursor theme and what it is made from (T106, D218).
       - desktop/cursor-theme/**
       - kit/design/cursors/ours/**
@@ -65,6 +72,7 @@ jobs:
     outputs:
       run: ${{ steps.plan.outputs.run }}
       touchpad: ${{ steps.plan.outputs.touchpad }}
+      portal: ${{ steps.plan.outputs.portal }}
     steps:
     - id: plan
       env:
@@ -77,14 +85,16 @@ jobs:
           && n=$(head -1 <<<"$files") || n=error
         ours() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
-            desktop/compositor/*.md|desktop/touchpad/*.md) return 1 ;;
+            desktop/compositor/*.md|desktop/touchpad/*.md|desktop/portal/*.md) return 1 ;;
             desktop/touchpad/glide/*) return 0 ;; # the compositor is built with it (T755)
             desktop/touchpad/*) return 2 ;;
-            desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts|.github/workflows/desktop.yml) return 0 ;;
+            desktop/portal/*) return 3 ;;
+            desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts) return 0 ;;
+            .github/workflows/desktop.yml) return 4 ;;
           esac
           return 1
         }
-        why= pad=
+        why= pad= portal=
         if [ "$EVENT" = workflow_dispatch ]; then why="started by hand"
         elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
         elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
@@ -93,11 +103,19 @@ jobs:
             [ -n "$f" ] || continue
             rc=0; ours "$f" || rc=$?  # the shell stops at a failing command (-e) otherwise
             case $rc in
-              0) why="the branch changes $f"; break ;;
+              0) [ -n "$why" ] || why="the branch changes $f" ;;
               2) [ -n "$pad" ] || pad="the branch changes $f" ;;
+              3) [ -n "$portal" ] || portal="the branch changes $f" ;;
+              4) why="the branch changes $f"; portal=$why ;;
             esac
           done < <(tail -n +2 <<<"$files")
         fi
+        # The portal job shares nothing with the others: it runs for its own folder, for this
+        # workflow, and whenever what changed is not known.
+        case "$why" in "the branch changes "*) ;; ?*) portal=$why ;; esac
+        if [ -n "$portal" ]; then
+          echo "portal=true" >> "$GITHUB_OUTPUT"; echo "portal job: yes ($portal)"
+        fi | tee -a "$GITHUB_STEP_SUMMARY"
         # The touchpad job runs whenever the compositor's do (it replays into the compositor), and
         # alone for a change to desktop/touchpad/ only.
         if [ -n "$why" ] || [ -n "$pad" ]; then
@@ -179,6 +197,55 @@ jobs:
         path: |
           build/headless-check.log
           build/desktop-pictures
+        retention-days: 14
+        if-no-files-found: ignore
+
+  # The portal backend (T340; desktop/portal/README.md).
+  portal-arm64:
+    name: portal (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.portal == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop/portal
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install a bus, GLib's Python module and the portal's front end
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
+        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 xdg-desktop-portal
+        dpkg-query -W xdg-desktop-portal dbus-daemon
+    - name: Install the toolchain (rust-toolchain.toml)
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup show active-toolchain || rustup toolchain install
+        rustc --version
+        cargo clippy --version
+    - name: Build
+      run: cargo build --locked --profile checked
+    - name: Unit tests
+      run: cargo test --locked --profile checked
+    - name: Clippy
+      run: cargo clippy --locked --release --all-targets -- -D warnings
+    - name: The check on a private bus, with the real front end
+      run: |
+        mkdir -p ../../build
+        python3 -I test/check.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-check.log
+        exit "${PIPESTATUS[0]}"
+    - name: Keep the check's log
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: desktop-portal-check-arm64
+        path: build/portal-check.log
         retention-days: 14
         if-no-files-found: ignore
 

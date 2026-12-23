@@ -113,6 +113,13 @@ pub const ENDING: &str = "com.rougeos.Launch.Ending";
 /// file system or taken, and a start that sent it sends it again, to the same app, every
 /// [`BUSY_AGAIN_EVERY`].
 pub const BUSY: &str = "com.rougeos.Launch.Busy";
+/// The error a call is answered with when the start made for it failed (T714), the app's id its whole
+/// message. Either the process ended before it owned the app's name, and the app's own unit answers
+/// what the bus held, as it stops (`kit-react did-not-start`), nothing of the call read; or the app's
+/// code failed as it loaded, and its process answers before it ends. Then the app may have been
+/// handed the launch already: this says that the start failed, not that nothing was done, and a
+/// sender does not send again by itself.
+pub const DID_NOT_START: &str = "com.rougeos.Launch.DidNotStart";
 /// How often a start sends an open again that was answered [`BUSY`]: 4 a second, well under the
 /// rate one caller is held to ([`MAX_PER_SECOND`]). The count for all callers together
 /// ([`MAX_PER_SECOND_ALL`]) still holds: with more than a dozen starts that each send an open again,
@@ -304,8 +311,10 @@ pub enum Read {
     /// Read through its process descriptor.
     Known(Caller),
     /// The bus answered about the caller, and its process could not be read through it (no
-    /// descriptor, the process ended, or its root could not be read).
+    /// descriptor, or its root could not be read).
     Unreadable,
+    /// The same, because the process has ended: the bus has yet to drop its connection.
+    Ended,
     /// The caller's connection has gone from the bus.
     Gone,
     /// Our own question failed: the connection it went on, or its answer in time.
@@ -325,6 +334,7 @@ impl Read {
         match self {
             Read::Known(_) => "Known",
             Read::Unreadable => "Unreadable",
+            Read::Ended => "Ended",
             Read::Gone => "Gone",
             Read::Transport => "Transport",
             Read::Stalled => "Stalled",
@@ -691,16 +701,7 @@ fn decode_escapes(s: &str) -> Result<Vec<u8>, Refusal> {
 /// A `file:` URI for an absolute path: every byte but letters, digits, `/` and `-._~` escaped.
 /// What [`check_own_open`] takes, [`check_open`] takes back as the same path.
 pub fn file_uri(path: &str) -> String {
-    let mut out = String::with_capacity(7 + path.len());
-    out.push_str("file://");
-    for b in path.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
+    crate::entries::file_uri(path.as_bytes())
 }
 
 /// What an exported action takes.
@@ -790,6 +791,24 @@ pub fn parse_actions(s: &str) -> Result<Vec<Action>, String> {
 /// refuses, when an app is built, an id whose unit name would be longer.
 pub fn unit_name(id: &str) -> String {
     format!("app-{}.service", systemd_escape(id))
+}
+
+/// The name of a unit for one start of the app `id`, `app-<id>@<number>.service` with the id escaped
+/// as in [`unit_name`] (spec 32), so never the name of the image's own unit for it. An id too long
+/// for a unit's name is cut, between two of its escaped characters: the number alone tells two
+/// starts apart.
+pub fn start_unit_name(id: &str, number: u64) -> String {
+    let end = format!("@{number}.service");
+    let mut name = String::from("app-");
+    for (i, c) in id.char_indices() {
+        // Whole, for the first character is escaped as no other is.
+        let next = systemd_escape(&id[..i + c.len_utf8()]);
+        if "app-".len() + next.len() + end.len() > MAX_UNIT_NAME_BYTES {
+            break;
+        }
+        name = format!("app-{next}");
+    }
+    name + &end
 }
 
 /// A string escaped as `systemd-escape` escapes it: ASCII letters, digits, `:`, `_` and `.` kept
@@ -899,6 +918,62 @@ pub fn unit_again_after(asked: u32) -> Duration {
     Duration::from_millis(200) * 2u32.saturating_pow(asked.saturating_sub(1)).min(1 << 10)
 }
 
+/// What the user manager says of the last run of an app's unit. Its moments are on the machine's
+/// monotonic clock, in microseconds as it gives them, 0 for one that never was. All of it is read by one
+/// question, so that it is of one moment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UnitRun {
+    /// It has ended, and no other has begun ([`is_run_over`]).
+    pub is_over: bool,
+    /// The unit left `inactive` or `failed` (`InactiveExitTimestampMonotonic`): at each start, and as
+    /// it begins to wait for the manager's own restart (but with `RestartMode=direct`, which no unit
+    /// of ours has).
+    pub left_inactive: u64,
+    /// The unit became `inactive` or `failed` (`InactiveEnterTimestampMonotonic`): the end of its last
+    /// run that is over, what it runs as it stops included.
+    pub became_inactive: u64,
+    /// The unit became `active` (`ActiveEnterTimestampMonotonic`): for an app's, which is
+    /// `Type=dbus`, the moment the manager saw its name owned.
+    pub became_active: u64,
+    /// The main process of the last run began (`ExecMainStartTimestampMonotonic`); 0 when it could not
+    /// begin, which the manager forgets the one before for.
+    pub main_began: u64,
+}
+
+/// Whether a unit's last run has ended and no other has begun, by its `ActiveState` and `SubState`:
+/// it is down, or waits for the manager's own restart.
+pub fn is_run_over(active: &str, sub: &str) -> bool {
+    matches!(active, "inactive" | "failed") || sub.starts_with("auto-restart")
+}
+
+impl UnitRun {
+    /// Whether the manager saw the last run start, which for an app's unit is seeing it own its name
+    /// (T714). It decides whose a call is that the bus holds as the unit stops:
+    /// - a run seen to start ended the start that was asked for. A call that came later has asked for
+    ///   the next, which the manager keeps behind the stop: it must be left to it;
+    /// - one that was not is that start's failure, shared by every call that has asked for the app
+    ///   since, and nobody tells the bus.
+    ///
+    /// It is not quite whether the run owned its name. The manager reads that a process ended before
+    /// it reads that a name changed hands (systemd's order of events, manager.h), so a run that died
+    /// within moments of owning its name was not seen to start; the calls that wait then share its
+    /// failure like the others, which is what they are told.
+    pub fn did_start(&self) -> bool {
+        self.became_active != 0 && self.became_active >= self.left_inactive && self.became_active >= self.main_began
+    }
+
+    /// Whether the last run has ended since `asked` and was never seen to start: a run that ended before
+    /// the unit was asked for says nothing of the one that was. A run whose program could not even begin
+    /// never was (`main_began` is 0): that it failed is said by the unit's state, and not by a time.
+    ///
+    /// Not told by [`Self::did_start`], which is asked while the unit stops: a unit that waits to be
+    /// restarted has left `failed` again, and an app that crashed after it had started would be one that
+    /// never did.
+    pub fn failed_to_start_since(&self, asked: u64) -> bool {
+        self.is_over && self.became_inactive > asked && (self.main_began == 0 || self.became_active < self.main_began)
+    }
+}
+
 /// What a forwarding start does after a call to the name's owner failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AfterCall {
@@ -911,6 +986,8 @@ pub enum AfterCall {
     /// The call may have reached the app (no answer, or the connection ended after it was sent):
     /// say so, and never send it again.
     Unknown,
+    /// The app failed to start ([`DID_NOT_START`]): say so.
+    DidNotStart,
     /// The app, or the bus, answered with a refusal.
     Refused,
 }
@@ -920,9 +997,25 @@ pub fn after_call(error: Option<&str>) -> AfterCall {
     match error {
         Some("org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | ENDING) => AfterCall::Retry,
         Some(BUSY) => AfterCall::Again,
+        Some(DID_NOT_START) => AfterCall::DidNotStart,
         None | Some("org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.Disconnected" | "org.freedesktop.DBus.Error.Timeout" | "org.freedesktop.DBus.Error.TimedOut") => AfterCall::Unknown,
         Some(_) => AfterCall::Refused,
     }
+}
+
+/// Whether an error of the user manager's answer to `StartTransientUnit` proves that it starts nothing:
+/// it did not get the call, or refused it before there was a job. An error with no name of its own (no
+/// memory) can come after that, with the job in place, so any other is no proof. `error` as for
+/// [`after_call`].
+pub fn proves_no_start(error: Option<&str>) -> bool {
+    const DBUS: [&str; 8] = ["ServiceUnknown", "NameHasNoOwner", "AccessDenied", "InvalidArgs", "PropertyReadOnly", "UnknownMethod", "UnknownInterface", "UnknownObject"];
+    error.is_some_and(|e| e.starts_with("org.freedesktop.systemd1.") || e.strip_prefix("org.freedesktop.DBus.Error.").is_some_and(|e| DBUS.contains(&e)))
+}
+
+/// Whether a start job of the user manager's that ended as `result` proves that its program never ran
+/// and will not. A job that was canceled or ran out of time does not: its unit may go on starting.
+pub fn never_ran(result: &str) -> bool {
+    matches!(result, "failed" | "dependency" | "skipped" | "assert" | "unsupported")
 }
 
 /// When a refusal is written to the app's log: once a second for each reason, the next line
@@ -1238,10 +1331,28 @@ mod tests {
     }
 
     #[test]
+    fn only_what_proves_it_is_taken_for_a_program_that_never_ran() {
+        for name in ["org.freedesktop.systemd1.UnitExists", "org.freedesktop.DBus.Error.InvalidArgs", "org.freedesktop.DBus.Error.NameHasNoOwner"] {
+            assert!(proves_no_start(Some(name)), "{name}");
+        }
+        for name in [None, Some("org.freedesktop.DBus.Error.NoMemory"), Some("org.freedesktop.DBus.Error.NoReply"), Some("org.freedesktop.DBus.Error.Disconnected"), Some("System.Error.EIO"), Some("InvalidArgs")] {
+            assert!(!proves_no_start(name), "{name:?}");
+        }
+        assert!(["failed", "dependency", "skipped"].into_iter().all(never_ran));
+        assert!(!["done", "canceled", "timeout", "collected", "", "a new one"].into_iter().any(never_ran));
+    }
+
+    #[test]
     fn the_unit_is_named_as_systemd_escapes() {
         assert_eq!(unit_name("com.rougeos.Files"), "app-com.rougeos.Files.service");
         assert_eq!(unit_name("com.rougeos.my-app"), "app-com.rougeos.my\\x2dapp.service");
         assert_eq!(systemd_escape(".x/y z"), "\\x2ex-y\\x20z");
+        assert_eq!(start_unit_name("com.rougeos.my-app", 7), "app-com.rougeos.my\\x2dapp@7.service");
+        assert_eq!(start_unit_name(".é@", 7), "app-\\x2e\\xc3\\xa9\\x40@7.service");
+        // Cut between characters, never within one's escape.
+        let long = start_unit_name(&"-".repeat(200), u64::MAX);
+        assert!(long.len() <= MAX_UNIT_NAME_BYTES && long.len() > MAX_UNIT_NAME_BYTES - 4);
+        assert_eq!(long.replace("\\x2d", ""), format!("app-@{}.service", u64::MAX));
     }
 
     #[test]
@@ -1366,7 +1477,7 @@ mod tests {
         // Our own connection failed, the caller had gone, or its process could not be read (which
         // may pass): refused this time, never remembered, so that the caller is taken on its next
         // call once it can be read.
-        for read in [&Read::Transport, &Read::Gone, &Read::Unreadable] {
+        for read in [&Read::Transport, &Read::Gone, &Read::Unreadable, &Read::Ended] {
             assert_eq!(check_caller(read.caller(), 1000), Err(Refusal::UnknownCaller));
             assert!(!is_remembered(read), "{read:?}");
         }
@@ -1525,6 +1636,44 @@ mod tests {
     }
 
     #[test]
+    fn a_units_run_that_started_is_told_from_one_that_never_did() {
+        // As it stops: what decides whose a held call is.
+        let stops = |left_inactive, became_active, main_began| UnitRun { is_over: false, left_inactive, became_inactive: 50, became_active, main_began };
+        // Its first run, or one after a run that had its name.
+        assert!(!stops(100, 0, 110).did_start() && !stops(300, 150, 310).did_start());
+        // It had its name, and ended: closed, or crashed later.
+        assert!(stops(100, 150, 110).did_start());
+        // No process could be begun this time: the manager forgets the one before as it starts the unit.
+        assert!(!stops(300, 150, 0).did_start());
+        assert!(!UnitRun::default().did_start());
+        // Not over yet: a terminal is told nothing.
+        assert!(!stops(100, 0, 110).failed_to_start_since(40));
+
+        // Over, asked for at 90.
+        let over = |left_inactive, became_inactive, became_active, main_began| UnitRun { is_over: true, left_inactive, became_inactive, became_active, main_began }.failed_to_start_since(90);
+        assert!(over(100, 200, 0, 110) && over(100, 200, 50, 110));
+        // Its program could not begin.
+        assert!(over(100, 120, 0, 0) && over(100, 120, 50, 0));
+        // It had started, and closed; or crashed, and waits to be restarted.
+        assert!(!over(100, 200, 150, 110) && !over(250, 200, 150, 110));
+        // It never started, and waits to be restarted.
+        assert!(over(250, 200, 50, 110));
+        // It ended before the unit was asked for.
+        assert!(!over(70, 90, 0, 75) && !over(70, 80, 0, 0));
+        assert!(!UnitRun { is_over: true, ..UnitRun::default() }.failed_to_start_since(0));
+    }
+
+    #[test]
+    fn a_run_is_over_when_its_unit_is_down_or_waits_to_be_restarted() {
+        for (active, sub) in [("inactive", "dead"), ("failed", "failed"), ("activating", "auto-restart"), ("activating", "auto-restart-queued")] {
+            assert!(is_run_over(active, sub), "{active} {sub}");
+        }
+        for (active, sub) in [("activating", "start"), ("active", "running"), ("deactivating", "stop-post"), ("deactivating", "stop-sigterm"), ("", "")] {
+            assert!(!is_run_over(active, sub), "{active} {sub}");
+        }
+    }
+
+    #[test]
     fn a_unit_whose_app_never_owns_its_name_is_asked_for_six_times_in_ten_seconds() {
         assert_eq!(unit_again_after(1), Duration::from_millis(200));
         assert_eq!(unit_again_after(2), Duration::from_millis(400));
@@ -1557,6 +1706,7 @@ mod tests {
         }
         // Busy judging another open: sent again to the same app.
         assert_eq!(after_call(Some(BUSY)), AfterCall::Again);
+        assert_eq!(after_call(Some(DID_NOT_START)), AfterCall::DidNotStart);
         assert_eq!(Refusal::Busy.name(), BUSY);
         assert!(BUSY_AGAIN_EVERY * MAX_PER_SECOND as u32 <= Duration::from_secs(3), "the retries stay well under the rate");
         // No answer: it may have been acted on.

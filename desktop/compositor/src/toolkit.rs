@@ -38,6 +38,7 @@ use smithay::reexports::{
 
 use crate::{
     clients::Key,
+    launched::Process,
     state::{ClientState, Comp},
 };
 
@@ -270,7 +271,7 @@ impl Comp {
             Known::NotAsked => {}
         }
         // The shell's pieces are ours. (Their connections have no process.)
-        let started = data.pid.is_some_and(|pid| self.toolkits.start(&client, crate::clients::key_of(data), pid));
+        let started = data.process.and_then(Process::pid).is_some_and(|pid| self.toolkits.start(&client, crate::clients::key_of(data), pid));
         if !started {
             *now = Known::Is(Toolkit::Unknown);
             return true;
@@ -300,8 +301,8 @@ impl Comp {
         *now = Known::Is(toolkit);
         drop(now);
         match took {
-            Some(t) => tracing::debug!("toolkit: {} for {:?}, read in {:.2} ms", toolkit.name(), data.pid, t.as_secs_f64() * 1000.0),
-            None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.pid, WAIT.as_millis()),
+            Some(t) => tracing::debug!("toolkit: {} for {:?}, read in {:.2} ms", toolkit.name(), data.process.and_then(Process::pid), t.as_secs_f64() * 1000.0),
+            None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.process.and_then(Process::pid), WAIT.as_millis()),
         }
         for surface in waiting.iter().filter(|s| s.is_alive()) {
             crate::state::ensure_initial_configure(self, surface);
