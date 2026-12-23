@@ -91,6 +91,12 @@ Each entry says what changed, and one of:
   fits is drawn as before.
   - A row of a fixed height around one does not grow with it: give it `min-h-*` if its label can
     be long, in another language too.
+- **Note. `completedBytes` of `copyWithoutReplacing` counts what reached the disk, not what was
+  written** (T847; [packages/fs/README.md](../packages/fs/README.md)). On a slow stick it grows at the
+  stick's speed, and `finalizing` is short.
+  - It grows in steps and can stand still for a second or more. Take a speed over a second or more,
+    never between two calls.
+  - On macOS and in a container's own layers it is as before: keep showing `finalizing` as a wait.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
@@ -202,8 +208,9 @@ Each entry says what changed, and one of:
   - Nothing has the name until the copy is whole and on the disk. A cancel or a refusal leaves
     nothing.
   - `isShared` says that the volume made the copy at once, without writing: show no speed then.
-  - The count is of what was written, not of what is on the disk. The phase `finalizing` is the wait
-    for the disk, which can be long on a slow stick: show it as a wait.
+  - The count is of what reached the disk (T847), so on a slow stick it grows at the stick's speed. On
+    macOS and in a container's own layers it is of what was written. The phase `finalizing` is the
+    rest of the wait for the disk, and can be long there: show it as a wait.
   - Given `item`, only that file is copied, not another that has come under its name.
   - A folder, extended attributes and sparse files are not covered yet.
 - **Note. Quick Look decodes nothing in the app** (T102). `<QuickLook>` reads the file through
