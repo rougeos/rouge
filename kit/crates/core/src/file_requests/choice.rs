@@ -657,12 +657,13 @@ mod tests {
         let scratch = Scratch::new("way");
         let at = |path: &str| scratch.0.join(path);
         fs::create_dir_all(at("disk/user")).expect("folders");
-        // What it leads to is not there: it is never asked.
-        for (link, to) in [("disk/user/share", at("share/deep")), ("disk/near", "../share/b".into()), ("home", "disk/user".into()), ("disk/loop", "loop".into())] {
+        // What it leads to is not there: it is never asked. Nor is a mount for a link at its own place: `stick` has
+        // one here, to be seen if it is read.
+        for (link, to) in [("disk/user/share", at("share/deep")), ("disk/near", "../share/b".into()), ("home", "disk/user".into()), ("disk/loop", "loop".into()), ("stick", "home".into())] {
             std::os::unix::fs::symlink(to, at(link)).expect("a link");
         }
         let way = |path: &str| {
-            let mut way = Way::to(&at(path), Mounts(vec!["/".into(), at("disk"), at("share")]));
+            let mut way = Way::to(&at(path), Mounts(vec!["/".into(), at("disk"), at("share"), at("stick")]));
             let mut turns = vec![way.mount().to_path_buf()];
             while !way.follow(turns.last().expect("one")) {
                 turns.push(way.mount().into());
@@ -674,7 +675,8 @@ mod tests {
         assert_eq!(way("disk/user/share/a"), (vec![at("disk"), at("share")], at("share/deep/a")));
         assert_eq!(way("home/share"), (vec![root.clone(), at("disk"), at("share")], at("share/deep")));
         assert_eq!(way("disk/near"), (vec![at("disk"), root.clone(), at("share")], at("share/b")));
-        assert_eq!(way("disk/user/../../x"), (vec![at("disk"), root], at("x")));
+        assert_eq!(way("disk/user/../../x"), (vec![at("disk"), root.clone()], at("x")));
+        assert_eq!(way("disk/../stick/a"), (vec![at("disk"), root, at("stick")], at("stick/a")));
         assert_eq!(way("disk/loop/a"), (vec![at("disk")], at("disk/loop/a")));
     }
 
