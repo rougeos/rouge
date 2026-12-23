@@ -68,6 +68,8 @@ test("what breaks the service's contract is no answer; what only says more is on
   for (const disk of [1.5, -1, 2 ** 53, null]) assert.throws(() => list({ disk }), `${disk}`);
   assert.throws(() => list({ name_missing: "not-given" }), "a value and a reason for none");
   assert.deepEqual(list({ name: undefined }).name, { kind: "missing", reason: "not-known" });
+  assert.deepEqual(list({ name: "" }).name, { kind: "missing", reason: "not-known" }, "an empty text is none");
+  assert.throws(() => list({ update: "" }), "an empty text for a yes or no");
   const { read } = appsService.refresh;
   for (const percent of [undefined, -1, 1.5, 101]) assert.throws(() => read({ step: "fetching", percent }), `${percent}`);
   for (const percent of [0, 100]) assert.deepEqual(read({ step: "fetching", percent }), { step: "fetching", percent });

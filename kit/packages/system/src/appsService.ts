@@ -168,6 +168,12 @@ function given<T, Reason extends string>(o: Fields, name: string, read: (v: unkn
     : { kind: "value", value: read(o[name]) };
 }
 
+/** `given` for a text. The service never gives an empty one; if it does, that reads as none, so that
+ *  one app without a name does not cost the person the whole list. */
+function givenText<Reason extends string>(o: Fields, name: string, reasons: readonly Reason[]): Given<string, Reason> {
+  return given(o[name] === "" ? { ...o, [name]: undefined } : o, name, textOf, reasons);
+}
+
 function readInstalled(answer: unknown): InstalledApps {
   const o = fieldsOf(answer);
   return {
@@ -183,8 +189,8 @@ function readApp(item: unknown): InstalledApp {
   if (place === "not-known") throw new Error("not a place");
   return {
     id: textOf(o.id),
-    name: given(o, "name", textOf, ["not-given"]),
-    version: given(o, "version", textOf, ["not-given"]),
+    name: givenText(o, "name", ["not-given"]),
+    version: givenText(o, "version", ["not-given"]),
     source: textOf(o.source),
     commit: textOf(o.commit),
     disk: countOf(o.disk),
@@ -214,8 +220,8 @@ function readOffered(answer: unknown): OfferedApp {
   return {
     id: textOf(o.id),
     source: textOf(o.source),
-    name: given(o, "name", textOf, ["no-catalogue", "not-listed"]),
-    developer: given(o, "developer", textOf, ["no-catalogue", "not-listed"]),
+    name: givenText(o, "name", ["no-catalogue", "not-listed"]),
+    developer: givenText(o, "developer", ["no-catalogue", "not-listed"]),
     commit: textOf(o.commit),
     download: countOf(o.download),
     disk: countOf(o.disk),
