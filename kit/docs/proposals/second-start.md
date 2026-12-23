@@ -1,6 +1,6 @@
 # A second start of an installed app that is open
 
-Status: a design for T661. Nothing is built.
+Status: a design for T661, accepted by the framework's coordinator on 2026-12-23. Nothing is built.
 
 An installed app is a Flatpak. Each start of it is a sandbox of its own. Today, clicking the icon
 of one that is open does nothing: the second start finds the app's name taken, cannot tell who
@@ -103,6 +103,9 @@ see who you are" stays a refusal, with today's rules unchanged.
 3. **The second copy, before it sends anything:** is the owner of the name listed? No: it asks for
    the name again, as today when an owner ends, and then ends with 1 and a line. No paths and no
    token are sent.
+   **The launch goes to the unique name it found listed, never to the app's name** (as `forward`
+   does today). The app's name could change hands between the look and the call; a unique name
+   cannot.
 4. The file is removed at the end. The owner also removes files older than a minute that are not
    its own, once it has the name (a second copy lives 12 s at most).
 
@@ -239,19 +242,20 @@ shared folder, if the container allows it (to try first).
 2. Two starts at once, 20 times: one owner, one forwarded.
 3. A caller that is not listed; one listed in another app's folder; one listed under another bus's id.
 4. The name held by a program that is not listed: nothing sent. The holder records what it gets.
-5. An owner that does not answer: status 1, no second process.
-6. An owner killed: its file stays, the next start owns the name and later removes the file.
-7. A folder that cannot be written; an id in `/.flatpak-info` that is not the declared one.
-8. Outside a sandbox: a caller that cannot be read is still refused. This guards the old rule.
-9. With a private `/tmp`: an ordinary program is taken, one in a Flatpak's scope is refused.
+5. The owner replaced between the look and the call: whoever took the name gets nothing.
+6. An owner that does not answer: status 1, no second process.
+7. An owner killed: its file stays, the next start owns the name and later removes the file.
+8. A folder that cannot be written; an id in `/.flatpak-info` that is not the declared one.
+9. Outside a sandbox: a caller that cannot be read is still refused. This guards the old rule.
+10. With a private `/tmp`: an ordinary program is taken, one in a Flatpak's scope is refused.
 
 **On the image, in a virtual machine** (the base system's test, T245):
 
-10. The test app started twice from its entry: one window, and the second start ends with 0.
-11. A file opened with it while it is open, from Home and from outside what it may read.
-12. Another test app, granted the name for the test: refused. The prefix pair: refused.
-13. The app updated while open: the open one comes forward.
-14. The folder as described here, under the image's patches and ceiling.
+11. The test app started twice from its entry: one window, and the second start ends with 0.
+12. A file opened with it while it is open, from Home and from outside what it may read.
+13. Another test app, granted the name for the test: refused. The prefix pair: refused.
+14. The app updated while open: the open one comes forward.
+15. The folder as described here, under the image's patches and ceiling.
 
 **Only on the lab machine,** which is the base system's to run: the time from the click to the window
 in front, on real hardware and a real display. The window coming forward needs T511 as well.
