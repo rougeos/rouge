@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:00Z
+updated: 2026-12-23T04:01Z
 ---
 
 ## Goal
@@ -29,3 +29,7 @@ Clean room: public documentation and behavior observed from outside only; no cod
 - [ ] Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
 - [ ] The owner says which candidate and strength are right, in the task's thread
 - [ ] What the chosen one asks of the compositor and the framework, as tasks; nothing built before
+
+## Log
+
+- 2026-12-23T04:01Z Branch kit/t612-wallpaper-tint from origin/main (2aa9cba5b), in its own worktree under build/; npm ci done. Next: public research on the macOS option.

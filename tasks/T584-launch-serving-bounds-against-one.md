@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:00Z
+updated: 2026-12-23T04:02Z
 ---
 
 ## Goal
@@ -152,3 +152,8 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - Faults of the text: two stale bullets, three comments, the stuck count's wording.
   - Accepted as limits: the stuck cap filled by callers whose own root hangs, and the slot held by slow opens.
   - Sent to the agent as five fixes, each with a check. A fresh reviewer of ours is still reading the part the first reader declined.
+- 2026-12-23T04:02Z Step 3: the readers' findings and the coordinator's ruling received (#3558).
+  - Five MUST FIX items (the first-call machine, a window nobody asked for, an expired quiet time revived, locks across a send, a Busy open read), three small, six of text.
+  - Fixing them now, each with a check that fails before and passes after.
+- 2026-12-23T04:02Z A fresh reviewer of ours read the same four files, 2026-12-23: merge after named fixes. It found the lost launch independently, in two forms, and the same lock held across a send; no fault beyond the second outside reader's.
+  - Added to the agent's list: the stuck count can pass 4 by one (a place reserved at the start would make the number true), a panicking judging thread is answered Stalled with a false text, and five places where the text does not match the code.
