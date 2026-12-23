@@ -52,6 +52,6 @@ export const LeftBehind: FC<LeftBehindProps> = props => {
   }, [isOpen]);
   if (!isLeft) return undefined;
   return FAULT === "backdrop"
-    ? <Clear overlay={{ modal: true, outside: false }} role="group" aria-label="Left" />
+    ? <Clear overlay={{ modal: true, outside: false }} role="none" />
     : <Tint overlay={{ passive: true }} role="none" />;
 };

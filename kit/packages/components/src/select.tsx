@@ -161,7 +161,7 @@ export const Select: FC<SelectProps> = props => {
           <Value style={labelStyle(m)}>{chosen?.label ?? ""}</Value>
         </PressableContext.Provider>
         <Chevron><Icon icon={chevronsUpDown} size={m.icon} stroke={1.75} /></Chevron>
-        {open ? <Point style={at} testID={`${key}-at`} role="none" /> : undefined}
+        {open || process.env["KIT_BREAK"] === "follow" ? <Point style={at} testID={`${key}-at`} role="none" /> : undefined}
       </Trigger>
       {open ? (
         <MenuList
