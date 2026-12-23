@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:22Z
+updated: 2026-12-23T08:37Z
 ---
 
 ## Goal
@@ -28,3 +28,6 @@ So the publishing step (T245) composes the entry from the metainfo and the SVG. 
 ## Log
 
 - 2026-12-23T07:22Z Coordinator: appstreamcli's url-homepage-missing is the one warning allowed, by name, until there is a public site (asked by T656)
+- 2026-12-23T08:01Z OS coordinator: for the store's rules, from T661: an app id that begins another author's id (com.x.App and com.x.App.Extra) may own bus names under it, so the store refuses one unless both are the same author's
+- 2026-12-23T08:37Z OS coordinator, from T245's runs: when a source's list is signed only with a withdrawn key, 'flatpak update' warns, says 'Nothing to update' and ends with 0. The update is refused, as it should be, but the exit status does not say so.
+  - So the store and the updater must check that the list was accepted, and say 'could not check for updates' and not 'up to date'

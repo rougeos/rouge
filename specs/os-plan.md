@@ -79,7 +79,7 @@ From the performance review of 2026-12-21 (T259), in this order, one at a time b
 
 Asked by the apps side, each a task of area `os` naming the app it unblocks (owner, 2026-12-21: the base tells the apps what changes, and what the apps need comes as a task):
 
-- **The standard folders of a person** (T493, for Files): a new account's Home is empty and nothing names Documents or Downloads for apps, though spec 04 says where they are. Waits on the owner for the list and the names on disk; then small, in the account service and its tests. Placed before any more work on containers' later steps, because the first app being built reads it.
+- **The standard folders of a person** (T493, for Files; D407): landed on `main` on 2026-12-23, green on every job of run 51282533741, with a temporary folder of its own for each app of the image (T657). A new account has Documents, Downloads and Projects; an older one is left as it is. Left: look at the three folders in Files and in a real file dialog on the lab PC. A private `/tmp` for the same apps comes after the desktop's T661.
 
 Decided and waiting for a first app of ours as a Flatpak: the core apps' read-only installation in the image and the step at sign-in that removes an account's older copy (D191, D403; T515). The store's own permission as a Flatpak is a trial that waits for the apps coordinator to start the store (T516). With the same delivery work: an id of ours cannot be taken by an app from another source, for its bus name and for the ceiling's grants (T527).
 
@@ -102,6 +102,10 @@ The next pin of the desktop's elements, 96c35739, is T633: Files named in the ba
 What the image offers for decoding a picture in confinement was T640, answered on 2026-12-23 on both architectures: the image's library confines its decoders, but stops without an error in a unit that restricts namespaces or system calls, and it does not read PDF. So the base builds one confined helper that turns a file and a page into raw pixels (T675). It comes next among the apps' needs: Quick Look, Files' thumbnails (apps T524) and the artwork of what is playing (T555) all wait for it. On the x86_64 test machine the sandbox costs 3 to 7 ms a file.
 
 The store's catalogue entry and icons, written when an app is published, are T669: after stage 2 of app delivery (T245).
+
+Small and next, together on one branch: a Flatpak app that gets no scope of its own does not start (T686, a gap in how our services recognize a sandboxed app), and no entry in the apps menu that starts nothing (T694).
+
+Waiting on the owner: which media player names a sandboxed app may take (T680).
 
 Going back's second stage is on `main` since 2026-12-23 (T265, D185): versions are put in order by number where a rule needs it, so no update moves a machine to an older version under the name it follows, a version stays set aside until a later one runs, and status says what the next restart changes. Left of T265: Settings' warning (the apps' work on `rouge-update status --json`), the report (Q129) and the error signature (Q172 b).
 
