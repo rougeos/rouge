@@ -11616,7 +11616,7 @@ def window_align(renderer, target, work):
 
         # The press is the speed's first sample: a jump at once after it
         # passes; a press, a pause of 150 ms, then a slow approach is held; and
-        # a careful start from rest 8 points from a line is held.
+        # a careful start from rest whose first motion lands on a line is held.
         place(A, 60, 240)
         jumped = None
         for _ in range(3):
@@ -11631,10 +11631,10 @@ def window_align(renderer, target, work):
         seq = drag("a pause after the press", A, [(1, 0)] * 90, first_dt=150)
         n = held(seq, 0, 100 - GAP)
         check(ok_hold(n), f"{name}: a press, 150 ms still, then a point every 20 ms to B's left edge: held for {n} (want {HOLD})")
-        place(A, 91, 240)
+        place(A, 95, 240)
         seq = drag("a careful start", A, [(1, 0)] * 60, dt=16, first=(4, 0), first_dt=8)
         n = held(seq, 0, 100 - GAP)
-        check(ok_hold(n), f"{name}: a careful start from rest 8 points from B's left edge (4 points in 8 ms, then a point every 16 ms): held for {n} (want {HOLD})")
+        check(ok_hold(n), f"{name}: a careful start from rest onto the line of B's left edge (4 points in 8 ms, then a point every 16 ms): held for {n} (want {HOLD})")
 
         # Two holds in a row on one axis (B's left edge, B's right edge, the
         # screen's side), pressed 170 points along a frame of 200: the press

@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:02Z
+updated: 2026-12-23T09:07Z
 ---
 
 ## Goal
@@ -77,3 +77,8 @@ It turns an app's folder into what the package is built from: the manifest, the 
 - 2026-12-23T08:02Z Asked by the base system's side: refuse to package an id of ours that does not have exactly three parts, so that no other app's id can begin it.
   - in the packaging step only: tests, prototypes and development ids have four parts and must keep starting
   - proposed as a small change of its own after this lands; the base system's test sample would need a shorter id
+- 2026-12-23T09:06Z On main as 96fd350e, 2026-12-23: kit-react package writes the folder an app's Flatpak is made from, for the template app and for Files.
+  - Run 51285102852 read. Left for this task: the base system's side builds a package from it with a test key, installs it on the image, and the app opens. It has been told.
+- 2026-12-23T09:06Z Landed on main at 96fd350e4 by the coordinator. The follow-up, our own ids held to three parts by the packaging step, is begun.
+- 2026-12-23T09:07Z Our own ids are held to three parts by the packaging step, on the task's branch at 1e916a4d4.
+  - Another author's longer id is packaged. The new test fails without the rule.
