@@ -110,11 +110,15 @@ def sh(cmd, timeout=60):
 
 # Every stop of a user manager, timed: (uid, seconds, stopped, evidence).
 # A manager that takes more than STOP_SLOW seconds is a unit of that
-# user's session running into its stop timeout (90 s by default): a fault
+# user's session running into its stop timeout (5 s by default in our image,
+# 50-rouge-user-stop.conf, T878): a fault
 # of the skeleton or of the session, so the phase's "stops" check fails and
-# carries which unit it was (run 50706252622: user@60000 took over 60 s).
+# carries which unit it was (run 50706252622: user@60000 took over 60 s, with
+# systemd's own 90 s). It lies between those 5 s and the 3 s that mpris-proxy
+# is known to take now and then (3.6 s with this check's own steps, run
+# 51356638630); every other stop there took 0.5 s at most.
 STOPS = []
-STOP_SLOW = 15
+STOP_SLOW = 4.5
 
 
 def stop_user(uid):
@@ -135,8 +139,8 @@ def stop_user(uid):
         if not ev and time.monotonic() - t0 > STOP_SLOW:
             # What still has processes in the manager's tree (the user bus
             # may already be gone, so not through systemctl --user).
-            ev.append(f"at {time.monotonic() - t0:.0f} s, still running: {live_units(uid)}")
-        time.sleep(0.5)
+            ev.append(f"at {time.monotonic() - t0:.1f} s, still running: {live_units(uid)}")
+        time.sleep(0.2)
     took = time.monotonic() - t0
     stopped = state in ("inactive", "failed")
     if took > STOP_SLOW or not stopped:
@@ -183,7 +187,7 @@ def quick_stops(V):
     """SV10's measure of the slow stop (T213): a test user's manager
     started and stopped at once, QUICK_PAIRS times (fewer if they take
     more than QUICK_BUDGET seconds). A session unit that ignores SIGTERM
-    just after its start holds such a stop for its stop timeout (90 s by
+    just after its start holds such a stop for its stop timeout (5 s by
     default; mpris-proxy's is bounded to 3 s). Prints how many took over
     2 s and the longest; a stop over STOP_SLOW fails, as in "stops"."""
     name = "svquick"
