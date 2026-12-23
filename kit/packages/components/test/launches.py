@@ -164,6 +164,9 @@ class Started:
     def stderr(self):
         return open(self.err_path, errors="replace").read()[-1500:]
 
+    def stderr_all(self):
+        return open(self.err_path, errors="replace").read()
+
     def alive(self):
         return self.p.poll() is None
 
@@ -1446,12 +1449,190 @@ def from_bus(work):
             x.stop()
 
 
+def call_as(prep, member="Activate", sig="a{sv}", body=b"\0" * 8, wait=6.0):
+    """A call of the application interface from a child process that connects, says Hello, then
+    runs `prep` (which changes what the child is: its root, its namespaces, whether it can be read)
+    and makes the call: what the bus answered, and how long the answer took (ms), or why the child
+    could not (`error`)."""
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.close(r)
+            s = bus_connection()
+            prep()
+            t = time.monotonic()
+            raw_call(s, 2, ID, PATH, "org.freedesktop.Application", member, sig, body)
+            said, end = b"", time.monotonic() + wait
+            s.settimeout(0.1)
+            while time.monotonic() < end and b"Launch." not in said and b"Error." not in said and b"l\x02" not in said:
+                try:
+                    chunk = s.recv(4096)
+                except socket.timeout:
+                    continue
+                if not chunk:
+                    break
+                said += chunk
+            out = {"said": said.decode("latin-1")[-240:], "taken": b"l\x02" in said, "ms": round((time.monotonic() - t) * 1000)}
+        except BaseException as e:
+            out = {"error": repr(e)}
+        os.write(w, json.dumps(out).encode())
+        os._exit(0)
+    os.close(w)
+    data = b""
+    while True:
+        chunk = os.read(r, 65536)
+        if not chunk:
+            break
+        data += chunk
+    os.close(r)
+    os.waitpid(pid, 0)
+    return json.loads(data or b'{"error": "the child said nothing"}')
+
+
+def not_dumpable():
+    import ctypes
+    if ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0) != 0:  # PR_SET_DUMPABLE
+        raise OSError(ctypes.get_errno(), "prctl")
+
+
+def in_chroot(folder):
+    """A root of the caller's own: a user namespace of its own (so that it may chroot), in our
+    mount namespace."""
+    def prep():
+        os.unshare(os.CLONE_NEWUSER)
+        os.chroot(folder)
+        os.chdir("/")
+    return prep
+
+
+def own_mounts():
+    os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
+
+
+def traced(started, what):
+    out = []
+    for line in started.stderr_all().splitlines():
+        if line.startswith("{") and '"trace-launch"' in line:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("what") == what:
+                out.append(e)
+    return out
+
+
+def serving(work):
+    """Bounds on what one local caller can hold of the thread that serves launches (T584): a
+    caller in our root is read from /proc alone, any other has its root looked under within
+    ROOT_READ_WITHIN (200 ms), a look past it is left to the kernel and counted with the judging
+    of opens, and one connection costs at most one question a second."""
+    s = Started(work, "serving", PLAIN, extra={"KIT_TRACE_LAUNCH": "1"})
+    try:
+        if not (wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05) and s.wait_launches(1)):
+            check("launches.serving.owns", False, {"stderr": s.stderr()})
+            return
+        pause()
+        before = len(traced(s, "root"))
+        code, said = gdbus("Activate", "{}")
+        roots = traced(s, "root")[before:]
+        check("launches.serving.ours-from-proc", code == 0 and [r["how"] for r in roots] == ["ours"],
+              {"status": code, "said": said[-160:], "roots": roots})
+
+        # A caller that made itself not dumpable: its links under /proc cannot be read, refused as
+        # before, in words.
+        r = call_as(not_dumpable)
+        check("launches.serving.not-dumpable", "com.rougeos.Launch.UnknownCaller" in r.get("said", "") and "could not be read" in r.get("said", ""), r)
+
+        # One connection that cannot be read, calling 300 times in 1.5 s: at most one question a
+        # second for it, so another caller's launch is still taken meanwhile.
+        pause()
+        q0 = len([q for q in traced(s, "question") if q["read"] == "Unreadable"])
+        rd, wr = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            try:
+                c = bus_connection()
+                not_dumpable()
+                c.settimeout(0.001)
+                for i in range(300):
+                    raw_call(c, 10 + i, ID, PATH, "org.freedesktop.Application", "Activate", "a{sv}", b"\0" * 8)
+                    try:
+                        c.recv(65536)
+                    except (socket.timeout, BlockingIOError):
+                        pass
+                    time.sleep(0.005)
+                time.sleep(0.3)
+            finally:
+                os.write(wr, b"x")
+                os._exit(0)
+        os.close(wr)
+        time.sleep(0.5)
+        launched = len(s.launches())
+        during = gdbus("Activate", "{}")
+        os.read(rd, 1)
+        os.close(rd)
+        os.waitpid(pid, 0)
+        asked = len([q for q in traced(s, "question") if q["read"] == "Unreadable"]) - q0
+        check("launches.serving.one-connection-flood", during[0] == 0 and s.wait_launches(launched + 1, 3) and 1 <= asked <= 3,
+              {"during": during, "questions_for_the_flood": asked})
+
+        # A caller in a root of its own (a chroot, in our mount namespace) and one in a mount
+        # namespace of its own: their roots are looked under, and found not a sandbox's.
+        pause()
+        empty = os.path.join(work, "serving-root")
+        os.makedirs(empty, exist_ok=True)
+        before = len(traced(s, "root"))
+        chrooted = call_as(in_chroot(empty))
+        namespaced = call_as(own_mounts)
+        roots = [r["how"] for r in traced(s, "root")[before:]]
+        check("launches.serving.chroot", chrooted.get("taken") is True and roots[:1] == ["looked"], {"call": chrooted, "roots": roots})
+        check("launches.serving.own-namespace", namespaced.get("taken") is True and roots[1:2] == ["looked"], {"call": namespaced, "roots": roots})
+    finally:
+        s.stop()
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+
+    # A root that does not answer (the checks' hook, KIT_TEST_SLOW_ROOT_MS: each look under a
+    # root not ours waits 3 s): each such caller is refused at 200 ms, the serving thread is free
+    # meanwhile, at four stuck the next is refused at once, and so is an open's judging (one count
+    # for both), until they come back.
+    slow = Started(work, "serving-slow", PLAIN, extra={"KIT_TRACE_LAUNCH": "1", "KIT_TEST_SLOW_ROOT_MS": "3000"})
+    try:
+        if not (wait_for(lambda: owner_pid() == slow.p.pid, 30, 0.05) and slow.wait_launches(1)):
+            check("launches.serving.slow-owns", False, {"stderr": slow.stderr()})
+            return
+        pause()
+        empty = os.path.join(work, "serving-root")
+        stalled = [call_as(in_chroot(empty)) for _ in range(4)]
+        t = time.monotonic()
+        code, said = gdbus("Activate", "{}")
+        activate_ms = round((time.monotonic() - t) * 1000)
+        ok = all("com.rougeos.Launch.Stalled" in c.get("said", "") and 150 <= c.get("ms", 0) <= 1000 for c in stalled)
+        hooked = any(r["how"] == "past" for r in traced(slow, "root"))
+        check("launches.serving.root-stalls", ok and code == 0 and activate_ms < 1000,
+              {"stalled": [[c.get("ms"), c.get("said", c.get("error", ""))[-90:]] for c in stalled], "activate": [code, said[-120:]],
+               "activate_ms": activate_ms, "hooks": None if hooked else NO_HOOKS})
+        fifth = call_as(in_chroot(empty))
+        code, said = gdbus("Open", f"['file://{work}']", "{}")
+        check("launches.serving.stuck-cap", "com.rougeos.Launch.Stalled" in fifth.get("said", "") and fifth.get("ms", 9999) < 100
+              and code != 0 and "com.rougeos.Launch.Stalled" in said and "earlier reads" in said,
+              {"fifth": fifth, "open": [code, said[-200:]], "roots": [r["how"] for r in traced(slow, "root")]})
+        time.sleep(3.5)
+        before = len(slow.launches())
+        code, said = gdbus("Open", f"['file://{work}']", "{}")
+        check("launches.serving.stuck-come-back", code == 0 and slow.wait_launches(before + 1, 3), {"open": [code, said[-200:]]})
+    finally:
+        slow.stop()
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+
+
 def main():
     if not os.path.exists(BUNDLE):
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        for part in (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus):
+        for part in (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, serving):
             try:
                 part(work)
             except Exception as e:  # a part that cannot run is a failure, and the others still run
