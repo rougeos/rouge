@@ -1,0 +1,287 @@
+# Several windows in one app (T820)
+
+**Status: accepted by the kit coordinator, 2026-12-23. Step 1 is being built** (section 8). Today an app draws one window; a second
+`<Window>` is not drawn, and the app's log says so. Files needs several: New Window, transfers in a
+window of their own, and one dialog for each app that asks for a file (T935).
+
+It stands on [several-surfaces.md](several-surfaces.md) (T808), which made the tree, the protocol and
+the state of the drawing side ready for several roots.
+
+**(R)** marks what was read in the code, ours or the renderer's at an earlier pin, and **(M)** what was
+measured. Everything else is proposed.
+
+## In short
+
+- An app renders as many `<Window>` as it wants, each with an `id`, a title, a size and its own
+  `onClose`. An app with one window changes nothing.
+- There is one React tree and one tree in the core. Each window draws its own part of it, with its own
+  focus, layout, menus and frames. A change in one draws no other.
+- The app's memory and what it holds are shared, and state that lives above the windows serves them all.
+- One more window of 600 × 440 costs about 10 MB, and is on the screen 22 ms after it is asked for (M,
+  drawn by the processor). On a graphics card it is not measured yet (section 4).
+- One rule changes for every app: a launch brings a window forward only after the app has said which
+  (section 3).
+
+## 1. What an app writes
+
+```tsx
+export const App: FC = () => {
+  const { windows, close, keepSize } = useWindows(); // one row of the database for each open window
+
+  return windows.map(w => (
+    <Window
+      key={w.id}
+      id={w.id}
+      title={w.title}
+      initialSize={w.size}
+      onResizeEnd={size => keepSize(w.id, size)}
+      onClose={() => close(w.id)}
+    >
+      <Browser windowId={w.id} />
+    </Window>
+  ));
+};
+```
+
+New Window adds a row. Closing one takes its row away. After a restart the rows are there, and so are
+the windows (D501).
+
+| New | What it is |
+| --- | --- |
+| `id` | Names the window in the app: one text, the same after a restart. It is what `bringForward` and the checks call it by, and what the desktop will keep its place under (T423). An app with one window leaves it out |
+| `title` | A `Text`: what the window is called where the desktop lists windows, in the platform's title bar, and to a screen reader (T376). Left out: the app's name. It may change while the window is open |
+| `bringForward(id)` | Brings an open window to the front, with the keyboard. False when none has that id: the app then renders it |
+
+Everything `<Window>` has today is each window's own: `isShown`, `isLoading`, `initialSize`,
+`initialContentSize`, `minSize`, `isClosable`, `isMinimizable`, `onResizeEnd`.
+
+**A document that is open already** is asked for by its id instead of being opened twice:
+
+```tsx
+const open = (path: string) => {
+  const w = windows.find(w => w.path === path);
+  if (w) bringForward(w.id);
+  else add(path);
+};
+```
+
+- **Two windows with one id**: the second is not drawn, with a line in the log, as for surfaces. Two
+  without an id count as one id, so an app of today that renders a second sees what it sees now.
+- **What is outside every `<Window>`** is drawn in the first one, as today. In development a line says so
+  once there are two.
+- **Where a window goes on the screen** stays the desktop's to say.
+
+## 2. Moving a view into a window of its own
+
+A view that moves to another window is made again there. React cannot move a mounted component from
+one parent to another.
+
+| Kept | Lost |
+| --- | --- |
+| What lives above the windows: the database, controllers, queries, a transfer under way | What the view's components held in `useState` |
+| What the app gives the new view: a selection, a draft, a place in a list | The caret, the undo steps and the scroll place of its fields and lists, unless the app gives them back |
+
+So state that must survive goes above the windows. Files' transfers are the example:
+
+```tsx
+export const App: FC = () => {
+  const transfers = useTransfers(); // the queue: it belongs to no window
+  const { windows, close } = useWindows();
+  const { poppedOut, rejoin } = usePoppedOut();
+
+  return (
+    <>
+      {windows.map(w => (
+        <Window key={w.id} id={w.id} title={w.title} onClose={() => close(w.id)}>
+          <Browser windowId={w.id} transfers={transfers.filter(t => !poppedOut.has(t.id))} />
+        </Window>
+      ))}
+      {transfers.filter(t => poppedOut.has(t.id)).map(t => (
+        <Window key={t.id} id={`transfer:${t.id}`} title={t.name} onClose={() => rejoin(t.id)}>
+          <TransferView transfer={t} />
+        </Window>
+      ))}
+    </>
+  );
+};
+```
+
+Popped out, a transfer goes on: only its view is made again.
+
+## 3. The rules
+
+**Closing.** The person's close is that window's `onClose`, and the others stay.
+
+- **The last open one** ends the app as today: `onClosing("closed")`, or `onClose` in an app that runs
+  without a window. "Last" counts the windows that are open, not those with `isShown={false}`.
+- **An app that ends with its window has not been told `onClose` until now.** With two open, it is told
+  for each but the last. The last one's stays `onClosing`, so an app with one window sees no change.
+- **`isClosable`** holds for its own window.
+- **Work under way** (T858) holds the close of the last window only. With another open, the app has
+  somewhere to show its work.
+
+**The `id` says which window it is.** One that a commit removes closes, and one that it adds opens, at a
+size of its own.
+
+- **The same `id` is the same window**, also when another `<Window>` takes it over in one commit: it
+  keeps its size and its place, and never leaves the screen. Without an `id` that is today's rule
+  (T858), unchanged.
+- **The app is never without a window in between.** When a commit removes the last window and adds
+  another, the old one goes once the new one has its first frame, at most half a second later. So Files'
+  last browser can close into its transfers, as the owner asked (T799).
+- **A window counts as open from the commit that adds it**, not from its first frame. So an app that ends
+  with its last window does not end in the gap, however late that frame is.
+
+**A launch** brings a window forward after the app has answered it, not before. Today the one window
+comes forward first, and the launch's right to take the keyboard is spent on it. With several, opening
+a folder in a new window would raise another window and leave the new one without the keyboard.
+
+- `activate` brings forward the window used last, at once, as today.
+- `open`, `link` and `action` wait for the app's answer: the commit that follows `onLaunch`, or, when the
+  handler returns a promise, the commit that follows its end. A window which that commit opens, or that
+  the app names with `bringForward`, takes the keyboard. If there is neither, the window used last comes
+  forward.
+- **The wait is 500 ms at most.** Then the window used last comes forward, so that a launch into a busy
+  app never looks lost.
+- **A window that the app opens after that** still opens in front with the keyboard: the app has it by
+  then, and a new window of the app that has the keyboard takes it (R,
+  `desktop/compositor/docs/activation.md`).
+- **One that is open already, and is named only after that**, does not come forward under the compositor's
+  rule of today: the launch's one press is spent, so it asks for attention (R). To be settled before
+  step 3: a window of the app that has the keyboard may bring another of its own forward.
+- An app with one window sees it come forward a few milliseconds later than today.
+
+**Commands** go to the window that has the keyboard. Each window has its own `CommandWindow` and
+registry, as today. The menu bar shows those of the window used last while the app is in front.
+
+**A quit** is the app's: one `onClosing("quit")`, whatever the number of windows.
+
+**An app that is stuck** has all its windows drawn busy, since they share its thread. The person may
+close each of them.
+
+## 4. What it costs
+
+Measured with the renderer alone, before any of this is built: a small program whose windows show a
+list, 600 × 440 each, all in view (M; arm64, no graphics card, the middle of three runs,
+gh-51427645867).
+
+| Windows, each with a state of its own | Memory | Threads |
+| --- | --- | --- |
+| 1 | 78 MB | 9 |
+| 2 | 88 MB | 12 |
+| 3 | 99 MB | 15 |
+| 5 | 119 MB | 21 |
+
+- **Each window more is about 10 MB and three threads.** A larger one costs more, as its
+  picture is kept in memory (R).
+- **A second is on the screen 22 ms after it is asked for**, and so are the third and the fifth.
+- **A closed window gives back less than a fifth of its memory.** The next one uses the rest: after 20
+  windows had come and gone the program had 89.5 MB, and after 60 it had 89.7.
+- **A second app instead** would cost a whole process with its JavaScript, about 135 MB for a part of
+  the desktop ([several-surfaces.md](several-surfaces.md)).
+
+Two things this does not say:
+
+- **What our own part adds**: the tree, React and the menus of each window. The checks of section 7
+  read it in an app.
+- **What a window costs on a graphics card.** The renderer makes a graphics device for each window
+  unless one was made ahead (R), and the machine of the trial has no card to read that on. It is read
+  on the test PC as soon as an app can show two windows, with what a second window does to the frames of
+  the first. If it is much, the windows of an app are made
+  to share one device, which is a change to the renderer.
+
+## 5. How it is built
+
+**The renderer has two ways to open another window (R).**
+
+| | Windows that share the app's state | Windows with a state each |
+| --- | --- | --- |
+| The renderer's name | `open_shared_window` | `open_window` |
+| A change | draws every window again (R, M: ten changes, ten times in each) | draws the one it is for (M: ten changes, none in the others) |
+| Like | nothing of ours | our surfaces: a state each, over one tree |
+
+The second. [app-lifetime.md](app-lifetime.md), section 3, named the first, before the tree was shared.
+
+**All windows are alike.** The app's own state applies the batches and draws nothing, as in a program
+of shell surfaces. No window is the main one, so any may close first, and JavaScript that runs on the
+interface thread does not hang from a window that goes.
+
+**The core** needs little: a `window` node is a root already (T808, step 1). What a `<Window>` says today
+beside the operations of a batch (`loading`, `first_size`, `content_size`, `min_size`, `controls`), and
+the request that opens and closes the one window, become the node's own props. The events
+`windowclosed`, `windowresized` and `navigate` get a `root`, as `key` and `displayscale` have, and so
+does the request `closeWindow`. The published commands are kept by window.
+
+**The backend** keeps these once for the program today, and must keep them for each window (R):
+
+| What | Where |
+| --- | --- |
+| Whether it is open, its held close | `closing.rs` |
+| The hold until it has content, its loading time, its first size | `first_content.rs` |
+| Its smallest size, its content's size, the person's resize | `min_size.rs`, `content_size.rs`, `resized.rs` |
+| Closable, minimizable, the controls' place, what draws it | `window.rs` |
+| Its corners, drag region and light or dark, told to the compositor | `shape.rs` |
+| Its material | `material.rs` |
+| The launch's token, and the first frame's trace | `launches.rs` |
+| Its menus: kept by surface already, a window needs a number there | `popups.rs` |
+
+Surfaces have a table that says which state draws a root and how to reach it (`shell.rs`). It becomes a
+module of its own that windows use too, so that an update, a redraw and a request find either the same
+way.
+
+**The first window** is made before the app's code has run, as now, and the first `<Window>` takes it.
+
+**macOS.** The code for the window's buttons takes the first window that AppKit lists (R, `window.rs`).
+The renderer hands out each window's own, and it uses that.
+
+**The compositor** needs nothing new: it keeps a window's shape by its surface (R).
+
+## 6. What is not in it
+
+- **A window kept where it was on the screen** (T423). It needs the `id` of section 1 and nothing else
+  from here.
+- **A dialog that belongs to another app's window** (T664, T935): the `parent` of a `<Window>`, with the
+  compositor's part. It is one more prop on what is built here.
+- **Dragging a file from one window to another.** The framework has no drag of files yet; when it comes,
+  a window of the same app is a place to drop like any other.
+
+## 7. The checks
+
+Under our compositor and on macOS, each seen to fail on today's code first:
+
+- two and three windows, opened and closed at run time in any order, the first one first; the last one
+  ends the app, or not, by its declaration;
+- each at its first size, its smallest size and the size the person gave it;
+- a change in one draws no frame in the others, and an animation in one goes on while another opens;
+- a key, a shortcut, a menu and the mouse's back button reach the window they are for;
+- a menu open in one closes at a press on another;
+- text typed in one stays, with its caret, while others come and go;
+- `bringForward`, and each kind of launch, with the right window in front and the keyboard in it; one that
+  the app answers late, and one it never answers;
+- the last window replaced by another in one commit: something is on the screen at every moment, and the
+  app goes on however late the new one's first frame is;
+- an app that is stuck, with two windows;
+- the memory after 40 windows have come and gone;
+- one window: every check of today, unchanged.
+
+## 8. The order
+
+1. **Windows on the shared ground.** An app's one window becomes a root with a state of its own. Nothing
+   to see. Its time to the first frame and its memory are held to today's. `<Window>` takes `id` and
+   `title` from here on, so an app with one window can already be written to section 1.
+2. **Several**: the table of section 5, `id`, `title`, closing. Then the reading on the test PC (section 4).
+3. **Launches, `bringForward`, commands by window.**
+4. **macOS**, and one graphics device for an app's windows, if the reading asks for it.
+5. **The pages for authors**, with the example of section 2, and `changes.md`. Files moves to it.
+
+## Ruled
+
+By the kit coordinator, 2026-12-23:
+
+1. The prop is `id`. React keeps `key` for itself, and a component cannot read it.
+2. Another `id` in place of one is another window (section 3). Windows without an `id` keep T858's rule.
+3. A launch brings a window forward after the app's answer, for `open`, `link` and `action`, within 500 ms.
+4. `onClose` is told in an app that ends with its window, for every window but the last. Until now it was
+   not told there at all.
+5. `parent` stays with T664 and T935, on top of this.
+6. The test PC is read after step 2 (section 4).
