@@ -3,7 +3,7 @@
 // counted, in seconds.
 //   st-long     fades in over three seconds, from the page's first frame shown by st-start
 //   st-<n>      the square of the pair: st-swap removes the one there and adds the next, in one
-//               change; st-stagger removes it in one change and adds the next in a later one
+//               change; st-stagger removes it in one change and adds the next in another, 40 ms later
 //   st-twice    the swap, and a second swap 120 ms after it
 //   sn          an animated number; sn-inc adds one, sn-twice adds one and, 60 ms later, another
 import { useState, type FC } from "react";
@@ -18,6 +18,8 @@ import { AnimatedNumber, Button, Column, Row } from "../../src/index.ts";
 const SECOND_SWAP_MS = 120;
 
 const SECOND_ADD_MS = 60;
+
+const STAGGER_MS = 40;
 
 //
 // Style.
@@ -74,7 +76,7 @@ const App: FC = () => {
         <Button testID="st-start" onPress={() => setIsStarted((s) => !s)}>Start</Button>
         <Button testID="st-swap" onPress={swap}>Swap</Button>
         <Button testID="st-twice" onPress={() => { swap(); setTimeout(swap, SECOND_SWAP_MS); }}>Twice</Button>
-        <Button testID="st-stagger" onPress={() => { const next = (square ?? 0) + 1; setSquare(undefined); setTimeout(() => setSquare(next), 0); }}>Stagger</Button>
+        <Button testID="st-stagger" onPress={() => { const next = (square ?? 0) + 1; setSquare(undefined); setTimeout(() => setSquare(next), STAGGER_MS); }}>Stagger</Button>
         <Button testID="sn-inc" onPress={() => setValue((v) => v + 1)}>One</Button>
         <Button testID="sn-twice" onPress={() => { setValue((v) => v + 1); setTimeout(() => setValue((v) => v + 1), SECOND_ADD_MS); }}>Two</Button>
       </Row>

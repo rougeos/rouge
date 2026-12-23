@@ -386,9 +386,9 @@ struct Probe {
     /// Fields edited since recording began: node id -> the text the edit left, and when.
     edited: serde_json::Map<String, Value>,
     /// The stall made on purpose (`KIT_TEST_STALL`): the frames drawn so far that show a watched
-    /// node leaving, whether it has been made in this recording, and when.
+    /// node leaving, the batches applied, and when it was made.
     leaving_frames: u32,
-    is_stalled: bool,
+    batches: u32,
     stalls: Vec<Value>,
     /// For each root of the tree, what its view ran since its last recorded frame, so each frame
     /// says what its own update spent building the view and how many elements it built (the rest
@@ -443,9 +443,11 @@ pub fn watch(h: &Host, seq: u64) {
     }
     p.last_seq = seq;
     #[cfg(feature = "test-hooks")]
-    if STALL.as_ref().is_some_and(|s| s.after == 0) && !p.is_stalled {
-        p.is_stalled = true;
-        STALL_DUE.store(true, std::sync::atomic::Ordering::SeqCst);
+    if let Some(s) = STALL.as_ref().filter(|s| s.batch > 0) {
+        p.batches += 1;
+        if p.batches == s.batch {
+            STALL_DUE.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
     }
     if WATCH.is_empty() {
         return;
@@ -595,8 +597,7 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
             && m.values().any(|n| n["exiting"] == true)
         {
             p.leaving_frames += 1;
-            if p.leaving_frames == s.after && !p.is_stalled {
-                p.is_stalled = true;
+            if p.leaving_frames == s.after {
                 if s.place == "between" {
                     if let Some(h) = crate::HANDLE.get() {
                         h.update_if(|_, _| {
@@ -615,12 +616,14 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
 
 /// A stall made on purpose, once a recording, in the behaviour checks' build only (T442):
 /// `KIT_TEST_STALL=AFTER,PLACE,MS` holds the drawing thread MS milliseconds after AFTER drawn
-/// frames that show a watched node leaving (0: in the frame that draws the next batch). PLACE is
+/// frames that show a watched node leaving, or, written `b<n>`, in the frame that draws the n-th
+/// batch. PLACE is
 /// `between` (between two frames), `step` (inside a frame, once its time is read and before its
 /// commit) or `present` (inside a frame, once it is painted and before it is handed over).
 #[cfg(feature = "test-hooks")]
 struct Stall {
     after: u32,
+    batch: u32,
     place: String,
     ms: u64,
 }
@@ -629,7 +632,12 @@ struct Stall {
 static STALL: std::sync::LazyLock<Option<Stall>> = std::sync::LazyLock::new(|| {
     let v = std::env::var("KIT_TEST_STALL").ok()?;
     let mut parts = v.split(',');
-    Some(Stall { after: parts.next()?.parse().ok()?, place: parts.next()?.into(), ms: parts.next()?.parse().ok()? })
+    let when = parts.next()?;
+    let (after, batch) = match when.strip_prefix('b') {
+        Some(n) => (0, n.parse().ok()?),
+        None => (when.parse().ok()?, 0),
+    };
+    Some(Stall { after, batch, place: parts.next()?.into(), ms: parts.next()?.parse().ok()? })
 });
 
 #[cfg(feature = "test-hooks")]

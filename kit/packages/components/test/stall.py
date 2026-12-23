@@ -4,7 +4,7 @@ test/app/stall.tsx with a stall made on purpose at one place (KIT_TEST_STALL, in
 checks' build; rows.rs) and prints every frame drawn around it: when the frame's time was read, when
 it was on its way to the screen, and how much time the motion of each watched element has counted.
 
-    python3 stall.py CASE BUTTON AFTER,PLACE,MS [RUNS]"""
+    python3 stall.py CASE BUTTON AFTER,PLACE,MS [RUNS [short]]"""
 import json, math, os, re, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +30,9 @@ def counted(x):
         mid = (lo + hi) / 2
         lo, hi = (mid, hi) if way(mid) < x else (lo, mid)
     return lo * 1000
+
+
+IS_SHORT = "short" in sys.argv[5:]
 
 
 def main():
@@ -59,6 +62,28 @@ def main():
         a.stop()
 
 
+def summary(drawn, first):
+    """For the number's last place: the frames in which it has under 0.2 ink in all, and how each
+    of its digits went."""
+    ends, blank, runs, seen = {}, [], [], {}
+    for i, d in enumerate(drawn[first:]):
+        digits = {k: n for k, n in d["nodes"].items() if k.startswith("sn-0-")}
+        if not digits:
+            return
+        for k in list(seen):
+            if k not in digits:
+                last = seen.pop(k)
+                ends[k] = f"{k} gone at frame {i}, last drawn {'leaving' if last['exiting'] else 'ENTERING'} with ink {last['opacity']:.2f}"
+        seen.update(digits)
+        if sum(n["opacity"] for n in digits.values()) < 0.2:
+            blank.append(d["at"])
+        elif blank:
+            runs.append((len(blank), d["at"] - blank[0]))
+            blank = []
+    longest = max(runs, default=(0, 0.0))
+    print(f"   BLANK {longest[0]} frames, {longest[1]:.0f} ms; " + "; ".join(ends.values()), flush=True)
+
+
 def show(title, got):
     frames, drawn, stalls = got["frames"], got["drawn"], got.get("stalls") or []
     print(f"== {title}: {len(frames)} frames, {len(drawn)} read, stalls "
@@ -71,7 +96,11 @@ def show(title, got):
         print("   nothing left")
         return
     first = max(moving[0] - 1, 0)
-    t0 = frames[moving[0]]["at"]
+    begun = [f["started"] if f.get("started") is not None else f["at"] for f in frames]
+    t0 = begun[moving[0]]
+    summary(drawn, moving[0])
+    if IS_SHORT:
+        return
     centre = next((i for i, f in enumerate(frames) if stalls and drawn[i]["at"] >= stalls[0]["to"]), moving[0])
     last, long0 = {}, None
     for i in range(first, len(frames)):
@@ -102,9 +131,9 @@ def show(title, got):
                 del last[k]
         if i > first + 3 and abs(i - centre) > 6 and i - moving[0] > 6:
             continue
-        gap = f["at"] - frames[i - 1]["at"] if i else 0
+        gap = begun[i] - begun[i - 1] if i else 0
         mark = " <- stood still" if any(s["to"] <= d["at"] and (i == 0 or s["to"] > drawn[i - 1]["at"]) for s in stalls) else ""
-        print(f"   {i - moving[0]:3d}  read at {f['at'] - t0:6.1f} (+{gap:5.1f})  drawn at {d['at'] - t0:6.1f}  | " + "; ".join(cells) + mark, flush=True)
+        print(f"   {i - moving[0]:3d}  begun {begun[i] - t0:6.1f} (+{gap:5.1f})  drawn {d['at'] - t0:6.1f}  | " + "; ".join(cells) + mark, flush=True)
 
 
 main()
