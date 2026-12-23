@@ -193,6 +193,15 @@ fn a_node_is_brought_into_view_by_op() {
 }
 
 #[test]
+fn the_focus_is_asked_for_inside_a_node() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{}],["c",3,"view",{}],["a",0,1,0],["a",1,2,0],["a",0,3,0],["fp",1,7],["fp",9,8]]"#);
+    // Answered whatever the node, also one that is gone.
+    assert_eq!(t.take_effects(), vec![Effect::FocusPlace(1, 7), Effect::FocusPlace(9, 8)]);
+    assert_eq!([t.is_inside(1, 1), t.is_inside(2, 1), t.is_inside(1, 2), t.is_inside(3, 1), t.is_inside(2, 9)], [true, true, false, false, false]);
+}
+
+#[test]
 fn the_first_focusable_in_a_node() {
     let none_hidden = |_| false;
     let mut t = Tree::default();

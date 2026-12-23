@@ -353,6 +353,13 @@ export interface InputProps extends BaseProps {
  *  (`visible`: none if it is already fully visible; the keyboard moving a selection). */
 export type ScrollPlace = "start" | "end" | { row: string } | { visible: string };
 
+/** Where what has the keyboard's focus is (`native.focusPlace`): `[x, y, width, height]` in window
+ *  points of all of it, and of what the areas it scrolls in leave in view. */
+export interface FocusPlace {
+  readonly rect: readonly [number, number, number, number];
+  readonly visible: readonly [number, number, number, number];
+}
+
 export interface ScrollProps extends BaseProps {
   /** Scrolls horizontally; with `vertical` too, both ways (alone, a scroll area scrolls vertically). */
   horizontal?: boolean;

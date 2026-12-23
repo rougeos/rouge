@@ -32,7 +32,13 @@ Each entry says what changed, and one of:
 - **Note. Tab enters a RadioGroup and a SegmentedControl at the chosen option** (T915), as our docs
   said. It entered at the first one, chosen or not. Nothing to change in an app.
   - Where none is chosen, or the chosen one is disabled, it enters at the first that is not.
+  - A dialog whose first control is such a group opens with the focus on the chosen option too, if
+    that option is in view.
   - A check that counts its way with Tab and then an arrow key now starts from the chosen option.
+
+- **New. Where the focus is: `native.focusPlace(node)`** (T915; [protocol.md](protocol.md), `fp`). It
+  resolves to the place of what has the keyboard's focus inside the element, all of it and the part in
+  view, or to `undefined` when nothing in it has the focus.
 
 - **Note. A Dialog fits a low window** (T860; [design/components.md](../design/components.md), section 13).
   It keeps 16 points of the window above and below it. The title and the buttons always stay in view;
@@ -40,9 +46,7 @@ Each entry says what changed, and one of:
   - Nothing to pass. Take out a height or a scroll area an app put around a dialog's content for this.
   - Tab and the arrow keys bring the control they reach into view.
   - A dialog opens at its first line, unless a field in it has `shouldAutoFocus`: that field is in view.
-    With a long description, its first control gets the focus from Tab, not at the opening.
-  - An app with a long text of its own among the children gives the focus itself, with
-    `shouldAutoFocus` on the control it wants: the dialog knows only of its description's length.
+    A control further down than what is in view gets the focus from Tab, not at the opening.
   - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog.
     Space presses the button.
   - A dialog that fits is drawn as before.
