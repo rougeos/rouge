@@ -1,11 +1,11 @@
 ---
 id: T877
 title: CI: a stalled image download no longer costs a run
-status: queued
+status: in-progress
 owner: os-artifacts
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:58Z
+updated: 2026-12-23T15:04Z
 ---
 
 ## Goal
@@ -28,3 +28,12 @@ What is wanted: one small tool of ours in place of the ready-made download step.
 - [ ] The base system's workflows use it for every image and disk they fetch, and a full run is green
 - [ ] The download times before and after are written here and in os/docs/ci.md
 - [ ] Kit is told, with what it would change in its own workflows
+
+## Log
+
+- 2026-12-23T14:58Z started
+- 2026-12-23T15:02Z Read how the ready-made step fetches (its pinned source): it already gives up after 30 s with no data and tries five times, from the start each time.
+  - Two waits it does not bound: a storage server that takes the request and never answers, and a connection that trickles (each byte restarts its 30 s).
+  - So the 100 and 44 minutes fit a very slow connection better than a silent one: the new tool needs a floor on speed, not only a limit on silence.
+  - Every artifact of ours is uploaded as a zip archive; none is kept as a single file. The step keeps no file modes (files 644, folders 755).
+- 2026-12-23T15:04Z The tool is written, its self-test passes (19 cases, 3 s). Pushed to base/ci-get-artifact with a workflow of that branch only, which builds nothing and times the ready-made step against 1, 4, 8 and 16 connections on the newest green image.
