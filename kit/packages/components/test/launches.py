@@ -112,6 +112,7 @@ DECLARED_SIZE = [520, 340]
 # The rate a caller is held to (kit_core::launch::MAX_PER_SECOND), per app process; every gdbus call
 # of this check comes from the same control group, so the checks of one process pause past it.
 PER_SECOND = 10
+PER_SECOND_ALL = 50
 # The collection at rest's wait (react's release.ts, RELEASE_AFTER_MS), and how far from it a
 # launch must come for its round to judge: past the wait and the collection's own 15 ms at most
 # (T541, job 17), or before it by a poll's and a call's start.
@@ -1975,7 +1976,7 @@ class Root:
     def listed(self):
         try:
             return sorted(os.listdir(self.files))
-        except OSError:
+        except FileNotFoundError:
             return []
 
     def list(self, unique, folder=None):
@@ -1989,23 +1990,88 @@ def bus_id():
     return p.stdout.split("'")[1]
 
 
-def call_listed(prep, wait=3.0):
-    """An Activate from a connection of its own, once `prep` was given its unique name: what the bus
-    answered, and whether it was taken."""
+def messages(data):
+    """The whole messages at the head of `data`, as the bus sends them, and what is left of it. Each:
+    its kind (2 an answer, 3 an error), the serial it answers, and an error's name."""
+    out = []
+    while len(data) >= 16:
+        order = {ord("l"): "<", ord("B"): ">"}[data[0]]
+        body, _, fields = struct.unpack_from(order + "III", data, 4)
+        end = 16 + fields
+        whole = end + -end % 8 + body
+        if len(data) < whole:
+            break
+        got, at = {}, 16
+        while at < end:
+            at += -at % 8
+            code, kind = data[at], chr(data[at + 2])
+            at += 4  # the field's code, and its signature of one letter
+            if kind == "g":
+                size, at = data[at], at + 1
+            else:
+                at += -at % 4
+                size, at = struct.unpack_from(order + "I", data, at)[0], at + 4
+            if kind == "u":
+                got[code] = size
+            else:
+                got[code] = data[at:at + size].decode()
+                at += size + 1
+        out.append({"kind": data[1], "answers": got.get(5), "error": got.get(4)})
+        data = data[whole:]
+    return out, data
+
+
+def answers(s, serials, wait=3.0):
+    """What the bus answered to the calls of these serials on the connection `s`: each "taken", or the
+    error's name. One with no answer in time is not there."""
+    said, got, end = b"", {}, time.monotonic() + wait
+    s.settimeout(0.1)
+    while set(serials) - set(got) and time.monotonic() < end:
+        try:
+            chunk = s.recv(65536)
+        except socket.timeout:
+            continue
+        if not chunk:
+            break
+        came, said = messages(said + chunk)
+        got.update({m["answers"]: "taken" if m["kind"] == 2 else m["error"] for m in came if m["kind"] in (2, 3) and m["answers"] in serials})
+    return got
+
+
+def activate(s, serial):
+    raw_call(s, serial, ID, PATH, "org.freedesktop.Application", "Activate", "a{sv}", b"\0" * 8)
+
+
+def call_listed(prep):
+    """An Activate from a connection of its own, once `prep` was given its unique name: "taken", or the
+    name of the error it was answered with."""
     s, unique = named_connection()
     try:
         prep(unique)
-        raw_call(s, 2, ID, PATH, "org.freedesktop.Application", "Activate", "a{sv}", b"\0" * 8)
-        said, end = b"", time.monotonic() + wait
-        s.settimeout(0.1)
-        while time.monotonic() < end and b"Launch." not in said and b"Error." not in said and b"l\x02" not in said:
-            try:
-                said += s.recv(4096)
-            except socket.timeout:
-                continue
-        return {"unique": unique, "taken": b"l\x02" in said, "said": said.decode("latin-1")[-200:]}
+        activate(s, 2)
+        said = answers(s, [2]).get(2, "no answer")
+        return {"unique": unique, "taken": said == "taken", "said": said}
     finally:
         s.close()
+
+
+def burst(root, counts):
+    """That many Activates from each of as many listed connections, all sent at once: how many were
+    answered with what, and how long the sending took (ms)."""
+    conns = [named_connection() for _ in counts]
+    try:
+        for _, unique in conns:
+            root.list(unique)
+        t = time.monotonic()
+        for (s, _), n in zip(conns, counts):
+            for serial in range(2, 2 + n):
+                activate(s, serial)
+        ms = round((time.monotonic() - t) * 1000)
+        said = [a for (s, _), n in zip(conns, counts) for a in answers(s, range(2, 2 + n)).values()]
+        return {"ms": ms, **{a: said.count(a) for a in sorted(set(said))}}
+    finally:
+        for s, _ in conns:
+            s.close()
 
 
 def copies(work):
@@ -2046,7 +2112,7 @@ def copies(work):
                "launches": s.launches(), "reads": reads})
 
         # Who is not a copy. Each listed somewhere that is not this app's folder on this bus, or as
-        # something that is not a file; then the same caller listed as it should be.
+        # something that is not a file; then one listed as it should be.
         other = os.path.join(root.all, "com.rougeos.test.Other", BUS_FORM, bus_id())
         old_bus = os.path.join(root.app, BUS_FORM, "0" * 32)
         cases = {
@@ -2060,7 +2126,7 @@ def copies(work):
             taken = len(s.launches())
             call = call_listed(prep)
             time.sleep(0.2)
-            check(f"launches.copies.{label}", "com.rougeos.Launch.NotACopy" in call["said"] and not call["taken"] and len(s.launches()) == taken, call)
+            check(f"launches.copies.{label}", call["said"] == "com.rougeos.Launch.NotACopy" and len(s.launches()) == taken, call)
         call = call_listed(root.list)
         check("launches.copies.listed", call["taken"], call)
 
@@ -2070,6 +2136,16 @@ def copies(work):
         calls = [call_listed(root.list) for _ in range(PER_SECOND + 2)]
         ms = round((time.monotonic() - t) * 1000)
         check("launches.copies.many-clicks", ms < 1000 and all(c["taken"] for c in calls), {"ms": ms, "taken": [c["taken"] for c in calls]})
+
+        # One copy over its own rate, and six within theirs that are together over the rate of all.
+        for label, counts, taken in (("one-copys-rate", [PER_SECOND + 1], PER_SECOND), ("the-rate-of-all", [9, 9, 9, 8, 8, 8], PER_SECOND_ALL)):
+            pause()
+            before = len(s.launches())
+            said = burst(root, counts)
+            s.wait_launches(before + taken, 5)
+            time.sleep(0.2)
+            check(f"launches.copies.{label}", said.pop("ms") < 1000 and said == {"taken": taken, "com.rougeos.Launch.TooFast": 1} and len(s.launches()) == before + taken,
+                  {"sent": counts, "answers": said, "launches": len(s.launches()) - before})
 
         # The owner hangs: said, and no second process nor window.
         pause()
@@ -2094,51 +2170,79 @@ def copies(work):
           {"held": is_held, "status": code, "ms": ms, "said": said[-300:], "came": came})
 
     # The owner replaced between a second start's look and its call: whoever took the name is sent
-    # nothing, for the call goes to the unique name that was looked up.
-    root = Root(work, "replaced")
-    s = begin("replaced", root)
-    hold_ms, held, p = 2500, None, None
-    try:
-        p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300"], cwd=s.dir, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                             env=env(LAUNCHES_OUT=s.out, KIT_TEST_HOLD_BEFORE_SEND_MS=str(hold_ms), **trace, **root.inside))
-        came_to = wait_for(lambda: len(root.listed()) == 2, 20, 0.01)
-        t = time.monotonic()
-        time.sleep(0.5)
-        s.p.kill()
-        s.p.wait(5)
-        held = Held()
-        is_held = wait_for(lambda: owner_pid() == held.pid, 5, 0.02)
-        held_ms = round((time.monotonic() - t) * 1000)
-        said = p.communicate(timeout=20)[1]
-    finally:
-        came = held.end() if held else {}
-        if p and p.poll() is None:
-            p.kill()
-        s.stop()
-    check("launches.copies.owner-replaced", bool(came_to) and is_held and held_ms < hold_ms and '"hold-send"' in said and p.returncode == 1
-          and "Activate" not in came.get("came", "Activate"),
-          {"held": is_held, "held_ms": held_ms, "status": p.returncode, "said": said[-400:], "came": came})
+    # nothing, for the call goes to the unique name that was looked up. With no launch but the click, and
+    # with a file and a token.
+    hold_ms, token = 2500, "a-token-of-the-checks"
+    for label, has_file in (("owner-replaced", False), ("owner-replaced-with-a-file", True)):
+        root = Root(work, label)
+        s = begin(label, root)
+        folder = os.path.join(s.dir, "a-folder-of-the-checks")
+        os.makedirs(folder)
+        held, p, is_held, held_ms, said = None, None, False, None, ""
+        try:
+            p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", *(["--open", folder] if has_file else [])], cwd=s.dir,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                 env=env(LAUNCHES_OUT=s.out, KIT_TEST_HOLD_BEFORE_SEND_MS=str(hold_ms), **({"XDG_ACTIVATION_TOKEN": token} if has_file else {}), **trace, **root.inside))
+            came_to = wait_for(lambda: len(root.listed()) == 2, 20, 0.01)
+            t = time.monotonic()
+            time.sleep(0.5)
+            s.p.kill()
+            s.p.wait(5)
+            held = Held()
+            is_held = wait_for(lambda: owner_pid() == held.pid, 5, 0.02)
+            held_ms = round((time.monotonic() - t) * 1000)
+            said = p.communicate(timeout=20)[1]
+        finally:
+            came = held.end() if held else {}
+            if p and p.poll() is None:
+                p.kill()
+            s.stop()
+        # Nothing of a launch is in what came to it; "Activate" is also what a call would be named.
+        sent = [w for w in ("Activate", "Open", token, os.path.basename(folder)) if w in came.get("came", w)]
+        check(f"launches.copies.{label}", bool(came_to) and is_held and held_ms < hold_ms and '"hold-send"' in said and p.returncode == 1
+              and "not a copy of this app" in said and sent == [] and len(s.launches()) == 1,
+              {"held": is_held, "held_ms": held_ms, "status": p.returncode, "said": said[-400:], "sent": sent, "came": came, "launches": s.launches()})
 
-    # Files that starts left: the next owner removes the old ones, once its window is on screen.
-    root = Root(work, "old")
-    s = begin("old", root)
+    # Files that starts left: the next owner removes them once its window is on screen, however new they
+    # are. A living copy's stays, however old it reads: that copy hangs before it sends its launch.
+    root = Root(work, "left")
+    s = begin("left", root)
+    waiting = None
     try:
         left = unique_of(ID)
         s.p.kill()
         s.p.wait(5)
         is_left = root.listed() == [left]
-        root.list(":1.999999")
-        os.utime(os.path.join(root.files, left), (time.time() - 120,) * 2)
-        s = begin("old-next", root)
+        s = begin("left-next", root)
         now = unique_of(ID)
-        done = wait_for(lambda: traced(s, "old-files"), 10, 0.05)
-        code, said = s.again()
-        order = [e["what"] for e in map(json.loads, [l for l in s.stderr_all().splitlines() if '"trace-launch"' in l]) if e["what"] in ("first-commit", "old-files")]
-        check("launches.copies.old-files", is_left and bool(done) and done[0]["removed"] == 1 and root.listed() == sorted([now, ":1.999999"]) and code == 0
-              and order == ["first-commit", "old-files"],
-              {"left": left, "is_left": is_left, "removed": done, "listed": root.listed(), "owner": now, "second": [code, said[-200:]], "order": order})
+        done = wait_for(lambda: traced(s, "left-files"), 10, 0.05)
+        after = root.listed()
+        order = [e["what"] for e in map(json.loads, [l for l in s.stderr_all().splitlines() if '"trace-launch"' in l]) if e["what"] in ("first-commit", "left-files")]
+        check("launches.copies.left-files", is_left and bool(done) and done[0].get("removed") == 1 and after == [now] and order == ["first-commit", "left-files"],
+              {"left": left, "is_left": is_left, "removed": done, "listed": after, "owner": now, "order": order})
+
+        # The living one: listed under the owner that is then killed, and still there after the next
+        # owner's removal.
+        waiting = Started(work, "copies-left-waiting", PLAIN, extra={**trace, "KIT_TEST_HOLD_BEFORE_SEND_MS": "6000"}, inside=root.inside)
+        is_waiting = wait_for(lambda: traced(waiting, "hold-send"), 20, 0.02)
+        living = [n for n in root.listed() if n != now]
+        for n in living:
+            os.utime(os.path.join(root.files, n), (time.time() - 24 * 3600,) * 2)
+        s.p.kill()
+        s.p.wait(5)
+        s = begin("left-last", root)
+        last = unique_of(ID)
+        done = wait_for(lambda: traced(s, "left-files"), 10, 0.05)
+        after = root.listed()
+        waiting.p.wait(20)
+        check("launches.copies.living-file", bool(is_waiting) and len(living) == 1 and bool(done) and done[0].get("removed") == 1 and after == sorted([last, *living])
+              and waiting.p.returncode == 0 and s.wait_launches(2, 3) and root.listed() == [last],
+              {"living": living, "removed": done, "listed": after, "owner": last, "status": waiting.p.returncode, "said": waiting.stderr()[-400:],
+               "launches": s.launches(), "listed_at_the_end": root.listed()})
     finally:
         s.stop()
+        if waiting:
+            waiting.stop()
 
     # A second start answered `Ending` asks for the name again and becomes the app: its file stays, so
     # a third start is forwarded. The second holds its call, and the first, stopped just before it is
@@ -2171,16 +2275,18 @@ def copies(work):
     else:
         check("launches.copies.became-the-app", False, {"why": "no round had its call answered Ending", "rounds": rounds})
 
-    # Starts across the app's end: each is delivered or becomes the app, and one after them is
-    # forwarded.
+    # Starts across the app's end, each with a folder of its own to open: each launch comes once, to the
+    # old process or the new one, and one start after them is forwarded.
     root = Root(work, "across")
     a = begin("across", root, {"LAUNCHES_SLOW_CLOSING": "1"})
-    starts = []
+    starts, folders = [], [os.path.join(a.dir, f"folder-{i}") for i in range(6)]
+    for folder in folders:
+        os.makedirs(folder)
     try:
-        for i in range(6):
+        for i, folder in enumerate(folders):
             if i == 2:
                 os.kill(a.p.pid, signal.SIGTERM)
-            starts.append(subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300"], cwd=a.dir, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+            starts.append(subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", "--open", folder], cwd=a.dir, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                                            env=env(LAUNCHES_OUT=a.out, **PAINTER_ENV["cpu"], **trace, **root.inside)))
             time.sleep(0.04)
         wait_for(lambda: not a.alive(), 5, 0.01)
@@ -2191,9 +2297,11 @@ def copies(work):
         code, said = a.again(extra=trace)
         ended = [p for p in starts if p.poll() is not None]
         said_by = "".join(p.stderr.read() for p in ended)
+        a.wait_launches(len(folders) + 2, 3)
+        came = sorted(p for l in a.launches() if l["kind"] == "open" for p in l["paths"])
         check("launches.copies.across-the-end", len(staying) == 1 and owner == staying[0].pid and all(p.returncode == 0 for p in ended)
-              and root.listed() == [own] and code == 0,
-              {"statuses": [p.returncode for p in ended], "staying": len(staying), "listed": root.listed(), "owner": own, "third": [code, said[-200:]],
+              and root.listed() == [own] and code == 0 and came == folders and len(a.launches()) == len(folders) + 2,
+              {"came": [os.path.basename(p) for p in came], "launches": len(a.launches()), "statuses": [p.returncode for p in ended], "staying": len(staying), "listed": root.listed(), "owner": own, "third": [code, said[-200:]],
                "retries": said_by.count('"retry"')})
     finally:
         a.stop()
@@ -2205,35 +2313,41 @@ def copies(work):
                 except subprocess.TimeoutExpired:
                     p.kill()
 
-    # Two starts at once: one owns the name, the other hands over.
-    root, bad = Root(work, "at-once"), []
+    # Two starts at once, which make the folders at once too: one owns the name, the other hands over,
+    # and only the owner is listed after.
+    bad = []
     for n in range(COPIES_ROUNDS):
+        root = Root(work, f"at-once-{n}")
         wait_for(lambda: owner_pid() is None, 10, 0.05)
         pair = [Started(work, f"copies-at-once-{n}", PLAIN, extra=trace, inside=root.inside) for _ in range(2)]
         try:
             wait_for(lambda: any(not x.alive() for x in pair), 30, 0.02)
             time.sleep(0.2)
             alive, gone = [x for x in pair if x.alive()], [x for x in pair if not x.alive()]
-            if not (len(alive) == 1 and gone[0].p.returncode == 0 and owner_pid() == alive[0].p.pid and alive[0].wait_launches(2, 3)):
-                bad.append({"round": n, "alive": len(alive), "status": [x.p.returncode for x in gone], "stderr": pair[0].stderr()[-400:]})
+            if not (len(alive) == 1 and gone[0].p.returncode == 0 and owner_pid() == alive[0].p.pid and alive[0].wait_launches(2, 3)
+                    and root.listed() == [unique_of(ID)]):
+                bad.append({"round": n, "listed": root.listed(), "alive": len(alive), "status": [x.p.returncode for x in gone], "stderr": pair[0].stderr()[-400:]})
         finally:
             for x in pair:
                 x.stop()
     check("launches.copies.at-once", not bad, {"rounds": COPIES_ROUNDS, "bad": bad[:2]})
 
-    # A start that cannot list itself still runs, says why once with no path, and is given nothing.
-    # Nothing of the folder is made for it.
+    # A start that cannot list itself runs when the name is free, says why once with no path, and is
+    # given nothing, not by a caller that is listed either. Nothing of the folder is made for it. A
+    # second one ends with a line of its own.
     for label, opts, why in (("no-folder", {"is_there": False}, "could not be opened"), ("open-to-others", {"mode": 0o755}, "mode 755"),
                              ("another-app", {"app": "com.rougeos.test.Other"}, "its sandbox is com.rougeos.test.Other's")):
         root = Root(work, label, **opts)
         s = begin(label, root)
         try:
             code, said = s.again()
-            call = call_listed(lambda u: None)
+            is_made = os.path.exists(os.path.join(root.app, BUS_FORM))
+            calls = [call_listed(lambda u: None)] + ([call_listed(root.list)] if opts.get("is_there", True) else [])
             lines = [l for l in s.stderr_all().splitlines() if alone in l]
             check(f"launches.copies.{label}", s.alive() and len(lines) == 1 and why in lines[0] and work not in lines[0] and "/run/" not in lines[0]
-                  and code == 1 and not call["taken"] and len(s.launches()) == 1 and not os.path.exists(os.path.join(root.app, BUS_FORM)),
-                  {"lines": lines, "second": [code, said[-300:]], "call": call, "launches": s.launches()})
+                  and code == 1 and "it hands nothing over, and ends" in said and all(c["said"] == "com.rougeos.Launch.UnknownCaller" for c in calls)
+                  and len(s.launches()) == 1 and not is_made,
+                  {"lines": lines, "second": [code, said[-300:]], "calls": calls, "launches": s.launches(), "is_made": is_made})
         finally:
             s.stop()
 

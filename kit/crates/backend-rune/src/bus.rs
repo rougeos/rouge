@@ -620,7 +620,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
 /// Whether this start is in a Flatpak's sandbox, from its own root, and then its listing for its
 /// copies (T661). A root that cannot be read is not a sandbox's: callers are then asked about as
 /// outside one, and refused where they cannot be read. A sandboxed start that cannot list itself
-/// still runs, and says once why its other starts will not reach it.
+/// says once why. It then runs if the app's name is free, and ends if it is held ([`forward`]).
 fn sandbox_of(conn: &Connection, id: &str) -> Sandbox {
     let root = copies::root();
     let is_sandboxed = if root == Path::new("/") { our_root().is_some_and(|(_, has_info)| *has_info) } else { root.join(".flatpak-info").exists() };
@@ -628,7 +628,7 @@ fn sandbox_of(conn: &Connection, id: &str) -> Sandbox {
         return Sandbox::None;
     }
     let began = Instant::now();
-    let bus: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetId", &(), CREDENTIALS_WITHIN);
+    let bus: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetId", &(), SETUP_WITHIN);
     let listed = bus
         .map_err(|e| format!("the session bus did not give its id: {}", launch::printable(&e.to_string())))
         .and_then(|bus| Copies::list(&root, id, own_uid(), &bus, conn.unique_name().unwrap_or("")));
@@ -719,8 +719,14 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>, sandbox: Sandbox) ->
                 // what it reads while it waits for an answer) and after it, are answered `Ending`
                 // with nothing of them judged (Application::call), which our launcher sends again.
                 hold_before_release();
-                conn.release_name(&name, RELEASE_WITHIN).ok();
                 is_released = true;
+                // Any answer says the name is not ours any more. With none, it may still be: the
+                // connection is closed, which lets it go, before anything counts it as gone.
+                if let Err(e) = conn.release_name(&name, RELEASE_WITHIN) {
+                    eprintln!("kit: the session bus did not confirm that {name} let its name go ({}): its connection is closed", launch::printable(&e.to_string()));
+                    // `_ended` does the rest, in this order: closed, the file gone, released.
+                    break;
+                }
                 // After the name: a copy that met an owner not listed would send it nothing.
                 sandbox.unlist();
                 set_released(&ours);
@@ -739,9 +745,12 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>, sandbox: Sandbox) ->
                 if copies::take_due()
                     && let Sandbox::Listed(copies) = &sandbox
                 {
-                    let removed = copies.remove_old();
+                    let removed = copies.remove_left();
                     if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
-                        eprintln!(r#"{{"event":"trace-launch","what":"old-files","removed":{removed}}}"#);
+                        match removed {
+                            Ok(n) => eprintln!(r#"{{"event":"trace-launch","what":"left-files","removed":{n}}}"#),
+                            Err(e) => eprintln!(r#"{{"event":"trace-launch","what":"left-files","error":"{}"}}"#, launch::printable(&e.to_string())),
+                        }
                     }
                 }
             }
@@ -994,8 +1003,9 @@ enum Forward {
 /// Hands this start's launch to the owner of `id`, once the owner is checked. `shipped`: the
 /// app's unit, when the image ships it.
 /// `route`: this start's own (Claim inside the app's unit, ThroughUnit from a terminal).
-/// `sandbox`: this start's, where the owner must be a listed copy. The launch goes to the unique
-/// name that was checked, never to `id`, which may change hands between the check and the call.
+/// `sandbox`: this start's, where the owner must be a listed copy, and a start not listed itself
+/// hands nothing over. The launch goes to the unique name that was checked, never to `id`, which may
+/// change hands between the check and the call.
 fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>, route: Route, sandbox: &Sandbox) -> Forward {
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
     let owner = match owner {
@@ -1003,6 +1013,9 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Forward::OwnerGone,
         Err(e) => return Forward::Done(Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string())))),
     };
+    if matches!(sandbox, Sandbox::Alone) {
+        return Forward::Done(Claim::Refused(format!("{id} is held on the session bus, and this start could not list itself for its other copies: it hands nothing over, and ends")));
+    }
     let read = sandbox.look(&owner).unwrap_or_else(|| caller_of(conn, &owner, own_uid(), &Stuck::default(), CREDENTIALS_WITHIN));
     if read == Read::Gone {
         return Forward::OwnerGone;
@@ -1206,7 +1219,7 @@ impl Application {
     /// call that finds the gate shut at the top of the handler; one already past it when the gate
     /// shuts is still read, within its bounds.
     ///
-    /// In a sandbox, one look in the app's folder, and none of this.
+    /// In a sandbox, one look in the app's folder, and none of this, the questions' rate included.
     fn read(&self, unique: &str) -> Read {
         if let Some(read) = self.sandbox.look(unique) {
             return read;
@@ -1241,7 +1254,10 @@ impl Application {
             Known::Ask => {
                 // A caller that is not known costs a question: all of them together, at most
                 // MAX_QUESTIONS_PER_SECOND a second, and each unique name at most one a second.
-                self.questions.lock().unwrap().allow(now).map_err(|why| NotTaken(why, String::new()))?;
+                // In a sandbox nothing is asked of the bus, and nothing is counted.
+                if matches!(self.sandbox, Sandbox::None) {
+                    self.questions.lock().unwrap().allow(now).map_err(|why| NotTaken(why, String::new()))?;
+                }
                 let read = self.read(unique);
                 // The time the answer came, not the time it was asked: the read may take up to
                 // CREDENTIALS_WITHIN and ROOT_READ_WITHIN, which must not shorten what is kept of it

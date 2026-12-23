@@ -6,6 +6,10 @@
 //! unique name on the bus, before it asks for the app's name. The one that owns the name takes a
 //! launch only from a listed caller, and a second start hands its launch only to a listed owner.
 //!
+//! A copy holds a lock on its own file for its life (`flock`). The kernel lets it go when the
+//! process ends, however it ends, so a file that can be locked was left by a start that is gone:
+//! [`Copies::remove_left`] takes those away, and no clock is asked.
+//!
 //! `launch-1` in the folder's path is the form's number: two versions of the framework that both
 //! know it understand each other. The bus's id is there for a bus that starts again and gives the
 //! same names anew.
@@ -18,17 +22,18 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use crate::launch::{self, Read};
 
 /// The form of what is in the folder. A promise between versions of the framework.
 const FORM: &str = "launch-1";
-/// How old a file is when it is taken to be left by a start that did not end well: a second start
-/// lives 12 s at most.
-const OLD: Duration = Duration::from_secs(60);
 /// How many files one removal looks at.
 const MAX_LOOKED_AT: usize = 1000;
+/// How often a start makes its file again that a removal took before it was locked, and how long it
+/// waits before each: a removal holds a file for two calls of the kernel.
+const TRIES: usize = 20;
+const TRY_AGAIN_AFTER: Duration = Duration::from_millis(1);
 /// How much of `/.flatpak-info` is read.
 const MAX_INFO_BYTES: u64 = 64 * 1024;
 
@@ -40,7 +45,9 @@ pub enum Sandbox {
     None,
     /// It is, and lists itself for its copies.
     Listed(Arc<Copies>),
-    /// It is, and could not list itself: it takes no launch and hands none over.
+    /// It is, and could not list itself: it takes no launch and hands none over. It still asks for
+    /// the app's name, which a start by the bus must own: with the name free it runs, and with the
+    /// name held it ends.
     Alone,
 }
 
@@ -66,6 +73,8 @@ pub struct Copies {
     folder: OwnedFd,
     /// This start's unique name: its file's.
     own: CString,
+    /// Its file, locked for as long as this is open.
+    _file: OwnedFd,
     uid: u32,
     is_listed: AtomicBool,
 }
@@ -84,6 +93,10 @@ impl Copies {
     /// Lists this start, `unique` on the bus `bus`, among the copies of `id`. Or why it cannot, for
     /// the log: no path of the person's is in it.
     pub fn list(root: &Path, id: &str, uid: u32, bus: &str, unique: &str) -> Result<Copies, String> {
+        // It names a folder below.
+        if id.is_empty() || id.starts_with('.') || id.contains('/') {
+            return Err("its id cannot name a folder".into());
+        }
         let info = read_info(root).map_err(|e| format!("its sandbox's description could not be read: {e}"))?;
         match launch::flatpak_app_id(&info) {
             Some(app) if app == id => {}
@@ -105,14 +118,8 @@ impl Copies {
         let form = make_folder(&app, FORM, uid)?;
         let folder = make_folder(&form, bus, uid)?;
         let own = c_string(unique.as_bytes())?;
-        // SAFETY: `folder` is an open directory and `own` a valid C string.
-        owned(unsafe { libc::openat(folder.as_raw_fd(), own.as_ptr(), libc::O_WRONLY | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC, 0o600) })
-            .map_err(|e| format!("its file could not be written in the app's folder for its copies: {e}"))?;
-        let copies = Copies { folder, own, uid, is_listed: AtomicBool::new(true) };
-        match copies.look(unique) {
-            Read::Copy => Ok(copies),
-            _ => Err("its file in the app's folder for its copies is not a file of its own".into()),
-        }
+        let file = make_locked(&folder, &own).map_err(|e| format!("its file could not be made in the app's folder for its copies: {e}"))?;
+        Ok(Copies { folder, own, _file: file, uid, is_listed: AtomicBool::new(true) })
     }
 
     /// Whether `unique` is listed: a plain file of the person's by that name. One look at a file
@@ -140,27 +147,28 @@ impl Copies {
         }
     }
 
-    /// Removes the files left by starts that did not end well: how many. For the owner of the
-    /// app's name. Never its own file, nor one that is not named as a start's. A clock that jumped
-    /// forward can cost a second start of that moment its launch, and nothing else.
-    pub fn remove_old(&self) -> usize {
-        let Ok(files) = std::fs::read_dir(format!("/proc/self/fd/{}", self.folder.as_raw_fd())) else { return 0 };
-        let now = SystemTime::now();
+    /// Removes the files left by starts that did not end well, those whose lock can be had: how
+    /// many. For the owner of the app's name. Never a living copy's file, nor one that is not named
+    /// as a start's. What is left over (past [`MAX_LOOKED_AT`], or of a start that dies later) waits
+    /// for the next owner, and lists nobody: the bus never gives a name again.
+    pub fn remove_left(&self) -> std::io::Result<usize> {
+        let files = std::fs::read_dir(format!("/proc/self/fd/{}", self.folder.as_raw_fd()))?;
         let mut removed = 0;
         for file in files.take(MAX_LOOKED_AT).flatten() {
             let name = file.file_name();
             let Some(name) = name.to_str().filter(|n| launch::is_unique_name(n)).and_then(|n| CString::new(n).ok()) else { continue };
-            if name == self.own {
-                continue;
-            }
-            let Ok(st) = status(self.folder.as_raw_fd(), &name) else { continue };
-            let written = SystemTime::UNIX_EPOCH + Duration::from_secs(st.st_mtime.max(0) as u64);
-            if is_file(&st) && now.duration_since(written).is_ok_and(|age| age > OLD) {
-                // SAFETY: `folder` is an open directory and `name` a valid C string.
+            // Not blocking: opening a pipe would wait for its other end.
+            // SAFETY: `folder` is an open directory and `name` a valid C string.
+            let Ok(file) = owned(unsafe { libc::openat(self.folder.as_raw_fd(), name.as_ptr(), libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC) }) else { continue };
+            // Our own is held too, by the descriptor of our listing: a lock is a descriptor's, not
+            // a process's. The name is looked at under the lock: whoever holds a file's lock is the
+            // only one to take its name away.
+            if lock(&file).is_ok() && leads_to(&self.folder, &name, &file) {
+                // SAFETY: as above.
                 removed += usize::from(unsafe { libc::unlinkat(self.folder.as_raw_fd(), name.as_ptr(), 0) } == 0);
             }
         }
-        removed
+        Ok(removed)
     }
 }
 
@@ -170,14 +178,14 @@ impl Drop for Copies {
     }
 }
 
-/// Where the removal of old files stands: it waits for the app's first frame, so that it costs the
+/// Where the removal of the files left stands: it waits for the app's first frame, so that it costs the
 /// start nothing.
 static REMOVAL: AtomicU8 = AtomicU8::new(NOT_WANTED);
 const NOT_WANTED: u8 = 0;
 const WAITS: u8 = 1;
 const DUE: u8 = 2;
 
-/// The app owns its name, in a sandbox: old files are to be removed after its first frame.
+/// The app owns its name, in a sandbox: the files left are to be removed after its first frame.
 pub fn want_removal() {
     REMOVAL.store(WAITS, Ordering::Release);
 }
@@ -197,11 +205,65 @@ pub fn take_due() -> bool {
     REMOVAL.compare_exchange(DUE, NOT_WANTED, Ordering::AcqRel, Ordering::Acquire).is_ok()
 }
 
+/// The text of `/.flatpak-info`, as far as it is read: the bound may cut a character.
 fn read_info(root: &Path) -> std::io::Result<String> {
     use std::io::Read as _;
-    let mut text = String::new();
-    std::fs::File::open(root.join(".flatpak-info"))?.take(MAX_INFO_BYTES).read_to_string(&mut text)?;
-    Ok(text)
+    let mut bytes = Vec::new();
+    std::fs::File::open(root.join(".flatpak-info"))?.take(MAX_INFO_BYTES).read_to_end(&mut bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Makes the empty file `name` in `folder`, and locks it. One that was there is not ours: it is
+/// left as it is, and the listing fails. A removal may lock ours before we do, for a file that is
+/// not locked looks left behind; it then takes it away, and it is made again.
+fn make_locked(folder: &OwnedFd, name: &CString) -> std::io::Result<OwnedFd> {
+    let mut last = std::io::Error::from_raw_os_error(libc::EAGAIN);
+    for n in 0..TRIES {
+        if n > 0 {
+            std::thread::sleep(TRY_AGAIN_AFTER);
+        }
+        // SAFETY: `folder` is an open directory and `name` a valid C string.
+        let file = match owned(unsafe { libc::openat(folder.as_raw_fd(), name.as_ptr(), libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC, 0o600) }) {
+            Ok(file) => file,
+            // The one we made, which a removal holds and has not taken away yet.
+            Err(e) if n > 0 && e.raw_os_error() == Some(libc::EEXIST) => {
+                last = e;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        #[cfg(test)]
+        tests::made();
+        match lock(&file) {
+            Ok(()) if leads_to(folder, name, &file) => return Ok(file),
+            // Taken away before it was locked.
+            Ok(()) => {}
+            Err(e) if e.raw_os_error() == Some(libc::EWOULDBLOCK) => last = e,
+            Err(e) => {
+                // No lock can be had here at all: our file goes, and nobody is listed.
+                // SAFETY: as above.
+                unsafe { libc::unlinkat(folder.as_raw_fd(), name.as_ptr(), 0) };
+                return Err(e);
+            }
+        }
+    }
+    Err(last)
+}
+
+/// The lock on a file, had at once or not at all. It goes when the last copy of the descriptor is
+/// closed, which the kernel does at any end of the process.
+fn lock(file: &OwnedFd) -> std::io::Result<()> {
+    // SAFETY: `file` is an open descriptor.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Whether `name` in `folder` is this very file, and a plain one.
+fn leads_to(folder: &OwnedFd, name: &CString, file: &OwnedFd) -> bool {
+    let (Ok(there), Ok(here)) = (status(folder.as_raw_fd(), name), status_of(file)) else { return false };
+    is_file(&there) && (there.st_dev, there.st_ino) == (here.st_dev, here.st_ino)
 }
 
 fn c_string(bytes: &[u8]) -> Result<CString, String> {
@@ -223,12 +285,7 @@ fn open_folder(parent: &OwnedFd, name: &str, uid: u32, what: &str) -> Result<Own
     // SAFETY: `parent` is an open directory and `name` a valid C string.
     let folder = owned(unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) })
         .map_err(|e| format!("{what} could not be opened: {e}"))?;
-    // SAFETY: a zeroed stat is a valid buffer for fstat to fill.
-    let mut st: libc::stat = unsafe { std::mem::zeroed() };
-    // SAFETY: `folder` is an open descriptor and `st` a writable stat.
-    if unsafe { libc::fstat(folder.as_raw_fd(), &mut st) } != 0 {
-        return Err(format!("{what} could not be read: {}", std::io::Error::last_os_error()));
-    }
+    let st = status_of(&folder).map_err(|e| format!("{what} could not be read: {e}"))?;
     if st.st_uid != uid || st.st_mode & 0o077 != 0 {
         return Err(format!("{what} is not the person's own and closed to others (user {}, mode {:o})", st.st_uid, st.st_mode & 0o7777));
     }
@@ -248,6 +305,16 @@ fn make_folder(parent: &OwnedFd, name: &str, uid: u32) -> Result<OwnedFd, String
         }
     }
     open_folder(parent, name, uid, what)
+}
+
+fn status_of(open: &OwnedFd) -> std::io::Result<libc::stat> {
+    // SAFETY: a zeroed stat is a valid buffer for fstat to fill.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: `open` is an open descriptor and `st` a writable stat.
+    if unsafe { libc::fstat(open.as_raw_fd(), &mut st) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(st)
 }
 
 fn status(folder: RawFd, name: &CString) -> std::io::Result<libc::stat> {
@@ -382,18 +449,149 @@ mod tests {
     }
 
     #[test]
-    fn only_old_files_of_other_starts_are_removed() {
-        let root = Root::new("old");
+    fn a_file_that_is_there_is_not_taken_for_ones_own() {
+        let root = Root::new("there");
         let first = root.list(":1.1").unwrap();
-        for name in [":1.2", ":1.3", "a-note"] {
+        std::fs::write(root.files().join(":1.2"), "a note").unwrap();
+        assert!(why(root.list(":1.2")).contains("could not be made"));
+        assert!(why(root.list(":1.1")).contains("could not be made"));
+        assert_eq!(std::fs::read_to_string(root.files().join(":1.2")).unwrap(), "a note");
+        assert_eq!(first.look(":1.1"), Read::Copy);
+    }
+
+    #[test]
+    fn a_description_cut_in_a_character_is_read_and_an_id_that_is_a_path_is_not_used() {
+        let root = Root::new("info");
+        let head = format!("[Application]\nname={ID}\n");
+        // A character of two bytes over the bound.
+        let filler = "x".repeat(MAX_INFO_BYTES as usize - head.len() - 1);
+        std::fs::write(root.0.join(".flatpak-info"), format!("{head}{filler}\u{e9}")).unwrap();
+        assert!(root.list(":1.1").is_ok());
+        for id in ["", ".", "..", "../x", "a/b"] {
+            root.info(id);
+            assert_eq!(why(Copies::list(&root.0, id, uid(), BUS, ":1.1")), "its id cannot name a folder", "{id:?}");
+        }
+    }
+
+    #[test]
+    fn a_living_copys_file_stays_however_old_and_a_left_one_goes() {
+        let root = Root::new("left");
+        let first = root.list(":1.1").unwrap();
+        let second = root.list(":1.2").unwrap();
+        // Left just now: no age is waited for.
+        for name in [":1.3", "a-note"] {
             std::fs::write(root.files().join(name), "").unwrap();
         }
-        let old = SystemTime::now() - OLD - Duration::from_secs(5);
-        for name in [":1.1", ":1.2", "a-note"] {
+        std::fs::create_dir(root.files().join(":1.4")).unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(24 * 3600);
+        for name in [":1.1", ":1.2"] {
             std::fs::File::options().write(true).open(root.files().join(name)).unwrap().set_modified(old).unwrap();
         }
-        assert_eq!(first.remove_old(), 1);
-        assert_eq!((first.look(":1.1"), first.look(":1.2"), first.look(":1.3")), (Read::Copy, Read::NotListed, Read::Copy));
-        assert!(root.files().join("a-note").exists());
+        assert_eq!(first.remove_left().unwrap(), 1);
+        assert_eq!((first.look(":1.1"), first.look(":1.2"), first.look(":1.3")), (Read::Copy, Read::Copy, Read::NotListed));
+        assert!(root.files().join("a-note").exists() && root.files().join(":1.4").exists());
+        drop(second);
+        assert_eq!(first.remove_left().unwrap(), 0);
+    }
+
+    /// Killed at the test's end, a failed one's too.
+    struct Child(libc::pid_t);
+
+    impl Drop for Child {
+        fn drop(&mut self) {
+            // SAFETY: it is our child, not waited for yet.
+            unsafe {
+                libc::kill(self.0, libc::SIGKILL);
+                libc::waitpid(self.0, std::ptr::null_mut(), 0);
+            }
+        }
+    }
+
+    /// The kernel's part: a process that is killed lets its lock go, with no line of ours run.
+    #[test]
+    fn a_killed_copys_file_goes_and_a_stopped_ones_stays() {
+        let root = Root::new("killed");
+        let first = root.list(":1.1").unwrap();
+        let path = root.files().join(":1.2");
+        std::fs::write(&path, "").unwrap();
+        let file: OwnedFd = std::fs::File::open(&path).unwrap().into();
+        lock(&file).unwrap();
+        // SAFETY: the child calls nothing but pause, until it is killed below.
+        let copy = unsafe { libc::fork() };
+        if copy == 0 {
+            loop {
+                unsafe { libc::pause() };
+            }
+        }
+        let copy = Child(copy);
+        // The child's is now the only descriptor that holds the lock.
+        drop(file);
+        // SAFETY: `copy` is our child, not waited for yet.
+        assert_eq!(unsafe { libc::kill(copy.0, libc::SIGSTOP) }, 0);
+        assert_eq!(first.remove_left().unwrap(), 0);
+        assert_eq!(first.look(":1.2"), Read::Copy);
+        drop(copy);
+        assert_eq!(first.remove_left().unwrap(), 1);
+        assert_eq!(first.look(":1.2"), Read::NotListed);
+    }
+
+    thread_local! {
+        /// What happens between a file's making and its locking, on this thread.
+        static MADE: std::cell::RefCell<Option<Box<dyn FnMut()>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    pub(super) fn made() {
+        MADE.with_borrow_mut(|act| {
+            if let Some(act) = act {
+                act();
+            }
+        });
+    }
+
+    #[test]
+    fn a_file_removed_before_it_is_locked_is_made_again_a_bounded_number_of_times() {
+        let root = Root::new("moment");
+        let owner = Arc::new(root.list(":1.1").unwrap());
+        let count = std::rc::Rc::new(std::cell::Cell::new(0));
+        let removing = |times: usize| {
+            let (owner, count) = (Arc::clone(&owner), std::rc::Rc::clone(&count));
+            count.set(0);
+            MADE.set(Some(Box::new(move || {
+                count.set(count.get() + 1);
+                if count.get() <= times {
+                    assert_eq!(owner.remove_left().unwrap(), 1);
+                }
+            })));
+        };
+        removing(2);
+        let second = root.list(":1.2").unwrap();
+        assert_eq!(count.get(), 3);
+        assert_eq!(owner.look(":1.2"), Read::Copy);
+        // It is this one that is locked.
+        assert_eq!(owner.remove_left().unwrap(), 0);
+        drop(second);
+        removing(usize::MAX);
+        assert!(why(root.list(":1.2")).contains("could not be made"));
+        assert_eq!(count.get(), TRIES);
+        // A removal that has the lock and has not taken the file away yet.
+        let path = root.files().join(":1.2");
+        let mut n = 0;
+        MADE.set(Some(Box::new(move || {
+            n += 1;
+            if n == 1 {
+                let file: OwnedFd = std::fs::File::open(&path).unwrap().into();
+                lock(&file).unwrap();
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(4));
+                    std::fs::remove_file(path).unwrap();
+                    drop(file);
+                });
+            }
+        })));
+        let third = root.list(":1.2");
+        MADE.set(None);
+        assert!(third.is_ok(), "{}", why(third));
+        assert_eq!(owner.remove_left().unwrap(), 0);
     }
 }

@@ -114,7 +114,9 @@ pub const ENDING: &str = "com.rougeos.Launch.Ending";
 /// [`BUSY_AGAIN_EVERY`].
 pub const BUSY: &str = "com.rougeos.Launch.Busy";
 /// How often a start sends an open again that was answered [`BUSY`]: 4 a second, well under the
-/// rate one caller is held to ([`MAX_PER_SECOND`]), so that the retries are never `TooFast`.
+/// rate one caller is held to ([`MAX_PER_SECOND`]). The count for all callers together
+/// ([`MAX_PER_SECOND_ALL`]) still holds: with more than a dozen starts that each send an open again,
+/// one of them may be answered `TooFast`, and ends.
 pub const BUSY_AGAIN_EVERY: Duration = Duration::from_millis(250);
 
 /// A launch the app is told of, once accepted: the `launch` event (docs/protocol.md).
@@ -383,10 +385,11 @@ pub fn is_bus_id(id: &str) -> bool {
 /// ([`Verdicts`]): only when its process was read (another user's, a sandbox's). Never when our
 /// own question failed, when the caller had gone, nor when its process could not be read, which
 /// may pass (a descriptor's read failing for want of descriptors): the caller is asked about
-/// again on its next call. Nor when it was not listed as a copy: its file may come late. What
-/// those cost is bounded by [`Questions`].
+/// again on its next call. What those cost is bounded by [`Questions`].
+///
+/// In a sandbox, one that is not listed is remembered: a copy lists itself before it makes any call.
 pub fn is_remembered(read: &Read) -> bool {
-    matches!(read, Read::Known(_))
+    matches!(read, Read::Known(_) | Read::NotListed)
 }
 
 /// Whether a caller sees our root, from two links under `/proc` (T584): its mount namespace
@@ -513,7 +516,9 @@ impl Rate {
 /// twice the calls all callers may have taken ([`MAX_PER_SECOND_ALL`]), so that callers within
 /// the rate never meet it. A question is one round trip to the bus and four reads of `/proc`, on
 /// the thread that serves the app's name; what callers that are refused but not remembered (too
-/// fast, not readable) can cost that thread is at most this many a second.
+/// fast, not readable) can cost that thread is at most this many a second. Not counted in a
+/// sandbox, where no question goes to the bus: a look there is one `stat` in memory, and a count
+/// that callers who are not copies could fill would refuse the copies.
 pub const MAX_QUESTIONS_PER_SECOND: usize = 2 * MAX_PER_SECOND_ALL;
 
 /// The questions about callers asked in the last second: one more is allowed, or the call is
@@ -1395,15 +1400,16 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_is_remembered_and_one_not_listed_is_asked_again() {
+    fn a_copy_and_one_not_listed_are_remembered_and_a_failed_look_is_not() {
         let (mut v, t) = (Verdicts::default(), Instant::now());
-        for (name, read) in [(":1.1", Read::Copy), (":1.2", Read::NotListed)] {
+        for (name, read) in [(":1.1", Read::Copy), (":1.2", Read::NotListed), (":1.3", Read::Unreadable)] {
             v.note(name, &read, &check_read(&read, 1000), t);
         }
         let later = t + ASK_AGAIN_AFTER;
         assert_eq!(v.known(":1.1", later), Known::Allowed(COPIES.into()));
-        assert_eq!(v.known(":1.2", t), Known::Refused(Refusal::NotACopy));
-        assert_eq!(v.known(":1.2", later), Known::Ask);
+        assert_eq!(v.known(":1.2", later), Known::Refused(Refusal::NotACopy));
+        assert_eq!(v.known(":1.3", t), Known::Refused(Refusal::UnknownCaller));
+        assert_eq!(v.known(":1.3", later), Known::Ask);
     }
 
     #[test]
