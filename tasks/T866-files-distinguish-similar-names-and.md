@@ -5,7 +5,7 @@ status: in-progress
 owner: Files recovery design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:55Z
+updated: 2026-12-23T16:00Z
 blocked: Awaiting review of the recovery design and shared Kit work on filename endings, contrast and keeping table headers and focus during recovery (T861, T862, T871).
 waiting: the owner
 parent: T854
@@ -55,3 +55,10 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-23T14:55Z preview: canvas kit/t866-files-recovery: Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 - 2026-12-23T14:55Z Registered three compact recovery states from 9ebcbf7b0 after checking the matching host and the retry guard. A second identical failure must clear the temporary progress indicator. The installed path and keyboard checks remain open after design review.
 - 2026-12-23T14:55Z blocked: Awaiting review of the recovery design and shared Kit work on filename endings, contrast and keeping table headers and focus during recovery (T861, T862, T871).
+- 2026-12-23T15:32Z Kit T871 at 187bca53c provides emptyContent. The table keeps its header while a Retry or Clear Search button is visible. Tab then Space activates the focused action. The merged version still needs its shared check.
+- 2026-12-23T15:56Z Preparing an isolated offscreen layout using Table.emptyContent for the recovery actions and the middle cut for Name where a matching renderer is available. The shared action buttons, primary titles and secondary reasons already follow the guidance for T862.
+  - The owner’s thread, unmodified design and review remain as they are.
+- 2026-12-23T15:59Z The independent T871 draft keeps Name and Kind above the failed, opening, empty and no-match messages. All eight entries drew in light and dark, as did the existing Files source on that same renderer. Review sheet in build/t866-prep/review.html.
+  - The combined Files diff typechecks against T861 and T871 together. No matching macOS renderer for the middle cut is available. Kit supplied its separate Linux single-line comparison showing distinct revisions and extensions. The exact selected sample and tooltip remain undrawn with that cut.
+  - No keyboard or behavior checks, owner preview change or thread post. Shared toolbar and sidebar grays await T862.
+- 2026-12-23T16:00Z Reviewed the before and after drawings. Keep Name and Kind in place above the recovery actions. In the separate Linux comparison cutting the middle exposed both revision numbers and the different extensions. The combined interactive preview still needs the matching Kit build.

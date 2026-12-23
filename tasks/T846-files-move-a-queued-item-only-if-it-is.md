@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:26Z
-blocked: Waiting for Kit T800, T834 and the joint run with 19cdaedfa, which includes 6cf86df4b.
+updated: 2026-12-23T16:30Z
+blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
 parent: T814
 ---
 
@@ -51,3 +51,6 @@ A rename transfers no bytes. Refresh both affected folders and their cached desc
 - 2026-12-23T15:10Z blocked: Waiting for repaired T800 and T834, then a joint check including 6cf86df4b. No live transfer before both Linux targets pass.
 - 2026-12-23T15:25Z The joint check request now uses 19cdaedfa from T856. This includes the slot release in 6cf86df4b and checks that a late identity read cannot add a stopped transfer.
 - 2026-12-23T15:26Z blocked: Waiting for Kit T800, T834 and the joint run with 19cdaedfa, which includes 6cf86df4b.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+- 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+- 2026-12-23T16:30Z blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.

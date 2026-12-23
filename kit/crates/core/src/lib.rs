@@ -9,12 +9,14 @@
 //! The wire format of the protocol is documented in `docs/protocol.md`; what a backend must
 //! provide is in `docs/backend.md`.
 
+pub mod apps;
 pub mod backend;
 pub mod bindings;
 #[cfg(target_os = "linux")]
 pub mod copies;
 pub mod describe;
 pub mod drag;
+pub mod entries;
 #[cfg(unix)]
 pub mod fs;
 pub mod image;
@@ -39,6 +41,7 @@ pub mod stuck;
 pub mod style;
 pub mod styles;
 pub mod surface;
+pub mod system_menu;
 pub mod template;
 pub mod theme;
 pub mod tree;

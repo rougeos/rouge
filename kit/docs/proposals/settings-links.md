@@ -1,8 +1,12 @@
 # An app invites the person to a page of Settings
 
-A proposal (T646): design only, nothing built. The owner, 2026-12-23 (T572): "We will need to make
-sure that settings can be deeplinked by apps that want to invite the user to change a default app."
-Example: a PDF reader has a button that opens the PDF choice in Settings.
+Design only, nothing built (T646). The owner, 2026-12-23 (T572): "We will need to make sure that
+settings can be deeplinked by apps that want to invite the user to change a default app." Example: a
+PDF reader has a button that opens the PDF choice in Settings.
+
+**Decided by the owner, 2026-12-23** (T646): every installed app may do this, with no question first,
+and only on a press by the person. The link (route B below) goes ahead as the way it is done; the
+decision's record comes with the code.
 
 **The contract.** An invitation is one request: open Settings at a named page, and for some pages
 about one thing. It only navigates. It carries no value, names no app to choose, and changes nothing.
@@ -50,9 +54,21 @@ through the entry point. A link from a web page is no worse, since it can only n
 - **Apps (T645):** the page names, the rows, and the line for an unavailable setting.
 - **Base system:** the defaults line for the scheme; `OpenURI` in what a sandboxed app may call.
 
-## Questions for the owner
+## Is there a standard request to plug into?
 
-1. **The route:** a link (lean), or an action with a portal of our own for sandboxed apps?
-2. **May every installed app invite, without asking the person first?** Lean: yes, on a press only.
-3. **An invitation with no press behind it:** nothing happens (lean), or Settings asks for attention?
-4. **May an app ask whether it is the default,** to hide its button? Lean: not now.
+The owner's question (T646), answered from public sources; nothing was tried. There is none that asks
+the person. `xdg-settings set` and `xdg-mime default` write the choice at once, as GIO's
+`g_app_info_set_as_default_for_type` does. Flatpak
+[leaves both commands out](https://github.com/flatpak/flatpak-xdg-utils), and a portal for it was
+[proposed and closed](https://github.com/flatpak/xdg-desktop-portal/issues/126). So:
+
+- **Sandboxed apps** send our link through the portal's standard `OpenURI`.
+- **Apps that know nothing of us** need nothing: when a second app opens the same kind, the next open
+  asks ([default-apps.md](default-apps.md)).
+- **Programs outside a sandbox** could get an `xdg-settings` of our own that opens the page and
+  changes nothing. It waits for a program that needs it.
+
+## Still open
+
+- **May an app ask whether it is the default,** to hide its button? The owner has not been asked;
+  until then it may not.

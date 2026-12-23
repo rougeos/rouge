@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T15:21Z
+updated: 2026-12-23T16:45Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -155,3 +155,13 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T15:16Z OS and Kit confirmed that Look will distinguish granted and refused access, retain unknown kinds and separate the installation offer from current access. Asked to check the source and version in the examples before implementing the page.
 - 2026-12-23T15:17Z Kit confirmed that Look already includes source and commit. Requested the same on Access for the installed copy and optional offered version text for the app page. Omit the version label if unknown. Compare commits even when two builds show the same version.
 - 2026-12-23T15:21Z OS and Kit agreed in T807 and T817 to distinguish an unreadable set of rules from a refusal. The service will also say whether the app requested a right already granted by the image. The Store can now separate those two cases.
+- 2026-12-23T15:40Z OS confirmed that a listing is selected for the computer’s architecture. Choose the source’s default branch if available, then stable, then the first branch by name. Look supplies the final branch. T807 and T817 will expose it. T889 showed why matching the name alone fails.
+- 2026-12-23T15:45Z Starting an isolated, offline branch selection trial from T889 with generated sources, architectures and delayed refreshes. The owner preview stays unchanged.
+- 2026-12-23T15:47Z T807 ranks matching architecture and ID by source default, stable, then Rust string order. Its metadata helper reads a branch without checking architecture. A mixed-architecture catalogue could therefore give the right offer the wrong description. Testing the split with generated examples.
+- 2026-12-23T15:48Z OS has clarified the matching rule. An app entry needs an exact Flatpak bundle app/ID/ARCH/BRANCH. The component ID cannot identify a build. The original T889 trial included some entries without bundles, including the unprocessed Preview package metadata. Repeating the trial with the exact rule.
+- 2026-12-23T15:48Z The metadata helper could select the description of a different app or architecture. OS agreed to require the complete Flatpak bundle including app ID, architecture and branch. The component ID alone cannot select the text or artwork. The local trial follows that rule.
+- 2026-12-23T15:50Z Six offline branch checks passed with the revised Kit reader. The matching bundle alone supplies the ID and architecture, then the default, stable and bytewise UTF-8 order choose the branch. Verified conflicting desktop IDs, two sources, duplicates, missing metadata and stale replies through a refresh at the same path and time.
+  - Of 5,407 generated components, 5,404 had matching bundles on x86_64. The other three include raw Preview metainfo. A generated bundle restored its search match. The available local Flathub audit contains summary and permission records, so it cannot establish coverage in a real AppStream file.
+  - Trial choice only: collapse identical duplicates and omit an ambiguous winning branch without promoting a different branch. No change to the application or review.
+- 2026-12-23T15:51Z OS confirmed the corrected helper now uses the full Flatpak bundle for the selected build. Its tests passed for mismatched app ID, different architecture, absent bundle and a Snap bundle. The scratch Store trial passed six offline cases. A real published catalog is still needed.
+- 2026-12-23T16:45Z For the Store access page, use the service’s Look and Access answers. An app can request access it does not need here. Keep the full list available and distinguish a refusal from a proven failure to run. T527 corrects a known error for names under the app’s own ID before these reports can be shown.

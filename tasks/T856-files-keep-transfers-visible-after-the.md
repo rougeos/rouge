@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:25Z
-blocked: The Linux delayed-start test needs 19cdaedfa. Actual window handover and Quit still depend on Kit T858.
+updated: 2026-12-23T16:42Z
+blocked: Waiting for T858 and T820, design approval in T797 and both Linux results in 51380399829 by 17:28 UTC. Apply the notification ordering change with the host connection.
 parent: T797
 ---
 
@@ -54,3 +54,21 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T15:23Z blocked: Waiting for Apps review and Kit T858 before integrating real window and Quit behavior. The new delayed-start check still needs Linux.
 - 2026-12-23T15:25Z Reviewed and published 19cdaedfa for Kit’s next shared check. It includes 6cf86df4b and the fix for a transfer still preparing when Quit takes effect. No windows have changed.
 - 2026-12-23T15:25Z blocked: The Linux delayed-start test needs 19cdaedfa. Actual window handover and Quit still depend on Kit T858.
+- 2026-12-23T15:30Z Kit confirmed 19cdaedfa for the next joint run. T858 has verified disabled window controls on a hosted Mac. Its last-window and Quit work is a separate step.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+- 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+- 2026-12-23T16:01Z Read arm64 job 158718522990 on 5dfa68d00. Files passed 275, Preview 26, Settings 14, Store 6 and Task Manager 1. Files and Preview each skipped one helper case. The shared job failed in the Kit Quick Look file close test. Kit owns the correction. The next shared run includes the same Apps changes plus both branch fields in T885.
+- 2026-12-23T16:28Z unblocked
+- 2026-12-23T16:28Z Kit T858 now has a public candidate in d33291277. Check the existing transfer host against that candidate in isolation while the design is open. The shared arm64 Files suite passed on 1fb2b3752. Quick Look in Kit failed again before x86_64.
+- 2026-12-23T16:28Z Compared T858 d33291277 and 6347986a2. The public signatures fit TransferHost. Today FolderCache creates the queue without a host, close does not end it, and the last browser renders null. Rehearsing the lifecycle connection in isolation with a controlled backend and generated work.
+- 2026-12-23T16:31Z The public surface accepts the queue directly with onClosing registered once. Strict checking of the cache also needs the joint T800 filesystem package and matching react/platform types. The T858 branch alone predates those changes.
+  - With a controlled Kit backend, a pending admission after end made no start. Conflicts retained one summary and Finish waited for Keep Both. Stop preserved two already committed operations. A thrown Quit allowed new work without replay. A thrown initial summary was not retried while the count stayed the same. This is a fault-injection result only.
+- 2026-12-23T16:32Z All 21 queue tests passed. Retrying the same summary directly through Kit after a thrown call sent no second request. A failed clear left the old backend summary, but a delayed Quit still ended the app. The coordinator has asked Kit whether this can happen on a live host.
+  - Use one process queue, end admission on process shutdown and preserve the separate terminal result of each job. Both explicit browser close and a refused Open with no active browser can reach dismiss. While work or a conflict remains, replace the browser in that same commit with a differently keyed window that cannot close or minimize.
+  - Only generated admissions and a controlled backend were exercised. No live filesystem operation, native sign-out, window, visual verification or production change.
+- 2026-12-23T16:32Z blocked: Waiting for T858 and T820, real window integration after T797 design review, and both Linux results from joint Kit run 51380399829.
+- 2026-12-23T16:32Z unblocked
+- 2026-12-23T16:32Z Kit confirmed that the real T858 host cannot throw a one-time failure in this call. It now remembers only successful sends, so the controller can retry the same summary in a controlled session. Match the two implementations without adding a timer or repeating a transfer.
+- 2026-12-23T16:33Z The injected notification failure requires a mismatched native module in practice. No retry loop. Match Kit’s updated ordering when connecting the host. Window presentation and exit behavior remain separate.
+- 2026-12-23T16:33Z blocked: Waiting for T858 and T820, design approval in T797 and both Linux results in 51380399829 by 17:28 UTC. Apply the notification ordering change with the host connection.
+- 2026-12-23T16:42Z The shared API budget was exhausted at about 16:40 UTC. Apps received a refusal at 16:41. Kit will report the current run after the 16:49:33 reset so that we avoid duplicate polling. The final results remain unknown.

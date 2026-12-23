@@ -10,6 +10,7 @@
 //! the apps' folders every five minutes (folders.rs).
 mod apps;
 mod artwork;
+mod bus;
 mod dump;
 mod entry;
 mod folders;
@@ -18,6 +19,7 @@ mod input;
 mod lines;
 mod player;
 mod power;
+mod reads;
 mod sound;
 
 use std::process::ExitCode;

@@ -28,6 +28,7 @@
 
 mod gold;
 mod liquid;
+mod times;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -89,6 +90,48 @@ struct Params {
     travel: f32,
     /// The move held at this point of it, 0 to 1 (previews and the "hold at" knob).
     enter_at: Option<f32>,
+    /// The move run backward, from 1 to 0 (`enterReverse`; locking, T310).
+    enter_reverse: bool,
+    /// The move's curve, a CSS cubic Bézier (`enterX1`, `enterY1`, `enterX2`, `enterY2`, all four),
+    /// so that the scene moves on the interface's own curve (T310: "The start should be SMOOTH and
+    /// the end as well"); without it, a smoothstep in the shader.
+    enter_curve: Option<[f32; 4]>,
+    /// Gold only: how much a flake streaks as the camera passes it (`streak`, 1 as designed, 0 none;
+    /// T310: "The flake get distorted during the animation. Could we not?").
+    streak: f32,
+    /// Gold only: over how deep a band, in scene units, a flake near the lens fades out as the
+    /// camera reaches it and back in as the camera leaves it (`lensFade`; 0: it is gone or back at
+    /// once). The lock screen gives it when locking, where the flakes come back at the end (T310).
+    lens_fade: f32,
+    /// Gold only: how much the shape (the clock's time) blurs, in points, at the end of the move
+    /// (`timeBlur`; T310: the time blurs with the rest of the interface).
+    time_blur: f32,
+    /// Gold only: the screen's corner radius in points (`cornerRadius`; T310: the scene is clipped to
+    /// its element's rectangle by the renderer, so a rounded screen rounds it here; 0 square).
+    corner_radius: f32,
+    /// Gold only: black over the picture, clear in the middle and this dark at the top and the bottom
+    /// (`veil`, 0 to 1; T310: the interface's own gradient over the whole screen cost more than the
+    /// scene).
+    veil: f32,
+    /// Gold only: how the shape (the clock's time) is lit (T310): how far its face is tinted from
+    /// the light toward the metal, its light where no shaft reaches it, how much a shaft adds, how
+    /// much of the flakes' glow it takes, and the least contrast it is held at against what is
+    /// behind it.
+    shape_look: ShapeLook,
+    /// How long a change of `color` takes, in seconds (T310): the scene eases from the color it
+    /// shows to the new one; 0 changes at once.
+    color_length: f32,
+}
+
+/// How the gold lights its shape (`timeTint`, `timeShade`, `timeLight`, `timeGlow`,
+/// `timeContrast`); the defaults are the look of T232.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ShapeLook {
+    tint: f32,
+    shade: f32,
+    light: f32,
+    glow: f32,
+    contrast: f32,
 }
 
 fn linear(c: f32) -> f32 {
@@ -123,6 +166,24 @@ impl Params {
             enter_length: get("enterLength", 0.7).clamp(0.1, 4.0),
             travel: get("travel", 1.0).clamp(0.0, 4.0),
             enter_at: p.and_then(|m| m.get("enterAt")).copied().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
+            enter_reverse: get("enterReverse", 0.0) >= 0.5,
+            time_blur: get("timeBlur", 0.0).clamp(0.0, 24.0),
+            corner_radius: get("cornerRadius", 0.0).clamp(0.0, 64.0),
+            veil: get("veil", 0.0).clamp(0.0, 1.0),
+            streak: get("streak", 1.0).clamp(0.0, 2.0),
+            lens_fade: get("lensFade", 0.0).clamp(0.0, 3.0),
+            enter_curve: match (p.and_then(|m| m.get("enterX1")), p.and_then(|m| m.get("enterY1")), p.and_then(|m| m.get("enterX2")), p.and_then(|m| m.get("enterY2"))) {
+                (Some(&x1), Some(&y1), Some(&x2), Some(&y2)) if [x1, y1, x2, y2].iter().all(|v| v.is_finite()) => Some([x1.clamp(0.0, 1.0), y1, x2.clamp(0.0, 1.0), y2]),
+                _ => None,
+            },
+            shape_look: ShapeLook {
+                tint: get("timeTint", 0.28).clamp(0.0, 1.0),
+                shade: get("timeShade", 0.30).clamp(0.0, 2.0),
+                light: get("timeLight", 0.95).clamp(0.0, 4.0),
+                glow: get("timeGlow", 0.6).clamp(0.0, 4.0),
+                contrast: get("timeContrast", 4.5).clamp(1.0, 7.0),
+            },
+            color_length: get("colorLength", 0.6).clamp(0.0, 4.0),
         }
     }
 
@@ -185,13 +246,21 @@ fn learn(f: &PaintFrame<'_>) {
 
 /// A scene's plain form, where scenes are not drawn: `dust`, a flat color near its own; `liquid`,
 /// nothing when the interface draws its pill (its shape), else its pill at rest while shown
-/// (scene/liquid.rs); `gold`, its ground's color, and its front layer (over a shape) nothing, so
-/// the shape (the clock) is as it always is; another, the flat color. A sign-in move has no plain
-/// form: what moves is the fade of the screen around it.
+/// (scene/liquid.rs); `gold`, its ground's color under its veil, and its front layer (over a shape)
+/// nothing, so the shape (the clock) is as it always is; another, the flat color. A sign-in move
+/// has no plain form: what moves is the fade of the screen around it.
 fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>, shape: Option<&str>) -> El {
     match scene {
         Some("liquid") => liquid::plain(params, shape.is_some_and(|k| !k.is_empty())),
-        Some("gold") => el().fill(Params::read(Kind::Gold, params).fallback()),
+        Some("gold") => {
+            let p = Params::read(Kind::Gold, params);
+            let e = el().fill(p.fallback());
+            if p.veil == 0.0 || p.layer == 2 {
+                return e;
+            }
+            let black = |a| rune::Color { r: 0.0, g: 0.0, b: 0.0, a };
+            e.linear_gradient(std::f32::consts::PI, vec![(0.0, black(p.veil)), (0.5, black(0.0)), (1.0, black(p.veil))])
+        }
         _ => el().fill(Params::read(Kind::Dust, params).fallback()),
     }
 }
@@ -304,6 +373,40 @@ struct Slot {
     drawn: Option<(Params, f32, u32, f32)>,
     /// The uniforms of the last frame, for the compose pass (the dust reads the first half).
     uniform: [f32; 64],
+    /// The color shown and where it is going, on the window's clock (T310).
+    color: Option<ColorMove>,
+}
+
+/// A change of a scene's color, eased from the color shown when it was asked for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ColorMove {
+    from: [f32; 3],
+    to: [f32; 3],
+    start: f64,
+}
+
+impl ColorMove {
+    /// The color at `clock`, and whether it is still changing.
+    fn at(&self, clock: f64, length: f32) -> ([f32; 3], bool) {
+        if length <= 0.0 {
+            return (self.to, false);
+        }
+        let t = (((clock - self.start) as f32) / length).clamp(0.0, 1.0);
+        (gold::mix(self.from, self.to, t * t * (3.0 - 2.0 * t)), t < 1.0)
+    }
+}
+
+impl Slot {
+    /// The color to draw with at `clock` for the color asked for (`target`): it at once the first
+    /// time, else on the way to it from what was shown when it changed.
+    fn color_at(&mut self, target: [f32; 3], length: f32, clock: f64) -> ([f32; 3], bool) {
+        let m = self.color.get_or_insert(ColorMove { from: target, to: target, start: clock });
+        if m.to != target {
+            let (now, _) = m.at(clock, length);
+            *m = ColorMove { from: now, to: target, start: clock };
+        }
+        m.at(clock, length)
+    }
 }
 
 /// The compositor that draws every scene element.
@@ -317,6 +420,8 @@ pub struct Scenes {
     start: Option<f64>,
     frame: u32,
     liquid: liquid::Liquids,
+    /// The passes' times on the GPU, when they are measured (`KIT_SCENE_TIMES`).
+    times: Option<times::Times>,
 }
 
 fn bytes(v: &[f32]) -> Vec<u8> {
@@ -358,7 +463,7 @@ fn texture(d: &wgpu::Device, label: &str, size: [u32; 2], format: wgpu::TextureF
 }
 
 /// A pass into `target`, cleared first.
-fn pass<'e>(encoder: &'e mut wgpu::CommandEncoder, label: &str, target: &wgpu::TextureView) -> wgpu::RenderPass<'e> {
+fn pass<'e>(encoder: &'e mut wgpu::CommandEncoder, times: &mut Option<times::Times>, label: &str, target: &wgpu::TextureView) -> wgpu::RenderPass<'e> {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some(label),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -368,15 +473,15 @@ fn pass<'e>(encoder: &'e mut wgpu::CommandEncoder, label: &str, target: &wgpu::T
             ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
         })],
         depth_stencil_attachment: None,
-        timestamp_writes: None,
+        timestamp_writes: times.as_mut().and_then(|t| t.writes(label)),
         occlusion_query_set: None,
         multiview_mask: None,
     })
 }
 
 /// One pass of a fullscreen triangle into `target`.
-fn full_pass(encoder: &mut wgpu::CommandEncoder, label: &str, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, group: &wgpu::BindGroup) {
-    let mut p = pass(encoder, label, target);
+fn full_pass(encoder: &mut wgpu::CommandEncoder, times: &mut Option<times::Times>, label: &str, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, group: &wgpu::BindGroup) {
+    let mut p = pass(encoder, times, label, target);
     p.set_pipeline(pipe);
     p.set_bind_group(0, group, &[]);
     p.draw(0..3, 0..1);
@@ -437,7 +542,7 @@ impl Pipes {
             },
             Kind::Gold => Own::Gold(Box::new(self.gold.slot(d, size, &view, &grains_uniform, &compose_uniform, None))),
         };
-        Slot { kind, size, view, grains_uniform, compose_uniform, own, drawn: None, uniform: [0.0; 64] }
+        Slot { kind, size, view, grains_uniform, compose_uniform, own, drawn: None, uniform: [0.0; 64], color: None }
     }
 }
 
@@ -491,6 +596,12 @@ impl EffectCompositor for Scenes {
         if self.pipes.as_ref().is_none_or(|p| p.key != f.device_key()) {
             self.slots.clear();
             self.pipes = Some(Pipes::new(f));
+            if times::is_on() {
+                self.times = times::Times::new(f.device, f.queue, f.format);
+            }
+        }
+        if let Some(t) = &mut self.times {
+            t.begin(f.device, f.encoder);
         }
         let clock = f.clock();
         let mut moving = false;
@@ -508,6 +619,12 @@ impl EffectCompositor for Scenes {
                 self.slots.insert(handle, pipes.slot(p.kind, size));
             }
             let slot = self.slots.get_mut(&handle).unwrap();
+            // A change of color eases on the window's clock (T310).
+            let (color, recoloring) = slot.color_at(p.color, p.color_length, clock);
+            let p = Params { color, ..p };
+            if recoloring {
+                moving = true;
+            }
             // A still: the time asked for, or, on a software adapter, a moment chosen to look
             // like the scene in motion. Moving: the clock since the first moving scene appeared.
             let still = p.still.or(if pipes.software || p.speed == 0.0 { Some(40.0) } else { None });
@@ -547,7 +664,7 @@ impl EffectCompositor for Scenes {
             match &mut slot.own {
                 Own::Dust { grains_group, .. } => {
                     f.queue.write_buffer(&slot.grains_uniform, 0, &bytes(&slot.uniform[..32]));
-                    let mut pass = pass(f.encoder, "kit scene grains", &slot.view);
+                    let mut pass = pass(f.encoder, &mut self.times, "kit scene grains", &slot.view);
                     pass.set_pipeline(&pipes.grains);
                     pass.set_bind_group(0, &*grains_group, &[]);
                     pass.draw(0..6, 0..p.count);
@@ -555,7 +672,7 @@ impl EffectCompositor for Scenes {
                 Own::Gold(g) => {
                     g.fill_uniform(&mut slot.uniform, &p, progress);
                     f.queue.write_buffer(&slot.grains_uniform, 0, &bytes(&slot.uniform));
-                    g.draw(f.encoder, &pipes.gold, &slot.view, p.count);
+                    g.draw(f.encoder, &mut self.times, &pipes.gold, &slot.view, p.count);
                 }
             }
             slot.drawn = Some(drawn);
@@ -621,11 +738,16 @@ impl EffectCompositor for Scenes {
             pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         });
+        if let Some(t) = &mut self.times {
+            t.after(f.encoder, f.target);
+            t.end();
+        }
     }
 
     fn release_gpu(&mut self) {
         self.slots.clear();
         self.pipes = None;
+        self.times = None;
         self.liquid.release_gpu();
     }
 
