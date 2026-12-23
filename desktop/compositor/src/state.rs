@@ -874,8 +874,7 @@ impl Comp {
     }
 
     /// The keyboard back to the window that had it, or to the dialog that holds
-    /// it by now. All stand where they stood, and what was pressed since stays
-    /// good: that led to no dialog here (`Presses::led_to`).
+    /// it by now. All stand where they stood.
     pub fn focus_in_place(&mut self, window: &Window) {
         self.focus(window, false);
     }
@@ -885,11 +884,6 @@ impl Comp {
         self.activation.settled(window.toplevel().unwrap().wl_surface());
         let window = &self.front_of(window);
         if comes_forward {
-            if self.is_of_another_app(window)
-                && let Some(client) = client_id(window)
-            {
-                self.activation.presses.led_to(&client);
-            }
             self.raise_group(window);
         } else {
             for w in self.space.elements() {

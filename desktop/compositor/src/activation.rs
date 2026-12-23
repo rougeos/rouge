@@ -197,9 +197,9 @@ impl<C: PartialEq> Presses<C> {
         (self.last, self.closed) = (None, None);
     }
 
-    /// A dialog of `client`'s over another app's window gets the keyboard: what
-    /// was pressed elsewhere before has led to it, and leads to no window after
-    /// it; nor does one follow another client's that went.
+    /// A dialog of `client`'s over another app's window takes the keyboard by
+    /// itself: what was pressed elsewhere before has led to it, and leads to no
+    /// window after it; nor does one follow another client's that went.
     pub fn led_to(&mut self, client: &C) {
         self.last.take_if(|p| p.to.as_ref().is_some_and(|to| to != client));
         self.closed.take_if(|c| c.client != *client);
@@ -781,7 +781,7 @@ mod tests {
     }
 
     #[test]
-    fn once_another_app_s_dialog_has_the_keyboard_no_press_of_before_opens_a_window() {
+    fn once_another_app_s_dialog_has_taken_the_keyboard_no_press_of_before_opens_a_window() {
         const FILES: u32 = 90;
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, MAIL, 7, t);

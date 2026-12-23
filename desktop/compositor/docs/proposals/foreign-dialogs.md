@@ -22,7 +22,7 @@ compositor's half: what it offers, and what it does with a dialog and the window
 The code follows these, each in one place, and names them by their numbers (`src/dialogs.rs`).
 
 1. **The keyboard.** A new window takes it from a window that it is a dialog of. It does not take it from one that only
-   has the same parent. Once another app's dialog has the keyboard, no press from before brings a window forward.
+   has the same parent. Once another app's dialog has taken the keyboard, no earlier press brings a window forward.
 2. **The order.** A window's dialogs are above it. Of the dialogs of one window, those that a handle put there are above
    those of the app itself.
 3. **The parent, and the handle that put a window there,** come and go together. A parent is on the screen; one that is
@@ -231,7 +231,8 @@ program.
 
 **From the dialog the keyboard goes to no window by itself but a dialog of that dialog.** The press that led to the
 dialog has done its work: the app that asked cannot use it once more, with a token or without. A press on one of its
-windows, on the bar or in the dock brings that window forward, as always.
+windows, on the bar or in the dock brings that window forward, as always. So does one in the launcher or in a menu,
+although the keyboard is given back to the dialog as those close: that ends no press.
 
 **The token.** The portal's file request has none: its public description, version 4, lists no such option **(R)**. So
 the dialog of an app that asks through the portal always goes by the rule above. If Files is given a token by another
@@ -370,9 +371,16 @@ frames in it (pixman, 800 by 600, a build machine).
 
 ## 10. Open
 
-Both are the owner's, and go with the dialogs' design round (T659), when there is a real one to look at.
+These two are the owner's, and go with the dialogs' design round (T659), when there is a real one to look at.
 
 | | Lean |
 | --- | --- |
 | Whether a held window is dimmed. Apple's guidelines dim it **(R)** | not in the first version |
 | What the menu bar shows while a file dialog has the keyboard. As built it goes by the keyboard, so it names Files and not the app that asked | the app that asked |
+
+**A limit on the dialogs over one window** is left out for now (the kit coordinator, 2026-12-23). The three requests that
+section 9 shows above 1 ms need hundreds of dialogs over one window.
+
+- Another program's: only one outside a sandbox can put them there. If the importer is ever offered to apps in a sandbox,
+  a limit of 64 of them over one window comes with it.
+- The app's own, also of an app in a sandbox: they are not counted and not refused. This is the case that was measured.

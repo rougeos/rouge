@@ -15601,6 +15601,49 @@ def dialogs(renderer, target, work):
         s = (k.keyboard(), k.order())
         a("d close late")
         expect(s == ("late", [ib, ia, "ask", "late"]), f"a window that a press on the bar asked the app for comes forward: {s}")
+
+        # What the person pressed since the dialog came, and the keyboard is
+        # given back to the dialog before the window is there.
+        c, got = k.client(), {}
+
+        def comes(what, t, back, p=c):
+            p("d open late 160 100 33aaaa later")
+            if t:
+                p(f"d activate late {t}")
+            p("d show late")
+            got[what] = (back, k.keyboard(), k.order()[-1])
+            p("d close late")
+
+        def from_bar(p, name):
+            """A small window that a press on the bar asked for."""
+            k.click((400, 10))
+            t = token(k.strip)
+            p(f"d open {name} 90 60 777777 later")
+            p(f"d activate {name} {t}")
+            p(f"d show {name}")
+        k.strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        k.key(RETURN)
+        t, at = token(k.strip), k.keyboard()
+        k.strip("layer-destroy launcher")
+        comes("Return in a launcher", t, (at, k.keyboard()))
+        k.click((400, 10))
+        r = k.strip("popup-of strip 380 60 40 22aa22 grab last")
+        k.click((400, 48))
+        t = token(k.strip)
+        k.strip("popup-destroy")
+        comes("a press in a menu of the bar", t, (r, k.keyboard()))
+        from_bar(c, "splash")
+        at = k.keyboard()
+        c("d close splash")
+        comes("the app's first window closes, the next one has no token", None, (at, k.keyboard()))
+        from_bar(a, "other")
+        k.click(k.mid("other"))
+        t, at = token(a), k.keyboard()
+        a("d close other")
+        comes("a press in another window of the asking app", t, (at, k.keyboard()), a)
+        want = dict(zip(got, [((None, "ask"), "late", "late"), (("ok done 0", "ask"), "late", "late"), (("splash", "ask"), "late", "late"), (("other", "ask"), "late", "late")]))
+        expect(got == want and len(got) == 4, f"what the person pressed since the dialog came brings its window forward, although the dialog was given the keyboard back meanwhile: {got}")
+        k.gone(c)
         f("d close ask")
 
         # The person is in another app.
@@ -17647,17 +17690,24 @@ def opening_edges(renderer, target, work):
             b("asked on")
             return next(w["id"] for w in windows() if w["title"] == name)
         order = lambda: [w["id"] for w in windows()]
-        t = starts()
-        dialog("ask")
-        n = keys(b)
-        key(KEY_A)
-        during = state(), keys(b) - n
-        e, ie = opened(rgb="aaaa22")
-        e(f"activate {t}")
-        is_("a dialog that holds the window behind opens: nobody has the keyboard, until the app's window comes", (during, state()), ((nobody, 0), ([ie], [ie])))
-        close(e)
-        b("d close ask")
-        is_("both closed: the window has it (set-up)", state(), ([ib], [ib]))
+        f = Probe(target, on.cenv)
+        probes.append(f)
+        f("d import i " + b("d export main").split()[1])
+        for whose in ("its app's", "another app's"):
+            t = starts()
+            if whose == "its app's":
+                dialog("ask")
+            else:
+                f("d open ask 120 80 aa22aa modal via=i")
+            n = keys(b)
+            key(KEY_A)
+            during = state(), keys(b) - n
+            e, ie = opened(rgb="aaaa22")
+            e(f"activate {t}")
+            is_(f"a dialog of {whose} that holds the window behind opens: nobody has the keyboard, until the app's window comes", (during, state()), ((nobody, 0), ([ie], [ie])))
+            close(e)
+            (b if whose == "its app's" else f)("d close ask")
+            is_(f"both closed, {whose} dialog last: the window has it (set-up)", state(), ([ib], [ib]))
         starts()
         holds = dialog("ask")
         dialog("loose", "")
@@ -17671,9 +17721,6 @@ def opening_edges(renderer, target, work):
         is_("nobody meanwhile, and nothing is raised", (during, order()), (nobody, before))
         b("d close loose")
         b("d close ask")
-        f = Probe(target, on.cenv)
-        probes.append(f)
-        f("d import i " + b("d export main").split()[1])
         f("d open theirs 120 80 aa22aa modal via=i")
         theirs = next(w["id"] for w in windows() if w["title"] == "theirs")
         t = starts()
