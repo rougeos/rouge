@@ -170,6 +170,8 @@ class App:
         self.has_probe = dev or os.path.realpath(bundle).startswith(os.path.realpath(DEMO) + os.sep)
         e = dict(os.environ, DEMO_TAB=tab, DEMO_DB=db or os.path.join(RUN, "bench.db"), DEMO_PROBE=self.prob,
                  KIT_INSPECT=self.insp_path, DO_NOT_TRACK="1")
+        # As the scripts that start an installed app set it (docs/environment.md).
+        e.setdefault("MALLOC_ARENA_MAX", "2")
         for vs in PAINTER_ENV.values():
             for k in vs:
                 e.pop(k, None)
