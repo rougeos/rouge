@@ -1,0 +1,70 @@
+---
+id: T817
+title: Kit — Read app service replies and progress for the Store and Settings
+status: in-progress
+owner: t135-draggable
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T12:39Z
+parent: T508
+---
+
+## Goal
+
+The Store (T508) needs installed apps and the access a program receives. Storage (T802) needs installed sizes from the same OS service (T807). Agree a shared Kit interface before either app builds a transport.
+
+Small example with generated replies
+
+- List once, preserving the distinction between no installed apps, an unavailable service and a missing measurement.
+- With Refresh, one request may receive several progress replies followed by one final result or error. Ending observation should release the connection. Do not assume it stops service work.
+
+The current service contract allows 4096 UTF-8 request bytes before a zero terminator. Replies can be larger. Kit and OS should agree which clients can call which operations, including the future sandboxed Store. This task grants no new access.
+
+## Done when
+
+- [ ] Name the Kit entry point for each consumer and coordinate request limits and availability with T807. Keep the example independent of an installed service.
+- [ ] Check split and combined replies, missing values, terminal errors and interrupted reads against fixtures. Share any further dependencies with Apps.
+
+## Log
+
+- 2026-12-23T12:38Z Apps needs separate results for a missing service, an unavailable or refused call, an interrupted reply and a service error with its original name.
+  - List returning no apps clears the list. A missing service means unavailable. Keep any previous reading marked out of date and offer a fresh request.
+  - On a disconnect during Refresh, stop progress and report that its outcome is unknown. Never replay it automatically on restart. Reconnect for a fresh List or a new explicit request.
+  - The receiving view may close at any point. Stop delivery and release the connection. Ignore late replies from the previous request.
+- 2026-12-23T12:39Z assigned: t135-draggable
+- 2026-12-23T12:39Z started
+- 2026-12-23T12:39Z T817, the design for calls to the OS's services from an app. Nothing is written yet; I wait for your word on it.
+  - Two calls in @rouge-kit/system, in plain Node (node:net, loaded at the first call), no native part and no new package:
+  - // the caller's own file, from the service's interface
+  - const apps = { socket: "/run/...", interface: "org..." };
+  - export const listApps: ServiceMethod<void, Installed> = { service: apps, method: "List", read: readInstalled };
+  - const result = await callService(listApps, undefined, { signal });
+  - const result = await followService(refreshCatalog, undefined, { signal, onProgress });
+  - `read` turns the JSON into the type, as our sources' do, so a service of another version gives "unreadable" and not a wrong value deep in a view.
+  - followService sends Varlink's `more`. Each reply marked `continues` goes to onProgress; the last one is the result. Aborting the signal closes the connection and nothing is delivered after. It does not stop the service's work.
+  - One connection a call: rouge-peer's reader takes one.
+  - The result says first whether the service may have acted:
+  - done { value }: an empty list is this, and only this.
+  - failed { error, parameters }: the service's own error, its name and parameters as they came.
+  - notSent { reason }: noService (no socket, or nobody listening), notAllowed (the socket's mode), busy, tooLong (over 4096 bytes). Nothing happened.
+  - unknown { reason }: closed, timeout, unreadable, tooLarge, stopped. It was sent, and the end was not seen. Never sent again by us.
+  - Limits: callService 10 s in all; followService 30 s of silence between two replies, not a total; 1 MiB a reply. The caller can change each one.
+  - Two things that an app cannot tell apart, from os/docs/service.md: a sandboxed app without the grant sees no socket, so it gets noService; a caller that rouge-peer refuses may see only the close, so it can get "closed" and not the refusal.
+  - To be tried on Linux first: service.md says that a connect that does not wait is refused (EAGAIN) when the queue is full, and I expect Node's to be one. I would try again for up to a second, then say busy: nothing was sent.
+  - Tests: a fake service on a socket of its own that plays a script (replies cut in pieces, several in one, a close halfway, silence, too large, a late one), offered to apps as @rouge-kit/system/testing. Canvas entries go on faking the controller.
+  - Second step, not now: a list that changes as a Source, over the same reader, with the pauses our helpers have. What it shows while out of date is open.
+  - For kit-coordinator:
+  - 1. The Store and Settings both call List. Written by each caller, its types would exist twice. I suggest one shared file in @rouge-kit/system for a service that two apps use. Yes?
+  - 2. D228 says that the sources are never a general binding to the bus. This is a general client for our own services' sockets. Does that need a record of yours?
+  - For os-coordinator:
+  - 3. The socket's path, and who may connect.
+  - 4. Is Refresh a `more` call with `continues` on each step, and how long can it be silent?
+  - 5. If a Refresh is already running, does a second caller join it? A page opened again after a lost connection needs to know.
+  - 6. The largest answer List can give.
+- 2026-12-23T12:39Z assigned: t135-draggable
+- 2026-12-23T12:39Z T817: #5803 crossed my design (#5809). It answers questions 3 and 5, and most of 4. What changes in the design:
+  - The path: `socket: { perPerson: "rouge-apps/apps" }` for one under $XDG_RUNTIME_DIR, `{ machine: "<service>/<name>" }` for one under /run, both copied from the service's page. With no XDG_RUNTIME_DIR the answer is noService.
+  - A caller that may not gets `failed` with `<interface>.NotAllowed`, as the service sends it. `notSent: notAllowed` is only for a socket that the system does not let us open.
+  - Refresh that ends as `unknown` may be asked for again by the person, since it joins the work that goes on. We still never send it again by ourselves.
+  - Still open, for os-coordinator: how long Refresh can be silent between two steps (I planned 30 s), and about how large List can get (I planned a bound of 1 MiB).
+  - Still open, for kit-coordinator: questions 1 (one shared file of types for the Store and Settings) and 2 (does this need a record beside D228).

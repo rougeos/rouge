@@ -1282,7 +1282,8 @@ export function batchOf(element: ReactNode, options: { readonly isRead?: boolean
  * The app's thread ending while the window is open is never silent (docs/threads.md, "Busy
  * state"). In the worker model the launcher's thread is held drawing, so its `worker.on("error")`
  * never runs: the error and the exit are written here, from the app's own thread, as it ends.
- * The window itself is drawn busy by the backend when the thread is gone.
+ * The window itself is drawn busy by the backend when the thread is gone; with no window open,
+ * the backend ends the process.
  */
 function reportThreadEnd() {
   if (!inWorker) return;

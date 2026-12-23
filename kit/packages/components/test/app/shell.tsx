@@ -5,7 +5,8 @@
 //   bar         a top bar that reserves its thickness, SHELL_TEST_BAR_HEIGHT points (28 by default),
 //               read again from the file SHELL_TEST_STATE (`{"barHeight": N}`); its content is as
 //               tall, or `{"contentHeight": N}` (T390). With SHELL_TEST_UNDECLARED=1 it declares no
-//               thickness, and is not shown
+//               thickness, and is not shown. `{"ends": "error"}` ends the app's thread with an
+//               error thrown from a timer, `{"ends": "exit"}` with `process.exit(3)` (T809)
 //   overlay     a surface filling the display above everything, pointer="none", that draws a
 //               200 by 200 square (#2040c0) at its center
 //   panel       a panel above everything with keyboard="whileShown" and a field that prints what is
@@ -149,6 +150,14 @@ function useTestState(): Record<string, unknown> {
   return state;
 }
 
+/** Ends the app's thread, in the way the state file names. */
+function useThreadEnd(ends: unknown) {
+  useEffect(() => {
+    if (ends === "exit") process.exit(3);
+    if (ends === "error") setTimeout(() => { throw new Error("on purpose"); }, 0);
+  }, [ends]);
+}
+
 const WindowPage: FC = () => {
   const [count, setCount] = useState(0);
 
@@ -189,6 +198,7 @@ const App: FC = () => {
   const state = useTestState();
   const barHeight = Number(state.barHeight ?? process.env.SHELL_TEST_BAR_HEIGHT ?? 28);
   const contentHeight = Number(state.contentHeight ?? barHeight);
+  useThreadEnd(state.ends);
 
   switch (MODE) {
     case "background":

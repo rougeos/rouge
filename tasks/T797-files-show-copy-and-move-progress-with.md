@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:34Z
+updated: 2026-12-23T12:39Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -59,3 +59,4 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T12:34Z Posted iteration 1 after design review and confirmed the preview target with tools/task preview --print. The owner opens Apps/Files/Copy and move from this task.
   - Only offscreen samples and focused typechecks so far. Interaction checks, installed app and architecture runs await approval.
 - 2026-12-23T12:34Z checked: Show preparing, a stalled transfer, completion and a conflict. Avoid invented speed for a same-volume rename. Bring design choices to the owner in this task.
+- 2026-12-23T12:39Z Confirmed D236 from T323. Files hosts its copy windows, native file dialogs and Quick Look. T814 holds one operation across presentations. The explicit quit question remains in T799.
