@@ -103,9 +103,9 @@ export const GripControls: FC<GripControlsProps> = props => {
         <Switch label={t`Corners Reach Along the Curve`} isChecked={isAlongCurve} testID={`${testID}-curve`}
           onChange={(isOn) => onGrips({ ...grips, corner_reach: isOn ? undefined : curveReach })} />
       </SwitchRow>
-      <GripSlider name="corner_reach" label={t`along each edge`} value={grips.corner_reach ?? curveReach} max={REACH_MAX} isDisabled={isAlongCurve}
+      <GripSlider name="corner_reach" label={t`fixed reach`} value={grips.corner_reach ?? curveReach} max={REACH_MAX} isDisabled={isAlongCurve}
         testID={`${testID}-corner-reach`} onChange={(reach) => onGrips({ ...grips, corner_reach: reach })} />
-      <GripSlider name="corner_min" label={t`least reach, along the curve`} value={grips.corner_min} max={REACH_MAX} isDisabled={!isAlongCurve}
+      <GripSlider name="corner_min" label={t`least reach`} value={grips.corner_min} max={REACH_MAX} isDisabled={!isAlongCurve}
         testID={`${testID}-corner-min`} onChange={(cornerMin) => onGrips({ ...grips, corner_min: cornerMin })} />
       <Button size="small" testID={`${testID}-reset`} onPress={onReset}><Tr>Reset to the Defaults</Tr></Button>
       <Divider />

@@ -44,7 +44,7 @@ const Label = tiwi.text`
   grow
   text-xs
   text-secondary
-  truncate
+  whitespace-normal
 `;
 
 const Value = tiwi.text`
