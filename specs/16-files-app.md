@@ -179,6 +179,17 @@ Try Space with an image selected, arrow keys to see the next selection and Space
 
 Measure the time to show the first image and to switch images. A request from the person should not wait behind background thumbnails. The first design uses sample images. The key, panel controls, supported types and how to confine previewers are under review (Q163).
 
+In the T988 trial on arm64 Linux, all 64 first requests with a busy queue started while two thumbnail readers were still running. Files saved the selection, opened a generated JPEG and received the pixels for a 1040 × 650 view. The trial simulated the visible rows and display scale. The times end before drawing.
+
+| Median time until the picture was available | Idle queue | Busy queue |
+| --- | ---: | ---: |
+| Open a 1200 × 900 JPEG | 11.4 ms | 11.4 ms |
+| Open a 12 MP progressive JPEG | 90.0 ms | 90.6 ms |
+| Switch to a 12 MP baseline JPEG | 49.8 ms | 50.9 ms |
+| Switch to a 12 MP progressive JPEG | 87.9 ms | 93.3 ms |
+
+In each workload, six of the 64 progressive images took longer than 100 ms. With both thumbnail slots busy, switching to a progressive photo took a median 0.8 ms to start the read. The median time from starting the decoder to receiving its first byte was 88.5 ms. OS T907 covers decoding and Kit T908 covers input and drawing.
+
 T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. The interaction and implementation are still under review.
 
 ## Cache trial

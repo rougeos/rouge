@@ -60,6 +60,10 @@ T979 tried this with the Store controllers and two generated sources. A search r
 
 Two questions remain open. Should the Store keep a searchable index in its own cache between launches (Q522, T892)? When may it fetch screenshots from another server (Q523, T893)? The sample uses local artwork.
 
+T989 measured the first 24 results after parsing and matching each of two public AppStream samples. On the same arm64 Mac, the x86_64 catalog yielded 3,425 matches in a median 210 ms and the aarch64 catalog yielded 2,991 in 197 ms. These medians cover three fresh processes per sample, from worker creation through delivery of the rows. They exclude app startup and drawing. The reader used under 4 MB, while the Node process including its worker grew by about 52 MB and 48 MB respectively.
+
+The trial discarded results when the source changed but let the old read finish. T993 checks stopping it earlier. The reader ran from a local folder. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
+
 ## Installing and updating apps
 
 [The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).

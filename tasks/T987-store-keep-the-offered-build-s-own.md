@@ -5,7 +5,7 @@ status: in-progress
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:18Z
+updated: 2026-12-23T19:21Z
 blocked: Waiting for the coordinated Linux run on both targets and integration review.
 parent: T508
 ---
@@ -39,3 +39,4 @@ Build the matching logic in the Store and check it with generated entries and th
 - 2026-12-23T19:17Z blocked: Waiting for the coordinated Linux run on both targets and integration review.
 - 2026-12-23T19:18Z Verified the signature of 756657790, its parent and the two files against the reviewed patch. The source object belongs to one inventory. Refresh retires its entries even for a repeated branch and commit.
   - Sent to Kit for the next joint run. The reader will need to keep the source that started each read. No new package or storage choice.
+- 2026-12-23T19:21Z Kit confirmed inclusion in the joint D run with the Files changes. Read the Store checks on both Linux targets before closing.

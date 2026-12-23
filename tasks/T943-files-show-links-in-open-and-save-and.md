@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:15Z
+updated: 2026-12-23T19:27Z
 parent: T659
 ---
 
@@ -86,3 +86,10 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T19:15Z unblocked
 - 2026-12-23T19:15Z Reviewed the exact joint trial. Started gh-51416364979 on arm64 with the signed Files change d385e1178 applied to Kit a2b197505 for the run only. The native module is built from that revision.
   - Check by 19:31 UTC. The design and a real grant stay in T659.
+- 2026-12-23T19:21Z The joint arm64 trial gh-51416364979 stopped at the native module. The compiler found two definitions of into_vec at fs.rs line 744. Sent the location and correction to Kit T976.
+  - No Files check ran in this job.
+- 2026-12-23T19:21Z blocked: Waiting for the T976 native module to compile. The controller and TypeScript assignment passed in isolation.
+- 2026-12-23T19:21Z unblocked
+- 2026-12-23T19:21Z Verified Kit’s one-line correction in 11e5824d8 and started the same generated Files trial on arm64 in gh-51417713958. Check by 19:38 UTC. Kit has the independent native package run on x86_64.
+- 2026-12-23T19:27Z Linux arm64 gh-51417713958 passed 61 of 61 against the T976 native module at 11e5824d8. This includes entering a folder with a byte name and rejecting an indirect link whose destination changed. The test used controlled rows and reported React act warnings.
+  - Started gh-51418797263 for x86_64 with the identical Kit and Files inputs. Check by 19:46 UTC. Owner review and real Table integration remain separate.

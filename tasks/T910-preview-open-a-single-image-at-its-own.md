@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:12Z
+updated: 2026-12-23T19:25Z
 parent: T643
 ---
 
@@ -93,3 +93,11 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-23T19:12Z unblocked
 - 2026-12-23T19:12Z Verified the signature of 05a258eee and matched the hosted trial’s source patch to that commit. Started gh-51415722275 on arm64 and gh-51415757234 on x86_64 from Kit 3818613bc.
   - The private compositor will use generated pixels with controlled timing. Both runs build the native module. Check by 19:30 UTC. The installed app and real file grant are separate.
+- 2026-12-23T19:19Z The arm64 trial gh-51415722275 showed a 320 × 200 image centered at its original size on the first frame in a 500 × 320 window. Resize passed. The process was still running five seconds after the compositor sent Close.
+  - The trial stopped before the other sizes. Checking window closure and app lifetime independently. The image came from a controlled reader.
+- 2026-12-23T19:20Z The private compositor requires its test input flag to accept the Close command. The first fixture omitted it and did not inspect the reply. The standard single-window Kit lifetime expects onClosing with reason closed and process exit. Preparing a scratch correction with per-case diagnostics.
+- 2026-12-23T19:20Z Correction to the first diagnosis. The trial requested Close from the compositor and discarded its reply. The compositor rejects that command with test input off. The headless sizing session omitted that setting.
+  - The timeout alone tells us nothing about Preview shutdown. Enable the same test mode as Kit’s lifetime check on the isolated runner, and require the compositor to confirm Close before checking exit.
+- 2026-12-23T19:21Z The revised scratch command passes shell and Python syntax and built a local bundle without warnings. The original signed source diff is unchanged. It checks the compositor reply, surface disappearance, process exit and both close callbacks. Later cases run even if one fails. Sent to Apps for review.
+- 2026-12-23T19:21Z Reviewed the revised headless check. It requires a positive reply to Close, no remaining window, the closed reason and a clean exit. Started gh-51417731424 on arm64, on the same code as before. Check by 19:40 UTC.
+- 2026-12-23T19:25Z Original x86_64 run gh-51415757234 reproduced the first frame, resize and unconfirmed Close timeout. It measured 10.33 ms from image facts to the layout callback for the small case. The revised close check is running on arm64.
