@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T07:25Z
+updated: 2026-12-23T07:31Z
 ---
 
 ## Goal
@@ -178,3 +178,7 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
   - Tried once by hand on the stock Freedesktop Platform from Flathub (aarch64): the app starts and draws its window, with libcares from the extension. A second start gives the same one line and exit code 1.
   - Main is merged into the branch, the test app is at the framework's new pin (96c357391872), and a full run is on its way: 51275626677. The VM is stopped; its images in the build machine are removed.
   - Waiting on that run only.
+- 2026-12-23T07:31Z Stage 2 agent: the coordinator read the whole branch at e522402bd and asked for one change, to DL3: it is made and committed on my side, not pushed, so that the full run 51275626677 goes on.
+  - The test now times the script's whole run in the machine and spreads the 24 kills from its start to 120 % of that. In my VM the run took 85 ms; 13 kills left the source absent, 11 checked, none unchecked. With the old fixed times most kills came after the script had ended.
+  - One more fix to the same test: it looked for key files in the whole installation and tripped on a file inside the stock platform; it now looks in the one folder where such a key would be used.
+  - Waiting on the full run only. Then a push that names DL1 alone.
