@@ -1,0 +1,35 @@
+# What this branch tries: see mac-trial beside this file. T465: an app's first start on macOS with the
+# renderer's Metal libraries as they are, older than its shaders, and with them made again.
+patches=()
+keep=(build/t465/metal-libraries.patch build/t465/stale.node build/t465/fresh.node)
+parts() {
+  local work=$root/build/t465 checks=kit/packages/components/test/app/dist rev src c; mkdir -p "$work"
+  rev=$(grep -m1 -oE 'rougeos/rune", rev = "[0-9a-f]+' kit/Cargo.toml | grep -oE '[0-9a-f]{40}')
+  src=$(ls -d "$CARGO_HOME"/git/checkouts/rune-*/"${rev:0:7}"*)
+  system_profiler SPDisplaysDataType | grep -E 'Chipset|Metal' || true
+  xcode-select -p; xcrun -sdk macosx metal --version | head -1 || xcodebuild -downloadComponent MetalToolchain
+  cp "$KIT_ADDON" "$work/stale.node"
+  bundle firstContent.tsx firstContent.mjs
+  bundle main.tsx main.mjs
+  (cd kit/apps/demo && node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --css src/app.css --out dist/app.mjs) >"$logs/demo.log" 2>&1 || { failed=1; tail -20 "$logs/demo.log"; }
+
+  local gpu=RUNE_CPU_FIRST=off none=RUNE_CPU_FIRST=off,RUNE_DISABLE_METALLIB=1 s=$work/stale.node f=$work/fresh.node
+  part starts.first 900 python3 kit/tests/ci/t465_starts.py 3 "stale=$s,$gpu" "shipped=$s" "none=$s,$none" -- "$checks/firstContent.mjs" kit/apps/demo/dist/app.mjs
+
+  # The libraries made again, in a copy of the renderer's sources.
+  cp -R "$src" "$work/rune"
+  part libraries.make 2700 env CARGO_BUILD_JOBS=3 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 kit/patches/rune/metal-libraries make "$work/rune"
+  tail -40 "$logs/libraries.make.log"
+  part libraries.check 60 kit/patches/rune/metal-libraries check "$work/rune"
+  [ -f "$work/rune/crates/rune-gpu/src/shaders/metal-libraries.sha256" ] || return 0
+  git -C "$work/rune" add -A crates
+  git -C "$work/rune" diff --cached --stat | cat
+  git -C "$work/rune" diff --cached --binary >"$work/metal-libraries.patch"; ls -l "$work/metal-libraries.patch"
+  rm -rf "${work:?}/rune/target"
+
+  # The module with them.
+  git -C "$src" apply "$work/metal-libraries.patch"
+  for c in rune-gpu rune-render-core rune-media-surface; do (cd kit && cargo clean --release -p "$c"); done
+  part module.fresh 2700 env CARGO_BUILD_JOBS=3 KIT_ADDON="$f" kit/crates/node-host/build-addon.sh
+  part starts.both 1500 python3 kit/tests/ci/t465_starts.py 7 "stale=$s,$gpu" "fresh=$f,$gpu" -- "$checks/firstContent.mjs" "$checks/main.mjs" kit/apps/demo/dist/app.mjs
+}
