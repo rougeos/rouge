@@ -2423,6 +2423,11 @@ with one), and orders that nobody means. [The page](docs/proposals/foreign-dialo
 `--only dialogs_cost` measures them with 1,000 windows; it is not in the usual run. What real toolkits'
 dialogs do is `test/toolkits/dialogs.py` ([docs/toolkits.md](docs/toolkits.md)).
 
+Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
+passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over
+the whole output, the answer is compared with that of every window asked, and each kept place with the
+library's list, after each way a window's place, size or parts change. It draws nothing, so one renderer does.
+
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the
 earlier's of the same name; an empty file removes a piece; a file with no command, an unknown

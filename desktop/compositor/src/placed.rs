@@ -67,6 +67,14 @@ impl PlacedWindows {
         self.list.raise_element(w, activate);
     }
 
+    pub fn raise_element_above(&mut self, w: &Window, reference: &Window, activate: bool) {
+        self.list.raise_element_above(w, reference, activate);
+    }
+
+    pub fn lower_element(&mut self, w: &Window) {
+        self.list.lower_element(w);
+    }
+
     pub fn unmap_elem(&mut self, w: &Window) {
         keep(w, None);
         self.list.unmap_elem(w);
