@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:49Z
+updated: 2026-12-23T16:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -90,3 +90,6 @@ The building starts the same way for both answers.
   - Bad files (empty, a link, 200 MB) are moved aside and named. With no area, a new language, zone or name is refused.
   - Pushed to base/computer-answers for its first run: the TEST image and the test CA1 only.
 - 2026-12-23T15:49Z For the size review: the image carries 24 MB of languages in old character sets (174 entries that are not UTF-8), which nothing of ours uses. Left as they are.
+- 2026-12-23T16:30Z First run red (51371718409): the product, twice. CA1 (set, restart, read back) and CA3 (closed area) pass on the image.
+  - An ordering loop: the watch on the folder was placed before the start's basic part, and the machine area after it. systemd breaks such a loop by dropping a job; in one start of six it dropped the machine area itself, and nobody could have signed in. Only on this branch. Fixed; systemd's own check finds the loop before and none after.
+  - CA2: a power cut can leave the computer's name empty, because systemd's service does not write it through to the disk. Our step now keeps a good copy and puts it back.

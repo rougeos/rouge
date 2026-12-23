@@ -238,6 +238,9 @@
 //!                                                every STEP; FRAMES times, each at the last one's callback: "ok ms T"
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
 //!                                                separate rectangles of SIDE pixels, one every STEP: "ok ms T"
+//!   crowd N SIDE STEP                            N more children of SIDE in each of its windows, one every STEP
+//!   crowd-frame D O RRGGBB FRAMES                all of them drawn again FRAMES times, each with 1 or 64 damages (D)
+//!                                                and an opaque region of O rectangles (0: none): "ok ms T"
 //!   damages-kept COMMITS N SIDE STEP              COMMITS with N of them each and no buffer, then its picture
 //!   token last|release|enter|none|N              xdg-activation-v1: a token asked with the serial of the last
 //!                                                press, the last release or the last pointer enter, with none,
@@ -1132,6 +1135,68 @@ fn main() {
                     Ok(_) => format!("ok {}", wn.many.len()),
                     Err(e) => format!("dead {e}"),
                 }
+            }
+            ["crowd", n, side, step] => {
+                // N synchronized children in each of its windows, in rows.
+                let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                for wn in win.iter_mut().chain(&mut extras) {
+                    let across = ((wn.w - side) / step + 1).max(1);
+                    let down = ((wn.h - side) / step + 1).max(1);
+                    for k in 0..n {
+                        let s = cx.compositor.create_surface(&cx.qh, ());
+                        let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
+                        ss.set_position(k % across * step, k / across % down * step);
+                        wn.many.push((s, ss));
+                    }
+                    wn.surface.commit();
+                    cx.roundtrip();
+                }
+                format!("ok {}", win.iter().chain(&extras).map(|wn| wn.many.len()).sum::<usize>())
+            }
+            ["crowd-frame", damages, opaque, rgb, frames] => {
+                // Each child of each window drawn again, opaque in every
+                // pixel though its buffer has alpha: all of it damaged, in
+                // one piece or in 64, and a region of up to 64 that says less
+                // than is so; then their parents' commits, and the first
+                // window's callback.
+                let (d, o): (i32, i32) = (damages.parse().unwrap(), opaque.parse().unwrap());
+                let rgb = 0xff00_0000 | u32::from_str_radix(rgb, 16).unwrap();
+                let bufs = [cx.buffer(128, 128, rgb), cx.buffer(128, 128, rgb)];
+                let at = |k: i32| (k % 8 * 16, k / 8 % 8 * 16);
+                let region = cx.compositor.create_region(&cx.qh, ());
+                for (x, y) in (0..o).map(at) {
+                    region.add(x, y, 8, 8);
+                }
+                let start = Instant::now();
+                for f in 0..frames.parse::<usize>().unwrap() {
+                    let before = cx.state.done;
+                    for wn in win.iter().chain(&extras) {
+                        for (k, (s, _)) in wn.many.iter().enumerate() {
+                            s.attach(Some(&bufs[f % 2]), 0, 0);
+                            let side = if d == 1 { 128 } else { 16 };
+                            for (x, y) in (0..d).map(at) {
+                                s.damage_buffer(x, y, side, side);
+                            }
+                            s.set_opaque_region((o > 0).then_some(&region));
+                            s.commit();
+                            // (Before the socket is full.)
+                            if k % 16 == 15 {
+                                cx.roundtrip();
+                            }
+                        }
+                    }
+                    win.as_ref().unwrap().surface.frame(&cx.qh, ());
+                    for wn in win.iter().chain(&extras) {
+                        wn.surface.commit();
+                    }
+                    let end = Instant::now() + Duration::from_secs(20);
+                    while cx.state.done == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(2));
+                    }
+                }
+                region.destroy();
+                format!("ok ms {}", start.elapsed().as_millis())
             }
             ["child-frames", k, ms] => {
                 // The K-th of `subsurfaces` asks a frame callback, and again
