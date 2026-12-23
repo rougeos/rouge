@@ -239,6 +239,22 @@ Each entry says what changed, and one of:
   a `scroll` or a virtual list that draws its scroll bar played on a spring of 0.3 s, whatever its
   `motion-*` class said. It now plays on the class, or on the default. Nothing to change in an app.
 
+- **New. To the Trash and back, never replacing anything: `moveToTrash`, `putBack` and
+  `readTrashRecord` in `@rouge-kit/fs`** (T784; [packages/fs/README.md](../packages/fs/README.md)).
+  - Over a Trash folder the app has open, in the freedesktop layout. One item a call.
+  - The record also holds the identities of the item and of the folder it came from. After a restart
+    they tell whether the folder and the item are still the ones they were.
+  - Another program's record says what it lacks; ask the person then.
+
+- **New. Knowing later whether an item is still the same one: `identifyEntries` in `@rouge-kit/fs`**
+  (T794; [packages/fs/README.md](../packages/fs/README.md)). For an app that remembers a file and
+  must not take another of the same name for it.
+  - `identifyEntries(directory, names)` gives the open folder's identity and one answer for each name:
+    `identified` with opaque bytes to keep and compare, `missing`, `unavailable`, `invalidName` or
+    `failed`. It opens nothing.
+  - It stays through an edit in place, a rename and a restart. A save that replaces the file makes
+    another item. On a USB stick, a share or a portal's document the answer is `unavailable`.
+
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
   limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The
