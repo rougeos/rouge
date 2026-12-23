@@ -667,13 +667,14 @@ while it runs reaches that process instead of starting another (T486, D225; the 
 running starts, opens its window, and ends with its last window, as before. A piece of the desktop
 (`hasWindow: false`) and an app without an id own nothing.
 
-A launch is one of three things, and the app gets each as it comes with `onLaunch` from
+A launch is one of four things, and the app gets each as it comes with `onLaunch` from
 `@rouge-kit/react`, in a controller's effect like `onClosing`:
 
 ```ts
 type Launch =
   | { readonly kind: "activate" }                                  // show the app
   | { readonly kind: "open"; readonly paths: readonly string[] }  // show these files or folders
+  | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
 
@@ -744,6 +745,17 @@ type Launch =
   desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
   `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
   launch; an app that opens nothing has neither.
+- **Links** (T646, [the design](proposals/settings-links.md)). `"links": ["rouge-settings"]` says that the
+  app is opened with links of that scheme. Settings declares it, for the links to its pages. No other app
+  and no other scheme is taken today: a web page can hold a link of any scheme, and which apps one may
+  open is not decided.
+  - A link comes alone, as `{ kind: "link", uri }`, at most 512 bytes of visible ASCII. Anything else is
+    refused with `com.rougeos.Launch.BadLink`, before any of the app's code runs. One that names no page an
+    app may open is ignored: the app does not hear of it and does not come forward.
+  - It is text that anybody may have written. Settings reads it with `readSettingsLink` of
+    `@rouge-kit/apps`, never shows it, and only goes to the page. No link carries a secret.
+  - The desktop entry lists the scheme as `x-scheme-handler/rouge-settings`. A link comes by the bus
+    alone: started by its Exec line, the app opens without one.
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
   is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is

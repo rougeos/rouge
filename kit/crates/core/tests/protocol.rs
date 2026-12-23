@@ -207,6 +207,7 @@ fn encodes_events_as_the_interface_reads_them() {
     );
     assert_eq!(v(Event::CutText { req: 6, text: None, rect: None }), json!({"t": "cuttext", "req": 6}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Open { paths: vec!["/a".into()] })), json!({"t": "launch", "kind": "open", "paths": ["/a"]}));
+    assert_eq!(v(Event::Launch(kit_core::launch::Launch::Link { uri: "one:a?b=c".into() })), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
 }
 
 #[test]
