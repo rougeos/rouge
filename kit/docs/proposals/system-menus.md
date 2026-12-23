@@ -36,9 +36,23 @@ is written, and it goes in only if macOS takes the system's menus.
   is given. After it, the 5 points are still a number we measured, on macOS 15.8.3 alone, so the
   gap may be off by a little on another version.
 
-Losses that stay after these: no icons, start alignment only, a group's label as a disabled
-item, no red for a destructive item, the system's own rows and text instead of our design, and
-the first two limits below.
+Losses of the trial, not of macOS. The first version of this note, and the question put to the
+owner, gave the first two as things a Mac menu cannot do. That was wrong: AppKit's public
+interface has both, and neither has been built or seen here.
+
+- **Icons**, about 100 to 150 lines in the renderer, and a field in the protocol. A menu item takes
+  an image (`NSMenuItem.image`). The renderer passes only one of the system's own symbols, by
+  name, so ours were dropped. From macOS 27 the system typically hides these images unless the app
+  asks for them (`preferredImageVisibility`, in AppKit's header); the renderer asks already.
+- **Red for a destructive item**, about 20 lines in the renderer, and a field in the protocol. AppKit
+  has no "destructive" mark for a menu item, but an item's title can carry a color
+  (`NSMenuItem.attributedTitle`). The renderer has the mark and ignores it on macOS. How the red
+  looks on the highlighted row and on a disabled item has to be looked at.
+- **A group's label** as a section header (macOS 14), and **center and end alignment**: sizes at the
+  end of this note.
+
+Losses that stay after all of these: the system's own rows, text and spacing instead of our design,
+and the first two limits below.
 
 ## What it is
 
@@ -65,9 +79,9 @@ a shortcut shown beside the title, placed at a point or over an item as a pop-up
 | `shortcut` | Shown beside the title, from the same `Mod+Shift+N` form. It registers nothing. One of two strokes is not shown: the renderer cannot write it. |
 | `submenu` | A native submenu, its title only. |
 | `separator` | A native separator. |
-| `icon` | None in the trial: dropped. |
+| `icon` | Dropped in the trial. AppKit takes an image; the renderer passes only a system symbol's name. |
 | `group` | A disabled item with the group's label. |
-| `isDestructive` | Drawn plain: AppKit's menus have no red item. |
+| `isDestructive` | Drawn plain in the trial. AppKit can color an item's title; the renderer does not on macOS. |
 
 ## Each kind of menu
 
@@ -180,5 +194,4 @@ None of these is in the trial.
   60 lines.
 - Center and end alignment: the menu's size measured before it opens, as already done for right
   to left: about 30 to 50 lines.
-- A destructive item drawn red, which AppKit's menus do not do on their own: about 20 lines, and
-  the owner's call whether we want it.
+- A destructive item drawn red, by coloring its title: about 20 lines.
