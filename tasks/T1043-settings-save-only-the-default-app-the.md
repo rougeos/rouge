@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:04Z
+updated: 2026-12-23T21:05Z
 parent: T645
 ---
 
@@ -24,3 +24,4 @@ Keep the page design, reset and installed tests separate. Exercise the public re
 ## Log
 
 - 2026-12-23T21:04Z started
+- 2026-12-23T21:05Z Read D506, D234 and T625 at 6a43907ff. Explicitly saving a sole handler is valid. HTTPS is the only browser write. A timed-out write may still land and a failed browser save can be partial. Will replace any earlier pending list with a fresh read after completion, never retry the write automatically.
