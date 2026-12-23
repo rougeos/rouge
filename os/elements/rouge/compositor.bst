@@ -6,7 +6,7 @@
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
-# The pin (829a6291) is the commit the desktop's elements are pinned
+# The pin (b93445ce) is the commit the desktop's elements are pinned
 # to too (kit/node-host.bst, launcher, play, painter), so that the painter
 # and the compositor speak the same protocol. Over the fullscreen work of
 # 54089050 (T263, T120: maximize and restore, fullscreen, and one way out
@@ -35,8 +35,9 @@
 # /usr/lib/environment.d/60-rouge-cursor.conf; T106, D218). It draws the
 # wallpaper itself, with no program for it (T810), and a window's chrome,
 # tinted by the wallpaper's color (T816, D238). Its
-# Cargo.lock vendors the same crates as 54089050's (the cargo-vendor digest
-# did not move) and the same Smithay (82b88fd).
+# Cargo.lock vendors the same crates as 54089050's, with Smithay seven
+# commits on (ffdc374; T796, T683). One crate of ours comes by path from
+# outside its folder: the glide after a flick (desktop/touchpad/glide, T755).
 #
 # Sources: desktop/compositor/ lives outside os/, which is all that
 # os/tools/bst sees, so the element takes our repository at a pinned commit
@@ -44,7 +45,7 @@
 # vendors every crate of desktop/compositor/Cargo.lock at fetch time and
 # pins the tree by a digest. Smithay is a git dependency of that lock file,
 # at the commit that include/graphics-test-sources.yml pins for anvil
-# (82b88fd): the two pins must move together. Moving the commit:
+# (ffdc374): the two pins must move together. Moving the commit:
 # `os/tools/bst source track rouge/compositor.bst`. No patch of Smithay.
 #
 # Licences: every vendored crate's licence files are installed under
@@ -60,10 +61,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
+  ref: b93445ce61bdbc56343c30b3d1aa68ce5612fa05
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
-  ref: f917fd48d54ac20446e8b00154274ac62b6156e72b61c4c4752f01f9cf65bd67
+  ref: 7a0672a38920d0bdf09e4637c342b5314943649cce77c2379dbc7385ee69c5c4
 
 # As test/anvil.bst, without its patch tool.
 build-depends:
