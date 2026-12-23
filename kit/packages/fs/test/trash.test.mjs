@@ -3,7 +3,7 @@
 // made here under the system's temporary folder: a real Trash is never opened.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { identifyEntries, moveToTrash, putBack, readTrashRecord } from "../src/index.ts";
@@ -134,6 +134,20 @@ test("the directories may be closed at once, and closed ones are refused", { ski
   assert.ok(existsSync(join(h.files, "a")));
 });
 
+test("an item that was replaced is not trashed for the one that was seen", { skip }, async (t) => {
+  const h = await home(t);
+  h.work.write("a", "seen");
+  const from = { directory: h.work.handle, name: "a" };
+  const seen = (await identifyEntries(h.work.handle, ["a"])).entries[0];
+  h.work.write("new", "saved since");
+  renameSync(join(h.work.path, "new"), join(h.work.path, "a"));
+  // On a volume without identities nothing proves the item, and the answer is the same.
+  const item = seen.identity ?? new Uint8Array([1]);
+  assert.deepEqual(await moveToTrash(from, h.trash.handle, { path: "a", deletedAt }, { item }), { kind: "otherItem" });
+  assert.equal(h.work.read("a"), "saved since");
+  assert.deepEqual(h.left(), []);
+});
+
 // These need no native module: they are refused before it is asked.
 test("a mistake in the code rejects", async (t) => {
   const d = await folder(t);
@@ -146,6 +160,7 @@ test("a mistake in the code rejects", async (t) => {
   await assert.rejects(move({ path: "a", deletedAt: AT }), TypeError);
   await assert.rejects(move({ path: "a", deletedAt: new Date(NaN) }), RangeError);
   await assert.rejects(move({ path: "a", deletedAt }, d.path), TypeError);
+  await assert.rejects(moveToTrash(from, d.handle, { path: "a", deletedAt }, { item: null }), TypeError);
   await assert.rejects(putBack(d.handle, "a", from, { item: "00" }), TypeError);
   await assert.rejects(readTrashRecord(d.path, "a"), TypeError);
 });

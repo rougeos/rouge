@@ -105,9 +105,9 @@ export interface NativeHost {
   }>;
   /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
    *  absent from older modules). */
-  moveToTrash?(directory: number, name: Uint8Array, trash: number, path: Uint8Array, deletedAt: string): Promise<
+  moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<
     | { kind: "trashed"; trashName: Uint8Array }
-    | { kind: "missing" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
+    | { kind: "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
   /** Moves an item of an open Trash folder to an open directory only if its name is free there

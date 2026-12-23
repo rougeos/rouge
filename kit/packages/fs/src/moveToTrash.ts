@@ -3,7 +3,7 @@
 import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName, types } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, nameBytes, type EntryName } from "./entry.ts";
+import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions } from "./entry.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
 
 /** What the Trash records of an item. */
@@ -20,6 +20,8 @@ export type TrashResult =
   | { readonly kind: "trashed"; readonly name: Uint8Array }
   /** The directory has no entry of that name. */
   | { readonly kind: "missing" }
+  /** The entry of that name is not `item`, or nothing proves that it is. */
+  | { readonly kind: "otherItem" }
   /** The item and the Trash are not on one volume, or not reached through one mount. */
   | { readonly kind: "otherVolume" }
   /** The item is a folder with the Trash inside it. */
@@ -36,19 +38,26 @@ export type TrashResult =
 /**
  * Moves the entry `from` to the open Trash folder `trash`, under its own name there or the next free
  * one, with a record of where it was. The record is written first: a computer that stops in between
- * leaves a record without an item, never an item without a record.
+ * leaves a record without an item, never an item without a record. Given `item`, another item that
+ * has come under the name is not moved.
  *
  * Both directories may be closed as soon as this returns its promise. Rejects only for a mistake in
  * the caller's code (an argument of another type, a path or a date that cannot be recorded) or a
  * native module that is missing or older than this package.
  */
-export async function moveToTrash(from: Entry, trash: FileHandle | number, record: TrashedFrom): Promise<TrashResult> {
+export async function moveToTrash(
+  from: Entry,
+  trash: FileHandle | number,
+  record: TrashedFrom,
+  options: ItemOptions = {},
+): Promise<TrashResult> {
   // No `await` before the native call: it duplicates the descriptors, which the caller may close
   // as soon as it has the promise.
   const directory = directoryDescriptor(from.directory, "moveToTrash");
   const trashDirectory = directoryDescriptor(trash, "moveToTrash");
   const path = placeBytes(record.path);
   const deletedAt = localTime(record.deletedAt);
+  const item = itemBytes(options, "moveToTrash");
   const name = nameBytes(from.name, "moveToTrash");
   if (!name) {
     return { kind: "invalidName" };
@@ -57,7 +66,7 @@ export async function moveToTrash(from: Entry, trash: FileHandle | number, recor
   if (!host.moveToTrash) {
     throw new Error("moveToTrash: the native module is older than @rouge-kit/fs; build it again");
   }
-  const answer = await host.moveToTrash(directory, name, trashDirectory, path, deletedAt);
+  const answer = await host.moveToTrash(directory, name, item, trashDirectory, path, deletedAt);
   switch (answer.kind) {
     case "trashed":
       return { kind: answer.kind, name: answer.trashName };

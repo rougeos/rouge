@@ -378,6 +378,7 @@ impl TrashAnswer {
 pub struct MoveToTrash {
     directory: io::Result<OwnedFd>,
     name: Vec<u8>,
+    item: Option<Vec<u8>>,
     trash: io::Result<OwnedFd>,
     path: Vec<u8>,
     deleted_at: String,
@@ -391,7 +392,8 @@ impl Task for MoveToTrash {
         let (name, path) = (OsStr::from_bytes(&self.name), OsStr::from_bytes(&self.path));
         Ok(match (&self.directory, &self.trash) {
             (Ok(directory), Ok(trash)) => {
-                kit_core::fs::move_to_trash(directory.as_fd(), name, trash.as_fd(), path, &self.deleted_at).map(OsStringExt::into_vec)
+                let item = self.item.as_deref();
+                kit_core::fs::move_to_trash(directory.as_fd(), name, item, trash.as_fd(), path, &self.deleted_at).map(OsStringExt::into_vec)
             }
             (Err(e), _) | (_, Err(e)) => Err(TrashError::Other(again(e))),
         })
@@ -406,12 +408,21 @@ impl Task for MoveToTrash {
 }
 
 /// JavaScript thread: moves the entry `name` of the open directory `directory` (a descriptor) to the
-/// open Trash folder `trash`, with a record of `path` and `deleted_at` (kit_core::fs).
+/// open Trash folder `trash`, with a record of `path` and `deleted_at`; given `item`, only if it is
+/// the item of that identity (kit_core::fs).
 #[napi]
-pub fn move_to_trash(directory: i32, name: Uint8Array, trash: i32, path: Uint8Array, deleted_at: String) -> AsyncTask<MoveToTrash> {
+pub fn move_to_trash(
+    directory: i32,
+    name: Uint8Array,
+    item: Option<Uint8Array>,
+    trash: i32,
+    path: Uint8Array,
+    deleted_at: String,
+) -> AsyncTask<MoveToTrash> {
     AsyncTask::new(MoveToTrash {
         directory: duplicate(directory),
         name: name.to_vec(),
+        item: item.map(|i| i.to_vec()),
         trash: duplicate(trash),
         path: path.to_vec(),
         deleted_at,
