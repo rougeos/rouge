@@ -667,9 +667,8 @@ is not aligned with the first item in the list"): the track starts at the inset,
 with the first row; the List puts its rows 3 points in from both ends (`py-[3px]` on its rows),
 so its knob is 3 points in, level with them. AppKit puts its knob 3 points beyond a content inset; we put it level
 with the content, by the owner's request. Held by `messages.thread-bar-starts-with-first-row`
-and `-ends-with-last-row` (a 44 point inset under the header, 12 at the bottom) and
-`list.bar-starts-with-first-row` and `-ends-with-last-row` (the List), in the prototypes'
-behaviour checks; the rule's arithmetic by `scroll_bar::tests` in the backend.
+and `-ends-with-last-row` (a 44 point inset under the header, 12 at the bottom), in the prototypes'
+behaviour checks, and `fade.edges.plain-list` (the List); the rule's arithmetic by `scroll_bar::tests` in the backend.
 
 **The corner's clearance.** A scrolling element whose own corners are rounded keeps its knob
 clear of them without being told, at the ends on the bar's side (top right and bottom right for

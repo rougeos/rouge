@@ -10,6 +10,7 @@
 //   fd-plain    no fade: hard edges.
 //   fd-x        horizontal, 300 pt wide, 1500 pt of content.
 //   fd-sidebar  a sidebar outside a window, 420 pt tall.
+//   fd-list     a plain List, 200 pt tall: no fade, its bar level with its first and last rows.
 //   fd-win-list a unified window as fd-win below, its sidebar a List that is one (isInSidebar).
 //   fd-win      a unified window, 260 by 300, with a sidebar beside the content panel
 //               (fd-win-panel fills the panel); fd-win-level the same window, its sidebar with
@@ -168,6 +169,14 @@ const WideContent = tiwi.view`
   bg-black
 `;
 
+const ListBox = tiwi.view`
+  flex
+  flex-col
+  w-[120px]
+  h-[200px]
+  shrink-0
+`;
+
 const SidebarBox = tiwi.view`
   flex
   flex-col
@@ -205,6 +214,7 @@ const App: FC = () => {
       </Stack>
       <Stack>
         <CustomFade testID="fd-custom"><TallContent /></CustomFade>
+        <ListBox role="group" testID="fd-list"><List label="List" items={ITEMS} testID="fd-list-rows" /></ListBox>
       </Stack>
       <Stack>
         <PlainScroll testID="fd-plain"><TallContent /></PlainScroll>

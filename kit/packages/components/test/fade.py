@@ -27,6 +27,8 @@ fade"), read from drawn frames of test/app/fade.tsx: scrollers of solid black co
   further down, and the list's top and the thumb's ends stay where they were.
   `.in-list`, `.in-list-drawn`: a List that is a sidebar (`isInSidebar`, T691) ends as the
   Sidebar does; its first row keeps the List's own 3 points.
+- `fade.edges.plain-list`: a List that is not a sidebar has its rows 3 points in from both its
+  ends and its thumb level with the first and the last (docs/scrolling.md, "The content inset").
 - `fade.reveal`: in a sidebar, the keyboard moving the selection down and back up
   leaves the selected row clear of the full fade at both ends (the ends of the list excepted).
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
@@ -227,11 +229,12 @@ def edges(a, scale):
         b = find(t, i)["bounds"]
         return b[1], b[1] + b[3], b
 
-    def thumb(fid, pane, y_from, y_to, tag):
+    def thumb(fid, pane, y_from, y_to, tag, scroller=None):
         """The thumb's top and bottom in the window, in points: a picture with the bar shown
         against one after it has faded, at the same offset, in the pane's last 14 points."""
-        scroll_to(a, f"{fid}-sidebar-list", y_from)
-        a.inspect.call("scroll", id=f"{fid}-sidebar-list", y=y_to)
+        scroller = scroller or f"{fid}-sidebar-list"
+        scroll_to(a, scroller, y_from)
+        a.inspect.call("scroll", id=scroller, y=y_to)
         time.sleep(0.15)
         w, h, on = shot(a, fid, f"{tag}.bar")
         time.sleep(2.2)
@@ -316,6 +319,16 @@ def edges(a, scale):
         drawn("fd-win-list", el0 - x0, el1 - x0, tag, f"fade.edges.{tag}.in-list-drawn")
     a.inspect.call("appearance", dark=None)
     a.inspect.idle(5)
+    # A List that is not a sidebar: its rows 3 points in from both its ends, and the bar level
+    # with the first and the last (docs/scrolling.md, "The content inset").
+    b0, b1, _ = box(a.tree(), "fd-list")
+    rows = lambda: sorted((n_["bounds"][1] - b0, n_["bounds"][1] + n_["bounds"][3] - b0) for n_ in walk(a.tree()) if n_.get("role") == "option" and str(n_.get("id") or "").startswith("fd-list-rows-"))
+    p0, _ = thumb("fd-list", 120, 300, 0, "fd-list.top", "fd-list-rows-list")
+    lead = rows()[0][0]
+    _, p1 = thumb("fd-list", 120, 0, 100000, "fd-list.end", "fd-list-rows-list")
+    last = rows()[-1][1]
+    ok = abs(lead - 3) <= tol and abs(last - (b1 - b0 - 3)) <= tol and p0 is not None and p1 is not None and abs(p0 - lead) <= tol and abs(p1 - last) <= tol
+    check("fade.edges.plain-list", ok, {"first row's top, last row's bottom": [round(lead, 2), round(last, 2)], "thumb top at the top, bottom at the end": [p0, p1], "list": round(b1 - b0, 2)})
 
 
 def walk(n):
