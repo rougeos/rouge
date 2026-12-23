@@ -11,13 +11,14 @@
 // whether a `gc` is in sight, in the app's realm or in a context it makes.
 //
 // `{"event":"evaluated"}` is written as the bundle is evaluated, so that a check can tell that
-// none of the app's code ran (T558).
+// none of the app's code ran (T558). It carries the app's own folders, as the app finds them (T894).
 import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { useEffect, useState, type FC } from "react";
 import { isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, render, stats, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { appFolders } from "@rouge-kit/system";
 
 //
 // Constants.
@@ -29,7 +30,7 @@ const note = (line: object) => {
   if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
 };
 
-note({ event: "evaluated" });
+note({ event: "evaluated", folders: appFolders() });
 
 const release = () => ({
   ran: stats.releases,

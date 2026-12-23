@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. `kit-react dev` gives the app data and cache folders of its own** (T894), so `appFolders()` answers in
+  development as it does for an installed app. They are the `.Devel` id's, never the installed app's, and
+  need nothing set up: a new `HOME` is enough for a check.
+  - Where they are, for each way to start an app from a checkout: [the README](../packages/system/README.md#the-apps-own-folders).
+  - `kit-react start` in a checkout runs under the installed app's id and still gives none.
+
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
   2px more."). The pair stays centered on the controls' line, and a title alone does not move.

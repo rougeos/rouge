@@ -44,11 +44,13 @@
 import { closeSync, existsSync, fstatSync, writeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 import { readDeclaration, applyDeclaration, windowOf } from "./declaration.mjs";
+import { giveDevFolders } from "./dev-folders.mjs";
 import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -298,6 +300,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   defaultFonts();
   defaultAutocorrect();
   applyDeclaration(decl, { dev: !!dev });
+  if (dev && decl.id) giveDevFolders(process.env, { id: process.env.KIT_APP_ID, home: homedir() });
   if (fromBus && (dev || isNewInstance || !decl.id)) throw new Error("--from-bus is for an installed app's own start by the session's bus: it needs an id, and no dev mode or second instance");
   claimInstance(host, decl, { open, windowless, isNewInstance, fromBus });
   if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
