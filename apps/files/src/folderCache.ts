@@ -47,6 +47,13 @@ export interface FolderSnapshot {
   readonly error?: string;
 }
 
+interface ListedFolder {
+  readonly path: string;
+  readonly listing: FolderSnapshot;
+}
+
+type TransferRefusal = { kind: "staleListing" | "canceled" | "unsupported" } | { kind: "failed"; code: string };
+
 // Budgets cover all hints and idle windows. A visible folder always gets a full listing.
 const MAX_FOLDERS = 16;
 const MAX_ENTRIES = 20_000;
@@ -191,17 +198,35 @@ export class FolderCache {
   // After enqueue, the job belongs to the queue and outlives both views.
   async startTransfer(
     operation: TransferRequest["operation"],
-    source: { readonly path: string; readonly listing: FolderSnapshot; readonly entry: FolderEntry },
-    destination: { readonly path: string; readonly listing: FolderSnapshot },
+    source: ListedFolder & { readonly entry: FolderEntry },
+    destination: ListedFolder,
     signal: AbortSignal,
-  ): Promise<{ kind: "queued"; id: string } | { kind: "staleListing" | "canceled" | "unsupported" }
-    | { kind: "failed"; code: string }> {
+  ): Promise<{ kind: "queued"; id: string } | TransferRefusal> {
+    const result = await this.startSelection(operation, source, [source.entry], destination, signal);
+    return result.kind === "queued" ? { kind: "queued", id: result.ids[0] } : result;
+  }
+
+  startCopies(
+    source: ListedFolder & { readonly entries: readonly FolderEntry[] },
+    destination: ListedFolder,
+    signal: AbortSignal,
+  ) {
+    return this.startSelection("copy", source, source.entries, destination, signal);
+  }
+
+  // Check the whole selection before a fast copy can change the target listing.
+  private async startSelection(
+    operation: TransferRequest["operation"],
+    source: ListedFolder,
+    entries: readonly FolderEntry[],
+    destination: ListedFolder,
+    signal: AbortSignal,
+  ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
     if (signal.aborted) return { kind: "canceled" };
     if (process.platform !== "linux") return { kind: "unsupported" };
 
-    const { path, listing, entry } = source;
+    const { path, listing } = source;
     const { path: target, listing: shown } = destination;
-    const name = entry.name;
     const origin = this.folders.get(path);
     const arrival = this.folders.get(target);
     const sourceStamp = origin?.stamp;
@@ -211,7 +236,16 @@ export class FolderCache {
     const current = () => this.folders.get(path) === origin && !origin.isStale && origin.snapshot === listing
       && origin.stamp === sourceStamp && this.folders.get(target) === arrival && !arrival.isStale
       && arrival.snapshot === shown && arrival.stamp === targetStamp;
-    if (!current() || folderIndex(listing).get(name) !== entry) return stale;
+    if (!current()) return stale;
+    const listed = folderIndex(listing);
+    const names = new Set<string>();
+    for (const entry of entries) {
+      if (!entry || listed.get(entry.name) !== entry) return stale;
+      if (operation === "copy" && entry.kind !== "file") return { kind: "unsupported" };
+      if (names.has(entry.name) || !isNameKey(entry.name)) return { kind: "failed", code: "EINVAL" };
+      names.add(entry.name);
+    }
+    if (!names.size) return { kind: "failed", code: "EINVAL" };
 
     let from: FileHandle | undefined;
     let to: FileHandle | undefined;
@@ -221,11 +255,10 @@ export class FolderCache {
       to = path === target ? from : await this.pinFolder(target).catch(missingFolder);
       if (!to) return stale;
       if (signal.aborted) return { kind: "canceled" };
-      const selected = identifyEntries(from, [entryBytes(name)]);
+      const selected = identifyEntries(from, Array.from(names, entryBytes));
       const [originProof, targetProof] = await Promise.all([
         selected, from === to ? selected : identifyEntries(to, []),
       ]);
-      const [item] = originProof.entries;
       // A delayed watch can still show the old listing. Reopen both paths,
       // including their ancestors, after the identity reads finish.
       const checked = this.currentStamp(path, from);
@@ -233,21 +266,31 @@ export class FolderCache {
         checked, from === to ? checked : this.currentStamp(target, to),
       ]);
       if (signal.aborted) return { kind: "canceled" };
-      if (!current() || seenSource !== sourceStamp || seenTarget !== targetStamp
-        || item?.kind === "missing") return stale;
+      if (!current() || seenSource !== sourceStamp || seenTarget !== targetStamp) return stale;
       if (originProof.directory.kind === "failed") return originProof.directory;
       if (targetProof.directory.kind === "failed") return targetProof.directory;
-      if (item?.kind === "failed") return item;
       if (originProof.directory.kind !== "identified" || !originProof.directory.identity.length
         || targetProof.directory.kind !== "identified" || !targetProof.directory.identity.length
-        || item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+        || originProof.entries.length !== names.size) return { kind: "unsupported" };
 
-      const id = this.transfers.enqueue({ operation, source: path, destination: target, name }, {
-        sourceParent: originProof.directory.identity,
-        destinationParent: targetProof.directory.identity,
-        item: item.identity,
-      });
-      return id === undefined ? { kind: "canceled" } : { kind: "queued", id };
+      const jobs = [];
+      let index = 0;
+      for (const name of names) {
+        const item = originProof.entries[index++];
+        if (item?.kind === "missing") return stale;
+        if (item?.kind === "failed") return item;
+        if (item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+        jobs.push({
+          request: { operation, source: path, destination: target, name },
+          binding: {
+            sourceParent: originProof.directory.identity,
+            destinationParent: targetProof.directory.identity,
+            item: item.identity,
+          },
+        });
+      }
+      const ids = this.transfers.enqueueAll(jobs);
+      return ids === undefined ? { kind: "canceled" } : { kind: "queued", ids };
     } catch (error) {
       if (signal.aborted) return { kind: "canceled" };
       return { kind: "failed", code: (error as NodeJS.ErrnoException).code ?? "EIO" };
