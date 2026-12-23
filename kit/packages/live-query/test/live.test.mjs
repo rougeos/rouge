@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -155,6 +156,104 @@ test("a refresh that fails after a commit: the write stands, its caller gets its
   assert.equal(countedCalls, 3);
   assert.equal(listedCalls, 3);
 });
+
+test("a reader that throws when told of a commit: the write stands, its caller gets its value, the other readers are told (T514)", () => {
+  const { db, execs } = database();
+  const listed = db.entry("SELECT id, name FROM items", [], ["items"]);
+  const counted = db.entry("SELECT count(*) AS n FROM items", [], ["items"]);
+  const told = [];
+  db.subscribe(listed, () => told.push("before"));
+  db.subscribe(listed, () => { throw new Error("reader broke"); });
+  db.subscribe(listed, () => told.push("after"));
+  db.subscribe(counted, () => told.push("other query"));
+
+  let value;
+  let lines = reported(() => { value = db.transaction(() => { insert(db, "a"); return 42; }); });
+  assert.equal(value, 42, "the caller gets the transaction's value");
+  assert.equal(count(db), 1, "saved once");
+  assert.ok(!execs.includes("ROLLBACK"), "no rollback after the commit");
+  assert.deepEqual(told.splice(0), ["before", "after", "other query"], "each other reader is told, once");
+  assert.equal(lines.filter((l) => l.includes("reader broke")).length, 1, "the reader's exception is reported once");
+
+  // The same through `run` outside a transaction.
+  lines = reported(() => { value = insert(db, "b").changes; });
+  assert.equal(value, 1);
+  assert.equal(count(db), 2);
+  assert.deepEqual(told.splice(0), ["before", "after", "other query"]);
+  assert.equal(lines.filter((l) => l.includes("reader broke")).length, 1);
+
+  // And for a reader told of a savepoint that was undone in a transaction that wrote nothing else.
+  lines = reported(() => {
+    value = db.transaction(() => {
+      assert.throws(() => db.transaction(() => {
+        insert(db, "undone");
+        db.subscribe(db.entry("SELECT name FROM items", [], ["items"]), () => { throw new Error("late reader broke"); });
+        throw new Error("nested");
+      }), /nested/);
+      return "outer";
+    });
+  });
+  assert.equal(value, "outer");
+  assert.equal(lines.filter((l) => l.includes("late reader broke")).length, 1);
+  assert.equal(count(db), 2);
+});
+
+// Two mistakes in an app make a round of writes that only an exception ends: a component that writes
+// each time it is drawn, and readers that write when they are told. Drawn with the framework's own
+// renderer over a host that does nothing, since React's error has another text in each of its builds;
+// in a process of its own with a time limit, since what is guarded against is an app that hangs.
+const ROUND = `
+import { Component, createElement as h, useLayoutEffect } from "react";
+import { render } from "../../react/src/reconciler.ts";
+import { LiveDb, setDb, useLiveQuery } from "../src/index.ts";
+import { openSqliteSync } from "@rouge-kit/react/platform";
+globalThis.__kitHost = { connect() {}, apply() {}, request: () => "null", putBytes() {}, dropBytes() {} };
+console.error = () => {};
+const db = new LiveDb(openSqliteSync(":memory:"));
+setDb(db);
+db.raw.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, n INTEGER); INSERT INTO items (n) VALUES (0)");
+const add = () => db.run("UPDATE items SET n = n + 1", [], ["items"]);
+
+let caught;
+class Boundary extends Component {
+  state = { hasFailed: false };
+  static getDerivedStateFromError(error) { caught = error.message; return { hasFailed: true }; }
+  render() { return this.state.hasFailed ? null : this.props.children; }
+}
+const Writer = () => {
+  const n = useLiveQuery("SELECT id, n FROM items", [], ["items"])[0].n;
+  useLayoutEffect(() => { add(); });
+  return h("text", null, String(n));
+};
+render(h(Boundary, null, h(Writer)));
+await new Promise((done) => setTimeout(done, 100));
+
+const e = db.entry("SELECT id, n FROM items", [], ["items"]);
+db.subscribe(e, add);
+db.subscribe(e, add);
+let thrown;
+try { add(); } catch (error) { thrown = error.message; }
+process.stdout.write(JSON.stringify({ caught, thrown }), () => process.exit(0));
+`;
+await build({
+  stdin: { contents: ROUND, resolveDir: fileURLToPath(new URL(".", import.meta.url)), loader: "js" },
+  outfile: join(dir, "round.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*", "node:*"],
+  logLevel: "error",
+});
+
+for (const [mode, message] of [["development", /^Maximum update depth exceeded/], ["production", /^Minified React error #185;/]]) {
+  test(`writes that go round without end still end, with React's ${mode} build (T514)`, () => {
+    const child = spawnSync(process.execPath, [join(dir, "round.mjs")], { env: { ...process.env, NODE_ENV: mode }, encoding: "utf8", timeout: 20_000 });
+    assert.equal(child.status, 0, `it ended by itself: ${child.signal ?? ""} ${child.stderr}`);
+    const { caught, thrown } = JSON.parse(child.stdout);
+    assert.match(String(caught), message, "the component's error boundary has React's error");
+    assert.match(String(thrown), /^Maximum call stack size exceeded/, "the write that the readers answer has the overflow");
+  });
+}
 
 test("a hook whose refresh fails throws to its own reader; the others draw the write", () => {
   const { db, failing } = database();

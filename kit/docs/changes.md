@@ -199,6 +199,20 @@ Each entry says what changed, and one of:
   - The name that a status, an option, a row or a cell takes from its own texts stops at 400 bytes; a
     button's is all of its texts. Give a name to what may hold more than a few words.
   - The inspect interface's tree has it as `description`.
+- **Note. Fix: a write that was saved no longer looks failed because of a reader** (T514;
+  `packages/live-query`). Nothing to change in an app that reads with `useLiveQuery`.
+  - What was seen: when a reader threw as it was told of a commit, `LiveDb.run` and
+    `LiveDb.transaction` threw its error to the writer, although the write was saved. An app that
+    tries again on an error could save twice. The readers after it were not told.
+  - Now the writer gets its value, every other reader is told, and the error is written to standard
+    error: `[live-query] a reader threw when told of a write`.
+  - Whom it concerns: an app that calls `LiveDb.subscribe` itself. A callback there that calls
+    `LiveDb.current` can throw, since `current` throws when its query failed to run again.
+  - The same for a commit by another process (`watchExternal`), where such an error was one that
+    nothing catches, which ends an app.
+  - One case still throws to the writer after the write was saved: writes that go round without end,
+    as an effect that writes each time its component is drawn. React's error ("Maximum update depth
+    exceeded") or the stack's overflow is what ends the round. Correct the effect; do not try again.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
