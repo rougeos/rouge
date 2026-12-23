@@ -50,7 +50,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 OUTPUT = (1000, 700)  # points

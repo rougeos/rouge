@@ -44,7 +44,7 @@ from checks import check, failures, not_judged  # noqa: E402
 from driving import key, typed  # noqa: E402
 import painter  # noqa: E402
 from pixels import pixel, png_rows  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, sway, window, window_y_once_moved  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "severalSurfaces.mjs")

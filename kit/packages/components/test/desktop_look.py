@@ -31,7 +31,8 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import CLI, NODE  # noqa: E402
 from pixels import pixel, png_rows  # noqa: E402
-from painter import APP as PAINTER, APP_BUNDLE as PAINTER_BUNDLE, COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from painter import APP as PAINTER, APP_BUNDLE as PAINTER_BUNDLE  # noqa: E402
 from shape import open_app, stop  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "apps", "shell")
