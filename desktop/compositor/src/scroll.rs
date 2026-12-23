@@ -30,23 +30,31 @@
 //! focus with their finger count, so that an app can stop a glide when
 //! fingers come down (our apps stop one for two fingers, not for one). Only
 //! holds of one or two fingers are sent: three and more stay with the
-//! compositor until its own gestures are designed. One hold at a time is
-//! sent (`Holds`): a client gets a begin, then exactly one end for it.
-//! Smithay keeps each client's hold object paired as the focus moves (a
-//! cancel when the pointer leaves the surface, no end with no begin); we
-//! keep which touchpad's hold is in progress. The latest begin wins: any
-//! begin ends the hold in progress (cancelled) and starts its own, so that
-//! nothing waits on an end that never comes; an end is sent only from the
-//! touchpad whose hold is in progress. We also end it ourselves (cancelled)
-//! when a grab starts, the touchpad goes away or the session is paused. A
-//! begin is not sent while a client's menu holds the pointer and the
-//! pointer's focus is another client's surface.
+//! compositor, whose own gestures they are (T629).
+//!
+//! Two fingers that spread, close or turn are a pinch (T1025): its begin, its
+//! changes (the scale since the begin, the turn and the travel since the last
+//! change) and its end, sent the same way, as the input library gives them.
+//! An app zooms by it. A pinch of three fingers or more is the compositor's
+//! too, and so is every swipe.
+//!
+//! One gesture at a time is sent, a hold or a pinch (`Holds`): a client gets
+//! a begin, then exactly one end for it. Smithay keeps each client's gesture
+//! objects paired as the focus moves (a cancel when the pointer leaves the
+//! surface, no change and no end with no begin), so a pinch never goes on in
+//! another window; we keep which touchpad's gesture is in progress. The
+//! latest begin wins: any begin ends the gesture in progress (cancelled) and
+//! starts its own, so that nothing waits on an end that never comes; a change
+//! and an end are sent only from the touchpad whose gesture is in progress.
+//! We also end it ourselves (cancelled) when a grab starts, the touchpad goes
+//! away or the session is paused. A begin is not sent while a client's menu
+//! holds the pointer and the pointer's focus is another client's surface.
 
 use std::collections::VecDeque;
 
 use smithay::{
     backend::input::{Axis, AxisSource, InputTime},
-    input::pointer::{AxisFrame, GestureHoldBeginEvent, GestureHoldEndEvent},
+    input::pointer::{AxisFrame, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent},
     utils::SERIAL_COUNTER,
 };
 
@@ -54,57 +62,71 @@ use smithay::reexports::wayland_server::Resource;
 
 use crate::state::Comp;
 
-/// Fingers resting on a touchpad: they came down (`fingers` of them), or
-/// they lifted or began a gesture of another kind (`cancelled`).
-#[derive(Clone, Copy, Debug)]
-pub enum Hold {
+/// What fingers on a touchpad do that is no scroll and that an app is told.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// They rest.
+    Hold,
+    /// They spread, close or turn.
+    Pinch,
+}
+
+/// How far a gesture is: it began (`fingers` of them), they moved (a pinch
+/// only), or they lifted or began a gesture of another kind (`cancelled`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Step {
     Begin { fingers: u32 },
+    /// `by`: the travel of the fingers' middle since the last step;
+    /// `scale`: since the begin, 1 there; `turn`: degrees clockwise since the
+    /// last step.
+    Change { by: [f64; 2], scale: f64, turn: f64 },
     End { cancelled: bool },
 }
 
-/// The hold in progress, as sent to clients: the touchpad it came from.
+/// The hold or the pinch in progress, as sent to clients: the touchpad it
+/// came from, and which of the two it is.
 #[derive(Debug, Default)]
 pub struct Holds {
-    device: Option<String>,
+    on: Option<(String, Kind)>,
 }
 
 impl Holds {
-    /// What to send for a touchpad's hold, in order. A begin ends the hold
-    /// in progress, from any touchpad, and is itself sent if it has one or
-    /// two fingers and `may_begin`; an end is sent if its touchpad's hold is
-    /// in progress.
-    pub fn on(&mut self, device: &str, hold: Hold, may_begin: bool) -> [Option<Hold>; 2] {
-        match hold {
-            Hold::Begin { fingers } => {
-                let ended = self.cancel();
-                if may_begin && (1..=2).contains(&fingers) {
-                    self.device = Some(device.to_owned());
-                    [ended, Some(Hold::Begin { fingers })]
-                } else {
-                    [ended, None]
-                }
+    /// What to send for a touchpad's gesture, in order. A begin ends the one
+    /// in progress, from any touchpad, and is itself sent if `may_begin` and
+    /// it is a hold of one or two fingers or a pinch of two; a change or an
+    /// end is sent if it is of the gesture in progress.
+    pub fn on(&mut self, device: &str, kind: Kind, step: Step, may_begin: bool) -> [Option<(Kind, Step)>; 2] {
+        if let Step::Begin { fingers } = step {
+            let ended = self.cancel();
+            let of_an_app = fingers == 2 || (fingers == 1 && kind == Kind::Hold);
+            if !may_begin || !of_an_app {
+                return [ended, None];
             }
-            Hold::End { cancelled } if self.device.as_deref() == Some(device) => {
-                self.device = None;
-                [Some(Hold::End { cancelled }), None]
-            }
-            Hold::End { .. } => [None, None],
+            self.on = Some((device.to_owned(), kind));
+            return [ended, Some((kind, step))];
         }
+        if !self.on.as_ref().is_some_and(|(d, k)| d == device && *k == kind) {
+            return [None, None];
+        }
+        if matches!(step, Step::End { .. }) {
+            self.on = None;
+        }
+        [Some((kind, step)), None]
     }
 
-    /// The hold in progress ends now, cancelled; its touchpad's own end, if
-    /// it comes, is dropped.
-    pub fn cancel(&mut self) -> Option<Hold> {
-        self.device.take().map(|_| Hold::End { cancelled: true })
+    /// The gesture in progress ends now, cancelled; what its touchpad still
+    /// says of it is dropped.
+    pub fn cancel(&mut self) -> Option<(Kind, Step)> {
+        self.on.take().map(|(_, kind)| (kind, Step::End { cancelled: true }))
     }
 
     pub fn is_on(&self) -> bool {
-        self.device.is_some()
+        self.on.is_some()
     }
 
-    /// A touchpad went away: its hold in progress, if any, ends cancelled.
-    pub fn removed(&mut self, device: &str) -> Option<Hold> {
-        if self.device.as_deref() == Some(device) { self.cancel() } else { None }
+    /// A touchpad went away: its gesture in progress, if any, ends cancelled.
+    pub fn removed(&mut self, device: &str) -> Option<(Kind, Step)> {
+        if self.on.as_ref().is_some_and(|(d, _)| d == device) { self.cancel() } else { None }
     }
 }
 
@@ -325,11 +347,11 @@ impl Comp {
         pointer.frame(self);
     }
 
-    /// A touchpad's hold, from the seat or the check's test input: sent to
-    /// the pointer's focus (Smithay keeps it to that surface's client).
-    pub fn hold_input(&mut self, device: &str, hold: Hold, time: InputTime) {
+    /// A touchpad's hold or pinch, from the seat or the check's test input:
+    /// sent to the pointer's focus (Smithay keeps it to that surface's client).
+    pub fn gesture_input(&mut self, device: &str, kind: Kind, step: Step, time: InputTime) {
         // A client's menu keeps the pointer's focus where it was when it
-        // opened (from the keyboard, another client's surface): a hold
+        // opened (from the keyboard, another client's surface): a gesture
         // begun then is not that other client's to have.
         // (`client_grab` outlives its grab: the pointer's grab says whether
         // that menu's is the one held now.)
@@ -342,40 +364,47 @@ impl Comp {
             .filter(|g| g.popup_root.is_some() && held == Some((g.serial, true)))
             .map(|g| g.client.clone());
         let may_begin = menu_client.is_none() || menu_client == focus_client;
-        let sends = self.holds.on(device, hold, may_begin);
+        let sends = self.holds.on(device, kind, step, may_begin);
         // Two fingers stop a glide, as in our own apps (kit/docs/scrolling.md,
         // "Fingers that rest"): one is a pointer about to move, and more than
-        // two do not scroll.
-        if matches!(hold, Hold::Begin { fingers: 2 }) {
-            self.glide_touched(sends.iter().flatten().any(|h| matches!(h, Hold::Begin { .. })));
+        // two do not scroll. (A pinch's hold came before it, but not from
+        // fingers that move as they land.)
+        if step == (Step::Begin { fingers: 2 }) {
+            self.glide_touched(sends[1].is_some_and(|(kind, _)| kind == Kind::Hold));
         }
         for sent in sends {
-            self.send_hold(sent, time);
+            self.send_gesture(sent, time);
         }
     }
 
-    /// The hold in progress, if any, ends now, cancelled, and a glide with
-    /// it (glide.rs): before a grab starts (while the pointer's focus is still
-    /// its surface), at a pause.
+    /// The hold or the pinch in progress, if any, ends now, cancelled, and a
+    /// glide with it (glide.rs): before a grab starts (while the pointer's
+    /// focus is still its surface), at a pause.
     pub fn cancel_hold(&mut self) {
         self.glide_leave();
         let sent = self.holds.cancel();
-        self.send_hold(sent, InputTime::now());
+        self.send_gesture(sent, InputTime::now());
     }
 
-    /// A touchpad went away, with its hold in progress if it had one.
+    /// A touchpad went away, with its gesture in progress if it had one.
     pub fn hold_device_removed(&mut self, device: &str) {
         self.glide_end();
         let sent = self.holds.removed(device);
-        self.send_hold(sent, InputTime::now());
+        self.send_gesture(sent, InputTime::now());
     }
 
-    fn send_hold(&mut self, hold: Option<Hold>, time: InputTime) {
-        let (Some(hold), Some(pointer)) = (hold, self.seat.get_pointer()) else { return };
+    fn send_gesture(&mut self, sent: Option<(Kind, Step)>, time: InputTime) {
+        let (Some((kind, step)), Some(pointer)) = (sent, self.seat.get_pointer()) else { return };
         let serial = SERIAL_COUNTER.next_serial();
-        match hold {
-            Hold::Begin { fingers } => pointer.gesture_hold_begin(self, &GestureHoldBeginEvent { serial, time, fingers }),
-            Hold::End { cancelled } => pointer.gesture_hold_end(self, &GestureHoldEndEvent { serial, time, cancelled }),
+        match (kind, step) {
+            (Kind::Hold, Step::Begin { fingers }) => pointer.gesture_hold_begin(self, &GestureHoldBeginEvent { serial, time, fingers }),
+            (Kind::Hold, Step::End { cancelled }) => pointer.gesture_hold_end(self, &GestureHoldEndEvent { serial, time, cancelled }),
+            (Kind::Hold, Step::Change { .. }) => {}
+            (Kind::Pinch, Step::Begin { fingers }) => pointer.gesture_pinch_begin(self, &GesturePinchBeginEvent { serial, time, fingers }),
+            (Kind::Pinch, Step::Change { by, scale, turn }) => {
+                pointer.gesture_pinch_update(self, &GesturePinchUpdateEvent { time, delta: (by[0], by[1]).into(), scale, rotation: turn })
+            }
+            (Kind::Pinch, Step::End { cancelled }) => pointer.gesture_pinch_end(self, &GesturePinchEndEvent { serial, time, cancelled }),
         }
     }
 
@@ -392,25 +421,81 @@ impl Comp {
 mod tests {
     use super::*;
 
-    fn begin(fingers: u32) -> Hold {
-        Hold::Begin { fingers }
+    type Gesture = (Kind, Step);
+
+    fn begin(fingers: u32) -> Gesture {
+        (Kind::Hold, Step::Begin { fingers })
     }
 
-    fn end(cancelled: bool) -> Hold {
-        Hold::End { cancelled }
+    fn end(cancelled: bool) -> Gesture {
+        (Kind::Hold, Step::End { cancelled })
     }
 
-    fn sent(h: Option<Hold>) -> String {
-        match h {
-            Some(Hold::Begin { fingers }) => format!("begin {fingers}"),
-            Some(Hold::End { cancelled }) => format!("end {cancelled}"),
-            None => "-".into(),
+    fn pinch(step: Step) -> Gesture {
+        (Kind::Pinch, step)
+    }
+
+    fn spread(scale: f64) -> Gesture {
+        pinch(Step::Change { by: [0.0, 0.0], scale, turn: 0.0 })
+    }
+
+    fn sent(g: Option<Gesture>) -> String {
+        let Some((kind, step)) = g else { return "-".into() };
+        let of = if kind == Kind::Pinch { "pinch " } else { "" };
+        match step {
+            Step::Begin { fingers } => format!("{of}begin {fingers}"),
+            Step::Change { scale, .. } => format!("{of}{scale}"),
+            Step::End { cancelled } => format!("{of}end {cancelled}"),
         }
     }
 
     /// What the client is sent for a sequence, in order.
-    fn run(h: &mut Holds, events: &[(&str, Hold)]) -> Vec<String> {
-        events.iter().flat_map(|&(d, e)| h.on(d, e, true)).flatten().map(|e| sent(Some(e))).collect()
+    fn run(h: &mut Holds, events: &[(&str, Gesture)]) -> Vec<String> {
+        events.iter().flat_map(|&(d, (kind, step))| h.on(d, kind, step, true)).flatten().map(|e| sent(Some(e))).collect()
+    }
+
+    #[test]
+    fn a_pinch_goes_from_its_begin_to_one_end() {
+        let mut h = Holds::default();
+        // The fingers rested first, as the input library says it.
+        let got = run(&mut h, &[
+            ("a", begin(2)),
+            ("a", end(true)),
+            ("a", pinch(Step::Begin { fingers: 2 })),
+            ("a", spread(1.25)),
+            ("a", spread(1.5)),
+            ("a", pinch(Step::End { cancelled: false })),
+        ]);
+        assert_eq!(got, ["begin 2", "end true", "pinch begin 2", "pinch 1.25", "pinch 1.5", "pinch end false"]);
+        assert!(run(&mut h, &[("a", spread(2.0)), ("a", pinch(Step::End { cancelled: false }))]).is_empty(), "after its end");
+    }
+
+    #[test]
+    fn a_pinch_and_a_hold_are_one_at_a_time() {
+        let mut h = Holds::default();
+        // One that begins ends the other, of the kind that was on, and what
+        // the first still says is dropped.
+        let got = run(&mut h, &[
+            ("a", pinch(Step::Begin { fingers: 2 })),
+            ("b", begin(1)),
+            ("a", spread(1.5)),
+            ("a", pinch(Step::End { cancelled: false })),
+            ("a", end(false)),
+            ("b", end(false)),
+        ]);
+        assert_eq!(got, ["pinch begin 2", "pinch end true", "begin 1", "end false"]);
+        // A change is sent only from the touchpad whose pinch it is.
+        let got = run(&mut h, &[("a", pinch(Step::Begin { fingers: 2 })), ("b", spread(3.0))]);
+        assert_eq!(got, ["pinch begin 2"]);
+        assert_eq!(sent(h.removed("a")), "pinch end true", "its touchpad gone");
+    }
+
+    #[test]
+    fn a_pinch_of_other_than_two_fingers_is_not_sent() {
+        let mut h = Holds::default();
+        for fingers in [0, 1, 3, 4, 5] {
+            assert!(run(&mut h, &[("a", pinch(Step::Begin { fingers })), ("a", spread(1.5)), ("a", pinch(Step::End { cancelled: false }))]).is_empty(), "{fingers}");
+        }
     }
 
     #[test]
@@ -458,7 +543,7 @@ mod tests {
     fn a_begin_that_may_not_be_sent_still_ends_the_one_in_progress() {
         let mut h = Holds::default();
         assert_eq!(run(&mut h, &[("a", begin(2))]), ["begin 2"]);
-        let got: Vec<_> = h.on("a", begin(2), false).into_iter().map(sent).collect();
+        let got: Vec<_> = h.on("a", Kind::Hold, Step::Begin { fingers: 2 }, false).into_iter().map(sent).collect();
         assert_eq!(got, ["end true", "-"]);
         assert!(run(&mut h, &[("a", end(false))]).is_empty());
     }

@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:10Z
+updated: 2026-12-23T20:30Z
 ---
 
 ## Goal
@@ -48,3 +48,5 @@ Read in the code on 2026-12-23 (T984), not yet tried: on Linux the renderer can 
 - 2026-12-23T19:51Z checked: On Linux, a reader is told one dot for each character of a password field, and each change of their number, on the lock screen too
 - 2026-12-23T19:51Z checked: A check reads the whole accessibility tree and its events while a password is typed, and finds no letter of it
 - 2026-12-23T20:10Z On the main of tree D (8297f3d5e), after T984 and T981: `kit/t996-on-d` at dcd3b4fa9, this task's own change the same as before. A hosted job runs the checks again there, with the parts for several surfaces too (gh-51427374754).
+- 2026-12-23T20:30Z On the new main with all three together (kit/t996-on-d, dcd3b4fa9, both renderer patches; hosted run gh-51427374754, arm64): description twice, assistive twice (stored trees 114 and 312 match), lock-screen (39 and the 2 about the dots), prototypes (288), shell, shell-inspect and several-surfaces pass; no FAIL.
+  - Not judged there for want of our compositor: overlay-surfaces and several-surfaces' half in ours. The joint tree's run judges them.

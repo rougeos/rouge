@@ -1,7 +1,7 @@
 import { constants, fstat, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
 import {
   identifyEntries, moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type DirectoryIdentities, type FileFacts,
@@ -713,9 +713,10 @@ export class FolderCache {
     }
   }
 
-  // Ordinary launch requests accept exactly one decoded folder.
-  async prepareRequest(paths: readonly string[], signal: AbortSignal): Promise<string | undefined> {
-    if (paths.length !== 1 || typeof paths[0] !== "string") return;
+  // A launch names exactly one folder, in text or its original bytes.
+  async prepareRequest(paths: readonly FilePath[], signal: AbortSignal): Promise<string | undefined> {
+    if (!Array.isArray(paths) || paths.length !== 1) return;
+    if (typeof paths[0] !== "string" && !types.isUint8Array(paths[0])) return;
     return this.prepareFolderHint(paths[0], signal);
   }
 

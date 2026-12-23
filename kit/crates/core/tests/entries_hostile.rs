@@ -164,8 +164,9 @@ fn temp(name: &str) -> Temp {
     t
 }
 
+/// No file in `home` is of an app that is counted, so what bounds a reading is seen by itself.
 fn folders(t: &Temp) -> [Folder; 2] {
-    [Folder { path: t.0.join("home"), is_image: false }, Folder { path: t.0.join("image"), is_image: true }]
+    [Folder { path: t.0.join("home"), of: Owner::Apps }, Folder { path: t.0.join("image"), of: Owner::Image }]
 }
 
 fn ids(t: &Temp) -> Vec<String> {
@@ -268,6 +269,90 @@ fn a_flood_of_bytes_is_read_to_its_bound() {
     assert!(took < Duration::from_secs(20) && held < ONE_FILE_HOLDS, "{took:?} {held}");
 }
 
+/// An installed app's entry `name`, as Flatpak leaves it: a link into the app's folder.
+#[cfg(unix)]
+fn install(t: &Temp, app: &str, name: &str, text: &[u8]) {
+    let own = format!("app/{app}/current/active/export/share/applications");
+    std::fs::create_dir_all(t.0.join(&own)).unwrap();
+    std::fs::create_dir_all(t.0.join("exports/share/applications")).unwrap();
+    std::fs::write(t.0.join(&own).join(name), text).unwrap();
+    std::os::unix::fs::symlink(Path::new("../../..").join(&own).join(name), t.0.join("exports/share/applications").join(name)).unwrap();
+}
+
+/// What each installed app has: how many entries, and kinds in all of them.
+#[cfg(unix)]
+fn shares(t: &Temp) -> std::collections::BTreeMap<String, (usize, usize)> {
+    let folders = [Folder { path: t.0.join("exports/share/applications"), of: Owner::Apps }];
+    let (found, took, held) = measured(|| read_installed(&folders, &Locale::default()));
+    println!("hostile app: {} entries in {} ms, {} KB held", found.len(), took.as_millis(), held / 1024);
+    assert!(took < Duration::from_secs(5), "{took:?}");
+    let mut all = std::collections::BTreeMap::new();
+    for e in found {
+        let app = e.id.split('-').next().unwrap().to_string();
+        let share: &mut (usize, usize) = all.entry(app).or_default();
+        *share = (share.0 + 1, share.1 + e.kinds.len());
+    }
+    all
+}
+
+/// An app that brings more entries than are looked at, each with every kind it may have; one with more bytes than
+/// are read; and one that shares their names. The apps around them, by name, lose nothing.
+#[cfg(unix)]
+#[test]
+fn an_app_that_brings_thousands_of_entries_takes_no_other_apps_place() {
+    let _alone = alone();
+    let t = temp("app");
+    let kinds = |n: usize| format!("[Desktop Entry]\nType=Application\nExec=view %f\nMimeType={}\n", (0..n).map(|k| format!("a/k{k};")).collect::<String>());
+    for app in ["org.a.First", "org.m.Flood.More", "org.z.Last"] {
+        for i in 0..10 {
+            install(&t, app, &format!("{app}-{i}.desktop"), kinds(50).as_bytes());
+        }
+    }
+    let every = kinds(MAX_KINDS / 2 + 1);
+    for i in 0..MAX_FILES + 100 {
+        install(&t, "org.m.Flood", &format!("org.m.Flood-{i:05}.desktop"), every.as_bytes());
+    }
+    let big = filled(&kinds(1), "x=aaaaaaaaaaaaaaaaaaaaaaaaaaa\n", "");
+    for i in 0..(MAX_TOTAL_BYTES / MAX_FILE_BYTES) as usize + 20 {
+        install(&t, "org.n.Big", &format!("org.n.Big-{i:05}.desktop"), &big);
+    }
+    let all = shares(&t);
+    for app in ["org.a.First", "org.m.Flood.More", "org.z.Last"] {
+        assert_eq!(all[app], (10, 500), "{app}");
+    }
+    assert_eq!(all["org.m.Flood"], (AN_APP.entries, AN_APP.kinds));
+    assert!((1..=(AN_APP.bytes / big.len() as u64) as usize).contains(&all["org.n.Big"].0), "{:?}", all["org.n.Big"]);
+}
+
+/// More apps than a person has, each with more than most bring: all of it is there.
+#[cfg(unix)]
+#[test]
+fn two_hundred_large_apps_lose_nothing() {
+    let _alone = alone();
+    let t = temp("large");
+    let kinds: String = (0..100).map(|k| format!("a/k{k};")).collect();
+    for app in 0..200 {
+        for i in 0..8 {
+            install(&t, &format!("org.a.App{app}"), &format!("org.a.App{app}-{i}.desktop"), format!("[Desktop Entry]\nType=Application\nExec=view %f\nMimeType={kinds}\n").as_bytes());
+        }
+    }
+    let all = shares(&t);
+    assert!(all.len() == 200 && all.values().all(|share| *share == (8, 800)), "{all:?}");
+}
+
+/// The person's own folder is one app's, and what is kept of it is the first by name, however it is listed.
+#[test]
+fn the_persons_folder_keeps_its_first_entries_by_name() {
+    let _alone = alone();
+    let t = temp("person");
+    for i in (0..THE_PERSON.entries + 50).rev() {
+        std::fs::write(t.0.join(format!("home/a{i:04}.desktop")), GOOD).unwrap();
+    }
+    let found = read_installed(&[Folder { path: t.0.join("home"), of: Owner::Person }], &Locale::default());
+    let first: Vec<String> = (0..THE_PERSON.entries).map(|i| format!("a{i:04}")).collect();
+    assert_eq!(found.into_iter().map(|e| e.id).collect::<Vec<_>>(), first);
+}
+
 /// Files that say they are empty and are not, each read to its bound and left out: they are counted
 /// too, so that reading ends, and the image's app is there.
 #[cfg(target_os = "linux")]
@@ -289,7 +374,7 @@ fn what_is_read_and_left_out_is_counted() {
     let last = t.0.join("last");
     std::fs::create_dir(&last).unwrap();
     std::fs::write(last.join("last.desktop"), GOOD).unwrap();
-    let all = [folders(&t).to_vec(), vec![Folder { path: last, is_image: false }]].concat();
+    let all = [folders(&t).to_vec(), vec![Folder { path: last, of: Owner::Apps }]].concat();
     let (found, took, held) = measured(|| read_installed(&all, &Locale::default()));
     println!("hostile left out: {} entries in {} ms, {} KB held", found.len(), took.as_millis(), held / 1024);
     assert_eq!(found.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["ours"]);

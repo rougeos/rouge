@@ -99,6 +99,7 @@ fn a_domain_names_a_folder_of_the_catalogs_and_nothing_else() {
     for domain in ["../outside", "..", ".", "", "./accounts", "accounts/../../outside", "accounts/", "outside"] {
         assert_eq!(text(domain), "This message cannot be shown.", "{domain}");
     }
+    assert_eq!(text(&"a".repeat(5000)), "This message cannot be shown.", "longer than a folder's name can be");
 }
 
 #[test]
@@ -107,6 +108,36 @@ fn a_catalog_or_a_text_that_cannot_be_read_falls_back() {
     assert_eq!(Texts::new(["fr"], &folder).text(&received(&signed_out())), "Ada is signed out");
     std::fs::write(folder.join("accounts/fr.json"), "not a catalog").unwrap();
     assert_eq!(Texts::new(["fr"], &folder).text(&received(&signed_out())), "Ada is signed out");
+}
+
+/// A program that shows other programs' messages must not let one of them fill the journal. The
+/// test runs itself as another program, to read what that one says on its error output.
+#[test]
+fn what_cannot_be_shown_is_told_once_and_a_hundred_times_at_most() {
+    const NAME: &str = "what_cannot_be_shown_is_told_once_and_a_hundred_times_at_most";
+    let show = |texts: &Texts, domain: &str, id: usize| texts.text(&serde_json::from_str(&format!(r#"{{"domain":"{domain}","id":"{id}"}}"#)).unwrap());
+    if let Some(most) = std::env::var_os("KIT_INTL_TEST_MESSAGES") {
+        let folder = catalogs("told", &[("accounts/en", &[])]);
+        std::fs::create_dir_all(folder.join("broken")).unwrap();
+        std::fs::write(folder.join("broken/en.json"), "not a catalog").unwrap();
+        let texts = Texts::new(["en"], &folder);
+        for id in (0..most.to_str().unwrap().parse().unwrap()).flat_map(|id| [id, id]) {
+            assert_eq!(show(&texts, "accounts", id), "This message cannot be shown.");
+            show(&texts, "broken", 0);
+        }
+        return;
+    }
+    let told = |messages: &str| {
+        let ran = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", NAME, "--nocapture"]).env("KIT_INTL_TEST_MESSAGES", messages).output().unwrap();
+        assert!(ran.status.success());
+        let said = String::from_utf8(ran.stderr).unwrap();
+        said.lines().filter(|l| l.starts_with("kit-intl:")).map(str::to_owned).collect::<Vec<_>>()
+    };
+    let few = told("3");
+    assert_eq!(few.len(), 5, "three messages, the broken catalog and its message, each once: {few:?}");
+    let many = told("500");
+    assert_eq!(many.len(), 101);
+    assert_eq!(many.last().unwrap(), "kit-intl: no more of these are told");
 }
 
 #[test]

@@ -92,6 +92,7 @@
     "launch": [
       {"kind":"activate","t":"launch"},
       {"kind":"open","paths":["/a"],"t":"launch"},
+      {"kind":"open","paths":[{"bytes":"2f61ff"}],"t":"launch"},
       {"kind":"link","t":"launch","uri":"one:a"},
       {"input":"a","kind":"action","name":"new","t":"launch"},
       {"kind":"action","name":"new","t":"launch"}

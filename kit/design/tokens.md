@@ -274,7 +274,7 @@ Our dark values follow that measurement:
 - **Outline.** Each token gets a dark outline outside the edge: 0.5 pt for the small ones, 1 pt from `md` up.
 - **Lift.** The lift is darker and tighter than in light.
 - **Rim.** The light rim is the surface's own hairline, which every raised surface already has in dark (`border-line-2` or `ring-line-2`).
-- **Window.** The window's dark values were T127's until T155, which sized them against macOS's own (below, "The window's shadow against macOS's"). They are the tokens' dark values, with no special case in `Window.tsx`.
+- **Window.** The window's dark values were T127's until T155, which sized them against macOS's own (below, "The window's shadow against macOS's"). They are the tokens' dark values, with no special case in `windowFrame.tsx`.
 
 **A window's edge is two lines, in both appearances** (T622; the owner, 2026-12-23: "Yes, let's double in both light and dark."). A dark line 1 pt wide just outside the edge, and a light one half a point wide just inside it (`window-rim`). In light the outside line is faint, since a window is much lighter than its line there; in dark it is nearly solid, since a faint one barely changes a dark ground. macOS has the same two strengths (above, and T155's figures below).
 

@@ -7,6 +7,7 @@ mod awake;
 mod backend;
 mod clients;
 mod control;
+mod copied;
 mod corners;
 mod cursor;
 mod damage;
