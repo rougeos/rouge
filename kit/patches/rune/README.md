@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and a reply to a bus call sent later (`dbus-deferred-reply.patch`, T584, written on `b6b84cf9`; its note is below).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -194,14 +194,16 @@ upstream reaches us without a type error in an app.
   that uses it, Linux only): `Connection::session_timeout`, `request_name` with
   `fdo::REQUEST_NAME_DO_NOT_QUEUE`, `release_name`, `serve_at` with the `Interface` trait
   (`call`, `expected_method_signature`, `introspect_methods`) and its `CallContext::sender`,
-  `MethodError::custom` for a refusal, `call` (GetNameOwner, GetConnectionCredentials with its
+  `MethodError::custom` for a refusal, `CallContext::defer` and `Reply::send` for an open
+  judged off the serving thread (our patch, `dbus-deferred-reply.patch`), `call` (GetNameOwner, GetConnectionCredentials with its
   `ProcessFD` as `Value::Fd`, and the three calls a second start forwards), `pump_incoming` with
   `poll_until`, `PollSource` and `Wakeup` on a thread of ours, `Value` and `VarDict`,
   `Decoder::remaining` (a body's size before it is decoded), `Header::destination`,
   `Connection::unique_name`, and `StartUnit` on the user manager as one more `call`. What a move
   must keep: a method call is handled on the thread that pumps the connection, before anything
-  else sees it, and an error returned there is the reply; descriptors are passed (`ProcessFD`); a
-  call's body can be measured before it is decoded. What it does not give: a bound below the
+  else sees it, and an error returned there is the reply, unless the handler deferred it, and then
+  only the deferred reply is sent, once, `Failed` when it is dropped unsent; descriptors are passed
+  (`ProcessFD`); a call's body can be measured before it is decoded. What it does not give: a bound below the
   protocol's 128 MiB on a message it reads, which a call is read whole to before it is
   dispatched (proposals/app-lifetime.md, section 4, "What these checks cannot enforce", item 5).
   The checks: `launches` (behaviour, shard 2) and kit-core's `launch` unit tests. We do not use
@@ -303,6 +305,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup's handlers reach its parent window's state while it is lent (`popup-parent-state.patch`, `659b9ffb`, in the pin from `03710ffd`): elements built for the window run in a popup's runtime | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.keys`, `hover`, `press`) lands with the popup path; without the patch every handler in a popup panics on a state mismatch | T535 |
 | A popup is painted on the CPU where the host has no live GPU (`popup-cpu-frames.patch`, `e28fbfcf`, in the pin from `03710ffd`): a popup opens under the CPU painter, which the checks run on; with a GPU nothing changes | none on `main` yet: behaviour `overlay-surfaces` on the CPU painter (`os.surface.bound`) lands with the popup path | T535 |
 | A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
+| A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`, tag `pin-2026-12-23b`): `CallContext::defer` and `Reply::send`, a reply dropped unsent answered `Failed` | behaviour `launches`, part `serving`: `launches.serving.slow-open-activate`, `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`, `.deferred-panic`, `.deferred-early`; `launches.from-bus.slow-first-open-then-activate`. Without the patch kit does not build (`bus.rs`) | T584 |
 
 ## Worth offering upstream
 
@@ -348,6 +351,7 @@ This is the renderer's part of the running list of patches that their own projec
 | The verify code names and compares a soft clip's inset and bands (`verify-clip-inset-bands.patch`, `f3f5be97`, tag `pin-2026-12-22k`, in the pin from `0642cfaf`): a debug build of the renderer compiles (E0027 without it) | the job `debug check (arm64)`, `cargo check --locked -p kit-node-host` in the dev profile (seen to fail without it: run 51070372088, E0027 at `visuals.rs:131`) | T480 |
 | The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
 | One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
+| A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`) | yes | any service whose answer waits on slow work needs it; opt-in, nothing changes for a handler that does not defer |
 
 ## The patches
 
@@ -1774,9 +1778,9 @@ This is the renderer's part of the running list of patches that their own projec
 
 ### D-Bus: a method call answered later
 
-- **What**: `dbus-deferred-reply.patch` (`proposed/`; T584), written on `b6b84cf9`
-  (`pin-2026-12-23a`). In `rune-dbus` only: 95 lines in `src/server.rs`, one export in
-  `src/lib.rs`, and a changelog fragment:
+- **What**: `dbus-deferred-reply.patch` (this folder; the fork's commit `c1ac1d45`, tag
+  `pin-2026-12-23b`; T584), written on `b6b84cf9` (`pin-2026-12-23a`). In `rune-dbus` only: 95
+  lines in `src/server.rs`, one export in `src/lib.rs`, and a changelog fragment:
   - `CallContext::defer()` takes a call's reply out of the dispatcher's hands and returns a
     `Reply`, which is `Send`. The handler returns at once, so the thread that pumps the
     connection is free for other calls, and the answer is sent later, from any thread, with
@@ -1799,14 +1803,17 @@ This is the renderer's part of the running list of patches that their own projec
   which answers a pending deferred open `Ending` before the name goes.
 - **Tests**: none in the renderer: its own suite is never compiled or run, so a case there
   would be no proof. In the framework, behaviour `launches`, part `serving` (they do not build
-  without the patch): `opens.slow-open-activate` (a slow open deferred, an activate answered
-  meanwhile), `opens.second-slow-open-busy`, `opens.deferred-at-closing` (`Ending` from
-  `release`), and a deferred reply dropped unsent, by a panic and by an early return, answered
-  `Failed` at once.
+  without the patch): `launches.serving.slow-open-activate` (a slow open deferred, an activate
+  answered meanwhile), `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`
+  (`Ending` from `release`), and `.deferred-panic`, `.deferred-early`: a deferred reply dropped
+  unsent, by a panic and by an early return, answered `Failed` at once.
 - **To drop it**: `Application::call` judges an open inline again, holding the thread for up to
   `JUDGE_WITHIN`, and `Busy` is never answered.
 - **Upstream**: general (any service whose answer waits on slow work), opt-in, no change for a
   handler that does not defer: worth offering.
+- **Rebase**: touches `rune-dbus`'s `server.rs` only (`CallContext`, `dispatch_method_call`,
+  `invoke_method`), and one export in `lib.rs`.
+- **In the pin** since 2026-12-23: `c1ac1d45` (tag `pin-2026-12-23b`), on `b6b84cf9` (a).
 
 ## Open
 

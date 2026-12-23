@@ -99,6 +99,9 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
 - `Stalled`: the open's paths were not judged within `JUDGE_WITHIN` (10 s), the message naming the
   path being read then; or earlier opens still wait on such paths (four of them), and this one was
   not begun.
+- `Busy` (T584): the open's paths were not judged within `JUDGE_INLINE` (20 ms) while another
+  open's are still being judged off the serving thread. Nothing of it was taken; our launcher sends
+  it again every 100 ms, within its 12 s.
 
 ## Where the check runs, and what has run before it
 
@@ -107,19 +110,33 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
 The check runs in `kit_core::opens`, beside `check_open`, before the launch is queued for
 `onLaunch`. Nothing of the app's code runs for a refused open.
 
-An open is judged on a thread of its own (`Judge`), and the bus thread waits for it at most
-`JUDGE_WITHIN`, 10 s (the kit coordinator, 2026-12-22). A folder on a disk that has spun down, or
-on a network mount that is slow and not dead, answers its first `stat` after seconds, and the
-person gets the folder. The bound is for the mount that never answers: refused then, `Stalled`.
-10 s is well under the bus's default call timeout (25 s), so the caller gets the app's answer and
-not the bus's; a second start that hands an open over waits 12 s for it.
+An open is judged on a thread of its own (`Judge`), within `JUDGE_WITHIN`, 10 s (the kit
+coordinator, 2026-12-22). A folder on a disk that has spun down, or on a network mount that is slow
+and not dead, answers its first `stat` after seconds, and the person gets the folder. The bound is
+for the mount that never answers: refused then, `Stalled`. 10 s is well under the bus's default
+call timeout (25 s), so the caller gets the app's answer and not the bus's; a second start that
+hands an open over waits 12 s for it.
+
+The serving thread waits for the verdict at most `JUDGE_INLINE`, 20 ms (T584): a `stat` from a
+disk that is awake answers well inside it. Past it, the call's reply is deferred (the bus
+library's `CallContext::defer`, a patch of ours, `kit/patches/rune/dbus-deferred-reply.patch`)
+and a thread of its own answers it when the judging ends, the launch given under the gate as on
+the serving thread. Meanwhile the serving thread takes other calls. One open is judged that way at
+a time: a second one that is slow too is answered `Busy`, its judging let go and counted with the
+stuck reads below. At `closing`, the gate shuts and a pending open is answered `Ending` before
+the name goes. A reply that the thread holding it drops unsent (a panic, an early return) is
+answered `org.freedesktop.DBus.Error.Failed` by the bus library, never left to the caller's
+timeout.
 
 A `stat` on a dead mount cannot be stopped: its thread is left to it, and counted. The count is
 the app's one count of reads stuck in the kernel (`kit_core::stuck`, T584): the judging of opens
 and the looks under callers' roots together. At four still waiting, of either kind, an open is
-refused at once (`Stalled`, saying that earlier reads still wait). So a dead mount holds the bus
-thread 10 s a call for the first four opens, 40 s in all, and then not at all while they stay
-stuck; each that comes back frees one more wait. The command line's own `--open` is judged inline: it holds only that start,
+refused at once (`Stalled`, saying that earlier reads still wait). A judging let go before its
+verdict (a `Busy` open, or one pending at `closing`) is counted the same way until it ends. So
+one deferred open and the four stuck reads are all that one client on a slow mount of its own can
+hold: the serving thread is held 20 ms an open at most, and a dead mount holds no thread of ours
+but the five reads' own (four stuck, one deferred), each 10 s for its verdict and then left to
+the kernel. The command line's own `--open` is judged inline: it holds only that start,
 in the person's terminal.
 
 ### An app the bus starts: option C
@@ -265,13 +282,20 @@ about ten times the worst figure.
     callers share, and our launcher, a new connection each time, is then answered `TooFast`. It
     takes a process of the person's spending its own resources, and gives it no more than ending
     the app would: a written limit.
-  - Still open until T584's last step: the serving thread judges one call at a time, an open for
-    up to 10 s.
+  - The serving thread is held at most `JUDGE_INLINE`, 20 ms, by an open (T584, step 3); one open
+    at a time is judged off it, a second slow one answered `Busy`. What is checked
+    (`launches.serving.*`, the checks' hook `KIT_TEST_SLOW_STAT_MS`): an activate taken while a slow
+    open is judged (`slow-open-activate`), a second slow open answered `Busy` at once
+    (`second-slow-open-busy`) and sent again by our launcher until it is taken
+    (`busy-sent-again`), a pending open answered `Ending` at `closing` (`deferred-at-closing`), and
+    a reply dropped unsent answered `Failed` at once, by a panic and by an early return
+    (`deferred-panic`, `deferred-early`, the hook `KIT_TEST_DEFERRED_ENDS`).
 - A running app's closing shuts the gate from another thread, with no lock shared with a call
-  already past the gate's first reading: that call is still judged, an open for up to 10 s,
-  while the closing ends the process within its bound, and its caller gets `NoReply`, which our
-  launcher does not send again (T584, the open judged off the serving thread). A start by the bus
-  has no such window: its end is decided under the lock a call's first step takes.
+  already past the gate's first reading: that call is still judged, for up to `JUDGE_INLINE`
+  (20 ms) now that an open's judging goes on off the serving thread, while the closing ends the
+  process within its bound. An open already deferred is answered `Ending` by the closing itself.
+  A start by the bus has no such window: its end is decided under the lock a call's first step
+  takes.
 - A link's kind is read from the name the person gave (above).
 - The path may be replaced between the check and the app's own open: the check is a gate, not a
   guarantee (above).

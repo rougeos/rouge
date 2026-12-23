@@ -1253,6 +1253,8 @@ def from_bus(work):
     kept = App(ID + "Kept", "from-bus-kept", QUIET_MS, is_kept=True)
     # Its own, so that the checks of `quiet` below read only their own starts and statuses.
     unseen = App(ID + "Unseen", "from-bus-unseen", QUIET_MS)
+    # Its first call an open whose path the checks' hook makes slow to read (KIT_TEST_SLOW_STAT_MS).
+    slow_first = App(ID + "SlowFirst", "from-bus-slow-first", QUIET_MS, extra={"KIT_TEST_SLOW_STAT_MS": str(SLOW_STAT_MS)})
     app = App(ID, "from-bus")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
@@ -1513,6 +1515,30 @@ def from_bus(work):
                 except subprocess.TimeoutExpired:
                     launcher.kill()
 
+        # A first call that is an open judged off the serving thread (T584, step 3), then an
+        # activate while it is judged: the activate is taken, and it is the start's first launch;
+        # the open is taken when its path is read.
+        slow_path = os.path.join(base, "kit-slow-first")
+        os.makedirs(slow_path, exist_ok=True)
+        pending = slow_first.call_later("Open", f"['file://{slow_path}']", "{}")
+        owned = wait_for(lambda: slow_first.owner(), 20, 0.02)
+        time.sleep(0.3)
+        t = time.monotonic()
+        code, said = slow_first.call("Activate", "{}")
+        activate_ms = round((time.monotonic() - t) * 1000)
+        try:
+            open_out, _ = pending.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            pending.kill()
+            open_out, _ = pending.communicate()
+        wait_for(lambda: len(slow_first.launches()) >= 2, 5, 0.02)
+        fc = slow_first.first_calls()
+        check("launches.from-bus.slow-first-open-then-activate", bool(owned) and code == 0 and activate_ms < 1000 and pending.returncode == 0
+              and slow_first.launches() == [{"kind": "activate"}, {"kind": "open", "paths": [slow_path]}]
+              and slow_first.lines(slow_first.starts) == ["start"] and bool(fc) and fc[-1].get("outcome") == "Taken",
+              {"activate": [code, said[-120:]], "activate_ms": activate_ms, "open": [pending.returncode, open_out.strip()[-200:]],
+               "launches": slow_first.launches(), "starts": slow_first.lines(slow_first.starts), "first_call": fc[-1:]})
+
         # A panic in the handler (KIT_TEST_PANIC_IN_CALL, the checks' hook; the bus library catches
         # none): the serving thread unwinds, its guard marks it gone, and the start ends at once,
         # status 0, none of the app's code run, rather than waiting on a thread that is no more.
@@ -1527,7 +1553,7 @@ def from_bus(work):
               {"call": [code, said[-160:]], "status": panics.lines(panics.status), "call_to_end_ms": ms, "app": panics.events(),
                "first_call": fc[-1:], "stderr": None if fc else panics.lines(panics.err)[-5:]})
     finally:
-        for x in (app, quiet, edge, held, panics, kept, unseen):
+        for x in (app, quiet, edge, held, panics, kept, unseen, slow_first):
             os.remove(x.service)
             x.stop()
 
@@ -1758,6 +1784,137 @@ def serving(work):
     finally:
         slow.stop()
     wait_for(lambda: owner_pid() is None, 10, 0.05)
+    deferred(work)
+
+
+def gdbus_later(member, *args):
+    """A call on the app's interface, sent now and read later (`ended`): its status, what gdbus
+    said, and how long it took."""
+    t = time.monotonic()
+    p = subprocess.Popen(["gdbus", "call", "--session", "--dest", ID, "--object-path", PATH, "--method",
+                          f"org.freedesktop.Application.{member}", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def ended(timeout=15):
+        try:
+            out, _ = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, _ = p.communicate()
+            return None, out.strip(), None
+        return p.returncode, out.strip(), round((time.monotonic() - t) * 1000)
+    return ended
+
+
+# How long the checks' hook makes reading an open's path named kit-slow* (KIT_TEST_SLOW_STAT_MS).
+SLOW_STAT_MS = 1500
+
+
+def deferred(work):
+    """An open whose paths are slow to read is judged off the serving thread (T584, step 3): the
+    thread is free for other calls meanwhile, one such open at a time (a second is answered Busy,
+    and our launcher sends it again), closing answers it Ending at once, and its reply, dropped
+    unsent by the thread that judges it, is answered Failed at once, not left to the caller's
+    timeout."""
+    folders = {}
+    for name in ("kit-slow-a", "kit-slow-b", "kit-slow-c", "kit-slow-d", "kit-slow-e", "kit-slow-f"):
+        folders[name] = os.path.join(work, "deferred-paths", name)
+        os.makedirs(folders[name], exist_ok=True)
+    uri = lambda name: f"['file://{folders[name]}']"
+    hooks = {"KIT_TRACE_LAUNCH": "1", "KIT_TEST_SLOW_STAT_MS": str(SLOW_STAT_MS)}
+    s = Started(work, "serving-defer", PLAIN, extra=hooks)
+    try:
+        if not (wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05) and s.wait_launches(1)):
+            check("launches.serving.defer-owns", False, {"stderr": s.stderr()})
+            return
+        pause()
+        # A slow open, then an activate while it is judged: the activate is answered and taken at
+        # once, the open when its paths are read.
+        slow = gdbus_later("Open", uri("kit-slow-a"), "{}")
+        time.sleep(0.2)
+        t = time.monotonic()
+        code, said = gdbus("Activate", "{}")
+        activate_ms = round((time.monotonic() - t) * 1000)
+        activated = s.launches()[1:]
+        open_code, open_said, open_ms = slow()
+        s.wait_launches(3, 3)
+        hooked = len(traced(s, "deferred")) == 1
+        check("launches.serving.slow-open-activate", code == 0 and activate_ms < 500 and activated == [{"kind": "activate"}]
+              and open_code == 0 and open_ms is not None and SLOW_STAT_MS - 100 <= open_ms < SLOW_STAT_MS + 2000
+              and s.launches()[1:] == [{"kind": "activate"}, {"kind": "open", "paths": [folders["kit-slow-a"]]}] and hooked,
+              {"activate": [code, said[-120:]], "activate_ms": activate_ms, "open": [open_code, open_said[-200:]], "open_ms": open_ms,
+               "launches": s.launches()[1:], "hooks": None if hooked else NO_HOOKS})
+
+        # A second slow open while the first is judged: answered Busy at once, nothing taken; the
+        # first is taken.
+        pause()
+        before = len(s.launches())
+        first = gdbus_later("Open", uri("kit-slow-b"), "{}")
+        time.sleep(0.2)
+        t = time.monotonic()
+        code, said = gdbus("Open", uri("kit-slow-c"), "{}")
+        busy_ms = round((time.monotonic() - t) * 1000)
+        first_code, first_said, _ = first()
+        s.wait_launches(before + 1, 3)
+        check("launches.serving.second-slow-open-busy", code != 0 and "com.rougeos.Launch.Busy" in said and busy_ms < 500
+              and first_code == 0 and s.launches()[before:] == [{"kind": "open", "paths": [folders["kit-slow-b"]]}],
+              {"second": [code, said[-200:]], "busy_ms": busy_ms, "first": [first_code, first_said[-160:]], "launches": s.launches()[before:]})
+
+        # The same through our launcher: a second start whose open is answered Busy sends it again
+        # until the first is done, and its own open is then taken.
+        pause()
+        before = len(s.launches())
+        first = gdbus_later("Open", uri("kit-slow-d"), "{}")
+        time.sleep(0.2)
+        code, said = s.again("--open", folders["kit-slow-e"], extra={"KIT_TRACE_LAUNCH": "1"})
+        first_code, first_said, _ = first()
+        s.wait_launches(before + 2, 3)
+        again = [l for l in said.splitlines() if '"what":"again"' in l]
+        check("launches.serving.busy-sent-again", code == 0 and first_code == 0 and len(again) >= 1
+              and s.launches()[before:] == [{"kind": "open", "paths": [folders["kit-slow-d"]]}, {"kind": "open", "paths": [folders["kit-slow-e"]]}],
+              {"start": [code, said[-300:]], "sent_again": len(again), "first": [first_code, first_said[-160:]], "launches": s.launches()[before:]})
+
+        # A slow open being judged when the app quits: answered Ending at once (our launcher sends
+        # it again to the next process), and not taken.
+        pause()
+        before = len(s.launches())
+        pending = gdbus_later("Open", uri("kit-slow-f"), "{}")
+        time.sleep(0.2)
+        t = time.monotonic()
+        quit_code, quit_said = gdbus("ActivateAction", "quit", "[]", "{}")
+        code, said, _ = pending()
+        ending_ms = round((time.monotonic() - t) * 1000)
+        ended = wait_for(lambda: not s.alive(), 5, 0.02)
+        check("launches.serving.deferred-at-closing", quit_code == 0 and code != 0 and "com.rougeos.Launch.Ending" in said
+              and ending_ms < SLOW_STAT_MS - 300 and bool(ended) and not any(l.get("kind") == "open" for l in s.launches()[before:]),
+              {"quit": [quit_code, quit_said[-120:]], "open": [code, said[-200:]], "quit_to_answer_ms": ending_ms, "ended": bool(ended),
+               "launches": s.launches()[before:]})
+    finally:
+        s.stop()
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+
+    # The thread that answers a deferred open ends before it answers, by a panic and by returning
+    # early (KIT_TEST_DEFERRED_ENDS): its reply, dropped unsent, is answered Failed at once, and
+    # the app goes on serving.
+    for how in ("panic", "early"):
+        e = Started(work, f"serving-ends-{how}", PLAIN, extra={**hooks, "KIT_TEST_DEFERRED_ENDS": how})
+        try:
+            if not (wait_for(lambda: owner_pid() == e.p.pid, 30, 0.05) and e.wait_launches(1)):
+                check(f"launches.serving.deferred-{how}", False, {"stderr": e.stderr()})
+                continue
+            pause()
+            t = time.monotonic()
+            code, said = gdbus("Open", uri("kit-slow-a"), "{}")
+            ms = round((time.monotonic() - t) * 1000)
+            after = gdbus("Activate", "{}")
+            e.wait_launches(2, 3)
+            hooked = len(traced(e, "deferred")) == 1
+            check(f"launches.serving.deferred-{how}", code != 0 and "org.freedesktop.DBus.Error.Failed" in said and ms < 1000
+                  and after[0] == 0 and e.alive() and e.launches()[1:] == [{"kind": "activate"}] and hooked,
+                  {"open": [code, said[-200:]], "open_ms": ms, "activate_after": [after[0], after[1][-120:]], "alive": e.alive(),
+                   "launches": e.launches()[1:], "hooks": None if hooked else NO_HOOKS})
+        finally:
+            e.stop()
+        wait_for(lambda: owner_pid() is None, 10, 0.05)
 
 
 def main():
