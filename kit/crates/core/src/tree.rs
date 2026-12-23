@@ -607,7 +607,7 @@ impl Tree {
 
     /// What the app says of the window that `root` is of: nothing in an app whose window has no node.
     pub fn window_props(&self, root: NodeId) -> Option<&WindowProps> {
-        self.nodes.get(&root).and_then(|n| n.props.window.as_ref())
+        self.nodes.get(&root).and_then(|n| n.props.window.as_deref())
     }
 
     /// The windows at the top of the tree, in order, each with its `id`.
