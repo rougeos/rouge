@@ -59,7 +59,7 @@ use smithay::{
 };
 
 use crate::blur::{Cache, MaterialDraw, MaterialElement, draw_onto, merge, parts_px};
-use crate::damage::{App, Counted};
+use crate::damage::{App, Counted, share};
 use crate::fill::{FillElement, Tint};
 use crate::render::{OutElem, OutElems, RoundDraw, popup_from, popup_px, read_back};
 use crate::state::{Comp, win_id};
@@ -559,6 +559,7 @@ pub fn keep_gles(r: &mut GlesRenderer, last: &Last<'_>, blur: &Cache<GlesTexture
     let (mut elems, region) = parts(r, last, blur)?;
     let cuts = crate::blur::programs(r);
     crate::fill::prepass_gles(r, &mut elems, last.scale, last.out, &mut Default::default(), cuts);
+    share(&mut elems, last.scale);
     let mut tex = Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, (region.size.w, region.size.h).into()).map_err(|e| e.to_string())?;
     {
         let mut target = r.bind(&mut tex).map_err(|e| e.to_string())?;
@@ -571,6 +572,7 @@ pub fn keep_gles(r: &mut GlesRenderer, last: &Last<'_>, blur: &Cache<GlesTexture
 pub fn keep_pixman(r: &mut PixmanRenderer, last: &Last<'_>, blur: &Cache<PixmanTexture>) -> Result<(Picture, Rect), String> {
     let (mut elems, region) = parts(r, last, blur)?;
     crate::fill::prepass_pixman(r, &mut elems, last.scale, last.out, &mut Default::default());
+    share(&mut elems, last.scale);
     let size: Size<i32, BufferCoords> = (region.size.w, region.size.h).into();
     let mut image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, size).map_err(|e| format!("{e:?}"))?;
     let px = {
