@@ -83,6 +83,7 @@ where an app finds them by walking up from its own folder. So:
 **Where it keeps its files.** `appFolders()` of `@rouge-kit/system` gives the app its own `data`,
 `cache` and `temporary` folders ([its README](../packages/system/README.md#the-apps-own-folders)). An app
 never puts such a path together from its id, and goes on with memory alone where there is no cache.
+`npm run dev` gives a development app folders of its own, apart from the installed app's (the same README).
 
 **What it starts.** Two kinds of program, and they get different folders:
 
