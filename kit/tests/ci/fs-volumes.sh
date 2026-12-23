@@ -11,7 +11,7 @@ repo=$(cd "$(dirname "$0")/../../.." && pwd)
 image=$(docker inspect -f '{{.Image}}' kit-box)
 dir=$(mktemp -d); t0=$SECONDS; failed=0
 unmount() { mountpoint -q "$dir/$1" && sudo umount "$dir/$1"; }
-trap 'for v in btrfs ext4 stick; do unmount $v || true; done; rm -rf "$dir"' EXIT
+trap 'for v in btrfs ext4 stick small; do unmount $v || true; done; rm -rf "$dir"' EXIT
 
 check() { # check NAME yes|no SEEN
   if [ "$2" = yes ]; then echo "PASS fs-volumes.$1: $3"; else echo "FAIL fs-volumes.$1: $3"; failed=$((failed + 1)); fi
@@ -56,14 +56,18 @@ echo one >"$dir/stick/a"
 answer=$(identify stick a)
 check "stick.unavailable" "$(same "$(grep -c 'cannot prove which item it is$' <<<"$answer")" 2)" "$kind: $(tr '\n' ' ' <<<"$answer")"
 
+# A volume that a copy fills.
+mkdir "$dir/small"; truncate -s 16M "$dir/small.img"; mkfs.ext4 -q "$dir/small.img"; mount_ small
+sudo chown "$(id -u):$(id -g)" "$dir/small"
+
 # Every file operation's own checks, with btrfs (a person's home) and then ext4 as the temporary
 # folder they work in.
 for fs in btrfs ext4; do
-  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" bash -c '
+  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_SMALL=/v/small bash -c '
     for f in $(ls -t /src/kit/target/debug/deps/kit_core-* | grep -v "\.d$"); do
       if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" fs:: --nocapture; fi
     done; echo "no test program of kit-core"; exit 1' 2>&1) && ok=yes || ok=no
-  grep -E "^/v/.*(numbers|names in|identities)|skipped" <<<"$out" || true
+  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|skipped" <<<"$out" || true
   [ $ok = yes ] || echo "$out" | tail -60
   check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 done
