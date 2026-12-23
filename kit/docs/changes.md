@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
+  capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
+  2px more."). The pair stays centered on the controls' line, and a title alone does not move.
+  **Note.**
+
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
   as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
