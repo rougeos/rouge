@@ -1,8 +1,9 @@
 # Open, Save and Open With for every app: what stands between the portal and Files
 
 A design for the kit, apps and OS coordinators (T625, step 2; T659, T340, T341). Nothing is built, and
-nothing is before the owner has chosen the place of section 2. "Read" means read in the source of the
-image's portal, xdg-desktop-portal 1.22.1; "tried" is said where it was.
+nothing will be before the owner has chosen the place in section 2. "Read" means read in the source of the
+image's portal, xdg-desktop-portal 1.22.1. Nothing here has been tried yet: a trial of the real
+portal, with stand-ins for Files and for the service, is written and waits for the build machine.
 
 The owner has decided that Files draws the Open and Save dialogs, in its own process (D508, D509).
 This says who answers the portal, and what happens when Files crashes or hangs.
