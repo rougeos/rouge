@@ -165,8 +165,9 @@ Menus, dropdowns and popovers are T760.
 **Settled, left as they are** (not reopened): the switch (T147; D229, the owner: "Don't update the
 current switch animation"); the now-playing panel and the shell bar's overlay pill, on their
 "Current" motion (T313, T344, the owner: "0.3s is the right duration, with bounce 0.15 and 50%
-overlap"); the animated number, its spring, queue and blur trail (T283: on Resize its leaving digit
-is gone before it is seen to roll, measured in T291); CrossFade's queue (T342). The
+overlap"); the animated number, its spring, queue and blur trail (T283; on Resize the roll takes
+longer to come to rest, 0.28 s against 0.24, and its leaving digit, gone at 0.1 s on both, is seen
+for a smaller part of it); CrossFade's queue (T342). The
 lock screen's timings and the window animation are listed by the coordinator as settled; not
 changed here. What the code shows for those two: the lock screen's leaving is a spring of 0.7 s,
 the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its own defaults.
