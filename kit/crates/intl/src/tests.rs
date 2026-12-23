@@ -131,6 +131,20 @@ fn a_value_of_a_kind_this_version_does_not_know_is_missing() {
     assert_eq!(shown(&parts), "{$when}, {$who}, {$is}, {$n}, Ada");
 }
 
+/// The functions that the TypeScript package does not read yet, which `cases.json` has not.
+#[test]
+fn a_format_has_the_options_it_reads_and_no_other() {
+    let refused = |message: &str| Message::parse(message).unwrap_err().what;
+    assert_eq!(refused("{$when :date length=full}"), "the option length=full of :date is not supported (it reads fields=year-month-day|year-month-day-weekday|month-day|month-day-weekday|year-month|weekday length=long|medium|short)");
+    assert_eq!(refused("{$when :relative}"), "the function :relative is not supported");
+    assert_eq!(refused("{$when :kit:date}"), "the function :kit:date is not supported");
+    assert_eq!(refused("{$price :currency}"), ":currency takes one option, the currency's code: currency=EUR");
+    assert_eq!(refused("{$price :currency currency=eur}"), ":currency takes one option, the currency's code: currency=EUR");
+    assert_eq!(refused(".input {$when :date}\n.match $when\n* {{a}}"), "$when is chosen on with :date: only :integer, :number and :string choose");
+    let written = "{$when :kit:relative style=short} {$price :currency currency=EUR}";
+    assert_eq!(Message::parse("{ $when  :kit:relative style = |short| } {$price :currency currency=EUR}").unwrap().to_string(), written);
+}
+
 #[test]
 fn a_time_is_read_as_it_is_written() {
     for (ms, text) in [

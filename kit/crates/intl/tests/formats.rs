@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use icu_list::provider::ListAndV1;
+use icu_provider::DataMarker;
 use kit_intl::{message_id, Clock, FormatData, Msg, Texts, Value};
 
 /// 2026-12-18T14:05:00Z, a Friday.
@@ -190,6 +192,12 @@ fn the_file_is_mapped_and_another_release_s_is_refused() {
     assert!(of("half", &french[..french.len() / 2]).is_err());
     assert!(of("other", b"not such a file at all, and longer than its first field").is_err());
     assert!(FormatData::open(folder.join("missing")).is_err());
+    // Another release's file is a file like this one, whose kinds of data have other names.
+    let name = ListAndV1::INFO.id.hashed().to_bytes();
+    let at = french.windows(4).position(|bytes| bytes == name).unwrap();
+    let mut renamed = french.clone();
+    renamed[at] ^= 1;
+    assert!(of("renamed", &renamed).is_err());
 }
 
 /// The machine's zone, in a process of its own whose zone is set.
