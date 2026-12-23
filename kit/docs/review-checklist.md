@@ -126,6 +126,9 @@ answer (see [What the checks cover](#what-the-checks-cover)).
   ring turned off outside the lists) and 43 for the library's components, and 34 for the
   components and the apps.
 - `packages/components/test/spelling.test.mjs` answers 6 for exported names.
+- `packages/components/test/motion-one-offs.test.mjs` answers 29 for durations and curves, in `kit/`
+  and `apps/`: a component names a purpose of the standard motion ([motion](motion.md)), and what
+  keeps a curve of its own is listed there with the reason.
 - The style compiler fails the build on a class it cannot draw exactly, a class with no effect,
   and the variants and motion classes [the style README](../packages/style/README.md) calls errors.
 - Every other line is read by the reviewer.

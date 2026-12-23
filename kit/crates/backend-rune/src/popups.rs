@@ -744,14 +744,13 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
             && !WINDOW_FOCUSED.get()
             && s.host.as_ref().is_some_and(|h| h.has_live_popups() && !h.owns_keyboard_focus())
     });
-    if left {
+    // Where the display server says itself that the window is no longer the active one, that is
+    // what counts (activation.rs).
+    if left && h.window_activated.is_none() {
         if tracing() {
             eprintln!("kit: overlay-window-left wall={:.1}", crate::now_ms());
         }
-        // What a press outside closes, in popups and in the window alike (T560); and the window
-        // now looks inactive (view.rs kept it active while its popup held the keyboard).
-        crate::overlay::window_left(h);
-        h.window_inactive = true;
+        crate::activation::left_from_popup(h);
         changed = true;
     }
     // What the popups' own layouts, and anchors laid out in them, reported meanwhile.
@@ -784,22 +783,19 @@ mod tests {
     }
 }
 
-/// The window gained or lost the keyboard.
 /// Whether a popup of this window is open: ours only, the ones this module opened from the
 /// window's own popup host (another window's or another app's never count). While one is, the
-/// keyboard leaving the window may only have gone to it, so view.rs does not close the window's
-/// overlays for it (T560's close on focus loss). When the window truly loses the keyboard (another
-/// app's window clicked, a change of workspace): a press outside a popup with a grab closes the
-/// menu and reaches no window (D63), the keyboard going back to this window, which stays active;
-/// a second press on the other window then takes the keyboard from this one, with no popup open,
-/// and view.rs closes what a press outside closes and draws it inactive. A popup that holds the
-/// keyboard and loses it to another window (a change of workspace) makes `poll` do the same
-/// (overlay.rs `window_left`). Checked by `os.surface.focus-away` and `os.surface.reactivated`
-/// (test/overlay_surfaces.py).
+/// keyboard leaving the window may only have gone to it, so activation.rs does not take the
+/// window for left. A press outside a popup with a grab closes the menu and reaches no window
+/// (D63), the keyboard going back to this window, which stays active; a second press on the other
+/// window then takes the keyboard from this one, with no popup open. Checked by
+/// `os.surface.focus-away` and `os.surface.reactivated` (test/overlay_surfaces.py), and the
+/// keyboard taken from an open popup by `active.*.menu-taken` (test/active_look.py).
 pub(crate) fn has_popups() -> bool {
     enabled() && ST.with(|s| s.try_borrow().is_ok_and(|s| s.host.as_ref().is_some_and(|h| h.has_live_popups())))
 }
 
+/// The window gained or lost the keyboard.
 pub(crate) fn parent_focus(focused: bool) {
     if tracing() {
         eprintln!("kit: overlay-window-focus focused={focused} wall={:.1}", crate::now_ms());

@@ -168,6 +168,7 @@ export const Select: FC<SelectProps> = props => {
           label={label}
           entries={options as MenuEntry[]}
           role="listbox"
+          control={key}
           overlay={{ anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: !hold.isHeld, restore: false }}
           initial={current || undefined}
           selected={current}

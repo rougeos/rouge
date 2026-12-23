@@ -610,6 +610,30 @@ def popup_grabs(renderer, target, work):
         stop(comp, log)
 
 
+def popup_parents(renderer, target, work):
+    """A popup's parents are walked by the compositor, at most 32 of them, and none may repeat:
+    what a client asks for, each on a compositor of its own, whether that client is ended, and
+    that the compositor answers after."""
+    asked = (("32", False), ("33", True), ("own", True), ("round", True), ("again", True), ("twice", True), ("no-role", True))
+    for how, refused in asked:
+        rt = os.path.join(work, f"{renderer}-popup-parents-{how}")
+        os.mkdir(rt, 0o700)
+        comp, ctl, cenv, log = start(renderer, target, rt, "wayland-popup-parents")
+        p = Probe(target, cenv)
+        try:
+            p("toplevel 300 200 3355aa")
+            r = p(f"popup-parents {how}", timeout=5)
+            try:
+                answers = ask(ctl, {"cmd": "info"}, timeout=5).get("ok") is True
+            except (OSError, ValueError):
+                answers = False
+            check(answers and (r.startswith("dead") and "error 3 " in r if refused else r == "ok"),
+                  f"{renderer}: popups with the parents `{how}`: {r}, want {'the client ended' if refused else 'ok'}; the compositor answers after: {answers}")
+        finally:
+            p.close()
+            stop(comp, log)
+
+
 def bad_options(target):
     """Security 18: options that would break the output are refused (exit 2);
     security 11: a control socket outside XDG_RUNTIME_DIR is refused, first:
@@ -1150,11 +1174,10 @@ class Sandbox:
 # is added, or that goes to someone else, changes here as well.
 EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
-    "xdg_activation_v1", "wl_data_device_manager", "zwp_primary_selection_device_manager_v1", "zwp_pointer_gestures_v1", "wp_presentation",
-    "wl_output", "zxdg_output_manager_v1", "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
-    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
-    "rouge_popup_exit_manager_v1"}
-NOT_APPS = {"wp_security_context_manager_v1"}
+    "xdg_activation_v1", "wl_data_device_manager", "zwp_pointer_gestures_v1", "wp_presentation", "wl_output", "zxdg_output_manager_v1",
+    "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
+NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1", "zwp_idle_inhibit_manager_v1"}
 
 
@@ -1219,6 +1242,27 @@ def sandboxed(renderer, target, work):
             got = set(pr("globals").split()) - {"zwp_linux_dmabuf_v1"}  # (on a graphics card only)
             check(got == want, f"{renderer}: {who} is offered what the table says: {len(got)} globals, "
                                f"besides {sorted(got - want)}, without {sorted(want - got)} (T609)")
+
+        # Copy and paste, both ways between a program of the person's and an
+        # app: what is copied. What is only selected is nobody's (no global
+        # of it in the table above), and nor is a way around the keyboard's
+        # focus (a data-control one).
+        for i, (who, a, b) in enumerate((("a program of the person's to an app", person, app), ("an app to a program of the person's", app, person))):
+            for pr in (a, b):
+                pr("clipboard")
+            a("extra 1 60 40 335533")  # (the newest window has the keyboard)
+            a(f"copy from {i}")
+            # (In the second round it holds the offer of its own copy.)
+            early = b("paste")
+            if early == "asked":
+                a("frame 200")
+                early = b("pasted")
+            check(f"from {i}" not in early, f"{renderer}: a client without the keyboard cannot read what is copied: {early!r} (T609)")
+            b("extra 1 60 40 553333")
+            asked = b("paste")
+            a("frame 200")
+            r = b("pasted") if asked == "asked" else asked
+            check(r == f"text from {i}", f"{renderer}: copy and paste from {who}: {r!r} (T609)")
 
         # A global it was not told of, by its number.
         numbers = wire(path).globals
@@ -1451,11 +1495,14 @@ def unreadable(renderer, target, work):
                 r = a("frame 1000")
                 wid = wait_for(lambda: next((w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before and w["mapped"]), None), 5)
                 w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == wid), None)
+                # The pointer on the window, drawn there; then the cut, and one move off it: its
+                # pixels that were under the pointer are drawn again. (Off and back on would be
+                # two moves in one pass: the same picture, and no frame due.)
+                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 50, "y": w["y"] + 50})
+                time.sleep(0.04)
                 a("pool-cut")
                 drawn0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
-                # Off the window, then over it: its pixels under the pointer are drawn again.
                 ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
-                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 50, "y": w["y"] + 50})
                 ok = wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] > drawn0, 1.0, 0.01)
                 after.append(bool(ok))
                 if a("frame 200", timeout=3) != "done 1":
@@ -1947,6 +1994,64 @@ def shell(renderer, target, work):
     check(gone and comp.returncode == 0, f"{renderer}: on a clean exit (status {comp.returncode}) the shell process is ended (T241)")
     quitter.close()
     stayer.close()
+
+
+def callback_times(renderer, target, work):
+    """T609: what a client is told of a frame's time does not hold how long
+    the compositor took to draw it (here 40 ms, as a slow blur would): the
+    frame callback comes when the pass begins, and the presentation time is
+    of then where no hardware says it. Also for a surface shown for the
+    first time; and one that is uncovered gets its callback soon after."""
+    rt = os.path.join(work, renderer + "-callback-times")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-callback-times", {"ROUGE_COMPOSITOR_TEST_DRAW_MS": "40"},
+                                 ("--shell", f"{probe} --connect {sock}"))
+    sh, probes = None, []
+    try:
+        sh = ShellProbe(listener)
+        sh("layer bar top 0 30 202020 anchor=tlr first")
+        got = sh("layer-first 1000 1 1")
+        m = re.search(r"after (-?\d+) (-?\d+)$", got)
+        check(m and 0 <= int(m[1]) <= int(m[2]) - 30,
+              f"{renderer}: a new surface's callback comes when its first pass begins, at least 30 ms before the frame's end: {got} (T609)")
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 200 150 3355aa")
+        rows = []
+        for _ in range(5):
+            time.sleep(0.1)
+            rows.append([float(x) for x in a("timed").split()[1::2]])
+        # (The least of five: a loaded machine makes one late, never early.)
+        callback, shown = (min(r[i] for r in rows) for i in (0, 1))
+        check(0 <= callback <= 15 and 0 <= shown <= 15,
+              f"{renderer}: a frame that takes 40 ms to draw: its callback {callback} ms after the commit, presented at {shown} (T609)")
+        # Covered, it is told once a second; uncovered, at once again.
+        top = Probe(target, cenv)
+        probes.append(top)
+        top("toplevel 300 200 aa3355 fullscreen")
+        time.sleep(0.2)
+        a("frame 1500")
+        a.p.stdin.write("frame 1500\n")
+        a.p.stdin.flush()
+        time.sleep(0.2)
+        early = select.select([a.p.stdout], [], [], 0)[0] != []
+        t = time.monotonic()
+        top.close()
+        r = a.p.stdout.readline().strip()
+        took = (time.monotonic() - t) * 1000
+        check(not early and r == "done 1" and took < 400,
+              f"{renderer}: a covered window's callback waits (came early: {early}), and comes {took:.0f} ms after it is uncovered: {r} (T609)")
+    finally:
+        for p in (sh, *probes):
+            if p:
+                p.close()
+        stop(comp, log)
+        listener.close()
 
 
 def cascade(renderer, target, work):
@@ -9949,11 +10054,17 @@ def first_place(renderer, target, work):
         close_all()
 
         # Bounds: told at the first configure, the usable area less the
-        # bar; an app that keeps within them opens fitted at its first frame.
+        # margin at each end and the bar; an app that keeps within them opens
+        # fitted at its first frame, clear of the area's edges (T668).
         pr, before = new(300, 700, "server bounds")
         w = newest(before)
-        check(w is not None and w["height"] == UH - BAR and inside(w),
+        check(w is not None and w["height"] == UH - 2 * M - BAR and inside(w),
               f"{name}: a client that keeps within its bounds opens fitted at its first frame: {rect(w)} (place, bounds)")
+        close_all()
+        pr, before = new(900, 700, "bounds")
+        w = newest(before)
+        check(w is not None and rect(w) == (M, M, SIZE[0] - 2 * M, UH - 2 * M),
+              f"{name}: one too big on both sides opens {M} points in from each end of the area: {rect(w)} (place, bounds, both sides)")
         close_all()
 
         # A geometry of a huge height with a server bar: no overflow.
@@ -13354,14 +13465,17 @@ def popup_exit(renderer, target, work):
         ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
         r = p("popup-at 160 110 200 120 22aa22 grab last")
         p("popup-exit standard")
+        # The pointer is where the press will be, and its own picture there is not judged.
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+        arrow = {(x, y) for x in range(40) for y in range(40)}
         shown = on.settled()
         on.hold(0)
         s0 = on.told()["stats"]["made"]
         ask(ctl, {"cmd": "test_click", "x": 2, "y": 2})
-        far1, n1 = apart(shown, on.settled()), on.told()["stats"]["made"] - s0
+        far1, n1 = apart(shown, on.settled(), arrow), on.told()["stats"]["made"] - s0
         done = p("popup-done")
         p("popup-destroy")
-        far2, n2 = apart(shown, on.settled()), on.told()["stats"]["made"] - s0
+        far2, n2 = apart(shown, on.settled(), arrow), on.told()["stats"]["made"] - s0
         check(r == "ok done 0" and (n1, n2) == (1, 1) and far1[0] <= 2 and far2[0] <= 2,
               f"{name}: a menu dismissed by a press outside: the screen as with it open, {far1} before its client destroys it "
               f"and {far2} after; {n1} then {n2} pictures made ({r}, {done}) (dismissed)")
@@ -14285,7 +14399,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
+    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
     # T377: measured on the remote build machine (pixman 2.7 s, gles 5.6 s
     # with four scales), one and a half times that for a hosted runner and
     # the fifth scale; pixman has no comparison.
@@ -14313,11 +14427,12 @@ STEP_SECONDS = {
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
-    # T609: not yet measured on a runner; 4.8 s, 3.8 s and 0.8 s on
-    # the remote build machine and an arm64 one.
+    # T609: not yet measured on a runner; 6 s, 9 s and 4 s on an
+    # arm64 build machine.
     "connections": (7, 7),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3),
+    "callback_times": (4, 4),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
     "nobody_there": (17, 17),
@@ -14330,7 +14445,7 @@ STEP_SECONDS = {
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
-    "popup_exit": (20, 19),
+    "popup_exit": (21, 22),
     # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
     # the same at 2 CPUs; not yet measured on a runner.
     "popup_keyboard": (22, 22),
@@ -14437,7 +14552,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, popup_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

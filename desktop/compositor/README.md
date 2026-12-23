@@ -238,9 +238,12 @@ shares no build with the renderer.
   committed before the first frame, which is drawn in full: today, the wallpaper. The
   pixel-identical first frame and the fade are a later stage.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
-  seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
+  seat (keyboard, pointer), data device, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
   shell's processes only (below, and "Security notes").
+  - There is no primary selection (the owner, T609): text that is only selected is given to no
+    app, so a middle click does not paste it. Nor is there a data-control protocol, which would
+    give a client what is copied without its window having the keyboard.
   - xdg-decoration answers client-side unless a client asks for server side: then it gets our
     frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
     own. Smithay at our pin sends the decoration's configure only
@@ -476,8 +479,9 @@ shares no build with the renderer.
   bar counted); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
   until the client acknowledges a configure carrying it, so a configure sent or held back meanwhile
   carries it too; later configures do not repeat it (T299). When the area is shorter than a bar and a point, the output is used
-  instead. Its first configure tells it that area's size as its bounds, less the bar when it asked
-  for a server frame. It gets the keyboard (unless a menu
+  instead. Its first configure tells it that area's size less 8 points at each end as its bounds, less
+  the bar when it asked for a server frame: the size a window too big is fitted to, so that an app
+  that keeps within its bounds clears the bar and the dock (T668). It gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click: a press on an inactive window's
   own surface is sent to its app first, while the window is still inactive, and the window comes
   forward at that button's release; at once if the app answers the press with a popup grab, a move
@@ -532,10 +536,13 @@ shares no build with the renderer.
   `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
   the painter's nine-slice picture for the active or inactive state, placed as far outside the
   window as the painter says: each is asked with room for the design's largest reach,
-  `SHADOW_REACH_MAX` (59 points, the active window's token: `0 18px 41px`; T329, T155), in the
-  protocol's 512 pixels a side (a radius up to 68 points at scale 2). Without a shadow piece (none
+  `SHADOW_REACH_MAX` (59 points, the active window's token: `0 18px 41px`; T329, T155), and for
+  the corners' whole curve (`corner_run`: 1.25 times the radius, and the line's outside it; with
+  less, the painter's corner is squashed and the line stands off the window there, T622), in the
+  protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
-  16 points deep: a window is never left without one. The corners (T377) depend on the renderer:
+  16 points deep, with the design's line one point wide just outside the edge (T622), which is in
+  the piece too: a window is never left without one. The corners (T377) depend on the renderer:
   - On OpenGL ES, the window's surfaces (its subsurfaces too) are cut to its rounded rectangle as
     they are drawn, in a shader (`src/render.rs`, `Rounded`): the design's continuous corner
     (a superellipse spanning 1.25 times the radius, as `corner-continuous` draws it), at the
@@ -827,8 +834,8 @@ shares no build with the renderer.
   comes with the shortcuts.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
-  clients get their frame callbacks, and the next frame is tried again later, after a pause that
-  doubles with each failure up to a second. One case is not dropped (T588): when the frame's draw
+  clients have had their frame callbacks at its start, and the next frame is tried again later,
+  after a pause that doubles with each failure up to a second. One case is not dropped (T588): when the frame's draw
   fails on one element, the frame is drawn again at once, once, whole, without that element. On
   the CPU painter a client's shm buffer is read at each draw, not copied at commit, and a read
   that faults (its pool's file cut under it) fails that draw and ends the client, as the library
@@ -846,6 +853,30 @@ shares no build with the renderer.
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
+- **When a client may draw again** (T609). Frame callbacks go out when a frame's pass begins, before
+  anything of it is composed, so a client draws its next frame while the compositor draws this one,
+  and its callback does not tell how long that takes (a blur behind another's window). A surface that
+  a frame uncovers gets its callback one refresh after that frame's pass began. The presentation time
+  is the hardware's; where there is none (a virtual screen, the headless one) it is when the pass
+  began. What it gives, on the headless screen, with a client that draws at each callback (5 s a row,
+  60 Hz, two runs each on an arm64 build machine, a test's added time to each frame,
+  `ROUGE_COMPOSITOR_TEST_DRAW_MS`):
+
+  | The compositor draws for | The client draws for | Refreshes missed of 300, after the draw / before it | Press to screen, mean ms, after / before |
+  | --- | --- | --- | --- |
+  | nothing | 4 ms | 0, 0 / 0, 0 | 46, 44 / 44, 43 |
+  | 3 ms | 4 ms | 0, 0 / 2, 0 | 39, 39 / 46, 44 |
+  | 3 ms | 10 ms | 33, 24 / 2, 0 | 46, 45 / 45, 44 |
+  | 3 ms | 14 ms | 90, 87 / 2, 6 | 62, 60 / 45, 46 |
+  | 8 ms | 4 ms | 8, 6 / 0, 0 | 37, 35 / 44, 44 |
+  | 8 ms | 10 ms | 133, 136 / 0, 0 | 66, 67 / 45, 44 |
+  | 14 ms | 4 ms | 129, 133 / 3, 15 | 61, 66 / 44, 48 |
+  | 14 ms | 14 ms | 183, 189 / 54, 61 | 73, 75 / 51, 56 |
+
+  A client that draws fast loses what the compositor's drawing takes, because it looks at its input
+  that much earlier; one that needs more than what is left of the refresh misses far fewer. Only a
+  window that is drawing all the time waits for callbacks: one at rest draws at once on a press,
+  before and after alike.
 - **The pointer.** Our vector set when there is a painter (above, and
   [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
   every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
@@ -1013,7 +1044,7 @@ What a client can and cannot do today:
   sandbox, or the shell only, which is also the rule for a global that is not in the list. It is
   asked when a client is told of the globals and when it binds one. What an app may have is the
   owner's to rule (D184, `docs/proposals/security-context.md`); until then an app gets what every client
-  got before, and only the security context's own global is kept from it. Nothing privileged is
+  got before, and only the security context's own global and a popup's exit (T769) are kept from it. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
 - **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
@@ -1199,6 +1230,8 @@ What a client can and cannot do today:
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
   processes, and 1,024 in all, a minute at most;
   one that was made for no press goes with its client. No line of the log holds a token.
+- A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
+  (`popup_refused`, state.rs; `popup_parents`).
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -1428,8 +1461,9 @@ What a client can and cannot do today:
   - One output: the cache, the blur's health and what the clients are told belong to the one
     output this compositor draws (its first stage). A second output needs a rule for who owns
     all three.
-- **A popup's picture after it is gone** (T769, `src/leaving.rs`). Any client can ask for one, for
-  its own popup.
+- **A popup's picture after it is gone** (T769, `src/leaving.rs`). Any client but an app in a sandbox
+  can ask for one, for its own popup. Whether such an app may is the owner's to rule; until then its
+  popups go at once.
   - It is of a popup that was on the screen, where it was, in its window's place in the order, for
     a quarter of a second. It takes no input, and it goes with the window.
   - In any quarter of a second at most 16 are made, together of at most one output's pixels, and
@@ -1851,6 +1885,9 @@ Then a layer surface's first frame (`layer_first`): a background's first buffer 
 callback and `presented` within three frames; a commit without damage still gets its frame
 callback; a background under a fullscreen window gets its frame callback within a second, the
 screen idle, at its own deadline (a second after its last), not a fresh second later.
+Then what a frame's times tell (task T609, `callback_times`), with every frame made to take 40 ms:
+a new surface's callback comes before the frame's end, a window's within 15 ms of its commit with a
+presentation time of the pass's start, and a covered window's soon after it is uncovered.
 Then the window's mode (task T263, `modes`), each check naming its row of the design's table: every
 request in every mode, with what is sent; the zoom button; every order of maximize and fullscreen
 and back to the saved place; two requests before one commit; the person's drag out of maximized and

@@ -29,14 +29,15 @@ const TABLE: &[(&str, Rule)] = &[
     ("wl_seat", All),
     ("xdg_wm_base", All),
     ("zwp_linux_dmabuf_v1", All),
-    // The owner, T609.
-    ("rouge_material_manager_v1", All),
     // The owner, T511: every app may ask to come forward, and only the
     // person's last press lets it (activation.rs).
     ("xdg_activation_v1", All),
-    // Not ruled on for apps yet: as they were before there was a table.
+    // Asked back by the owner (T609): what is copied is to be given at a
+    // paste only, a task of its own.
     ("wl_data_device_manager", All),
-    ("zwp_primary_selection_device_manager_v1", All),
+    // The owner, T609. (What is only selected is given to nobody: there is
+    // no primary selection here.)
+    ("rouge_material_manager_v1", All),
     ("zwp_pointer_gestures_v1", All),
     ("wp_presentation", All),
     ("wl_output", All),
@@ -47,8 +48,9 @@ const TABLE: &[(&str, Rule)] = &[
     ("zxdg_decoration_manager_v1", All),
     ("org_kde_kwin_server_decoration_manager", All),
     ("rouge_window_shape_manager_v1", All),
-    // How its own popup leaves the screen (T769; leaving.rs).
-    ("rouge_popup_exit_manager_v1", All),
+    // How its own popup leaves the screen (T769; leaving.rs). An app in a
+    // sandbox is not offered it until the owner says so: its popups go at once.
+    ("rouge_popup_exit_manager_v1", NotApps),
     // An app in a sandbox makes no sandbox: the protocol's own rule.
     ("wp_security_context_manager_v1", NotApps),
     // A surface above or below every window, and what the shell draws.

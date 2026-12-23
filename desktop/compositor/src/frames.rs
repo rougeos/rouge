@@ -67,14 +67,28 @@ pub const SHADOW_REACH_MAX: u32 = 59;
 /// (points), and how dark it is at the window's edge, active and inactive.
 const MADE_SHADOW_REACH: u32 = 16;
 const MADE_SHADOW_ALPHA: (f32, f32) = (0.28, 0.14);
+/// The line just outside the window's edge, one point wide, that the shadow made in code has as
+/// the piece does (T622): red, green, blue and alpha. The design's `--window-outline`
+/// (kit/design/theme.css); `window-outline.test.mjs` in the kit keeps the two equal.
+const MADE_OUTLINE: [u8; 4] = [0, 0, 0, 56];
+
+/// How far the curve of a window's corner of radius `r` runs in from the
+/// window's sides, in points, with that of the line one point outside it:
+/// the design's continuous corner runs 1.25 times its radius
+/// (`corners::sd_continuous`), and the line's radius is a point larger. A
+/// shadow's picture with less room than this for its corners has them
+/// squashed, and the line stands off the window there (T622).
+fn corner_run(r: u32) -> u32 {
+    (1.25 * f64::from(r + 1) - 1.0).ceil() as u32
+}
 
 /// The shadow piece for a window of radius `r` (points), as a frame asks
-/// it: a square with room for the largest reach around the radius. None
-/// when it is over the piece's bound (a large radius at a large scale).
+/// it: a square with room for the largest reach around the corners' curves.
+/// None when it is over the piece's bound (a large radius at a large scale).
 pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance) -> Option<Key> {
     let px = |v: u32| (v as f64 * scale).round() as u32;
     let s120 = (scale * 120.0).round() as u32;
-    let side = 2 * (px(SHADOW_REACH_MAX) + px(r)) + 1;
+    let side = 2 * px(SHADOW_REACH_MAX + corner_run(r)) + 1;
     Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, appearance, "")
 }
 
@@ -133,7 +147,7 @@ pub fn place(render_loc: Point<i32, Physical>, anchor: Point<i32, Logical>, r: R
 #[derive(Default, Clone)]
 pub struct Frame {
     /// Behind the window.
-    pub shadow: Vec<Slice>,
+    pub shadow: Option<Shadow>,
     /// Over the window's corners (the mask path).
     pub corners: Vec<Slice>,
     /// Its surfaces cut to its rounded rectangle in a shader (OpenGL ES).
@@ -178,7 +192,7 @@ pub const SPINNER_PERIOD_MS: u128 = 960;
 impl Frame {
     /// Whether it draws anything (a window with none is drawn plainly).
     pub fn draws(&self) -> bool {
-        !self.shadow.is_empty()
+        self.shadow.is_some()
             || !self.corners.is_empty()
             || self.round.is_some()
             || !self.bar.is_empty()
@@ -534,17 +548,18 @@ impl Comp {
                     let made = (px(r) as i32, px(MADE_SHADOW_REACH) as i32, active);
                     if wf.shadow_made != Some(made) {
                         let (rp, b, _) = made;
-                        let n = 2 * (b + rp) + 1;
+                        let a = px(MADE_SHADOW_REACH + corner_run(r)) as i32;
+                        let n = 2 * a + 1;
                         let alpha = if active { MADE_SHADOW_ALPHA.0 } else { MADE_SHADOW_ALPHA.1 };
-                        wf.shadow = nine_slices(&made_shadow(n, rp, b, alpha), n, b + rp);
-                        wf.shadow_a = b + rp;
+                        wf.shadow = nine_slices(&made_shadow(n, rp, b, alpha, scale as f32), n, a);
+                        wf.shadow_a = a;
                         wf.shadow_b = b;
                         wf.shadow_made = Some(made);
                         wf.shadow_from = None;
                     }
                 }
             }
-            frame.shadow = place_slices(&wf.shadow, 0, wf.shadow_a, wf.shadow_b, around, scale);
+            frame.shadow = Some(Shadow { slices: wf.shadow.clone(), a: wf.shadow_a, b: wf.shadow_b, around });
         }
 
         // The corners: in a shader (OpenGL ES), cut as the surfaces are
@@ -630,22 +645,30 @@ impl Comp {
     }
 }
 
-/// A plain shadow made in code (premultiplied black), `n` pixels a side,
-/// around a window whose corners have radius `r` and whose edges are `b`
-/// in from the picture's: darkest at the window's edge, `alpha`, and fading
-/// to nothing `b` pixels out.
-fn made_shadow(n: i32, r: i32, b: i32, alpha: f32) -> Vec<u8> {
+/// A plain shadow made in code (premultiplied), `n` pixels a side, around a
+/// window whose continuous corners have radius `r` and whose edges are `b` in
+/// from the picture's: darkest at the window's edge, `alpha`, and fading to nothing
+/// `b` pixels out, with [`MADE_OUTLINE`], `line` pixels wide, over it just
+/// outside the edge.
+fn made_shadow(n: i32, r: i32, b: i32, alpha: f32, line: f32) -> Vec<u8> {
     let mut px = vec![0u8; (n * n * 4) as usize];
-    let half = n as f32 / 2.0;
-    // The window's rounded rectangle, centered: half its side, less the
-    // radius (the rest is the corner's arc).
-    let inner = half - b as f32 - r as f32;
+    let [red, green, blue, opacity] = MADE_OUTLINE;
+    // The window's rounded rectangle, centered: half its side.
+    let half = f64::from(n) / 2.0;
+    let side = half - f64::from(b);
     for y in 0..n {
         for x in 0..n {
-            let (qx, qy) = ((x as f32 + 0.5 - half).abs() - inner, (y as f32 + 0.5 - half).abs() - inner);
-            let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - r as f32;
+            let d = crate::corners::sd_continuous(f64::from(x) + 0.5 - half, f64::from(y) + 0.5 - half, side, side, f64::from(r)) as f32;
             let t = (1.0 - d.max(0.0) / b.max(1) as f32).clamp(0.0, 1.0);
-            px[((y * n + x) * 4 + 3) as usize] = (alpha * t * t * 255.0).round() as u8;
+            // How much of the pixel the line covers: whole, or in part on a
+            // corner and at a fractional scale.
+            let covered = (d + 0.5).clamp(0.0, 1.0) * (line + 0.5 - d).clamp(0.0, 1.0);
+            let over = covered * opacity as f32 / 255.0;
+            let i = ((y * n + x) * 4) as usize;
+            for (to, c) in px[i..i + 3].iter_mut().zip([blue, green, red]) {
+                *to = (c as f32 * over).round() as u8;
+            }
+            px[i + 3] = ((over + alpha * t * t * (1.0 - over)) * 255.0).round() as u8;
         }
     }
     px
@@ -677,41 +700,67 @@ fn nine_slices(px: &[u8], n: i32, a: i32) -> Vec<(MemoryRenderBuffer, i32, i32)>
     ]
 }
 
-/// Where the slices go around a window `g`: the picture's corners at the
-/// corners of `g` grown by the reach `b`, `a` pixels a side.
-fn place_slices(slices: &[(MemoryRenderBuffer, i32, i32)], _n: i32, a: i32, b: i32, g: Rectangle<i32, Logical>, scale: f64) -> Vec<Slice> {
-    let c = (a as f64 / scale).round() as i32;
-    let e = (b as f64 / scale).round() as i32;
-    let o: Rectangle<i32, Logical> = Rectangle::new((g.loc.x - e, g.loc.y - e).into(), (g.size.w + 2 * e, g.size.h + 2 * e).into());
-    let (l, t, r, btm) = (o.loc.x, o.loc.y, o.loc.x + o.size.w - c, o.loc.y + o.size.h - c);
-    let (mw, mh) = (o.size.w - 2 * c, o.size.h - 2 * c);
-    let places: [(Point<i32, Logical>, (i32, i32)); 8] = [
-        ((l, t).into(), (c, c)),
-        ((r, t).into(), (c, c)),
-        ((l, btm).into(), (c, c)),
-        ((r, btm).into(), (c, c)),
-        ((l + c, t).into(), (mw, c)),
-        ((l + c, btm).into(), (mw, c)),
-        ((l, t + c).into(), (c, mh)),
-        ((r, t + c).into(), (c, mh)),
-    ];
-    slices
-        .iter()
-        .zip(places)
-        .enumerate()
-        .filter(|(_, (_, (_, (w, h))))| *w > 0 && *h > 0)
-        .map(|(i, ((buf, w, h), (at, size)))| {
-            // A stretched edge is read a pixel inside its ends along the
-            // stretch, so that filtering does not blend in the clear outside.
-            let (w, h) = (*w as f64, *h as f64);
-            let src = match i {
-                4 | 5 if w > 2.0 => Rectangle::new((1.0, 0.0).into(), (w - 2.0, h).into()),
-                6 | 7 if h > 2.0 => Rectangle::new((0.0, 1.0).into(), (w, h - 2.0).into()),
-                _ => Rectangle::from_size((w, h).into()),
-            };
-            (buf.clone(), src, Rectangle::new(at, size.into()))
-        })
-        .collect()
+/// One part of a shadow to draw: its buffer, the part of it that is read
+/// (in its pixels), and where on the output.
+pub type PlacedSlice = (MemoryRenderBuffer, Rectangle<f64, Logical>, Rectangle<i32, Physical>);
+
+/// A window's shadow as it is drawn: the slices of its picture, how far in
+/// the picture's corners run (`a`) and the window's edges are (`b`), in
+/// pixels at the scale the scene is composed at, and the rectangle it goes
+/// around (logical, absolute).
+#[derive(Clone)]
+pub struct Shadow {
+    slices: Vec<(MemoryRenderBuffer, i32, i32)>,
+    a: i32,
+    b: i32,
+    pub around: Rectangle<i32, Logical>,
+}
+
+impl Shadow {
+    /// What it covers, in points, rounded outward.
+    pub fn bounds(&self, scale: f64) -> Rectangle<i32, Logical> {
+        let e = (f64::from(self.b) / scale).ceil() as i32;
+        let (g, grown) = (self.around, |v: i32| v.saturating_add(2 * e));
+        Rectangle::new((g.loc.x.saturating_sub(e), g.loc.y.saturating_sub(e)).into(), (grown(g.size.w), grown(g.size.h)).into())
+    }
+
+    /// Its slices, with the part of each that is read and where it is
+    /// drawn, around the window's rectangle on the output, `g`: pixel for
+    /// pixel but for the edges, stretched along the window. So the picture's
+    /// own pixels meet the window's edge at any scale; placed in points, it
+    /// was drawn a pixel larger or smaller than it is at a fractional scale,
+    /// and the line beside the edge was blurred and stood off it (T622). A
+    /// window smaller than two corners has each cut where they meet.
+    pub fn place(&self, g: Rectangle<i32, Physical>) -> Vec<PlacedSlice> {
+        // The first corner, the edge and the last corner along one side:
+        // where each is read from in its slice, where it is drawn, its length.
+        let along = |at: i32, len: i32| {
+            let (at, whole) = (at.saturating_sub(self.b), len.saturating_add(2 * self.b));
+            let first = self.a.min(whole / 2);
+            let last = self.a.min(whole - first);
+            [(0, at, first), (0, at.saturating_add(first), whole - first - last), (self.a - last, at.saturating_add(whole - last), last)]
+        };
+        let (xs, ys) = (along(g.loc.x, g.size.w), along(g.loc.y, g.size.h));
+        // In `nine_slices`' order: which part it is along each side.
+        const PARTS: [(usize, usize); 8] = [(0, 0), (2, 0), (0, 2), (2, 2), (1, 0), (1, 2), (0, 1), (2, 1)];
+        // A stretched edge is read a pixel inside its ends along the
+        // stretch, so that filtering does not blend in the clear outside.
+        let read = |part: usize, from: i32, shown: i32, n: i32| match part {
+            1 if n > 2 => (1, n - 2),
+            1 => (0, n),
+            _ => (from, shown),
+        };
+        self.slices
+            .iter()
+            .zip(PARTS)
+            .filter_map(|((buf, w, h), (i, j))| {
+                let ((from_x, x, dw), (from_y, y, dh)) = (xs[i], ys[j]);
+                let ((sx, sw), (sy, sh)) = (read(i, from_x, dw, *w), read(j, from_y, dh, *h));
+                let src = Rectangle::new((f64::from(sx), f64::from(sy)).into(), (f64::from(sw), f64::from(sh)).into());
+                (dw > 0 && dh > 0 && sw > 0 && sh > 0).then(|| (buf.clone(), src, Rectangle::new((x, y).into(), (dw, dh).into())))
+            })
+            .collect()
+    }
 }
 
 /// Why the mask path cannot round a surface's corners at its geometry
@@ -900,7 +949,8 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::place;
+    use super::{MADE_OUTLINE, SHADOW_REACH_MAX, Shadow, corner_run, made_shadow, nine_slices, place, shadow_key};
+    use crate::painter::{Appearance, RADIUS_MAX};
     use smithay::utils::Rectangle;
 
     /// A of the second outside reading of T352: a part placed at the
@@ -912,6 +962,81 @@ mod tests {
             assert!(r.size.w >= 0 && r.size.h >= 0);
             let r = place((i32::MIN, i32::MAX).into(), (i32::MAX, i32::MIN).into(), Rectangle::new((i32::MIN, i32::MAX).into(), (5, 5).into()), scale);
             assert!(r.size.w >= 0 && r.size.h >= 0);
+        }
+    }
+
+    /// The shadow made in code has the design's line just outside the
+    /// window's edge, one point wide, over the shadow, and nothing of it
+    /// further out (T622).
+    #[test]
+    fn made_shadow_has_the_outline() {
+        for line in [1, 2] {
+            let (r, b, alpha) = (18 * line, 16 * line, 0.28);
+            let n = 2 * (b + corner_run(18) as i32 * line) + 1;
+            let px = made_shadow(n, r, b, alpha, line as f32);
+            // The opacity `out` pixels above the window's top edge, at its middle.
+            let at = |out: i32| f32::from(px[(((b - 1 - out) * n + n / 2) * 4 + 3) as usize]) / 255.0;
+            let shadow = |out: i32| alpha * (1.0 - (out as f32 + 0.5) / b as f32).powi(2);
+            let outline = f32::from(MADE_OUTLINE[3]) / 255.0;
+            for out in 0..line {
+                let want = outline + shadow(out) * (1.0 - outline);
+                assert!((at(out) - want).abs() < 0.01, "{line} px: {out} out: {} for {want}", at(out));
+            }
+            for out in line..b {
+                assert!((at(out) - shadow(out)).abs() < 0.01, "{line} px: {out} out: {} for {}", at(out), shadow(out));
+            }
+        }
+    }
+
+    /// A shadow's picture is a nine-slice: its corner has to be that of a
+    /// window of any size, or the line stands off the window there. The one
+    /// made in code is compared with a larger one's, and the piece asked
+    /// of the painter has room for the same curve (T622).
+    #[test]
+    fn a_shadow_has_room_for_its_corners() {
+        for r in 1..=RADIUS_MAX {
+            for line in [1, 2] {
+                let (rp, b) = (r as i32 * line, 16 * line);
+                let a = b + corner_run(r) as i32 * line;
+                let (n, large) = (2 * a + 1, 2 * a + 101);
+                let (px, of) = (made_shadow(n, rp, b, 0.28, line as f32), made_shadow(large, rp, b, 0.28, line as f32));
+                let (row, row_of) = ((n * 4) as usize, (large * 4) as usize);
+                for y in 0..a as usize {
+                    let w = (a * 4) as usize;
+                    assert_eq!(px[y * row..y * row + w], of[y * row_of..y * row_of + w], "radius {r}, {line} px a point, row {y}");
+                }
+            }
+            for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
+                let Some(key) = shadow_key(r, true, scale, Appearance::Light) else { continue };
+                // Half the window's side in the piece, in points.
+                let half = f64::from(key.width()) / 2.0 / scale - f64::from(SHADOW_REACH_MAX);
+                assert!(half >= 1.25 * f64::from(r) && half + 1.0 >= 1.25 * f64::from(r + 1), "radius {r} at {scale}: {half}");
+            }
+        }
+    }
+
+    /// The shadow's picture is drawn pixel for pixel around the window, its
+    /// edges meeting it and one another, at any size of the window (T622).
+    #[test]
+    fn a_shadow_is_placed_by_the_pixel() {
+        let (a, b, n) = (144, 104, 289);
+        let shadow = Shadow { slices: nine_slices(&vec![0; (n * n * 4) as usize], n, a), a, b, around: Rectangle::default() };
+        for (w, h) in [(840, 455), (81, 80), (79, 300), (30, 31), (1, 1)] {
+            let g = Rectangle::new((210, 53).into(), (w, h).into());
+            let placed = shadow.place(g);
+            let outer = Rectangle::new((210 - b, 53 - b).into(), (w + 2 * b, h + 2 * b).into());
+            let mut covered = 0i64;
+            for (i, (_, src, at)) in placed.iter().enumerate() {
+                assert!(outer.contains_rect(*at), "{w}x{h}: {at:?} in {outer:?}");
+                assert!(placed[..i].iter().all(|(_, _, other)| !other.overlaps(*at)), "{w}x{h}: {at:?} over another");
+                covered += i64::from(at.size.w) * i64::from(at.size.h);
+                // One for one but along a stretch, which reads one pixel here.
+                assert!(src.size.w == 1.0 || src.size.w == f64::from(at.size.w), "{w}x{h}: {src:?} to {at:?}");
+                assert!(src.size.h == 1.0 || src.size.h == f64::from(at.size.h), "{w}x{h}: {src:?} to {at:?}");
+            }
+            // All of it but the middle, which is the window's.
+            let middle = |len: i32| i64::from((len + 2 * b - 2 * a).max(0));
+            assert_eq!(covered, i64::from(outer.size.w) * i64::from(outer.size.h) - middle(w) * middle(h), "{w}x{h}");
         }
     }
 }

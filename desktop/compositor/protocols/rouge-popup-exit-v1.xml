@@ -4,9 +4,10 @@
 
   <interface name="rouge_popup_exit_manager_v1" version="1">
     <description summary="how a popup leaves once it has gone">
-      Offered to every client. A popup that is destroyed is off the screen in
-      the next frame. A client that asks here has the compositor show its last
-      picture for a moment more, leaving by the desktop's standard exit.
+      Offered to every client but an app in a sandbox, whose popups go at once.
+      A popup that is destroyed is off the screen in the next frame. A client
+      that asks here has the compositor show its last picture for a moment more,
+      leaving by the desktop's standard exit.
 
       Only the picture stays. The popup itself is gone as ever: its grab has
       ended, and the next press and the next key go where they would without
