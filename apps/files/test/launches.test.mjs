@@ -18,6 +18,7 @@ const bundle = join(dir, "launch.mjs");
 await build({
   stdin: {
     contents: `
+      export { fileRequests } from "./src/fileRequests.ts";
       export { startFiles } from "./src/startFiles.tsx";
       export { openFilesDb } from "./src/openFilesDb.ts";
       export { FilesWindows } from "./src/windowState.ts";
@@ -61,7 +62,7 @@ await build({
     },
   }],
 });
-const { host, startFiles, openFilesDb, FilesWindows } = await import(pathToFileURL(bundle).href);
+const { fileRequests, host, startFiles, openFilesDb, FilesWindows } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const activate = { kind: "activate" };
@@ -261,4 +262,124 @@ test("ending the session fails a pending read and confirmation once and keeps se
   assert.deepEqual(await cancelled.result, { kind: "cancelled" });
   assert.deepEqual(await confirmed.result, { kind: "confirmed", target: "note" });
   assert.deepEqual(ended, [undefined, undefined]);
+});
+
+test("Close before delivery or before display leaves no view or target", async t => {
+  const { session } = await windowlessSession(t);
+  const service = fileRequests(session);
+  const early = new AbortController();
+  early.abort();
+  const begin = t.mock.method(session, "requestDialog");
+  assert.deepEqual(await service.choose({ id: "job-1", kind: "open" }, early.signal), { kind: "cancelled" });
+  assert.equal(begin.mock.callCount(), 0);
+
+  const gate = Promise.withResolvers();
+  let starting;
+  t.mock.method(session.cache, "prepareForOpen", () => {
+    starting = service.active();
+    return gate.promise;
+  });
+  const waiting = new AbortController();
+  const pending = service.choose({ id: "job-2", kind: "save", name: "one" }, waiting.signal);
+  assert.deepEqual(starting, ["job-2"]);
+  assert.deepEqual(service.active(), ["job-2"]);
+  waiting.abort();
+  assert.equal(service.dialog("job-2"), undefined);
+  assert.deepEqual(service.active(), []);
+  gate.resolve();
+  assert.deepEqual(await pending, { kind: "cancelled" });
+  assert.equal(service.dialog("job-2"), undefined);
+});
+
+test("two callers keep separate drafts for as long as they are choosing", async t => {
+  const { session, windows } = await windowlessSession(t);
+  const service = fileRequests(session);
+  const first = new AbortController();
+  const second = new AbortController();
+  const a = service.choose({ id: "job-1", kind: "save", name: "one" }, first.signal);
+  const b = service.choose({ id: "job-2", kind: "save", name: "two" }, second.signal);
+  const one = service.dialog("job-1");
+  const two = service.dialog("job-2");
+  one.update(await listed(one), { name: "first draft" });
+  two.update(await listed(two), { path: "Work", name: "other draft" });
+  const draft = await listed(two);
+  assert.equal(one.get().name, "first draft");
+  assert.equal(draft.name, "other draft");
+  assert.deepEqual(await service.choose({ id: "job-2", kind: "open" }, first.signal), { kind: "failed" });
+  for (let i = 0; i < 1000; i++) assert.deepEqual(service.active(), ["job-1", "job-2"]);
+
+  first.abort();
+  assert.deepEqual(service.active(), ["job-2"]);
+  assert.deepEqual(await a, { kind: "cancelled" });
+  assert.equal(two.get(), draft);
+  await two.confirm(draft);
+  assert.deepEqual(await b, { kind: "confirmed", target: "Work/other draft" });
+  assert.deepEqual(service.active(), []);
+  assert.deepEqual(windows.keys(), []);
+});
+
+test("service loss aborts only its callers, even if the restart reuses a number", async t => {
+  const { session } = await windowlessSession(t);
+  const service = fileRequests(session);
+  const caller = new AbortController();
+  const other = new AbortController();
+  const lost = service.choose({ id: "old/7", kind: "open" }, caller.signal);
+  const open = service.dialog("old/7");
+  open.update(await listed(open), { selected: ["note"] });
+  const shown = open.get();
+  const gate = Promise.withResolvers();
+  const prepare = t.mock.method(session.cache, "prepareForOpen", () => gate.promise);
+  const pending = open.confirm(shown);
+  const preparing = service.choose({ id: "old/8", kind: "save", name: "old" }, other.signal);
+  prepare.mock.restore();
+
+  const fresh = new AbortController();
+  const current = service.choose({ id: "new/7", kind: "save", name: "new" }, fresh.signal);
+  const save = service.dialog("new/7");
+  const draft = await listed(save);
+  assert.deepEqual(service.active(), ["old/7", "old/8", "new/7"]);
+  caller.abort();
+  other.abort();
+  assert.deepEqual(service.active(), ["new/7"]);
+  assert.equal(getEventListeners(caller.signal, "abort").length, 0);
+  assert.equal(getEventListeners(other.signal, "abort").length, 0);
+  gate.resolve();
+  await pending;
+  await open.confirm(shown);
+  assert.deepEqual(await lost, { kind: "cancelled" });
+  assert.deepEqual(await preparing, { kind: "cancelled" });
+  assert.equal(save.get(), draft);
+  await save.confirm(draft);
+  assert.deepEqual(await current, { kind: "confirmed", target: "new" });
+  assert.equal(getEventListeners(fresh.signal, "abort").length, 0);
+});
+
+test("Close after local confirmation but before reply withholds the target", async t => {
+  const { session } = await windowlessSession(t);
+  const service = fileRequests(session);
+  const caller = new AbortController();
+  const pending = service.choose({ id: "job-1", kind: "save", name: "draft" }, caller.signal);
+  const request = service.dialog("job-1");
+  const shown = await listed(request);
+  request.subscribe(() => { if (!request.get()) caller.abort(); });
+  await request.confirm(shown);
+  assert.equal(caller.signal.aborted, true);
+  assert.deepEqual(await pending, { kind: "cancelled" });
+  assert.deepEqual(service.active(), []);
+});
+
+test("a Files shutdown fails active calls and leaves the service with no late view", async t => {
+  const { session } = await windowlessSession(t);
+  const service = fileRequests(session);
+  const caller = new AbortController();
+  const first = service.choose({ id: "job-1", kind: "open" }, caller.signal);
+  await listed(service.dialog("job-1"));
+  const second = service.choose({ id: "job-2", kind: "save", name: "draft" }, new AbortController().signal);
+  host.finish("quit");
+  assert.deepEqual(service.active(), []);
+  assert.equal(service.dialog("job-2"), undefined);
+  assert.deepEqual(await first, { kind: "failed" });
+  assert.deepEqual(await second, { kind: "failed" });
+  assert.deepEqual(await service.choose({ id: "job-3", kind: "open" }, caller.signal), { kind: "failed" });
+  assert.deepEqual(service.active(), []);
 });
