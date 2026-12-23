@@ -127,6 +127,31 @@ the pixel and did not snap the caret. If the font's metrics cannot be read, the 
 back to that centred caret, 1.21 em tall. The caret's x, its width (2.00 pt) and the selection
 highlight (the line box: 16, 18 and 20 pt in the three fields) are the same in both (since T181 the highlight is the caret's height: "Selection").
 
+## Place along the line
+
+**The caret's middle is the insertion point,** 1 pt to each side of it, as AppKit's is (T821).
+
+- At the start of a line the left half stands in the field's padding, and it is drawn whole there, also
+  where the text is longer than its field and is cut at the padding.
+- A caret 3 device pixels wide (scale 1.5) cannot be centered on a pixel's edge: it is half a device pixel off.
+- A field with no padding keeps the caret inside its box, so there it starts at the text's edge.
+
+Until T821 the renderer held the caret inside the text, so at the start of every line, and in an empty
+field, it stood 1 pt too far right, over the first letter or the placeholder's. Everywhere else it was centered
+already. The repair is a patch of the renderer (`patches/rune/caret-into-padding.patch`).
+
+Measured from pictures on Linux (`caret-place.*` in `test/caret_height.py`, 2026-12-23), five fields, light and dark
+the same: the caret's middle less the insertion point, in points. The insertion point is the edge of a selection
+made from it.
+
+| | Scale 1 | Scale 1.5 | Scale 2 |
+|---|---|---|---|
+| Start of a line, before | 1.00 | 1.00 | 1.00 |
+| Start of a line | 0.00 | 0.33 either way | 0.00 |
+| Inside a line, at its end (before and after) | 0.00 | 0.33 either way | 0.00 |
+
+Not measured: a right-to-left line's start, and a field the app lays out itself.
+
 ## Selection
 
 **Since T207 (2026-12-18) a line's highlight is its line box**, as the caret is ("Height"): the
@@ -179,6 +204,22 @@ caret and the highlight, the line box, go with it: at scale 1 the caret's ends f
 caret drawn from the line box); at scale 2 the caret is 10.75 to 44.75 px.
 
 Selectable text that is not a field (`select-text`) always highlighted its line box: unchanged.
+
+### Text that is not a field (T187)
+
+A text with `select-text` is selected as a field's text is: a drag from letter to letter, a double
+click for the word, over wrapped lines and across the runs in a sentence. Its highlight is a field's,
+the line box tall in `--color-selection`; `selection:bg-*` on the text gives it a color of its own.
+
+Until 2026-12-23 that color was the renderer's own, white at 20%: gray on a dark surface, and not to be
+seen on a light one, though the text was selected and copied. So T181 took it that a label does not
+select. The core now gives the design's (`theme::selection`), which `backend-rune` sets on every
+selectable text.
+
+The inspect interface's `snapshot` draws a field's highlight and not a label's. The check reads the
+compositor's picture instead: `label-selection.*` (`packages/components/test/label_selection.py`),
+light and dark, with the same word selected in a field beside it: one width, one height (16 pt at 13 pt
+text).
 
 ### Square corners (T207, 2026-12-22)
 
@@ -301,6 +342,42 @@ boxes on that line), the highlighted rows run without a gap from the first line'
 last selected line's caret bottom, within a hundredth of a pixel, whether the selection ends at a
 line's start, starts on the blank line, or covers everything.
 
+## A press under the text
+
+A press in the empty space under the last line of a text area puts the caret at the end of the
+text, wherever the pointer is along the line. A drag from there selects from the end, a drag down
+into it selects to the end, and a double click there takes the last word (T901).
+
+Read on 2026-12-23 on macOS 27.2.1 from AppKit itself: a text view in no window, with 20 pt of
+padding, was asked with its public `characterIndexForInsertion(at:)` for points at four places
+along the line. Then, in the macOS test VM (macOS 27.0.1), a text view in a window was handed
+presses and drags as mouse events, through its own `mouseDown`: under the text, at the left, at the
+right and just under the last line, a press went to the end; a drag from there to the text's start,
+and one from the start down to there, took the whole text; a double click took the last word. Both
+layout managers did the same.
+
+| The point is | The text view with the older layout manager | With the newer one |
+|---|---|---|
+| under the last line, in the padding or further down | the end of the text | the end of the text |
+| the same, right-to-left text | the end of the text | the end of the text |
+| the same, a line break at the text's end | after the line break, on the empty last line | the same |
+| on the last line | the nearest character | the nearest character |
+| above the first line, in the padding | the start of the text | the end of the text |
+
+Public reports on browsers' text areas say the same of a press under the text, on Linux and on
+macOS: it is a press at the very end
+([WebKit 28154](https://bugs.webkit.org/show_bug.cgi?id=28154),
+[WebKit 86423](https://bugs.webkit.org/show_bug.cgi?id=86423)).
+
+Ours differs above the first line: a press there goes to the nearest character of the first line,
+as before. Only the padding is there, a few points tall, so such a press is most often one meant
+for the first line. The second report asks browsers on macOS for just that.
+
+The renderer's change is `patches/rune/press-under-the-text.patch`, in the one function
+that every press, drag and drop into a field asks. It is for editable text. Text that is only
+selectable, and a field whose app gives the renderer its own line boxes, are as before. The check
+is `packages/components/test/text_foot.py`.
+
 ## Why the renderer needed a change
 
 The renderer's smooth caret was a cosine pulse: opacity between 0.15 and 1, never off, no hold.
@@ -360,6 +437,25 @@ interface's `input`) draws the caret the tokens describe; nothing in an app sets
 
 The core holds the caret as a plain description (`kit_core::theme::caret()`, read from the
 tokens); the renderer backend maps it to the renderer. The same caret is drawn on Linux and macOS.
+
+### Between the whole scales (T909)
+
+At 1.25, 1.5 and 1.75 a line's height is seldom a whole number of screen pixels.
+
+- **The caret's width** is drawn in whole pixels: 3 at 1.25 and at 1.5, 4 at 1.75. Three pixels cannot be
+  centered on a pixel's edge, so at 1.25 and 1.5 the caret's middle is half a pixel from the place where
+  a highlight begins. That is as near as whole pixels come, and is kept.
+- **Where a line is drawn** follows the renderer's rounding. The font's ascent and descent are whole
+  pixels, and so are each line's top in its paragraph and each paragraph's top. A line with text takes in
+  its letters where they reach past it, so it may be a pixel taller than a blank one. The caret and the
+  highlight are moved alike. The check computes these places (`drawn_lines`) and holds the caret to them as
+  closely as at a whole scale.
+  Only the text areas' lines are checked there (`--between`, in light). The other checks of
+  `caret_height.py` compute their places from points, so they are right at whole scales only.
+- **A selection over several lines** showed a light stripe, one pixel tall, beside a blank line: the two
+  lines' boxes were half a pixel apart, which rounds to a whole one. Seen in large text areas at 1.25 and
+  1.5 and in small ones at 1.5 and 1.75. `patches/rune/selection-lines-touch.patch` has the upper
+  line reach the lower.
 
 ## How it is checked
 

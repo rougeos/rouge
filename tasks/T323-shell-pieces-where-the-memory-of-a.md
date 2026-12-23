@@ -5,7 +5,7 @@ status: done
 owner: memory agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T16:32Z
+updated: 2026-12-23T19:32Z
 ---
 
 ## Goal
@@ -211,6 +211,26 @@ Lean: 1
   - The table and its limits: kit/docs/proposals/several-surfaces.md, section 1, on kit/t808-surfaces at 8d7475c22.
 - 2026-12-23T16:32Z checked: The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
 - 2026-12-23T16:32Z done
+- 2026-12-23T19:12Z The memory bench for the desktop as it is since D236 (asked by the coordinator, for T809's before and after): kit/t323-bench at 3069292d4, from kit/base-d3. Three files and 318 lines, where kit/t323-memory had six and 786.
+  - It compares the programs of the old image (painter, background, menu bar) with today's (painter, the one program), and one to five surfaces in one program with as many programs, over T808's test app.
+  - The lab script now reads the session that runs, so with the graphics card; the old one started a compositor of its own, whose programs drew in software.
+  - The old reader was a Node program and shared Node's pages with what it read, which made each program look smaller; a shell script copies the figures now, and Node adds them up after.
+  - Two hosted jobs try it, on this branch and on T808's.
+- 2026-12-23T19:21Z The bench's first figures (hosted job gh-51415865149, kit/t323-bench at 3069292d4): 1920x1080, 4 arm64 processors, no graphics card, so the processor draws. The median of three starts, memory shared out:
+  - Before D236, three programs (painter 60 MB, background 198, menu bar 198): 457 MB, and 492 with the compositor.
+  - Today, two programs (painter 70, the desktop's program 240): 311 MB, and 342 with the compositor.
+  - The 150 MB between them come from the wallpaper, which the compositor draws itself since T810, so the background's program is gone. They are T810's and are not to be counted again for the one program (T809): with only the menu bar in it, it saves nothing yet.
+  - Both lists are built from today's code; the old image itself was not run. What a card makes of it is for the test PC.
+- 2026-12-23T19:25Z Several surfaces, on T808's branch (a2cc33a06, hosted job gh-51415882030), the same machine and way of measuring; memory shared out, the median of three starts:
+  - One program with 1, 2, 3 and 5 surfaces: 261, 265, 268 and 289 MB.
+  - As many programs of one surface each: 261, 398, 535 and 823 MB.
+  - A further surface costs about 7 MB in the same program (3 or 4 for a small one, more for the two that fill the display) and about 140 MB as a program of its own. T808 read 8 and 146 on the build machine with its own script, so the two agree.
+  - The pictures of all 21 starts were read: each shows exactly the surfaces it should.
+  - Before and today came out as in the first job, within 3 MB.
+- 2026-12-23T19:32Z The bench is ready for the next joint tree: kit/t323-bench at 683cab80e, three files under kit/tests/bench, 317 lines.
+  - The test PC's script was tried as it will be typed, over a desktop in the container (gh-51417385046): 10 s for its three readings, two files, nothing left behind; with no desktop running it refuses. That job shows as failed only because the refusal was its last step.
+  - Its files were named after the image's version, which an image does not tell a program, so two images could have taken one name. They are named by date and time now, or as one says (gh-51419408092).
+  - Not tried anywhere: a machine with a card, and the column that says the card's own memory.
 
 ## Result
 

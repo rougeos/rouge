@@ -17,6 +17,8 @@ path = "src/main.rs"
 [dependencies]
 libc = "0.2"
 png = "0.18"
+# The glide's plain math, no dependency of its own (glide.rs).
+rouge-touchpad-glide = { path = "../touchpad/glide" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
@@ -39,7 +41,7 @@ wayland-protocols-misc = { version = "0.3.12", features = ["client"] }
 # is smithay-drm-extras, which we do not use).
 [dependencies.smithay]
 git = "https://github.com/Smithay/smithay.git"
-rev = "82b88fd40dfe0c15bf2823d20964082911909d1c"
+rev = "ffdc374943c718644d915d22828615eb45843488"
 default-features = false
 features = [
     "wayland_frontend", "desktop", "renderer_gl", "renderer_pixman", "backend_egl", "backend_drm",

@@ -1,11 +1,11 @@
 ---
 id: T904
 title: Compositor: a window's outermost pixel is too dark at a scale between whole numbers
-status: in-progress
+status: done
 owner: t530-blur
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:37Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ Found while measuring T795, 2026-12-23. It was there before that change.
 ## Done when
 
 - [x] It is known whether our own apps' windows show it, and which others do
-- [ ] The outermost pixel is the app's own color at 1.25, 1.5 and 1.75 on the software painter, as on the graphics card's
+- [x] The outermost pixel is the app's own color at 1.25, 1.5 and 1.75 on the software painter, as on the graphics card's
 - [x] A check fails without the change
 
 ## Log
@@ -45,3 +45,13 @@ Found while measuring T795, 2026-12-23. It was there before that change.
   - Main is merged: f69337dd6, holding only this change against main.
   - Waiting for the build machine, which is short of space: what one large enlarged video costs. The coordinator's condition for the change is that it costs nothing one can measure.
 - 2026-12-23T16:37Z checked: A check fails without the change
+- 2026-12-23T17:12Z What an enlarged video costs on the cpu painter: ten starts of each build in turns on one hosted runner (gh-51389529045), medians of 100 frames.
+  - 640x360 at 1600x900: 5.25 ms before and after. 160x90 at 1600x900: 3.38 before, 3.36 after. 320x180 at 400x225: 0.72 before, 0.73 after.
+  - 1280x720 at 1600x900: 8.35 ms before (8.35 to 8.36), 8.38 after (8.37 to 8.39): 0.03 ms more, small but measurable. Whether that is worth it is the coordinator's to say.
+  - Main is merged again: 864034730. It compiles; the unit tests and the steps ran on f80cea333, before that merge, and there is no desktop run yet.
+- 2026-12-23T18:31Z checked: The outermost pixel is the app's own color at 1.25, 1.5 and 1.75 on the software painter, as on the graphics card's
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (5947d41d2): a window's outermost pixel is as light as the rest of its edge at every scale. A large enlarged video costs 0.03 ms more a frame, accepted. Read in desktop run 51403937776.

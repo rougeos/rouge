@@ -5,8 +5,8 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:58Z
-blocked: Awaiting the combined T865 fitted first layout, T668 and T912 for actual frame and cancellation timing at both scales and on both Linux targets. Installed launch still depends on the grant, decoder and read-only declaration.
+updated: 2026-12-23T19:43Z
+blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.
 parent: T643
 ---
 
@@ -20,8 +20,8 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 
 ## Done when
 
-- [ ] Exercise opening a small, ordinary and oversized image at both display scales. Record the first frame size, the content size and the behavior if dimensions arrive late.
-- [ ] Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
+- [x] Exercise opening a small, ordinary and oversized image at both display scales. Record the first frame size, the content size and the behavior if dimensions arrive late.
+- [x] Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
 
 ## Log
 
@@ -65,3 +65,49 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-23T16:50Z Reviewed the second sequence. In the failed dimensions case it kept the already finished picture and avoided repeating the same decode. A hidden or unmeasured window also completed. Fresh views per open prevent using a previous document’s size.
   - The real window still needs checks for the wait before layout and a possible return to the loading state when replacing a smaller picture.
 - 2026-12-23T16:58Z Kit T865 reports 14 first-frame checks passing on arm64 Linux with a proposed renderer patch, including display scales 1.5 and 2. Fitted size arrived after about 7 ms instead of 160 ms. The viewer’s facts-first ordering is being checked separately. This patch is outside the current Kit integration.
+- 2026-12-23T17:10Z Kit reports a first-frame trial with document dimensions known 40 ms after the first render. The window had a fitted size about 4 ms later. Both 1.5 and 2 scales showed the picture on the first frame in an arm64 test. The picture was simulated at 20 ms. The proposed renderer patch and actual decoder timings are still separate.
+- 2026-12-23T17:14Z unblocked: Use the measured four-millisecond layout delay from Kit to check how the viewer handles cancellation with real image reads in isolation. The full window still needs the renderer change.
+- 2026-12-23T17:16Z Checking the four-millisecond layout interval against the two scratch viewer strategies. No running development machine has the installed picture helper. Checking whether the existing tools can run it without installing anything.
+- 2026-12-23T17:17Z Built the existing JPEG helper offline in an arm64 development machine using cached libc and system libraries. Confirmed a real sandboxed facts result and a 1080 × 810 raster from a generated 4000 × 3000 JPEG. Replaying the viewer with simulated layout and host pixel registration.
+- 2026-12-23T17:19Z Ran 96 generated viewer opens with the real sandboxed JPEG decoder on arm64 Linux. Each strategy had six opens per scale, size and facts condition.
+  - At 1.5× and 2× all 24 matching layouts kept one read with the conservative strategy. Canceling at dimensions always took two. In 12 matching cases with forced missing facts it discarded a complete decode.
+  - Larger layouts took two reads either way. With facts, median checked pixels at 1.5× took 100.0 ms versus 72.5 ms keeping the first read until measured, and 108.5 versus 95.4 ms at 2×. Shared load limits timing comparisons.
+  - The 4 ms simulated viewport timer delivered at median 5.0 ms. Real file opens and closes matched at 168 each. All 108 simulated pixel registrations released, peak 12 MiB. No native frame or installed launch checked.
+  - Recommend keeping the first read until the viewport needs more detail. A missing facts helper can leave a smaller picture to replace. Check for a loading transition on a real window.
+- 2026-12-23T17:20Z I read the paired runs. For all 24 matching-size opens the second approach kept one decoder request instead of two. Keep the opening read until measured dimensions call for more detail. With no early dimensions, a larger image can still cross the first-frame deadline. Real frame timing remains open.
+- 2026-12-23T17:20Z blocked: The measured decoder trial is complete. The real Preview window still needs the T865 renderer change with T668 and T912, then frame checks on Linux arm64 and x86_64. Installed opening also needs the read-only grant.
+- 2026-12-23T18:04Z The first part of T865 and the T912 picture facts are on main in 171946f81. Kit confirms the first frame at the measured size still waits for a later renderer pin. T920 adds the read-only declaration, with enforcement tracked separately.
+- 2026-12-23T19:00Z Kit has assembled the early layout change in 3818613bc. T865 reports a first arm64 hosted check of Kit at 797a9e7a8. Try the single-image window against this combined source with generated input. Keep the second-document and PDF choices, registration and installed launch separate.
+- 2026-12-23T19:01Z unblocked: Trying the reviewed single-image viewer on Kit 3818613bc. Preparing the first-frame recording with generated images while a native build is unavailable.
+- 2026-12-23T19:02Z The reviewed Preview and useDocument can now consume all three Kit interfaces on one revision. Keep measurement off the placeholder until the first sizing hint, and use settled measurements for enlargement.
+  - The hosted runner needs the matching native module and compositor. Its frame trial will use generated pixels. Running the real JPEG helper separately in the existing isolated fixture.
+- 2026-12-23T19:04Z Scoped TypeScript and 25 Preview tests passed. Two file-opening tests need native Kit. The prior generated-host cases passed on 3818613bc, including an old result after close.
+  - With real sandboxed JPEG reads on arm64 Linux and a simulated 4 ms layout, all 16 generated 12 MP opens at 1× and 2× passed. Each matching size used one read. A larger viewport used two in sequence.
+  - All 24 handles closed and all 20 simulated pixel registrations were released. These are decoder checks, not first frames.
+- 2026-12-23T19:08Z The viewer kept a failed enlargement as its next Fit target. Retry now uses the settled viewport, and an error stops automatic retries.
+  - Generated 6000 × 4000, then 1152 × 768 fit and 684 × 448 retry, passed for noRoom and tooLarge. Both retries required the actual Zoom to Fit command.
+  - While a larger read runs, the same open image stays visible. The mock host measured peak registered pixels of 5,288,544 bytes at 1× and 21,154,176 at 2× during overlap. Closing released both the displayed and late pictures.
+- 2026-12-23T19:11Z Signed 05a258eee locally on kit/t910-preview-window from Kit 3818613bc. Only Preview and useDocument changed. Apps has the local command for both hosted runs.
+  - Generated host passed retaining the same image through a canceled refinement and discarding it on changed file facts, failure, supersession or close. The final dimensions replaced a provisional hint.
+  - Repeated all 16 arm64 sandboxed JPEG cases with simulated layout after the fixes. Closed 24 handles and released 20 registered images. The scratch first-frame bundle built locally without warnings. No native window or hosted job started.
+- 2026-12-23T19:11Z blocked: Awaiting the Apps coordinator’s native first-frame runs on arm64 and x86_64. The installed read-only handoff is separate.
+- 2026-12-23T19:12Z unblocked
+- 2026-12-23T19:12Z Verified the signature of 05a258eee and matched the hosted trial’s source patch to that commit. Started gh-51415722275 on arm64 and gh-51415757234 on x86_64 from Kit 3818613bc.
+  - The private compositor will use generated pixels with controlled timing. Both runs build the native module. Check by 19:30 UTC. The installed app and real file grant are separate.
+- 2026-12-23T19:19Z The arm64 trial gh-51415722275 showed a 320 × 200 image centered at its original size on the first frame in a 500 × 320 window. Resize passed. The process was still running five seconds after the compositor sent Close.
+  - The trial stopped before the other sizes. Checking window closure and app lifetime independently. The image came from a controlled reader.
+- 2026-12-23T19:20Z The private compositor requires its test input flag to accept the Close command. The first fixture omitted it and did not inspect the reply. The standard single-window Kit lifetime expects onClosing with reason closed and process exit. Preparing a scratch correction with per-case diagnostics.
+- 2026-12-23T19:20Z Correction to the first diagnosis. The trial requested Close from the compositor and discarded its reply. The compositor rejects that command with test input off. The headless sizing session omitted that setting.
+  - The timeout alone tells us nothing about Preview shutdown. Enable the same test mode as Kit’s lifetime check on the isolated runner, and require the compositor to confirm Close before checking exit.
+- 2026-12-23T19:21Z The revised scratch command passes shell and Python syntax and built a local bundle without warnings. The original signed source diff is unchanged. It checks the compositor reply, surface disappearance, process exit and both close callbacks. Later cases run even if one fails. Sent to Apps for review.
+- 2026-12-23T19:21Z Reviewed the revised headless check. It requires a positive reply to Close, no remaining window, the closed reason and a clean exit. Started gh-51417731424 on arm64, on the same code as before. Check by 19:40 UTC.
+- 2026-12-23T19:25Z Original x86_64 run gh-51415757234 reproduced the first frame, resize and unconfirmed Close timeout. It measured 10.33 ms from image facts to the layout callback for the small case. The revised close check is running on arm64.
+- 2026-12-23T19:30Z On arm64 gh-51417731424, all eight cases passed with the real private compositor and a controlled picture reader. The dimensions at scales 1 and 2 agreed. A small picture stayed centered at 320 × 200, the ordinary picture had 864 × 540 points and the large picture fit 1152 × 768.
+  - Late dimensions left the shown 920 × 620 window unchanged. Each close was accepted and the surface disappeared, with one closed notification and exit 0. Facts to layout took 7.31–7.77 ms for timely images and 4.57–4.68 ms for late images.
+  - Started x86_64 gh-51419339790 on 3818613bc. Check by 19:51 UTC.
+- 2026-12-23T19:30Z checked: Exercise opening a small, ordinary and oversized image at both display scales. Record the first frame size, the content size and the behavior if dimensions arrive late.
+- 2026-12-23T19:41Z Read x86_64 gh-51419339790 on 3818613bc. Eight of eight passed. The same four window sizes held at both scales as on arm64. Each close was accepted, the surface disappeared within 24.1 ms, and the process exited cleanly with one closed event.
+  - Facts to layout took 8.73–9.74 ms for timely images and 5.42–5.51 ms for late ones. This used a controlled picture reader. Installed document grants, real decoding and a launch from the image remain open.
+- 2026-12-23T19:43Z T912 picture facts are on main. The remaining end-to-end check uses an actual granted document. T920 and T844 cover declaration and grants. The T643 manifest must keep the 500 × 320 minimum.
+- 2026-12-23T19:43Z checked: Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
+- 2026-12-23T19:43Z blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.

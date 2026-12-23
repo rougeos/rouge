@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:03Z
+updated: 2026-12-23T23:07Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -92,3 +92,9 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-23T14:25Z The overview puts 512 GB disk next to a bar whose segments add up to 314 GB for this account, with another 72 GB of possible growth. Label what the bar represents and separate disk capacity. Preserve the distinctions between retained data, estimates, missing measurements and occupied bytes.
 - 2026-12-23T14:29Z Correction to the preceding entry. That drawing was from a superseded pass. The registered a8348a58c iteration already labels Your account · 314 GB and Disk capacity · 512 GB separately. Confirmed in storageCapacity and the current overview and partial render. Keep the distinction.
 - 2026-12-23T15:03Z The independent storage calculation landed in 75adced0b. Both Linux architectures passed 14 checks. Real totals depend on T803. Visibility of other accounts remains open in T805.
+- 2026-12-23T19:45Z Storage’s Back button is simulated in the preview. On integration, let Settings handle its navigation and command availability.
+- 2026-12-23T21:02Z T1040 found two lookalike folder labels that led to different directories. A normal folder launch can leave a previous selection in place. Keep Show in Files in the preview only for now.
+  - OS T803 covers referring to the measured item. Kit T1041 covers returning the outcome to Settings. Apps T1042 tries selection with filters and history.
+- 2026-12-23T21:09Z T1042 showed how to reveal a file hidden by the current search and return to the search with Back. The visit can store the proof it matched once. Kit T1041 proposes waiting for the frame that shows the selection. OS T803 still needs a comparable identity.
+  - Forward could select a later replacement by name. T1049 checks whether ordinary history has the same problem.
+- 2026-12-23T23:07Z In T1097 a reinstall during measurement could make Settings mislabel active data as retained. Withhold obsolete program lists entirely and treat the corresponding bytes as unmatched until measured together. T803 has the request for consistent readings. This used generated answers only.

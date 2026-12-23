@@ -5,7 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:34Z
+updated: 2026-12-23T16:54Z
+blocked: waits behind T642, whose look is with the owner; the candidate is drawn, and Apps has it on main's state (985fe5e3f)
 parent: T775
 preview: canvas kit/t777-grid: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
 ---
@@ -48,3 +49,4 @@ Use stable keys and the existing selection and activation conventions. Coordinat
   - Fixed on the way: a picture that arrives in a map the app keeps is now shown, as in the table; four breaches of the component rules in the grid's own files.
   - Types clean; 127 plain tests of the components pass, three of them the grid's keys.
   - Not checked: it is not drawn since the merge, and keys, pointer, Space and a change of width have not been tried in a live window. Those checks come after the owner's word on the look.
+- 2026-12-23T16:54Z blocked: waits behind T642, whose look is with the owner; the candidate is drawn, and Apps has it on main's state (985fe5e3f)

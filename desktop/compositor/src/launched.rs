@@ -43,6 +43,12 @@ impl Process {
     pub fn connected_now(pid: libc::pid_t) -> Self {
         Self { pid, connected: step_now() }
     }
+
+    /// Its number, if it has one here. It may have ended, and the number be
+    /// another's: for what does no harm if it is wrong (toolkit.rs).
+    pub fn pid(self) -> Option<libc::pid_t> {
+        (self.pid > 0).then_some(self.pid)
+    }
 }
 
 /// The machine's time, suspended or not: what a process's start is told in.
@@ -226,6 +232,9 @@ mod tests {
     fn one_that_another_app_started_does_not() {
         assert!(!judge(&[(400, stat(1, 400, 900)), (PROGRAM, stat(400, 400, 5_001))], PROGRAM));
         assert!(!judge(&[], PROGRAM), "a process that cannot be read");
+        // Everything descends from process 1: were it an app, all would count.
+        let read = |pid| Some(if pid == PROGRAM { stat(1, PROGRAM, 5_001) } else { stat(0, 1, 0) });
+        assert!(!asked_for(read, Process { pid: PROGRAM, connected: 5_020 }, Process { pid: 1, connected: 10 }, PRESS));
     }
 
     #[test]
@@ -291,7 +300,7 @@ mod tests {
         // This process is the app, and starts a program right after a press.
         let me = Process::connected_now(std::process::id() as libc::pid_t);
         let (mut presses, now) = (crate::activation::Presses::default(), std::time::Instant::now());
-        presses.pressed(now, step_now(), false);
+        presses.pressed(now, step_now(), crate::activation::Stroke::Command);
         presses.sent((), 1);
         let mut program = std::process::Command::new("sleep").arg("60").spawn().unwrap();
         let client = Process::connected_now(program.id() as libc::pid_t);

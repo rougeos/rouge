@@ -40,8 +40,8 @@ use smithay::{
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
-            AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
-            PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
+            AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent, InputEvent, KeyboardKeyEvent,
+            PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
@@ -69,6 +69,7 @@ use crate::{
     backend::{Backend, RendererChoice},
     render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
+    scroll::{Kind, Step},
     state::Comp,
 };
 
@@ -646,6 +647,7 @@ impl Comp {
                     if let Some(line) = u.flip.queued(Instant::now()) {
                         tracing::info!("{line}");
                     }
+                    self.launcher.queued(&states);
                     // Armed now, not at the next frame asked for: on an idle
                     // screen there may be none, and a completion that never
                     // comes would leave the screen as it is, without a word.
@@ -676,7 +678,6 @@ impl Comp {
         // With no time from the hardware, when the frame's pass began: not
         // now, which some virtual screens make the moment its drawing ended.
         let began = self.pass_began;
-        let Backend::Udev(u) = &mut self.backend else { return };
         let (time, flags) = match meta.as_ref().map(|m| m.time) {
             Some(DrmEventTime::Monotonic(tp)) if !tp.is_zero() => (
                 tp.into(),
@@ -686,10 +687,16 @@ impl Comp {
             ),
             _ => (began, wp_presentation_feedback::Kind::Vsync),
         };
+        self.last_refresh_us = flags.contains(wp_presentation_feedback::Kind::HwClock).then(|| std::time::Duration::from(time).as_micros() as u64);
         let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
+        let Backend::Udev(u) = &mut self.backend else { return };
         match on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}"))) {
-            Ok(Some(Some(mut fb))) => fb.presented(time, Refresh::fixed(frame), seq, flags),
-            Ok(_) => {}
+            Ok(fb) => {
+                if let Some(Some(mut fb)) = fb {
+                    fb.presented(time, Refresh::fixed(frame), seq, flags);
+                }
+                self.launcher.on_screen(time.into());
+            }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
         if let Some(line) = u.flip.completed(Instant::now()) {
@@ -899,12 +906,23 @@ impl Comp {
                     time: event.time(),
                 });
             }
-            // Fingers resting on a touchpad (scroll.rs, Hold; T449).
+            // Fingers resting on a touchpad (T449), or that spread, close or
+            // turn (T1025; scroll.rs, Holds).
             InputEvent::GestureHoldBegin { event } => {
-                self.hold_input(event.device().sysname(), crate::scroll::Hold::Begin { fingers: event.fingers() }, event.time());
+                self.gesture_input(event.device().sysname(), Kind::Hold, Step::Begin { fingers: event.fingers() }, event.time());
             }
             InputEvent::GestureHoldEnd { event } => {
-                self.hold_input(event.device().sysname(), crate::scroll::Hold::End { cancelled: event.cancelled() }, event.time());
+                self.gesture_input(event.device().sysname(), Kind::Hold, Step::End { cancelled: event.cancelled() }, event.time());
+            }
+            InputEvent::GesturePinchBegin { event } => {
+                self.gesture_input(event.device().sysname(), Kind::Pinch, Step::Begin { fingers: event.fingers() }, event.time());
+            }
+            InputEvent::GesturePinchUpdate { event } => {
+                let step = Step::Change { by: [event.delta_x(), event.delta_y()], scale: event.scale(), turn: event.rotation() };
+                self.gesture_input(event.device().sysname(), Kind::Pinch, step, event.time());
+            }
+            InputEvent::GesturePinchEnd { event } => {
+                self.gesture_input(event.device().sysname(), Kind::Pinch, Step::End { cancelled: event.cancelled() }, event.time());
             }
             // A touchpad gets the values in force now (touchpad.rs, Pads).
             InputEvent::DeviceAdded { device } => {

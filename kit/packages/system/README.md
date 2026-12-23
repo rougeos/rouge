@@ -84,10 +84,11 @@ interface, MPRIS), which `useSystemWrite` also presses:
 | `isPresent` | false with no player. Not `noService` |
 | `player` | a number for the player shown; a write names it |
 | `track` | a number for its song; `player.artwork` names the song by it |
-| `name` | the player's own ("Music") |
+| `appId` | the id of the app behind the player; `undefined` where it is not known (below) |
 | `title`, `artist` | the item playing; the artists joined with ", " |
 | `state` | `playing`, `paused`, `stopped` |
 | `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` | what the player says it can do now |
+| `canSeek` | whether it can go to a place in its track; never in a stream |
 | `length` | the track's length in seconds; `undefined` for a stream, or where the player does not say |
 | `position` | `{ seconds, rate, at }`: where the track was at `at` (the app's `performance.now()`), moving at `rate` (0 when it does not); `undefined` where the player does not say or did not answer in 2 s |
 
@@ -95,8 +96,13 @@ The player shown is the last to start playing; when it goes, the one before it. 
 start since the app began watching, the first playing one, then the first paused, then the first,
 in the order of their bus names: so two apps can show different players until one starts playing.
 
-The text is another app's: `name` is cut to 128 characters, `title` and `artist` to 256, control
-characters become a space, the bidirectional controls go, and nothing left is `undefined`. The
+**Which app plays** is found from the process behind the player: a sandboxed app, or an app of the
+image in its own unit. Any program can take a player's name and say it is another app, so what a
+player says of itself is not passed on. For a program that is no app (one started in a terminal)
+`appId` is `undefined`: show the track, and no app.
+
+The text is another app's: `title` and `artist` are cut to 256 characters, control characters
+become a space, the bidirectional controls go, and nothing left is `undefined`. The
 value changes at most ten times a second: a change after a quiet moment shows at once, and those
 that follow it within 100 ms are held to the end of the 100 ms, the last one winning.
 
@@ -141,7 +147,7 @@ The picture of the song that `player.current` shows (`MediaArtwork`):
 
 ### `apps.names`
 
-The names of the apps installed (`AppNames`), for showing which app a window is of:
+The apps installed (`AppNames`), their names and their icons, for showing which app a window is of:
 
 ```tsx
 const installed = useSystemValue(apps.names);
@@ -150,6 +156,13 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
 
 - `names` is a map from an app's id, as its window gives it, to its name: our apps' as they declare
   it, any other's from its desktop entry, in the session's language. At most 64 characters.
+- `icons` is a map from the same ids to the icon's file (`AppIconFile`): its `folder`, its name in
+  it, `file`, and a `stamp` that is another when the file is. An app with no icon is not in it. Draw it
+  with `<AppIcon>` of `@rouge-kit/components`. The file comes from the app: nothing else may open it
+  but by `openRegularFile`, or decode it but by `readPicture`.
+- `apps` has each app once, by its own id: `isSystem` for one of the image, and `isUnlisted` for one
+  that a list of apps to start leaves out. The two maps above have the other ids of its windows too, so never make a list of
+  them.
 - An app installed, renamed or removed while yours runs is a new value, a moment later.
 - An id that is not there has no name to show. Show the whole id: a part of it could read as another
   app's name.
@@ -409,6 +422,10 @@ write's, until the next:
 A write made while another of its kind is waiting replaces it: dragging a slider sends the last
 value, not every one, and a mute between two volume changes still happens.
 
+A place in the track is `set({ action: "seek", player, track, seconds })`, from the track's start; past
+its end is its end. It names the song it was pressed on, so that a press as the song changes moves
+nothing in the next one. Ask once, as the pointer lets go: the value read back is where the player is.
+
 A press on the player names the player it was made on, and is `superseded` if another is shown by
 then: a pause pressed as the shown player changes pauses nobody. A play replaces a waiting pause
 (or play); skips count, up to eight waiting. A press the player says it cannot do is refused at
@@ -425,6 +442,8 @@ export interface NowPlayingController {
   readonly onPlayPause: () => void;
   readonly onNext: () => void;
   readonly onPrevious: () => void;
+  /** To a place in the track, in seconds; nothing where `player.canSeek` is false. */
+  readonly onSeek: (seconds: number) => void;
 }
 
 export const useNowPlaying = controller(function useNowPlaying(): NowPlayingController {
@@ -441,6 +460,11 @@ export const useNowPlaying = controller(function useNowPlaying(): NowPlayingCont
     onPlayPause: () => press(p?.state === "playing" ? "pause" : "play"),
     onNext: () => press("next"),
     onPrevious: () => press("previous"),
+    onSeek: seconds => {
+      if (p?.player !== undefined && p.track !== undefined && p.canSeek) {
+        write.set({ action: "seek", player: p.player, track: p.track, seconds });
+      }
+    },
   };
 });
 ```

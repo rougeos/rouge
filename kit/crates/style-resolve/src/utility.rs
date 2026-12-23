@@ -215,7 +215,7 @@ impl Resolver {
                     "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
                     "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
                     "--ui-edge-fade" => out.push(Set("edge_fade", json!(v != "none"))),
-                    "--ui-truncate" if v == "fade" => out.push(Set("truncate", json!("fade"))),
+                    "--ui-truncate" if v == "fade" || v == "middle" => out.push(Set("truncate", json!(v))),
                     // The material's backdrop (design/theme.css, `backdrop-material`): a blur in
                     // px and a saturation, as the CSS property writes them.
                     "backdrop-filter" => {
@@ -489,9 +489,8 @@ impl Resolver {
             } else {
                 (sign * v.parse::<f64>().map_err(|_| bad())?, None)
             };
-            let mut out = vec![Var("grad_a", n(a)), Trigger("grad")];
-            if let Some(c) = corner { out.push(Var("grad_c", json!(c))) }
-            return ok(out);
+            // No corner is said too: it replaces the corner of a direction under this one.
+            return ok(vec![Var("grad_a", n(a)), Var("grad_c", json!(corner)), Trigger("grad")]);
         }
         if u == "bg-none" { return ok(vec![Set("grad", json!({"a": 180, "s": []}))]) }
         if after("bg-radial").is_some() || after("bg-conic").is_some() { return no("radial and conic gradients are not mapped yet") }

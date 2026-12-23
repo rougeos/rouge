@@ -36,6 +36,11 @@ pub async fn step<T>(what: &str, work: impl Future<Output = zbus::Result<T>>) ->
     }
 }
 
+/// It went before the start was done.
+pub fn ended() -> Failure {
+    Failure { state: "unknown", reason: "the bus ended".into() }
+}
+
 /// The tries of a family.
 pub struct Tries {
     family: &'static str,

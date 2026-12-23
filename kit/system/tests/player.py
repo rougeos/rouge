@@ -2,28 +2,42 @@
 
     python3 tests/player.py TARGET_DIR
 
-TARGET_DIR holds kit-system and kit-system-fake-player (cargo's release folder). Prints one PASS or
-FAIL line a case, and exits non-zero on any FAIL. The cases: no bus, one that cannot be followed,
-the bus found with no address given, no player, one, two (the last to start playing shown), the
-shown one ending, the writes (done, pressed on another player, refused in the player's words, one
-the player cannot do, in order behind a slow one), a player that never answers (a read and a write,
-each bounded), text of any length and with control characters, a flood of changes held to ten lines
-a second, the cap, and the helper at rest: no line and no wakeup of any of its threads in 10
-seconds, a player playing.
+TARGET_DIR holds kit-system, kit-system-fake-helper and kit-system-fake-player (cargo's release
+folder). Prints one PASS or FAIL line a case, and exits non-zero on any FAIL. A check cannot put a
+process in a control group of its choosing, so most cases run the first's stand-in, the same
+program told each player's group; each player is an app of the image's in its own unit unless its
+case says otherwise. The cases: no bus, one that cannot be followed,
+the bus found with no address given, no player, one, two (the last to start playing shown, by its
+word and not by its answer), the shown one ending, the writes (done, pressed on another player,
+refused in the player's words, one the player cannot do, in order behind a slow one), a player that
+does not answer (a write and a read, each bounded, from its first or later), one that speaks while
+it is read, text of any length and with control characters, a flood of changes held to ten lines a
+second, the cap (a player's place taken when it goes), one player's change among 31 that speak
+without end, a start among three at full speed, one that says 20 MB, and the helper at rest: no line
+and no wakeup of any of its threads in 10 seconds, a player playing.
 The track's length and position: read with the track, moving while it plays (and nothing said
 while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
 track never with the last one's position, a stream with no length, lengths, positions and rates
-that lie, a position not answered (null in 2 s) or refused, and a seek of a player not shown.
+that lie, a position left out, and a seek of a player not shown.
+A place in the track (T837): done and read back, said by the player or not, past the end, on a song
+or a player that is not the one shown, waiting, not a place, one it cannot do, refused, not answered.
+The app behind a player (T825, D408): a sandboxed app, an app in its own unit, and nobody for a
+program that takes another app's name on the bus and in what it says of itself, for a unit that is
+not the image's and for a sandbox whose facts name another app; and nobody, by the shipped program,
+for a player that is no app.
 What a player says in its errors, on the helper's standard error: one line, no control character.
 The start (T719): a bus that comes later, one that takes the connection and never answers, one that
 lets nobody follow it, each said and then found by itself; the input closed at each of these
 moments; a player that says something during every read of it, which holds up no other and is read
 a few times a second at most; and one that leaves and comes back on its connection, read afresh.
+The bus with something between (`between`): one that goes as it is asked who is there, a list that is
+not answered in time, and a bus slow to say whose a connection is.
 """
-import json, math, os, select, signal, socket, subprocess, sys, tempfile, time
+import json, math, os, queue, select, signal, socket, subprocess, sys, tempfile, threading, time
 
 target = sys.argv[1]
-HELPER = os.path.join(target, "kit-system")
+SHIPPED = os.path.join(target, "kit-system")
+HELPER = os.path.join(target, "kit-system-fake-helper")
 FAKE = os.path.join(target, "kit-system-fake-player")
 SOURCE = "player.current"
 failed = 0
@@ -66,6 +80,12 @@ class Lines:
         return out
 
 
+def anonymous(pid):
+    """Its memory of its own, in kB."""
+    with open(f"/proc/{pid}/status") as f:
+        return next(int(l.split()[1]) for l in f if l.startswith("RssAnon:"))
+
+
 def threads_of(pid):
     """Each thread's name and its voluntary and other switches, by thread id."""
     out = {}
@@ -86,25 +106,82 @@ daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=
 bus_pid = int(daemon.stdout.split()[1])
 others = []
 address = f"unix:path={bus_path}"
-env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2")
+# What the stand-in helper is told of the processes and the units there.
+groups, units = os.path.join(state, "groups"), os.path.join(state, "units")
+open(groups, "w").close()
+os.mkdir(units)
+SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.slice"
+env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, KIT_FAKE_UNITS=units, MALLOC_ARENA_MAX="2")
+
+
+def between(path, word, act):
+    """The bus at `path`, by way of this process: `act` is told each time a helper sends `word`, with
+    how many times that makes, and holds everything until it returns. True ends the connection."""
+    taker = socket.socket(socket.AF_UNIX)
+    taker.bind(path)
+    taker.listen(16)
+    times = 0
+
+    def serve():
+        nonlocal times
+        while True:
+            its = taker.accept()[0]
+            bus = socket.socket(socket.AF_UNIX)
+            bus.connect(bus_path)
+            is_over = False
+            while not is_over:
+                for end, other in ((its, bus), (bus, its)):
+                    if end not in select.select([its, bus], [], [])[0]:
+                        continue
+                    try:
+                        data, fds, _, _ = socket.recv_fds(end, 65536, 16)
+                    except ConnectionResetError:
+                        data, fds = b"", []
+                    if end is its and word in data:
+                        times += 1
+                        is_over = act(times) is True
+                    is_over = is_over or not data
+                    if not is_over:
+                        try:
+                            socket.send_fds(other, [data], fds)
+                        except (BrokenPipeError, ConnectionResetError):
+                            is_over = True
+                    for fd in fds:
+                        os.close(fd)
+                    if is_over:
+                        break
+            its.close()
+            bus.close()
+    threading.Thread(target=serve, daemon=True).start()
 
 
 class Fake:
     """A stand-in player, a process of its own."""
 
-    def __init__(self, name, *args, bus=None, **change):
+    def __init__(self, name, *args, bus=None, group=None, **change):
         self.name = name
         its = dict(env, DBUS_SESSION_BUS_ADDRESS=f"unix:path={bus}") if bus else env
-        self.proc = subprocess.Popen([FAKE, name, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=its)
+        if group is None:
+            group = f"{SLICE}/app-org.example.{name}.service"
+            open(os.path.join(units, f"app-org.example.{name}.service"), "w").close()
+
+        def join():
+            # In its group before it is on the bus.
+            with open(groups, "a") as f:
+                f.write(f"{os.getpid()} {group}\n")
+        self.proc = subprocess.Popen([FAKE, name, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=its, preexec_fn=join)
         self.out = Lines(self.proc)
         assert self.out.next() == "fake-player: ready", f"the stand-in {name} did not start"
         self.calls, self.reads = [], 0
         if change:
             self.tell(change)
 
-    def tell(self, change, said="fake-player: set"):
+    def begin(self, change):
         self.proc.stdin.write((json.dumps(change) + "\n").encode())
         self.proc.stdin.flush()
+
+    def tell(self, change, said="fake-player: set"):
+        self.begin(change)
         while (line := self.out.next(15.0)) is not None:
             if line.startswith("fake-player: called "):
                 self.calls.append(line.removeprefix("fake-player: called "))
@@ -136,12 +213,32 @@ class Fake:
         self.proc.wait(5)
 
 
-def start_helper(extra_env=None, drop=(), stderr=None):
+# What the helpers say on their standard error, but where a case reads it: apart, so that it breaks no
+# line of the results.
+log = open(os.path.join(state, "log"), "w+b")
+
+
+def start_helper(extra_env=None, drop=(), stderr=log, program=HELPER):
     e = dict(env, **(extra_env or {}))
     for k in drop:
         e.pop(k, None)
-    proc = subprocess.Popen([HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=e)
+    proc = subprocess.Popen([program, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=e)
     return proc, Lines(proc)
+
+
+def close(proc):
+    """Closes a helper's input: how it ended, and the seconds it took. One that goes on is a failure."""
+    t = time.monotonic()
+    proc.stdin.close()
+    try:
+        code = proc.wait(2)
+    except subprocess.TimeoutExpired:
+        code = None
+        proc.kill()
+        proc.wait()
+    if code != 0:
+        report(False, "a-helper-ends-with-its-input", f"exit {code}")
+    return code, time.monotonic() - t
 
 
 def send(proc, obj):
@@ -164,10 +261,10 @@ def until_value(out, pred, timeout=5.0):
     return None, seen
 
 
-def write(proc, out, id, action, player, timeout=6.0):
+def write(proc, out, id, action, player, timeout=6.0, **more):
     """A write, and its answer (with the seconds it took); the values seen meanwhile are kept."""
     t = time.monotonic()
-    send(proc, {"write": SOURCE, "id": id, "value": {"action": action, "player": player}})
+    send(proc, {"write": SOURCE, "id": id, "value": {"action": action, "player": player, **more}})
     end = time.monotonic() + timeout
     while (line := out.json(max(0.0, end - time.monotonic()))) is not None:
         if line.get("write") == id:
@@ -175,17 +272,8 @@ def write(proc, out, id, action, player, timeout=6.0):
     return None, None
 
 
-def timed(out, quiet=0.3):
-    """Every value until none comes for `quiet` seconds, each with when it came."""
-    got = []
-    while (line := out.json(quiet)) is not None:
-        if value(line):
-            got.append((time.monotonic(), value(line)))
-    return got
-
-
-NONE = {"isPresent": False, "player": None, "track": None, "name": None, "title": None, "artist": None, "state": None,
-        "canPlay": False, "canPause": False, "canGoNext": False, "canGoPrevious": False, "length": None, "position": None}
+NONE = {"isPresent": False, "player": None, "track": None, "appId": None, "title": None, "artist": None, "state": None,
+        "canPlay": False, "canPause": False, "canGoNext": False, "canGoPrevious": False, "canSeek": False, "length": None, "position": None}
 
 try:
     # No bus: no service, and a write has nowhere to go.
@@ -196,7 +284,7 @@ try:
     send(helper, {"write": SOURCE, "id": 1, "value": {"action": "play", "player": 1}})
     line = out.json()
     report(line == {"source": SOURCE, "write": 1, "result": "unavailable"}, "no-bus-write", json.dumps(line))
-    helper.stdin.close(); helper.wait(2)
+    close(helper)
 
     # A bus that lets nobody follow it: nothing is known, and a watch of the artwork and a write are
     # answered as with no bus.
@@ -218,15 +306,17 @@ try:
     lines = [line, out.json(), out.json()]
     report(lines == [{"source": SOURCE, "state": "unknown"}, {"source": "player.artwork", "state": "noService"},
                      {"source": SOURCE, "write": 1, "result": "unavailable"}], "no-subscription", json.dumps(lines))
-    helper.stdin.close(); helper.wait(2)
+    close(helper)
     os.kill(int(deaf.stdout.split()[1]), signal.SIGTERM)
 
-    # No address given: the bus in the session's runtime folder, as zbus finds it.
+    # No address given: the bus in the session's runtime folder, as zbus finds it, by a player there.
+    near = Fake("near", status="Paused", title="Near")
     helper, out = start_helper({"XDG_RUNTIME_DIR": state}, drop=("DBUS_SESSION_BUS_ADDRESS",))
     out.json()
     line = out.json()
-    report(value(line) == NONE, "no-address-the-runtime-folders-bus", json.dumps(line))
-    helper.stdin.close(); helper.wait(2)
+    report(value(line) and value(line)["title"] == "Near", "no-address-the-runtime-folders-bus", json.dumps(line))
+    close(helper)
+    near.quit()
 
     # The bus, no player.
     helper, out = start_helper()
@@ -234,28 +324,50 @@ try:
     report(first == {"family": "player", "protocol": 1} and value(line) == NONE, "no-player", json.dumps(line))
 
     # One player, read whole when it comes.
-    alpha = Fake("alpha", status="Paused", title="Song", artist=["One", "Two"], identity="Alpha")
-    v, _ = until_value(out, lambda v: v["isPresent"] and v["title"] == "Song" and v["name"] == "Alpha")
-    report(v == {"isPresent": True, "player": v and v["player"], "track": v and v["track"], "name": "Alpha", "title": "Song", "artist": "One, Two",
-                 "state": "paused", "canPlay": True, "canPause": True, "canGoNext": True, "canGoPrevious": True,
+    alpha = Fake("alpha", status="Paused", title="Song", artist=["One", "Two"])
+    v, _ = until_value(out, lambda v: v["isPresent"] and v["title"] == "Song")
+    report(v == {"isPresent": True, "player": v and v["player"], "track": v and v["track"], "appId": "org.example.alpha", "title": "Song", "artist": "One, Two",
+                 "state": "paused", "canPlay": True, "canPause": True, "canGoNext": True, "canGoPrevious": True, "canSeek": False,
                  "length": None, "position": {"seconds": 0.0, "rate": 0.0}},
            "one-player", json.dumps(v))
     alpha_id = v and v["player"]
 
     # A second: shown once it starts playing (the last to start), and the first again when it does.
-    beta = Fake("beta", status="Stopped", title="Other", identity="Beta")
+    beta = Fake("beta", status="Stopped", title="Other")
     out.drain()
     beta.tell({"status": "Playing"})
-    v, _ = until_value(out, lambda v: v["name"] == "Beta")
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.beta")
     report(v and v["state"] == "playing", "the-last-to-start-playing", json.dumps(v))
     beta_id = v and v["player"]
     alpha.tell({"status": "Playing"})
-    v, _ = until_value(out, lambda v: v["name"] == "Alpha")
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.alpha")
     report(v and v["state"] == "playing" and v["player"] == alpha_id, "the-last-to-start-playing-again", json.dumps(v))
+
+    # Both start again within one read of the first, whose answer comes last: the last to say that
+    # it plays is shown, not the last to answer.
+    for f in (alpha, beta):
+        f.tell({"status": "Paused"})
+    out.drain(0.6)
+    alpha.tell({"hold": True, "status": "Playing"})
+    beta.tell({"status": "Playing"})
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.beta" and v["state"] == "playing", 1.0)
+    alpha.tell({"hold": False})
+    after = [value(line)["appId"] for line in out.drain(0.7) if value(line)]
+    # The answer did come: with the other gone for a moment, the first is shown playing.
+    beta.tell({"leave": True})
+    first, _ = until_value(out, lambda v: True, 1.0)
+    now, _ = until_value(out, lambda v: v["appId"] == "org.example.beta", 1.0)
+    beta_id = now and now["player"]
+    is_answered = first and (first["appId"], first["state"]) == ("org.example.alpha", "playing")
+    report(v is not None and "org.example.alpha" not in after and is_answered, "the-last-to-start-by-its-word-not-its-answer",
+           f"{json.dumps(v and v['appId'])}, then {after}; without it {json.dumps(first and [first['appId'], first['state']])}")
+    alpha.tell({"status": "Paused"})
+    alpha.tell({"status": "Playing"})
+    until_value(out, lambda v: v["appId"] == "org.example.alpha" and v["state"] == "playing")
 
     # The shown one ends: the one before it is shown.
     alpha.quit()
-    v, _ = until_value(out, lambda v: v["name"] == "Beta")
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.beta")
     report(v and v["player"] == beta_id, "the-shown-one-ends", json.dumps(v))
     out.drain()
 
@@ -280,7 +392,8 @@ try:
     report(a and a["result"] == "refused" and a.get("detail") == "Not on this track", "refused-in-the-players-words",
            json.dumps(a))
     beta.tell({"refuse": None, "canGoNext": False})
-    beta.called(); out.drain()
+    until_value(out, lambda v: not v["canGoNext"])
+    beta.called()
     a, _ = write(helper, out, 14, "next", beta_id)
     report(a and a["result"] == "refused" and "cannot go to the next" in a.get("detail", "") and beta.called() == [],
            "what-the-player-cannot-do", json.dumps(a))
@@ -317,44 +430,64 @@ try:
     beta.tell({"status": "Paused"})
     out.drain(); beta.called()
 
-    # A player that never answers its read: left out, and the value is unknown while none plays;
-    # read again when it says something.
+    # A player that never answers its read: nothing is hidden until its bound has ended, and then the
+    # value is unknown while none plays; read again when it says something.
+    t = time.monotonic()
     gamma = Fake("gamma", "--hold")
+    time.sleep(1.2)
+    beta.stop()
+    for id, action in ((32, "next"), (33, "play")):
+        send(helper, {"write": SOURCE, "id": id, "value": {"action": action, "player": beta_id}})
     line = out.json(4.0)
-    report(line == {"source": SOURCE, "state": "unknown"}, "a-read-that-is-not-answered-is-unknown", json.dumps(line))
-    time.sleep(2.5)
+    took = time.monotonic() - t
+    report(line == {"source": SOURCE, "state": "unknown"} and 1.9 <= took <= 3.0, "a-read-that-is-not-answered-is-unknown", f"{json.dumps(line)} in {took:.1f} s")
+    # Nobody is called while nothing is known: not by a write that waited, nor by a new one.
+    beta.go_on()
+    send(helper, {"write": SOURCE, "id": 34, "value": {"action": "play", "player": beta_id}})
+    answers = {line["write"]: line["result"] for line in out.drain(0.8) if "write" in line}
+    calls = beta.called()
+    report(answers == {32: "done", 33: "superseded", 34: "unavailable"} and calls == ["Next"], "nobody-is-called-while-nothing-is-known",
+           f"{answers}, the player called {calls}")
     gamma.tell({"hold": False, "status": "Paused", "title": "Third"})
     v, seen = until_value(out, lambda v: v["isPresent"])
-    report(v and v["name"] == "Beta", "read-again-when-it-speaks", json.dumps(seen[-1:]))
+    report(v and v["appId"] == "org.example.beta", "read-again-when-it-speaks", json.dumps(seen[-1:]))
+    # And the same for one that has answered before, playing: what it said may be true no more.
+    gamma.tell({"status": "Playing"})
+    v, _ = until_value(out, lambda v: v["title"] == "Third")
+    t = time.monotonic()
+    gamma.tell({"hold": True, "title": "Fourth"})
+    line = out.json(4.0)
+    took = time.monotonic() - t
+    report(v and line == {"source": SOURCE, "state": "unknown"} and 1.9 <= took <= 3.0, "one-that-answers-no-more-is-unknown", f"{json.dumps(line)} in {took:.1f} s")
+    # What it says while it is read has it read again, once.
+    gamma.tell({"hold": False, "sayReads": True})
+    until_value(out, lambda v: v["title"] == "Fourth")
+    gamma.called(1.0); gamma.reads = 0
+    gamma.tell({"hold": True, "title": "Fifth"})
+    gamma.called(0.6)
+    held = gamma.reads
+    gamma.tell({"title": "Sixth"})
+    gamma.tell({"hold": False, "isSilent": True})
+    v, _ = until_value(out, lambda v: v["title"] == "Sixth")
+    gamma.called(1.0)
+    report(v is not None and (held, gamma.reads) == (1, 2), "what-it-says-while-it-is-read-has-it-read-again", f"{held} read, then {gamma.reads - held}")
     gamma.quit()
     out.drain()
 
     # Text of any length, cut; control characters become a space or go; nothing left is null. (No
     # NUL: the bus refuses a string that holds one, and ends the connection that sent it.)
-    beta.tell({"title": "x" * 10_000, "artist": ["\u202e\u2066"], "identity": "B\u0001e\nt\u0085a\u2028!"})
-    v, _ = until_value(out, lambda v: v["title"] and v["title"].startswith("x") and v["name"] != "Beta")
-    report(v and len(v["title"]) == 256 and v["artist"] is None and v["name"] == "B e t a !", "text-cut-and-cleaned",
-           json.dumps({k: (v[k][:20] + f"... ({len(v[k])})" if k == "title" else v[k]) for k in ("title", "artist", "name")} if v else None))
-    beta.tell({"title": "a\u202eb\u200fc\u2069", "identity": "Beta"})
+    beta.tell({"title": "x\u0001y\nz\u0085a\u2028!" + "x" * 10_000, "artist": ["\u202e\u2066"]})
+    v, _ = until_value(out, lambda v: v["title"] and v["title"].startswith("x"))
+    report(v and len(v["title"]) == 256 and v["artist"] is None and v["title"].startswith("x y z a !xx"), "text-cut-and-cleaned",
+           json.dumps({k: (v[k][:20] + f"... ({len(v[k])})" if k == "title" else v[k]) for k in ("title", "artist")} if v else None))
+    beta.tell({"title": "a\u202eb\u200fc\u2069"})
     v, _ = until_value(out, lambda v: v["title"] and v["title"].startswith("a"))
     report(v and v["title"] == "abc", "bidirectional-controls-go", json.dumps(v and v["title"]))
     out.drain()
 
-    # A flood of changes: at most ten lines a second, the last value winning. (The most allows the
-    # first line at once, the last held one after the flood's end and its track's position a gap
-    # after it; without the hold it would be a thousand.)
-    t = time.monotonic()
-    beta.tell({"flood": 1000}, said="fake-player: flooded")
-    took = time.monotonic() - t
-    lines = out.drain(0.5)
-    titles = [value(l)["title"] for l in lines if value(l)]
-    most = math.ceil((took + 0.2) / 0.1) + 1
-    report(0 < len(titles) <= most and titles[-1] == "flood 999", "a-flood-is-held",
-           f"1000 changes in {took:.1f} s, {len(titles)} lines (at most {most}), the last {titles[-1:] }")
-
     # A change after a quiet time shows at once (the first is never held); one right after a line
-    # is held, and shows within the gap.
-    time.sleep(0.5)
+    # is held, and shows within the gap. A few in a row, of a player that has said nothing for long.
+    time.sleep(5)
     t = time.monotonic()
     beta.tell({"title": "at once"})
     v, _ = until_value(out, lambda v: v["title"] == "at once")
@@ -370,6 +503,17 @@ try:
     beta.tell({"status": "Paused"})
     out.drain()
 
+    # A flood of changes: at most ten lines a second (without the hold a thousand), and the last one
+    # shown within the half second between two reads of one that never stops.
+    t = time.monotonic()
+    beta.tell({"flood": 1000}, said="fake-player: flooded")
+    took = time.monotonic() - t
+    lines = out.drain(0.8)
+    titles = [value(l)["title"] for l in lines if value(l)]
+    most = math.ceil((took + 0.2) / 0.1) + 1
+    report(0 < len(titles) <= most and titles[-1] == "flood 999", "a-flood-is-held",
+           f"1000 changes in {took:.1f} s, {len(titles)} lines (at most {most}), the last {titles[-1:] }")
+
     # The track's length and position, read with it (beta is paused, so it stays where it is).
     beta.tell({"title": "Timed", "length": 200_000_000, "position": 30_000_000})
     v, _ = until_value(out, lambda v: v["title"] == "Timed")
@@ -380,13 +524,12 @@ try:
     # Playing: it moves at its rate, and nothing is said while it does; paused, it is where the
     # player says, as the app would have advanced it.
     beta.tell({"status": "Playing"})
-    got = timed(out)
-    t_a, v_a = got[-1] if got else (0, None)
+    v_a, _ = until_value(out, lambda v: v["state"] == "playing")
+    t_a = time.monotonic()
     quiet = out.drain(1.0)
     beta.tell({"status": "Paused"})
     t_b = time.monotonic()
-    got = timed(out)
-    v_b = got[-1][1] if got else None
+    v_b, _ = until_value(out, lambda v: v["state"] == "paused")
     ok = v_a and v_b and v_a["position"] and v_b["position"]
     advanced = ok and v_a["position"]["seconds"] + (t_b - t_a) * v_a["position"]["rate"]
     report(ok and v_a["position"]["rate"] == 1.0 and v_b["position"]["rate"] == 0.0
@@ -394,7 +537,7 @@ try:
            f"playing {v_a and v_a['position']}, paused {v_b and v_b['position']}, advanced by the app to "
            + (f"{advanced:.3f}" if ok else "?") + (f"; lines while playing {quiet}" if quiet else ""))
 
-    # A seek: said by the player, taken with no read.
+    # A seek: said by the player, which is read again.
     beta.tell({"seek": 90_000_000})
     v, _ = until_value(out, lambda v: v["position"] and v["position"]["seconds"] == 90.0)
     report(v is not None, "a-seek", json.dumps(v and v["position"]))
@@ -404,7 +547,7 @@ try:
     t = time.monotonic()
     beta.tell({"seeks": 1000}, said="fake-player: seeked")
     took = time.monotonic() - t
-    seeks = [value(l)["position"] for l in out.drain(0.5) if value(l)]
+    seeks = [value(l)["position"] for l in out.drain(0.8) if value(l)]
     most = math.ceil((took + 0.1) / 0.1) + 1
     report(0 < len(seeks) <= most and seeks[-1] == {"seconds": 1.999, "rate": 0.0}, "a-seek-storm-is-held",
            f"1000 seeks in {took:.1f} s, {len(seeks)} lines (at most {most}), the last {seeks[-1:]}")
@@ -453,32 +596,18 @@ try:
     beta.tell({"rate": 1.0, "status": "Paused"})
     out.drain()
 
-    # A player that does not answer for its position: null after the bound, the rest standing; one
-    # that refuses: null at once.
-    beta.tell({"positionAnswer": "hold"})
-    t = time.monotonic()
-    beta.tell({"status": "Playing"})
-    v, _ = until_value(out, lambda v: v["state"] == "playing" and v["position"] is None, timeout=4.0)
-    took = time.monotonic() - t
-    report(v and v["title"] == "position lie 4" and 1.9 <= took <= 3.0, "a-position-not-answered-is-null-in-2-s",
-           f"{json.dumps(v and {k: v[k] for k in ('title', 'state', 'position')})} in {took:.1f} s")
-    beta.tell({"positionAnswer": "answer"})
-    beta.tell({"seek": 10_000_000})
-    until_value(out, lambda v: v["position"] and v["position"]["seconds"] >= 10.0)
-    beta.tell({"positionAnswer": "fail"})
-    t = time.monotonic()
-    beta.tell({"status": "Paused"})
-    v, _ = until_value(out, lambda v: v["state"] == "paused" and v["position"] is None)
-    took = time.monotonic() - t
-    report(v and took <= 0.3, "a-position-refused-is-null", f"{took * 1000:.0f} ms")
-    beta.tell({"positionAnswer": "answer"})
-    out.drain()
+    # A player that leaves its position out: null, the rest standing.
+    beta.tell({"hasPosition": False, "title": "Somewhere"})
+    v, _ = until_value(out, lambda v: v["title"] == "Somewhere")
+    report(v and v["position"] is None and v["length"] == 100.0, "a-position-left-out-is-null", json.dumps(v and {k: v[k] for k in ("length", "position")}))
+    beta.tell({"hasPosition": True})
+    out.drain(0.8)
 
     # A seek of a player that is not shown: no line.
     zeta = Fake("zeta", status="Paused", title="Hidden")
     out.drain()
     zeta.tell({"seek": 5_000_000})
-    lines = out.drain(0.5)
+    lines = out.drain(0.8)
     report(not lines, "a-seek-not-shown-writes-no-line", json.dumps(lines))
     zeta.quit()
     out.drain()
@@ -489,18 +618,107 @@ try:
     many = [Fake(f"p{i:02}") for i in range(32)]
     v, seen = until_value(out, lambda v: False, timeout=3.0)
     report(seen and seen[-1] == {"source": SOURCE, "state": "unknown"}, "past-the-cap-unknown", json.dumps(seen[-1:]))
-    many[-1].quit()
-    many = many[:-1]
-    line = out.json(3.0)
-    report(value(line) and value(line)["name"] == "Beta", "under-the-cap-again", json.dumps(line))
+    many[-1].tell({"status": "Playing"})
+    many[3].tell({"status": "Playing"})
+    v, _ = until_value(out, lambda v: v["isPresent"])
+    report(v and v["appId"] == "org.example.p03", "past-the-cap-one-that-plays-is-shown", json.dumps(v and v["appId"]))
+    # It goes, and the one that was not kept has its place: all are known, and what it says counts.
+    many.pop(3).quit()
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.beta", 3.0)
+    many[-1].tell({"status": "Stopped"})
+    many[-1].tell({"status": "Playing"})
+    now, _ = until_value(out, lambda v: v["appId"] == "org.example.p31", 3.0)
+    report(v is not None and now is not None, "under-the-cap-again", f"{json.dumps(v and v['appId'])}, then {json.dumps(now and now['appId'])}")
+
+    # The list is read again when one of 33 goes. A bus that does not answer that time: read once more.
+    many[-1].tell({"status": "Stopped"})
+    path = os.path.join(state, "slow-to-list")
+    between(path, b"ListNames", lambda n: time.sleep(3.5) if n == 2 else None)
+    extra = Fake("extra")
+    other, other_out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+    other_out.json()
+    line = other_out.json(4.0)
+    extra.quit()
+    t = time.monotonic()
+    v, _ = until_value(other_out, lambda v: v["isPresent"], 6.0)
+    report(line == {"source": SOURCE, "state": "unknown"} and v is not None and time.monotonic() - t > 3.0, "a-list-that-is-not-answered-is-read-again",
+           f"{json.dumps(line)}, then {'a player' if v else 'none'} after {time.monotonic() - t:.1f} s")
+    close(other)
+    out.drain()
+
+    # All the others speak without end, some hundreds of times a second each: what this one says is
+    # shown all the same, soon, and the helper grows by nothing that they send.
+    beta.tell({"status": "Playing"})
+    until_value(out, lambda v: v["appId"] == "org.example.beta" and v["state"] == "playing")
+    was = anonymous(helper.pid)
+
+    def shown_after(what):
+        """How long each of four changes of beta's takes to be shown, in seconds."""
+        times = []
+        for i in range(4):
+            time.sleep(0.8)
+            t = time.monotonic()
+            beta.tell({"title": f"{what} {i}"})
+            v, _ = until_value(out, lambda v: v["title"] == f"{what} {i}", 10.0)
+            times.append(time.monotonic() - t if v else math.inf)
+        return times
+
+    def has_flooded(f, timeout):
+        """Whether it says within that time that it is at the end of them."""
+        while (line := f.out.next(timeout)) is not None:
+            if line == "fake-player: flooded":
+                return True
+        return False
     for f in many:
-        f.quit()
+        f.begin({"flood": 100_000})
+    times = shown_after("among")
+    grown = anonymous(helper.pid) - was
+    are_flooding = [f for f in many if f.proc.poll() is None and not has_flooded(f, 0.01)]
+    # Measured on a hosted runner: 1 to 2 ms. The bound is twice the 100 ms that a change can be held by
+    # the gap, which is the longest the design allows; twice the measure would be the runner's noise.
+    report(max(times) <= 0.2 and len(are_flooding) == len(many), "one-among-31-that-speak-without-end-is-shown",
+           f"after {', '.join(f'{t * 1000:.0f}' for t in times)} ms, {len(are_flooding)} of {len(many)} speaking still")
+    # The kernel may give it 2 MB at once, as one huge page, which is no growth of its own: with it or
+    # without, 90 s of this and of players at full speed added at most 12 kB (measured). Kept, the
+    # 60,000 signals or so of these 4 s would be far more.
+    report(grown <= 3072, "and-the-helper-does-not-grow", f"{grown} kB more than the {was} before")
+    # A helper that starts among them: its first value is as soon there.
+    t = time.monotonic()
+    other, other_out = start_helper()
+    other_out.json()
+    line = other_out.json(5.0)
+    took = time.monotonic() - t
+    report(value(line) and value(line)["isPresent"] and took <= 2.0, "one-that-starts-among-them-too", f"{json.dumps(value(line) and value(line)['title'])} in {took:.2f} s")
+    close(other)
+    # Three as fast as the bus takes it (some 66,000 changes a second in all, on a hosted runner). A
+    # helper that starts then has its queues of signals full before it follows the last kind of them.
+    for f in many[:3]:
+        f.proc.kill()
+        f.proc.wait()
+    fast = [Fake(f"fast{i}") for i in range(3)]
+    for f in fast:
+        f.begin({"flood": 10_000_000, "isPaced": False})
+    print(f"INFO player.one-among-three-at-full-speed: after {', '.join(f'{t * 1000:.0f}' for t in shown_after('among the fast'))} ms", flush=True)
+    times = []
+    for i in range(5):
+        t = time.monotonic()
+        other, other_out = start_helper()
+        other_out.json()
+        line = other_out.json(5.0)
+        times.append(time.monotonic() - t if value(line) and value(line)["isPresent"] else math.inf)
+        close(other)
+    are_fast = [f for f in fast if f.proc.poll() is None and not has_flooded(f, 0.01)]
+    report(max(times) <= 2.0 and len(are_fast) == 3, "one-that-starts-among-three-at-full-speed", f"in {', '.join(f'{t:.2f}' for t in times)} s, {len(are_fast)} of 3 speaking still")
+    for f in many[3:] + fast:
+        f.proc.kill()
+        f.proc.wait()
+    beta.tell({"status": "Paused"})
     out.drain(1.0)
 
     # At rest: two players, one of them playing a track; nothing changing. No line, and no wakeup
     # of any of the helper's threads.
     delta = Fake("delta", status="Playing", title="Fourth", length=300_000_000)
-    v, _ = until_value(out, lambda v: v["name"] == "delta" and v["position"])
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.delta" and v["position"])
     out.drain(1.0)
     before = threads_of(helper.pid)
     time.sleep(10)
@@ -508,7 +726,7 @@ try:
     woke = {t: sum(after[t][1:]) - sum(before[t][1:]) for t in before if t in after}
     detail = [f"{before[t][0]} {before[t][1]}->{after[t][1]}" for t, n in woke.items() if n]
     lines_at_rest = out.drain(0.1)
-    report(sum(woke.values()) == 0 and not lines_at_rest and v and v["position"]["rate"] == 1.0, "rest-0-wakeups",
+    report(sum(woke.values()) == 0 and before.keys() == after.keys() and not lines_at_rest and v and v["position"]["rate"] == 1.0, "rest-0-wakeups",
            f"{sum(woke.values())} wakeups ({len(after)} threads), a player playing {v and v['position']}"
            f"{': ' + ', '.join(detail) if detail else ''}"
            + (f"; lines {lines_at_rest}" if lines_at_rest else ""))
@@ -521,7 +739,7 @@ try:
     fresh_out.json(); fresh_out.json()
     time.sleep(1)
     print(f"INFO player.helper-memory: a helper started with two players there, {memory(fresh.pid)}", flush=True)
-    fresh.stdin.close(); fresh.wait(2)
+    close(fresh)
 
     # A player's words in the log, from a read it refuses and from a write that it answers as if it
     # had gone: still a line of the helper's own, with no control character, and cut.
@@ -532,9 +750,9 @@ try:
         other, other_out = start_helper(stderr=said)
         other_out.drain()
         delta.tell({"gone": words, "status": "Playing"})
-        v, _ = until_value(other_out, lambda v: v["name"] == "delta" and v["state"] == "playing")
+        v, _ = until_value(other_out, lambda v: v["appId"] == "org.example.delta" and v["state"] == "playing")
         a, _ = write(other, other_out, 1, "next", v and v["player"])
-        other.stdin.close(); other.wait(2)
+        close(other)
         said.seek(0)
         got = said.read().decode()
     lines = got.splitlines()
@@ -548,21 +766,32 @@ try:
     # A player that says something during every read of it, there before the helper: the others are
     # shown all the same, at once, and it is read a few times in a row and then twice a second.
     talker = Fake("talker", status="Paused", title="Talk", sayReads=True, speakAtEachRead=True)
+
+    def reads_in(seconds):
+        end = time.monotonic() + seconds
+        talker.reads = 0
+        while time.monotonic() < end:
+            talker.called(0.05)
+        return talker.reads
+
+    # By the first helper alone, past the few in a row that each has at first.
+    reads_in(1.5)
+    alone = reads_in(3)
     t = time.monotonic()
     other, other_out = start_helper()
     other_out.json()
     first = value(other_out.json(4.0))
     took = time.monotonic() - t
-    report(first and took < 1.0, "one-that-speaks-at-each-read-holds-nobody", f"the first value in {took:.2f} s: {json.dumps(first)}")
+    # A player there is, and not that there is none.
+    report(first and first["appId"] == "org.example.delta" and took < 1.0, "one-that-speaks-at-each-read-holds-nobody", f"the first value in {took:.2f} s: {json.dumps(first)}")
     beta.tell({"status": "Playing"})
-    v, _ = until_value(other_out, lambda v: v["name"] == "Beta" and v["state"] == "playing", 1.0)
+    v, _ = until_value(other_out, lambda v: v["appId"] == "org.example.beta" and v["state"] == "playing", 1.0)
     report(v is not None, "and-another-is-shown", json.dumps(v and v["title"]))
-    talker.called(); talker.reads = 0
-    end = time.monotonic() + 3
-    while time.monotonic() < end:
-        talker.called(0.05)
-    # By this helper and by the first one, which follows it too: 6 each, and one at an edge.
-    report(2 <= talker.reads <= 14, "and-it-is-read-at-most-twice-a-second", f"{talker.reads} reads in 3 s, by two helpers")
+
+    reads_in(1.5)
+    both = reads_in(3)
+    # 6 by each, and one at an edge.
+    report(5 <= alone <= 7 and 5 <= both - alone <= 8, "and-it-is-read-twice-a-second", f"in 3 s {alone} reads by one helper, {both} by two")
     talker.tell({"speakAtEachRead": False, "title": "Quiet", "status": "Playing"})
     v, _ = until_value(other_out, lambda v: v["title"] == "Quiet" and v["state"] == "playing", 1.0)
     talker.called(1.0); talker.reads = 0
@@ -572,30 +801,189 @@ try:
 
     # A player that leaves and comes back on its connection while it is being read: another player,
     # read afresh, whatever the read begun before still brings.
-    back = Fake("back", "--hold", sayReads=True)
-    time.sleep(0.2)
-    back.called(); before = back.reads
+    back = Fake("back", status="Playing", title="Before", sayReads=True)
+    was, _ = until_value(other_out, lambda v: v["title"] == "Before", 1.0)
+    back.called(0.5); back.reads = 0
+    back.tell({"hold": True, "title": "Back"})
+    back.called(0.3)
+    held = back.reads
     back.tell({"leave": True})
-    time.sleep(0.2)
-    back.called(); after = back.reads
-    back.tell({"hold": False})
-    back.tell({"status": "Playing", "title": "Back"})
-    v, _ = until_value(other_out, lambda v: v["title"] == "Back" and v["state"] == "playing", 1.0)
-    # `sayReads` is said once Back is there, so its first read may be before it.
-    report(after - before >= 1 and v and v["name"] == "back", "one-that-comes-back-is-read-afresh", f"{before} read(s), then {after}: {json.dumps(v)}")
+    back.tell({"hold": False, "isSilent": True})
+    v, _ = until_value(other_out, lambda v: v["title"] == "Back", 1.0)
+    back.called(0.5)
+    # By each of the two helpers: the read begun before it left, and one after it came back.
+    report(was and v and v["player"] != was["player"] and v["appId"] == "org.example.back" and (held, back.reads) == (2, 4), "one-that-comes-back-is-another",
+           f"{was and was['player']}, then {json.dumps(v)}; {held} reads before, {back.reads - held} after")
     back.quit()
-    other.stdin.close(); other.wait(2)
-    beta.tell({"status": "Paused"})
+    close(other)
+
+    # One of more names than are kept (16), which gives back all of those: it is there by its last one.
+    named = Fake("named", status="Playing", title="Named")
+    v, _ = until_value(out, lambda v: v["title"] == "Named")
+    more = [f"named.n{i:02}" for i in range(16)]
+    named.tell({"take": more, "isSilent": True})
+    named.tell({"release": ["named", *more[:-1]], "isSilent": True})
+    time.sleep(0.5)
+    named.tell({"status": "Paused"})
+    named.tell({"status": "Playing", "title": "Still here"})
+    now, _ = until_value(out, lambda v: v["title"] == "Still here", 1.5)
+    report(v and now and now["player"] != v["player"], "one-of-many-names-is-followed-by-its-last", json.dumps(now))
+    named.quit()
     out.drain()
 
+    # A bus slow to say whose a connection is: the song is shown, with no app until it is known.
+    beta.tell({"status": "Paused"})
+    path = os.path.join(state, "slow-to-say-whose")
+    between(path, b"GetConnectionCredentials", lambda n: time.sleep(3) if n == 1 else None)
+    other, other_out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+    other_out.json()
+    v = value(other_out.json(4.0))
+    time.sleep(1.5)
+    delta.tell({"artist": ["Its own"]})
+    now, _ = until_value(other_out, lambda v: v["artist"] == "Its own", 1.0)
+    report(v and (v["title"], v["appId"]) == ("Fourth", None) and now and now["appId"] == "org.example.delta", "a-song-does-not-wait-for-its-app",
+           f"{json.dumps(v and [v['title'], v['appId']])}, then {json.dumps(now and now['appId'])}")
+    close(other)
+    out.drain()
+
+    # One that says more than any player does (20 MB of title): it is not opened, nobody sees it, and it
+    # is not asked again. Another is followed beside it, and the helper keeps nothing of it.
+    big = Fake("big", sayReads=True)
+    big.called(0.5); out.drain(); big.reads = 0
+    was = anonymous(helper.pid)
+    big.tell({"title": "x" * 20_000_000, "status": "Playing"})
+    beta.tell({"title": "beside it", "status": "Playing"})
+    v, seen = until_value(out, lambda v: v["title"] == "beside it", 3.0)
+    big.called(1.0); asked = big.reads
+    big.tell({"title": "small", "status": "Paused"}); big.tell({"status": "Playing"})
+    big.called(1.0)
+    seen += out.drain()
+    is_seen = any(value(line) and value(line)["appId"] == "org.example.big" for line in seen)
+    report(v is not None and not is_seen and asked >= 1 and big.reads == asked, "one-that-says-too-much-is-left-out",
+           f"{'another shown' if v else 'nobody shown'} beside it, {'seen' if is_seen else 'not seen'}, asked {asked} times and then {big.reads - asked}")
+    grown = anonymous(helper.pid) - was
+    report(grown <= 3072, "and-nothing-of-it-is-kept", f"{grown} kB more than the {was} before")
+    big.quit()
+    beta.tell({"status": "Paused"})
+    out.drain(0.8)
+
+    # The app behind a player: never what it says of itself, nor the name it takes on the bus.
+    # Two sandboxes' facts, each naming a process of its own scope (this one, the bus): 78's name
+    # another app than its scope does.
+    def sandbox(instance, app, pid):
+        scope = f"{SLICE}/app-flatpak-org.example.Sand\\x2dBox-{instance}.scope"
+        facts = os.path.join(state, ".flatpak", str(instance))
+        os.makedirs(facts)
+        for name, content in (("info", f"[Application]\nname={app}\n"), ("pid", str(pid))):
+            with open(os.path.join(facts, name), "w") as f:
+                f.write(content)
+        with open(groups, "a") as f:
+            f.write(f"{pid} {scope}\n")
+        return scope
+
+    scope, wrong = sandbox(77, "org.example.Sand-Box", os.getpid()), sandbox(78, "com.rougeos.Files", bus_pid)
+    behind = {
+        "of-a-unit": (None, "org.example.own"),
+        "sandboxed": (scope, "org.example.Sand-Box"),
+        "of-a-program-that-claims-another": (f"/user.slice/user-{os.getuid()}.slice/session-2.scope", None),
+        "of-a-unit-not-the-images": (f"{SLICE}/app-com.rougeos.Files.service", None),
+        "of-a-sandbox-whose-facts-name-another": (wrong, None),
+        "of-a-scope-with-another-one's-facts": (f"{SLICE}/app-flatpak-com.rougeos.Files-77.scope", None),
+        "of-no-group": ("", None),
+    }
+    for case, (group, app) in behind.items():
+        one = Fake("own" if group is None else "com.rougeos.Files", group=group, status="Playing", title=case, identity="Files")
+        v, _ = until_value(out, lambda v: v["title"] == case)
+        report(v and v["appId"] == app and "Files" not in json.dumps(v), f"app-{case}", json.dumps(v and v["appId"]))
+        one.quit()
+    shipped, shipped_out = start_helper(program=SHIPPED)
+    one = Fake("com.rougeos.Files", status="Playing", title="shipped", identity="Files")
+    v, _ = until_value(shipped_out, lambda v: v["title"] == "shipped")
+    report(v and v["appId"] is None, "app-of-no-app-by-the-shipped-program", json.dumps(v))
+    one.quit()
+    close(shipped)
+    out.drain()
+
+    # A place in the track (T837): asked for with the song it was pressed on, and the position read
+    # back, from what the player says or, where it says nothing, by asking it.
+    seeker = Fake("seeker", status="Paused", title="Long", length=200_000_000)
+    seeker.tell({"status": "Playing"})
+    v, _ = until_value(out, lambda v: v["title"] == "Long" and v["position"] and v["state"] == "playing")
+    report(v and v["canSeek"] is True, "seek-can", json.dumps(v and v["canSeek"]))
+    at, song = (v["player"], v["track"]) if v else (0, 0)
+    near = lambda s: lambda v: v["position"] and s <= v["position"]["seconds"] < s + 1
+    a, _ = write(helper, out, 40, "seek", at, track=song, seconds=90.5)
+    v, _ = until_value(out, near(90.5))
+    calls = seeker.called()
+    report(a == {"source": SOURCE, "write": 40, "result": "done"} and v and calls == ["SetPosition 90500000"], "seek",
+           f"{json.dumps(a)}, {json.dumps(v and v['position'])}, {calls}")
+    seeker.tell({"saySeeks": False, "isSilent": True})
+    # No read is left from before, which would find the new place by chance.
+    out.drain(0.5)
+    a, _ = write(helper, out, 41, "seek", at, track=song, seconds=20)
+    v, _ = until_value(out, near(20))
+    report(a and a["result"] == "done" and v is not None, "seek-that-the-player-does-not-say", json.dumps(v and v["position"]))
+    seeker.tell({"saySeeks": True, "status": "Paused"})
+    seeker.called(); out.drain()
+    a, _ = write(helper, out, 42, "seek", at, track=song, seconds=9999)
+    v, _ = until_value(out, near(200))
+    calls = seeker.called()
+    report(a and a["result"] == "done" and v and calls == ["SetPosition 200000000"], "seek-past-the-end-is-the-end", f"{json.dumps(v and v['position'])}, {calls}")
+    a, _ = write(helper, out, 43, "seek", at, track=song + 1, seconds=5)
+    b, _ = write(helper, out, 44, "seek", at + 100, track=song, seconds=5)
+    report([a and a["result"], b and b["result"]] == ["superseded"] * 2 and seeker.called() == [], "seek-on-another-song-or-player", json.dumps([a, b]))
+    results = [(write(helper, out, 45 + i, "seek", at, **more)[0] or {}).get("result") for i, more in enumerate(
+        [{"track": song}, {"seconds": 5}, {"track": song, "seconds": -1}, {"track": song, "seconds": "5"}])]
+    report(results == ["invalid"] * 4 and seeker.called() == [], "seek-that-is-none", json.dumps(results))
+    # Held while the player answers nothing: of the places asked for meanwhile, the last.
+    seeker.stop()
+    for id, seconds in ((50, 10), (51, 20), (52, 30)):
+        send(helper, {"write": SOURCE, "id": id, "value": {"action": "seek", "player": at, "track": song, "seconds": seconds}})
+        time.sleep(0.1)
+    seeker.go_on()
+    answers, end = {}, time.monotonic() + 6
+    while len(answers) < 3 and (line := out.json(max(0.0, end - time.monotonic()))) is not None:
+        if "write" in line:
+            answers[line["write"]] = line["result"]
+    calls = seeker.called(0.5)
+    report(answers == {50: "done", 51: "superseded", 52: "done"} and calls == ["SetPosition 10000000", "SetPosition 30000000"], "seek-the-last-of-those-waiting",
+           f"{answers}, the player called {calls}")
+    out.drain()
+    # The song goes on while a place waits: nothing moves in the next one.
+    seeker.stop()
+    send(helper, {"write": SOURCE, "id": 60, "value": {"action": "next", "player": at}})
+    time.sleep(0.1)
+    send(helper, {"write": SOURCE, "id": 61, "value": {"action": "seek", "player": at, "track": song, "seconds": 60}})
+    time.sleep(0.1)
+    seeker.go_on()
+    answers, end = {}, time.monotonic() + 6
+    while len(answers) < 2 and (line := out.json(max(0.0, end - time.monotonic()))) is not None:
+        if "write" in line:
+            answers[line["write"]] = line["result"]
+    v, _ = until_value(out, lambda v: v["title"] == "next 1" and v["position"], 2.0) if len(answers) == 2 else (None, None)
+    seconds = [value(line)["position"] for line in out.drain(0.5) if value(line)]
+    report(answers.get(60) == "done" and answers.get(61) in ("superseded", "done") and all(p is None or p["seconds"] < 5 for p in seconds),
+           "seek-of-a-song-that-has-gone", f"{answers}, then {json.dumps(seconds)}")
+    # What it cannot do is refused with no call, and a refusal and a silence are said.
+    seeker.tell({"title": "Again", "canSeek": False}); seeker.called()
+    v, _ = until_value(out, lambda v: v["title"] == "Again" and not v["canSeek"])
+    a, _ = write(helper, out, 70, "seek", at, track=v and v["track"], seconds=5)
+    report(v and a and a["result"] == "refused" and "cannot go to a place" in a.get("detail", "") and seeker.called() == [], "seek-it-cannot", json.dumps(a))
+    seeker.tell({"canSeek": True, "refuse": "Not here"})
+    until_value(out, lambda v: v["canSeek"])
+    seeker.called()
+    a, _ = write(helper, out, 71, "seek", at, track=v and v["track"], seconds=5)
+    report(a and a["result"] == "refused" and a.get("detail") == "Not here", "seek-refused", json.dumps(a))
+    seeker.tell({"refuse": None})
+    seeker.stop()
+    a, took = write(helper, out, 72, "seek", at, track=v and v["track"], seconds=5)
+    report(a and a["result"] == "unavailable" and took and took <= 3.0, "seek-not-answered", f"{json.dumps(a)} in {took} s")
+    seeker.quit()
+    out.drain(0.8)
+
     # The input closed: the helper ends at once.
-    t = time.monotonic()
-    helper.stdin.close()
-    try:
-        code = helper.wait(2)
-    except subprocess.TimeoutExpired:
-        code = None
-    report(code == 0, "ends-with-its-input", f"exit {code} in {time.monotonic() - t:.2f} s")
+    code, took = close(helper)
+    report(code == 0 and took < 1.0, "ends-with-its-input", f"exit {code} in {took:.2f} s")
     beta.quit(); delta.quit()
 
     # The first connection or the subscription fails, and the bus is right later: said meanwhile, a
@@ -633,16 +1021,22 @@ try:
         others.append(int(started.stdout.split()[0]))
         return others[-1]
 
+    def gone_when_asked(path):
+        """One that goes as it is asked who is there, once it is followed."""
+        between(path, b"ListNames", lambda n: True)
+        # Another bus takes its place.
+        return lambda: None
+
     for name, spoil, said in (("bus-later", lambda path: lambda: None, "noService"), ("bus-that-never-answers", silent, "noService"),
-                              ("bus-that-lets-nobody-follow", deaf, "unknown")):
+                              ("bus-that-lets-nobody-follow", deaf, "unknown"), ("bus-that-goes-when-asked", gone_when_asked, "unknown")):
         path = os.path.join(state, name)
         put_right = spoil(path)
-        # Its input closed while it tries the first time.
+        # Its input closed while it tries the first time, or waits to try again.
         helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
         out.json()
-        t = time.monotonic()
-        helper.stdin.close()
-        report(helper.wait(2) == 0 and time.monotonic() - t < 1.0, f"{name}-ends-while-it-starts", f"{time.monotonic() - t:.2f} s")
+        time.sleep(0.2)
+        code, took = close(helper)
+        report(code == 0 and took < 1.0, f"{name}-ends-while-it-starts", f"{took:.2f} s")
         helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
         t = time.monotonic()
         out.json()
@@ -662,10 +1056,34 @@ try:
         v, _ = until_value(out, lambda v: v["title"] == "Late" and v["state"] == "playing")
         report(v is not None, f"{name}-then-followed", json.dumps(v and v["title"]))
         late.quit()
-        t = time.monotonic()
-        helper.stdin.close()
-        report(helper.wait(2) == 0 and time.monotonic() - t < 1.0, f"{name}-ends-with-its-input")
+        code, took = close(helper)
+        report(code == 0 and took < 1.0, f"{name}-ends-with-its-input", f"{took:.2f} s")
+
+    # A watch of the artwork that comes during a later try is answered as that one fails.
+    path, tries = os.path.join(state, "bus-that-goes-again"), queue.Queue()
+    between(path, b"ListNames", lambda n: tries.put(n) or time.sleep(0.5) or True)
+    helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+    out.json()
+    first = out.json(3.0)
+    while tries.get(timeout=5) < 2:
+        pass
+    send(helper, {"watch": ["player.artwork"]})
+    line = out.json(2.0)
+    report(first == {"source": SOURCE, "state": "unknown"} and line == {"source": "player.artwork", "state": "noService"}, "a-watch-during-a-later-try", json.dumps(line))
+    # Once it has followed one, the bus's end is its own: the package starts another helper.
+    send(helper, {"watch": []})
+    pid = bus_at(path)
+    line = out.json(12.0)
+    os.kill(pid, signal.SIGTERM)
+    t = time.monotonic()
+    while helper.poll() is None and time.monotonic() - t < 2:
+        time.sleep(0.01)
+    report(value(line) == NONE and helper.returncode == 0, "the-end-of-a-bus-it-followed-ends-it", f"{json.dumps(line and line.get('state'))}, exit {helper.returncode}")
+    helper.kill()
 finally:
+    log.seek(0)
+    for line in log.read().decode(errors="replace").splitlines():
+        print("LOG", line[:200])
     for pid in [bus_pid, *others]:
         try:
             os.kill(pid, signal.SIGTERM)

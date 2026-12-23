@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:48Z
+updated: 2026-12-23T23:47Z
 ---
 
 ## Goal
@@ -48,3 +48,18 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 - 2026-12-23T16:44Z OS coordinator: units, page and readers' file read. Both outside readers started at 16:45Z. Kit is asked for two changes in the program: an app's own temporary folder (~/apps/<id>/tmp) among those it looks in, without which a browser's cover would not show, and the socket's own path.
   - Order of landing: the desktop's next pin, the portal service, then this.
 - 2026-12-23T16:48Z OS coordinator: a correction of my last entry. A browser's cover does not need the app's own temporary folder: the reading on the lab PC (T680) has Chromium in /tmp and Firefox in its data folder, which the program takes already. The two folders are added all the same (kit/t677-folders).
+- 2026-12-23T16:56Z The coordinator's one round after both outside readings: three sentences on the page, one line under the memory limit with a check if it is cheap, and later the test app's new name.
+  - Tried without doing them: the merges with main and with the pin's branch are both clean.
+- 2026-12-23T17:01Z The round after the outside readings is done, on a local commit, not pushed.
+  - The page says exactly: what is shown is for the song, not always for its newest address; closing the writing side cancels; a third connection can wait in a burst, a second at the least pause and 12 seconds behind 300.
+  - New in the image check: a player with a very large answer drives the program itself over its limit. The run ends with no picture, and the bus stays the same process.
+  - Found in the check itself: its count of what the kernel ended for memory missed about 1 in 220, as the run's group was gone before it was read. It reads a count that stays now; five runs of 50 checks passed after that.
+  - The container, its image and the build folder on the build machine are removed.
+  - Waiting for the coordinator's word that the pin and one of the two services are on main. Then: merge main, the test app's new name if it has landed, one full run.
+- 2026-12-23T17:03Z Two adjustments from the coordinator, in one local commit in the earlier one's place, not pushed.
+  - The image check holds for both outcomes of a very large answer: the program refuses it, or the run ends. The evidence says which of the two it was.
+  - The pages say it in one sentence.
+  - Waiting for the coordinator's word on the order of landing.
+- 2026-12-23T23:38Z Four changes before the desktop's next pin, from the coordinator: no core file from a crash, the song's digest over five keys, 60 starts in a first minute, and main merged now. All local.
+- 2026-12-23T23:47Z Merged main on the work branch, locally, with its five conflicts resolved. The check (G14) follows the program that is on main now: the song's number over five keys, with both of Kit's examples as unit tests, and the app's cache and TMPDIR as places of a picture.
+  - First try in a container against the new program: 47 of 56 checks. The nine that failed are all bounds in seconds, on a Mac with a load of 40. That run was not started through the shared lock, as it should have been; the next ones are.

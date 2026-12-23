@@ -66,10 +66,11 @@ const KEPT = {
   "kit/apps/prototypes/desktop/nowPlayingArtwork.tsx": ["duration-150", "ease-in-out", "transition"],
   // Not a motion of its own: each bar takes as long as the time between two readings of the sound.
   "kit/apps/prototypes/desktop/nowPlayingLevel.tsx": ["spring={…}"],
-  // The notch's title pill and the corners that go with it. `transition` beside `spring-smooth` wins
-  // over it, so they move in 0.15 s; the owner judged them that way, and T614 shows them the change.
-  "kit/apps/prototypes/desktop/nowPlayingNotch.tsx": ["duration-200", "ease-out", "spring-smooth", "spring-smooth", "transition", "transition"],
-  "kit/apps/prototypes/desktop/barFillet.tsx": ["spring-smooth", "transition"],
+  // The notch's title pill and the corners that go with it, in 0.15 s. They were written on
+  // `spring-smooth`, which the `transition` beside it overrode until T614; the owner judged them as
+  // they moved, so that is kept until they have seen the choice (T614).
+  "kit/apps/prototypes/desktop/nowPlayingNotch.tsx": ["duration-200", "ease-out", "transition", "transition"],
+  "kit/apps/prototypes/desktop/barFillet.tsx": ["transition"],
 
   // The notification column: T203's round puts it on Move and Appear, and its landing changes this line.
   "kit/apps/prototypes/desktop/desktop.tsx": ["spring={…}", "spring={…}"],

@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:07Z
+updated: 2026-12-23T23:42Z
 blocked: The coordinator's reading, and the word that the desktop's pin is on main
 parent: T682
 ---
@@ -95,3 +95,10 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
 - 2026-12-23T15:57Z blocked: The coordinator's reading, and the word that the desktop's pin is on main
 - 2026-12-23T15:58Z Coordinator: the second half is read whole and accepted (9868dbc58). It waits for the desktop's pin, whose opener gives an opened app the person's own folders back; then one full run.
 - 2026-12-23T16:07Z T255's image test (F16) is on the same branch, 8bc7b002f: it goes with this task's push
+- 2026-12-23T23:26Z The pin is on main: merging main into base/image-app-folders
+- 2026-12-23T23:35Z Main merged (the desktop's pin 829a6291c is in it) and pushed once: base/image-app-folders at 61b12794c, base run 51464638652, with the accounts tests and the graphics group only. A merge still needs a full run.
+  - The pin's opener gives an opened app what it gave at the pin I tested: the code that sets its variables is the same. It fits what the launcher sets.
+  - Tried on the merge, on a build machine: all 17 checks of the launcher, and 6 of the 8 of the running apps. The two others need the opener, which the module at hand does not have; the run judges them.
+  - Found while reading: each app of the image will keep the graphics driver's compiled programs in its own cache, no longer in one that all share. So its first start in a new account, or after a driver update, compiles its own. Not measured.
+- 2026-12-23T23:42Z The full run that the merge needs is base run 51465745011, on base/image-app-folders at 03b1436ba. It replaces the partial one (51464638652), which it cancelled.
+  - An empty commit started no run, since the workflow runs only when files under its paths change; so the head is a one-line comment in the branch's trigger.

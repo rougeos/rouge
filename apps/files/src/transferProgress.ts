@@ -34,7 +34,8 @@ interface Transfer {
 }
 
 const WINDOW_MS = 2_000;
-const SAMPLE_MS = 100;
+export const SAMPLE_MS = 100;
+const MIN_RATE_MS = 1_000;
 
 function record(samples: Sample[], at: number, completedBytes: number) {
   // Keep the baseline at or just before the window and the latest reading
@@ -43,7 +44,11 @@ function record(samples: Sample[], at: number, completedBytes: number) {
     samples.shift();
   }
   const last = samples.at(-1);
-  if (samples.length > 1 && last && Math.floor(at / SAMPLE_MS) === Math.floor(last.at / SAMPLE_MS)) {
+  // Kit can give zero and the current count in the same poll. Start
+  // measuring at that count, without charging those bytes to the next poll.
+  if (samples.length === 1 && last?.completedBytes === 0 && completedBytes > 0 && at - last.at < SAMPLE_MS) {
+    samples.pop();
+  } else if (samples.length > 1 && last && Math.floor(at / SAMPLE_MS) === Math.floor(last.at / SAMPLE_MS)) {
     samples.pop();
   }
   samples.push({ at, completedBytes });
@@ -58,11 +63,14 @@ function recentRate(samples: readonly Sample[], now: number): number | undefined
   if (last.at <= cutoff) {
     return 0;
   }
+  // Wait for a second of measurements, even if a view keeps reading.
+  const first = samples[0];
+  if (last.at - first.at < MIN_RATE_MS) {
+    return undefined;
+  }
   const index = samples.findLastIndex(sample => sample.at <= cutoff);
   if (index < 0) {
-    // While filling the window, require both elapsed time and actual progress.
-    const first = samples[0];
-    if (now === first.at || last.completedBytes === first.completedBytes) {
+    if (last.completedBytes === first.completedBytes) {
       return undefined;
     }
     const rate = (last.completedBytes - first.completedBytes) * 1_000 / (now - first.at);
@@ -84,6 +92,20 @@ function progress({ observation, samples }: Transfer, now: number): TransferProg
     ? completedBytes / totalBytes : undefined;
   const bytesPerSecond = phase === "copying" && totalBytes !== 0 ? recentRate(samples, now) : undefined;
   return { ...observation, fraction, bytesPerSecond };
+}
+
+export function isMeasuringRate(row: TransferProgress) {
+  return row.phase === "copying" && row.totalBytes !== 0 && row.bytesPerSecond === undefined;
+}
+
+export function combinedRate(transfers: readonly TransferProgress[]) {
+  let sum: number | undefined;
+  for (const row of transfers) {
+    if (row.phase !== "copying" || row.totalBytes === 0) continue;
+    if (row.bytesPerSecond === undefined) return undefined;
+    sum = (sum ?? 0) + row.bytesPerSecond;
+  }
+  return sum;
 }
 
 // Feed one meter from the source of progress. Use one monotonic clock in
@@ -117,11 +139,14 @@ export class TransferMeter {
     this.transfers.set(id, { observation: { id, phase, completedBytes, totalBytes: total }, at, samples });
   }
 
+  get(id: string, now: number) {
+    const transfer = this.transfers.get(id);
+    return transfer && progress(transfer, now);
+  }
+
   snapshot(now = performance.now()): TransferSnapshot {
     const transfers = Array.from(this.transfers.values(), transfer => progress(transfer, now));
-    const rates = transfers.filter(row => row.phase === "copying" && row.totalBytes !== 0).map(row => row.bytesPerSecond);
-    const bytesPerSecond = rates.length > 0 && rates.every(rate => rate !== undefined)
-      ? rates.reduce((sum, rate) => sum + rate, 0) : undefined;
+    const bytesPerSecond = combinedRate(transfers);
     return { transfers, bytesPerSecond };
   }
 

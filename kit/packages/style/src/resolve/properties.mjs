@@ -266,8 +266,10 @@ export const PROPS = {
       const ring = parseShadows(sub("--tw-ring-shadow"));
       if (ring.no) return no(ring.no);
       const rr = ring.list[0];
-      // An inset ring is drawn inside the edge: offset by minus its width.
+      // An inset ring is drawn inside the edge: offset by minus its width. `ring-0` is a ring of
+      // no width, which takes away the one under it.
       if (rr) out.ring = [rr[3], rr[5] ? -rr[3] : 0, rr[4]];
+      else if (vars["--tw-ring-shadow"]) out.ring = [0, 0, "#00000000"];
     }
     return r(out);
   },
@@ -419,8 +421,9 @@ export const PROPS = {
   "--ui-edge-fade-inset-s": spacing("edge_fade_inset_s"), "--ui-edge-fade-inset-e": spacing("edge_fade_inset_e"), "--ui-edge-fade-inset-t": spacing("edge_fade_inset_t"), "--ui-edge-fade-inset-b": spacing("edge_fade_inset_b"),
   "--ui-edge-fade-band-s": spacing("edge_fade_band_s"), "--ui-edge-fade-band-e": spacing("edge_fade_band_e"), "--ui-edge-fade-band-t": spacing("edge_fade_band_t"), "--ui-edge-fade-band-b": spacing("edge_fade_band_b"),
   "--ui-edge-fade-band-from-s": (v) => r({ edge_fade_band_from_s: v.trim() }), "--ui-edge-fade-band-from-e": (v) => r({ edge_fade_band_from_e: v.trim() }), "--ui-edge-fade-band-from-t": (v) => r({ edge_fade_band_from_t: v.trim() }), "--ui-edge-fade-band-from-b": (v) => r({ edge_fade_band_from_b: v.trim() }),
-  // A text cut to one line that fades at its end (utilities.css, truncate-fade).
-  "--ui-truncate": (v) => (v.trim() === "fade" ? r({ truncate: "fade" }) : no(`truncate ${v.trim()}`)),
+  // A text cut to one line that fades at its end, or whose middle is left out (utilities.css,
+  // truncate-fade and truncate-middle).
+  "--ui-truncate": (v) => (v.trim() === "fade" || v.trim() === "middle" ? r({ truncate: v.trim() }) : no(`truncate ${v.trim()}`)),
   "--ui-truncate-fade": spacing("truncate_fade"),
   // The edge fade of a scrolling element (utilities.css, scroll-fade-*).
   "--ui-fade": (v) => r({ fade: v.trim() !== "none" }),
@@ -433,6 +436,17 @@ export const PROPS = {
     return n && n.unit === "%" && n.n >= 0 && n.n <= 100 ? r({ fade_share: n.n / 100 }) : no(`fade share ${v.trim()} (a percentage)`);
   },
 };
+
+/**
+ * The properties several classes make together, through CSS variables: a ring's width and its
+ * color, a shadow and its color, a gradient's direction, colors and positions, an offset's two
+ * axes. For each, the CSS property, the variables it reads and the style properties it becomes.
+ */
+export const COMPOSED = [
+  { prop: "box-shadow", vars: /^--tw-(inset-)?(ring|shadow)/, keys: ["ring", "shadow"] },
+  { prop: "background-image", vars: /^--tw-gradient/, keys: ["grad"] },
+  { prop: "translate", vars: /^--tw-translate/, keys: ["off"] },
+];
 
 /** Families for the coverage report, by Tailwind's documentation sections. */
 export const FAMILY_OF_PROP = [

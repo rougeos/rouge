@@ -1,7 +1,8 @@
 # Windows tinted by the wallpaper (T612)
 
-An exploration for a design round with the owner. The tint is settled in the round; nothing is built
-outside the canvas.
+An exploration for a design round with the owner. What the round settled is built and on `main` since
+2026-12-23: the tint (T816, T815, D238) and the window's double line (T622). This note is the round's
+record; how the tint works is in `kit/docs/protocol.md`, "The window's material".
 
 **What was settled.** The owner, 2026-12-23, in the round: "Ok for: Whole picture. Strong. Chrome.
 Material."
@@ -10,7 +11,7 @@ Material."
   surface's lightness kept), on the window's chrome only, with the material.
 - These are the entry's first state. The other options stay in its panel.
 
-**What is being tried.** The owner, in the same message: "in dark mode there's what looks like a double
+**What was tried next.** The owner, in the same message: "in dark mode there's what looks like a double
 border, light and dark. I like that effect. Can we try having the same effect in light mode?" That
 is section 6.
 
@@ -22,11 +23,11 @@ What is here:
 - what macOS's option does, from public sources only, and what could not be established;
 - the candidates built in the canvas (TSX only, canvas-only code; no library component changed);
 - how text reads on each, as numbers;
-- what each candidate would ask of the compositor and the framework. None of that is built.
+- what each candidate would ask of the compositor and the framework, and what the chosen one asked
+  (section 7).
 
-The entries are in the canvas's Lab/Materials group: "Wallpaper tint: choose", "Wallpaper tint: the
-tones" and "Window edge: light, today and the double line"
-(`apps/prototypes/materials/wallpaperTint.canvas.tsx`).
+The entries are in the canvas's Lab/Materials group: "Wallpaper tint: choose" and "Wallpaper tint: the
+tones" (`apps/prototypes/materials/wallpaperTint.canvas.tsx`).
 
 ## 1. What macOS does
 
@@ -272,21 +273,24 @@ behind windows (T530), and wherever the blur is not offered.
 
 ## 6. The window's edge: the double line, tried in light
 
-In dark, a window's edge is two lines, both the theme's:
+**Built** (T622, on `main` since 2026-12-23): every window has both lines, in the theme's colors
+(`--window-outline`, `--color-window-rim`; kit/design/theme.css). What follows is how it was before, and
+how the light one was chosen. The comparison's entry and its switch are gone from the canvas.
+
+In dark, a window's edge was two lines, both the theme's:
 
 - outside, 1 pt of black at 90% (85% without focus): the first layer of `shadow-window`;
 - inside, 0.5 pt of white at 20%: the frame's own ring, `line-2`.
 
-In light the outside line is transparent and the inside one is black at 20%, so there is one line. Over
-the Gray wallpaper it has nearly the wallpaper's own tone and is lost. Over another light window it is
+In light the outside line was transparent and the inside one black at 20%, so there was one line. Over
+the Gray wallpaper it had nearly the wallpaper's own tone and was lost. Over another light window it was
 thin.
 
-That is the window as the canvas draws it. An app's window on the real desktop has less: its frame draws
-no line, and the compositor asks for the light shadow in both appearances, which has none either. So
-it has no line at all, in light or in dark (T622).
+That was the window as the canvas drew it. An app's window on the real desktop had less: its frame drew
+no line, and the compositor asked for the light shadow in both appearances, which had none either. So
+it had no line at all, in light or in dark.
 
-The entry "Window edge: light, today and the double line" puts the same two lines in light, dark
-outside and light inside, beside today's one (`edge-lines.ts`):
+The entry put the same two lines in light, dark outside and light inside, beside the one line:
 
 - outside, 1 pt of black at 22%;
 - inside, 0.5 pt of white at 90%, in place of today's black one;
@@ -297,15 +301,15 @@ window, and a thin gray line over a dark wallpaper where the black one vanishes.
 black (2026-12-23: "Let's go for the 22% option we already had."). It is also the closer to macOS,
 whose line in light adds about 16% to its shadow (kit/design/tokens.md).
 
-It shows both over Warm, over Gray and over another light window (the case of T622). On a near-white
+It showed both over Warm, over Gray and over another light window (the case of T622). On a near-white
 chrome the inside line hardly shows, since white has nowhere lighter to go; the outside line does the
 separating there. On a tinted chrome both show. In dark nothing changes.
 
-"Wallpaper tint: choose" has the same switch, "Light edge".
-
 ## 7. What the chosen one asks, to ship it
 
-Read against `main` on 2026-12-23. Proposed, not built. It comes after the window's edge (T622).
+**Built**, on `main` since 2026-12-23: the compositor's half in T816, the framework's in T815. What
+follows is the plan as it was written before; where the two differ, `kit/docs/protocol.md` ("The
+window's material") and `desktop/compositor/README.md` are right.
 
 **Who learns the wallpaper's color: no app.** The first version of this section had the compositor send
 the color to every window, which then tinted its own fill. In one sentence, what that would tell: any
@@ -372,3 +376,13 @@ the tint on for our apps.
 - Whether light and dark take the same share of the tint.
 - Whether a lightness that follows the wallpaper (macOS's way) is wanted on top.
 - Whether the switch to turn it off is a setting of its own, as on macOS since version 11.
+- **The search field on a tinted bar.** The library's field has two forms, and only one lets the tint
+  through.
+  - `base` is opaque (`surface-2`, `#262626` in dark): a neutral gray on the tinted bar, beside buttons
+    that take the tint.
+  - `light` has a see-through fill (`fill-2`, white at 12% in dark) and takes it as the buttons do.
+    Focused, it turns opaque like the other.
+  - Files and Tasks have `light` on their bars already. The Messages prototype and the test app's window
+    have `base`.
+  - "Wallpaper tint: choose" shows both in dark: `light` in Files' bar, `base` in Messages' side pane.
+  - The question: whether a field on a window's chrome is always `light`, so that no app has to choose.

@@ -1,12 +1,11 @@
 ---
 id: T880
 title: Task Manager — Follow running apps through a restart or exit
-status: in-progress
+status: done
 owner: t880-running-apps
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:30Z
-blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
+updated: 2026-12-23T17:23Z
 parent: T506
 ---
 
@@ -19,7 +18,7 @@ Reuse the T506 trial. Keep generated data with the sample. Use no process contro
 ## Done when
 
 - [x] Replay a known app, two instances, an exit and a restart using generated data with the real Kit reader. Check missing CPU, memory and name information, idle zero and a failed service.
-- [ ] Verify the controller against the shared Kit interfaces and on both Linux targets. Keep the current preview unchanged. Report what the installed check still needs.
+- [x] Verify the controller against the shared Kit interfaces and on both Linux targets. Keep the current preview unchanged. Report what the installed check still needs.
 
 ## Log
 
@@ -68,3 +67,15 @@ Reuse the T506 trial. Keep generated data with the sample. Use no process contro
   - The original image module at 96c357391 lacks a required call and returned 77. OS will repeat with the new image module. These are generated icons. T853 still needs a real window and account.
 - 2026-12-23T16:30Z blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
 - 2026-12-23T16:30Z Confirmed that the Task Manager source and tests match c48ff6bee in 2b074cd70.
+- 2026-12-23T16:54Z blocked: On main in cb580b494. Verified the Apps sources match 2b074cd70 in run 51380399829. The arm64 app suites passed. Waiting for the x86_64 result by 17:28 UTC before closing this check.
+- 2026-12-23T17:23Z unblocked: Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main.
+  - The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
+  - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T17:23Z checked: Verify the controller against the shared Kit interfaces and on both Linux targets. Keep the current preview unchanged. Report what the installed check still needs.
+- 2026-12-23T17:23Z done
+
+## Result
+
+Task Manager at cb580b494 kept readings with the correct instance through delayed names, restarts and exits.
+
+The independent system monitor delay is in T937. The installed window and account check are still in T853.

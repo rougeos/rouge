@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T22:14Z
 ---
 
 ## Goal
@@ -91,3 +91,10 @@ Placed behind the session's bar, dock and Settings app.
   - The unit's check passes: ended twelve times in a row, started again twelve times. An earlier run on the shared machine was red for a cause outside the program; the coordinators have it.
   - The scratch in the Linux machine is removed. Nothing is open on the first step.
 - 2026-12-23T16:53Z The first step is on main (07545ae3e), with the later repair of the unit test that hung (7117d8b4f). The branch kit/t340-portal holds nothing more. The next steps (file chooser, Inhibit) start when they are given.
+- 2026-12-23T17:05Z The font's name was wrong, found on the image's side: apps were told Inter 9.75, and no font of ours has that family. The files call it Inter Variable, so an app that followed the portal got a fallback font.
+  - Repaired in 87d298f5c on kit/t340-portal, for the next landing: Inter Variable 9.75 for the interface and for documents. Fira Code was right.
+  - Held against our files with fontconfig: Inter finds none, Inter Variable both, Fira Code its own. Unit tests, clippy and the check without the front end pass (hosted trial gh-51388687699).
+  - From the same finding: on the image, in a real session, a sandboxed app read dark through the front end and this service.
+- 2026-12-23T18:46Z No step of its own at the moment: the work is on T935, the file dialogs' half of this service. The later interfaces wait for their order.
+- 2026-12-23T20:29Z The portal's own parts are on main; its agent works on the file dialogs of the same program (T935) tonight, whose log has the progress. This task goes on after them.
+- 2026-12-23T22:14Z Nothing under way here: the first step, the settings portal, is on main since earlier today. The later steps (keeping the screen on, notifications) wait until they are handed out. The file dialogs, in the same program, are T935 and are being worked on.

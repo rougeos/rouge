@@ -1,11 +1,11 @@
 ---
 id: T825
 title: Now playing: the app behind a player, not the name it claims
-status: in-progress
+status: done
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:51Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -16,10 +16,10 @@ The base's rule (D408): whoever shows a player shows the app behind it, found fr
 
 ## Done when
 
-- [ ] player.current gives the app behind the player, as an app id and its installed name (T613), for a sandboxed app and for an app the system started in a unit of its own
-- [ ] A player that is neither, such as a program started in a terminal, has no app name, and the pill shows the track without one
-- [ ] The player's own name is not given to authors as an app's name; the package's README and changes.md say what changed
-- [ ] A test with a player that claims another app's name
+- [x] player.current gives the app behind the player, as an app id and its installed name (T613), for a sandboxed app and for an app the system started in a unit of its own
+- [x] A player that is neither, such as a program started in a terminal, has no app name, and the pill shows the track without one
+- [x] The player's own name is not given to authors as an app's name; the package's README and changes.md say what changed
+- [x] A test with a player that claims another app's name
 
 ## Log
 
@@ -68,3 +68,20 @@ The base's rule (D408): whoever shows a player shows the app behind it, found fr
 - 2026-12-23T16:51Z All 13 breaks on purpose are caught now, each by the check named for it.
   - The last one: a helper that starts among three players at full speed has its first value in under 0.1 s. Without the part that empties the queues at the start it had none in 5 s, five times of five (hosted job gh-51384231490, arm64).
   - Waiting for the outside reader's answer on 951676ff4. One commit is ready behind it, not compiled: the bound on what is opened of a player.
+- 2026-12-23T17:01Z The second reading's findings are repaired, each with a check, and main's batch is merged in: the start, the order in which players start, lists the bus does not give, writes while nothing is known, a song that does not wait for its app, and a limit on the artwork's own read.
+  - Three checks that could pass without proving their point are mended. It is compiled and checked on a hosted runner now.
+- 2026-12-23T17:44Z The player reader's repairs, each taken out in turn on a hosted runner: 10 of 11 are seen by a check; the whole passes three times (unit tests, 93 player checks).
+  - Not seen: the end of the bus before its first list. The list's own failure came first, so that check passed either way.
+  - A unit test that does not depend on the order is pushed (6eb269b48); its run is under way.
+- 2026-12-23T17:52Z The end of the bus before its first list is proven by the new unit test (6eb269b48): with that repair taken out the test fails, and with the other half taken out the end-to-end check fails.
+  - All 11 repairs are now seen by a check. Unit tests and 93 player checks pass on a hosted runner (arm64). Ready for the coordinator's tree.
+- 2026-12-23T19:34Z checked: player.current gives the app behind the player, as an app id and its installed name (T613), for a sandboxed app and for an app the system started in a unit of its own
+- 2026-12-23T19:34Z checked: A player that is neither, such as a program started in a terminal, has no app name, and the pill shows the track without one
+- 2026-12-23T19:34Z checked: The player's own name is not given to authors as an app's name; the package's README and changes.md say what changed
+- 2026-12-23T19:34Z checked: A test with a player that claims another app's name
+- 2026-12-23T19:34Z done
+- 2026-12-23T19:34Z Its use in the bar comes with the owner's round on now playing (T555).
+
+## Result
+
+On main in 4921f867b: the app behind a player is found from its process, not from what the player says. Read by both outside readers; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

@@ -13,7 +13,8 @@
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
 //!   decoration server                            the same, set_mode(server_side)
-//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N
+//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N |
+//!     disable N                                  (its raw bits: 1 close, 2 minimize)
 //!                                                rouge_window_shape_v1 (the object made on first use;
 //!                                                nothing is committed); answers "ok", or "dead ..." when
 //!                                                the compositor closed the connection
@@ -22,14 +23,20 @@
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
 //!   states                                       the last configure: "states max M full F size W H"
 //!   buffer W H                                   commit a buffer of this size, whatever was configured
+//!   repaint argb|xrgb AARRGGBB                   commit a buffer of the window's own size in that format, every
+//!                                                pixel this word as it is (argb: premultiplied by the caller)
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
-//!   extra N W H RRGGBB [newbind]                 N more windows on this connection, mapped (newbind:
-//!                                                on a second xdg_wm_base); answers "extras N"
+//!   extra N W H RRGGBB [newbind] [child]         N more windows on this connection, mapped (newbind:
+//!                                                on a second xdg_wm_base; child: the window is their
+//!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
 //!   toplevel ... within                          at each `frame` with no size configured, shrunk into the
 //!                                                last bounds (as a toolkit that keeps within them)
+//!   toplevel ... min=WxH                         set_min_size before the first commit; a size of its own
+//!                                                choice (`bounds`, `within`) is never below it, one it is
+//!                                                asked for is taken as it is (as our apps do)
 //!   popup-at X Y W H RRGGBB [grab SERIAL]        `popup` moved by (X, Y) (xdg_positioner.set_offset)
 //!   popup-up W H RRGGBB                          a popup above the window's point (10, 0), growing up,
 //!                                                that may only slide to stay in view (a menu over a
@@ -75,6 +82,10 @@
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
+//!   popup-exit HOW [submenu]                     rouge_popup_exit_v1 for it, or for its submenu: none,
+//!                                                standard or fade, or a number the protocol has not
+//!   popup-flood N W H RRGGBB                     N popups side by side, each asking for the standard
+//!                                                exit, shown, then all destroyed in one batch
 //!   popup-parents HOW                            popups asked for with these parents, in one batch, none shown:
 //!                                                "ok" or "dead ..."; every one destroyed after. own: the
 //!                                                popup's own xdg_surface; round: P2 from P1, P1 gone, and P1's
@@ -89,8 +100,14 @@
 //!   popup-hide                                   hide it as Chromium and GTK 4 do: the xdg_popup and its
 //!                                                xdg_surface destroyed, then no buffer attached to the bare
 //!                                                surface and a commit; the surface is kept (T683)
+//!   popup-blink N                                on the kept surface, N times: a popup, committed with no
+//!                                                buffer, and hidden once it is configured
 //!   popup-over W H RRGGBB [grab SERIAL]          `popup` on the kept surface; with a popup still open, that
 //!                                                one hidden and the new one asked for in one batch
+//!   popup-of NAME X W H RRGGBB [grab SERIAL]     `popup` out of the layer surface NAME, a bar 28 points tall
+//!                                                at the top: under it, its left edge at X; with a popup
+//!                                                still open, that one destroyed and this one asked for in
+//!                                                one batch (from one title of a bar to the next)
 //!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
 //!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
 //!   popup-done                                   "done D configures C": popup_done and the popup's
@@ -111,6 +128,8 @@
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
 //!   leaves                                       "leaves L": pointer leaves seen so far
+//!   first-configure                              how many ms the last window mapped waited for its first
+//!                                                configure
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
@@ -126,6 +145,12 @@
 //!                                                the holds seen since `hold` (F: the last begin's fingers,
 //!                                                0 none; O: 1 while a begin has had no end; W: begins
 //!                                                while one was open and ends with none open)
+//!   pinch                                        a pinch object (T1025), as `hold`'s
+//!   pinched                                      "begins B changes N ends E cancelled C fingers F scale S
+//!                                                turn T travel X Y open O wrong W": the pinches seen
+//!                                                since `pinch` (S: the last change's scale; T and X Y: the
+//!                                                turns and the travel of the last pinch summed; O and W as
+//!                                                for `held`, a change with none open counts as wrong)
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
@@ -140,7 +165,17 @@
 //!                                                all: "done D presented P discarded X after A B" (A, B: ms
 //!                                                from the last layer commit to the last of each, or -1)
 //!   layer-zone NAME N                            its exclusive zone set to N, committed
-//!   layer-destroy NAME                           destroy it
+//!   layer-keyboard NAME none|ondemand|exclusive  which keyboard it asks for, committed
+//!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
+//!   layer-level NAME LAYER                       moved to another layer, committed
+//!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
+//!   layer-map NAME W H RRGGBB                    shown again, as a new one: "configured W H", or "none" in 2 s
+//!   popup-ask NAME                               a popup of it asked for: "done N configured B", and destroyed
+//!   output-told                                  "enter N leave N": how often its surfaces were told of an output
+//!   outlive                                      the process ends with code 1; a child of its goes on with its connections
+//!   layer-frames NAME MS                         committed again with a frame callback each time the last one is
+//!                                                done, for MS ms: "done N"
+//!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   pings                                        "pings N closes C": pings and close requests seen
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
@@ -149,7 +184,8 @@
 //!   feed                                         the focused window's feed (ROUGE_SHELL_FEED), read now:
 //!                                                {"lines":[...],"partial":N,"eof":B}, every line so far;
 //!                                                "feed none" without the variable
-//!   feed-write                                   a write to the feed: "wrote" or "refused KIND"
+//!   feed-write [HEX]                             a write to the feed, of these bytes (a line with an x if
+//!                                                not said): "wrote" or "refused KIND"
 //!   title TEXT                                   the window's title set
 //!   title-flood N LEN                            N titles of LEN characters set in a row
 //!   title-hex HEX                                the title set to these UTF-8 bytes (any character)
@@ -168,6 +204,8 @@
 //!   idle-drop NAME                               the notice destroyed
 //!   keep-awake on|off                            zwp_idle_inhibit_manager_v1 on the window's surface: one
 //!                                                more object; every one destroyed
+//!   keep-awake many N                            N more surfaces that ask, never shown
+//!   keep-awake drop N                            the Nth object of those there are, from 0, destroyed
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
@@ -224,6 +262,10 @@
 //!                                                16x16 subsurface at each (X, Y), set as the pointer's: "ok"
 //!   clipboard                                    the seat's data device, as a toolkit makes at its start
 //!   copy TEXT                                    wl_data_device.set_selection with it (text/plain)
+//!   types N LEN                                  the next copy or drag announces N types of LEN letters more, after
+//!                                                text/plain
+//!   told-types                                   the types of the last copy or drag it was told of: "N types B bytes
+//!                                                first F", and "last L" when more than one
 //!   paste / pasted                               asks for what is copied: "asked", or "nothing" (none offered);
 //!                                                then what came: "text TEXT". The client that copied has to
 //!                                                read its events in between (any command with a wait)
@@ -242,6 +284,7 @@
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
 //!                                                separate rectangles of SIDE pixels, one every STEP: "ok ms T"
 //!   crowd N SIDE STEP                            N more children of SIDE in each of its windows, one every STEP
+//!   crowd N SIDE STEP OWN                        and each window opaque by a region of OWN columns
 //!   crowd-frame D O RRGGBB FRAMES                all of them drawn again FRAMES times, each with 1 or 64 damages (D)
 //!                                                and an opaque region of O rectangles (0: none): "ok ms T"
 //!   damages-kept COMMITS N SIDE STEP              COMMITS with N of them each and no buffer, then its picture
@@ -252,6 +295,11 @@
 //!   start PATH [left|apart]                      another of these, driven through the socket at PATH, as a
 //!                                                terminal starts a program: "started PID"
 //!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
+//!                                                (With PROBE_CONTROL, a compositor's control socket, each
+//!                                                window opens as one the person asked for: with a token of
+//!                                                its `test_token`. What `start` starts does not have it.)
+//!   extra-gone                                   the last of them goes; answers "extras N"
+//!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
@@ -263,6 +311,8 @@ use std::{
 
 use std::io::Write as _;
 
+/// `asked off`: windows open without the token of PROBE_CONTROL.
+static UNASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The last pool file `buffer` made, for `pool-cut`.
 static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::new(None);
 
@@ -299,6 +349,22 @@ use material_proto::{
     rouge_material_v1::RougeMaterialV1,
 };
 
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod exit_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-popup-exit-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-popup-exit-v1.xml");
+}
+use exit_proto::rouge_popup_exit_manager_v1::{Exit, RougePopupExitManagerV1};
+
+const _EXIT_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-popup-exit-v1.xml");
+
 const _MATERIAL_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-material-v1.xml");
 
 /// The XML as an input of this file (see src/painter.rs).
@@ -319,6 +385,7 @@ use wayland_client::{
         wl_data_device_manager::WlDataDeviceManager,
         wl_data_source::WlDataSource,
         wl_keyboard::{self, WlKeyboard},
+        wl_output::WlOutput,
         wl_pointer::{self, WlPointer},
         wl_registry::WlRegistry,
         wl_seat::{self, WlSeat},
@@ -335,6 +402,7 @@ use wayland_protocols::{
     wp::idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1},
     wp::pointer_gestures::zv1::client::{
         zwp_pointer_gesture_hold_v1::{self, ZwpPointerGestureHoldV1},
+        zwp_pointer_gesture_pinch_v1::{self, ZwpPointerGesturePinchV1},
         zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
     },
     wp::cursor_shape::v1::client::{
@@ -359,6 +427,13 @@ use wayland_protocols::{
             zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
             zxdg_toplevel_decoration_v1::{self, ZxdgToplevelDecorationV1},
         },
+        dialog::v1::client::{xdg_dialog_v1::XdgDialogV1, xdg_wm_dialog_v1::XdgWmDialogV1},
+        foreign::zv2::client::{
+            zxdg_exported_v2::{self, ZxdgExportedV2},
+            zxdg_exporter_v2::ZxdgExporterV2,
+            zxdg_imported_v2::{self, ZxdgImportedV2},
+            zxdg_importer_v2::ZxdgImporterV2,
+        },
         shell::client::{
             xdg_popup::{self, XdgPopup},
             xdg_positioner::XdgPositioner,
@@ -374,6 +449,9 @@ struct State {
     /// Configure events of the toplevel's xdg_surface, and the last size.
     configures: u32,
     configured: bool,
+    /// How long the last window mapped waited for its first configure.
+    first_configure: Duration,
+    configured_at: Option<Instant>,
     size: (i32, i32),
     popup_configured: bool,
     popup_pending: bool,
@@ -397,6 +475,15 @@ struct State {
     /// enter, with the device it is set through.
     cursor_shape: Option<(WpCursorShapeDeviceV1, wp_cursor_shape_device_v1::Shape)>,
     enter_serial: u32,
+    /// The handles given and not yet read (`d export`), and the uses of
+    /// others' that have ended (`d ended`).
+    handles: Vec<String>,
+    ended: std::collections::HashSet<wayland_client::backend::ObjectId>,
+    /// The surface the pointer is on (`pfocus`).
+    pointer_on: Option<wayland_client::backend::ObjectId>,
+    /// Drags that came over a window of ours, and drops (`dragged`; needs
+    /// `clipboard`).
+    dragged: (u32, u32),
     /// The activation tokens given and not yet read (`token`).
     tokens: Vec<String>,
     /// Where the pointer last entered or moved, surface-local.
@@ -413,6 +500,9 @@ struct State {
     holds: (u32, u32, u32, u32),
     hold_open: bool,
     hold_wrong: u32,
+    /// The pinches received (T1025).
+    pinch: Option<ZwpPointerGesturePinchV1>,
+    pinches: Pinches,
     /// The probe log (T478; desktop/touchpad/docs/probe-log.md): every
     /// pointer event received, a line each as it comes (`log FILE`), and the
     /// axis events of the pointer frame in progress.
@@ -448,6 +538,9 @@ struct State {
     /// offered to it, and the pipe it pastes from.
     clipboard: Option<(WlDataDeviceManager, WlDataDevice)>,
     copied: String,
+    /// More types for the next copy or drag (`types`), and those it was last told of.
+    more_types: (usize, usize),
+    told_types: Vec<String>,
     selection: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
     pasting: Option<std::io::PipeReader>,
     release_serial: u32,
@@ -465,6 +558,9 @@ struct State {
     /// The keyboard's enters (true) and leaves, with their surfaces, until
     /// `kevents` reads them.
     kb_events: Vec<(bool, Option<wayland_client::backend::ObjectId>)>,
+    /// Its surfaces told that they are on an output, and that they are not.
+    on_output: (u32, u32),
+    has_output: bool,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
     /// The last wl_surface.preferred_buffer_scale and fractional scale
@@ -501,6 +597,8 @@ struct State {
     /// Kept within the bounds at each `frame` (`toplevel ... within`), as a
     /// toolkit that shrinks its window into the room it is told it has.
     within: bool,
+    /// The smallest size it said it takes (`toplevel ... min=WxH`; 0: none).
+    min: (i32, i32),
     /// The order of the events that tell an app about a press and its
     /// window's activation (`order`): kenter, kleave, press, release,
     /// active, inactive (the toplevel's activated state changing). At most
@@ -606,6 +704,314 @@ struct Win {
     fractional: Option<(WpFractionalScaleV1, WpViewport)>,
 }
 
+/// A window with a name (`d open`), and its xdg_dialog object, if it has one.
+struct Named {
+    win: Win,
+    dialog: Option<XdgDialogV1>,
+}
+
+/// Windows by name, which may be dialogs of one another, of the main window or
+/// of another client's (`d ...`), and windows' handles.
+#[derive(Default)]
+struct Dialogs {
+    windows: std::collections::HashMap<String, Named>,
+    exported: Vec<(String, ZxdgExportedV2)>,
+    imported: std::collections::HashMap<String, ZxdgImportedV2>,
+    /// xdg_dialog objects whose window has gone (`d close NAME keep`, `d again`).
+    old: Vec<XdgDialogV1>,
+}
+
+impl Dialogs {
+    fn mark(&mut self, cx: &Ctx, name: &str, is_modal: bool) {
+        let d = self.windows.get_mut(name).unwrap();
+        let toplevel = &d.win.toplevel;
+        let o = d.dialog.get_or_insert_with(|| {
+            let m: XdgWmDialogV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_wm_dialog_v1");
+            let o = m.get_xdg_dialog(toplevel, &cx.qh, ());
+            m.destroy();
+            o
+        });
+        if is_modal { o.set_modal() } else { o.unset_modal() }
+    }
+
+    fn command(&mut self, cx: &mut Ctx, main: Option<&Win>, a: &[&str]) -> String {
+        let surface = |all: &Self, name: &str| if name == "main" { main.unwrap().surface.clone() } else { all.windows[name].win.surface.clone() };
+        let toplevel = |all: &Self, name: &str| if name == "main" { main.unwrap().toplevel.clone() } else { all.windows[name].win.toplevel.clone() };
+        match a {
+            // `modal`, `over=NAME`, `via=IMPORT`; `later`: not shown yet;
+            // `again`: a new window on the surface of the one with that name,
+            // whose xdg_dialog object is kept.
+            ["open", name, w, h, rgb, flags @ ..] => {
+                let has = |f: &str| flags.contains(&f);
+                let with = |f: &str| flags.iter().find_map(|x| x.strip_prefix(f));
+                let surface = match self.windows.remove(*name).filter(|_| has("again")) {
+                    None => cx.compositor.create_surface(&cx.qh, ()),
+                    Some(d) => {
+                        self.old.extend(d.dialog);
+                        d.win.toplevel.destroy();
+                        d.win.xdg.destroy();
+                        d.win.surface.attach(None, 0, 0);
+                        d.win.surface.commit();
+                        d.win.surface
+                    }
+                };
+                let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                let top = xdg.get_toplevel(&cx.qh, ());
+                top.set_title(name.to_string());
+                top.set_app_id("org.rouge.CompositorProbe".into());
+                if let Some(over) = with("over=") {
+                    top.set_parent(Some(&toplevel(self, over)));
+                }
+                if let Some(i) = with("via=") {
+                    self.imported[i].set_parent_of(&surface);
+                }
+                let mut win = Win {
+                    surface, xdg, toplevel: top, w: w.parse().unwrap(), h: h.parse().unwrap(), rgb: u32::from_str_radix(rgb, 16).unwrap(),
+                    decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None,
+                };
+                if has("server") {
+                    let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
+                    let d = m.get_toplevel_decoration(&win.toplevel, &cx.qh, ());
+                    d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+                    win.decoration = Some(d);
+                }
+                self.windows.insert(name.to_string(), Named { win, dialog: None });
+                if has("modal") {
+                    self.mark(cx, name, true);
+                }
+                if !has("later") {
+                    cx.map(&mut self.windows.get_mut(*name).unwrap().win, false);
+                }
+                "ok".into()
+            }
+            // Many small windows with these flags, shown together: over the
+            // main one, each over the last (`chain`), or over none (`alone`).
+            ["many", n, flags @ ..] => {
+                let n: usize = n.parse().unwrap();
+                for i in 0..n {
+                    let name = format!("m{i}");
+                    let over = if i > 0 && flags.contains(&"chain") { format!("over=m{}", i - 1) } else { "over=main".into() };
+                    let mut all = vec!["open", &name, "40", "30", "8855aa", "later"];
+                    all.extend((!flags.contains(&"alone") && !flags.contains(&"chain")).then_some(over.as_str()));
+                    all.extend(flags);
+                    self.command(cx, main, &all);
+                    let win = &mut self.windows.get_mut(&name).unwrap().win;
+                    win.surface.commit();
+                    if flags.contains(&"chain") {
+                        // A parent is one that is shown.
+                        cx.roundtrip();
+                        self.command(cx, main, &["over", &name, over.trim_start_matches("over=")]);
+                    }
+                    if flags.contains(&"chain") || i % 100 == 99 || i == n - 1 {
+                        cx.roundtrip();
+                        for j in if flags.contains(&"chain") { i } else { i / 100 * 100 }..=i {
+                            let win = &mut self.windows.get_mut(&format!("m{j}")).unwrap().win;
+                            cx.draw(win);
+                            win.surface.commit();
+                        }
+                        cx.roundtrip();
+                    }
+                }
+                "ok".into()
+            }
+            ["show", name] => {
+                cx.map(&mut self.windows.get_mut(*name).unwrap().win, false);
+                "ok".into()
+            }
+            // Drawn at the size it was last told.
+            ["fit", name] => {
+                let wn = &mut self.windows.get_mut(*name).unwrap().win;
+                (wn.w, wn.h) = cx.state.size;
+                cx.draw(wn);
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["hide", name] => {
+                let s = &self.windows[*name].win.surface;
+                s.attach(None, 0, 0);
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["activate", name, token] => {
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                act.activate(token.to_string(), &surface(self, name));
+                act.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["over", name, over] => {
+                let top = toplevel(self, name);
+                top.set_parent((*over != "none").then(|| toplevel(self, over)).as_ref());
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["over-flood", name, over, n] => {
+                let (top, over) = (toplevel(self, name), toplevel(self, over));
+                for i in 0..n.parse::<u32>().unwrap() {
+                    top.set_parent((i % 2 == 1).then_some(&over));
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            // The same request by an app over and over: `modal` or `zoom`, on
+            // and off; `climb`, a parent above the last, `t0`, `t1` and so on.
+            ["flood", what, name, n] => {
+                if *what == "modal" {
+                    self.mark(cx, name, false);
+                }
+                if *what == "show" {
+                    for i in 0..n.parse::<u32>().unwrap() {
+                        self.windows[&format!("s{i}")].win.surface.commit();
+                    }
+                }
+                cx.roundtrip();
+                let top = toplevel(self, name);
+                for i in 0..n.parse::<u32>().unwrap() {
+                    if ["show", "close"].contains(what) {
+                        // `s0`, `s1` and so on, opened `later`.
+                        let name = format!("s{i}");
+                        if *what == "close" {
+                            let Named { win, dialog } = self.windows.remove(&name).unwrap();
+                            dialog.iter().for_each(XdgDialogV1::destroy);
+                            win.toplevel.destroy();
+                            win.xdg.destroy();
+                            win.surface.destroy();
+                        } else {
+                            let win = &mut self.windows.get_mut(&name).unwrap().win;
+                            cx.draw(win);
+                            win.surface.commit();
+                        }
+                        continue;
+                    }
+                    match (*what, i % 2 == 0) {
+                        ("modal", on) => self.mark(cx, name, on),
+                        ("zoom", true) => top.set_maximized(),
+                        ("zoom", false) => top.unset_maximized(),
+                        ("climb", _) => top.set_parent(Some(&toplevel(self, &format!("t{i}")))),
+                        _ => return format!("unknown: {what}"),
+                    }
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            // A second xdg_dialog object for one window: an error of the protocol.
+            ["twice", name] => {
+                self.mark(cx, name, true);
+                let m: XdgWmDialogV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_wm_dialog_v1");
+                m.get_xdg_dialog(&toplevel(self, name), &cx.qh, ());
+                let r = cx.queue.roundtrip(&mut cx.state).is_err();
+                (if r { "the connection ended" } else { "ok" }).into()
+            }
+            ["mark", name, how] => {
+                self.mark(cx, name, *how == "modal");
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["unmark", name] => {
+                if let Some(o) = self.windows.get_mut(*name).unwrap().dialog.take() {
+                    o.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            // The objects of windows that have gone are used, and destroyed.
+            ["old", how @ ("mark" | "unmark")] => {
+                for o in &self.old {
+                    if *how == "mark" { o.set_modal() } else { o.unset_modal() }
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["old"] => {
+                for o in self.old.drain(..) {
+                    o.set_modal();
+                    o.unset_modal();
+                    o.set_modal();
+                    o.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["close", name, how @ ..] => {
+                let d = self.windows.remove(*name).unwrap();
+                match d.dialog {
+                    Some(o) if how == ["keep"] => self.old.push(o),
+                    Some(o) => o.destroy(),
+                    None => {}
+                }
+                d.win.toplevel.destroy();
+                d.win.xdg.destroy();
+                d.win.surface.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["export", name, n @ ..] => {
+                let m: ZxdgExporterV2 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zxdg_exporter_v2");
+                let s = surface(self, name);
+                let n: usize = n.first().map_or(1, |n| n.parse().unwrap());
+                let made: Vec<_> = (0..n).map(|_| m.export_toplevel(&s, &cx.qh, ())).collect();
+                cx.roundtrip();
+                m.destroy();
+                let handles = std::mem::take(&mut cx.state.handles);
+                self.exported.extend(handles.iter().cloned().zip(made));
+                format!("handles {}", handles.join(" "))
+            }
+            ["unexport", handle] => {
+                self.exported.retain(|(h, o)| {
+                    if *handle == "all" || h == handle {
+                        o.destroy();
+                    }
+                    *handle != "all" && h != handle
+                });
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["import", name, handle, n @ ..] => {
+                let m: ZxdgImporterV2 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zxdg_importer_v2");
+                let n: usize = n.first().map_or(1, |n| n.parse().unwrap());
+                for i in 0..n {
+                    let name = if n == 1 { name.to_string() } else { format!("{name}{i}") };
+                    self.imported.insert(name, m.import_toplevel(handle.to_string(), &cx.qh, ()));
+                }
+                cx.roundtrip();
+                m.destroy();
+                "ok".into()
+            }
+            ["unimport", name] => {
+                self.imported.remove(*name).unwrap().destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["ended"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let mut names: Vec<&str> = self.imported.iter().filter(|(_, o)| cx.state.ended.contains(&o.id())).map(|(n, _)| n.as_str()).collect();
+                names.sort();
+                format!("ended {} of {}: {}", names.len(), self.imported.len(), names.join(","))
+            }
+            ["via", name, import] => {
+                self.imported[*import].set_parent_of(&surface(self, name));
+                cx.roundtrip();
+                "ok".into()
+            }
+            // A surface that is no window's: an error of the protocol.
+            ["wrong", what, import @ ..] => {
+                let s = cx.compositor.create_surface(&cx.qh, ());
+                if *what == "export" {
+                    let m: ZxdgExporterV2 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zxdg_exporter_v2");
+                    m.export_toplevel(&s, &cx.qh, ());
+                } else {
+                    self.imported[import[0]].set_parent_of(&s);
+                }
+                let r = cx.queue.roundtrip(&mut cx.state).is_err();
+                (if r { "the connection ended" } else { "ok" }).into()
+            }
+            _ => format!("unknown: d {}", a.join(" ")),
+        }
+    }
+}
+
 struct Popup {
     surface: WlSurface,
     xdg: XdgSurface,
@@ -636,6 +1042,19 @@ struct Ctx {
     state: State,
 }
 
+/// Maps the files named in `PROBE_MAPS` (a colon between two) for as long as
+/// the probe lives, as a program has its toolkit's library (T755).
+fn map_files() {
+    use std::os::fd::AsRawFd;
+    let Ok(files) = std::env::var("PROBE_MAPS") else { return };
+    for name in files.split(':') {
+        let f = std::fs::File::open(name).expect(name);
+        // SAFETY: a new private mapping of a file, never read or unmapped.
+        let at = unsafe { libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ, libc::MAP_PRIVATE, f.as_raw_fd(), 0) };
+        assert!(at != libc::MAP_FAILED, "{name}: {}", std::io::Error::last_os_error());
+    }
+}
+
 /// The clock of wp_presentation (CLOCK_MONOTONIC here), in ms.
 fn monotonic_ms() -> f64 {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -645,6 +1064,7 @@ fn monotonic_ms() -> f64 {
 }
 
 fn main() {
+    map_files();
     let conn = Connection::connect_to_env().expect("connect to the compositor");
     let (globals, queue) = registry_queue_init::<State>(&conn).expect("registry");
     let qh = queue.handle();
@@ -663,6 +1083,8 @@ fn main() {
     let mut submenu: Option<Popup> = None;
     // `popup-hide`: the hidden popup's surface, for `popup-over`.
     let mut kept: Option<WlSurface> = None;
+    // Windows by name, and windows' handles (`d ...`).
+    let mut dialogs = Dialogs::default();
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
@@ -724,6 +1146,13 @@ fn main() {
                 let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw, fractional };
                 cx.state.use_bounds = flags.contains(&"bounds");
                 cx.state.within = flags.contains(&"within");
+                cx.state.min = flags
+                    .iter()
+                    .find_map(|f| f.strip_prefix("min=")?.split_once('x'))
+                    .map_or((0, 0), |(w, h)| (w.parse().unwrap(), h.parse().unwrap()));
+                if cx.state.min != (0, 0) {
+                    wn.toplevel.set_min_size(cx.state.min.0, cx.state.min.1);
+                }
                 cx.state.bounds = None;
                 // A server frame asked for before the first commit.
                 if flags.contains(&"server") {
@@ -733,6 +1162,7 @@ fn main() {
                     wn.decoration = Some(d);
                 }
                 if flags.contains(&"nobuffer") {
+                    cx.asked_for(&wn.surface);
                     cx.state.configured = false;
                     wn.surface.commit();
                     while !cx.state.configured {
@@ -753,11 +1183,19 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
+                    if more.contains(&"child") {
+                        toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
+                    }
                     let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
                     cx.map(&mut wn, false);
                     extras.push(wn);
                 }
                 format!("extras {}", extras.len())
+            }
+            ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
+            ["dragged"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("over {} dropped {}", cx.state.dragged.0, cx.state.dragged.1)
             }
             ["unmap"] => {
                 let wn = win.as_ref().unwrap();
@@ -853,6 +1291,18 @@ fn main() {
                 let buf = cx.buffer(w, h, wn.rgb);
                 wn.surface.attach(Some(&buf), 0, 0);
                 wn.surface.damage_buffer(0, 0, w, h);
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["repaint", format @ ("argb" | "xrgb"), word] => {
+                let word = u32::from_str_radix(word, 16).unwrap();
+                let format = if *format == "argb" { wl_shm::Format::Argb8888 } else { wl_shm::Format::Xrgb8888 };
+                let wn = win.as_ref().unwrap();
+                let px = word.to_le_bytes().repeat((wn.w * wn.h) as usize);
+                let buf = cx.buffer_as(wn.w, wn.h, &px, format);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, wn.w, wn.h);
                 wn.surface.commit();
                 cx.roundtrip();
                 "ok".into()
@@ -1141,8 +1591,9 @@ fn main() {
                     Err(e) => format!("dead {e}"),
                 }
             }
-            ["crowd", n, side, step] => {
-                // N synchronized children in each of its windows, in rows.
+            ["crowd", n, side, step, own @ ..] => {
+                // N synchronized children in each of its windows, in rows;
+                // OWN: each window's own opaque region in so many columns.
                 let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
                 let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
                 for wn in win.iter_mut().chain(&mut extras) {
@@ -1153,6 +1604,16 @@ fn main() {
                         let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
                         ss.set_position(k % across * step, k / across % down * step);
                         wn.many.push((s, ss));
+                    }
+                    if let [n] = own {
+                        let (n, region) = (n.parse::<i32>().unwrap(), cx.compositor.create_region(&cx.qh, ()));
+                        for k in 0..n {
+                            region.add(wn.w * k / n, 0, wn.w * (k + 1) / n - wn.w * k / n, wn.h);
+                        }
+                        wn.surface.set_opaque_region(Some(&region));
+                        region.destroy();
+                        // (With a picture: a region alone is not looked at.)
+                        cx.draw(wn);
                     }
                     wn.surface.commit();
                     cx.roundtrip();
@@ -1424,7 +1885,7 @@ fn main() {
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
-                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=2, ()).expect("shape manager");
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=3, ()).expect("shape manager");
                 if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
@@ -1476,6 +1937,7 @@ fn main() {
                         };
                         let _ = sh.send_request(request);
                     }
+                    ["disable", n] => sh.unwrap().set_disabled_controls(n.parse().unwrap()),
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
@@ -1517,10 +1979,14 @@ fn main() {
                 cx.roundtrip();
                 format!("configures {} modes {}", cx.state.configures - before, cx.state.kde_modes - mbefore)
             }
-            ["popup" | "popup-at" | "popup-up" | "popup-over", ..] => {
+            ["popup" | "popup-at" | "popup-up" | "popup-over" | "popup-of", ..] => {
+                // `popup-of NAME X W H RGB`: out of a layer surface, no window needed.
+                let bar = (a[0] == "popup-of").then(|| (layers[a[1]].1.clone(), a[2].parse::<i32>().unwrap()));
                 // `popup-at X Y W H RGB`: moved by (X, Y) from where `popup` puts it.
                 let (offset, rest) = if a[0] == "popup-at" {
                     ((a[1].parse::<i32>().unwrap(), a[2].parse::<i32>().unwrap()), &a[3..])
+                } else if bar.is_some() {
+                    ((0, 0), &a[3..])
                 } else {
                     ((0, 0), &a[1..])
                 };
@@ -1536,11 +2002,21 @@ fn main() {
                     cx.roundtrip();
                 }
                 let done_before = cx.state.popup_done;
-                let parent = &win.as_ref().unwrap().xdg;
+                let parent = bar.is_none().then(|| &win.as_ref().unwrap().xdg);
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(w, h);
-                if a[0] == "popup-up" {
-                    use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
+                use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
+                if let Some((_, x)) = &bar {
+                    pos.set_anchor_rect(*x, 0, 40, 28);
+                    pos.set_anchor(Anchor::BottomLeft);
+                    pos.set_gravity(Gravity::BottomRight);
+                    pos.set_constraint_adjustment(ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY);
+                    if let Some(p) = popup.take() {
+                        p.popup.destroy();
+                        p.xdg.destroy();
+                        p.surface.destroy();
+                    }
+                } else if a[0] == "popup-up" {
                     pos.set_anchor_rect(10, 0, 1, 1);
                     pos.set_anchor(Anchor::Top);
                     pos.set_gravity(Gravity::Top);
@@ -1559,7 +2035,10 @@ fn main() {
                     cx.compositor.create_surface(&cx.qh, ())
                 };
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
-                let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                let p = xdg.get_popup(parent, &pos, &cx.qh, ());
+                if let Some((layer, _)) = &bar {
+                    layer.get_popup(&p);
+                }
                 let fs = fractional.then(|| {
                     let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
                     m.get_fractional_scale(&surface, &cx.qh, ())
@@ -1641,6 +2120,58 @@ fn main() {
                 all.iter().for_each(|s| s.destroy());
                 let _ = cx.queue.roundtrip(&mut cx.state);
                 answer
+            }
+            ["popup-exit", how, of @ ..] => {
+                let mgr: RougePopupExitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("popup exit manager");
+                let of = if of.is_empty() { &popup } else { &submenu };
+                let surface = &of.as_ref().expect("a popup first").surface;
+                match *how {
+                    "none" => mgr.set_exit(surface, Exit::None),
+                    "standard" => mgr.set_exit(surface, Exit::Standard),
+                    "fade" => mgr.set_exit(surface, Exit::Fade),
+                    n => mgr
+                        .send_request(exit_proto::rouge_popup_exit_manager_v1::Request::SetExit { surface: surface.clone(), exit: WEnum::Unknown(n.parse().unwrap()) })
+                        .expect("sent"),
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["popup-flood", n, w, h, rgb] => {
+                let mgr: RougePopupExitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("popup exit manager");
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let mut all = Vec::new();
+                for i in 0..n.parse::<i32>().unwrap() {
+                    let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                    pos.set_size(w, h);
+                    pos.set_anchor_rect(10, 10, 1, 1);
+                    // Each a little to the left of and above the one before, which so stays seen.
+                    pos.set_offset(-i * 6, -i * 2);
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    let p = xdg.get_popup(Some(&win.as_ref().unwrap().xdg), &pos, &cx.qh, ());
+                    mgr.set_exit(&surface, Exit::Standard);
+                    surface.commit();
+                    cx.state.popup_configured = false;
+                    while !cx.state.popup_configured {
+                        cx.dispatch_for(Duration::from_millis(20));
+                    }
+                    let buf = cx.buffer(w, h, rgb);
+                    surface.attach(Some(&buf), 0, 0);
+                    surface.damage_buffer(0, 0, w, h);
+                    surface.commit();
+                    all.push(Popup { surface, xdg, popup: p, fractional: None });
+                }
+                // Each on the screen before any goes.
+                cx.dispatch_for(Duration::from_millis(400));
+                for p in all.into_iter().rev() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
             }
             ["popup-parents", how] => {
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
@@ -1752,6 +2283,28 @@ fn main() {
                     Err(e) => format!("dead ({e})"),
                 }
             }
+            ["popup-blink", n] => {
+                let surface = kept.take().expect("a hidden popup");
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(20, 20);
+                pos.set_anchor_rect(10, 10, 1, 1);
+                for _ in 0..n.parse::<usize>().unwrap() {
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    let p = xdg.get_popup(Some(&win.as_ref().unwrap().xdg), &pos, &cx.qh, ());
+                    surface.commit();
+                    cx.state.popup_configured = false;
+                    while !cx.state.popup_configured {
+                        cx.dispatch_for(Duration::from_millis(20));
+                    }
+                    p.destroy();
+                    xdg.destroy();
+                    surface.attach(None, 0, 0);
+                    surface.commit();
+                }
+                kept = Some(surface);
+                cx.roundtrip();
+                "ok".into()
+            }
             ["popup-destroy"] => {
                 // Its material object outlives it, inert (material.rs); a new
                 // popup gets a new one.
@@ -1788,7 +2341,7 @@ fn main() {
                 let to = if cw > 0 && ch > 0 {
                     Some((cw, ch))
                 } else if cx.state.within {
-                    cx.state.bounds.filter(|(w, h)| *w > 0 && *h > 0).map(|(bw, bh)| (wn.w.min(bw), wn.h.min(bh)))
+                    cx.state.bounds.filter(|(w, h)| *w > 0 && *h > 0).map(|(bw, bh)| (wn.w.min(bw).max(cx.state.min.0), wn.h.min(bh).max(cx.state.min.1)))
                 } else {
                     None
                 };
@@ -1827,6 +2380,7 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("leaves {}", cx.state.leaves)
             }
+            ["first-configure"] => format!("{:.3}", cx.state.first_configure.as_secs_f64() * 1000.0),
             ["scrolled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &cx.state;
@@ -1851,6 +2405,25 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 let (b, e, c, f) = cx.state.holds;
                 format!("begins {b} ends {e} cancelled {c} fingers {f} open {} wrong {}", u8::from(cx.state.hold_open), cx.state.hold_wrong)
+            }
+            ["pinch"] if cx.state.pinch.is_some() => "ok".into(),
+            ["pinch"] => {
+                match (cx.globals.bind::<ZwpPointerGesturesV1, _, _>(&cx.qh, 1..=3, ()), cx.state.pointer.clone()) {
+                    (Ok(m), Some(p)) => {
+                        cx.state.pinch = Some(m.get_pinch_gesture(&p, &cx.qh, ()));
+                        cx.roundtrip();
+                        "ok".into()
+                    }
+                    _ => "no gestures".into(),
+                }
+            }
+            ["pinched"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let p = &cx.state.pinches;
+                format!(
+                    "begins {} changes {} ends {} cancelled {} fingers {} scale {} turn {} travel {} {} open {} wrong {}",
+                    p.begins, p.changes, p.ends, p.cancelled, p.fingers, p.scale, p.turn, p.travel[0], p.travel[1], u8::from(p.open), p.wrong
+                )
             }
             ["scrolled-reset"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -2207,7 +2780,7 @@ fn main() {
                     _ => "exec \"$0\" --connect \"$1\"",
                 };
                 let mut c = std::process::Command::new("setsid");
-                c.args(["sh", "-c", script]).arg(me).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+                c.args(["sh", "-c", script]).arg(me).arg(path).env_remove("PROBE_CONTROL").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
                 format!("started {}", c.spawn().unwrap().id())
             }
             ["tokens", n] => {
@@ -2223,6 +2796,19 @@ fn main() {
                 cx.roundtrip();
                 let all = std::mem::take(&mut cx.state.tokens);
                 format!("tokens {} {}", all.first().unwrap(), all.last().unwrap())
+            }
+            ["extra-gone"] => {
+                if let Some(wn) = extras.pop() {
+                    wn.toplevel.destroy();
+                    wn.xdg.destroy();
+                    wn.surface.destroy();
+                    cx.roundtrip();
+                }
+                format!("extras {}", extras.len())
+            }
+            ["asked", how] => {
+                UNASKED.store(*how == "off", std::sync::atomic::Ordering::Relaxed);
+                "ok".into()
             }
             ["activate", text] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
@@ -2269,6 +2855,21 @@ fn main() {
                 let m: ZwpIdleInhibitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zwp_idle_inhibit_manager_v1");
                 keepers.push(m.create_inhibitor(&win.as_ref().unwrap().surface, &cx.qh, ()));
                 m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "many", n] => {
+                let m: ZwpIdleInhibitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zwp_idle_inhibit_manager_v1");
+                for _ in 0..n.parse().unwrap() {
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    keepers.push(m.create_inhibitor(&surface, &cx.qh, ()));
+                }
+                m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "drop", n] => {
+                keepers.remove(n.parse().unwrap()).destroy();
                 cx.roundtrip();
                 "ok".into()
             }
@@ -2409,7 +3010,134 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["layer-destroy", name] => {
+            ["layer-keyboard", name, k] => {
+                use zwlr_layer_surface_v1::KeyboardInteractivity as K;
+                let (s, l) = &layers[*name];
+                l.set_keyboard_interactivity(match *k {
+                    "exclusive" => K::Exclusive,
+                    "ondemand" => K::OnDemand,
+                    _ => K::None,
+                });
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["layer-draw", name, w, h, rgb] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let buf = cx.buffer(w, h, rgb);
+                let (s, l) = &layers[*name];
+                l.set_size(w as u32, h as u32);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.frame(&cx.qh, ());
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            // Moved to another layer.
+            ["layer-level", name, level] => {
+                use zwlr_layer_shell_v1::Layer as L;
+                let (s, l) = &layers[*name];
+                l.set_layer(match *level {
+                    "background" => L::Background,
+                    "bottom" => L::Bottom,
+                    "top" => L::Top,
+                    _ => L::Overlay,
+                });
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            // Its picture taken away: whether a configure came for that.
+            ["layer-unmap", name] => {
+                cx.state.layer_size = None;
+                let s = &layers[*name].0;
+                s.attach(None, 0, 0);
+                s.commit();
+                cx.dispatch_for(Duration::from_millis(150));
+                if cx.state.layer_size.is_some() { "configured" } else { "none" }.into()
+            }
+            // And shown again, as a new one: the size it is told.
+            ["layer-map", name, w, h, rgb] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let (s, l) = &layers[*name];
+                l.set_size(w as u32, h as u32);
+                l.set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive);
+                cx.state.layer_size = None;
+                s.commit();
+                let end = Instant::now() + Duration::from_secs(2);
+                while cx.state.layer_size.is_none() && Instant::now() < end {
+                    cx.dispatch_for(Duration::from_millis(20));
+                }
+                let told = cx.state.layer_size;
+                if told.is_some() {
+                    let buf = cx.buffer(w, h, rgb);
+                    s.attach(Some(&buf), 0, 0);
+                    s.damage_buffer(0, 0, w, h);
+                    s.commit();
+                    cx.roundtrip();
+                }
+                told.map_or("none".into(), |(w, h)| format!("configured {w} {h}"))
+            }
+            // A popup of a layer surface that is asked for, and what comes of it.
+            ["popup-ask", name] => {
+                let before = cx.state.popup_done;
+                cx.state.popup_configured = false;
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(40, 40);
+                pos.set_anchor_rect(10, 10, 1, 1);
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                let p = xdg.get_popup(None, &pos, &cx.qh, ());
+                layers[*name].1.get_popup(&p);
+                surface.commit();
+                cx.dispatch_for(Duration::from_millis(150));
+                let answer = format!("done {} configured {}", cx.state.popup_done - before, cx.state.popup_configured);
+                p.destroy();
+                xdg.destroy();
+                surface.destroy();
+                cx.roundtrip();
+                answer
+            }
+            // How often its surfaces were told that they are on an output, and
+            // that they are not.
+            ["output-told"] => {
+                if !std::mem::replace(&mut cx.state.has_output, true) {
+                    let _: WlOutput = cx.globals.bind(&cx.qh, 1..=4, ()).expect("an output");
+                    cx.roundtrip();
+                }
+                cx.dispatch_for(Duration::from_millis(50));
+                format!("enter {} leave {}", cx.state.on_output.0, cx.state.on_output.1)
+            }
+            // The process ends, and what it holds goes on in a child of its: its
+            // connections, this one too.
+            ["outlive"] => {
+                // SAFETY: one thread; the parent ends there and then.
+                if unsafe { libc::fork() } != 0 {
+                    unsafe { libc::_exit(1) };
+                }
+                format!("pid {}", std::process::id())
+            }
+            ["layer-frames", name, ms] => {
+                let s = layers[*name].0.clone();
+                let (end, start) = (Instant::now() + Duration::from_millis(ms.parse().unwrap()), cx.state.done);
+                while Instant::now() < end {
+                    let before = cx.state.done;
+                    s.frame(&cx.qh, ());
+                    s.damage_buffer(0, 0, 1, 1);
+                    s.commit();
+                    while cx.state.done == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(5));
+                    }
+                }
+                format!("done {}", cx.state.done - start)
+            }
+            ["layer-destroy", name, menu @ ..] => {
+                if let (["menu"], Some(p)) = (menu, popup.take_if(|_| !menu.is_empty())) {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 if let Some((s, l)) = layers.remove(*name) {
                     l.destroy();
                     s.destroy();
@@ -2417,9 +3145,10 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["kfocus" | "keys-on" | "kevents"] => {
-                // Where the keyboard is (or each key came): the window, its
-                // popup, the popup's submenu, another surface, none.
+            ["kfocus" | "pfocus" | "keys-on" | "kevents"] => {
+                // Where the keyboard is (or the pointer, or each key came):
+                // the window, its popup, the popup's submenu, a window with a
+                // name, another surface, none.
                 cx.dispatch_for(Duration::from_millis(100));
                 let id = |s: Option<&WlSurface>| s.map(wayland_client::Proxy::id);
                 let (main, menu, sub) = (id(win.as_ref().map(|w| &w.surface)), id(popup.as_ref().map(|p| &p.surface)), id(submenu.as_ref().map(|p| &p.surface)));
@@ -2428,10 +3157,12 @@ fn main() {
                     Some(_) if *on == main => "main",
                     Some(_) if *on == menu => "popup",
                     Some(_) if *on == sub => "submenu",
-                    Some(_) => "other",
+                    Some(i) => dialogs.windows.iter().find(|(_, d)| d.win.surface.id() == *i).map_or("other", |(n, _)| n),
                 };
                 if a[0] == "kfocus" {
                     format!("kfocus {}", name(&cx.state.kb_on))
+                } else if a[0] == "pfocus" {
+                    format!("pfocus {}", name(&cx.state.pointer_on))
                 } else if a[0] == "kevents" {
                     let on: Vec<String> =
                         std::mem::take(&mut cx.state.kb_events).iter().map(|(enter, s)| format!("{}:{}", if *enter { "enter" } else { "leave" }, name(s))).collect();
@@ -2447,6 +3178,7 @@ fn main() {
                 let m: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("data device manager");
                 let source: WlDataSource = m.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
+                cx.more_types(&source);
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
                 dev.start_drag(Some(&source), &win.as_ref().unwrap().surface, None, cx.state.input_serial);
                 cx.roundtrip();
@@ -2463,10 +3195,27 @@ fn main() {
                 let (mgr, dev) = cx.clipboard();
                 let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
+                cx.more_types(&source);
                 cx.state.copied = words.join(" ");
                 dev.set_selection(Some(&source), cx.state.input_serial);
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["types", n, len] => {
+                cx.state.more_types = (n.parse().unwrap(), len.parse().unwrap());
+                "ok".into()
+            }
+            ["told-types"] => {
+                cx.roundtrip();
+                let t = &cx.state.told_types;
+                let mut r = format!("{} types {} bytes", t.len(), t.iter().map(String::len).sum::<usize>());
+                if let Some(first) = t.first() {
+                    r += &format!(" first {first}");
+                }
+                if let [_, .., last] = &t[..] {
+                    r += &format!(" last {}", last.trim_end_matches('-'));
+                }
+                r
             }
             // Asks for what is copied; `pasted` reads it, once its owner had
             // the time to send it.
@@ -2578,11 +3327,14 @@ fn main() {
                     "closed".into()
                 }
             },
-            ["feed-write"] => match &feed {
+            ["feed-write", hex @ ..] => match &feed {
                 None => "feed none".into(),
                 Some(f) => {
                     let mut f: &std::fs::File = f;
-                    match f.write_all(b"x\n") {
+                    let hex = hex.first().copied().unwrap_or("780a").as_bytes();
+                    let digit = |b: u8| (b as char).to_digit(16).unwrap() as u8;
+                    let bytes: Vec<u8> = hex.chunks(2).map(|b| digit(b[0]) << 4 | digit(b[1])).collect();
+                    match f.write_all(&bytes) {
                         Ok(_) => "wrote".into(),
                         Err(e) => format!("refused {}", e.kind()),
                     }
@@ -2695,6 +3447,14 @@ impl Ctx {
         self.state.clipboard.clone().unwrap()
     }
 
+    /// The types `types` asked for: `x/0---`, `x/1---`, each of that length.
+    fn more_types(&mut self, source: &WlDataSource) {
+        let (n, len) = std::mem::take(&mut self.state.more_types);
+        for i in 0..n {
+            source.offer(format!("{:-<len$}", format!("x/{i}")));
+        }
+    }
+
     fn roundtrip(&mut self) {
         self.queue.roundtrip(&mut self.state).expect("roundtrip");
     }
@@ -2717,8 +3477,13 @@ impl Ctx {
             // SAFETY: two pollfds on the stack.
             let n = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
             if n > 0 && pfds[1].revents != 0 {
-                if guard.read().is_err() {
-                    return;
+                // (Nothing for an object of ours, an id that is free again: the
+                // library says that it would block. Taken as the end, the
+                // probe answered no ping until its next command.)
+                match guard.read() {
+                    Err(wayland_client::backend::WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                    Err(_) => return,
+                    Ok(_) => {}
                 }
             } else {
                 drop(guard);
@@ -2765,6 +3530,11 @@ impl Ctx {
     /// An ARGB8888 buffer of these pixels (premultiplied, as wl_shm holds
     /// them).
     fn buffer_of(&self, w: i32, h: i32, px: &[u8]) -> WlBuffer {
+        self.buffer_as(w, h, px, wl_shm::Format::Argb8888)
+    }
+
+    /// A buffer of these pixels in a format of four bytes a pixel.
+    fn buffer_as(&self, w: i32, h: i32, px: &[u8], format: wl_shm::Format) -> WlBuffer {
         // SAFETY: memfd_create with a static name.
         let fd = unsafe { libc::memfd_create(c"rouge-probe".as_ptr(), libc::MFD_CLOEXEC) };
         assert!(fd >= 0, "memfd_create");
@@ -2772,7 +3542,7 @@ impl Ctx {
         let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
         std::io::Write::write_all(&mut &file, px).expect("fill");
         let pool = self.shm.create_pool(file.as_fd(), px.len() as i32, &self.qh, ());
-        pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &self.qh, ())
+        pool.create_buffer(0, w, h, w * 4, format, &self.qh, ())
     }
 
     /// As `buffer_of`, its pool's file then cut to nothing: the pool is
@@ -2890,14 +3660,36 @@ impl Ctx {
         pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &self.qh, ())
     }
 
+    /// The window about to appear is one the person asked for, if the check
+    /// says so (PROBE_CONTROL): it has the token of a press.
+    fn asked_for(&mut self, surface: &WlSurface) {
+        let Some(path) = std::env::var_os("PROBE_CONTROL").filter(|_| !UNASKED.load(std::sync::atomic::Ordering::Relaxed)) else { return };
+        let token = || {
+            let mut s = std::os::unix::net::UnixStream::connect(path).ok()?;
+            s.write_all(b"{\"cmd\":\"test_token\"}\n").ok()?;
+            let mut line = String::new();
+            std::io::BufRead::read_line(&mut std::io::BufReader::new(s), &mut line).ok()?;
+            let answer: serde_json::Value = serde_json::from_str(&line).ok()?;
+            Some(answer["token"].as_str()?.to_string())
+        };
+        // No answer: the compositor is gone, or takes no more connections.
+        let Some(token) = token() else { return };
+        let act: XdgActivationV1 = self.globals.bind(&self.qh, 1..=1, ()).expect("xdg_activation_v1");
+        act.activate(token, surface);
+        act.destroy();
+    }
+
     /// The initial commit, its configure, then a buffer of the configured
     /// size (or the window's own).
     fn map(&mut self, wn: &mut Win, feedback: bool) {
         self.state.configured = false;
+        self.state.configured_at = None;
         wn.surface.commit();
+        let asked = Instant::now();
         while !self.state.configured {
             self.dispatch_for(Duration::from_millis(50));
         }
+        self.state.first_configure = self.state.configured_at.map_or(Duration::ZERO, |at| at.saturating_duration_since(asked));
         let (cw, ch) = self.state.size;
         if cw > 0 && ch > 0 {
             (wn.w, wn.h) = (cw, ch);
@@ -2905,9 +3697,11 @@ impl Ctx {
             && let Some((bw, bh)) = self.state.bounds.filter(|(w, h)| *w > 0 && *h > 0)
         {
             // As a toolkit does: its own size, within the bounds.
-            (wn.w, wn.h) = (wn.w.min(bw), wn.h.min(bh));
+            let min = self.state.min;
+            (wn.w, wn.h) = (wn.w.min(bw).max(min.0), wn.h.min(bh).max(min.1));
         }
         self.draw(wn);
+        self.asked_for(&wn.surface);
         if feedback {
             let p: WpPresentation = self.globals.bind(&self.qh, 1..=1, ()).expect("wp_presentation");
             p.feedback(&wn.surface, &self.qh, ());
@@ -2923,6 +3717,26 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 
 delegate_noop!(State: WlCompositor);
 delegate_noop!(State: XdgActivationV1);
+delegate_noop!(State: XdgWmDialogV1);
+delegate_noop!(State: XdgDialogV1);
+delegate_noop!(State: ZxdgExporterV2);
+delegate_noop!(State: ZxdgImporterV2);
+
+impl Dispatch<ZxdgExportedV2, ()> for State {
+    fn event(st: &mut Self, _: &ZxdgExportedV2, ev: zxdg_exported_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zxdg_exported_v2::Event::Handle { handle } = ev {
+            st.handles.push(handle);
+        }
+    }
+}
+
+impl Dispatch<ZxdgImportedV2, ()> for State {
+    fn event(st: &mut Self, o: &ZxdgImportedV2, ev: zxdg_imported_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zxdg_imported_v2::Event::Destroyed = ev {
+            st.ended.insert(o.id());
+        }
+    }
+}
 
 impl Dispatch<XdgActivationTokenV1, ()> for State {
     fn event(st: &mut Self, _: &XdgActivationTokenV1, ev: xdg_activation_token_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
@@ -2954,6 +3768,55 @@ impl Dispatch<ZwpPointerGestureHoldV1, ()> for State {
         }
     }
 }
+
+/// What `pinched` answers.
+#[derive(Default)]
+struct Pinches {
+    begins: u32,
+    changes: u32,
+    ends: u32,
+    cancelled: u32,
+    fingers: u32,
+    scale: f64,
+    turn: f64,
+    travel: [f64; 2],
+    open: bool,
+    wrong: u32,
+}
+
+impl Dispatch<ZwpPointerGesturePinchV1, ()> for State {
+    fn event(st: &mut Self, _: &ZwpPointerGesturePinchV1, ev: zwp_pointer_gesture_pinch_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            zwp_pointer_gesture_pinch_v1::Event::Begin { time, fingers, .. } => {
+                st.log("pinch", time, serde_json::json!({"phase": "begin", "fingers": fingers}));
+                let p = &mut st.pinches;
+                p.begins += 1;
+                p.fingers = fingers;
+                p.wrong += u32::from(p.open);
+                p.open = true;
+                (p.scale, p.turn, p.travel) = (1.0, 0.0, [0.0; 2]);
+            }
+            zwp_pointer_gesture_pinch_v1::Event::Update { time, dx, dy, scale, rotation } => {
+                st.log("pinch", time, serde_json::json!({"phase": "change", "scale": scale, "angle": rotation, "dx": dx, "dy": dy}));
+                let p = &mut st.pinches;
+                p.changes += 1;
+                p.wrong += u32::from(!p.open);
+                p.scale = scale;
+                p.turn += rotation;
+                p.travel = [p.travel[0] + dx, p.travel[1] + dy];
+            }
+            zwp_pointer_gesture_pinch_v1::Event::End { time, cancelled, .. } => {
+                st.log("pinch", time, serde_json::json!({"phase": "end", "cancelled": cancelled != 0}));
+                let p = &mut st.pinches;
+                p.ends += 1;
+                p.cancelled += u32::from(cancelled != 0);
+                p.wrong += u32::from(!p.open);
+                p.open = false;
+            }
+            _ => {}
+        }
+    }
+}
 delegate_noop!(State: WpCursorShapeManagerV1);
 delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: wayland_client::protocol::wl_subcompositor::WlSubcompositor);
@@ -2968,6 +3831,11 @@ impl Dispatch<WlSurface, ()> for State {
             st.told_buffer = factor;
             st.told_each.insert(s.id(), factor);
             st.events.push("scale");
+        }
+        match ev {
+            wayland_client::protocol::wl_surface::Event::Enter { .. } => st.on_output.0 += 1,
+            wayland_client::protocol::wl_surface::Event::Leave { .. } => st.on_output.1 += 1,
+            _ => {}
         }
     }
 }
@@ -2985,6 +3853,7 @@ impl Dispatch<WpFractionalScaleV1, ()> for State {
     }
 }
 delegate_noop!(State: ignore WlShm);
+delegate_noop!(State: ignore WlOutput);
 delegate_noop!(State: WlShmPool);
 impl Dispatch<WlBuffer, ()> for State {
     fn event(st: &mut Self, _: &WlBuffer, ev: wayland_client::protocol::wl_buffer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
@@ -2995,12 +3864,24 @@ impl Dispatch<WlBuffer, ()> for State {
 }
 delegate_noop!(State: XdgPositioner);
 delegate_noop!(State: wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager);
-delegate_noop!(State: ignore wayland_client::protocol::wl_data_offer::WlDataOffer);
+
+impl Dispatch<wayland_client::protocol::wl_data_offer::WlDataOffer, ()> for State {
+    fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_offer::WlDataOffer, ev: wayland_client::protocol::wl_data_offer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_data_offer::Event::Offer { mime_type } = ev {
+            st.told_types.push(mime_type);
+        }
+    }
+}
 
 impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for State {
     fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_device::WlDataDevice, ev: wayland_client::protocol::wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wayland_client::protocol::wl_data_device::Event::Selection { id } = ev {
-            st.selection = id;
+        match ev {
+            // A new list begins.
+            wayland_client::protocol::wl_data_device::Event::DataOffer { .. } => st.told_types.clear(),
+            wayland_client::protocol::wl_data_device::Event::Selection { id } => st.selection = id,
+            wayland_client::protocol::wl_data_device::Event::Enter { .. } => st.dragged.0 += 1,
+            wayland_client::protocol::wl_data_device::Event::Drop => st.dragged.1 += 1,
+            _ => {}
         }
     }
 
@@ -3101,7 +3982,8 @@ impl Dispatch<WlKeyboard, ()> for State {
 impl Dispatch<WlPointer, ()> for State {
     fn event(st: &mut Self, _: &WlPointer, ev: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            wl_pointer::Event::Enter { serial, surface_x, surface_y, .. } => {
+            wl_pointer::Event::Enter { serial, surface_x, surface_y, surface } => {
+                st.pointer_on = Some(surface.id());
                 st.enters += 1;
                 st.enter_serial = serial;
                 st.pointer_at = (surface_x, surface_y);
@@ -3124,7 +4006,10 @@ impl Dispatch<WlPointer, ()> for State {
                     st.release_serial = serial;
                 }
             }
-            wl_pointer::Event::Leave { .. } => st.leaves += 1,
+            wl_pointer::Event::Leave { .. } => {
+                st.pointer_on = None;
+                st.leaves += 1;
+            }
             wl_pointer::Event::Motion { time, surface_x, surface_y } => {
                 st.pointer_at = (surface_x, surface_y);
                 st.log("move", time, serde_json::json!({"x": surface_x, "y": surface_y}));
@@ -3212,6 +4097,7 @@ impl Dispatch<XdgSurface, ()> for State {
                 st.popup_configures += 1;
             } else {
                 st.configured = true;
+                st.configured_at.get_or_insert_with(Instant::now);
                 st.configures += 1;
                 st.events.push("configure");
             }
@@ -3260,6 +4146,7 @@ impl Dispatch<XdgPopup, ()> for State {
 
 delegate_noop!(State: RougeWindowShapeManagerV1);
 delegate_noop!(State: RougeMaterialV1);
+delegate_noop!(State: RougePopupExitManagerV1);
 impl Dispatch<RougeMaterialManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougeMaterialManagerV1, ev: rouge_material_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         let rouge_material_manager_v1::Event::State { drawn } = ev;

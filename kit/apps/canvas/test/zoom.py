@@ -164,7 +164,7 @@ def held(c, name, clicks, pad):
     pointer("move", x + 1, y)
     pointer("move", x, y)
     keys = subprocess.Popen(["wtype", "-M", "ctrl", "-s", "500", "-m", "ctrl"])
-    time.sleep(0.2)  # Control reaches the window before the wheel does (behaviour.py, modclick)
+    time.sleep(0.2)  # Control reaches the window before the wheel does (tests/lib/driving.py, modclick)
     pointer("scroll", 15 * clicks)
     keys.wait(timeout=5)
     now = still(c)

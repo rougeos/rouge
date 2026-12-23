@@ -35,6 +35,8 @@ export interface PictureRequest {
   /** True for every thumbnail, false for the picture being looked at. */
   readonly isBackground: boolean;
   readonly signal: AbortSignal;
+  /** Told once, before the picture: what the file says of itself (T912). */
+  readonly onFacts?: (facts: PictureFacts) => void;
 }
 
 export type PictureResult =
@@ -70,9 +72,17 @@ export function readPicture(request: PictureRequest): Promise<PictureResult>;
 - **On macOS and in the canvas** there is no helper: `unsupported`. A canvas entry fakes the
   controller that calls it (D209).
 
-**Later, only if asked:** the facts alone, without pixels, if Preview measures that the facts with the
-first picture come too late; and `readPixels`, the same request with the checked bytes in place of a
-`DecodedImage`, for a thumbnail store (T758).
+**The facts before the picture** (T912): Preview's window takes its size from the picture, and waits at
+most 150 ms for it. The helper writes nothing before its picture is finished, a promise its callers
+lean on, and a progressive photo of 48 megapixels takes 325 ms. So `onFacts` starts a second helper
+beside the first, with `--facts`. It answers in 4 to 8 ms and costs the picture 1 to 3 ms, started
+directly; through a Flatpak's portal a start takes 20 to 37 ms more. An early line
+from the one helper was considered, and would have gained nothing that a window can use.
+
+**The pixels themselves: `readPixels(request)`** (T768), the same request and the same answers with the
+checked pixels in place of a `DecodedImage`, for a store of thumbnails (T758): one decoding gives the
+picture to show and the bytes to keep. They are the caller's alone. `readPicture` is this and
+`decodedImage`, for callers that need no bytes.
 
 ## 2. What an app cannot do yet: know its window's scale
 

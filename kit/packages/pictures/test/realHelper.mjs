@@ -13,7 +13,7 @@ import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32, deflateSync } from "node:zlib";
-import { readPixels } from "../src/helper.ts";
+import { askHelper } from "../src/helper.ts";
 
 const [helper, work] = process.argv.slice(2);
 if (!helper || !work) {
@@ -120,7 +120,7 @@ for (const [name, bytes] of Object.entries(FILES)) {
 }
 
 const why = [];
-const read = (file, more = {}) => readPixels(helper, {
+const read = (file, more = {}) => askHelper(helper, {
   file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png", "svg", "pdf"], isBackground: false, signal: new AbortController().signal, ...more,
 }, (reason) => why.push(reason));
 
@@ -186,6 +186,25 @@ const whole = performance.now();
 seen = told(await read(files.large, { size: { width: 4000, height: 4000 } }));
 const took = Math.round(performance.now() - whole);
 check("a-large-picture", isIn(seen, "png", [4000, 3000], { original: { width: 8000, height: 6000, unit: "pixels" } }), { ...seen, ms: took });
+
+// The file's own size, for a window that takes its own from it, while the picture is still decoded.
+for (const [name, file, want, more] of [
+  ["png", files.large, { format: "png", original: { width: 8000, height: 6000, unit: "pixels" }, page: 1, pages: 1 }, {}],
+  ["pdf", files.pdf, { format: "pdf", original: { width: 120, height: 80, unit: "points" }, page: 2, pages: 2 }, { page: 2 }],
+]) {
+  const facts = [];
+  const start = performance.now();
+  const result = await read(file, {
+    size: { width: 4000, height: 4000 }, ...more,
+    onFacts: (told) => facts.push({ told, ms: Math.round((performance.now() - start) * 10) / 10, running: children().length }),
+  });
+  // For the short PDF either may come first; the large picture is still running when its facts come.
+  const isInTime = name === "pdf" || facts[0]?.running > 0;
+  check(`facts-first-${name}`, result.kind === "pixels" && facts.length === 1 && same(facts[0].told, want) && isInTime && children().length === 0, {
+    facts, ms: Math.round(performance.now() - start),
+  });
+}
+
 const showing = new AbortController();
 const answer = read(files.large, { size: { width: 4000, height: 4000 }, signal: showing.signal });
 await sleep(Math.min(40, took / 3));
