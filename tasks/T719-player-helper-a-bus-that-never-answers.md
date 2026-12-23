@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:47Z
+updated: 2026-12-23T15:17Z
 ---
 
 ## Goal
@@ -43,3 +43,12 @@ Found while checking the artwork (T677), with a test bus that did just that. It 
   - Its job follows T793's and T613's on the build machine.
 - 2026-12-23T12:51Z Found for D408 (a player is shown by the app behind it, never by the name it gives itself): player.current passes on the player's own Identity as its name. On main no screen shows it; T555's branch does. A task of its own, after this one, with T613's names. Told the coordinator.
 - 2026-12-23T13:47Z Its checks are in line on the build machine since 13:44Z (place 14 of 14).
+- 2026-12-23T14:08Z The coordinator started a hosted run (arm64) of d74a238a, which is the first compile. The job on the build machine stays in line until that run has answered; a smaller one with repeats and faults put in comes after it.
+- 2026-12-23T14:35Z First compile and checks (hosted run 51351662974, arm64): it builds, all unit tests and all of the player's and the power family's checks pass but one, and the rest of the run is green.
+  - The one was the check's own mistake: a player that speaks at each read was read 12 times in 3 s, by the two helpers that follow it there. Corrected in 1ef5b2919.
+  - Seen passing: a bus that comes later, one that never answers (told in 3.0 s, found 1.0 s after it was right), one that lets nobody follow it; the input closed at each of those moments (0.00 s); a player that speaks at each read holds up nobody (first value in 0.01 s).
+  - Its job on the build machine is stopped. One job there, on T837's branch, will repeat the player's checks and put faults in, for T719, T825 and T837 together.
+- 2026-12-23T14:52Z Ready for the coordinator's reading at 1ef5b291; its repeats and faults are in the joint job on the build machine (T837's log).
+- 2026-12-23T15:17Z Accepted by the coordinator at 1ef5b2919. Its checks passed four times in a row on the build machine.
+  - Of four faults put in on purpose, one is seen by name; two make the run hang or stop with no check named; one, a player told by its connection alone, is seen only by the unit test.
+  - The repaired checks come with T825.

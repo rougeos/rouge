@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:52Z
+updated: 2026-12-23T15:26Z
 ---
 
 ## Goal
@@ -29,3 +29,15 @@ The base's rule (D408): whoever shows a player shows the app behind it, found fr
   - The player's own name is neither read nor passed on. The coordinator settled it: the id only, and the bar takes the words from apps.names (T613).
   - Checks written: both kinds of app, a program that takes another app's name, a unit that is not the image's, a sandbox whose facts name another app.
   - Next: its job on the build machine, after T719's.
+- 2026-12-23T14:08Z First compile and the ordinary checks: a hosted run (arm64) of d9657396 started, as the coordinator now has first compiles done. T837's follows when this one has built.
+- 2026-12-23T14:35Z First compile (hosted run 51351906819, arm64): it builds, and every check of the app behind a player passes: an app in its own unit, a sandboxed one, and nobody for a program that claims another app's name, a unit that is not the image's, a sandbox whose facts name another, no group, and the shipped program on a player that is no app.
+  - The run's one failure is T719's check, corrected there and brought in here (a3d1c607, not pushed until the run's last part has ended).
+- 2026-12-23T14:52Z Its code (d9657396) is with both outside readers, started by the coordinator, with T719 underneath. The corrected check of T719 is on the branch (a3d1c607).
+- 2026-12-23T15:12Z Both outside readers have answered. Every finding is judged and told to the coordinator.
+  - Most are right, and most have one cause: what a player says in its signals is merged into what it answers.
+  - The repair is a simpler reader, not a patch for each: a signal only marks its player as to be read, and a player's state is one whole answer. What waits is in one bounded table.
+  - Being written now on the branch; the T837 branch follows it.
+- 2026-12-23T15:26Z The new reader is written and pushed as a5c861ab1; its first compile is hosted run 51368654324.
+  - A player's state is its last whole answer. What a player says only has it read again, by one table that is bounded.
+  - Checks added for the coordinator's three points: the last to start by its word and not its answer; one more read for what is said during a read; one player's change among 31 that speak without end, with the helper's memory measured.
+  - Not compiled or run anywhere before this run.

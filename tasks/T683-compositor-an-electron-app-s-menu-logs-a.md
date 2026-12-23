@@ -5,7 +5,7 @@ status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:12Z
+updated: 2026-12-23T14:14Z
 ---
 
 ## Goal
@@ -67,6 +67,10 @@ The menu was drawn and closed correctly, so nothing is seen by a person today. I
 - 2026-12-23T13:12Z Desktop run 51338617004 on ea410c610 (the fix) passed whole: all four parts of the compositor's check and the touchpad's, 2902 PASS, no FAIL and no UNJUDGED.
   - The event loop's warning is in its logs 0 times. The frame-callback checks pass with both renderers.
   - One clean run is not proof: 7 of the 23 kept runs had none before the fix. Remote job 20261223-130047-f199 decides, and is still in the line.
+- 2026-12-23T14:14Z Remote job 20261223-130047-f199 has ended, passed. Counted with and without the fix, pixman and GL:
+  - main (372613047), the removals written to the log: 16 warnings in 68 compositor starts. The 12 of steps run and protocol were matched by number: each names the callbacks timer removed just before, none another source.
+  - With the fix (ea410c610): 0 warnings in the same 68 starts, and 0 in 34 more (stuck, faults, lesser, stage1, shell, popup_grabs, cursor_pictures). No step failed. clippy passes.
+  - The job's files on the build machine are removed.
 
 ## Result
 

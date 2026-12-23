@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:04Z
+updated: 2026-12-23T15:24Z
 preview: page Mac menus: three ways
 ---
 
@@ -184,3 +184,30 @@ Lean: 1
 - 2026-12-23T14:02Z answered: option 1 (The Mac's own menus, on a Mac)
 - 2026-12-23T14:02Z The owner chose the Mac's own menus on a Mac (option 1, 2026-12-23T14:02Z). Started: the app's look given to the system by our backend, the switch on by default on macOS, the canvas keeping our drawn menus, then the check and the documents.
 - 2026-12-23T14:04Z The owner's answer is D231 on main. The renderer's patch goes into the next shared pin, with T668, T593, T684 and T766.
+- 2026-12-23T14:07Z The default and the look are written (kit/t624-system-menus, fdcc11e61, main merged in; not compiled yet, the remote job follows T683's):
+  - On macOS an app's menus, context menus and selects are the system's own unless KIT_SYSTEM_MENUS=0. Linux as before.
+  - The canvas sets that switch for itself, so it shows our menus on a Mac too.
+  - The app's look goes to the whole application by the renderer's own call (AppHandle::set_color_scheme), one line and no AppKit code of ours; the inspect interface's appearance now does the same as the app's.
+  - The macOS check runs the system path with no switch, which proves the default, and has a judged line, os.system.look: the menu light in a light app, dark in a dark one.
+  - Found: with the default on, a right-click in a text field opens the system's menu too, with the renderer's English names (Cut, Copy, Paste). The renderer has a hook for the app's own names; not written.
+  - <Menu align="end"> opens at the start on a Mac. No app of ours uses it; one prototype does, on Linux.
+- 2026-12-23T14:14Z The coordinator's ruling (#6345): a text field's own menu gets the app's words now, as part of T624. Written:
+  - There was no field menu of ours on Linux to take them from (Linux dismisses the renderer's), so they are the same messages as the standard commands' titles: Cut, Copy, Paste; and for a misspelled word Learn Spelling, No Guesses Found.
+  - They go with the language request, before the first commit and at each change of language; the backend gives them to the renderer's hook.
+  - <Menu align> says in its own documentation that a Mac's menu always opens at the start.
+  - Type check passes; the remote job (unit tests, clippy, the parts) is started.
+- 2026-12-23T14:51Z Hosted run 51353066209 (ab4735934: this branch at 8dd157a0b, with the renderer's commit for the menu items) read:
+  - macOS 15: 41 PASS, 0 FAIL, 0 UNJUDGED, 1 KNOWN (T621). The menus are the system's with no switch set; os.system.look passes (lightness 0.90 in the light app, 0.22 in the dark one). The dark pictures looked at: icons, red, white on the highlighted row, gray when disabled.
+  - unit-pictures is red by T624's fault: its stage cargo-test does not compile. Main gave Glyph a field, faint (T676), and the menus' test in kit-core builds a Glyph without it. The other stages of that job pass. The same line was in the backend's test.
+  - Fixed in 2fe1a3f94, both tests; only test code. Main merged in, c0492cf7b, pushed; type check only so far.
+  - Remote job 20261223-141447-9b72 runs since 14:50Z on the head before the fix, so its kit-core test fails the same way, and the backend's test will. Its parts and the field menu's words still count. A small job for the two tests follows it.
+  - The field menu's words have not been in a hosted run yet.
+- 2026-12-23T14:58Z Remote job 20261223-141447-9b72 (84e9ce7a0, before the fix of the two tests) has ended:
+  - Good: the module with the renderer's patch builds with the field menu's words; the tests of packages/components (104) and packages/react (86) pass; the eight parts on Linux, 272 PASS, no FAIL, KNOWN or UNJUDGED (menus, overlay-surfaces, shell-appearance, material, menu-ring, truncate-fade, caret, drawn-on).
+  - Failed as expected: kit-core's and the backend's tests do not compile there (Glyph's new field), fixed in 2fe1a3f94.
+  - No verdict: clippy is not installed for the framework's toolchain, and the framework's checks do not use it. FAIL tsc is the build machine's known false error on DecodedImage's two paths; the hosted type check passed.
+  - The small job for the two tests is started on c0492cf7b: 20261223-145833-258e.
+- 2026-12-23T15:24Z The head for the shared renderer pin is c0492cf7b on kit/t624-system-menus.
+  - Its two unit tests pass on Linux now that they build the glyph as main has it: all of kit-core's tests, and the backend's 4 on the system menus.
+  - The backend was compiled there against main's renderer plus the menu items' patch.
+  - Not proven: no hosted macOS run has had the field menu's words yet, and clippy gave no verdict (it is not installed on the build machine).

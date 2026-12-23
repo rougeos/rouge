@@ -57,7 +57,7 @@ No further reason was given for the first point.
 
 ## Settled by the coordinator, within this answer
 
-- The store cannot erase an app's data. A request from the store to remove an app always keeps its data; erasing it is asked in Files or Settings. A question before an install can be left out because an install can be undone. Erased data cannot be brought back.
+- The store cannot erase an app's data. A request from the store to remove an app always keeps its data; erasing it is asked in Files or Settings. A question before an install can be left out because an install can be undone. Erased data is gone, or has to be looked for in an older snapshot, if there is one.
 
 ## Links
 

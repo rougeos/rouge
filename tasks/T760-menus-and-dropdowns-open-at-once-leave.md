@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:37Z
+updated: 2026-12-23T15:02Z
 waiting: the owner
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
@@ -30,6 +30,17 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - What I could not judge: how it feels at the real speed. I have seen it only in still pictures and in numbers.
   - Not in it yet: a menu bar, where one menu takes another's place. There the old one will go at once.
   - your turn: for each of the two, left or right?
+- 2026-12-23T14:30Z owner: 1. Let's go with left, but let's not move the menu before it closes.
+  - 2. Let's go with left.
+- 2026-12-23T14:30Z agent, state: seen
+- 2026-12-23T14:31Z agent, state: Read. Looking at what moves in the select's list as it closes.
+- 2026-12-23T14:34Z agent, iteration 2: The select's list no longer moves as it closes. You were right: it jumped by one row, because it followed the word you had just chosen.
+  - Both of your choices are in: left for the select, left for the submenu.
+  - Look at case 1, on the left: open it, choose another size. The list now fades exactly where it was. The switch at the top slows it down 8 times.
+  - One thing that follows from it: the old word now fades right over the new one, where before the jump hid that. It lasts about a twentieth of a second.
+  - I saw this in recorded positions and still pictures, not at the real speed.
+  - your turn: is the select right now? If so, I finish the checks and hand it over to be landed.
+- 2026-12-23T14:34Z agent: A correction to iteration 2: the two words overlap for about a tenth of a second, not a twentieth. I had written that figure without measuring it.
 
 ## Done when
 
@@ -86,3 +97,32 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - The owner's preview stays on its own branch, kit/t760-round, with no Rust, so opening it needs no build.
 - 2026-12-23T13:36Z The build machine has 13 jobs before mine, so the first run is a hosted one instead, started by hand on fa10db321 (arm64). It also tells which existing checks meet a menu that is still fading.
 - 2026-12-23T13:37Z The pages are written, in local commits on kit/t760-layer (head 35146c508): overlays.md (Leaving), motion.md, overlay-surfaces.md section 9 (a popup closes at once; why), components.md and an entry in changes.md. They are pushed after run 51345539468 has been read, so that the run stays on the head it checks.
+- 2026-12-23T14:10Z The first run on Linux and macOS (51345539468, fa10db321): it compiles, and the new part passes whole, with the real pointer and keyboard.
+  - A closed menu is at half strength after 76 ms and at 5% after 173 ms. It is out of the tree 3 to 15 ms after the input was sent.
+  - A press sent at once reached the button behind while the menu was still drawn at full strength. A letter typed at once after Escape went to the field.
+  - Two menus are never drawn together along a menu bar. An overlay that leaves is drawn under the one that opens.
+  - With reduced motion it fades in place, at its size.
+  - Failed: checks that hold the old rule (menus, select, context menu and menu bar close with nothing in between), and one real finding, below.
+  - Found: in the canvas, a page with an open menu that gave way to another left its menu fading over the new page. An ordinary element plays its exit only when what it is in stays; the renderer sees an overlay as the layer's child, and the layer always stays.
+  - Mended with a third rule in the layer: an overlay removed with the element it is in goes at once. A submenu goes with its menu, an overlay itself, so both still fade.
+  - Found: first-frame.popover could not fail. It pressed Escape on a popover that a preview does not make modal, so nothing closed. It is gone; menu-exit.popover checks a real one.
+  - The second run is started on the new head.
+- 2026-12-23T14:11Z A branch that never lands, kit/t760-break, puts a fault in for each rule, chosen by a variable, so that one build shows whether menu-exit sees it: no exit, no cut when a menu replaces another, no cut with the page, no drawing order, a clear layer left for half a second, a tint left for good. It is queued on the build machine (job 20261223-141139-e7bb). I do not wait on it.
+  - menu-exit.settled was too weak: both of its pictures came after a close, so something left behind for good would have been in both. Its first picture is now from before any menu has opened (5118ab5fa, not in run 51352333441).
+- 2026-12-23T14:34Z Owner, 2026-12-23T14:30Z, on the two cases: '1. Let's go with left, but let's not move the menu before it closes.' and '2. Let's go with left.'
+  - A select's list fades, as every menu; a submenu and its menu both shrink as they fade. Both as built.
+  - The move the owner saw was real: the list hangs from a point that stands for the chosen row, so another choice moved the point, and the leaving list jumped by a row (24 points) in its first frame. At the right edge of a row it moved sideways too, when the button changed width.
+  - Mended in the select alone: the point is there only while the list is open, and the renderer keeps a leaving overlay where it was once its point is gone. No Rust.
+  - Recorded off-screen: the list's middle stays the same from its first leaving frame to its last, for a choice below, a choice above and a select at the right edge; opened again while it fades, it is whole at its new place.
+- 2026-12-23T14:34Z The second hosted run (51352333441, 6d7808071, arm64 and macOS) is green on every job, the settled checks and the pictures included. It does not hold the select's change, nor the stronger menu-exit.settled; the last run will.
+- 2026-12-23T14:36Z kit/t760-layer is at 69f69de50, pushed: the select's fix, its check (menu-exit.stays: the list's middle is the same in every frame, open or leaving), the pages with the owner's answer, and main merged in. The last hosted run is started on it, with macOS.
+  - The coordinator has the results so far and the third rule to read. I wait for the run and for the owner's look at iteration 2; the fault job is still queued on the build machine.
+- 2026-12-23T14:50Z On it again after the session's stop (14:37Z). The listeners are back; run 51357762430 on 69f69de50 is still going, and the owner has not answered iteration 2 yet.
+- 2026-12-23T14:52Z The fault job on the build machine (20261223-141139-e7bb) ended as passed, but judged only half of what it was for.
+  - The layer's Rust unit tests pass: the drawing order, an overlay that goes with its page, a menu that opens.
+  - The faults were not judged at all: the fault branch's own test app did not bundle (a label not written as a message), and the job hid the error. Mended on kit/t760-break.
+  - It runs again, written so that a build that fails, an unbroken case that is not clean, or a fault that nothing sees ends the job as failed. A fault for the new check, menu-exit.stays, is in it.
+- 2026-12-23T15:02Z Run 51357762430 (kit/t760-layer, 69f69de50): one red line, menu-exit.settled, and it is the check's own fault. It opened its menu with Return; Space is the key that opens one, so nothing opened.
+  - Everything else of the run passed, macOS included. The select's fix holds there: its list is drawn in 17 leaving frames and moves by 0 points (menu-exit.stays). x86_64 did not run.
+  - Corrected in e4cd11e33, with main taken in and two lines of the pages: motion.md, the blur fade can be the fade; the review checklist's rule on motion, which said that nothing animates.
+  - A run of e4cd11e33 with x86_64 is started, and the fault job again (20261223-150220-0d3f, 17th in the line). The earlier fault job stopped at the same wrong key.

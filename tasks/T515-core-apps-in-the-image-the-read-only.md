@@ -1,11 +1,11 @@
 ---
 id: T515
 title: Core apps in the image: the read-only installation and the step at sign-in that removes an older copy
-status: queued
-owner: coordinator
+status: in-progress
+owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T12:38Z
+updated: 2026-12-23T15:17Z
 ---
 
 ## Goal
@@ -31,3 +31,20 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 ## Log
 
 - 2026-12-23T12:38Z Coordinator: found while building the apps service (T807): to tell whether a source's build is newer than the image's own copy, two things are needed. The image's copy keeps the date it was published with, not the build's fixed date; and Flatpak's library gives the date of the source's newest build (a small addition beside T782's). Until then the service says it does not know
+- 2026-12-23T14:44Z assigned: our-apps agent
+- 2026-12-23T14:44Z Coordinator: started for the night of 2026-12-23 as a written design, together with T527, since both decide what an app of ours is on the image. No build before the page is read. The first half of T527 (an app under one of our ids that does not come from the image does not start) needs no signed source, and the desktop's T609 waits for it.
+- 2026-12-23T14:44Z started: reading for the design page: the image's installation, the step at sign-in, reserved ids
+- 2026-12-23T15:00Z Tried with stock Flatpak 1.18.6 on a small stand-in (ten small apps, their runtime): the installation can be made offline, as a build does.
+  - A piece keeps the date it was exported with when it is installed.
+  - Flatpak lists, reads and starts the apps with the repository's copy of the files left out.
+  - Next: what the step at sign-in costs, and what a cut leaves.
+- 2026-12-23T15:16Z The design page for this task and T527 is written, for the coordinator to read. No code yet.
+  - With ten older copies in an account the step took 1.7 to 1.9 s, with none 10 ms (stock Flatpak, small stand-in apps, aarch64).
+  - Cut at 24 moments, it never left an app that does not start. It can leave files behind, so the step has to notice an earlier cut and clean up.
+  - The date: proposed that the build gives it and publishing keeps it, so that the two copies can be compared.
+  - Not tried: the real platform in an image, x86_64, a power cut.
+- 2026-12-23T15:17Z OS coordinator: the design page is read and accepted, six stages.
+  - The image carries an installation that nobody can write to. An account has our apps at once, with no copy of its own.
+  - At sign-in a small step removes an account's older copy. It cannot see the apps' data.
+  - First comes the rule of T527: our Flatpak starts an app under one of our ids only from the image. It is in work now. The installation itself follows the desktop's pin (T704).
+- 2026-12-23T15:17Z The design is accepted by the coordinator. T527's first half is built first; the installation in the image starts when T704 has landed.

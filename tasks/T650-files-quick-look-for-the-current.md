@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:20Z
+updated: 2026-12-23T16:11Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -68,6 +68,7 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T13:02Z agent, iteration 7: Quick Look now waits for the picture or a drawable thumbnail before it starts opening. The picture stays visible while the panel closes. Both springs take 200 ms in this sample. It grows from 75% and shrinks to 85%.
   - For a slow load, I’m trying a small, cancellable Loading… message after 200 ms. The picture still gets its own entrance once it’s ready.
   - I saw the picture during both motions in the offscreen canvas. The actual window overlay still needs verification. Try Space to open and close, or Escape to dismiss. How does the timing feel now?
+- 2026-12-23T15:18Z agent: Known issue in this preview. If you press Space again while Quick Look is closing, two pictures can briefly overlap. Kit is tracking the fix in T102. The opening and closing motion is unchanged in this iteration.
 
 ## Done when
 
@@ -219,3 +220,15 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T13:13Z The shared Kit component is on main in e62ff6e85. Files controllers landed in 3a82ed5f3 and d472bfa40. Use the standard shortcut for Space so holding it does not toggle the panel repeatedly. The visual trial in iteration 7 remains separate from these changes.
 - 2026-12-23T13:20Z Kit reports that the next picture reader on ef6775d8d2 returns pixels and original size. The first drawable frame already contains the picture. Preserve the timing and visibility settled in this design round when Kit ports the motion. An encoded fixture and an onLoad callback belong only to this version of the sample.
   - The helper still needs T762, T675 and a real Linux window. The sample on the Mac cannot verify real files.
+- 2026-12-23T13:40Z OS T675 landed in d40388eb8 for TEST and dev. Apps use Kit T681. The helper alone took 91 ms for the 24 MP JPEG and 398 ms for the large AVIF on the x86_64 test machine. These are decode times. The T102 check from key press to visible pixels still depends on the Kit window and image. Keep the design trial separate.
+- 2026-12-23T14:27Z T854 checked the small 500 × 350 picture view. Parts of the browser toolbar show behind the panel. Recheck the real overlay, rapid selection, repeated Space and focus return before changing the accepted motion.
+- 2026-12-23T15:10Z Trying the shared Files controller in a separate drawing of the 500 × 350 browser. Keep the registered seventh iteration and its springs unchanged. Asked Kit about the current shared panel and reopening. Generated pictures and offscreen drawings only.
+- 2026-12-23T15:15Z Reproduced the clipped browser title and close control in the 500 × 350 drawing with the Files selection controller on main, the seventh design and generated pixels through the T102 hook at 88b08fe2e.
+  - Kit confirmed that its Linux check covers reopening during a read and after it finishes. Reopening during the exit still needs a separate real window check after approval.
+- 2026-12-23T15:16Z I compared the small window in both appearances. At 500 × 350, keeping 52 points clear above the panel reveals the whole browser title and its close control. The picture becomes 381 × 238 instead of 438 × 274. Keep the larger window centered. The registered design remains unchanged.
+- 2026-12-23T15:17Z The compact drawing with 52 points above Quick Look leaves the toolbar clear. The picture goes from 438 × 274 to 381 × 238 points. Reserve this space only when the centered panel would otherwise cover the toolbar.
+  - The first visible samples included the picture. On a second showing 60 ms into the exit, both panel titles and pictures briefly overlapped. This happened with the seventh design and its own renderer, and separately with the generated T102 pixels and the newer renderer.
+  - Recommended Kit cancel the old exit when the same panel returns. Offscreen samples cannot establish the first presented frame or native timing. The registered design and motion are untouched.
+- 2026-12-23T15:18Z Kit confirmed the cause in the exit drawing and will address it in the shared component. It added immediate reopen to the planned real window checks after the owner confirms the motion.
+- 2026-12-23T16:11Z Read Kit T102’s three lab runs on a scale 1 display. The panel appeared in 13–15 ms at the median. A 24 MP photo took 91 ms and a progressive photo about 240 ms.
+  - On arrow steps near the bottom of the window, 21 of 60 pictures took over 100 ms. Checking where Files adds time before the request. The trial used the Kit harness, so the installed Files check stays open.
