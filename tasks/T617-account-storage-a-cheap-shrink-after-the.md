@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:08Z
+updated: 2026-12-23T07:28Z
 ---
 
 ## Goal
@@ -106,3 +106,5 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Only when another account exists and much would be given back. Sign-out only cuts, and stops a running step
   - Correction to my earlier reading: moving blocks with balance looked weak partly because my test stopped too early; fixed, it still gave back less (2,155 MiB)
   - The build starts when the owner's Mac is free; what it costs on a real disk is measured then
+- 2026-12-23T07:28Z started
+- 2026-12-23T07:28Z Build started (delegated agent): worktree build/worktrees/t617, branch base/signout-cut from origin/main. Reading the code and the experiments' data before writing.

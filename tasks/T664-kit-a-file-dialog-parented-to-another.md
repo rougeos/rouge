@@ -2,10 +2,10 @@
 id: T664
 title: Kit — A file dialog parented to another app with Quick Look inside
 status: queued
-owner: unassigned
+owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:54Z
+updated: 2026-12-23T06:56Z
 parent: T659
 ---
 
@@ -22,3 +22,7 @@ Please advise how Kit can present wide content attached to the requesting window
 - [ ] Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
 - [ ] Show a wide folder list and a Quick Look panel in the same dialog. Escape should dismiss a visible Quick Look panel first, and only the next Escape should cancel the dialog.
 - [ ] Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
+
+## Log
+
+- 2026-12-23T06:56Z assigned: coordinator

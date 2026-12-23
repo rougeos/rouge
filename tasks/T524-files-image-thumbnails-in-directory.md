@@ -5,8 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T07:26Z
+updated: 2026-12-23T07:38Z
+waiting: the owner
 parent: T117
+preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
 
 ## Goal
@@ -16,6 +18,12 @@ The owner, 2026-12-22, on T484
 “On the roadmap: image thumbnail generation.”
 
 Coordinate shared image decoding with Preview and Quick Look. Keep folder opening independent of thumbnail work.
+
+## Thread
+
+- 2026-12-23T07:28Z agent, iteration 1: Five sample pictures use the existing 16 pt icon space. Compare Forest trail.jpg with Sunrise panorama.jpg. Old scan.png shows the icon that stays when a preview is unavailable.
+  - Try sorting the list or selecting a picture to see how its edges look against the row. All pictures here are generated. This round focuses on the list. The proposed sidebar is in T658.
+  - Your turn: is this size useful, and would you prefer the current plain edges, slightly rounded corners or a fine outline?
 
 ## Done when
 
@@ -85,3 +93,22 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - The T642 branch now has TableColumn.picture, so the next design can use generated pixels with a fallback icon. Use only a matching native module. The real decoder is still T675.
 - 2026-12-23T07:25Z unblocked: Preparing a generated sample against Kit’s candidate picture API. Keep unsupported, failed and pending entries on the usual icons.
 - 2026-12-23T07:26Z T642 confirmed its picture callback and a matching native build. The candidate accepts decoded pixels. Use only generated samples in the design. AVIF and SVG are candidates for the real helper after T675 confirms format support. Keep ordinary icons for missing or unsupported formats.
+- 2026-12-23T07:28Z Prepared Image thumbnails using the T642 candidate ffe7ac33c and a matching existing Mac module. No native build. The type check and offscreen light and dark draws passed at 1× and 2×.
+  - Five generated images keep their shape in the usual icon slot. Old scan.png has no usable preview and retains the image icon. The decoder is stable across renders and paints only after visible rows are reported.
+  - OS confirms JPEG, PNG, AVIF and SVG on the image. WebP, GIF and JPEG XL still need confirmation. Live support is unchanged.
+- 2026-12-23T07:28Z blocked: Waiting for Apps to review the Image thumbnails sample before registration.
+- 2026-12-23T07:28Z Reviewed the 1× dark and 2× light samples. Five generated pictures with different aspect ratios fit the existing icon slot. Old scan.png keeps the regular image icon. T658 covers the newer folder sidebar.
+  - Cleared the design for the first owner round. The actual Files app still reads no image content.
+- 2026-12-23T07:28Z unblocked: Apps reviewed the dark and light samples, including the five thumbnail shapes and the ordinary fallback icon.
+- 2026-12-23T07:28Z preview: canvas kit/t524-files-thumbnails: Image thumbnails
+- 2026-12-23T07:36Z Measured raw RGBA arrays for the five generated shapes fitted to a 16 pt slot. No user files, decoder or disk cache were involved.
+  - At 1×, 1.25×, 1.5×, 2× and 3×, five pictures use 3,520, 5,600, 8,064, 14,080 and 31,680 bytes. The current canvas always supplies the 2× samples.
+  - Repeating that mix for 10,000 pictures would take 6.7, 10.7, 15.4, 26.9 and 60.4 MiB before indexing or disk allocation. Square pictures would take 9.8, 15.3, 22.0, 39.1 and 87.9 MiB.
+  - Kit’s measured second copy while drawing and about 480 bytes per object put 60 square 2× pictures at about 508 KiB, excluding temporary arrays, decoder work and window overhead.
+- 2026-12-23T07:36Z Proposed limits for discussion. Keeping only visible pictures uses no disk. A 4 MiB allowance for recent pictures could hold about 916 square 2× pictures in memory before index overhead. A separate 32 MiB Files cache could hold at most 8,192 such raw pictures before metadata. Evict least recently used entries, counting bytes and entries, with a hard space limit including indexes and temporary writes.
+  - Recheck read access and the current file identity before reuse and after decoding. Compare device, inode, size and precise modification and change times. On replacement invalidate even a same-name result. On removal or access loss discard the old pixels and invalidate the saved entry. Any remaining row keeps its ordinary icon.
+  - D507 fixes the location only. The OS excludes config/cache and config/flatpak from history, with no such exclusion for Files under apps/ (specs/20-backup.md). Deleting a cached picture would not remove older snapshots. Sign-out retention, size, history and reuse remain open.
+- 2026-12-23T07:36Z Reviewed the proposed T675 helper at 78437a227. A fit request in physical pixels can return ready-to-display RGBA. The caller must validate the header, dimensions, exact byte count and child exit before showing a picture. Errors leave the ordinary icon. Sent interface notes to OS and Apps.
+- 2026-12-23T07:37Z The owner question on sign-out and backups is T682. Keep the first design in memory. Try a 32 MiB cap only as an estimate for persistent cache sizing. Reject stale results on replacement, deletion or access loss. Kit T681 covers the shared decoder call.
+- 2026-12-23T07:38Z Kit confirmed T681 keeps the caller’s file open and a canceled request settles only after its helper exits. Files can compare the open file with the current path before closing it and keep the queue slot occupied until the helper is gone.
+  - The current two slots are per window. A process-wide limit for multiple windows belongs in Files if needed. T682 holds the retention question. No real images or stored cache in this design round.

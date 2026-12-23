@@ -56,6 +56,11 @@ Each entry says what changed, and one of:
   - An app that gave each picture a `testID` of its own to get around it may go back to one.
   - An `Image` that mounts with a picture another one already shows now loads too (`onLoad`).
 
+- **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
+  they start from 96% of the element's size and end there, where they drew 90%. No control uses
+  them. The point they turn about is `transformOrigin` in the element's `style`, the center unless
+  given.
+
 - **New. A text field that opens with part of its text selected: `initialSelection` on `TextInput`**
   (T639). For a rename field: "Book list.txt" shows with "Book list" selected, so typing replaces
   the name and keeps ".txt".

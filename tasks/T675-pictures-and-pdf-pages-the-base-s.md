@@ -1,11 +1,11 @@
 ---
 id: T675
 title: Pictures and PDF pages: the base's confined helper that gives pixels
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:19Z
+updated: 2026-12-23T07:23Z
 ---
 
 ## Goal
@@ -37,3 +37,9 @@ The shape (T640's answer):
 - 2026-12-23T07:19Z Coordinator, seen on the x86_64 test machine while running T640's check: Poppler's pdftocairo spins at full processor use for ever once its reader has closed the pipe
   - Cause: a systemd unit ignores SIGPIPE by default (IgnoreSIGPIPE=yes), the program inherits that, and it retries a write that can only fail. Two minutes at 100 % when it was ended
   - So the helper sets SIGPIPE back to its default before it starts a decoder, and its time limit is not optional. A test: the reader goes away in the middle, and no process of the helper is left a second later
+- 2026-12-23T07:23Z started
+- 2026-12-23T07:23Z Coordinator: started with the agent that did T640. First the interface as a document, sent to the apps and the desktop before any code
+  - Quick Look's need (T102): an open file and a target size; 100 ms for a 24-megapixel JPEG shown at about 1040 by 650. At full size it takes 131 to 144 ms, so decoding at a reduced size is looked at
+- 2026-12-23T07:23Z Taken: the interface first, as os/docs/picture-helper.md on base/picture-helper, sent to the coordinator before the program.
+  - Added from Quick Look (T102): an open file and the size of its picture area; 100 ms for a 24-megapixel JPEG at about 1040 by 650. So: can a JPEG be decoded at a reduced size directly, and at what cost.
+  - The x86_64 figures of T640's check are read.

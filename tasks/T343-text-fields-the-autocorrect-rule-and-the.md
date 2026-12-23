@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T06:34Z
+updated: 2026-12-23T07:28Z
 blocked: Landed (21acae15). Waiting on the owner's variant choice in the thread; nothing to do until it comes.
 waiting: the owner
 preview: canvas kit/t343-variant: Text fields: autocorrect
@@ -247,3 +247,11 @@ Lean: 1
   - The floors hold the chosen form's figures, and a new floors test holds the words the choice was made on, with the real dictionary: teh, thier, untill, adress, becasue corrected; wifi, perf, musl, util, txt, goverment left.
   - The Mac stand-in stays in the canvas entry, since the question of macOS (Apple's correction, or our rule there) is not answered yet: without it the entry would correct nothing on a Mac.
   - Next: one remote job after T639's (crate tests, floors, the behaviour part).
+- 2026-12-23T06:48Z The chosen rule is built and checked on kit/t343-variant at 1def6575 ([skip ci], no workflow run yet).
+  - Crate tests all pass. The floors pass with the real dictionaries: English 50.5% of slips fixed, 98.6% of corrections right, 0.24 changes in 10,000 words of correct text; German 52.4%, 98.2%, 0.71; our own docs 3.84.
+  - The words of the choice, with the real dictionary: teh, thier, untill, adress and becasue corrected; wifi, perf, musl, util, txt and goverment left.
+  - Typed through the keyboard: 'teh ' becomes 'the ', 'wifi ' stays; the autocorrect part passes its 16 lines and spelling its 14.
+  - Seen to fail: with any slip allowed into a common word, two tests of the rule fail, wifi's among them.
+  - The first job failed on a test of the shipped lists that still held the old rule ('becuase' left alone); it now expects 'because'.
+  - Not checked: the canvas entry on a Mac (its Rust changed, so the next Open Preview builds the module first, 162 s last time), and macOS at all.
+- 2026-12-23T07:28Z main (1d35177c, with T639 landed) is merged into kit/t343-variant, now at dcf71d56, pushed [skip ci]. The type checks and the components' Node tests pass; the coordinator starts the workflow run, the first build of the two together.
