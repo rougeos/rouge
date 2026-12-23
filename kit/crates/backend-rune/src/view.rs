@@ -455,7 +455,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.drawn_rect_into(&live);
     }
     if p.follows_size {
-        e = crate::view_size::followed(e, id, n.kind);
+        e = crate::view_size::followed(e, n, id);
     }
     // Semantics and events
     if let Some(r) = p.role {

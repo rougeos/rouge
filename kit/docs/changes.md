@@ -111,6 +111,8 @@ Each entry says what changed, and one of:
   - `undefined` means "not laid out yet" and nothing else. So it is in the first render; the real size
     comes one render later, and the first frame is drawn without it. An off-screen picture is rendered
     once, before its layout, so there it is always `undefined`.
+  - In a window that opens at its document's size (`initialContentSize`) the first size is the one it
+    opens at, never one from before.
   - `useViewSize(ref, { when: "settled" })` gives the first size at once, then a new one only after
     200 ms without a change: one request for a picture when the drag of a window's edge rests, not one
     a frame. The example is in [images.md](images.md), "A picture at the size it is shown".

@@ -185,7 +185,11 @@ fn release(window: u64) {
     crate::launches::trace_first("release");
     let Some(h) = crate::HANDLE.get() else { return };
     if is_fitted {
-        h.app.release_first_present_fitted(move |size, room, is_settled| first_size(window, size, room, is_settled));
+        let choosing = crate::view_size::choosing();
+        h.app.release_first_present_fitted(move |size, room, is_settled| {
+            let _ = &choosing;
+            first_size(window, size, room, is_settled)
+        });
     } else {
         h.app.release_first_present();
     }
