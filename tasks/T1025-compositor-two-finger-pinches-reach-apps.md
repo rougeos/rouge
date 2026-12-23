@@ -1,11 +1,11 @@
 ---
 id: T1025
 title: Compositor: two-finger pinches reach apps
-status: in-progress
+status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:05Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Pinches with three fingers or more stay the desktop's (T629).
 - [x] An app that has the pointer gets a two-finger pinch, its scale, its rotation and its end, and a two-finger hold, by the standard protocol; three fingers and more reach no app
 - [x] Our framework's own zoom event works with it on Linux, checked by a headless step on both renderers
 - [x] A pinch that begins over one window stays with it, and ends when that window goes
-- [ ] Checked by the coordinator and on main
+- [x] Checked by the coordinator and on main
 
 ## Log
 
@@ -40,3 +40,10 @@ Pinches with three fingers or more stay the desktop's (T629).
 - 2026-12-23T20:59Z checked: Our framework's own zoom event works with it on Linux, checked by a headless step on both renderers
 - 2026-12-23T20:59Z checked: A pinch that begins over one window stays with it, and ends when that window goes
 - 2026-12-23T21:05Z Read whole by the coordinator and merged into the fifth tree (kit/joint-e0 at 2307dd7cf).
+- 2026-12-23T22:16Z Judged in the fifth tree's run 51443097444: every line of the part pinch passes on both painters (8 s). Real fingers are still to be tried on the laptop.
+- 2026-12-23T22:44Z checked: Checked by the coordinator and on main
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 4884741a2: two fingers' pinches reach apps, tried with made ones; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS). With real fingers it is on the list of the laptop's next trial.

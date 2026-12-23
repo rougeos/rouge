@@ -74,6 +74,18 @@ add_signature() {
     ostree --repo="$state" gpg-sign --gpg-homedir="$homedir" "$commit" "$2" >/dev/null
 }
 
+# plain: STATE's list of contents carries no key and no other address, and is
+# not set up to. Flatpak would take them from there into the account of
+# everyone who reads the list, in the place of the image's (D406).
+plain() {
+  local k; for k in gpg-keys redirect-url; do
+    ! ostree --repo="$state" config get --group=flatpak "$k" >/dev/null 2>&1 ||
+      die "$state would put $k in its list of contents: ostree --repo=$state config unset --group=flatpak $k"
+    ! grep -qasF "xa.$k" "$state/summary" "$state/summary.idx" ||
+      die "$state has $k in its list of contents: make the list again (flatpak build-update-repo $state, with --gpg-sign for each key)"
+  done
+}
+
 # read_as KEYFILE: STATE as a machine that trusts KEYFILE and nothing else
 # reads it: the list of contents through Flatpak, and each commit's signature.
 read_as() {
@@ -103,7 +115,7 @@ sign)
   if [ "$new" = 1 ]; then
     [ ! -e "$state/config" ] || die "$state exists already: --new is for the first publication only"
     ostree --repo="$state" init --mode=archive
-  elif [ -e "$state/summary" ]; then
+  elif plain && [ -e "$state/summary" ]; then
     # Nothing is built on a state that is damaged, or that we did not sign.
     ostree --repo="$state" fsck --quiet >/dev/null || die "$state is damaged"
     gpghome --export > "$tmp/known.gpg"
@@ -135,6 +147,7 @@ upload|clean)
   (cd "$state" && find config objects deltas summaries -type f 2>/dev/null | sort) > "$tmp/files"
   last=(summary.idx.sig summary.sig summary summary.idx)
   for f in summary summary.sig summary.idx; do [ -f "$state/$f" ] || die "$state has no $f: sign first"; done
+  plain
   # Whole or not there: written beside, then renamed.
   put() { install -Dm644 "$state/$1" "$served/$1.part" && mv -f "$served/$1.part" "$served/$1"; }
   if [ "$cmd" = upload ]; then

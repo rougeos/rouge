@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:12Z
+updated: 2026-12-23T22:17Z
 waiting: the owner
 preview: canvas kit/t973-back-swipe: Back by a swipe: to try; Back by a swipe: the looks, held
 ---
@@ -26,6 +26,7 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - your turn: Which look: A, B or C? (my pick: A)
   - Does the distance feel right? The sliders change it.
   - On from the start? (my pick: yes)
+- 2026-12-23T22:17Z agent: The first opening does not build for three and a half minutes any more: that build is made, and the preview opens in seconds.
 
 ## Done when
 
@@ -74,3 +75,4 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
 - 2026-12-23T20:12Z The macOS trial passed (run 51425674587): the prototype builds there, the focused canvas opens on it, and strokes posted as a trackpad sends them, with the system's glide after the lift, do what the design says: back, forward, short, quick, taken back, over the row of cards and at its start. A quick one goes one page, not two.
   - I looked at the picture of a stroke held on macOS: look A's arrow is at the edge as on Linux. Looks B and C were not tried there.
   - The first iteration is posted with the three questions. The next step is the owner's.
+- 2026-12-23T22:17Z The native build that the preview needs is made, on the branch of T629, whose Rust is the same. The preview's own estimate is 5 seconds now, and the thread says so. It was not opened.

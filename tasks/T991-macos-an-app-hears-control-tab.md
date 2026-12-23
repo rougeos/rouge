@@ -1,11 +1,11 @@
 ---
 id: T991
 title: macOS: an app hears Control-Tab
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:19Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Read on 2026-12-23 in the renderer (T791): it says so only with a feature that a
 
 - [x] On the macOS job, an app hears Control-Tab and Shift-Control-Tab as shortcuts and in a focused text, with no private interface of the system
 - [x] The keys that move among windows and views elsewhere are as before; full keyboard access included
-- [ ] The patch is in the fork's pin, and T791's text says the same way out on both systems
+- [x] The patch is in the fork's pin, and T791's text says the same way out on both systems
 
 ## Log
 
@@ -54,3 +54,9 @@ Read on 2026-12-23 in the renderer (T791): it says so only with a feature that a
   - It has the check, its app and helper, the workflow's step, and the entry for app authors.
   - It goes in with the renderer's next pin or after it. On the pin of today the check fails on the Mac, as it should.
   - The words in the document's text, "Press Control-Tab to leave the text.", come with T791.
+- 2026-12-23T22:44Z checked: The patch is in the fork's pin, and T791's text says the same way out on both systems
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in e646c847a, with the patch in the renderer's pin: Control-Tab leaves a text on both systems; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

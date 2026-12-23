@@ -1,11 +1,11 @@
 ---
 id: T984
 title: Accessibility: a password field has its own name
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:30Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ A blind person who signs in has to hear what the field is for. Seen on 2026-12-1
 
 ## Done when
 
-- [ ] Read from outside the app, on Linux and macOS: the name, role and state of a password field, and what is said of its content (never the letters)
+- [x] Read from outside the app, on Linux and macOS: the name, role and state of a password field, and what is said of its content (never the letters)
 - [x] A password field has its name without a group around it, with a check that fails before; the lock screen's group goes if it is not needed
 
 ## Log
@@ -39,3 +39,12 @@ A blind person who signs in has to hear what the field is for. Seen on 2026-12-1
 - 2026-12-23T20:10Z On the main of tree D (8297f3d5e) with the two tasks beside it, as `kit/t996-on-d` at dcd3b4fa9: T984's commit met two changes there, and is settled by hand (an act on a popup now names its surface, T808; and the list of changes). T981's and T996's own changes are the same. A hosted job runs all three (gh-51427374754).
 - 2026-12-23T20:30Z On the new main with all three together (kit/t996-on-d, dcd3b4fa9, both renderer patches; hosted run gh-51427374754, arm64): description twice, assistive twice (stored trees 114 and 312 match), lock-screen (39 and the 2 about the dots), prototypes (288), shell, shell-inspect and several-surfaces pass; no FAIL.
   - Not judged there for want of our compositor: overlay-surfaces and several-surfaces' half in ours. The joint tree's run judges them.
+- 2026-12-23T22:10Z Read in the fifth tree's run (51443097444, kit/joint-e1 at 0658efee2), from outside the app:
+  - Linux arm64: a password field with the name "Password for Ada", eight dots for eight letters, its states (enabled, focusable and editable among them), and no letter anywhere.
+  - macOS: a secure text field (AXSecureTextField) with the same name, enabled, eight dots for eight letters, and no letter anywhere.
+- 2026-12-23T22:10Z checked: Read from outside the app, on Linux and macOS: the name, role and state of a password field, and what is said of its content (never the letters)
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 3bc3dea71: a password field has its accessible name without a group around it; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Remove what BlueZ wrote down about devices it only saw nearby (T896). Runs
+# before bluetoothd, as its unit (50-rouge-bluetooth.conf).
+#
+# BlueZ's folder has one folder for each adapter, and in it:
+#   <device>/info     a device this computer knows: paired, or trusted
+#   cache/<device>    the name, and more, of every device a scan has found
+# A cache file is kept only beside its device's own folder.
+for seen in "${STATE_DIRECTORY:?}"/*/cache/*; do
+    [ -f "${seen}" ] || continue
+    [ -d "${seen%/cache/*}/${seen##*/}" ] || rm -f -- "${seen}"
+done

@@ -1,11 +1,11 @@
 ---
 id: T307
 title: Lists: a list at its end loses its end when width and height change in one step
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T21:04Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ A list that is at its end stays at its end through any change of its size, in on
 
 ## Done when
 
-- [ ] A check that resizes both ways in one step, seen failing first
-- [ ] Landed on main on a run the coordinator has read
+- [x] A check that resizes both ways in one step, seen failing first
+- [x] Landed on main on a run the coordinator has read
 
 ## Log
 
@@ -45,3 +45,16 @@ A list that is at its end stays at its end through any change of its size, in on
   - The case of a list short of its end is shown now: 360 points short, which is what the layout moves it by, it jumped to its end without the patch and stays with it.
   - The check now stands at that distance on purpose instead of trying 30; a last trial with five repeats follows.
 - 2026-12-23T21:04Z A correction: bec5842e8 changed only the part's time limit, not the check, whatever its message says; its run was stopped. The check that stands at the exact distance, and the patch's notes, are 0eb736097. Its trial: gh-51437808164 (without the patch, with it, five repeats, prototypes, tables, tasks).
+- 2026-12-23T21:28Z Ready for the coordinator: kit/t307-on-main 2acae041153f92a22179138a0a90eab8347c9a74, with the patch against ebdc7cf0.
+  - gh-51437808164 (hosted arm64): 20 of 40 cases fail on the pin as it is; with the patch 40 of 40, six times in a row; prototypes and tables pass.
+  - That job is marked failed only because it asked for a part 'tasks' that the suite does not have.
+  - Not run: x86_64, macOS, the Tasks app's own tests. The check lands with the pin that has the patch; it fails on today's.
+- 2026-12-23T21:28Z checked: A check that resizes both ways in one step, seen failing first
+- 2026-12-23T22:16Z Judged in the fifth tree's run 51443097444: every line of the part list-ends passes (26 s).
+- 2026-12-23T22:42Z The fifth tree's run (51443097444 on 0658efee2, with the renderer's new pin): list-ends passes 40 of 40 on arm64 and on x86_64. It is a Linux check, so macOS does not judge it.
+- 2026-12-23T22:44Z checked: Landed on main on a run the coordinator has read
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 1cdb7ed05: a list at its end stays there when its width and height change in one step; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

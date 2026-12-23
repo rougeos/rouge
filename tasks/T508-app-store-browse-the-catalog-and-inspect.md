@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T20:50Z
+updated: 2026-12-23T23:14Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -173,3 +173,8 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T20:50Z In T1033 two readers finished 24 real PNG icons in a median 97 ms compared with 158 ms for one. The first icon took 7.5 ms compared with 6.5 ms. The first icon at the 95th percentile took 19.7 ms compared with 12.6 ms.
   - This used the direct Linux arm64 reader and generated local sources. Measure the installed Store separately. The controller can already stop obsolete work and limit how many reads it starts.
 - 2026-12-23T20:50Z The working controller in T1033 was a trial. T1036 brings the scheduling and cancellation behavior into the Store. The installed reader and visible design remain separate.
+- 2026-12-23T21:40Z In T1063, replacing a catalog at the same path and timestamp put a new icon beside an old name. Replacing it back defeated checks on the path before and after the read. Keep the listing and artwork tied to one open catalog tree. Retire the old pair on refresh.
+  - The Linux arm64 trial held three folder handles per source. At 24 icons, two checks per icon added 48 metadata calls. Read access from the installed package remains unverified.
+- 2026-12-23T23:13Z T1099 verified a result can move when a second source with the same app ID arrives. At activation check the exact listing in current matches, then pass its ID and source. An open page uses the current page catalog with the branch and commit returned by Look.
+  - Dropping the source chose a different publisher in the trial. Retaining an old catalog also kept obsolete art and text after reader replacement.
+- 2026-12-23T23:14Z Correction to the T1099 note above. The trial proved a different source was chosen for the same app ID. The generated listings did not include a publisher.

@@ -2,26 +2,25 @@
 # of ours will be: the app the framework's own command makes from its
 # template (`kit-react create`, T244), unchanged, as com.rougeos.TestSample.
 # Never published, in no image (os/docs/app-delivery.md, which also says what
-# a real app's element changes).
+# a real app's element changes). One line is added to its declaration: it
+# opens text files, so that a test can give it one through its exported entry
+# (T701).
 #
 # Built offline as kit/play.bst and apps/files.bst are, from our repository
 # at the commit kit/node-host.bst is pinned to: the refs are moved together.
-# The Flatpak's metadata, start script and desktop entry are written from the
-# app's own declaration by os/files/delivery/app-files.mjs, a stand-in until
-# the framework's own packaging command does it.
+# The framework's packaging command (`kit-react package`, T656) builds the
+# bundle and writes everything the Flatpak is made from, out of the app's own
+# declaration and the extension's framework.json; nothing is added here.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 96c357391872812f7f0b0e98b432d77d0bd8a704
+  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
-- kind: local
-  path: files/delivery
-  directory: os-delivery
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
@@ -59,10 +58,15 @@ config:
   - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
   - node kit/packages/cli/node/cli.mjs create apps/sample --id %{appid} --name Sample
   - |
+    node -e '
+      const fs = require("fs"), f = "apps/sample/package.json", d = JSON.parse(fs.readFileSync(f, "utf8"));
+      d.kit.opens = ["text/plain"];
+      fs.writeFileSync(f, JSON.stringify(d, null, 2) + "\n");'
+  - |
     set -eu
     cd apps/sample
-    node ../../kit/packages/cli/node/cli.mjs build
-  - node os-delivery/app-files.mjs apps/sample flatpak /delivery/framework/framework.json %{arch}
+    node ../../kit/packages/cli/node/cli.mjs package --framework /delivery/framework/framework.json \
+      --arch %{arch} --out ../../flatpak
   - cat flatpak/metadata
 
   install-commands:

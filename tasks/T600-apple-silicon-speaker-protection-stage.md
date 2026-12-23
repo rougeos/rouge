@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T15:03Z
+updated: 2026-12-23T23:20Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -236,3 +236,6 @@ Nothing stays on the laptop.
 - 2026-12-23T15:03Z OS coordinator: the final program is read (one piece of code for the real start and the silent check, 216 lines fewer), and the short test on the lab PC passed: 9 of 9, and the four new checks for a sound card in a wrong state.
   - 60 s of steady sound with no gap, 200 freezes at random moments with no old sound played after, nothing above the limit.
   - A new question is in the owner's inbox. Nothing is granted on the laptop before the answer.
+- 2026-12-23T23:20Z Owner approved G3 speaker test in chat (2026-12-23T23:20Z):
+  - "Yes, go. Run as many tests as you need as long as it's not long nor full volume."
+  - Starting Step 1 (pre-play silent --check + 3 s soft tone at -30 dB via build/t600/run-g3-m1.sh --approved-by-t600 tone) on approved commit 20e1ac25e9d1.
