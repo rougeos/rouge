@@ -5,7 +5,8 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:43Z
+updated: 2026-12-23T03:45Z
+waiting: the owner
 preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
 ---
 
@@ -16,6 +17,21 @@ The overlay for volume, brightness and the like, and the now playing indicator, 
 This task makes them real: drawn by the menu bar's shell piece (T430) on a running session, fed by real values.
 
 What is not known yet and comes first, as a short written design: where each value comes from (the volume and its mute, the brightness, the keyboard's light, Caps Lock; the player's title, artist and state; the sound's spectrum for the visualizer, T313), which of those the base system already offers and which need a task in area os, who hears the volume and brightness keys (the compositor, since no app may take them), and how the bar's center grows below the bar's 28 points without taking the keyboard or the pointer where it draws nothing (T535 touches this).
+
+## Thread
+
+- 2026-12-23T03:45Z agent, iteration 1: Iteration 1: now playing in the running bar, from the system's player. Head b599a176.
+  - Look at "Menu bar: now playing, real data" first: the prototype you settled, beside the bar's, the same made-up track.
+  - What differs from the prototype, because the system gives less:
+  - Artwork: the system gives none, so its place is a plain square with a disc outline.
+  - No tiny level after the title until the spectrum comes (a later step).
+  - A stream, with no length: the panel's lower row says the player's name.
+  - No artist: the title alone, centered.
+  - A button the player cannot use (no previous on a first track): quieter, takes no press.
+  - Also: a long title now fades over its whole 16 pt as soon as it is cut; before, a title a few points too long read as cut.
+  - Other entries: "Menu bar: now playing" (each case in the bar, dark and light), "Menu bar: now playing panel" (each panel, and a volume change in its lower row), and the laptop entry's new Now playing switch, where the pointer opens the panel.
+  - Not judged here: the motion against a real player; that is checked after you say the look is right.
+  - Your turn: is the artwork's placeholder right, and the quieter button?
 
 ## Done when
 
@@ -227,3 +243,5 @@ What is not known yet and comes first, as a short written design: where each val
   - Canvas entries: Menu bar: now playing; Menu bar: now playing panel; Menu bar: now playing, real data (the prototype's item and panel beside the bar's, same track). The laptop entry has a Now playing switch.
   - Checked: type check clean; off-screen pictures at scale 2, light and dark, read. Not checked: the motion live, the writes and the keys against a player (that is the checks, after the owner's word).
 - 2026-12-23T03:43Z preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
+- 2026-12-23T03:45Z Iteration 1 posted in T555's thread (head b599a176).
+  - Changed before posting, at the coordinator's remark: a cut text takes its whole 16 pt end fade as soon as it is cut (scroll-fade-reveal-e-[1px], scroll-fade-[100%]); the default grows the fade over the last 96 pt still hidden, so a title a few points too long read as cut.

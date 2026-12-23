@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:42Z
+updated: 2026-12-23T03:45Z
 ---
 
 ## Goal
@@ -123,3 +123,8 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-23T03:42Z A fault in my first kit side, found by reading it before its job ended: a Busy answer let a judging go, counted among the stuck, so a launcher sending its open again every 100 ms would fill the cap of 4 with its own retries within half a second, and its open would then be refused Stalled.
   - Changed (not pushed yet): while an open is judged off the serving thread, another open is answered Busy before any judging begins, so a retry costs no thread; the launcher sends again every 250 ms (4 a second, under the per-caller rate of 10).
   - The cost, written in opens.md: while one open waits on a slow folder, another open waits too, even one on a disk that answers, for up to 10 s.
+- 2026-12-23T03:45Z Remote job 20261223-034027-e77d at d925eca51 (the new pin, --locked): checks clean, kit-core 97 of 97, module built with the hooks, typecheck and the hooks test pass; launches 94 pass, 2 fail, 3 unjudged (the real-root lines), 88 s.
+  - FAIL busy-sent-again: the fault logged above, seen as predicted (4 retries, then Stalled); fixed in c2ed52101.
+  - FAIL slow-open-activate: the check read the launches before the app had written the activate's; it now waits for it.
+  - The deferred-at-closing (Ending 8 ms after quit), deferred-panic and deferred-early (Failed in 31 and 27 ms) and the from-bus slow first open pass.
+  - Job 20261223-034546-1bc5 at c2ed52101 started.
