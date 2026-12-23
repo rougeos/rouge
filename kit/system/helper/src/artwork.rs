@@ -637,6 +637,22 @@ mod tests {
     }
 
     #[test]
+    fn past_the_twenty_the_last_song_waits_and_has_the_next_place() {
+        let (mut a, t) = (Asker::default(), Instant::now());
+        // Someone goes through a list, a song a second, and stops at the 25th.
+        for i in 0..25 {
+            let now = t + S * i as u32;
+            a.want(Some((song(1, i), inside(i))), now);
+            match a.next(now) {
+                Step::Start(_) => a.ended(Answer::None, now),
+                step => assert_eq!((step, i >= 20), (Step::Wait(Some(t + WINDOW)), true)),
+            }
+        }
+        assert_eq!(a.next(t + WINDOW - S), Step::Wait(Some(t + WINDOW)));
+        assert_eq!(a.next(t + WINDOW), start(1, 24, 24));
+    }
+
+    #[test]
     fn a_song_said_once_more_during_its_run_has_that_one() {
         for answer in [picture("A"), Answer::None] {
             let (mut a, t) = (Asker::default(), Instant::now());
