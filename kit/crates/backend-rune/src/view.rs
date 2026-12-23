@@ -522,6 +522,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // Collapsed is reported as such; an element that does not expand reports neither.
         e = e.expanded(x)
     }
+    if let Some(key) = &p.active_descendant {
+        e = e.active_descendant(key.as_str())
+    }
     if p.invalid {
         e = e.invalid(true)
     }

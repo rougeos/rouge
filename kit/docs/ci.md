@@ -556,14 +556,17 @@ the remote machine (20261223-065715-26d9 and 20261223-064723-66dd); they are in 
 `overlay-surfaces` (T535: a menu at a small window's edge, in the window and in a popup of its
 own, under our compositor on the CPU painter, 5 opens a path and the behaviors of each) took
 30 s on the remote machine's container at 2 CPUs and at 4, with the compositor of T583 (run
-20261223-021644-4db8; 61 s before it, when a dismissing press could need a second); it needs the
+20261223-021644-4db8; 61 s before it, when a dismissing press could need a second), and 39 s on a
+hosted arm64 runner with its menus read over the accessibility bus (gh-51408385395); it needs the
 compositor and is in shard 2. The backend's `overlay-surfaces` feature is built in by default,
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
 `shell-menus` (T879: menus out of a bar of the shell that never takes the keyboard, each way one can
-end, from title to title, and the bar taken away and at another scale with one open) took 24 and
-26 s on a hosted arm64 runner (gh-51389254699); it needs the compositor and is in shard 2.
+end, from title to title, and the bar taken away and at another scale with one open; T535: the same
+menu read over the accessibility bus, and no work done for a reader when there is none, counted) took
+53 s on a hosted arm64 runner (gh-51408385395; 24 and 26 s before the reader's checks); it needs the
+compositor and is in shard 2.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs

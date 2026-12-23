@@ -40,14 +40,18 @@ What it reports, for each path:
 - `os.<path>.follows`: the window made larger with the menu open: the menu stays beside its
   trigger, which moved;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
-- `os.surface.tree`: with the menu open in its popup, none of its items is in the window's tree
-  (neither twice nor with the popup's own points).
+- `os.surface.tree`: with the menu open in its popup, each of its items is in the window's tree once,
+  in the window's points, where the pointer finds it;
+- `os.<path>.reader`: the menu as an assistive client has it over the accessibility bus, in a session
+  of its own with the client there first: `items`, its rows in their order; `focus`, on the row Down
+  moves to; `press`, a row pressed from the bus is picked; `gone`, the closed menu's rows answer
+  nothing; `submenu`, the rows of a submenu opened with the keys, one of them pressed from the bus;
+  `submenu-focus`, on the submenu's row and not on the first menu's (KNOWN).
 
 Whether a popup's menu is open is read from the backend's trace (KIT_OVERLAY_TRACE: opened, then
-not closed or dismissed since), never from the inspect tree. With the switch on, a popup menu's
-items are in no inspect or accessibility tree, so a screen reader cannot read a menu; P2 brings
-them in, once, in window points, before the switch can ever be the default. Read from the tree,
-every "it closed" step of the popup path passed whatever the menu did (T535, 2026-12-22).
+not closed or dismissed since), never from the inspect tree: read from the tree while a popup's items
+were not in it, every "it closed" step of the popup path passed whatever the menu did (T535,
+2026-12-22).
 - MEASURE lines: from the press to the menu's first frame (TRIES tries), and the app's resident
   memory before and with the menu open.
 
@@ -65,11 +69,12 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # The verdicts' lines, from a module that needs no pictures: the macOS check imports this file,
 # and the macOS runner's python has no PIL (behaviour.py's pictures need it).
-from verdicts import check, failures  # noqa: E402
+from verdicts import check, failures, known_or_check  # noqa: E402
 from kitapp import App, find  # noqa: E402
 if sys.platform != "darwin":
     # Our compositor's helpers, which need pictures; the macOS check takes only the shared names.
     from painter import COMPOSITOR, ask, rss_of, wait_for  # noqa: E402
+    from atspi import Client  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "overlay_surfaces.mjs")
 OUT = os.path.join(KIT, "tests", "results", "overlay-surfaces")
@@ -83,6 +88,7 @@ PAINTER = os.environ.get("OS_PAINTER", "cpu" if PART else "gpu")
 ESC, ENTER, RIGHT, DOWN, KEY_C = 1, 28, 106, 108, 46
 MENU = "edge-menu"
 CONTEXT = "edge-context-menu"
+FOCUSED = 12  # AT-SPI's state of that name
 
 
 def lines(a, needle):
@@ -118,9 +124,9 @@ def readout(a, id):
     return json.dumps(n)[:120]
 
 
-def session(work, surfaces):
+def session(work, surfaces, purpose=""):
     """Our compositor, and the app in it with the menu's path chosen."""
-    path = "surface" if surfaces else "window"
+    path = ("surface" if surfaces else "window") + purpose
     rt = os.path.join(work, path)
     os.mkdir(rt, 0o700)
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
@@ -242,6 +248,13 @@ def placed(a, id=None):
 
 def opened_ids(a):
     return [fields(l)["id"] for l in lines(a, "overlay-step") if " opened " in l and "id" in fields(l)]
+
+
+def walk(n):
+    """Node `n` of an inspect tree and all it holds."""
+    yield n
+    for c in n.get("children", []):
+        yield from walk(c)
 
 
 def rect_of(a, w, surfaces, id, node):
@@ -446,9 +459,13 @@ def run(work, surfaces, offsets):
         right = w["x"] + w["width"]
         if surfaces:
             check(f"os.{path}.leaves", bool(r) and r[1] + r[3] > bottom + 1, {"menu": r, "window": [w["x"], w["y"], w["width"], w["height"]]})
-            t = a.tree()
-            items = [n for n in (find(t, MENU), *(find(t, f"{MENU}-{v}") for v in ("alpha", "bravo", "charlie"))) if n]
-            check(f"os.{path}.tree", is_open(a) and not items, {"in the window's tree": [n.get("id") for n in items]})
+            # Each row of the menu once in the window's tree, where the pointer finds it.
+            rows = ("alpha", "bravo", "charlie")
+            told = {v: [n["bounds"] for n in walk(a.tree()) if n.get("id") in (f"{MENU}-{v}", f"edge-{v}")] for v in rows}
+            at = lambda v: (r[0] - w["x"] + offsets[v][0], r[1] - w["y"] + offsets[v][1])
+            there = lambda v: len(told[v]) == 1 and all(abs(told[v][0][i] + told[v][0][i + 2] / 2 - at(v)[i]) <= 1 for i in (0, 1))
+            check(f"os.{path}.tree", bool(r) and all(v in offsets and there(v) for v in rows),
+                  {"in the window's tree": told, "expected centers": {v: at(v) for v in rows if r and v in offsets}})
         else:
             if not offsets:
                 offsets.update(row_offsets(a))
@@ -761,6 +778,75 @@ def run(work, surfaces, offsets):
     return result
 
 
+def assistive(on):
+    """Says whether an assistive client reads. A window keeps what it found at its start."""
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if on else "off"], check=True, capture_output=True, timeout=10)
+
+
+def rows_read(client, names, wait=6):
+    """The menu rows of those names that a client finds on the accessibility bus, in its order."""
+    now = lambda: [n for n in client.walk() if n["name"] in names and "Action" in n["ifaces"]]
+    return wait_for(lambda: (lambda r: r if len(r) == len(names) else None)(now()), wait) or now()
+
+
+def rows_focused(client, rows):
+    """The names of those rows that the client is told have the focus."""
+    return [n["name"] for n in rows if FOCUSED in client.node(n["path"])["states"]]
+
+
+def press_row(client, row):
+    """A row pressed from the bus; its answer, "" when the bus refuses the call (atspi.py)."""
+    return client.call(row["path"], "org.a11y.atspi.Action.DoAction", "0")
+
+
+def read(work, surfaces):
+    """The window's menus as an assistive client has them."""
+    path = "surface" if surfaces else "window"
+    comp, log, log_path, ctl, a = session(work, surfaces, "-read")
+    try:
+        if not lines(a, "surfaces of their own"):
+            print(f"UNJUDGED os.{path}.reader: SKIPPED, the backend is built without its overlay-surfaces feature", flush=True)
+            return
+        w = window(ctl)
+        client = Client(a.p.pid)
+        names = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+        open_menu(a, ctl, w)
+        rows = rows_read(client, names)
+        check(f"os.{path}.reader.items", [n["name"] for n in rows] == names, {"rows": [(n["role"], n["name"]) for n in rows], "open": is_open(a)})
+        moves = []
+        for name in names[:2]:
+            key(ctl, DOWN)
+            moves.append((name, bool(wait_for(lambda: rows_focused(client, rows) == [name], 3)), rows_focused(client, rows)))
+        check(f"os.{path}.reader.focus", bool(rows) and all(ok for _, ok, _ in moves), {"moves": moves})
+        charlie = next((n for n in rows if n["name"] == "Charlie"), None)
+        answer = press_row(client, charlie) if charlie else None
+        shut = bool(wait_for(lambda: not is_open(a), 3))
+        settle(a)
+        check(f"os.{path}.reader.press", bool(charlie) and readout(a, "out-picked") == "charlie" and shut, {"answered": answer, "picked": readout(a, "out-picked"), "closed": shut})
+        answers = lambda: [n["name"] for n in rows if client.prop(n["path"], "Accessible", "Name")]
+        check(f"os.{path}.reader.gone", bool(rows) and shut and bool(wait_for(lambda: not answers(), 3)), {"still answer": answers()})
+        close_all(a, ctl)
+
+        # A submenu, opened with the keys: Down to its item, the first, then Right.
+        names = ["Make Upper Case", "Make Lower Case", "Capitalize"]
+        context_open(a, ctl, w, surfaces, {}, (w["x"] + w["width"] - 30, w["y"] + w["height"] - 60))
+        key(ctl, DOWN)
+        settle(a)
+        key(ctl, RIGHT)
+        rows = rows_read(client, names)
+        at = {"submenu": rows_focused(client, rows), "first menu": rows_focused(client, rows_read(client, ["Transformations"]))}
+        known_or_check(f"os.{path}.reader.submenu-focus", at == {"submenu": names[:1], "first menu": []}, at,
+                       "T535: a submenu gets its keys through the first menu, whose row keeps the focus")
+        lower = next((n for n in rows if n["name"] == "Make Lower Case"), None)
+        answer = press_row(client, lower) if lower else None
+        shut = bool(wait_for(lambda: not is_open(a, CONTEXT), 3))
+        settle(a)
+        check(f"os.{path}.reader.submenu", [n["name"] for n in rows] == names and readout(a, "out-picked") == "lower" and shut,
+              {"rows": [(n["role"], n["name"]) for n in rows], "answered": answer, "picked": readout(a, "out-picked"), "closed": shut})
+    finally:
+        end(comp, log, log_path, a, path + "-read")
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         print(f"UNJUDGED os: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
@@ -773,6 +859,16 @@ def main():
                 results.append(run(work, surfaces, offsets))
             except Exception as e:  # one path failing still reports the other
                 check(f"os.{'surface' if surfaces else 'window'}.run", False, {"error": str(e)[:600]})
+        # After what is measured above, with no client there.
+        assistive(True)
+        try:
+            for surfaces in (False, True):
+                try:
+                    read(work, surfaces)
+                except Exception as e:
+                    check(f"os.{'surface' if surfaces else 'window'}.reader.run", False, {"error": str(e)[:600]})
+        finally:
+            assistive(False)
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "spike.json"), "w") as f:
         json.dump(results, f, indent=1)
