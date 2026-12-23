@@ -131,6 +131,8 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
   const refused = [
     [(p) => { delete p.kit.id; }, /kit\.id is missing/],
     [(p) => { p.kit.id = "sample"; }, /not an application id/],
+    [(p) => { p.kit.id = "com.rougeos.Sample.Devel"; }, /com\.rougeos\.Sample\.Devel: an id of ours has exactly three parts/],
+    [(p) => { p.kit.id = "com.rougeos.test.Sample"; }, /an id of ours has exactly three parts/],
     [(p) => { p.kit.colour = "red"; }, /kit\.colour is not a field of the declaration/],
     [(p) => { p.kit.permissions = ["network"]; }, /no permission can be declared yet/],
     [(p) => { p.kit = { id: p.kit.id, name: "Sample", hasWindow: false }; }, /a piece of the desktop/],
@@ -161,6 +163,14 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
     const out = fresh("out");
     await assert.rejects(packageApp({ dir, out, framework: FRAMEWORK, arch: "x86_64" }), why);
     assert.ok(!existsSync(out), `${why}: ${out} was left behind`);
+  }
+});
+
+test("an id of another author's may have more than three parts", async () => {
+  for (const id of ["io.github.someone.App", "com.rougeosx.some.App"]) {
+    const out = fresh("out");
+    await packageApp({ dir: app((p) => { p.kit.id = id; }), out, framework: FRAMEWORK, arch: "x86_64" });
+    assert.match(read(out, "metadata"), new RegExp(`^name=${id.replaceAll(".", "\\.")}$`, "m"));
   }
 });
 

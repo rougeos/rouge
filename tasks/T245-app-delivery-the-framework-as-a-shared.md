@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T08:36Z
+updated: 2026-12-23T09:27Z
 ---
 
 ## Goal
@@ -193,3 +193,29 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
   - DL3's fixed kills, 20 to 480 ms: 3 left the source absent, 21 checked, none unchecked. The script's own time on the runner comes with the next run.
   - Pushed 6fcc97e7d with no job words: main merged, the DL3 change, the id com.rougeos.TestSample, the times. This is the full run before the merge.
 - 2026-12-23T08:36Z OS coordinator: full run 51275626677 is green on e522402bd, DL1 to DL3 included (129 s together: publish 25 s, install and open 11 s, updates and rollback 47 s, repairs and kills 13 s). The last run before the merge is 51288207933 on 6fcc97e7d
+- 2026-12-23T09:07Z The next small branch: test-app.bst on kit-react package. Read at 96fd350e; nothing changed or pushed.
+  - What changes in os/elements/delivery:
+  - test-app.bst: the build step and the app-files.mjs step become one, 'cli.mjs package --framework /delivery/framework/framework.json --arch %{arch} --out ../../flatpak', run in apps/sample. The command builds the bundle itself.
+  - test-app.bst: the source files/delivery goes, as only app-files.mjs was used from it. The commit check, create, the linked packages and the install step stay.
+  - The eight refs move together to a commit that holds the command (96fd350e or later).
+  - framework.bst: no change; framework.json already has the seven fields the command reads.
+  - repo.bst: perhaps one build dependency, see below.
+  - What goes away:
+  - os/files/delivery/app-files.mjs, and with it our own metadata, start script, desktop entry and branch file. The command writes them all.
+  - Its mentions in os/docs/app-delivery.md and in test-app.bst's comments.
+  - kit-run and platform-libraries stay: they are the framework's.
+  - What the app gains: an icon (SVG), a store description file and the licences of what its bundle holds.
+  - Tried in a scratch folder on the Mac, with the sample as com.rougeos.TestSample:
+  - Both architectures are written; only metadata differs between them, and a second run gives the same bytes.
+  - metadata and the start script have the content the stand-in writes.
+  - Not run on this version: Flatpak's export, install and start. They passed with the command's earlier version, 2a1f19fba.
+  - To watch:
+  - The sample gets an icon for the first time, so build-export's icon check runs inside BuildStream's sandbox. It passed in a container of the whole image, where glycin reads SVG. flatpak.bst names no glycin dependency, so the check may fail in repo.bst until the loaders are a build dependency there.
+  - At 96fd350e the command still accepts an id of four parts (com.rougeos.test.Sample, exit 0). The three-part rule is not in it yet.
+  - The store's catalogue is still not written (T669).
+- 2026-12-23T09:27Z The last full run before the merge, 51288207933 on 6fcc97e7d, is green: every job that ran, in 50.5 minutes. DL1 to DL3 passed, with the TEST app as com.rougeos.TestSample.
+  - The sign-in script's whole run on the x86_64 runner: 70 ms. Of 24 kills from 1 to 84 ms after its start, the first 12 left the source absent, the last 12 checked, none unchecked.
+  - DL1 to DL3 together: 97 s (18 s to publish, 8 s to install and open, 32 s for DL2, 10 s for DL3), against 129 s in run 51275626677. os/docs/ci.md holds the first figure.
+  - delivery/framework.bst was built again with the same key: only delivery/repo.bst is kept in the cache, so when it changes all three are built, 32 s here. A run that reuses repo.bst has still not been seen.
+  - Ready to land. At the merge: the branch comes out of base.yml's trigger line (39a5d46d0).
+  - The scratch folder build/t245 with the VM's disk is removed; the worktree stays until the merge.

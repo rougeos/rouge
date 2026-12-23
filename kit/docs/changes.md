@@ -40,6 +40,71 @@ Each entry says what changed, and one of:
   - Nothing in an app changes. The unit is written by `kit-react`, so an app's own copy of an older
     one (`StartLimitBurst`) is to be written again.
 
+- **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
+  says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
+  caller by its user, its control group and its name. A sandboxed app's launch is still refused.
+
+- **Note. A window's chrome now does show the blur of what is behind it, on our compositor**
+  (T530). Since `translucent:` landed, the framework's own window background lay under the frame,
+  so the tint was over that background and the chrome was one flat color. The background is now
+  painted beside the window's material only. Nothing to change in an app.
+  - A window is translucent from the first frame that has its content. Before, its first frames
+    were the opaque form.
+
+- **Note. A wrapping text breaks a word longer than its line** (T687). A file's name with no space
+  ran on past its text's box and over the button beside it. It takes more lines now, in every text
+  with `whitespace-normal` or `line-clamp-*`.
+  - A line still breaks between words where it can. Only a word that does not fit a line by itself
+    breaks, between whole characters: an accent stays on its letter, a joined emoji in one piece.
+  - Give the text the whole string: nothing is cut or added, and a screen reader gets it whole.
+    A title on one line keeps `truncate`.
+  - The text needs a width to wrap at. Beside a button that is a `Column` with `flex-1`. The canvas
+    shows it under Components, Text, "Text: long names".
+
+- **New. A picture in the place of a table row's icon, and pictures from decoded pixels** (T642;
+  `table.tsx`, `decodedImage` in `@rouge-kit/react`; [images.md](images.md), "Decoded pixels").
+  - `const made = decodedImage({ width, height, rgba })` makes a picture of pixels decoded in another
+    process: RGBA, straight alpha, sRGB, the top row first. It answers `{ kind: "decoded", image }`, or
+    `corrupt` or `tooLarge` when the size and the bytes do not agree or are over the limits. The
+    pixels are copied once: let the array go. Nothing is decoded in the app's process.
+  - A table's first column takes `picture: (row) => thumbnails.get(row.path)` beside `icon`: a
+    `DecodedImage`, or `undefined` for the row's icon. It is fitted whole in the icon's 16 pt box, at
+    its own shape; no row is taller and no text moves. Ask the decoder for 32 pixels on the longer
+    side. `picture` is read for every row at each render, so it looks a picture up and makes none.
+  - When a picture arrives, put it in state and render: that row's record alone is sent. Keep one
+    object for a picture; a changed picture is a new object, and writing over the array of an old one
+    does nothing.
+  - `<Image source={{ pixels: image }} label="…" />` draws one at any size, for a preview.
+  - A border on any `Image` is now drawn over the picture, along its edge; an opaque picture hid it.
+  - Pictures go when nothing holds them. For large ones, call `image.release()` in the handler that
+    shows the next: what is on screen stays until that render.
+  - With `onRowsInView` (below) Files writes: ask for the pictures of those keys, put each in a map
+    as it comes, and drop the ones it no longer wants from the map.
+
+- **New. The person's Projects folder: `projects` in `folders.standard`** (T689, D407), beside
+  `documents` and `downloads` and under the same rules: a directory that is there now, strictly
+  inside Home, links followed, never guessed by its name.
+  - It is `undefined` for an account whose settings have no line for it (`XDG_PROJECTS_DIR`), as
+    those written before the line existed: the app decides what to do then.
+
+- **New. A window is first shown with its content, never blank; `<Window isLoading>` for an app that
+  reads its data first** (T590; [app-structure.md](app-structure.md#when-the-window-is-first-shown)).
+  - Every app has the first part with nothing to change: its window appears at its first render that
+    has something in it, not before. An app that never renders anything shows no window, however
+    long (the owner's choice), and its log says so after 1 s.
+  - An app that reads a database or a folder first passes its controller's state:
+    `<Window isLoading={folder.isLoading} onClose={…}>`. The window waits for it, 150 ms at most
+    from the first render, then shows the loading state.
+  - The loading state draws the window's frame and what is known, never an empty window: a new line
+    of the review checklist.
+  - A check that waits for an app's window now waits for its first content too.
+  - The renderer's pin moves to the commit that holds a window's first frame
+    (kit/patches/rune/README.md).
+
+- **Note. `kit-react package` refuses an id of ours that has not exactly three parts** (T656, T661):
+  `com.rougeos.<Name>`. Another installed app could take the bus name of a longer one. Starting such
+  an app is as before, and so is packaging another author's app.
+
 - **New. `kit-react package`: the folder an app's Flatpak is made from** (T656, D402, D406;
   [making-an-app.md](making-an-app.md#packaging-it)). It builds the app, writes the folder from the
   app's `package.json` and checks it. It installs and signs nothing.

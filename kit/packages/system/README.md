@@ -1,11 +1,11 @@
 # @rouge-kit/system
 
 System values for a TSX app: the battery, the sound output, the media player shown, and the
-person's Documents and Downloads folders. Each is a typed source, read with `useSystemValue` (and
-the output and the player set with `useSystemWrite`) in a controller hook of the app's own (D209,
-[docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry fakes the controller
-and shows the screen in any state with no service running. The design is D228; the study is
-[docs/proposals/system-values.md](../../docs/proposals/system-values.md).
+person's Documents, Downloads and Projects folders. Each is a typed source, read with
+`useSystemValue` (and the output and the player set with `useSystemWrite`) in a controller hook of
+the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry
+fakes the controller and shows the screen in any state with no service running. The design is
+D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
 
 ```ts
 // src/useBatteryStatus.ts
@@ -118,12 +118,12 @@ to the others'.
 
 ### `folders.standard`
 
-The person's Documents and Downloads (`StandardFolders`, D407), as their account's settings name
-them (`user-dirs.dirs` in `XDG_CONFIG_HOME`, the file every toolkit reads):
+The person's Documents, Downloads and Projects (`StandardFolders`, D407), as their account's
+settings name them (`user-dirs.dirs` in `XDG_CONFIG_HOME`, the file every toolkit reads):
 
 | Field | |
 | --- | --- |
-| `documents`, `downloads` | the folder's path from Home (`$HOME/user`), exactly as on disk: `"Documents"`, `"Work/Incoming"`; `undefined` for none |
+| `documents`, `downloads`, `projects` | the folder's path from Home (`$HOME/user`), exactly as on disk: `"Documents"`, `"Work/Incoming"`; `undefined` for none |
 
 A path is given only for a directory that is there now, strictly inside Home. None is: no file, no
 line for it, a folder missing or that is not one, Home itself, a place outside Home. A folder is
@@ -134,12 +134,15 @@ never guessed by its name: an older account with no file has none, whatever its 
 - **A name that is not UTF-8** makes the path a `Uint8Array` of its bytes, not a string: a string
   with replacement characters would name another folder. `typeof path === "string"` tells them
   apart.
-- **Both may be one folder.** The app decides how to show that.
+- **Two of them may be one folder.** The app decides how to show that.
 - **Changes are followed** while it is watched, within about 0.1 s: the file, the folders, any
   folder or link on the way. A folder being replaced may be none for a moment.
 - `unknown` until the first read is over, so a screen draws before it and never waits; never
   `noService`.
-- There is no translated name in it, and no Projects folder: the standard has no entry for one.
+- **`projects` is the newest of the three** (`XDG_PROJECTS_DIR`): an account whose file was written
+  before it has no line for it, and gives none though a folder of that name may be there. The app
+  decides what to do then.
+- There is no translated name in it.
 
 ```ts
 // src/useStandardFolders.ts

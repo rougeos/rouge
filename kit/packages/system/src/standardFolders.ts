@@ -1,5 +1,5 @@
-// The person's Documents and Downloads, read in the app's own process (T660, D407). They are the
-// lines of a file any toolkit reads, user-dirs.dirs in the settings folder (XDG_CONFIG_HOME):
+// The person's Documents, Downloads and Projects, read in the app's own process (T660, T689, D407).
+// They are lines of a file any toolkit reads, user-dirs.dirs in the settings folder (XDG_CONFIG_HOME):
 // XDG_DOCUMENTS_DIR="$HOME/user/Documents". Files alone are read, so no helper is started (D228's
 // is for what needs a library or a bus).
 //
@@ -30,6 +30,7 @@ export type FolderPath = string | Uint8Array;
 export interface StandardFolders {
   readonly documents: FolderPath | undefined;
   readonly downloads: FolderPath | undefined;
+  readonly projects: FolderPath | undefined;
 }
 
 const FILE = "user-dirs.dirs";
@@ -161,6 +162,7 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
 
     let documents: string | undefined;
     let downloads: string | undefined;
+    let projects: string | undefined;
     try {
       const account = heldAs(homedir());
       const set = process.env.XDG_CONFIG_HOME;
@@ -169,6 +171,7 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       const home = await follow(`${account}/user`);
       documents = await inHome(paths.get("XDG_DOCUMENTS_DIR"), home);
       downloads = await inHome(paths.get("XDG_DOWNLOAD_DIR"), home);
+      projects = await inHome(paths.get("XDG_PROJECTS_DIR"), home);
     } catch {
       // No file, or none that can be read, or no Home: no folder is set.
     }
@@ -180,7 +183,7 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       return;
     }
     if (isDirty) onChange();
-    const now = JSON.stringify([documents, downloads]);
+    const now = JSON.stringify([documents, downloads, projects]);
     if (now === last) return;
     last = now;
     const given = (path: string | undefined): FolderPath | undefined => {
@@ -188,7 +191,7 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       const bytes = bytesOf(path);
       return isUtf8(bytes) ? bytes.toString() : Uint8Array.from(bytes);
     };
-    onValue({ documents: given(documents), downloads: given(downloads) });
+    onValue({ documents: given(documents), downloads: given(downloads), projects: given(projects) });
   };
 
   void read();

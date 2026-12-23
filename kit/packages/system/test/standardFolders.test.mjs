@@ -1,5 +1,6 @@
-// The person's Documents and Downloads (src/standardFolders.ts), over accounts made for the test:
-// what each line of user-dirs.dirs gives, what is none, and each change followed while watched.
+// The person's Documents, Downloads and Projects (src/standardFolders.ts), over accounts made for
+// the test: what each line of user-dirs.dirs gives, what is none, and each change followed while
+// watched.
 // Linux only, as the names that are not UTF-8 and the watches are its own. Run with Node's type
 // stripping.
 import { test } from "node:test";
@@ -12,15 +13,16 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { current, folders, watch } from "../src/index.ts";
 import { readUserDirs } from "../src/standardFolders.ts";
 
-const NONE = { documents: undefined, downloads: undefined };
+const NONE = { documents: undefined, downloads: undefined, projects: undefined };
 const top = realpathSync(mkdtempSync(join(tmpdir(), "kit-folders-test-")));
 process.on("exit", () => rmSync(top, { recursive: true, force: true }));
 let made = 0;
 
-const lines = (documents, downloads) => [
+const lines = (documents, downloads, projects) => [
   "# written by the account service",
   documents === undefined ? "" : `XDG_DOCUMENTS_DIR="${documents}"`,
   downloads === undefined ? "" : `XDG_DOWNLOAD_DIR="${downloads}"`,
+  projects === undefined ? "" : `XDG_PROJECTS_DIR="${projects}"`,
   'XDG_PICTURES_DIR="$HOME/user"', "",
 ].join("\n");
 
@@ -56,9 +58,10 @@ async function until(predicate, what, ms = 5000) {
   }
 }
 
+/** Waits for the last value to be these folders, the others none. */
 const becomes = (seen, value, what) => until(() => {
   try {
-    assert.deepEqual(seen.at(-1), value);
+    assert.deepEqual(seen.at(-1), { ...NONE, ...value });
     return true;
   } catch {
     return false;
@@ -77,19 +80,36 @@ const watched = () => readdirSync("/proc/self/fdinfo").flatMap((fd) => {
 /** How often the main thread has slept and woken. */
 const wakeups = () => Number(/^voluntary_ctxt_switches:\s*(\d+)/m.exec(readFileSync("/proc/self/status", "utf8"))[1]);
 
+/** The one value an account gives: these folders, the others none. */
 async function gives(t, setup, value) {
   const it = account(setup);
   setup.before?.(it);
   const { seen, stop } = await watching(t);
-  assert.deepEqual(seen, [value]);
+  assert.deepEqual(seen, [{ ...NONE, ...value }]);
   stop();
 }
 
-test("a new account's two folders", (t) =>
+test("a new account's three folders", (t) =>
+  gives(t, { file: lines("$HOME/user/Documents", "$HOME/user/Downloads", "$HOME/user/Projects"), make: ["Documents", "Downloads", "Projects"] },
+    { documents: "Documents", downloads: "Downloads", projects: "Projects" }));
+
+test("no file: none, and a folder of that name is not guessed", (t) => gives(t, { make: ["Documents", "Downloads", "Projects"] }, NONE));
+
+test("an account whose file has no line for Projects: none, though the folder is there", (t) =>
   gives(t, { file: lines("$HOME/user/Documents", "$HOME/user/Downloads"), make: ["Documents", "Downloads", "Projects"] },
     { documents: "Documents", downloads: "Downloads" }));
 
-test("no file: none, and a folder of that name is not guessed", (t) => gives(t, { make: ["Documents", "Downloads"] }, NONE));
+test("Projects follows the same rules: a link to the real folder; Home, outside Home, missing or a file is none", async (t) => {
+  const before = ({ home }) => {
+    symlinkSync("Work/Code", join(home, "Projects"));
+    symlinkSync("/usr", join(home, "Out"));
+    writeFileSync(join(home, "note"), "");
+  };
+  for (const [place, projects] of [["$HOME/user/Projects", "Work/Code"], ["$HOME/user", undefined], ["$HOME/user/Out", undefined],
+    ["$HOME/config", undefined], ["$HOME/user/Gone", undefined], ["$HOME/user/note", undefined]]) {
+    await gives(t, { file: lines("$HOME/user/Work", undefined, place), make: ["Work/Code"], before }, { documents: "Work", projects });
+  }
+});
 
 test("no settings folder at all: none", (t) =>
   gives(t, { before: ({ root }) => rmSync(join(root, "config"), { recursive: true }) }, NONE));
@@ -101,7 +121,7 @@ test("a redirected folder, a nested one, beside an ordinary Downloads", (t) =>
 test("an absolute path, spaces, letters beyond ASCII, both to one folder", (t) => {
   const it = account({ make: ["Été à Paris"] });
   writeFileSync(it.file, lines(`${it.home}/Été à Paris`, "$HOME/user/Été à Paris"));
-  return watching(t).then(({ seen }) => assert.deepEqual(seen, [{ documents: "Été à Paris", downloads: "Été à Paris" }]));
+  return watching(t).then(({ seen }) => assert.deepEqual(seen, [{ ...NONE, documents: "Été à Paris", downloads: "Été à Paris" }]));
 });
 
 test("Home itself, however it is written, is none", async (t) => {
@@ -141,7 +161,7 @@ test("an account whose own path has a link: the same answer", async (t) => {
   process.env.HOME = `${it.root}-link`;
   writeFileSync(it.file, lines("$HOME/user/Documents", `${it.root}/user/Downloads`));
   const { seen } = await watching(t);
-  assert.deepEqual(seen, [{ documents: "Documents", downloads: "Downloads" }]);
+  assert.deepEqual(seen, [{ ...NONE, documents: "Documents", downloads: "Downloads" }]);
 });
 
 test("a name that is not UTF-8 comes as its bytes, a replacement character as text", async (t) => {
@@ -150,7 +170,7 @@ test("a name that is not UTF-8 comes as its bytes, a replacement character as te
   mkdirSync(Buffer.concat([Buffer.from(`${it.home}/`), name]));
   writeFileSync(it.file, Buffer.concat([Buffer.from('XDG_DOWNLOAD_DIR="$HOME/user/'), name, Buffer.from('"\nXDG_DOCUMENTS_DIR="$HOME/user/\uFFFD"\n')]));
   const { seen } = await watching(t);
-  assert.deepEqual(seen, [{ documents: "\uFFFD", downloads: Uint8Array.from(name) }]);
+  assert.deepEqual(seen, [{ ...NONE, documents: "\uFFFD", downloads: Uint8Array.from(name) }]);
 });
 
 test("the file's lines: the last that is a path, comments and what is not a path passed over", () => {
@@ -208,6 +228,9 @@ test("changes are followed: the file, the folder, one above it, a link; and the 
   await becomes(seen, { documents: "Documents", downloads: "Documents" }, "the link turned elsewhere");
   writeFileSync(it.file, lines(undefined, "$HOME/user/Old"));
   await becomes(seen, { documents: undefined, downloads: "Old" }, "the file written in place");
+  writeFileSync(it.file, lines(undefined, "$HOME/user/Old", "$HOME/user/Projects"));
+  mkdirSync(join(it.home, "Projects"));
+  await becomes(seen, { downloads: "Old", projects: "Projects" }, "a line for Projects, and its folder made");
 
   // Changes that are not these folders': no value given, the object the same.
   const held = current(folders.standard);
@@ -215,7 +238,7 @@ test("changes are followed: the file, the folder, one above it, a link; and the 
   mkdirSync(join(it.home, "Other"));
   writeFileSync(join(it.settings, "other.conf"), "");
   writeFileSync(join(it.home, "Old/file"), "");
-  writeFileSync(it.file, lines(undefined, "$HOME/user/Old/."));
+  writeFileSync(it.file, lines(undefined, "$HOME/user/Old/.", "$HOME/user/Projects/."));
   await sleep(400);
   assert.equal(seen.length, count);
   assert.equal(current(folders.standard), held);

@@ -145,6 +145,10 @@ What the folder holds is in the proposal's
 
 - no id, name, summary, description, icon or license, or an icon that is not there, not an SVG
   or not square;
+- an id of ours that has not exactly three parts, `com.rougeos.<Name>`. Flatpak lets an installed app
+  take a bus name that begins with its own id, so a longer id could lose its name to another app. A
+  name such as `com.rougeos.Notes.Devel` still starts with `kit-react start`; it cannot be packaged.
+  Another author's longer id can (`io.github.someone.App`);
 - a field of `kit` that is not one, such as a misspelled word;
 - any permission. An app gets its window and the graphics card, and no word for more exists yet
   (D184). An app that needs the network or anything else says so in a task of area `kit`;

@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T08:46Z
+updated: 2026-12-23T09:51Z
 ---
 
 ## Goal
@@ -157,3 +157,17 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - A stored tree lacked a readout added for the Space check. A label in the canvas entry stood beside the panel. Three entries did not say that their picture loads after the first frame.
   - The canceled press that activated looks like a runner that stood still for 0.7 s; 71 earlier runs pass. It is repeated nine times to see.
   - Pushed: fe73340d3. The four parts wait for a slot: 20261223-084622-178f.
+- 2026-12-23T09:12Z Files T650 can be waiting for a folder refresh when the person steps to a different picture. Open High noon.jpg and rename another file alongside it during that open. Dismiss Quick Look before the refresh reaches Files.
+  - Could the panel pass its existing AbortSignal into item.open so Files can stop waiting? A file that still arrives belongs to the panel to close as today. Files is testing a bounded retry with the current interface.
+- 2026-12-23T09:16Z The four red parts: two green, two fixed, a second remote job is running
+  - quick-look, assistive and first-frame pass on x86_64 at fe73340d3.
+  - blur: a fault of the test session, not a runner stall as logged before. The input tool's own keyboard kept the focus after the quick-look part. The session's blur now removes it too.
+  - snapshots: a sample file name tipped the centering check by 0.9 pt. The sample is renamed, the check is unchanged.
+  - An item's open is now given a signal that fires when it is no longer shown, with two tests.
+  - main is merged. Type check clean, 161 Node tests pass. The two fixes are not yet shown by a run: job 20261223-091611-cb91 at 880076193.
+- 2026-12-23T09:51Z The panel takes decoded pixels (T642 is on main); committed in the work folder, not pushed yet
+  - The thumbnail is a DecodedImage. The file's picture is pixels with the size of the file's own picture, or the file's bytes until T681.
+  - Pixels replace the thumbnail in the frame that is given them. A new test shows it and fails without the change.
+  - The canvas samples are drawn as pixels, when an entry is first shown.
+  - Type check clean, 173 Node tests pass. Nothing native has run on it.
+  - It is pushed once job 20261223-091611-cb91 has been read; the job was 6th in line.
