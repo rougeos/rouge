@@ -1655,7 +1655,25 @@ impl Comp {
 
     /// A frame could not be drawn: draw again later (sooner at first), and
     /// send the frame callbacks anyway, so that no client waits on us.
+    ///
+    /// But first: on the CPU painter a client's shm buffer is read at each
+    /// draw, and a read that faults (its pool's file cut under it) ends that
+    /// client and fails the whole frame (T588). Its surfaces are dead by
+    /// then: they leave the scene, and the frame is drawn again at once,
+    /// once, for everyone else. A failure with no surface dead is left to
+    /// the retry as before.
     pub fn frame_failed(&mut self, why: &str) {
+        if !self.redrawing && self.drop_dead_surfaces() {
+            tracing::warn!("a client ended while a frame was drawn ({why}): drawn again at once without its surfaces");
+            self.redrawing = true;
+            self.backend.draw_at_once();
+            match &self.backend {
+                crate::backend::Backend::Headless(_) => self.render_headless(),
+                crate::backend::Backend::Udev(_) => self.render_udev(),
+            }
+            self.redrawing = false;
+            return;
+        }
         self.render_failures = self.render_failures.saturating_add(1);
         if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
             tracing::error!("frame not drawn ({} in a row): {why}", self.render_failures);
@@ -1666,6 +1684,19 @@ impl Comp {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
         self.send_frame_callbacks();
+    }
+
+    /// The windows, popups and layer surfaces of clients that are gone, out
+    /// of the scene; whether there were any.
+    fn drop_dead_surfaces(&mut self) -> bool {
+        use smithay::utils::IsAlive;
+        let dead = self.space.elements().any(|w| !w.alive()) || layer_map_for_output(&self.output).layers().any(|l| !l.alive());
+        if dead {
+            self.space.refresh();
+            self.popups.cleanup();
+            layer_map_for_output(&self.output).cleanup();
+        }
+        dead
     }
 
     pub fn has_window(&self) -> bool {

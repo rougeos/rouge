@@ -654,7 +654,13 @@ shares no build with the renderer.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
-  doubles with each failure up to a second. A frame with nothing to draw is paced at the output's
+  doubles with each failure up to a second. One case is not dropped (T588): on the CPU painter a
+  client's shm buffer is read at each draw, not copied at commit, and a read that faults (its
+  pool's file cut under it) ends that client, as the library does, and fails the draw. The
+  frame is then drawn again at once, once, without the windows and layer surfaces of the client
+  that ended: in that frame its window shows nothing, and what is behind it shows. A failure
+  with no client ended is dropped as above. A frame with nothing wrong pays nothing for it.
+  A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
   nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a

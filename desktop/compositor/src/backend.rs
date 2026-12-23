@@ -232,6 +232,16 @@ fn pixman_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
     Ok(HeadlessGfx::Pixman { renderer, fb })
 }
 
+impl Backend {
+    /// The next frame is not held back by the refresh's pacing (headless):
+    /// a failed frame drawn again at once (`Comp::frame_failed`).
+    pub fn draw_at_once(&mut self) {
+        if let Backend::Headless(h) = self {
+            h.last_frame = None;
+        }
+    }
+}
+
 impl Comp {
     pub fn render_headless(&mut self) {
         let frame = self.frame_duration();
