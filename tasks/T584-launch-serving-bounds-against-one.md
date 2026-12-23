@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:31Z
+updated: 2026-12-23T03:39Z
 ---
 
 ## Goal
@@ -107,3 +107,10 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-23T03:31Z Coordinator (#3513): a check-only job for the patch first, then the fork commit; no unit case in the renderer's suite, the kit checks are the proof.
   - The patch is now on the fork's b6b84cf9 (pin-2026-12-23a), without the unit case (456a1a82d).
   - Remote job 20261223-033133-c21f: the fork exported at b6b84cf9 under the slot's build/t584, the patch applied, cargo check of rune-dbus (its own lock) and of kit-backend-rune and kit-node-host with the fork's crates by path; its own target folder, removed at the end.
+- 2026-12-23T03:38Z Check-only job 20261223-033743-61f0 passed: the patch applies cleanly on b6b84cf9; rune-dbus checks (1.6 s); kit-backend-rune and kit-node-host check against the patched fork by path (27.5 s). 43 s in all, 697 MB peak under build/t584, removed.
+  - Two earlier runs were setup faults of the job script (033133-c21f, 033549-93ae), not of the patch.
+  - Sent to the coordinator to read and push to the fork.
+- 2026-12-23T03:39Z The coordinator, 2026-12-23: step 3's patch for the renderer fork (a bus call answered later, from another thread; a reply dropped unsent answers Failed) read whole and accepted as written; on the fork as c1ac1d45, tag pin-2026-12-23b, on top of the blur's opaque-region commit.
+  - The agent's check-only job first showed it compiles against the fork with the backend (43 s, everything it wrote removed).
+  - The unit case was taken out of the patch: the renderer's own suite is never compiled or run by us, so the proof is on our side (a deferred open answered at closing, a judging thread that panics or ends early answering Failed).
+  - Next: the branch's pin moves to it, the kit side is pushed and checked on the build machine; the serving file at that head goes to both outside readers before it lands.
