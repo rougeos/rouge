@@ -13,6 +13,7 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+mod activation;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
@@ -377,6 +378,8 @@ fn run_loop(w: WindowSpec) {
             }
         })
         .on_close(|_h: &mut Host, _tx| popups::parent_closed());
+    // The display server's word on whether the window is the active one (activation.rs).
+    let app = app.on_activated(activation::activated);
     let _ = HANDLE.set(Handle { app: app.handle() });
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
@@ -605,11 +608,14 @@ impl Backend for RuneBackend {
                 // Behind the batches sent before it, on the drawing thread: the window's first
                 // frame draws them. The renderer applies the request after this handler.
                 let app = h.app.clone();
-                closing::WINDOW_OPEN.store(open, std::sync::atomic::Ordering::Relaxed);
+                let was_open = closing::WINDOW_OPEN.swap(open, std::sync::atomic::Ordering::Relaxed);
                 if open {
                     first_content::window_made();
                 }
                 h.app.update_if(move |host, tx| {
+                    if open && !was_open {
+                        activation::opened(host);
+                    }
                     if open {
                         // A launch's activation token is for this window; dropped until the
                         // compositor can be handed it (launches.rs, T511).

@@ -497,6 +497,10 @@ compositor and is in shard 2. The backend's `overlay-surfaces` feature is built 
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
+`active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
+app's window, on sway and under our compositor) has not been timed yet; it needs the compositor and
+is in shard 2.
+
 `canvas-zoom` (T674: a zoomed page of each kind swiped to its four edges, and swiped while the zoom
 still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s before it looked only
 once at what the kinds of page share). Most of it is real swipes and the waits for the page to come

@@ -1,0 +1,475 @@
+Subject: [PATCH] window: a Wayland window hears its own activated state
+
+`xdg_toplevel`'s `activated` state is read from each configure and dropped, and an app draws its
+active or inactive look from the keyboard's focus alone. The two differ while a popup of the
+window holds the keyboard. The window stays active then, but hears `Focused(false)`; and when
+another client takes the keyboard from the popup, the window becomes inactive and hears nothing,
+since the keyboard was not on it.
+
+`WindowEvent::Activated(bool)` is sent when the state changes, and reaches the app as
+`App::on_activated` and `WindowSpec::on_activated`. It moves neither the focus nor what follows
+it: held keys, the caret, hover.
+
+A window maps before it is activated, so its first configure never has the state. Until a frame of
+the window has been shown (its first `wl_surface.frame` callback) nothing is sent for that: a
+window that opens in front hears `true` before then and never `false`, and one that opens behind
+hears `false` at that callback, once.
+
+Other platforms and layer surfaces never send it. `docs/api-index.md` is not regenerated here: it
+was already out of date, and the diff would be mostly that.
+---
+ .../2026-12-23-wayland-window-activated.md         |  1 +
+ crates/rune-host/src/app/hooks.rs                  | 11 +++++++++++
+ .../src/app/shared_runtime/window_parts.rs         |  1 +
+ crates/rune-host/src/window/driver_bridge.rs       |  4 ++++
+ .../src/window/host/events/window/keys.rs          | 10 ++++++++++
+ .../rune-host/src/window/host/events/window/mod.rs |  1 +
+ crates/rune-host/src/window/spec.rs                |  2 ++
+ crates/rune-host/src/window/spec/shared.rs         |  5 ++++-
+ crates/rune-runtime/src/runtime/api/config.rs      |  5 +++++
+ crates/rune-runtime/src/runtime/driver.rs          | 14 +++++++++++++
+ crates/rune-runtime/src/runtime/frame/wakes.rs     | 23 ++++++++++++++++++++++
+ crates/rune-window/src/event.rs                    |  5 +++++
+ crates/rune-window/src/unix/tests.rs               | 18 +++++++++++++++--
+ crates/rune-window/src/unix/wayland/dispatch.rs    | 20 +++++++++++++------
+ crates/rune-window/src/unix/wayland/event_loop.rs  |  1 +
+ .../src/unix/wayland/window/configure.rs           | 10 ++++++++++
+ .../rune-window/src/unix/wayland/window/state.rs   | 23 ++++++++++++++++++----
+ 17 files changed, 141 insertions(+), 13 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-23-wayland-window-activated.md b/changelog/unreleased/2026-12-23-wayland-window-activated.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef41e281f0ea47b5cb7b105145136c27ead18022
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-wayland-window-activated.md
+@@ -0,0 +1 @@
++- **Wayland: a window hears its own active state (`App::on_activated`, `WindowSpec::on_activated`, `WindowEvent::Activated`).** `xdg_toplevel`'s `activated` state was read from each configure and dropped, and an app drew its active or inactive look from the keyboard's focus alone (`App::on_focus`). The two differ while a popup of the window holds the keyboard: the window stays active, and when another client takes the keyboard from the popup, the window becomes inactive with no focus change of its own to say so. The new callback runs once a change, with the display server's word, and moves neither the focus nor what follows it (held keys, the caret, hover). A window that opens in front hears `true` before its first frame's callback; one that opens behind hears `false` once its first frame has been shown, so that no window opens with an inactive frame it does not keep. Never called on other platforms or for layer surfaces.
+diff --git a/crates/rune-host/src/app/hooks.rs b/crates/rune-host/src/app/hooks.rs
+index f33ff86a65db08e313bb8dcede97ae8863bf6ab9..b7f133918b32e8ba3d4f8dcd9c94201427f216f4 100644
+--- a/crates/rune-host/src/app/hooks.rs
++++ b/crates/rune-host/src/app/hooks.rs
+@@ -44,6 +44,17 @@ impl<S: 'static> App<S> {
+         /// Called once per native focus transition, including while hidden or occluded.
+         /// Headless scripts deliver the same callback with `{"focus": false}`.
+         on_focus(f: fn(&mut S, bool, &mut Tx)) => runtime.on_focus; rune_core::render_used::mark_layer_isolation;
++        /// The window became the active one (`true`) or stopped being it (`false`), by the display
++        /// server's own word: for the look of an active or inactive window, and for what goes when
++        /// the window is left. Unlike [`Self::on_focus`] it does not follow the keyboard: a popup
++        /// of the window that takes the keyboard leaves the window active, and another window
++        /// taking it from that popup makes this one inactive, with no focus change here.
++        ///
++        /// Wayland windows only (`xdg_toplevel`'s `activated` state); elsewhere, and for layer
++        /// surfaces, it is never called and [`Self::on_focus`] is what there is. A window that
++        /// opens in front hears `true`; one that opens behind hears `false` once its first frame
++        /// has been shown. Headless scripts do not deliver it.
++        on_activated(f: fn(&mut S, bool, &mut Tx)) => runtime.on_activated; rune_core::render_used::mark_layer_isolation;
+         /// Window-wide key-release hook: hears every non-IME key coming up before elements do,
+         /// regardless of active modal scope, mirroring [`App::on_key_capture`]. Return `true` to
+         /// consume the release (use [`Tx::live_only`] when the view need not rebuild); return `false`
+diff --git a/crates/rune-host/src/app/shared_runtime/window_parts.rs b/crates/rune-host/src/app/shared_runtime/window_parts.rs
+index 05744e4026240afe73c2e1b139096bba9d68cd75..cd10a915461fd5b7dc0285e2d571e19994799dcb 100644
+--- a/crates/rune-host/src/app/shared_runtime/window_parts.rs
++++ b/crates/rune-host/src/app/shared_runtime/window_parts.rs
+@@ -115,6 +115,7 @@ fn build_shared_window_core(p: SharedWindowCoreParams<'_>) -> RuntimeCore {
+     hooks.on_key_up_capture = spec.on_key_up_capture;
+     core.set_has_on_key_up_capture(spec.on_key_up_capture.is_some());
+     hooks.on_focus = spec.on_focus;
++    hooks.on_activated = spec.on_activated;
+     hooks.on_mods = spec.on_mods;
+     hooks.on_visibility = spec.on_visibility;
+     hooks.on_network_change = spec.on_network_change;
+diff --git a/crates/rune-host/src/window/driver_bridge.rs b/crates/rune-host/src/window/driver_bridge.rs
+index a0335a881d477d3f32f83a3d7a7ab36d12f1b6c1..2f9d4a176b575a2509f96b1cbf19745f7f9ee735 100644
+--- a/crates/rune-host/src/window/driver_bridge.rs
++++ b/crates/rune-host/src/window/driver_bridge.rs
+@@ -45,6 +45,10 @@ use crate::time::Instant;
+         self.driver(|rt, app| rt.window_focus(app, focused));
+     }
+ 
++    fn window_activated(&mut self, active: bool) {
++        self.driver(|rt, app| rt.window_activated(app, active));
++    }
++
+     fn keys_lost(&mut self) {
+         self.driver(|rt, app| rt.keys_lost(app));
+     }
+diff --git a/crates/rune-host/src/window/host/events/window/keys.rs b/crates/rune-host/src/window/host/events/window/keys.rs
+index 7343ee4b615f03a7bbe0905b37534323c300b429..3196a3052ab4044bf1f0026f1a69bcbaa3d1da18 100644
+--- a/crates/rune-host/src/window/host/events/window/keys.rs
++++ b/crates/rune-host/src/window/host/events/window/keys.rs
+@@ -249,6 +249,16 @@ impl Host {
+         self.sync_windows_input_pane_focus();
+     }
+ 
++    #[doc(hidden)] pub fn on_activated(&mut self, event_loop: &ActiveEventLoop, active: bool) {
++        self.app.window_activated(active);
++        self.shell(event_loop);
++        if let Some(l) = self.win.as_mut()
++            && self.app.rt().stale()
++        {
++            l.request_redraw();
++        }
++    }
++
+     #[doc(hidden)] pub fn on_keyboard_input(&mut self, event_loop: &ActiveEventLoop, event: winit::event::KeyEvent) {
+         #[cfg(target_os = "macos")]
+         if (matches!(event.physical_key, winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::Escape))
+diff --git a/crates/rune-host/src/window/host/events/window/mod.rs b/crates/rune-host/src/window/host/events/window/mod.rs
+index edadbf19fb119e2c87434a5f314150540d869a84..aeb2acb655980e328862c3e0b12f4129055acc9b 100644
+--- a/crates/rune-host/src/window/host/events/window/mod.rs
++++ b/crates/rune-host/src/window/host/events/window/mod.rs
+@@ -451,6 +451,7 @@ impl Host {
+             WindowEvent::ThemeChanged(theme) => self.on_theme_changed(theme),
+             WindowEvent::ModifiersChanged(m) => self.on_modifiers_changed(m),
+             WindowEvent::Focused(focused) => self.on_focus(focused),
++            WindowEvent::Activated(active) => self.on_activated(event_loop, active),
+             WindowEvent::KeyboardInput {
+                 event,
+                 is_synthetic: false,
+diff --git a/crates/rune-host/src/window/spec.rs b/crates/rune-host/src/window/spec.rs
+index aa265d83ad6c78c479295452de469954c6c66725..56cd9df891ca7817a35ac62a2fa2e97ec3a719cc 100644
+--- a/crates/rune-host/src/window/spec.rs
++++ b/crates/rune-host/src/window/spec.rs
+@@ -333,6 +333,8 @@ impl<S: 'static> WindowSpec<S> {
+         /// first use, like [`App::prewarm_shaders`].
+         prewarm_shaders(specs: impl IntoIterator<Item = crate::ShaderSpec>);
+         on_focus(f: fn(&mut S, bool, &mut crate::Tx));
++        /// This window becoming the active one or not, like `App::on_activated`.
++        on_activated(f: fn(&mut S, bool, &mut crate::Tx));
+         on_modifiers(f: fn(&mut S, crate::Mods, &mut crate::Tx));
+         /// This window going off screen and back, like `App::on_visibility`.
+         on_visibility(f: fn(&mut S, bool, &mut crate::Tx));
+diff --git a/crates/rune-host/src/window/spec/shared.rs b/crates/rune-host/src/window/spec/shared.rs
+index 199da166011a85a64d8fc65b6a3e041a957165f3..53bd05102878138f5a43c7fa040aa0b4b5a10a84 100644
+--- a/crates/rune-host/src/window/spec/shared.rs
++++ b/crates/rune-host/src/window/spec/shared.rs
+@@ -29,6 +29,7 @@ pub struct SharedWindowSpec<S: 'static> {
+     #[doc(hidden)] pub on_key_capture: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
+     #[doc(hidden)] pub on_key_up_capture: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
+     #[doc(hidden)] pub on_focus: Option<fn(&mut S, bool, &mut Tx)>,
++    #[doc(hidden)] pub on_activated: Option<fn(&mut S, bool, &mut Tx)>,
+     #[doc(hidden)] pub on_mods: Option<fn(&mut S, Mods, &mut Tx)>,
+     #[doc(hidden)] pub on_visibility: Option<fn(&mut S, bool, &mut Tx)>,
+     #[doc(hidden)] pub on_network_change: Option<fn(&mut S, crate::NetworkStatus, &mut Tx)>,
+@@ -177,7 +178,7 @@ impl<S: 'static> SharedWindowSpec<S> {
+         Self {
+             key, title, size, min_size: None, view,
+             poll: None, on_key: None, on_key_capture: None, on_key_up_capture: None,
+-            on_focus: None, on_mods: None, on_visibility: None, on_network_change: None, on_clock_change: None, on_frame_landed: None, on_ime: None,
++            on_focus: None, on_activated: None, on_mods: None, on_visibility: None, on_network_change: None, on_clock_change: None, on_frame_landed: None, on_ime: None,
+             on_back_gesture: None,
+             #[cfg(not(target_arch = "wasm32"))]
+             on_window_event: None,
+@@ -277,6 +278,8 @@ impl<S: 'static> SharedWindowSpec<S> {
+         on_key_up_capture(f: fn(&mut S, &KeyEvent, &mut Tx) -> bool) => on_key_up_capture; rune_core::render_used::mark_layer_isolation;
+         /// Runs on focus transitions of this window.
+         on_focus(f: fn(&mut S, bool, &mut Tx)) => on_focus; rune_core::render_used::mark_layer_isolation;
++        /// Runs when this window becomes the active one or stops being it, like `App::on_activated`.
++        on_activated(f: fn(&mut S, bool, &mut Tx)) => on_activated; rune_core::render_used::mark_layer_isolation;
+         /// Runs when modifier keys change while this window has focus.
+         on_mods(f: fn(&mut S, Mods, &mut Tx)) => on_mods; rune_core::render_used::mark_layer_isolation;
+     }
+diff --git a/crates/rune-runtime/src/runtime/api/config.rs b/crates/rune-runtime/src/runtime/api/config.rs
+index f8f268d1568f4c19cde050da4df1774a6c0f3102..17a24fc03f640093606f2ac3c967601ae37bb538 100644
+--- a/crates/rune-runtime/src/runtime/api/config.rs
++++ b/crates/rune-runtime/src/runtime/api/config.rs
+@@ -60,6 +60,7 @@ impl<S> TurnScope<S> {
+ #[doc(hidden)] pub struct RuntimeConfig<S: 'static> {
+     #[doc(hidden)] pub map_pointer: Option<crate::runtime::PointerMap<S>>,
+     #[doc(hidden)] pub on_focus: Option<fn(&mut S, bool, &mut Tx)>,
++    #[doc(hidden)] pub on_activated: Option<fn(&mut S, bool, &mut Tx)>,
+     #[doc(hidden)] pub on_focus_exit: Option<fn(&mut S, crate::FocusExit, &mut Tx)>,
+     #[doc(hidden)] pub on_key_capture: Option<fn(&mut S, &crate::KeyEvent, &mut Tx) -> bool>,
+     #[doc(hidden)] pub on_key_up_capture: Option<fn(&mut S, &crate::KeyEvent, &mut Tx) -> bool>,
+@@ -117,6 +118,7 @@ impl<S: 'static> Clone for RuntimeConfig<S> {
+         Self {
+             map_pointer: self.map_pointer.clone(),
+             on_focus: self.on_focus,
++            on_activated: self.on_activated,
+             on_focus_exit: self.on_focus_exit,
+             on_key_capture: self.on_key_capture,
+             on_key_up_capture: self.on_key_up_capture,
+@@ -147,6 +149,7 @@ impl<S: 'static> Default for RuntimeConfig<S> {
+         Self {
+             map_pointer: None,
+             on_focus: None,
++            on_activated: None,
+             on_focus_exit: None,
+             on_key_capture: None,
+             on_key_up_capture: None,
+@@ -212,6 +215,7 @@ pub(crate) fn configure_parts<S: 'static>(
+     let RuntimeConfig {
+         map_pointer,
+         on_focus,
++        on_activated,
+         on_focus_exit,
+         on_key_capture,
+         on_key_up_capture,
+@@ -243,6 +247,7 @@ pub(crate) fn configure_parts<S: 'static>(
+     };
+     hooks.map_pointer = map_pointer;
+     hooks.on_focus = on_focus;
++    hooks.on_activated = on_activated;
+     hooks.on_focus_exit = on_focus_exit;
+     hooks.on_key_capture = on_key_capture;
+     hooks.on_key_up_capture = on_key_up_capture;
+diff --git a/crates/rune-runtime/src/runtime/driver.rs b/crates/rune-runtime/src/runtime/driver.rs
+index 42cf7465351a67b89361acd71fdf00686e23c51e..363eaa77d9c7cd7ae21d6bcb6f2e318a0f048264 100644
+--- a/crates/rune-runtime/src/runtime/driver.rs
++++ b/crates/rune-runtime/src/runtime/driver.rs
+@@ -146,6 +146,8 @@ use crate::states::{States, StatesRef};
+     fn on_key_up_capture(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool;
+     fn has_on_focus(&self) -> bool;
+     fn on_focus(&mut self, focused: bool, tx: &mut Tx);
++    fn has_on_activated(&self) -> bool;
++    fn on_activated(&mut self, active: bool, tx: &mut Tx);
+     fn has_on_focus_exit(&self) -> bool;
+     fn on_focus_exit(&mut self, exit: crate::FocusExit, tx: &mut Tx);
+     fn has_on_mods(&self) -> bool;
+@@ -215,6 +217,7 @@ type OnFileDrag<S> = std::rc::Rc<dyn Fn(&mut S, bool, &mut Tx)>;
+     #[doc(hidden)] pub view: fn(&S, &mut Cx<S>) -> El,
+     #[doc(hidden)] pub map_pointer: Option<PointerMap<S>>,
+     #[doc(hidden)] pub on_focus: Option<fn(&mut S, bool, &mut Tx)>,
++    #[doc(hidden)] pub on_activated: Option<fn(&mut S, bool, &mut Tx)>,
+     #[doc(hidden)] pub on_focus_exit: Option<fn(&mut S, crate::FocusExit, &mut Tx)>,
+     #[doc(hidden)] pub on_key_capture: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
+     #[doc(hidden)] pub on_key_up_capture: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
+@@ -256,6 +259,7 @@ impl<S: 'static> RuntimeHooks<S> {
+             view,
+             map_pointer: None,
+             on_focus: None,
++            on_activated: None,
+             on_focus_exit: None,
+             on_key_capture: None,
+             on_key_up_capture: None,
+@@ -495,6 +499,16 @@ impl<S: 'static> AppDriver for AppRefMut<'_, S> {
+         }
+     }
+ 
++    fn has_on_activated(&self) -> bool {
++        self.hooks.on_activated.is_some()
++    }
++
++    fn on_activated(&mut self, active: bool, tx: &mut Tx) {
++        if let Some(f) = self.hooks.on_activated {
++            in_handler_phase(&mut || { app_call!(f, &mut *self.state, active, &mut *tx); false });
++        }
++    }
++
+     fn has_on_focus_exit(&self) -> bool {
+         self.hooks.on_focus_exit.is_some()
+     }
+diff --git a/crates/rune-runtime/src/runtime/frame/wakes.rs b/crates/rune-runtime/src/runtime/frame/wakes.rs
+index 3f91508a6c368b9ae458d8c94544a02eb0708f5f..a8952b0dbc6fb3511f211651273542d676c7af80 100644
+--- a/crates/rune-runtime/src/runtime/frame/wakes.rs
++++ b/crates/rune-runtime/src/runtime/frame/wakes.rs
+@@ -133,6 +133,29 @@ impl RuntimeCore {
+         self.window_focus_inner(app, focused, true)
+     }
+ 
++    /// Runs `App::on_activated`: the window's active state, by the display server's word. It moves
++    /// neither the keyboard's focus nor anything that follows it (held keys, the caret, hover).
++    #[doc(hidden)] pub fn window_activated(&mut self, app: &mut dyn AppDriver, active: bool) {
++        if !app.has_on_activated() {
++            return;
++        }
++        let (mut one, stall) = self.begin_update(app);
++        if self.panic_recovery_enabled() {
++            let _loc = crate::runtime::panic_recovery::LocationScopeGuard::enter(self.panic_location_capture_enabled());
++            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.on_activated(active, &mut one))) {
++                Ok(()) => { self.finish_update(app, stall, one, true, false); }
++                Err(payload) => {
++                    drop(one);
++                    stall.end_named("on_activated");
++                    self.handle_caught_panic(app, panic_recovery::PanicPhase::Handler, payload);
++                }
++            }
++        } else {
++            app.on_activated(active, &mut one);
++            self.finish_update(app, stall, one, true, false);
++        }
++    }
++
+     fn window_focus_inner(&mut self, app: &mut dyn AppDriver, focused: bool, keep_hover: bool) -> bool {
+         // Every focus gain, even one a hide without blur left unreported.
+         if focused { self.kbd.keys_lost = false; self.kbd.focus_lost_sent = false; }
+diff --git a/crates/rune-window/src/event.rs b/crates/rune-window/src/event.rs
+index a740f9826faac321d895a6e5858d1d63ce4795ca..dd5b71ff9a68a00b3bba6478107e4e661a5e7f1d 100644
+--- a/crates/rune-window/src/event.rs
++++ b/crates/rune-window/src/event.rs
+@@ -230,6 +230,11 @@ pub enum WindowEvent {
+     HoveredFileCancelled,
+     /// Window gained (`true`) or lost (`false`) keyboard focus.
+     Focused(bool),
++    /// The window became (`true`) or stopped being (`false`) the active one, by the display
++    /// server's word and apart from the keyboard, which a popup of the window may hold. Wayland
++    /// only (`xdg_toplevel`'s `activated` state). Sent when it changes; a window that opens
++    /// without the state hears `false` once its first frame has been shown.
++    Activated(bool),
+     /// Keyboard key pressed or released.
+     KeyboardInput { device_id: DeviceId, event: KeyEvent, is_synthetic: bool },
+     /// Active keyboard modifiers changed.
+diff --git a/crates/rune-window/src/unix/tests.rs b/crates/rune-window/src/unix/tests.rs
+index cd17528e39bed0cecc2dc552213820a945c7ce61..c3d1a767cea207eb5133e6ab1c47137765dabbea 100644
+--- a/crates/rune-window/src/unix/tests.rs
++++ b/crates/rune-window/src/unix/tests.rs
+@@ -112,8 +112,8 @@ mod wayland_tests {
+     };
+     use crate::unix::wayland::state::should_mark_dispatched;
+     use crate::unix::wayland::window::configure::{
+-        ActiveTouches, ConfirmedConfigure, XdgDecorationMode, XdgWindowStates, evaluate_configure,
+-        opaque_region_rects, parse_wm_capabilities, position_within_surface,
++        ActiveTouches, ConfirmedConfigure, XdgDecorationMode, XdgWindowStates, activation_owed,
++        evaluate_configure, opaque_region_rects, parse_wm_capabilities, position_within_surface,
+         suspended_occlusion_transition,
+     };
+     use crate::window::WaylandWmCapabilities;
+@@ -216,6 +216,20 @@ mod wayland_tests {
+         assert_eq!(suspended_occlusion_transition(5, Some(empty), suspended), None);
+     }
+ 
++    #[test]
++    fn activation_is_owed_once_a_change_and_false_only_after_a_shown_frame() {
++        // Opening in front: activated by the map, then the first frame is shown.
++        assert_eq!(activation_owed(None, false, false), None);
++        assert_eq!(activation_owed(None, true, false), Some(true));
++        assert_eq!(activation_owed(Some(true), true, true), None);
++        // Opening behind: told so once its first frame has been shown.
++        assert_eq!(activation_owed(None, false, true), Some(false));
++        assert_eq!(activation_owed(Some(false), false, true), None);
++        // Then every change, at its configure.
++        assert_eq!(activation_owed(Some(false), true, false), Some(true));
++        assert_eq!(activation_owed(Some(true), false, false), Some(false));
++    }
++
+     #[test]
+     fn configure_evaluation_and_opaque_region_cutouts() {
+         let prev = ConfirmedConfigure {
+diff --git a/crates/rune-window/src/unix/wayland/dispatch.rs b/crates/rune-window/src/unix/wayland/dispatch.rs
+index dac9064dc63725a919502dfa415eca2b7db53848..6ca3e5a309402273c1a0e0c44378f4f284d971ed 100644
+--- a/crates/rune-window/src/unix/wayland/dispatch.rs
++++ b/crates/rune-window/src/unix/wayland/dispatch.rs
+@@ -114,11 +114,15 @@ impl Dispatch<WlCallback, FrameCallbackData> for WaylandState {
+         let wl_callback::Event::Done { .. } = event else {
+             return;
+         };
+-        let matched = state.windows.get(&data.window_id).is_some_and(|win| {
+-            win.lock()
+-                .unwrap_or_else(std::sync::PoisonError::into_inner)
+-                .frame_callback_received(data.callback_id)
++        let (matched, activated) = state.windows.get(&data.window_id).map_or((false, None), |win| {
++            let mut st = win.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++            let matched = st.frame_callback_received(data.callback_id);
++            (matched, if matched { st.take_activation(true) } else { None })
+         });
++        if let Some(activated) = activated {
++            state.events_sink.push_window_event(WindowEvent::Activated(activated), data.window_id);
++            state.dispatched_events = true;
++        }
+         if matched
+             && state
+                 .redraw_flags
+@@ -245,16 +249,20 @@ impl Dispatch<XdgSurface, WindowObjectData> for WaylandState {
+         let Some(win) = state.windows.get(&window_id) else {
+             return;
+         };
+-        let (outcome, phys) = {
++        let (outcome, activated, phys) = {
+             let mut st = win.lock().unwrap();
+             st.initial_configure_done = true;
+             let outcome = st.apply_configure();
++            let activated = st.take_activation(false);
+             if outcome.occluded == Some(false) {
+                 st.cancel_frame_callback();
+             }
+             let phys = logical_to_physical_rounded(st.size, st.scale_factor);
+-            (outcome, phys)
++            (outcome, activated, phys)
+         };
++        if let Some(activated) = activated {
++            state.events_sink.push_window_event(WindowEvent::Activated(activated), window_id);
++        }
+         if let Some(occluded) = outcome.occluded {
+             state.events_sink.push_window_event(WindowEvent::Occluded(occluded), window_id);
+         }
+diff --git a/crates/rune-window/src/unix/wayland/event_loop.rs b/crates/rune-window/src/unix/wayland/event_loop.rs
+index a50ecbbebe504af19ada82eba456998781fa65c4..c082db5039e349e3cb3ce2dc0413b71298bf9e10 100644
+--- a/crates/rune-window/src/unix/wayland/event_loop.rs
++++ b/crates/rune-window/src/unix/wayland/event_loop.rs
+@@ -213,6 +213,7 @@ impl ActiveLoopBackend for WaylandActiveLoop {
+             frame_callback_state: FrameCallbackState::None,
+             next_frame_callback_id: 0,
+             pending_frame_callback: None,
++            told_activated: None,
+             pending_configure: PendingConfigure::default(),
+             last_configure: None,
+             configured_resize_size: (None, None),
+diff --git a/crates/rune-window/src/unix/wayland/window/configure.rs b/crates/rune-window/src/unix/wayland/window/configure.rs
+index 3055267ff2a4d2c34f4e0f58063a60a412125e98..c3a3b69d549e5db030c2438381e264f1e8a4f29f 100644
+--- a/crates/rune-window/src/unix/wayland/window/configure.rs
++++ b/crates/rune-window/src/unix/wayland/window/configure.rs
+@@ -393,6 +393,16 @@ pub(crate) fn suspended_occlusion_transition(
+     (is_suspended != was_suspended).then_some(is_suspended)
+ }
+ 
++/// The `WindowEvent::Activated` owed to a window that was last told `told` (`None`: nothing yet)
++/// and now has, or has not, `xdg_toplevel`'s `ACTIVATED`.
++///
++/// A window maps before it is activated, so one that has not shown a frame yet (`shown`) is not
++/// told that it is inactive: it may be about to open in front.
++#[inline]
++pub(crate) fn activation_owed(told: Option<bool>, activated: bool, shown: bool) -> Option<bool> {
++    (told != Some(activated) && (activated || shown || told.is_some())).then_some(activated)
++}
++
+ /// Evaluates whether a configure transition requires a resize event, occlusion event, and/or
+ /// fixed-size constraint resynchronization.
+ pub(crate) fn evaluate_configure(
+diff --git a/crates/rune-window/src/unix/wayland/window/state.rs b/crates/rune-window/src/unix/wayland/window/state.rs
+index af0aa3ba3285891f4e71e8a6136cca9ba7f4b89f..a218fe7511a482e3f6df64ddc4d32e0cd3b7688f 100644
+--- a/crates/rune-window/src/unix/wayland/window/state.rs
++++ b/crates/rune-window/src/unix/wayland/window/state.rs
+@@ -42,10 +42,10 @@ use super::super::state::WaylandState;
+ 
+ use super::configure::{
+     ActiveTouches, ConfigureOutcome, ConfirmedConfigure, PendingConfigure, XdgSizeConstraintOp,
+-    XdgSizeConstraints, clamp_u32_to_xdg_i32, clamp_xdg_extent, commit_pending_configure,
+-    opaque_region_rects, plan_xdg_size_constraint_ops, resolve_effective_corner_radius,
+-    resolve_resize_bounds, resolve_xdg_size_constraints, take_stale_floating_echo,
+-    xdg_window_geometry,
++    XdgSizeConstraints, XdgWindowStates, activation_owed, clamp_u32_to_xdg_i32, clamp_xdg_extent,
++    commit_pending_configure, opaque_region_rects, plan_xdg_size_constraint_ops,
++    resolve_effective_corner_radius, resolve_resize_bounds, resolve_xdg_size_constraints,
++    take_stale_floating_echo, xdg_window_geometry,
+ };
+ 
+ /// Snapshot of an entered pointer's identity, logical position, and latest serials.
+@@ -194,6 +194,8 @@ pub(crate) struct WaylandWindowState {
+     pub(crate) pending_frame_callback: Option<(u64, WlCallback)>,
+     pub(crate) pending_configure: PendingConfigure,
+     pub(crate) last_configure: Option<ConfirmedConfigure>,
++    /// The last `WindowEvent::Activated` sent.
++    pub(crate) told_activated: Option<bool>,
+     pub(crate) configured_resize_size: (Option<u32>, Option<u32>),
+ 
+     pub(crate) focused_seats: Vec<ObjectId>,
+@@ -251,6 +253,19 @@ impl WaylandWindowState {
+         }
+     }
+ 
++    /// The `WindowEvent::Activated` to send now, taken as sent: after a configure, or after a
++    /// frame of the window was shown (`shown`).
++    pub(crate) fn take_activation(&mut self, shown: bool) -> Option<bool> {
++        let states = self.last_configure?.states;
++        let owed = activation_owed(
++            self.told_activated,
++            states.contains(XdgWindowStates::ACTIVATED),
++            shown,
++        )?;
++        self.told_activated = Some(owed);
++        Some(owed)
++    }
++
+     pub(crate) fn take_redraw_ready(&mut self) -> bool {
+         self.frame_callback_state.take_redraw_ready(self.initial_configure_done)
+     }

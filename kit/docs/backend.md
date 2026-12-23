@@ -347,6 +347,26 @@ And `apply_batch` calls `tx.animated()` when the batch says `animate`. The appea
 calls `tx.instant()`, and a `scrollTo` from the app uses `scroll_to_with(…, Spring::NONE)`, so
 both still jump.
 
+## The active look
+
+Whether a window is drawn as the active one (`inactive:` styles), and when its open menus close
+because the person left it (`activation.rs`, T560, T593).
+
+- **On Wayland the display server says it**, with the window's activated state
+  (`App::on_activated`, a patch of ours on the renderer). The keyboard is another thing: a menu in
+  a popup holds it while the window stays active, and another app's window that takes it from that
+  menu makes the window inactive though the window itself had no keyboard to lose.
+- **Everywhere else the keyboard says it**: on macOS, and for a shell piece's surface. There the
+  keyboard gone to a popup of the window's own does not count as the window left.
+- A window that opens behind the others is told so once its first frame has been shown, so that
+  first frame has the active look. One that opens in front never has a frame with the inactive one.
+- A shell piece that takes the keyboard (a launcher) closes the window's open menus, as before; the
+  window keeps the look its display server gives it.
+- Held keys and the caret follow the keyboard, in the renderer.
+
+`KIT_TRACE_WINDOW` prints each word of the display server's (`activated`) and each change of the
+look (`look`). Checked by the part `active-look`, on sway and under our compositor.
+
 ## Where the proof leaned on Rune-only behaviour
 
 - **Memoised rebuilds.** Rune runs the whole view function on each change and memoises

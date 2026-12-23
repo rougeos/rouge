@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. On Linux a window's `inactive:` look follows the desktop's word, not the keyboard**
+  (T593; [backend.md](backend.md), "The active look"). Nothing to change in an app.
+  - A window that opens behind another is drawn inactive once it is shown. Before, it was drawn
+    active until the person had used it and left it.
+  - A window whose open menu loses the keyboard to another app's window is drawn inactive. Before,
+    it could stay active.
+  - A window stays active while a shell piece, such as a launcher, has the keyboard. Before, it was
+    drawn inactive. Its open menus still close.
+
 - **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
   says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
   caller by its user, its control group and its name. A sandboxed app's launch is still refused.
