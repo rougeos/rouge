@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:41Z
+updated: 2026-12-23T11:51Z
 ---
 
 ## Goal
@@ -132,3 +132,6 @@ The shape (T640's answer):
 - 2026-12-23T11:34Z The fixes of both lists are written in the source and wait to be built: the shared machine's lock has a queue (about ten minutes so far). Meanwhile I write the image test's new checks.
 - 2026-12-23T11:41Z The framework's check script for the lab bundle is taken from the newer commit; its whole output goes into the bundle's results. The new unit tests fail on the old source, as they should: ten checks in seven tests.
 - 2026-12-23T11:41Z Correction to the entry before this one: seven new or changed unit tests fail on the old source; there is no count of ten.
+- 2026-12-23T11:51Z Found while testing: a request whose caller is killed in the few milliseconds in which its sandbox is being made can leave that sandbox behind for a while (up to 20 s of processor time, still confined). bwrap ties the sandbox's life to its own only just before the program in it starts.
+  - Changed: the helper closes the decoder's report pipe before it ends the sandbox, so a decoder that starts too late finds nobody and ends.
+  - With 150 requests killed at random moments: 12 left something after half a second before the change, 2 after it. I am looking at those two.

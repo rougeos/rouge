@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:42Z
+updated: 2026-12-23T12:02Z
 ---
 
 ## Goal
@@ -213,3 +213,4 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Known and left: each restart of the service with a folder open may add one piece once (it forgets the lent one)
 - 2026-12-23T11:42Z The failed test alone: passed 3 of 3; the folder suite: 8 of 8. So base/full-mark is through locally. Run 51322698602 going
   - Now the slow-disk experiment again, with every stop falling into a shrink that moves data
+- 2026-12-23T12:02Z Coordinator: base/full-mark read whole at 35d51740b, right as it stands. The last act after a refused shrink is always a growth; a folder that refuses at every pass gets one piece of 1 MiB and never a second. Both outside readings started; the run with [accounts] is going
