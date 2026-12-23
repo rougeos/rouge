@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T08:36Z
+updated: 2026-12-23T08:44Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -148,3 +148,12 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T08:35Z Kit T690 now has a concrete file interface on 92e649429. Stage the shared reader with those types and the real thumbnail queue in isolation. Use generated inputs, keep the decoder simulated and leave the live design unchanged.
   - Check cancellation and replacement as the folder listing changes. Quick Look should be able to use the same source without waiting for a thumbnail slot.
 - 2026-12-23T08:36Z Isolated checkout based on 4cc790eef. The candidate at 92e649429 names its five bigint fields FileFacts. It returns an OpenFile with fd and close. Wiring the typed operation by injection so the tests can use disposable regular files without Kit’s native module.
+- 2026-12-23T08:40Z Reviewed the isolated change for a directory rename that reaches disk before Files receives the watch event. The reader now returns a stale result when the same directory has changed. In the generated case the queue discards the old picture, waits for the actual refresh and retries the same visible row once.
+  - The trial uses Kit’s proposed types with stand-ins for opening and decoding. It does not establish live integration.
+- 2026-12-23T08:40Z Isolated handle trial on the T690 types. The focused type check and all 46 local checks passed, including 12 new reader cases, 15 queue and 19 folder-cache checks. The new cases use generated files and real folder reads and refresh notifications. The watch timing, T690 open operation and T681 decoder are stand-ins.
+  - A late event exposed a gap. A rename on disk before the event changes the directory timestamps. Treating it as unavailable failed the new case. Returning staleListing for the same directory left the ordinary icon until the event arrived. The same visible row then retried once, with no forced folder read. A different directory identity still refuses the request.
+  - Each acquired handle closed once. The foreground caller opened a separate handle while the thumbnail slot was occupied. Covered replacement, an in-place write, canceled opening, decoder failure, lost access and closing during revalidation. No live design edits, native build or workflow.
+- 2026-12-23T08:43Z Exercised the actual folder-cache notifications with three disposable folders and ten changes, controlling event names and timing. No staged patch changes. Named JPEG replacement, an in-place JPEG write and an unnamed event each refreshed the image row once. An unrelated text rename notified once but kept its image row. The same name in another folder had a different row identity.
+  - Gap for Quick Look. A named PDF replacement and in-place write produced no notification. An unnamed event in a mixed folder refreshed the image alone. In a PDF-only folder it gave no notification. The cache invalidates image rows only. For PDF support also invalidate previewable document rows without adding them to the thumbnail queue. No implementation change pending review.
+  - A completely missed event gave no refresh for either type. The next ordinary warm read kept the cached entries. The ten cases made no per-entry stat or lstat calls, with three initial listings and eight delivered-event listings. Real watch delivery and undetected changes on shares remain unknown.
+- 2026-12-23T08:44Z Approved a separate nonvisual trial for PDF row invalidation. First reproduce the missing notification at 4cc790eef. Limit the change to the folder cache. The image icon and thumbnail decoder lists must stay unchanged.
