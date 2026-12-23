@@ -869,7 +869,8 @@ shares no build with the renderer.
     told so after their time.
   - Keeping the screen on is asked for a surface (`zwp_idle_inhibit_manager_v1`), and holds only while
     the last frame showed that surface and the session has the screen. Hidden, covered whole, or gone,
-    it holds nothing, and the time starts again from there.
+    it holds nothing. The whole time then starts again, so that a film that ends does not darken the
+    screen at once on whoever watched it.
   - It never wakes: a film that starts with nobody there tells nobody that someone is back.
   - It is a request about the screen only. What a closed lid or the person's own Sleep does is not
     asked of it.

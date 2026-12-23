@@ -290,10 +290,12 @@ impl Comp {
         if self.idle.timer.map(|(_, at)| at) == next {
             return;
         }
-        if let Some((token, _)) = self.idle.timer.take() {
-            self.handle.remove(token);
-        }
-        let Some(at) = next else { return };
+        let Some(at) = next else {
+            if let Some((token, _)) = self.idle.timer.take() {
+                self.handle.remove(token);
+            }
+            return;
+        };
         match self.handle.insert_source(Timer::from_deadline(self.start + at), |_, _, state| {
             state.idle.wakes += 1;
             for n in state.idle.rule.due(state.start.elapsed()) {
@@ -312,8 +314,14 @@ impl Comp {
                 }
             }
         }) {
-            Ok(token) => self.idle.timer = Some((token, at)),
-            Err(e) => tracing::error!("no timer for an unused machine ({e}): tried again at the next input"),
+            // The one before goes only now: with no new one it still fires,
+            // and is then set for the right time.
+            Ok(token) => {
+                if let Some((before, _)) = self.idle.timer.replace((token, at)) {
+                    self.handle.remove(before);
+                }
+            }
+            Err(e) => tracing::error!("the timer for an unused machine could not be moved ({e}): tried again at the next input"),
         }
     }
 }
