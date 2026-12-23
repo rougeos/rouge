@@ -1,8 +1,8 @@
 // The list and the table under test (test/behaviour.py, table_checks): each with a readout of its
 // selection and sort, driven with real pointer and keyboard input and read through the inspect
 // interface.
-import { useMemo, useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { useEffect, useMemo, useState, type FC } from "react";
+import { addKeyListener, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { fileText, folder } from "@rouge-kit/icons";
 import { List, Table, type ListItem, type TableColumn, type TableSort } from "../../src/index.ts";
@@ -116,6 +116,14 @@ const RemountButton = tiwi.view`
   rounded-md
 `;
 
+// A switch the test presses through the inspect interface: it takes no room.
+const TestSwitch = tiwi.view`
+  absolute
+  left-0
+  top-0
+  size-0
+`;
+
 //
 // Component.
 //
@@ -132,6 +140,13 @@ const App: FC = () => {
   const [sort, setSort] = useState<TableSort | null>({ column: "name", direction: "ascending" });
   const [longSel, setLongSel] = useState<string[]>([]);
   const [lsel, setLsel] = useState<string[]>([]);
+  // Every Space that reaches the window: what its commands would hear.
+  const [spaces, setSpaces] = useState(0);
+  useEffect(() => addKeyListener((e) => {
+    if (e.key === " ") {
+      setSpaces((n) => n + 1);
+    }
+  }), []);
   const sorted = useMemo(() => {
     if (!sort) return base;
     const k = (r: Row) => (sort.column === "size" ? r.size : Number(r.id.slice(1)));
@@ -141,6 +156,13 @@ const App: FC = () => {
   const [docSort, setDocSort] = useState<TableSort | null>({ column: "name", direction: "ascending" });
   const [widths, setWidths] = useState(WIDTHS);
   const [mount, setMount] = useState(0);
+  // With `slow-widths`, the app answers each change of a width 40 ms late, as a busy app would.
+  const [isSlow, setSlow] = useState(false);
+  const resize = (column: string, width: number) => {
+    const end = Date.now() + (isSlow ? 40 : 0);
+    while (Date.now() < end) { /* busy */ }
+    setWidths((w) => ({ ...w, [column]: width }));
+  };
   return (
     <Page>
       <Line>
@@ -159,12 +181,13 @@ const App: FC = () => {
           <Out id="out-sort" v={sort ? `${sort.column}:${sort.direction}` : ""} />
           <Out id="out-long" v={longSel.length > 3 ? `${longSel.length} rows` : longSel.join(",")} />
           <Out id="out-lsel" v={lsel.join(",")} />
+          <Out id="out-space" v={spaces} />
         </Side>
       </Line>
       <Line>
         <WidePane>
           <Table key={mount} testID="r" label="Documents" rows={DOCS} rowKey={(d) => d.id} columns={docColumns(widths)} sort={docSort ?? undefined} onSort={setDocSort}
-            onColumnResize={(column, width) => setWidths((w) => ({ ...w, [column]: width }))} />
+            onColumnResize={resize} />
         </WidePane>
         <Side>
           <Out id="out-docsort" v={docSort ? `${docSort.column}:${docSort.direction}` : ""} />
@@ -172,6 +195,7 @@ const App: FC = () => {
           <RemountButton testID="remount" role="button" aria-label="Remount" onPress={() => setMount((m) => m + 1)}>
             <Readout>Remount</Readout>
           </RemountButton>
+          <TestSwitch testID="slow-widths" role="button" aria-label="Slow Widths" onPress={() => setSlow((v) => !v)} />
         </Side>
       </Line>
     </Page>

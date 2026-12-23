@@ -20,11 +20,11 @@ test("no battery, and a value it cannot read", () => {
 });
 
 test("the player shown, read as the helper writes it, and a press on it", () => {
-  const json = { isPresent: true, player: 3, name: "Music", title: "Song", artist: "One, Two", state: "paused",
+  const json = { isPresent: true, player: 3, track: 8, name: "Music", title: "Song", artist: "One, Two", state: "paused",
     canPlay: true, canPause: true, canGoNext: false, canGoPrevious: true, length: 215.5, position: { seconds: 30.25, rate: 0 } };
   assert.deepEqual(player.current.read(json, 1234.5), { ...json, position: { seconds: 30.25, rate: 0, at: 1234.5 } });
   assert.deepEqual(player.current.read({ isPresent: true, player: 3, title: null, state: "rewinding" }, 0), {
-    isPresent: true, player: 3, name: undefined, title: undefined, artist: undefined, state: undefined,
+    isPresent: true, player: 3, track: undefined, name: undefined, title: undefined, artist: undefined, state: undefined,
     canPlay: false, canPause: false, canGoNext: false, canGoPrevious: false, length: undefined, position: undefined,
   });
   assert.equal(player.current.read({ isPresent: false, player: null }, 0).player, undefined);
@@ -47,4 +47,18 @@ test("a position advanced at its rate, from when its line came, within the track
   assert.equal(mediaPositionAt(playing, undefined, 9000), 38, "a stream goes on");
   assert.equal(mediaPositionAt(playing, 200, 500), 30, "never before its line");
   assert.equal(mediaPositionAt({ ...playing, rate: 0 }, 200, 99_000), 30, "paused, it stays");
+});
+
+test("the song's picture, whole or none", () => {
+  const read = (json) => player.artwork.read(json, 0);
+  const rgba = Uint8Array.from({ length: 2 * 2 * 4 }, (_, i) => i * 16);
+  const pixels = Buffer.from(rgba).toString("base64");
+  const whole = read({ player: 3, track: 8, side: 2, pixels });
+  assert.deepEqual([whole.player, whole.track, whole.pixels.width, whole.pixels.height], [3, 8, 2, 2]);
+  assert.deepEqual([...whole.pixels.rgba], [...rgba]);
+  assert.deepEqual(read({ player: 3, track: 8, side: 2, pixels: null }), { player: 3, track: 8, pixels: undefined });
+  assert.deepEqual(read(null), { player: undefined, track: undefined, pixels: undefined });
+  for (const [side, text] of [[3, pixels], [1, pixels], [0, ""], [-2, pixels], [1.5, pixels], ["2", pixels], [2, pixels.slice(4)], [2, "!"], [2, 7], [1024, pixels]]) {
+    assert.equal(read({ player: 3, track: 8, side, pixels: text }).pixels, undefined, JSON.stringify({ side, text }));
+  }
 });

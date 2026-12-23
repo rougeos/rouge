@@ -66,6 +66,7 @@ impl Host {
         let t0 = Instant::now();
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
+        crate::draggable::forget_deleted(gone);
         let mut sh = shared();
         for id in gone {
             sh.scrolls.remove(id);
@@ -235,6 +236,8 @@ impl Host {
                     crate::autocorrect::set_correcting(e.model_id(), false);
                 }
             }
+            // Before the view builds what is bound to the value it drives.
+            Effect::Draggable(id) => crate::draggable::declared(id, self.tree.nodes.get(&id)),
             Effect::Deleted(gone) => self.forget_deleted(&gone),
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}

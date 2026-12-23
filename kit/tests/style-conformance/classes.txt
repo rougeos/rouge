@@ -313,6 +313,16 @@ enter-roll-up exit-children-roll-up blur-fade-12
 enter-roll-down exit-children-roll-down blur-fade-text blur-trail-3
 exit-fade blur-fade blur-trail-1
 enter-fade blur-fade-4 blur-trail-4
+motion-appear enter-scale enter-delay-40
+enter-fade enter-delay-0
+enter-fade enter-delay-[40ms]
+enter-fade enter-delay-[0.04s]
+enter-delay-1.5
+enter-delay-040
+enter-delay-[-40ms]
+enter-delay-[40]
+-enter-delay-40
+exit-delay-40
 loop-pulse
 loop-ping
 loop-bounce

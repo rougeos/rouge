@@ -25,6 +25,12 @@ public:
   bst:
     integration-commands:
     - rm -rf /boot /run /home /root /opt /mnt /srv /var /ostree /usr/local /media
+    # CUPS's own entry, "Manage Printing", opens its web page with htmlview,
+    # which is not in the image: an app that starts nothing (T694). It
+    # declares no kind of file, so the MIME cache built before this is the
+    # same without it; os/tools/desktop-entries-check compares the two. No
+    # -f: when freedesktop-sdk stops shipping the file, this line goes.
+    - rm /usr/share/applications/cups.desktop
     - mkdir /boot /run /sysroot /var /var/tmp
     # Relative targets: bootc container lint rejects absolute ones.
     # /home is a real directory: the users' subvolume (@homes) is mounted
