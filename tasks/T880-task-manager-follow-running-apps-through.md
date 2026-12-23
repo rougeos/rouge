@@ -5,8 +5,8 @@ status: in-progress
 owner: t880-running-apps
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:34Z
-blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+updated: 2026-12-23T16:01Z
+blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
 parent: T506
 ---
 
@@ -41,3 +41,9 @@ Reuse the T506 trial. Keep generated data with the sample. Use no process contro
   - With the T613 correction 37e230a27 and T817 47802e2d8 in scratch, both orders now deliver both values with one start and stop per source. Strict types passed. Helper launch and running observations were replaced with generated events.
 - 2026-12-23T15:34Z Reproduced a conflict between the running app reader and the app names helper. The second source never started. On Kit’s correction 37e230a27 with 47802e2d8, both orders give both values with one start and one stop per source. The controller on the shared run still gets optional labels separately.
 - 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+- 2026-12-23T15:34Z The scratch controller reads apps.names and looks up each running ID directly in Kit’s map. The T613 source currently gives names only, so the generic icon stays until T869.
+  - The generated test shows two IDs with the same name, both renamed separately, missing labels, unavailable names and a late label after exit. One running subscription remained. The combined seven checks for Task Manager and Store passed. Strict types also passed with the T506 components and fakes.
+  - The proposed two-file patch reapplies to a copy of ab77d2e62. No changes to the queued worktree, preview or waiting condition.
+- 2026-12-23T16:00Z Independent scratch trial with joint Kit 1fb2b3752 and local T869 b08516a0a. Rechecking the direct names dependency alone, then generated pictures for the running IDs through the public hook.
+  - The shared CI hold, registered Task Manager design and owner review remain unchanged.
+- 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
