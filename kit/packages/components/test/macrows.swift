@@ -55,10 +55,13 @@ case "press":
     print(answer == .success ? "pressed" : "\(answer.rawValue)")
 case "watch":
     var made: AXObserver?
-    let answer = AXObserverCreate(pid, { _, element, told, _ in if CFEqual(element, holder) { print(told) } }, &made)
+    // A C function captures nothing: the element it looks for comes with each notification.
+    let answer = AXObserverCreate(pid, { _, element, told, wanted in
+        if let wanted, CFEqual(element, Unmanaged<AXUIElement>.fromOpaque(wanted).takeUnretainedValue()) { print(told) }
+    }, &made)
     guard answer == .success, let observer = made else { print("no observer: \(answer.rawValue)"); exit(5) }
     for told in [kAXSelectedRowsChangedNotification, kAXSelectedChildrenChangedNotification] {
-        AXObserverAddNotification(observer, app, told as CFString, nil)
+        AXObserverAddNotification(observer, app, told as CFString, Unmanaged.passUnretained(holder).toOpaque())
     }
     CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
     print("watching")
