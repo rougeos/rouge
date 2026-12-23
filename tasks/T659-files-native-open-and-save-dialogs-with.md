@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:48Z
+updated: 2026-12-23T21:49Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -171,3 +171,4 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T21:45Z Open and Save now come first in Files. The T935 hosted trial used the current portal configuration on arm64. It did not boot the image. KWrite and gedit appeared to save to a temporary home. Text Editor showed no chooser.
   - With the stand-in, KWrite saved to Documents. Text Editor updated its title. gedit still bypassed the portal. Keep activation paired with the actual Files responder and check each application separately on the image.
 - 2026-12-23T21:48Z Kit T1070 will use an ordinary Window attached to the caller. The compositor holds the parent only while the dialog is on screen. Closing removes the chooser from the tree. Escape dismisses Quick Look first. T949 covers the first frame and input events. T820 adds multiple windows.
+- 2026-12-23T21:49Z Asked OS in T1071 to verify an editor using its own dialog. The T935 hosted trial stopped the apps forcibly. Check normal exit and relaunch independently on the image, with separate names and contents for each editor.
