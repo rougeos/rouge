@@ -363,8 +363,9 @@ pub(crate) fn frame_drawn(f: &rune::FrameEncoded) {
     // menu's first frame, split: T535).
     let since = FOCUSED_AT.get().map_or(-1.0, |t| t.elapsed().as_secs_f64() * 1e3);
     eprintln!(
-        "kit: overlay-window-frame after-focus ms={since:.2} took={:.2} update={:.2} encode={:.2} path={:?} pacing={:?} input={:.2} wall={:.1}",
+        "kit: overlay-window-frame after-focus ms={since:.2} took={:.2} present={:.2} update={:.2} encode={:.2} path={:?} pacing={:?} input={:.2} wall={:.1}",
         f.started().map_or(-1.0, |s| f.at().saturating_duration_since(s).as_secs_f64() * 1e3),
+        f.present_returned().map_or(-1.0, |p| p.saturating_duration_since(f.at()).as_secs_f64() * 1e3),
         f.update_ms().unwrap_or(-1.0),
         f.encode_ms().unwrap_or(-1.0),
         f.exec_path(),
