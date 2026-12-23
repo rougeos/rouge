@@ -62,6 +62,15 @@ Each entry says what changed, and one of:
   file opened with it as an open, as for an app of the image. Before, the second start found the name
   taken and ended. A launch from another app's sandbox is still refused.
   - Nothing to change in an app. Still to be tried on the image.
+- **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
+  `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,
+  `Activity`, and a `Suspense` boundary whose data comes late.
+  - How an app loads its data is as before: controller hooks and live queries
+    ([app-structure.md](app-structure.md)).
+  - Put a `Suspense` boundary inside `<Window>`, not around it. React takes the effects of a waiting
+    boundary's content down, so a window in one closes, and opens again when the data comes.
+  - `<ViewTransition>` draws its children and animates nothing: motion is the elements' classes.
+  - A ref on a `<Fragment>` stays `null`, and the app's log says so once. Put it on an element.
 
 - **New. `Draggable`, the element that anything the user drags starts from** (T135, D233;
   [drags.md](drags.md)). It is at the pointer in the frame of each input, however busy the app is.

@@ -25,9 +25,13 @@ export class HostNode {
   seq = 0;
   /** React has said that it is gone (`detachDeletedInstance`). */
   isGone = false;
+  /** The children it was made with, until it is sent (`send`). */
+  firstChildren: Instance[] = [];
+  isSent = false;
   constructor(public id: number, public type: string, public props: Props) {}
 }
 class HostText {
+  isSent = false;
   constructor(public id: number, public text: string) {}
 }
 type Instance = HostNode | HostText;
@@ -306,6 +310,7 @@ const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
 let loadingSent = false;
 const isLoadingNow = () => [...thread.windows].some((c) => c.isOpen && c.isLoading);
 let saidSecond = false;
+let saidFragmentRef = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
  *  is released. */
 let releaseDue = false;
@@ -339,23 +344,27 @@ function endCloseHold(told: boolean) {
 /**
  * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). After
  * an early close (above), this one is that window, and is told it was closed, after its mount,
- * as at any close. The close stays the thread's until a claim has really told it: one removed in
- * the same commit (strict mode's second mount) leaves it to the next.
+ * as at any close. The close stays the thread's until a claim has really told it: one removed
+ * before it did leaves it to the next.
+ *
+ * `wasClosed`: this `<Window>` was told of its close, and React runs its effects again (strict
+ * mode's second mount). It stays closed: its new claim asks for no window and tells nothing (T731).
  */
-export function claimWindow(closed: () => void, isShown = true, isLoading = false): WindowClaim | undefined {
+export function claimWindow(closed: () => void, isShown = true, isLoading = false, wasClosed = false): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
     return undefined;
   }
-  const isClosed = thread.closedUnclaimed;
+  const isToTell = thread.closedUnclaimed && !wasClosed;
+  const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
   const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosed, closed };
   thread.windows.add(claim);
-  // A claim that opens nothing (told of an early close, or not shown) holds no collection due.
+  // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
   traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown });
-  if (isClosed) {
+  if (isToTell) {
     holdLaunches();
     thread.closeHold = "told";
     thread.teller = claim;
@@ -453,7 +462,8 @@ function hasNoWindow() {
 /** No window, and no host node left: the window's tree is released. React forgets a removed
  *  subtree's nodes in the passive effects after the commit that removed it, so this holds by the
  *  collection's time, not at that commit's end. With no window but nodes still there (a closed
- *  `<Window>` not yet removed), the collection is due again at the commit that removes them. */
+ *  `<Window>` not yet removed, or passive effects that a busy machine has not run yet), the
+ *  collection is due again when the last of them is forgotten (T731). */
 function isAtRest() {
   if (!hasNoWindow()) return false;
   if (nodes.size === 0) return true;
@@ -949,21 +959,13 @@ function wireImage(image: Props): Props {
   return { ...image, source: { bytes: bytesHeld.get(b)?.id ?? 0 } };
 }
 
+/** An element of a render that React may still give up: a boundary that waits, a transition that a
+ *  press interrupts, an error that is caught. React never says so (T736), so until the commit
+ *  (`send`) nothing but React holds it: not `nodes`, not the host, not a picture's bytes. */
 function create(type: string, props: Props): HostNode {
-  const kind = KINDS[type];
-  if (type === "image") holdBytes(bytesOf(props));
-  if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
+  if (!KINDS[type]) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(thread.nextId++, type, props);
-  nodes.set(node.id, node);
-  stats.nodes = nodes.size;
-  if (props.draggable) handles.set(node, undefined);
   node.wire = toWire(type, props, true);
-  ops.push(["c", node.id, kind, node.wire]);
-  if (type === "input") {
-    node.nativeValue = props.value ?? props.defaultValue ?? "";
-    if (node.nativeValue) ops.push(["v", node.id, node.nativeValue, 0]);
-  }
-  if (type === "tlist") syncRecords(node, [], props.items ?? []);
   return node;
 }
 
@@ -987,6 +989,34 @@ function withSharedIcons(records: readonly unknown[], fields: ReadonlySet<string
     }
     return sent;
   });
+}
+
+/** Makes an element and what is in it known, here and to the host, the first time a commit names
+ *  it: where it is placed, or hidden (React hides before it places what is around). */
+function send(n: Instance) {
+  if (n.isSent) return;
+  n.isSent = true;
+  if (n instanceof HostText) {
+    ops.push(["c", n.id, "raw", { text: n.text }]);
+    return;
+  }
+  const { id, type, props, wire, firstChildren } = n;
+  for (const child of firstChildren) send(child);
+  nodes.set(id, n);
+  stats.nodes = nodes.size;
+  if (props.draggable) handles.set(n, undefined);
+  if (type === "image" && props.image) {
+    holdBytes(bytesOf(props));
+    wire.image = wireImage(props.image); // its bytes have their number only now
+  }
+  ops.push(["c", id, KINDS[type], wire]);
+  if (type === "input") {
+    n.nativeValue = props.value ?? props.defaultValue ?? "";
+    if (n.nativeValue) ops.push(["v", id, n.nativeValue, 0]);
+  }
+  if (type === "tlist") syncRecords(n, [], props.items ?? []);
+  for (const child of firstChildren) ops.push(["a", id, child.id, 0]);
+  n.firstChildren = [];
 }
 
 /** A template list's records go as a splice of what changed, compared by identity (rows of a
@@ -1039,9 +1069,13 @@ function syncHandles() {
 function forget(n: Instance) {
   if (n instanceof HostNode) nodes.delete(n.id);
   stats.nodes = nodes.size;
+  // The collection at rest found nodes left at its time (isAtRest): no commit may follow this.
+  if (nodes.size === 0) armRelease();
 }
 
-const hostConfig: any = {
+/** What React's reconciler asks of a renderer. A function it calls and this does not have ends the
+ *  app at that commit (T733): test/host-config.test.mjs holds this to the installed version's list. */
+export const hostConfig: any = {
   rendererPackageName: "@rouge-kit/react",
   rendererVersion: "0.0.0",
   extraDevToolsConfig: null,
@@ -1057,14 +1091,10 @@ const hostConfig: any = {
   warnsIfNotActing: false,
 
   createInstance: (type: string, props: Props) => create(type, props),
-  createTextInstance(text: string) {
-    const n = new HostText(thread.nextId++, text);
-    ops.push(["c", n.id, "raw", { text }]);
-    return n;
-  },
+  createTextInstance: (text: string) => new HostText(thread.nextId++, text),
   appendInitialChild(parent: HostNode, child: Instance) {
     if (child instanceof HostNode) child.parent = parent;
-    ops.push(["a", parent.id, child.id, 0]);
+    parent.firstChildren.push(child);
   },
   finalizeInitialChildren: () => false,
   commitMount: () => {},
@@ -1095,16 +1125,20 @@ const hostConfig: any = {
   clearContainer: () => {},
   appendChild(parent: HostNode, child: Instance) {
     if (child instanceof HostNode) child.parent = parent;
+    send(child);
     ops.push(["a", parent.id, child.id, 0]);
   },
   appendChildToContainer(_c: unknown, child: Instance) {
+    send(child);
     ops.push(["a", 0, child.id, 0]);
   },
   insertBefore(parent: HostNode, child: Instance, before: Instance) {
     if (child instanceof HostNode) child.parent = parent;
+    send(child);
     ops.push(["a", parent.id, child.id, before.id]);
   },
   insertInContainerBefore(_c: unknown, child: Instance, before: Instance) {
+    send(child);
     ops.push(["a", 0, child.id, before.id]);
   },
   removeChild(parent: HostNode, child: Instance) {
@@ -1147,12 +1181,14 @@ const hostConfig: any = {
     if (type === "image") releaseBytes(bytesOf({ image: prevImage }));
   },
   hideInstance(node: HostNode) {
+    send(node);
     ops.push(["u", node.id, { style: { ...(node.wire.style ?? {}), hidden: true } }]);
   },
   unhideInstance(node: HostNode) {
     ops.push(["u", node.id, { style: node.wire.style ?? null }]);
   },
   hideTextInstance(node: HostText) {
+    send(node);
     ops.push(["t", node.id, ""]);
   },
   unhideTextInstance(node: HostText, text: string) {
@@ -1179,6 +1215,43 @@ const hostConfig: any = {
   suspendInstance: () => {},
   waitForCommitToBeReady: () => null,
   getSuspendedCommitReason: () => null,
+
+  // View transitions. React asks the first of these at every commit of a transition and of a
+  // Suspense boundary's data. The others are for a `<ViewTransition>`: here it draws its children
+  // and animates nothing (motion is the elements' classes, docs/motion.md), so the commit's steps
+  // run at once, but the one that measures for the animation; the passive effects come after, as
+  // at any commit. Its onEnter, onUpdate and the like are not called.
+  suspendOnActiveViewTransition: () => {},
+  startViewTransition(_state: unknown, _root: unknown, _types: unknown, mutate: () => void, layout: () => void, _measure: () => void, finish: () => void) {
+    mutate();
+    layout();
+    finish();
+    return null;
+  },
+  stopViewTransition: () => {},
+  addViewTransitionFinishedListener: () => {},
+  createViewTransitionInstance: (name: string) => ({ name }),
+  applyViewTransitionName: () => {},
+  restoreViewTransitionName: () => {},
+  cancelViewTransitionName: () => {},
+  cancelRootViewTransitionName: () => {},
+  restoreRootViewTransitionName: () => {},
+  measureInstance: () => null,
+  measureClonedInstance: () => null,
+  wasInstanceInViewport: () => true,
+  hasInstanceChanged: () => false,
+  hasInstanceAffectedParent: () => false,
+
+  // A ref on a `<Fragment>` has nothing to name here: it stays null, said once.
+  createFragmentInstance() {
+    if (!saidFragmentRef) log("[react] a ref on a <Fragment> is not supported and stays null: put it on an element");
+    saidFragmentRef = true;
+    return null;
+  },
+  updateFragmentInstanceFiber: () => {},
+  commitNewChildToFragmentInstance: () => {},
+  deleteChildFromFragmentInstance: () => {},
+
   NotPendingTransition: null,
   HostTransitionContext: createContext(null),
   resetFormInstance: () => {},
