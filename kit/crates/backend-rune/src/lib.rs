@@ -136,11 +136,12 @@ pub(crate) fn emit(e: Event) {
 }
 
 /// With KIT_TRACE_WINDOW, a line on the app's log for each step of the window's state that the
-/// backend sees (docs/environment.md): what happened, when, and `fields` (JSON members).
+/// backend sees (docs/environment.md): what happened, when, and `fields` (JSON members, or none).
 pub(crate) fn trace_window(what: &str, fields: &str) {
     static ON: OnceLock<bool> = OnceLock::new();
     if *ON.get_or_init(|| std::env::var_os("KIT_TRACE_WINDOW").is_some()) {
-        eprintln!(r#"{{"event":"trace-window","side":"backend","what":"{what}","at":{:.1},{fields}}}"#, now_ms());
+        let comma = if fields.is_empty() { "" } else { "," };
+        eprintln!(r#"{{"event":"trace-window","side":"backend","what":"{what}","at":{:.1}{comma}{fields}}}"#, now_ms());
     }
 }
 
