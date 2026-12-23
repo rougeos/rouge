@@ -39,6 +39,8 @@ await build({
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 let deliver;
+/** The pictures' bytes that the host holds, by number. */
+const pictures = new Set();
 /** Called once, right after the next batch is sent and what the reconciler does with it. */
 let afterBatch;
 globalThis.__kitHost = {
@@ -48,7 +50,8 @@ globalThis.__kitHost = {
     afterBatch = undefined;
   },
   request() { return "null"; },
-  dropBytes() {},
+  putBytes: (id) => pictures.add(id),
+  dropBytes: (id) => pictures.delete(id),
 };
 process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
 const { render, stats, Window, collectWith, RELEASE_AFTER_MS } = await import(pathToFileURL(join(dir, "kept.mjs")).href);
@@ -156,6 +159,21 @@ test("it comes after a window in which a boundary waited", async (t) => {
   await closed();
   mock.timers.tick(RELEASE_AFTER_MS);
   assert.equal(stats.releases, before.releases + 1);
+});
+
+// No batch follows the one that takes the window's content down (T811).
+test("the bytes of the window's pictures are gone with the window", async (t) => {
+  stopClock(t);
+  t.after(() => { panel = null; });
+  panel = h("image", { image: { source: { bytes: Uint8Array.from([1]) } } });
+  await opened(() => setOpen(true));
+  assert.equal(pictures.size, 1);
+  const before = { ...stats };
+  await closed();
+  assert.equal(stats.commits, before.commits + 1, "one batch, the one that takes the content down");
+  assert.equal(pictures.size, 0);
+  mock.timers.tick(RELEASE_AFTER_MS);
+  assert.equal(stats.releases, before.releases + 1, "and the collection after them");
 });
 
 test("a launch that comes first holds it, from its arrival", async (t) => {
