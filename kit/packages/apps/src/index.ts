@@ -8,6 +8,7 @@ export { appsForFile } from "./appsForFile.ts";
 export { appsForFiles } from "./appsForFiles.ts";
 export { appsForKind } from "./appsForKind.ts";
 export { openableKinds } from "./openableKinds.ts";
+export { saveDefaultApp } from "./saveDefaultApp.ts";
 export { MAX_NAMES, matchFilters, type FileFilter, type FilterMatches, type MatchOptions, type MatchResult } from "./matchFilters.ts";
 export { serveFileRequests } from "./serveFileRequests.ts";
 export type {
@@ -18,5 +19,5 @@ export type { FilePath } from "./filePath.ts";
 export type { OpenOptions } from "./request.ts";
 export type {
   AppsOfKind, AppsResult, ChoiceReason, DefaultFrom, FileFailure, KindApps, KindResult, KindsResult, KindsUnavailable, OpenResult,
-  SelectionAppsResult, StartResult, TargetApp,
+  SaveResult, SelectionAppsResult, StartResult, TargetApp,
 } from "./results.ts";

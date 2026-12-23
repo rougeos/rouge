@@ -112,6 +112,10 @@ act, through this entry point or the portal (apps and OS coordinators).
 - A choice there is used once and changes nothing.
 - "Always open [kind] with…" is separate and explicit. It sets the person's default for that
   kind (apps coordinator).
+- **Opening and "always" are two requests** (kit coordinator, 2026-12-23). The file is opened first, since that is
+  what the person asked for. The choice is saved beside it and never holds the opening back. Each has its own
+  answer, and neither is tried again by itself. A save that ran out of time is said to be not known, and the next
+  look at the list shows what is true.
 - **No reset in the first build.** `gio mime` sets a default and has no call that removes one
   (OS coordinator, read on the image). So the first build offers "choose another app", and
   shows no "reset" label anywhere. A real way back to the system's choice is tracked apart
@@ -365,11 +369,33 @@ through a shell, as the system values for sound are written.
 - The kind is checked against the registered kinds (the MIME database).
 - The app's id is checked against the installed entries that declare that kind.
 - Only Settings and the chooser's "always" do it.
+- **Built** as `saveDefaultApp` of `@rouge-kit/apps` (T625, 2026-12-23; `kit/crates/core/src/apps/save.rs`). The
+  chooser's window is not.
 - **Nothing is written over a list that cannot be read** (the kit coordinator, 2026-12-23). The platform's
   tool does write over it: when it cannot load the person's list, or one line of it is of no known form,
   it starts from an empty one, and every other choice is lost (read in GLib 2.88). So the writer looks
   first, by the tool's own strict rule and not by our reader's, which passes over a bad line. If the list
   would not load, it writes nothing and says why.
+  - The same for a list that loads and has none of the tool's groups: it starts from an empty one then too.
+  - A check gives the tool itself 1,832 lists, each one byte or one line away from a good one, and holds that none
+    that we call whole loses a choice.
+- **A list that is a link** is written where it leads. The tool follows links by itself and looks for a path that is not
+  whole in the folder it runs in, so it is run in the list's. A chain of links that it would follow to another file
+  is not written.
+- **The choice is read back**, and only then said to be saved. The tool is ended if it takes more than 10 s; it
+  replaces the list in one step, so the list is then the old one or the new one.
+- **One save at a time for the person, over all processes** (T1051; the rule is the kit coordinator's, 2026-12-23). The
+  tool reads the whole list and writes it again, so of two at once one would be lost. A lock on
+  `$XDG_RUNTIME_DIR/rouge-default-apps.lock` is held around the reading, the tool and the reading back.
+  - It is held by what does the work: the thread that reads and writes, and the tool itself, which inherits it. A
+    caller that stops waiting does not let it go. Neither does a process that ends while its tool runs: the lock
+    goes when the tool has ended too.
+  - A save waits for it at most 10 s. Then it is said to be not known, and it writes nothing later: the person may
+    have chosen again meanwhile.
+  - With no run-time folder, or no lock to be had in it, nothing is written.
+  - **Not covered: another maker's program that writes the list,** `gio mime` typed by hand among them. It takes no
+    lock of ours. So the reading back also looks whether the choices for other kinds are what they were just before.
+    If not, the answer says it, and nothing is put back.
 
 The image has GIO's: `/usr/bin/gio`; the freedesktop `xdg-mime` is not on it (OS coordinator,
 tried on the image in a throwaway account, 2026-12-22). What was seen:

@@ -1104,7 +1104,7 @@ shares no build with the renderer.
   | Request | Answer |
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
-  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing), `toolkit` (which one its client uses, or `unknown`) |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing), `toolkit` (which one its client uses, or `unknown`), `dialog` (`parent`, the window it is a dialog of; `modal`; `held_by`, the dialog that holds it: ids or null) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless: `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
@@ -1150,7 +1150,8 @@ What a client can and cannot do today:
   sandbox, or the shell only, which is also the rule for a global that is not in the list. It is
   asked when a client is told of the globals and when it binds one. What an app may have is the
   owner's to rule (D184, `docs/proposals/security-context.md`); until then an app gets what every client
-  got before, and only the security context's own global and a popup's exit (T769) are kept from it. Nothing privileged is
+  got before, and only the security context's own global, a popup's exit (T769) and the use of another
+  app's window handle (T664) are kept from it. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
 - **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
@@ -1384,14 +1385,16 @@ What a client can and cannot do today:
     own, is for a key that found none ready: an event, in order with the key lines, and under the same
     bound.
 - A client cannot take the keyboard, and with it the clipboard, by opening a window
-  (`src/activation.rs`; `docs/activation.md`). Six new windows still get it:
+  (`src/activation.rs`; `docs/activation.md`). Seven new windows still get it:
   1. one with a good token (below);
   2. the first of a program that the person's last press started;
   3. one of the app that press went to, once; not for a press that was typing;
   4. one of the app that has the keyboard;
   5. one of an app whose window went with the keyboard, once, within 10 s of the last that went and
      with nothing pressed since (a splash screen, then the app's window);
-  6. any, when nothing has the keyboard.
+  6. any, when nothing has the keyboard;
+  7. a dialog of the window that has it, whichever app the dialog is of, unless the person is typing
+     there. A dialog of another app's window gets it by none of 3, 4 and 5.
 
   Any other opens directly under the window that has the keyboard, or a dialog directly over its
   parent, and is marked as asking for attention. A window is not focused when it maps while a menu
@@ -1411,6 +1414,22 @@ What a client can and cannot do today:
   - A program that the app with the last press started after that press asks as that app would: a
     command typed in a terminal (`src/launched.rs`; "Started by another app" in the same note). Who
     started whom is read from `/proc` by a thread of its own, once, when the program connects.
+- **A dialog may belong to another app's window** (T664, `src/foreign.rs`, `src/dialogs.rs`;
+  [docs/proposals/foreign-dialogs.md](docs/proposals/foreign-dialogs.md)). An app gives out a handle of
+  its window (`xdg-foreign` v2, every app); a program outside any sandbox uses it to put a window of its
+  own above that one. The file portal does so with Files.
+  - **A handle** is 32 letters and digits from the kernel's generator, and is in no line of the log. It
+    ends with its window, when its app withdraws it, or with its app. A process, or an app in a sandbox,
+    has at most 64 given out and 64 in use; past that one opens nothing. It gives no picture, size, place
+    or name.
+  - **A modal dialog holds its window** (`xdg-dialog`): no press, scroll, hover or drop reaches it, and it
+    is not given the keyboard. A press on it brings the dialog forward, and so does its close button. Its
+    bar, its edges and zoom still work.
+  - **The hold is worked out each time and never stored.** It ends when the dialog closes, drops its mark
+    or its parent, or when its app does not answer for 3 s; a press on the held window asks the dialog's
+    app too.
+  - A window's dialogs stay above it and come forward with it. A modal one opens over its middle and moves
+    along with it.
 - A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
   `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
@@ -2396,6 +2415,12 @@ A new window with no token opens under the one with the keyboard, marked, and th
 app, but for the exceptions, each a case. In every other step the check's windows open as ones the
 person asked for: with `PROBE_CONTROL`, the client gets a press's token from the control socket
 (`test_token`, headless only).
+
+Then dialogs of another app's window (task T664, `dialogs`): the handles and their limits, the hold
+and each way it ends, what was begun before it, the keyboard, the place (with both painters; the rest
+with one), and orders that nobody means. [The page](docs/proposals/foreign-dialogs.md) lists them.
+`--only dialogs_cost` measures them with 1,000 windows; it is not in the usual run. What real toolkits'
+dialogs do is `test/toolkits/dialogs.py` ([docs/toolkits.md](docs/toolkits.md)).
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the
