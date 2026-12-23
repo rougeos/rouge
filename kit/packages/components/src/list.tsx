@@ -104,8 +104,8 @@ export interface ListProps {
   /** As the table's: what the list shows; when it changes, the list shows its start (or
    *  `reveal`) with the new items in the same frame. */
   readonly contentKey?: string | number;
-  /** As the table's and the sidebar's: `fill` (default), `accent` while focused (under the
-   *  accent's ink, `accent-ink`), or `tint` (selection-look.ts). A SelectionLookContext above sets it for every list inside. */
+  /** As the table's: `accent` while focused (default; under the accent's ink, `accent-ink`),
+   *  `fill`, or `tint` (selection-look.ts). A SelectionLookContext above sets it for every list inside. */
   readonly look?: SelectionLook;
   readonly emptyText?: Text;
   /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
@@ -532,7 +532,7 @@ const BadgeText = tiwi.text`
 export const List: FC<ListProps> = props => {
   const {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
-    isAlternating = false, accessoryPlacement = "center", reveal, contentKey, look: ownLook = "fill",
+    isAlternating = false, accessoryPlacement = "center", reveal, contentKey, look: ownLook = "accent",
     emptyText = t`No Items`, shouldBounce = false, shouldAutoFocus, focusRing = "row", forceState, className, testID = "list",
     onSelectionChange,
   } = props;

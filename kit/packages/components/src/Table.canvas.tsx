@@ -165,6 +165,18 @@ const sampleColumns = (pictures: ReadonlyMap<string, DecodedImage>, pictureLook?
   { id: "kind", title: "Kind", value: (f) => f.kind, width: 110 },
   { id: "size", title: "Size", value: (f) => f.size, width: 70, isNumeric: true },
 ];
+// A list as Messages draws its conversations, beside the table.
+const CONVERSATIONS: readonly ListItem[] = [
+  { id: "ada", title: "Ada Moreau", subtitle: "The boat leaves at nine, do not be late", avatar: "AM", accessory: "9:41" },
+  { id: "climbing", title: "Climbing Group", subtitle: "Saturday works for me", avatar: "CG", accessory: "9:12" },
+  { id: "noor", title: "Noor Haddad", subtitle: "I sent you the plans", avatar: "NH", accessory: "Yesterday" },
+  { id: "jonas", title: "Jonas Lind", subtitle: "Thank you!", avatar: "JL", accessory: "Monday" },
+];
+const FOCUS_CASES = [
+  { focused: "list", caption: "The List Has the Focus" },
+  { focused: "table", caption: "The Table Has the Focus" },
+  { focused: undefined, caption: "To Try: Click in One, Then in the Other, or Press Tab" },
+] as const;
 const PICTURE_LOOKS = [
   { look: "plain", caption: "Plain: Fitted, No Decoration (the Default)" },
   { look: "rounded", caption: "Rounded: a 3 pt Corner" },
@@ -215,6 +227,11 @@ interface IconTableProps {
   readonly hasTones: boolean;
   readonly look: "fill" | "accent" | "tint";
   readonly isFocused: boolean;
+  readonly testID: string;
+}
+
+interface FocusPairProps {
+  readonly focused: "list" | "table" | undefined;
   readonly testID: string;
 }
 
@@ -451,6 +468,29 @@ const PictureBox = tiwi.view`
   h-[354px]
 `;
 
+const FocusNote = tiwi(Note)`
+  w-[736px]
+`;
+
+const ConversationsPane = tiwi.view`
+  flex
+  flex-col
+  w-[280px]
+  h-[228px]
+  border-hairline
+  border-line-1
+  rounded-lg
+  corner-continuous
+  overflow-hidden
+`;
+
+const FilesPane = tiwi.view`
+  flex
+  flex-col
+  w-[440px]
+  h-[228px]
+`;
+
 const PictureNote = tiwi(Note)`
   w-[1172px]
 `;
@@ -517,6 +557,25 @@ function usePictures(times = 1): ReadonlyMap<string, DecodedImage> {
     return pictures;
   }, [times]);
 }
+
+/** Messages' list and Files' table side by side, in the look they have by themselves. */
+const FocusPair: FC<FocusPairProps> = props => {
+  const { focused, testID } = props;
+  const pictures = usePictures();
+  const columns = useMemo(() => iconSizeColumns(pictures, 16), [pictures]);
+  return (
+    <Row4>
+      <ConversationsPane>
+        <List label="Conversations" items={CONVERSATIONS} accessoryPlacement="title" selectionMode="single" defaultSelected={["climbing"]}
+          forceState={focused === "list" ? ["focus"] : undefined} testID={`${testID}-list`} />
+      </ConversationsPane>
+      <FilesPane>
+        <Table label="Files" rows={SAMPLES.slice(0, 7)} rowKey={(f) => f.id} columns={columns} defaultSelected={["wide", "tall"]} rowHeight={26}
+          isFramed forceState={focused === "table" ? ["focus"] : undefined} testID={`${testID}-table`} />
+      </FilesPane>
+    </Row4>
+  );
+};
 
 /** The samples as Files draws its rows, with icons and pictures of a size. */
 const IconSizeTable: FC<IconSizeTableProps> = props => {
@@ -614,7 +673,7 @@ export const TableResizable = entry("Table: resizable columns", () => <Resizable
 export const TableLooks = entry("Table: selection look (compare)", () => (
   <Preview>
     <Stack3>
-      <LooksNote>For the owner to choose, as for the sidebar. Fill (the default): fill-3 with primary ink whether the table has the focus or not. Accent (macOS): the accent while the table has the focus, under the ink of higher contrast on it (accent-ink: near-black on this yellow, where white would be 1.9:1), fill-3 when it does not. Tint (T127): a soft tint of the accent under the usual ink, focused or not. Shown with the table focused by the keyboard, then accent unfocused.</LooksNote>
+      <LooksNote>Fill: fill-3 with primary ink whether the table has the focus or not. Accent (the default since 2026-12-23, and macOS's): the accent while the table has the focus, under the ink of higher contrast on it (accent-ink: near-black on this yellow, where white would be 1.9:1), fill-3 when it does not. Tint (T127): a soft tint of the accent under the usual ink, focused or not. Shown with the table focused by the keyboard, then accent unfocused.</LooksNote>
       <Looks style={{ w: 1480 }}>
         {(["fill", "accent", "tint"] as const).map((look) => (
           <Labeled key={look}>
@@ -634,7 +693,7 @@ export const TableLooks = entry("Table: selection look (compare)", () => (
 export const FocusRingPlacements = entry("Lists: the focus ring and the selection", () => (
   <Preview>
     <Stack3>
-      <RingNote>The owner, 2026-12-18: "For item lists that have a very clear keyboard focus state already (the item selection becomes accent when focused) we don't need the list to have an outline on keyboard focus." Shown focused from the keyboard. Gray (and Tint) look the same with and without the focus, so the ring stays on the keyboard's row: it is the only sign. Accent turns the selection to the accent while the list has the focus, so no ring is drawn on it (a cursor moved off the selection still gets one). With nothing selected no row shows the focus, so the list keeps a ring around itself: today the renderer's default one (3 pt, the system's blue), not our focus ring (an open question for the owner). To try: Tab into a list in the Messages prototype (Accent), then into the Files table (Gray).</RingNote>
+      <RingNote>The owner, 2026-12-18: "For item lists that have a very clear keyboard focus state already (the item selection becomes accent when focused) we don't need the list to have an outline on keyboard focus." Shown focused from the keyboard. Gray (and Tint) look the same with and without the focus, so the ring stays on the keyboard's row: it is the only sign. Accent turns the selection to the accent while the list has the focus, so no ring is drawn on it (a cursor moved off the selection still gets one). With nothing selected no row shows the focus, so the list keeps a ring around itself: today the renderer's default one (3 pt, the system's blue), not our focus ring (an open question for the owner). To try: Tab into a list in the Messages prototype, or into the Files table (both Accent).</RingNote>
       {RING_CASES.map((c) => (
         <Row4 key={`${c.look}-${c.sel}`}>
           <Labeled>
@@ -754,6 +813,20 @@ export const TableIconSizes = entry("Table: icon and picture size (compare)", ()
             </Labeled>
           ))}
         </Row4>
+      ))}
+    </Stack3>
+  </Preview>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const ListsSelection = entry("Lists: the selection follows the focus", () => (
+  <Preview>
+    <Stack3>
+      <FocusNote>Every list and table by itself, with no look named: the selection is in the accent in the one that has the focus, and gray in the others, so that the accent says where the keyboard is, as the focus ring does on other controls. A sidebar keeps its gray.</FocusNote>
+      {FOCUS_CASES.map((c) => (
+        <Labeled key={c.caption}>
+          <Caption>{c.caption}</Caption>
+          <FocusPair focused={c.focused} testID={`lsf-${c.focused ?? "live"}`} />
+        </Labeled>
       ))}
     </Stack3>
   </Preview>

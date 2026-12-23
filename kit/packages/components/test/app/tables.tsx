@@ -145,7 +145,7 @@ const App: FC = () => {
     <Page>
       <Line>
         <TablePane>
-          <Table testID="t" label="Files" rows={sorted} rowKey={(r) => r.id} columns={COLUMNS} isDisabled={(r) => !!r.locked}
+          <Table testID="t" label="Files" rows={sorted} rowKey={(r) => r.id} columns={COLUMNS} isDisabled={(r) => !!r.locked} look="fill"
             onSelectionChange={setSel} sort={sort ?? undefined} onSort={setSort} />
         </TablePane>
         <TablePane>
@@ -153,7 +153,7 @@ const App: FC = () => {
         </TablePane>
         <Side>
           <ListPane>
-            <List testID="l" label="Things" items={ITEMS} onSelectionChange={setLsel} />
+            <List testID="l" label="Things" items={ITEMS} look="fill" onSelectionChange={setLsel} />
           </ListPane>
           <Out id="out-tsel" v={sel.join(",")} />
           <Out id="out-sort" v={sort ? `${sort.column}:${sort.direction}` : ""} />

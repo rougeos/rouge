@@ -228,9 +228,9 @@ export interface TableProps<T> {
   readonly rowHeight?: number;
   /** A faint band on every other row. */
   readonly isAlternating?: boolean;
-  /** `fill`: a neutral selection, focused or not (the sidebar's default). `accent`: the accent
-   *  while the table has the focus, as macOS draws it, under the accent's ink (`accent-ink`, chosen
-   *  by contrast); `tint` (selection-look.ts).
+  /** `accent` (default, every list's): the accent while the table has the focus, as macOS draws it,
+   *  under the accent's ink (`accent-ink`, chosen by contrast), and a neutral fill without it.
+   *  `fill`: the neutral fill, focused or not (the sidebar's default); `tint` (selection-look.ts).
    *  A SelectionLookContext above sets it for every table inside. */
   readonly look?: SelectionLook;
   /** Shown when there are no rows. */
@@ -701,7 +701,7 @@ const CellNumber = tiwi.text`
 export function Table<T>(props: TableProps<T>) {
   const {
     label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
-    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`,
     isFramed = false, shouldBounce = false, shouldAutoFocus, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;

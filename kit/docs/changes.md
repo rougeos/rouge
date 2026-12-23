@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note**: a `List` and a `Table` draw their selection in the accent while they have the keyboard
+  focus, and in gray without it: `look="accent"` is now their default, where it was `"fill"`.
+  - The accent says where the keyboard is, as the focus ring does on other controls (owner,
+    2026-12-23), so a selected row draws no ring of its own.
+  - A `look` an app names stays as it is, and a `Sidebar` keeps its gray. An app that named
+    `"accent"` may drop it.
+
 - **New. A picture in the place of a table row's icon, and pictures from decoded pixels** (T642;
   `table.tsx`, `decodedImage` in `@rouge-kit/react`; [images.md](images.md), "Decoded pixels").
   - `const made = decodedImage({ width, height, rgba })` makes a picture of pixels decoded in another

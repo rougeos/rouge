@@ -9,6 +9,7 @@ from the keyboard, which the frames confirm). The two pictures differ by the rin
 drawn:
   - gray look (list, table, sidebar): they differ (the ring on the keyboard's row);
   - accent look (list, table, sidebar): they are the same (the accent shows the focus);
+  - a list and a table that name no look: the same too, the accent being their own;
   - accent, nothing selected: focused from the keyboard against not focused, they differ: no row
     shows the focus, so the list keeps the ring around itself it had before this change (the
     renderer's default one, not the focus-ring token: put to the owner).
@@ -25,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = [  # (id, kind, ring expected)
     ("fl-fill", "list", True), ("ft-fill", "table", True), ("fs-fill", "sidebar", True),
     ("fl-accent", "list", False), ("ft-accent", "table", False), ("fs-accent", "sidebar", False),
+    ("fl-default", "list", False), ("ft-default", "table", False),
 ]
 LISTS = [c[0] for c in CASES] + ["fl-none"]
 
@@ -108,7 +110,7 @@ def checks(a, check, out):
 
 
 def run(check):
-    a = App(bundle=os.path.join(HERE, "app", "dist", "focusring.mjs"), size="760x420", env={"KIT_WATCH_DRAWN": ",".join(LISTS)})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "focusring.mjs"), size="900x420", env={"KIT_WATCH_DRAWN": ",".join(LISTS)})
     try:
         a.wait_first_frame()
         a.wait_sockets()
