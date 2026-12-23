@@ -739,9 +739,7 @@ pub fn check_owner(owner: Option<&Caller>, own_uid: u32, unit: Option<&str>) -> 
 /// Whether a refused handover is one that a start of the app's own unit ends with status 0
 /// ([`crate::backend::Claim::Yielded`]): the name held by a process outside the unit, another
 /// user's or a sandbox's included. Under its unit (Type=dbus) a failing status would have the
-/// manager start it again until its start limit, and real launches would then find the app
-/// locked out for minutes after that process has gone (measured by the base system, lab machine,
-/// 2026-12-22). A start from a terminal fails as before; an owner that could not be read is a
+/// manager start it again and again, for as long as that process lives. A start from a terminal fails as before; an owner that could not be read is a
 /// fault, and fails.
 pub fn is_held_elsewhere(route: Route, unit: Option<&str>, why: &OwnerRefusal) -> bool {
     route == Route::Claim && unit.is_some() && matches!(why, OwnerRefusal::OtherUser | OwnerRefusal::Sandboxed(_) | OwnerRefusal::NotTheUnit(_))
@@ -769,6 +767,16 @@ pub fn route(own_cgroup: Option<&str>, own_uid: u32, unit: Option<&str>) -> Rout
         (Some(unit), Some(own)) if own == unit_cgroup(own_uid, unit) => Route::Claim,
         (Some(_), Some(_)) => Route::ThroughUnit,
     }
+}
+
+/// How long a start through the app's unit waits before it asks the user manager to start the unit
+/// once more, nobody holding the name yet: `asked`, how often it has been asked. The unit may have
+/// been ending when it was asked first, so the second time comes soon; then the wait doubles. No
+/// unit has a start limit (T693), and a start that is asked for does not wait as the manager's own
+/// restarts do: at a fixed 200 ms, an app that dies before it owns its name would be started up to
+/// fifty times in the 10 s one launch waits, where this asks six times.
+pub fn unit_again_after(asked: u32) -> Duration {
+    Duration::from_millis(200) * 2u32.saturating_pow(asked.saturating_sub(1)).min(1 << 10)
 }
 
 /// What a forwarding start does after a call to the name's owner failed.
@@ -1293,6 +1301,20 @@ mod tests {
         for bad in ["", &"a".repeat(4097), "a b", "a\nb", "a\0b", "caf\u{e9}"] {
             assert_eq!(token(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_unit_whose_app_never_owns_its_name_is_asked_for_six_times_in_ten_seconds() {
+        assert_eq!(unit_again_after(1), Duration::from_millis(200));
+        assert_eq!(unit_again_after(2), Duration::from_millis(400));
+        let (mut at, mut asked) = (Duration::ZERO, 1);
+        while at + unit_again_after(asked) < Duration::from_secs(10) {
+            at += unit_again_after(asked);
+            asked += 1;
+        }
+        assert_eq!(asked, 6);
+        // However often: a wait, never an overflow.
+        assert!(unit_again_after(u32::MAX) >= Duration::from_secs(10) && unit_again_after(0) == unit_again_after(1));
     }
 
     #[test]

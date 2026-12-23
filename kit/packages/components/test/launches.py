@@ -45,7 +45,7 @@ process of the session may make them. Checked:
   launcher's open sent into it is answered `Ending`, sent again, and delivered once by the next
   process, the ending start exiting 0, a stop signal sent the instant the gate shut being the
   ending under way; a panic in the handler ends the start at once, status 0. The quiet times and the hold are the checks' (the
-  `test-hooks` feature), not the shipped 30 s.
+  `test-hooks` feature), not the shipped 10 s.
 - **together**: two starts at once give one process, which is given both launches.
 - **quitting**: a start while the app quits (its `quit` action; no unit, so nothing restarts it)
   gives a new process that owns the name.
@@ -1137,8 +1137,8 @@ def raw_method(dest, path, member, sig="", body=b""):
         s.close()
 
 
-# How long a start by the bus whose calls were all refused stays after the last: QUIET_FOR
-# (crates/backend-rune/src/bus.rs), 30 s, set shorter here through the checks' build's hook
+# How long a start by the bus whose calls were all refused stays after the first: QUIET_FOR
+# (crates/backend-rune/src/bus.rs), 10 s, set shorter here through the checks' build's hook
 # (KIT_QUIET_FOR_MS, the `test-hooks` feature; tests/ci/suite.sh builds the module with it).
 QUIET_MS = 2000
 # The same for the starts whose ends a burst of valid calls is sent across.

@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. An app may be quit and opened again as often as a person likes** (T693;
+  [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
+  limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The
+  next launch past it had no answer for two minutes. No unit has one now.
+  - An app that runs without a window and crashes at every start is started again after 1 s, then
+    later and later, 30 s at most. A launch does not wait for that: it starts the app at once.
+  - A start by the bus whose calls were all refused, or that had none, waits 10 s for a valid one,
+    not 60 s (the entries of T584 and T579 below say 60 s).
+  - Nothing in an app changes. The unit is written by `kit-react`, so an app's own copy of an older
+    one (`StartLimitBurst`) is to be written again.
+
 - **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
   D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
   path from Home (`$HOME/user`) exactly as on disk, or `undefined` for none.

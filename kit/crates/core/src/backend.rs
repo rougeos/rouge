@@ -63,8 +63,8 @@ pub enum Claim {
     Refused(String),
     /// The same, for a start that is the app's own unit and finds its name held by a process
     /// outside it (a development copy; T579, [`crate::launch::is_held_elsewhere`]): the start
-    /// ends with this line and status 0, so that the service manager does not start it again
-    /// until its start limit and lock the app out once that process has gone.
+    /// ends with this line and status 0, so that the service manager does not start it again and
+    /// again while that process lives.
     Yielded(String),
     /// Started by the bus (`--from-bus`), its first call was refused, and answered: the start
     /// ends, successfully, having shown nothing and run none of the app's code (T558).
