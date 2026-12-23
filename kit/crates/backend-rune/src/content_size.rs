@@ -35,7 +35,8 @@ pub(crate) fn element(e: El, n: &Node, id: NodeId) -> El {
 
 /// After the window's tree is built: forget the nodes that left it.
 pub(crate) fn after_build(h: &Host) {
-    SIZES.with(|m| m.borrow_mut().retain(|id, _| h.tree.nodes.get(id).is_some_and(|n| n.props.is_window_content)));
+    let tree = h.tree();
+    SIZES.with(|m| m.borrow_mut().retain(|id, _| tree.nodes.get(id).is_some_and(|n| n.props.is_window_content)));
 }
 
 /// The size the window takes to show `content`, laid out at `window` now, on a screen that gives

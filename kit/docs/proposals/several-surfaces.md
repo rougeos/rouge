@@ -1,6 +1,7 @@
 # Several surfaces, or windows, in one program (T808, T820)
 
-**Status: a design, 2026-12-23. Nothing of it is built.** The parts of the desktop run as one
+**Status: a design, 2026-12-23, approved by the kit coordinator. Step 1 (section 7) is being
+built.** The parts of the desktop run as one
 program (D236), so one program must show several surfaces at once: the bar, the dock, the
 notifications, the overlays, the launcher. Files wants several windows in one program (T820). Both
 stand on the same ground, so the core and the protocol are designed once, here.
@@ -187,13 +188,22 @@ Under our compositor, in one process, each seen to fail on today's code first:
   what was typed in it is still there, and the new rule holds at once;
 - two displays of different scales, each component told its own. Our compositor drives one display
   today (R), so this runs on sway;
-- the memory of section 1, with a bound on what a further surface may cost.
+- the memory of section 1, with a bound on what a further surface may cost;
+- **a part that takes long to draw holds up all of them**, since the thread is one. One part
+  animates without end (the bar's) while another is updated, and the longest time between two of
+  the animation's frames on the screen is read. The heavy ones are the lock screen as it comes up
+  and the launcher as it opens and as each key changes its rows. Each is read twice: in one
+  program, and as two programs, which is what the desktop has today. The aim is that no update of
+  one part makes another miss a frame; the bound is set from the first readings, in step 2, before
+  any part moves in.
 
 An error in one part, and its return, are T809's checks.
 
 ## 7. The order (P)
 
-1. The tree shared, with one surface as today. Nothing to see; every check stays green.
+1. The tree shared, with one surface as today. Nothing to see; every check stays green. A `window`
+   node is a root of that tree from the start, though no app sends one yet, so that T820 finds a
+   window drawn the way a surface is.
 2. Several surfaces: `shell.rs` by name, the per-root places above, the events' `root`. Measured here:
    the memory again, and how fast a hidden and a closed surface come back.
 3. `useDisplayScale` (ruled: part of this task) and keys by root; `display` by name.

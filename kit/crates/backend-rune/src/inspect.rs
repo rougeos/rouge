@@ -314,7 +314,7 @@ impl Inspector for RuneInspector {
         // Read by the view, which hands it to the renderer for each build it makes.
         let h = crate::HANDLE.get().ok_or("not running")?;
         h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
-            s.reduced_motion_override = on;
+            s.program.reduced_motion_override.set(on);
             tx.instant();
             true
         });
@@ -334,7 +334,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (send, recv) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let mut c = s.tree.counts();
+            let mut c = s.tree().counts();
             c["editors"] = json!(s.editors.len());
             c["template"] = crate::template::counts();
             c["rows"] = crate::rows::counts();
@@ -526,7 +526,7 @@ impl Inspector for RuneInspector {
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
             let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, width: 0.0, height: 0.0 });
-            let _ = tx_r.send(f(CoreView { tree: &s.tree, overrides: &s.overrides, env }));
+            let _ = tx_r.send(f(CoreView { tree: &s.tree(), overrides: &s.overrides(), env }));
             false
         });
         rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())?
@@ -537,7 +537,7 @@ impl Inspector for RuneInspector {
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
             let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, width: 0.0, height: 0.0 });
-            let r = f(CoreEdit { tree: &mut s.tree, overrides: &mut s.overrides, env });
+            let r = f(CoreEdit { tree: &mut s.tree_mut(), overrides: &mut s.overrides_mut(), env });
             let _ = tx_r.send(r);
             true
         });

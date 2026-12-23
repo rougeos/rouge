@@ -249,7 +249,7 @@ pub(crate) fn before_build() {
 
 /// Whether node `id` is still an overlay that goes to a popup, in the window's tree.
 fn still_wanted(h: &Host, id: NodeId) -> bool {
-    h.tree.nodes.get(&id).and_then(|n| n.props.overlay.as_ref()).is_some_and(|o| {
+    h.tree().nodes.get(&id).and_then(|n| n.props.overlay.as_ref()).is_some_and(|o| {
         enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive
     }) && crate::overlay::attached(h, id)
 }
@@ -592,7 +592,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         // Which popup each node of this view is drawn in, for its points (`point_in_window`).
         let owners = OWNERS_NEXT.with(|n| {
             let mut n = n.borrow_mut();
-            n.retain(|id, owner| h.tree.nodes.contains_key(id) && s.wanted.contains_key(owner));
+            n.retain(|id, owner| h.tree().nodes.contains_key(id) && s.wanted.contains_key(owner));
             n.clone()
         });
         {

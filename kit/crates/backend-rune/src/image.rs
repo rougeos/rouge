@@ -363,7 +363,7 @@ fn publish(entry: &Entry) {
 }
 
 fn is_alive(h: &Host, id: NodeId) -> bool {
-    h.tree.nodes.get(&id).is_some_and(|n| n.kind == kit_core::protocol::Kind::Image)
+    h.tree().nodes.get(&id).is_some_and(|n| n.kind == kit_core::protocol::Kind::Image)
 }
 
 /// After each view build: forgets the entries of image nodes that are gone, so their pictures'

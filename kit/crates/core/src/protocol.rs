@@ -40,6 +40,9 @@ pub enum Kind {
     /// ([`crate::shell::ShellSurface`]) says where. Only at the top of the tree; laid out as a
     /// view inside it (`docs/shell-surfaces.md`).
     ShellSurface,
+    /// A window of the app, with what it shows inside: only at the top of the tree. An app that
+    /// sends none has one window all the same, which draws what is at the top.
+    Window,
     /// A picture from a file or from bytes, fitted to its box: its `image` prop
     /// ([`crate::image::Image`]). Laid out as a view; its children are drawn over the picture
     /// (`docs/images.md`).
@@ -60,6 +63,7 @@ impl Kind {
             "scene" => Kind::Scene,
             "icon" => Kind::Icon,
             "shell_surface" => Kind::ShellSurface,
+            "window" => Kind::Window,
             "image" => Kind::Image,
             _ => return None,
         })
@@ -78,8 +82,15 @@ impl Kind {
             Kind::Scene => "scene",
             Kind::Icon => "icon",
             Kind::ShellSurface => "shell_surface",
+            Kind::Window => "window",
             Kind::Image => "image",
         }
+    }
+
+    /// Whether a node of this kind is a root: at the top of the tree only, and drawn on its own,
+    /// in a surface or a window ([`crate::tree::Tree::roots`]).
+    pub fn is_root(self) -> bool {
+        matches!(self, Kind::ShellSurface | Kind::Window)
     }
 }
 

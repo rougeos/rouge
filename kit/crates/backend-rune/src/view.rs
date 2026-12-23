@@ -69,7 +69,8 @@ fn follows_neighbours(n: &kit_core::tree::Node) -> bool {
 pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     // Taken first, so a cached subtree cannot leave it set for the next element.
     let row_root = crate::rows::take_row_root();
-    let Some(n) = h.tree.nodes.get(&id) else { return el() };
+    let tree = h.tree();
+    let Some(n) = tree.nodes.get(&id) else { return el() };
     // A subtree with no text input and no virtual list is reused while its version, the
     // breakpoint, the appearance, what it inherits and the curve it follows are unchanged. (An
     // input's editor lives outside the tree's versions, so subtrees with inputs are rebuilt.)
@@ -86,16 +87,16 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // An element beside groups starts as their forced press says (a preview's pressed
         // neighbour), which its own version does not see.
         if follows_neighbours(n)
-            && let Some(parent) = h.tree.nodes.get(&n.parent)
+            && let Some(parent) = tree.nodes.get(&n.parent)
         {
-            for s in crate::group_press::neighbours(&parent.children, id, |s| h.tree.nodes.get(&s).is_some_and(is_group)) {
-                ver = mix(ver, h.tree.nodes[&s].props.forced().press as u64 + 1);
+            for s in crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(is_group)) {
+                ver = mix(ver, tree.nodes[&s].props.forced().press as u64 + 1);
             }
         }
         // What the window's own controls take, for the element that holds them (window.rs).
         ver = mix(ver, crate::window::version());
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
-        if h.tree.window_relative {
+        if tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
         }
         // The memo's id becomes the element's key, so it is the node's own key; for a scroll area
@@ -111,14 +112,15 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
 /// `row_root`: the element is the root of a list's row (rows::row_root).
 fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>, row_root: bool) -> El {
     h.built.set(h.built.get() + 1);
-    let n = &h.tree.nodes[&id];
+    let tree = h.tree();
+    let n = &tree.nodes[&id];
     let p = &n.props;
     // An element marked inactive draws itself and its subtree as in an inactive window, and one
     // that names an appearance in it (overlays opened from inside included: they are built here).
     let env = env.within(p);
     // tw, then style, resolved for the environment and states, with the forced interaction
     // states (the `force` prop and review requests, joined in the core) painted in.
-    let (mut st, forced_ring) = h.overrides.effective_style(&h.tree, id, &env);
+    let (mut st, forced_ring) = h.overrides().effective_style(&tree, id, &env);
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
     if n.kind == Kind::Input
@@ -132,6 +134,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let mut e = match n.kind {
         Kind::View => {
             if st.dir == Some(Direction::Row) { row() } else { col() }
+        }
+        // A window's content fills it.
+        Kind::Window => {
+            let e = if st.dir == Some(Direction::Row) { row() } else { col() };
+            e.w_full().h_full().min_h(0.0)
         }
         Kind::ShellSurface => crate::shell::element(id, p.shell.as_ref(), st.dir == Some(Direction::Row)),
         Kind::Image => crate::image::element(id, &n.key, p.image.as_ref(), p.ev, st.dir == Some(Direction::Row), st.radius.unwrap_or(0.0)),
@@ -178,13 +185,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     est,
                     move |h: &Host, i| -> Cow<'_, str> { Cow::Owned(crate::rows::key(h, id, i)) },
                     // A row the core lacks is waited for, not drawn empty (D70; rows.rs).
-                    move |h: &Host, i| match h.tree.row(id, i) {
-                        Some(c) => {
-                            crate::rows::built(id, i, false);
-                            crate::rows::row_root();
-                            build(h, c, &inh3, env, None)
+                    move |h: &Host, i| {
+                        let row = h.tree().row(id, i);
+                        match row {
+                            Some(c) => {
+                                crate::rows::built(id, i, false);
+                                crate::rows::row_root();
+                                build(h, c, &inh3, env, None)
+                            }
+                            None => crate::rows::missing(h, id, i, count, est, &inh3, env),
                         }
-                        None => crate::rows::missing(h, id, i, count, est, &inh3, env),
                     },
                 )
                 .virtual_rows_version(n.ver);
@@ -206,7 +216,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
         // never built on their own.
-        Kind::Text if kit_core::paragraph::Paragraph::is_paragraph(&h.tree, id) => {
+        Kind::Text if kit_core::paragraph::Paragraph::is_paragraph(&tree, id) => {
             let e = crate::paragraph::element(h, id, &inh2, &ts, env);
             paint::apply_text(e, &st, &inh2, dark)
         }
@@ -283,14 +293,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
             e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| {
                 let Some(v) = h.editors.get(&id).map(|e| e.text.clone()) else { return };
-                if let Some(seq) = h.tree.input_edited(id, &v) {
+                let seq = h.tree_mut().input_edited(id, &v);
+                if let Some(seq) = seq {
                     emit(Event::Input { id, v, seq })
                 }
             });
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
-                    if let (Some(ed), Some(i)) = (h.editors.get(&id), h.tree.inputs.get(&id)) {
-                        emit(Event::Submit { id, v: ed.text.clone(), seq: i.seq })
+                    let seq = h.tree().inputs.get(&id).map(|i| i.seq);
+                    if let (Some(ed), Some(seq)) = (h.editors.get(&id), seq) {
+                        emit(Event::Submit { id, v: ed.text.clone(), seq })
                     }
                     tx.live_only();
                 });
@@ -449,7 +461,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     {
         e = e.live_offset(&offset);
     }
-    let is_parent_of_dragged = n.children.iter().any(|c| h.tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
+    let is_parent_of_dragged = n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
     if p.listens(listen::MEASURE) || p.measure || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
@@ -631,11 +643,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         let fill = pair(st.fill.as_ref(), a.fill.as_ref());
         let border = pair(st.bc.as_ref(), a.bc.as_ref());
         if (fill.is_some() || border.is_some())
-            && let Some(parent) = h.tree.nodes.get(&n.parent)
+            && let Some(parent) = tree.nodes.get(&n.parent)
         {
-            let groups: Vec<_> = crate::group_press::neighbours(&parent.children, id, |s| h.tree.nodes.get(&s).is_some_and(is_group))
+            let groups: Vec<_> = crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(is_group))
                 .into_iter()
-                .map(|s| (s, h.tree.nodes[&s].props.forced().press))
+                .map(|s| (s, tree.nodes[&s].props.forced().press))
                 .collect();
             e = crate::group_press::adjacent(e, id, &groups, fill, border, p.forced().press);
         }
@@ -653,8 +665,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if group {
         e = crate::group_press::group(e, id);
     }
-    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Image) {
-        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
+    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
+        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(own_curve)));
         if group {
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
@@ -704,7 +716,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
 
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
-    let overlay = h.tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref());
+    let tree = h.tree();
+    let overlay = tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref());
     // The overlays inside this one (a submenu in its menu) know what they are inside.
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::enter(c, overlay);
@@ -717,16 +730,27 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     }
 }
 
+/// Adds to `parent` what the root this state draws holds (`Tree::drawn_in`).
+fn content(h: &Host, mut parent: El, env: Env) -> El {
+    let tree = h.tree();
+    let inh = Inherited::default();
+    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(own_curve)));
+    for c in tree.drawn_in(h.root) {
+        parent = child(h, parent, c, &inh, env, flow)
+    }
+    parent
+}
+
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
     crate::display_scale::seen(cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: crate::material::is_translucent(h), width, height };
+    let env = Env { dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: crate::material::is_translucent(h), width, height };
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
-    if let Some(on) = h.reduced_motion_override {
+    if let Some(on) = h.program.reduced_motion_override.get() {
         cx.reduced_motion(on);
     }
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
@@ -735,7 +759,6 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::window::before_build(cx);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::before_build();
-    let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = if crate::shell::active() {
         // A shell surface: transparent, and as large as the surface's element on the axes the
@@ -757,10 +780,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
         // leaving the window closes what a press outside would close (activation.rs, T560).
         .on_window_focus(crate::activation::keyboard);
-    let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
-    for &c in &h.tree.root {
-        root = child(h, root, c, &inh, env, flow)
-    }
+    root = content(h, root, env);
     // The window's edge, over the content and under what opens over it (shape.rs).
     if let Some(rim) = crate::shape::rim(cx, env.dark) {
         root = root.child(rim)
@@ -792,14 +812,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
 /// no window hooks, no pruning of the window's pictures, no stats).
 pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, translucent: false, width, height };
-    let inh = Inherited::default();
-    let mut root = col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE);
-    let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
-    for &c in &h.tree.root {
-        root = child(h, root, c, &inh, env, flow)
-    }
-    root
+    let env = Env { dark: h.program.dark_override.get().unwrap_or(false), inactive: h.window_inactive, translucent: false, width, height };
+    content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {

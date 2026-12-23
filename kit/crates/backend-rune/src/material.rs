@@ -52,7 +52,7 @@ use std::collections::HashMap;
 
 use kit_core::NodeId;
 use kit_core::style::Env;
-use kit_core::tree::Node;
+use kit_core::tree::{Node, Tree};
 use rune::{Cx, El, Live};
 
 use crate::view::Host;
@@ -116,8 +116,8 @@ pub(crate) fn element(e: El, n: &Node, id: NodeId, lands: bool) -> El {
 }
 
 /// The marked elements of the tree, those of the frame being built.
-fn marked(h: &Host) -> impl Iterator<Item = (&NodeId, &Node)> {
-    h.tree.nodes.iter().filter(|(_, n)| n.props.is_window_material)
+fn marked(tree: &Tree) -> impl Iterator<Item = (&NodeId, &Node)> {
+    tree.nodes.iter().filter(|(_, n)| n.props.is_window_material)
 }
 
 /// Whether the frame being built is translucent (`Env::translucent`): the compositor draws the
@@ -126,7 +126,7 @@ fn marked(h: &Host) -> impl Iterator<Item = (&NodeId, &Node)> {
 pub(crate) fn is_translucent(h: &Host) -> bool {
     #[cfg(target_os = "linux")]
     if crate::shape::active() {
-        if marked(h).next().is_some() {
+        if marked(&h.tree()).next().is_some() {
             wl::open_for_window();
         }
         return wl::drawn();
@@ -153,7 +153,7 @@ pub(crate) fn ground(h: &Host, cx: &Cx<Host>, env: &Env) -> Ground {
     if !env.translucent {
         return Ground::Whole;
     }
-    let laid: Vec<(NodeId, [f32; 4])> = marked(h).filter_map(|(id, n)| Some((*id, cx.window_layout(&n.key)?))).filter(|(_, r)| has_area(r)).collect();
+    let laid: Vec<(NodeId, [f32; 4])> = marked(&h.tree()).filter_map(|(id, n)| Some((*id, cx.window_layout(&n.key)?))).filter(|(_, r)| has_area(r)).collect();
     if laid.is_empty() {
         return Ground::Whole;
     }
@@ -196,7 +196,8 @@ pub(crate) fn after_build(h: &Host) {
     if !crate::shape::active() {
         return;
     }
-    PARTS.with(|m| m.borrow_mut().retain(|id, _| h.tree.nodes.get(id).is_some_and(|n| n.props.is_window_material)));
+    let tree = h.tree();
+    PARTS.with(|m| m.borrow_mut().retain(|id, _| tree.nodes.get(id).is_some_and(|n| n.props.is_window_material)));
     if let Some(env) = h.env.get()
         && SIZE.with(|c| c.replace((env.width, env.height))) != (env.width, env.height)
     {

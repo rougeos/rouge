@@ -65,6 +65,14 @@ inputs created, replaced, reconfigured or removed). The backend keeps the state 
 the drawing: Rune's text editors (caret, selection, composition), its live values and its
 element tree.
 
+**One tree in the program, a state for each root.** A root is a node at the top of the tree that is
+drawn on its own: a shell surface, or a window. The Rune backend keeps the tree once
+(`host.rs`, `Program`), on the drawing thread, and each surface or window has a state of its own
+(`Host`) that reads it: the root it draws, its text editors, whether it is active, its last
+environment. A batch is applied to the tree once; what it asks for (focus, scrolling, an input's
+text) is then done in the state of the root that holds the element. For now a program draws one
+root; several are T808.
+
 ## What a backend must provide
 
 What the proof's host asked of Rune, and so what a second backend would have to do:
