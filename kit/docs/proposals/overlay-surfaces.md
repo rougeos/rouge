@@ -515,10 +515,16 @@ without:
 - The patch first told that a menu opened (`AXMenuOpened`), for the number of items it makes
   VoiceOver say. VoiceOver then sends its press to no row. The patch no longer tells it.
 - Our menu list had a group between the menu and its rows: the menu was the surface, and the column
-  in it took the keys. No press reaches a row through that group, inside a window either. The menu is
-  now the column itself, which holds the rows and takes the keys.
+  in it took the keys. No press reaches a row through that group, inside a window either. The
+  surface now takes the keys itself, and the column is only layout.
 
-Both repairs are written and not yet heard with our own menus.
+**A select's list keeps its group.** With its rows directly in a list, VoiceOver selects the row the
+arrows come to. The renderer answers that with a click, and the first arrow chose a value and closed
+the list. Through a group it does not select, and its press still reaches the row.
+
+With the first repair, and the rows directly in the menu, our own menus were heard right: the menu's
+name and the number of its items, each row, and the press chooses. The arrangement as it is now has
+not been heard yet.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
 element they opened from, in the window's points: the popup's place against its root window, less the

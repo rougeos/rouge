@@ -152,10 +152,13 @@ export interface MenuListProps {
 //
 
 // The material (bg-material over backdrop-material, T061), a hairline, radius 12, the soft short shadow (shadow-menu: the
-// Shadows entry's candidate C in light), 4 pt above and below the rows.
+// Shadows entry's candidate C in light), 4 pt above and below the rows. It takes the keys. The
+// highlighted row shows where they are, so it draws no ring (focus.ts, NO_FOCUS_RING): without the
+// class the renderer's own went around the whole menu.
 const Surface = tiwi.view`
   flex
   flex-col
+  outline-none
   py-1
   min-w-40
   rounded-xl
@@ -168,14 +171,10 @@ const Surface = tiwi.view`
   shadow-menu
 `;
 
-// The rows' column, which takes the keys. It is the menu for a screen reader, not the surface around
-// it: with a group between a menu and its rows, VoiceOver's own press does nothing on a row (T535).
-// The highlighted row shows where the keys are, so it draws no ring (focus.ts, NO_FOCUS_RING):
-// without the class the renderer's own went around the whole menu.
+// The rows' column.
 const Rows = tiwi.view`
   flex
   flex-col
-  outline-none
 `;
 
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
@@ -503,17 +502,19 @@ export const MenuList: FC<MenuListProps> = props => {
       overlay={isPreview ? { ...overlay, modal: false } : overlay}
       onDismiss={overlay.modal ? onClose : undefined}
       onPointerMove={onMove}
+      role={role}
+      aria-label={label}
       testID={testID}
+      focusable={!keysTo}
+      aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
+      keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
+      onKeyDown={keysTo ? undefined : onKey}
       style={minWidth ? { min_w: minWidth } : undefined}
     >
-      <Rows
-        role={role}
-        aria-label={label}
-        focusable={!keysTo}
-        aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
-        keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
-        onKeyDown={keysTo ? undefined : onKey}
-      >
+      {/* On macOS a menu's rows sit in the menu itself, or VoiceOver's press does not reach them.
+          A list box's sit in a group: directly in a list, VoiceOver selects the row the arrows come
+          to, and that chooses it (T535). */}
+      <Rows role={role === "listbox" ? "group" : undefined}>
         <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
