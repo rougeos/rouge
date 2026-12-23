@@ -99,6 +99,8 @@ def case(name, change=None, drop_in=None):
         app = wait_for(lambda: active(APP), 20)
         p = props(APP, "After", "PartOf", "NRestarts", "Result")
         check(f"{name}: started with the session, no window", code == 0 and app and windows() == [], {"start": [code, said[-300:]], "app": app, "windows": windows(), "result": p.get("Result")})
+        if not app:
+            return
         check(f"{name}: after the session's target and part of it", all("graphical-session.target" in p.get(k, "").split() for k in ("After", "PartOf")), {"PartOf": p.get("PartOf")})
         t0, rounds = time.monotonic(), []
         for _ in range(TIMES):
@@ -115,7 +117,7 @@ def case(name, change=None, drop_in=None):
               {"took_s": round(took, 1), "rounds": rounds, "app": props(APP, "ActiveState", "SubState", "Result", "NRestarts")})
         t = time.monotonic()
         call = run("gdbus", "call", "--session", "--timeout", "25", "--dest", ID, "--object-path", "/" + ID.replace(".", "/"),
-                   "--method", "org.freedesktop.Application.Activate", "{}", timeout=40)
+                   "--method", "org.freedesktop.Application.Activate", "@a{sv} {}", timeout=40)
         answered = time.monotonic() - t
         shown = wait_for(windows, 15)
         check(f"{name}: then a launch opens its window", call[0] == 0 and shown and shown[0]["app_id"] == ID,
@@ -154,7 +156,7 @@ Restart=on-failure
 RestartSec=1
 """)
 write(f"{UNITS}/graphical-session.target.d/50-rouge-compositor.conf", open(f"{REPO}/os/files/test-session/graphical-session.target.conf").read())
-ctl("set-environment", "RUNE_CPU_FIRST=only", "DO_NOT_TRACK=1")
+ctl("set-environment", "RUNE_CPU_FIRST=only", "DO_NOT_TRACK=1", "PATH=" + os.environ["PATH"])
 
 only = sys.argv[4:]
 CASES = {

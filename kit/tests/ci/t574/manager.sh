@@ -3,13 +3,11 @@
 # that systemd did not start, in the group a sign-in would give it. Run as that user, with sudo.
 set -euo pipefail
 u=$(id -u) g=$(id -g) root=/sys/fs/cgroup
-[ -e /usr/lib/systemd/systemd ] && [ -e /usr/lib/systemd/user/graphical-session.target ] && [ -e /usr/lib/systemd/user/dbus.socket ] \
+[ -e /usr/lib/systemd/systemd ] && [ -e /usr/lib/systemd/user/graphical-session.target ] && [ -e /usr/lib/systemd/user/dbus.socket ] && [ -e /usr/lib/systemd/user/dbus-daemon.service ] \
   || sudo dnf -y -q --setopt=install_weak_deps=False install systemd dbus-daemon dbus-common >/dev/null
-# The bus as the manager's unit, whichever of the two is installed.
+# The bus as the manager's unit: the reference one, whose 120 s hold of a call the launches are written for.
 mkdir -p "$HOME/.config/systemd/user"
-for b in dbus-broker dbus-daemon; do
-  [ -e "/usr/lib/systemd/user/$b.service" ] && { ln -sfn "/usr/lib/systemd/user/$b.service" "$HOME/.config/systemd/user/dbus.service"; echo "the bus: $b"; break; }
-done
+ln -sfn /usr/lib/systemd/user/dbus-daemon.service "$HOME/.config/systemd/user/dbus.service"
 sudo mkdir -p /run/systemd/system "/run/user/$u"; sudo chown "$u:$g" "/run/user/$u"; sudo chmod 700 "/run/user/$u"
 # No process may stay in a group whose children have controllers.
 sudo mkdir -p "$root/rest"
