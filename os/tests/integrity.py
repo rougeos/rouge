@@ -3203,6 +3203,8 @@ if sys.argv[2] == "window":
     sys.exit(0)
 if sys.argv[2] == "node":
     walk(ask({"op": "tree"}), lambda n: n.get("id") == sys.argv[3])
+elif sys.argv[2] == "textboxes":
+    walk(ask({"op": "tree"}), lambda n: n.get("role") == "textbox")
 else:
     walk(ask({"op": "tree"}), lambda n: bool(n.get("misspelled")))
 print(json.dumps(out))
@@ -3915,6 +3917,11 @@ def t_play():
         # value (the keymap through libxkbcommon, loaded by name; T042).
         checks["the keys typed are read back as the field's value"] = any(
             isinstance(m, dict) and m.get("value") == "the wrnog word" for m in marked)
+        # Evidence only: every text field with its value, so that a failure
+        # says whether the keys reached a field (run 51143501673 printed an
+        # empty list of marked fields and nothing else).
+        _, o_tb = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} textboxes 2>&1 | tail -1", timeout=60)
+        ev.append(f"--- Messages' text fields after the typing (recorded): {o_tb.strip()[-600:]}")
         ev.append(f"--- Messages with its inspect interface (rc {rc})\n{out}\n--- 'the wrnog word' typed, nothing pressed first; "
                   f"fields with marks, and their values: {marked}")
         # What draws Messages' window under the shipped painter setting, and
@@ -4436,7 +4443,12 @@ def t_play():
             except (ValueError, IndexError):
                 return {"ok": False, "error": f"no reading: {o.strip()[-200:]}"}
             return r if isinstance(r, dict) else {"ok": False, "error": "not an object"}
-        rows_before = rows()
+        # The name can be owned before Files has made its table: a reading
+        # that fails is tried again for 20 s, and its error kept if it stays.
+        rows_before, end_rb = rows(), time.time() + 20
+        while rows_before.get("ok") is not True and time.time() < end_rb:
+            time.sleep(2)
+            rows_before = rows()
         f_2b = files_state()
         no_window_2 = f_2b.get("windows_ok") is True and f_2b["windows"] == []
         rc_o2, o_o2 = rcrun(f"{mgr} gio open /home/{u}/user/{child}", timeout=60, lines=4)
