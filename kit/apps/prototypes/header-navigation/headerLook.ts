@@ -37,7 +37,7 @@ export interface HeaderLook {
   readonly placement: HeaderPlacement;
   /** The header's buttons: 24 pt (regular) or 28 pt (large, as in a window's toolbar). */
   readonly controlSize: "regular" | "large";
-  /** Back on a fill, as a toolbar's buttons are, or its icon alone until pressed. */
+  /** The header's buttons on a gray background, as a toolbar's are, or their icons alone until pressed. */
   readonly backFill: "filled" | "plain";
   readonly material: HeaderMaterial;
   /** The backdrop blur's radius, in points. */
@@ -81,7 +81,7 @@ export const LOOKS: readonly NamedLook[] = [
   {
     id: "heading",
     label: "Heading: 20 pt",
-    note: "The title as the page's heading, on the edge of the panels below it, 16 pt under the toolbar's line.",
+    note: "The title as the page's heading, in a 60 pt header with 16 pt above and below its buttons.",
     look: { titlePlace: "header", titleSize: 20, titleWeight: "600", line: "header", height: 60, placement: "column", controlSize: "large", backFill: "filled", material: "soft", blur: 16, tint: 0.7 },
   },
   {

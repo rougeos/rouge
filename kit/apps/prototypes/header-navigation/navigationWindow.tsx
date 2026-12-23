@@ -5,8 +5,8 @@
 // its header sits beside the lights and the toolbar's button over the sidebar (owner, 2026-12-23:
 // "add a button in the toolbar, above the sidebar, so that I can see how this now header component
 // aligns with toolbars"). The header is one of four patterns (`pattern`) in one look (`look`,
-// headerLook.ts); every other part of the window is the same, so they can be compared on the same
-// pages.
+// headerLook.ts), in a window of one of three shapes (windowShape.ts); every other part of the window
+// is the same, so they can be compared on the same pages.
 //
 // What happens on a page change: the content is the new page's at once, from its top (no
 // entrance animation, D63, components' rule 36), and the title takes the old one's place with the
@@ -19,7 +19,7 @@
 import { useMemo, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
-import { barMetrics, IconButton, Row, SearchField, Sidebar, useMetrics, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
+import { IconButton, Row, SearchField, Sidebar, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
 import { panelLeftClose } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { PAGE_KEYMAP, PAGE_MENUS } from "./commands.ts";
@@ -29,10 +29,11 @@ import { BackHeader } from "./backHeader.tsx";
 import { HistoryHeader } from "./historyHeader.tsx";
 import { PageBody } from "./pageBody.tsx";
 import { PageCommands } from "./pageCommands.tsx";
-import { titleText, underHeader, type HeaderLook } from "./headerLook.ts";
+import { titleText, underHeader } from "./headerLook.ts";
 import { PageHeading } from "./pageHeading.tsx";
 import { ParentHeader } from "./parentHeader.tsx";
 import { PathHeader } from "./pathHeader.tsx";
+import { lookInShape, shapeMetrics, type HeaderPreview } from "./windowShape.ts";
 import { SearchResults } from "./searchResults.tsx";
 
 //
@@ -67,8 +68,8 @@ const SECTIONS: SidebarSection[] = [
 
 interface NavigationWindowProps {
   readonly pattern: HeaderPattern;
-  /** The header's and its title's look (headerLook.ts). */
-  readonly look: HeaderLook;
+  /** The header's look (headerLook.ts) and the window's shape around it (windowShape.ts). */
+  readonly preview: HeaderPreview;
   /** The window's row in the database: two windows with one id show one place. */
   readonly windowId: string;
   /** Where a window with no row yet starts. */
@@ -117,13 +118,13 @@ const SearchBox = tiwi.view`
 `;
 
 // The content's column, drawn over the bar's place (a negative top margin of the bar's height,
-// set in the component) so that the card starts at the toolbar inset below the window's top.
+// set in the component) so that the card starts at the toolbar inset below the window's top, or at the
+// top itself with no panel (its top padding, set there too).
 const FullHeight = tiwi.view`
   flex
   flex-col
   grow
   min-w-0
-  pt-2
 `;
 
 const PageScroll = tiwi.scroll`
@@ -137,7 +138,7 @@ const PageScroll = tiwi.scroll`
 //
 
 export const NavigationWindow: FC<NavigationWindowProps> = props => {
-  const { pattern, look, windowId, start, width, height, isInitiallyAtEnd, testID } = props;
+  const { pattern, preview, windowId, start, width, height, isInitiallyAtEnd, testID } = props;
   const registry = useCommandRegistry(PAGE_KEYMAP, PAGE_MENUS);
   const place = usePagePlace(windowId, pattern === "history" ? "history" : "parent", start);
   const [query, setQuery] = useState("");
@@ -145,7 +146,8 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
   const [isTitleUnder, setTitleUnder] = useState(isInitiallyAtEnd === true);
   const [firstPage] = useState(place.path[place.path.length - 1]);
   const results = useMemo(() => searchPages(query), [query]);
-  const bar = barMetrics(useMetrics("large").height);
+  const look = lookInShape(preview.shape, preview.look);
+  const { bar, inset } = shapeMetrics(preview.shape, look);
 
   const isSearching = query.trim() !== "";
   const page = PAGES[place.path[place.path.length - 1] ?? ""] ?? AREAS[0]!;
@@ -184,7 +186,7 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
   return (
     <CommandWindow registry={registry}>
       <PageCommands canGoBack={isSearching || place.canGoBack} canGoForward={!isSearching && place.canGoForward} onBack={back} onForward={place.forward} />
-      <WindowFrame title={t`Settings`} width={width} height={height} toolbar={<view role="none" />} layout="unified" testID={testID}>
+      <WindowFrame title={t`Settings`} width={width} height={height} toolbar={<view role="none" />} layout="unified" barPreview={bar} chromePreview={preview.shape === "full" ? "no-card" : undefined} testID={testID}>
         <Body role="none">
           <SidePane role="none">
             <ToolbarRow role="none" style={{ mt: -bar.height, h: bar.height }}>
@@ -197,7 +199,7 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
             <Sidebar label={t`Areas`} sections={SECTIONS} selected={isSearching ? null : place.path[0] ?? null} testID={`${testID}-areas`}
               onSelect={(id) => { setQuery(""); place.show([id]); }} />
           </SidePane>
-          <FullHeight role="none" style={{ mt: -bar.height }}>
+          <FullHeight role="none" style={{ mt: -bar.height, pt: inset }}>
             <WindowContent testID={`${testID}-content`}>
               <PageScroll key={pageKey} role="none" initialScroll={isInitiallyAtEnd && page.id === firstPage ? "end" : undefined}
                 style={underHeader(look)} testID={`${testID}-scroll`} onScroll={({ y }) => setTitleUnder(y > HEADING_TOP + titleText(look.titleSize, look.titleWeight).lh)}>

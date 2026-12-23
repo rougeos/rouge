@@ -11,8 +11,9 @@ import { createContext, useContext } from "react";
 export type WindowLayout = "divided" | "unified";
 
 /** Previews only, for the canvas's comparison of the unified layout's tone: the window's
- *  background on `surface-3` instead of the chrome tone, or the card without its hairline. */
-export type WindowChromePreview = "surface-3" | "no-card-line";
+ *  background on `surface-3` instead of the chrome tone, the card without its hairline, or no card
+ *  at all: the content to the window's edges, a hairline beside the sidebar (T545). */
+export type WindowChromePreview = "surface-3" | "no-card-line" | "no-card";
 
 /** What a desktop that draws its windows itself (the canvas's desktop example; a window
  *  manager's own windows are moved by the window manager) gives the frames inside it: a

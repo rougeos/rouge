@@ -16,16 +16,16 @@ import { native, TemplateList, when, type HostNode } from "@rouge-kit/react";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { arrowUp, squarePen } from "@rouge-kit/icons";
+import { arrowUp, phoneCall, squarePen, video } from "@rouge-kit/icons";
 import { barMetrics, IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage, type ThreadRecord } from "./format.ts";
 import { strings } from "./strings.ts";
-import { underHeader, type HeaderLook } from "../header-navigation/headerLook.ts";
-import { PageHeaderBar } from "../header-navigation/pageHeaderBar.tsx";
-import { PageTitle } from "../header-navigation/pageTitle.tsx";
+import { ActionsHeader, type HeaderAction } from "../header-navigation/actionsHeader.tsx";
+import { underHeader } from "../header-navigation/headerLook.ts";
+import { lookInShape, shapeMetrics, type HeaderPreview } from "../header-navigation/windowShape.ts";
 
 //
 // Types.
@@ -45,6 +45,12 @@ interface Conversation {
 //
 
 const STAMP_TEXT = { size: 11, lh: 14 } as const;
+
+/** The two buttons of the previewed header (`headerPreview`): examples, they do nothing. */
+const HEADER_ACTIONS: readonly HeaderAction[] = [
+  { id: "call", label: strings.call, icon: phoneCall },
+  { id: "video", label: strings.videoCall, icon: video },
+];
 
 const CONVERSATIONS_SQL = `
   SELECT c.id, p.name, p.initials,
@@ -78,9 +84,9 @@ export interface MessagesProps {
   readonly layout?: WindowLayout;
   /** Where the window controls sit (WindowFrame). */
   readonly controls?: "start" | "end";
-  /** T545's design round: the name in the header Settings' pages have, in this look, in place of the
-   *  header below. Unified only. */
-  readonly headerLook?: HeaderLook;
+  /** T545's design round: the name in the header Settings' pages have, centered, with two buttons at
+   *  its end, in place of the header below, and the window's shape around it. Unified only. */
+  readonly headerPreview?: HeaderPreview;
   /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
   readonly menuBar?: ReactNode;
   readonly testID?: string;
@@ -327,7 +333,7 @@ const HeaderTitle = tiwi.text`
 export const Messages: FC<MessagesProps> = props => {
   const {
     start = LONG, width = 980, height = 640, isActive = true, isAppWindow, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified",
-    controls, headerLook, menuBar, testID = "messages",
+    controls, headerPreview, menuBar, testID = "messages",
   } = props;
   const db = useFakeDb();
   const now = useNow();
@@ -412,7 +418,10 @@ export const Messages: FC<MessagesProps> = props => {
 
   const isUnified = layout === "unified";
   // The bar's height, as WindowFrame sets it for its default toolbar size (large).
-  const bar = barMetrics(useMetrics("large").height);
+  const standardBar = barMetrics(useMetrics("large").height);
+  const headerLook = isUnified && headerPreview ? lookInShape(headerPreview.shape, headerPreview.look) : undefined;
+  const shape = headerPreview && headerLook ? shapeMetrics(headerPreview.shape, headerLook) : undefined;
+  const bar = shape?.bar ?? standardBar;
 
   // Unified, the bar holds the window's lights only (an empty toolbar keeps it a toolbar's
   // height); the name is in the content's header. Divided, as before: the toolbar's title.
@@ -427,10 +436,10 @@ export const Messages: FC<MessagesProps> = props => {
   // desktop prototype's other layout) keeps the content under it.
   // The New Message button shows where the lights' row is right above the side pane.
   const hasCompose = isUnified && !menuBar;
-  const wrap = (content: ReactNode) => (isUnified && !menuBar ? <Column role="none" style={{ mt: -bar.height }}>{content}</Column> : content);
+  const wrap = (content: ReactNode) => (isUnified && !menuBar ? <Column role="none" style={{ mt: -bar.height, ...(shape ? { pt: shape.inset } : {}) }}>{content}</Column> : content);
 
   return (
-    <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
+    <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} barPreview={shape?.bar} chromePreview={shape && headerPreview?.shape === "full" ? "no-card" : undefined} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           {hasCompose ? (
@@ -465,7 +474,7 @@ export const Messages: FC<MessagesProps> = props => {
               shouldFollowEnd
               listRef={threadRef}
               $inset={isUnified ? "header" : "none"}
-              style={isUnified && headerLook ? underHeader(headerLook) : undefined}
+              style={headerLook ? underHeader(headerLook) : undefined}
               testID={`${testID}-thread`}
               row={(m) => (
                 <Item role="listitem" aria-label={m.label} testID={`${testID}-m-${m.id}`} $gap={m.gap.is("turn", "same")}>
@@ -481,10 +490,8 @@ export const Messages: FC<MessagesProps> = props => {
               )}
             />
           )}
-          {isUnified && headerLook ? (
-            <PageHeaderBar look={headerLook} isStartPlain={false} testID={`${testID}-header`}>
-              {person ? <PageTitle look={headerLook} title={person} isTitleInPage={false} align="start" testID={`${testID}-header-title`} /> : null}
-            </PageHeaderBar>
+          {headerLook ? (
+            person ? <ActionsHeader look={headerLook} title={person} actions={HEADER_ACTIONS} testID={`${testID}-header`} /> : null
           ) : isUnified ? (
             <Header role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
               {person ? <HeaderTitle role="heading" testID={`${testID}-header-title`}>{person}</HeaderTitle> : null}

@@ -5,6 +5,8 @@ export const strings = {
   search: "Search",
   newMessage: "New Message",
   details: "Details",
+  call: "Call",
+  videoCall: "Video Call",
   message: "Message",
   send: "Send",
   you: "You",
