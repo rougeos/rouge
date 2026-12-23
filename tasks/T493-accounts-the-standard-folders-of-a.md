@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T07:12Z
+updated: 2026-12-23T07:23Z
 ---
 
 ## Goal
@@ -71,3 +71,5 @@ One thing this does not change: Home itself is the folder named user on disk and
 - 2026-12-23T07:12Z Pushed to base/person-folders with T657: base run 51273430730 (the image, the accounts tests and the graphics group only; the full run comes after it).
   - Here, targeted tests only: the new folder's test passes on real LUKS and btrfs in the build machine, and so does its neighbour that closes a held folder.
   - The full cargo test that was already compiling ended with 82 passed and 37 failed. The two failures looked at come from the machine: it has an account with ID 1000, which the tests' records use. The image's build runs the same suite.
+- 2026-12-23T07:23Z Both outside reviews' changes are in and pushed: Templates and Public are written as disabled ($HOME/), and the stage's chmod fails closed, with a check that the stage is a directory, root's, 0700.
+  - The two tests this touches pass here; the push replaces run 51273430730. Nothing in our session starts autostart entries, so xdg-user-dirs' entry does not run; the preset says so.

@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:05Z
+updated: 2026-12-23T06:55Z
 ---
 
 ## Goal
@@ -200,3 +200,4 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-23T06:03Z Merged main and the blur's head 04c6f4259 for the joint landing; pushed 013ffd6e1 [skip ci]: pin kept c1ac1d45 (every lock and manifest hunk differed only by the rev), changes.md keeps every entry, the final wording on top.
 - 2026-12-23T06:04Z Train merge for the joint run: pushed 723de628c [skip ci] with main b84653c30, t530 04c6f4259, t535 e95c9296f, t596 5aac5949c; one conflict, changes.md, entries kept in landing order; pin c1ac1d45.
 - 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.

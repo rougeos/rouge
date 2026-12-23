@@ -1,11 +1,11 @@
 ---
 id: T640
 title: Pictures decoded in confinement: what the image offers for thumbnails and previews
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:15Z
+updated: 2026-12-23T07:21Z
 ---
 
 ## Goal
@@ -65,3 +65,7 @@ This task finds that out and says what the base offers the framework for decodin
   - The VM, its disk and the files in the build machine are removed.
 - 2026-12-23T07:15Z Coordinator: another user of the answer: the artwork of what is playing (T555; the owner requires it). One small picture at a time, from a player that may be hostile
   - Say in the answer whether one interface serves artwork, Quick Look and thumbnails, and that a caller names the bwrap sandbox and never leaves the choice to the library
+- 2026-12-23T07:21Z Coordinator: run on the x86_64 test machine: the same as aarch64 in every check. Sandbox 3 to 7 ms a file; 24-megapixel JPEG 131 to 144 ms; PDF page at 2048: 30 ms (small file), 264 ms (large file)
+  - The stock thumbnail command works inside our own sandbox (34 ms for a small picture), so the helper may start from it
+  - The build is T675
+- 2026-12-23T07:21Z done

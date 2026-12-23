@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T06:40Z
+updated: 2026-12-23T07:47Z
 ---
 
 ## Goal
@@ -33,3 +33,20 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
   - R-d: document Linux-only n6_a3 tests in README or make them portable to macOS
 - 2026-12-22T15:45Z Added D227 / T528 namespace rename from os-coordinator (#2268): rename io.rouge.Biometrics to com.rougeos.Biometrics (bus name, D-Bus interface, object path if applicable, D-Bus policy file, D-Bus activation file, systemd unit BusName, allowed-paths, README, and tests) as part of T477 before opening the service to any consumer. Service user names (rouge-apple-*) stay unchanged.
 - 2026-12-23T06:40Z started
+- 2026-12-23T07:36Z Completed all T477 pre-consumer hardening findings and D227 com.rougeos.Biometrics rename on local branch mac/t477-biometrics-hardening (commit 49e7023c473f, SSH-signed, unpushed, 18 files):
+  - D227/T528 rename: io.rouge.Biometrics -> com.rougeos.Biometrics (and /com/rougeos/Biometrics) across code, D-Bus policy (kept root-only), activation, systemd unit, allowed-paths, biometrics.bst, README, and tests; service user rouge-apple-biometrics (UID 851) unchanged.
+  - Closed every T477 outside-review finding with regression tests: N1, N3, N5, N7, N8, N9/A11 (sigaction + self-pipe immediate shutdown wake-up), N10 + startup remark (c), N11, N12 (all 6 points), A1, A2/M11, A6/M10, A8/M14, A10, A12, M6, M7, M9, M12 + 4 MiB control-bus drained byte cap, M13 (in-place heap-pinned secret zeroization), M15, and R-a..R-d.
+  - Verified Linux arm64 (orb -m rouge-base via build/locks/heavy nice -n 15 -j 2): clippy 0 warnings, 59/59 no-default-features tests + 64/64 mock tests pass (debug & release), 454K stripped release binary with 0 mock symbols and 0 old namespace strings; macOS: clippy 0 warnings, 56/56 + 61/61 pass; service-check users passes.
+  - Handed 49e7023c473f to os-coordinator for review and repeated outside security readings.
+- 2026-12-23T07:46Z OS coordinator: 49e7023c4 read by one outside reader for correctness: 27 findings (the security reading is running). It is not merged
+  - Checked: the unit's system-call filter takes away pipe and pipe2, which the new shutdown pipe needs, so the service would not start on a real machine
+  - Third return from review, so its form is questioned: ruled that it moves from its own D-Bus code to the base's service skeleton (a socket, the rouge-peer crate), which removes about half of the findings
+  - It comes after the speaker work, the kernel push and the variant's build: nothing waits for it
+- 2026-12-23T07:46Z os-coordinator ruling (#4288) after correctness outside reading (27 findings, including Finding 1 where SystemCallFilter=~@ipc blocks pipe2 for the shutdown self-pipe):
+  - Park 49e7023c4 locally; do not merge the bespoke D-Bus implementation.
+  - Move rouge-apple-biometrics onto Rouge's reviewed Varlink + rouge-peer service skeleton (os/docs/service.md, os/services/example): deletes dbus.rs (~3,800 lines), D-Bus policy/activation, and bus caller lookup in auth.rs; uses root-only systemd socket activation until both outside readings pass; one connection = one request with close-to-cancel.
+  - Retain backend.rs, uapi.rs, state machine, and secret wiping; fix remaining core findings (3, 7, 8, 9, 12, 13, 16, 17, 18 plus any security-reading items) and add a test running under the unit's own systemd seccomp filter.
+  - Priority order per os-coordinator: Batch 1 (7.4.0-rev2 CI 51273535864) + T600 option (b) speaker protection first, then T477 skeleton move.
+- 2026-12-23T07:47Z OS coordinator: the security reading is in, and covers about half of the source (the harness cut the prompt): seven points to fix before a session may call the service
+  - Sent to the Mac coordinator with what the rewrite must settle: a match after a cancel, sleep, a remote session, one process using up the tries
+  - A one-page design comes to the OS coordinator before the code

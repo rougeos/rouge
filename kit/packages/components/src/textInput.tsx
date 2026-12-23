@@ -39,6 +39,14 @@ export interface TextInputProps {
    *  token (an email address, a URL, a user name, a code) passes `off`. A secure field does
    *  nothing, whatever it is given. */
   readonly spelling?: "off" | "check" | "correct";
+  /** A part of the text the field selects before it first takes the focus: a rename field shows
+   *  "Book list.txt" with "Book list" selected (`{ start: 0, end: name.lastIndexOf(".") }`), so
+   *  that typing replaces the name and keeps ".txt". Offsets index the string as JavaScript does
+   *  (UTF-16 code units); they are clamped to the text and widened to whole characters as a
+   *  person sees them (an emoji sequence, a letter with its accent). It is spent at that first
+   *  focus: focus by code, Tab or `shouldAutoFocus` shows it, a click places its own caret, and
+   *  nothing later sets it again (a render, a new object, a new `value`). */
+  readonly initialSelection?: { readonly start: number; readonly end: number };
   /** The field takes the keyboard focus as it appears: in the window's first frame, or mounted
    *  later (once its data has loaded). Only the first field in tree order that asks takes it,
    *  and only when nothing in the window has the focus and the same change moves none. A field
@@ -195,7 +203,7 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, spelling = "check", shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const m = useMetrics(useControlSize(sizeGiven));
@@ -246,6 +254,7 @@ export const TextInput: FC<TextInputProps> = props => {
         disabled={isDisabled}
         secure={isSecure}
         spelling={spelling}
+        initialSelection={initialSelection}
         autoFocus={shouldAutoFocus}
         forceState={forced.forceState}
         testID={testID}

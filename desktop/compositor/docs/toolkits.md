@@ -28,17 +28,18 @@ Everything here was measured, not read in code, unless it says so.
 | Toolkit | Version measured |
 | --- | --- |
 | GTK 4 | 4.22.5 (PyGObject 3.56.3) |
+| GTK 3 | 3.24.52 |
 | Qt 6 | 6.11.3 (PyQt6 6.11.0), Widgets and Quick |
 | Firefox | 162.0 |
 | Chromium | 159.0.8154.107 |
+| Electron | 45.8.2, the project's own release (Chromium 156) |
 
 What a person runs can differ:
 
 - Apps from Flathub carry the GNOME and KDE runtimes' own GTK and Qt. Those can be a minor version
   away from Fedora's. None of this was run on a Flatpak runtime.
 - The browsers on Flathub are the vendors' own builds of the same engines.
-- Electron is taken to be Chromium. It was not run.
-- GTK 3 and libadwaita's swipes were not run.
+- Libadwaita's swipes were not run.
 
 The cost of the check, measured:
 
@@ -51,15 +52,17 @@ The cost of the check, measured:
 The content's travel for 100 points of finger movement, sent slowly (25 frames of 4 points, then a
 quiet gap, then the stop):
 
-| Toolkit | Points per protocol point | As a wheel's high-resolution value is added | As the `continuous` source |
-| --- | --- | --- | --- |
-| Our apps (T369) | 1 | | |
-| GTK 4 | 2.5 | 4.2 | 2.5 |
-| Qt Widgets, a scroll area | 6 | 4 | 6 |
-| Qt Widgets, a list (rows of 17 points) | 5.1, by whole rows | | |
-| Qt Quick | 1, after the first three frames of each stroke, which it drops | 1 | 1.6 (animated) |
-| Firefox | 4 | 4 | 11.4 |
-| Chromium | 12 | 8 | 12 |
+| Toolkit | Points per protocol point | With a wheel's high-resolution value added | As the `continuous` source | As a wheel |
+| --- | --- | --- | --- | --- |
+| Our apps (T369) | 1 | | | |
+| GTK 4 | 2.5 | 4.2 | 2.5 | 4.2 |
+| GTK 3, a window 500 points tall | 6.3 | | 6.3 | 6.3 |
+| Qt Widgets, a scroll area | 6 | 4 | 6 | 4 |
+| Qt Widgets, a list (rows of 17 points) | 5.1, by whole rows | | | |
+| Qt Quick | 1, after the first three frames of each stroke, which it drops | 1 | 1.6 (animated) | 1.1 (animated) |
+| Firefox | 4 | 4 | 11.4 (animated) | 7.6 (animated) |
+| Chromium | 12 | 8 | 12 | 8 (animated) |
+| Electron | 12 | | | |
 
 So a stroke moves a Chromium page twelve times as far as one of our lists, and a GTK list two and
 a half times as far.
@@ -120,10 +123,56 @@ What each rule of 7.4 turned out to be needed for:
      without the zeros, and in 2 of 4 when the last frames arrive bunched up. At 300 and 400 ms it
      glided in none of 9 tries.
 
-**So, at a catch, our glide must stop its frames and wait 300 ms before the stop**, and need
-send nothing else. That 300 ms is also how much later every app sees the stop: its scroll bar
-fades and its edge returns that much later. Not tried: a client busy in its main thread during
-the glide.
+So a quiet gap of 300 ms before the stop works for every toolkit. Its cost is that every app sees
+the stop that much later: its scroll bar fades and its edge returns later. The next section has an
+ending without the wait. Not tried: a client busy in its main thread during the glide.
+
+### Ending a caught glide without the wait
+
+The owner, 2026-12-23: "can't we send a different kind of event, like a scroll with no momentum or
+something? Or maybe a scroll immediately followed by a stop, so that the app doesn't add momentum?"
+
+The protocol has no scroll that says "no momentum". An app decides for itself: a stop that comes
+while the content is moving fast is, to it, a flick. What it does have is an event that says fingers
+are resting on the touchpad (a hold, of the pointer-gestures protocol). That is what a touch that
+catches a glide is, and our compositor already passes it on for real touches (T449).
+
+The same catch, at about 1,400 points a second. Each cell is the tries in which the toolkit
+glided by itself. A last frame already on its way (up to 28 ms, 336 points in Chromium) is not a glide.
+
+| The ending after the cut | GTK 4 | GTK 3 | Firefox | Chromium | Qt |
+| --- | --- | --- | --- | --- | --- |
+| the stop at once | 4 of 4 | 2 of 2 | 4 of 4 | 8 of 8 | none |
+| 1, 3 or 8 movements of 0 at once, then the stop | all | all | all | all | none |
+| 8 movements of 0 a frame apart (133 ms), then the stop | 4 of 4, short | 2 of 2, short | none of 4 | 8 of 8 | none |
+| 8 movements of 0.01 a frame apart, then the stop | 4 of 4, short | 2 of 2, short | none of 4 | none of 8 | none |
+| 18 movements of 0 a frame apart (300 ms), then the stop | none of 4 | none of 2 | none of 4 | 8 of 8 | none |
+| our glide as the `continuous` source, the stop at once | 4 of 4 | 2 of 2 | see below | none of 8 | none |
+| the resting fingers, then the stop at once | 4 of 4 | 2 of 2 | none of 4 | 8 of 8 | none |
+| the stop at once, stamped 300 ms ahead | none of 4 | none of 10 | none of 4 | 8 of 8 | none |
+| **the stop at once, then the resting fingers** | **none of 12** | 2 of 2 | **none of 12** | **none of 16** | none |
+| the same, the touch lifting after 30 ms | none of 8 | | none of 8 | none of 8 | |
+| the same, one finger resting | none of 4 | | none of 4 | none of 4 | |
+| the same, the fingers scrolling on after 50 ms | none of 8 | | none of 8 | none of 8 | none |
+| the stop stamped 300 ms ahead, then the resting fingers | none of 4 | none of 8 | none of 4 | none of 4 | |
+
+- **The stop at once, then the resting fingers** ends a caught glide in GTK 4, Firefox and
+  Chromium with no wait. Electron does the same (2 of 2, where the stop alone glides in 2 of 2).
+  When the fingers scroll on, the content moves by exactly what is sent.
+- **GTK 3 does not know the resting fingers.** It needs the 300 ms wait, or the stop stamped ahead.
+- **Another source is no way out.** `continuous` cures Chromium only. Firefox then moves 11.4
+  points a point by animated lines and loses its edge stretch. As a wheel, Firefox and Chromium
+  animate each step, about 50 ms behind.
+
+### The scroll bar and the edge
+
+From pictures taken while the content moves, 0.4 s after with the fingers still down, and while it is
+pushed past its top:
+
+- GTK 4 and GTK 3 show the scroll bar while moving and while the fingers rest, and an edge effect,
+  the same for the finger, the `continuous` source and a wheel.
+- Firefox stretches its edge for the finger only.
+- Chromium and Qt drew no edge effect for any source.
 
 ## Making the distances agree: the solutions tried
 
@@ -133,8 +182,38 @@ the glide.
 | **How the toolkit is known**, without a list of apps | From the client's pid (the socket's credentials), the libraries its process maps: `libgtk-4`, `libQt6Widgets` or `libQt6Quick`, `libxul`, the Chromium binary. Right for all five here. The browsers also map GTK 3, so a browser's library wins. | Not tried inside a Flatpak sandbox, whose process the compositor would have to read the same way. A toolkit's library name can change. | Reading a file at a client's start. |
 | **A client that maps none of them** | | It gets the protocol's plain values, as every client does today. | |
 | **The high-resolution value** (`axis_value120`) on finger frames | Nothing. | It changes GTK 4 (2.5 → 4.2), Qt Widgets (6 → 4) and Chromium (12 → 8), and the protocol gives it to wheels only. | |
-| **A setting the toolkit reads** | Firefox: `mousewheel.default.delta_multiplier_y` 25 gives exactly 1, and `apz.gtk.kinetic_scroll.enabled` false removes its own glide (6,000 → 120 points, and none with the multiplier). Chromium: `--enable-features=WaylandUnscaledTouchpadScrolling` gives 2.5 instead of 12; its glide stays. Qt Widgets: the app's wheel lines (1 gives 2). | GTK 4 has none (its factor is a constant in its code, read for the proposal). The `apz.gtk.pangesture.*` prefs did not change Firefox's factor. A setting reaches only the apps we ship or configure (our own browser, D69), not one a person installs into its own profile. | One default per app we ship. |
+| **A setting the toolkit reads** | See the next section: only Firefox's gives exactly our distance. | GTK has none. Firefox's and Qt's change a mouse wheel's distance too. | One default per way an app is installed. |
 | **A patch we carry** | Any factor, in the toolkit. | A patch to GTK or Qt reaches only apps on our base's libraries; Flatpak apps carry their runtime's own. Chromium cannot be built on the owner's machine (AGENTS.md). | A rebase at each release of each toolkit. Not tried. |
+
+## Giving a toolkit its multiplier from outside
+
+The owner, 2026-12-23: "Are there frameworks that we can give a variable too that set the multiplier
+rather than us having to do it on our end? You said Chromium has a setting, can it be set through
+env variable?" Each was run. The variables a program asks for were recorded over a start, a scroll
+and a flick (`test/toolkits/getenv.c`).
+
+| Toolkit | A variable | Another setting from outside | What it gives |
+| --- | --- | --- | --- |
+| GTK 4, GTK 3 | none among those it asks for | none in its settings object | |
+| Qt Widgets | none | with KDE's platform theme, `WheelScrollLines` in a system-wide `kdeglobals` | 2, 6 or 12 for 1, 3 or 6 lines; a wheel click changes with it (1.33, 4, 8) |
+| Qt Quick | `QT_QUICK_FLICKABLE_WHEEL_DECELERATION`, which acts on a wheel and not on the finger | none | nothing to set: it is 0.88 to 1 already |
+| Firefox | `MOZ_DEFAULT_PREFS`, holding preference lines: `mousewheel.default.delta_multiplier_y` 25, `apz.gtk.kinetic_scroll.enabled` false | the same lines in a file in its install folder (`defaults/pref`); `policies.json` does not take them | exactly 1, its own glide gone; a mouse wheel changes with it (7.6 → 1) |
+| Chromium | `CHROME_EXTRA_FLAGS=--enable-features=WaylandUnscaledTouchpadScrolling`, read by the program itself; Fedora's start script also reads `CHROMIUM_USER_FLAGS` | the same feature on its command line | 2.5; the mouse wheel stays at 8 and its own glide stays |
+| Electron | none | its command line only, app by app | 2.5 |
+
+- **Two take a variable, Firefox and Chromium, and only Firefox's gives our distance.** It slows
+  the mouse wheel to an eighth as well. KDE's setting for Qt, at one line, slows it to a third.
+- **Chromium's variable replaces the features named on its command line.** With another feature in
+  the variable, the one on the command line was lost. An app whose start script names features of its
+  own would lose them.
+- **So a variable cannot replace the correction in the compositor**: GTK, Qt and Electron have none.
+  Nor can it be added to it: an app that has both would be corrected twice.
+
+Not run, from public documentation:
+
+- `flatpak override --env=` without an app's name applies to every Flatpak app.
+- Firefox on Flathub reads preferences from a system-wide extension folder
+  (`org.mozilla.firefox.systemconfig`, `defaults/pref`).
 
 ## Knowing a sandboxed app's toolkit
 
@@ -163,7 +242,8 @@ This is argued from the kernel's and Flatpak's documentation. It was not tried.
 ```sh
 sh desktop/compositor/test/toolkits/fetch.sh build/toolkits          # once: about 1 min, 1.4 GB
 python3 desktop/compositor/test/toolkits/toolkits.py --root build/toolkits/root \
-    [--only gtk4,qt-widgets,qt-quick,firefox,chromium] [--cases distance,lift,held,caught,...] \
+    [--only gtk4,gtk3,qt-widgets,qt-quick,firefox,chromium,electron] \
+    [--cases distance,lift,held,caught,stop-hold-0,...] \
     [--repeat N] [--correct gtk4=2.5 ...] [--firefox-pref K=V] [--chromium-flag F] [--env K=V]
 ```
 

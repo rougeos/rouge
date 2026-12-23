@@ -1,0 +1,58 @@
+---
+id: T690
+title: Files: open an entry only if it is a regular file, with no link followed
+status: in-progress
+owner: t641-rename
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T08:31Z
+---
+
+## Goal
+
+An app opens a file by its place in a folder and is sure of what it got: a regular file, read only, not something a link leads to.
+
+Files' thumbnails, Quick Look and Preview each hand an open file to the picture helper (T675, T681). Between listing a folder and opening an entry, the entry can become a link, a pipe or a device. Node's own calls cannot look at an entry before reading it on every processor.
+
+One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so that each app does not write its own.
+
+## Done when
+
+- [x] The interface is written first and agreed with the apps side: what it takes (a folder held open, a name), what it gives (an open file and its size), and each way it refuses
+- [ ] The type is checked before the entry is opened for reading, and no link is followed; checks swap the entry for a link, a pipe and a folder in between
+- [ ] Linux on both processors and macOS, landed on main; Files uses it
+
+## Log
+
+- 2026-12-23T08:08Z started: The interface is written and sent to the kit coordinator, the apps side and the Quick Look work, before any code: openRegularFile(directory, name) in @rouge-kit/fs, and the same operation in Rust. It gives an open file and its size, or says what refused: not a regular file (a link, a folder, something else), missing, not a single name, or the system's code. On Linux the entry is pinned and its type read before anything is opened for reading. macOS has no such pin in its public manual, so a device swapped in at that moment could be opened there, never read; the README will say so.
+- 2026-12-23T08:09Z The interface is written a second time, after the kit coordinator settled what it gives: an OpenFile (a descriptor and close), the one type Quick Look and the picture call also take, with the file's identity, size and times as it was opened.
+  - The caller closes it; nothing is left open by any other answer.
+  - Two answers are awaited before code: the readers' word on it, and whether a Mac may open and close a device swapped in at that moment (never read), since its public manual has no way to pin an entry. On Linux no pipe or device is ever opened.
+- 2026-12-23T08:09Z blocked: waiting for the readers' word on the interface, and for T641 to land
+- 2026-12-23T08:09Z The kit coordinator accepted the interface, with these answers:
+  - What the call read is given as facts (dev, ino, size, mtimeNs, ctimeNs), to compare after the decoding.
+  - An open file that is dropped without close is closed when it is collected, with one line in development.
+  - What was found instead of a file (link, folder, other) stays only if Files treats a link differently from a folder; asked of the apps side.
+  - Linux keeps the strict promise and never opens a pipe or a device; the Mac's weaker one is accepted and goes in the README.
+  - Code starts once T641 is on main and the Files trial has been read.
+- 2026-12-23T08:09Z blocked: waiting for T641 to be on main, for the Files trial's findings, and for the apps side's word on naming what was found
+- 2026-12-23T08:09Z The apps side agrees with the interface, so it is settled.
+  - What was found instead of a file is dropped: Files declines a link, a folder and anything else alike, and the answer is notRegular alone.
+  - A check is added at their word: closing twice must not close a descriptor that was given to something else in between.
+  - The Files trial, first cases (Linux arm64, throwaway files): pinning an entry and reading it through the pin works, and a changed file and a changed folder were noticed. It runs again on Linux's own storage, with the swaps.
+- 2026-12-23T08:09Z checked: The interface is written first and agreed with the apps side: what it takes (a folder held open, a name), what it gives (an open file and its size), and each way it refuses
+- 2026-12-23T08:09Z blocked: waiting for T641 to be on main and for the rest of the Files trial
+- 2026-12-23T08:09Z The interface as settled, in @rouge-kit/fs:
+  - openRegularFile(directory: FileHandle | number, name: string or bytes) gives a promise of one of these, by kind.
+  - opened { file: OpenFile, facts }: OpenFile is { fd, close }; facts are dev, ino, size, mtimeNs and ctimeNs as it was opened, each a bigint, named as Node's fstat names them.
+  - notRegular: a link, a folder, a pipe, a socket or a device. missing: no entry has the name. invalidName: not one entry's name. failed { code }: the system's code. No answer holds a path, and only opened leaves anything open.
+  - The caller closes the file. A second close does nothing and never closes a descriptor given to something else meanwhile. A file dropped without close is closed when it is collected, with one line in development.
+  - In Rust: kit_core::fs::open_regular_file(directory, name) gives a File, or the same reasons as an error.
+  - Linux: the entry is pinned without being opened, its type read from the pin, and only a regular file is then opened for reading, through the pin; without /proc it answers failed with ENOSYS.
+  - macOS: the type is read by name, the entry opened without following a link and without waiting, and its type read again. A pipe or a device swapped in between is opened and closed, never read.
+- 2026-12-23T08:09Z The Files trial is read (Linux arm64, a memory file system, throwaway files): eight checks passed with the same way of pinning.
+  - Swapping the entry for a link, a folder or a pipe just before the pin opened nothing for reading and did not hang.
+  - Not tried there: a real device, x86_64. The trial's code is not taken over.
+- 2026-12-23T08:09Z blocked: waiting for T641 to be on main
+- 2026-12-23T08:30Z started: T641 is on main (9503a59c), so the code starts, on the branch kit/t690-open-regular-file.
+- 2026-12-23T08:31Z unblocked
