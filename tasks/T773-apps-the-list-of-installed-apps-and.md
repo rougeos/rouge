@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:59Z
+updated: 2026-12-23T16:42Z
 ---
 
 ## Goal
@@ -43,3 +43,17 @@ T625's package (@rouge-kit/apps) already reads the entries to open a file, so th
   - That id is the service's. Whether installedApps() passes it on or Files reads it from the service is settled in this step's design, from the service's interface as it then stands (T807).
 - 2026-12-23T14:35Z The kit coordinator, 2026-12-23: the names of installed apps have one reader, T613 step 2's (source `apps.names`), and the icon is added there as a step of its own. No second reader is built, so this task's design starts from that one.
 - 2026-12-23T14:59Z The list of apps is built on the one reader of T613 and T869 (names, then icons). Two more fields are asked of it: NoDisplay, and whether the entry is the system's own.
+- 2026-12-23T15:38Z The proposal is approved (kit coordinator, #6806) and holds the rulings now: one list in `apps.names` of @rouge-kit/system, `activated` and `started` as two answers, only the desktop's parts and our shipped apps.
+  - A sandboxed app cannot reach the list. Read in our sources and Flatpak's, not tried on a running image: the framework's extension leaves the helper out, and the entries and the apps service's socket are not among its files.
+  - `startApp` will ask for the press's token itself, so an app started from the dock or the launcher comes in front. No code yet: T625's landing and T850 come first.
+- 2026-12-23T15:45Z `startApp` is written, on top of T850 in the same branch (local, c81d2dd81): it brings the running app forward or starts the app, and says which.
+  - An app that only its command line reaches is `started` every time. A line that could not be trusted with a file starts all the same when there is none.
+  - The token of the press goes along by all three ways: in the call on the bus, in the service's environment, and in a program started without a user manager. `openFile` and `openFiles` pass it on too; of several apps, the one of the first file comes forward.
+  - Checked so far: types, and the seven plain tests. Its Rust has not been compiled. It goes to the build machine after T850's job.
+- 2026-12-23T15:54Z The kit coordinator has allowed the first compile on GitHub's machines, with T850 (#6918). I pushed both at a27be91ed, main merged in, and started a short job there first: the core's tests, the native module and the package's tests. The full run follows once that job passes.
+- 2026-12-23T16:04Z Compiled for the first time, on GitHub's machines; head 52b1c7b14.
+  - The native module builds, and all of the package's tests that can run there pass, those for several files and for starting an app included. In the core 243 of 245 passed; the two failures were one mistake in a new test, which shared a folder with an older one. It is fixed and not run yet.
+  - Going now: the full run 51376505894 (arm64 and macOS), and jobs that put 23 faults back, one at a time. x86_64 waits for the head that has the outside reader's findings in it.
+- 2026-12-23T16:33Z A start that was asked for and then given up, or that nobody answers for, is now `noAnswer` and no longer `canceled` or `startFailed`: the app may still open (an outside reader's finding). In the branch at 7bc25454e, being compiled.
+- 2026-12-23T16:42Z A check under our compositor is written (launch-token.app, launch-token.app-first): a press in the shell starts an app by its id, and its window is in front with the keyboard, running or not. The lines hold the time from the press.
+  - It has not run yet; the full run 51384468087 is its first.

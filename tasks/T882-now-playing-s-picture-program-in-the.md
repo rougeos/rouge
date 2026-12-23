@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:30Z
+updated: 2026-12-23T16:48Z
 ---
 
 ## Goal
@@ -40,3 +40,11 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 - 2026-12-23T16:30Z Two waits, neither stops the work: the job that makes the large test pictures has been in the build lock's queue for 6 minutes. The image check (G14), the elements, the service's page and the reviewers' file go on meanwhile.
   - The check passes whole in the container without those pictures: 38 lines, 23 seconds, also with a second asker beside it as the menu bar will be.
   - The files pass the service checker of the portal's branch and of the apps service's branch. This branch's own copy refuses them, as it does not know a socket in a person's runtime folder yet: so this lands after one of those two.
+- 2026-12-23T16:42Z The change is ready for the coordinator's reading, on the branch base/now-playing, not pushed. It has the pin's branch merged as of today.
+  - Done: both programs from one build, the service rouge-now-playing (a socket and a unit) with its page and threat list, the image check G14 beside G11 and G12, and the outside readers' file (81 KB).
+  - The limits, from measurement: the largest picture taken needs 553 MB and 35 tasks, so the unit has 768 MB and 128 tasks. A first guess of 512 MB would have refused some pictures.
+  - G14's guest part passes in a container of the dev image, aarch64: 48 checks in 27 seconds. Five wrong lines planted in the unit each made it fail.
+  - Not run: a build of the image, G14 through the test harness in a machine that boots, and x86_64.
+- 2026-12-23T16:44Z OS coordinator: units, page and readers' file read. Both outside readers started at 16:45Z. Kit is asked for two changes in the program: an app's own temporary folder (~/apps/<id>/tmp) among those it looks in, without which a browser's cover would not show, and the socket's own path.
+  - Order of landing: the desktop's next pin, the portal service, then this.
+- 2026-12-23T16:48Z OS coordinator: a correction of my last entry. A browser's cover does not need the app's own temporary folder: the reading on the lab PC (T680) has Chromium in /tmp and Firefox in its data folder, which the program takes already. The two folders are added all the same (kit/t677-folders).

@@ -28,9 +28,14 @@ pub(crate) fn element(e: El, n: &Node, id: NodeId) -> El {
         return e;
     }
     e.on_layout_any_exact(move |[_, _, width, height], tx: &mut Tx| {
-        SIZES.with(|m| m.borrow_mut().insert(id, (width, height)));
+        laid_out(id, (width, height));
         tx.live_only();
     })
+}
+
+/// The marked element `id` was laid out, on the window's thread.
+pub(crate) fn laid_out(id: NodeId, size: (f32, f32)) {
+    SIZES.with(|m| m.borrow_mut().insert(id, size));
 }
 
 /// After the window's tree is built: forget the nodes that left it.

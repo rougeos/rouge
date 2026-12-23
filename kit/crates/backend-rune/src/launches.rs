@@ -125,7 +125,7 @@ fn kind(launch: &Launch) -> &'static str {
 fn name(event: &Event) -> String {
     match event {
         Event::Launch(l) => format!("launch:{}", kind(l)),
-        Event::WindowClosed => "windowclosed".into(),
+        Event::WindowClosed { .. } => "windowclosed".into(),
         Event::Closing { .. } => "closing".into(),
         _ => "other".into(),
     }

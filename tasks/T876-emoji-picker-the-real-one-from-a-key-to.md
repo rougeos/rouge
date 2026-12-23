@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:30Z
+updated: 2026-12-23T16:45Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -80,3 +80,26 @@ Lean: 1
   - What the panel adds to the program's memory is measured once T808 is there.
 - 2026-12-23T15:30Z The kit coordinator accepted the four points on the one program, the limit for the desktop's own fields included. The design says so in its first section (055378f86).
   - The menus' rule has a task of its own, under this one. It is started after the trials.
+- 2026-12-23T15:47Z Both trials moved from the build machine's line to two hosted runs, side by side. The first start of each ended in seconds: the container has no patch command. They run again with git instead.
+  - The branch has main merged into it, for the hosted runs.
+  - Two sentences from the OS coordinator go on the page with the results: nothing from a stranger is decoded in the desktop's one program, and a wrong request is logged with a count.
+- 2026-12-23T15:56Z Both trials have run on hosted runners (51373069781, 51373092804, 51374222122).
+  - Two receivers of the keyboard: it works. The app keeps the focus, is told nothing and gets none of the picker's keys. The picker is sent its keys by the compositor itself.
+  - A change of Caps Lock made in the picker must be told to the app when it closes.
+  - Typing with text input offered: unchanged in GTK 3, Qt 6, Firefox and Chromium.
+  - In GTK 4, dead keys and Compose stop working once it is offered. GTK 4 then leaves them to the desktop.
+  - An emoji put in lands right in all six kinds of app.
+  - Next: a third trial of two ways around GTK 4's case is running.
+- 2026-12-23T16:09Z Three ways around GTK 4's case, tried on hosted runners (51374797564, 51376225063).
+  - The desktop speaks to an app only while the picker is open: ordinary typing is as before in GTK 3, Qt 6, Firefox and Chromium, and the emoji lands. The app answers in 0.3 to 4 ms. GTK 4 still loses its accents, from the offer alone.
+  - The desktop does dead keys and Compose itself: GTK 4 is right again at a person's pace. When keys come faster than an app handles them, letters change places.
+  - Not offered to GTK 4: possible if it is known as the app connects. Its library is there by then, and reading the list took 0.2 to 2 ms. An offer made at the first window comes too late for all but Qt.
+  - A last run repeats accents typed very fast, in each way.
+- 2026-12-23T16:16Z The design holds the trials' results and is ready for the two outside readers (67f230f77 on kit/t876-text-insert).
+  - Recommended: text input offered to every app but GTK 4's, and used only while the picker is open. Typing is then as today in all five toolkits tried.
+  - In a GTK 4 app the emoji is copied, and the person pastes it.
+  - The desktop doing the accents itself is advised against: letters change places when an app gets its keys all at once.
+  - Waiting: the owner's answers on T876 and T332, and the readers.
+- 2026-12-23T16:45Z Both outside readers have answered, and the desktop's coordinator has said what to take from each. The page is rewritten once.
+  - The rule turns round: text input is offered only to apps known to take it (GTK 3, Qt 6, Firefox, Chromium, our own). Every other app gets a copy. A mistake then costs an emoji pasted by hand, never lost accents.
+  - Two trials run now on hosted runners. One starts about 30 real programs and notes what is known of each as it connects (51385441844). The other looks at the order of an emoji and the keys typed after it, in an app that is slow or stands still (51385435260).

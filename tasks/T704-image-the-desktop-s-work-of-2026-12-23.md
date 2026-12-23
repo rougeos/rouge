@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:22Z
+updated: 2026-12-23T16:54Z
 ---
 
 ## Goal
@@ -176,3 +176,22 @@ What it brings: no window is shown before its first content (T590), the blur beh
 - 2026-12-23T16:22Z For the compositor's coming change (T511): the play set's test closes the session's demo together with Tasks, before the tall window, so neither that window nor the spelling step opens beside a window that has the keyboard.
   - No other start in the tests types or judges the active window. It is committed on desktop-pin4-next, not pushed while run 51379389958 is going, and is tried in the local VM with today's compositor.
 - 2026-12-23T16:22Z OS coordinator: the image test's change for the coming window rule (T511) is ready at 0596ccfb9, not pushed. It goes with Kit's next commit, or with the next pin.
+- 2026-12-23T16:36Z The demo's earlier close was tried in the local VM with today's compositor: the tall window's shadow (0.916, at most 0.96 asked), the spelling and Japanese steps, the corners and the cursors all pass.
+  - G7 as a whole failed on one other check, that the person cannot make a virtual keyboard: that VM's image is older than T838. G11 fails for the same reason as before. G8, G9, G10 and G12 pass.
+  - The first-frame script ran for real for the first time: 40 starts a side in 71 s, the pin's median 98.1 ms against main's 93.0, 1.05 times. The hosted run decides.
+  - Correction on the shared slots: my explanation of a slot kept with nothing running was incomplete, and a file name for each run does not cure it.
+  - OrbStack goes on answering that a removed file is there, from its cache, while a loop asks for it: still held after 70 s in 3 trials of 3. A folder's listing shows it gone within 2 s, and mac-vm's holder uses that now (523f494e3, local). The coordinator is told.
+- 2026-12-23T16:37Z Main is merged into desktop-pin4-next, locally: its os/tools/mac-vm is taken whole (0be86cf82) and my own repair is dropped. The harness test follows the new holder, and passes.
+  - Not pushed while run 51379389958 is going.
+- 2026-12-23T16:38Z OS coordinator: a correction. My fallback was to land the pin at a870cf48c at 19:00Z if Kit's commit did not come. That is withdrawn: a870cf48c is on Kit's joint branch and not on main, and an image on main is only built from commits that are on main, as every pin until now.
+  - So the present run judges our side (the elements, the tests, Files' first frame). The pin that lands is Kit's commit of about 17:45Z; if it does not come, the newest commit of Kit's on main, with one more full run.
+  - I had also written to the owner that a870cf48c was part of 46d500b7d on main. It is not.
+- 2026-12-23T16:39Z If Kit's commit does not come, the eight refs can move to main's newest Kit commit (fe00de765 now) with no change to any element. Compared with a870cf48, without a build:
+  - The three Cargo lock files are identical, so all three digests and the crate counts stand, with the same two packages in kit/system.
+  - The npm lock differs only by @rouge-kit/apps, which main lacks. Files there does not use it.
+  - The steps of the five elements that build JavaScript pass on main's sources. Files' script is 371 thousand bytes there, 382 at a870cf48.
+  - What our tests read is on main too: the wallpaper, Files' refusal outside Home, the start limits, the trace lines and the compositor's journal lines.
+  - What the image would lack: opening a file from Files (T625) and the copy, move and transfer work that is only in the pin (T800, T848). What it would gain: main's newer compositor changes, with the painter's fixes (T812).
+  - A green run at a870cf48 does not cover that compositor, and main has no kit or desktop run on these commits.
+- 2026-12-23T16:54Z The desktop's commit is on main: 829a6291. The pin moves to it now, with the desktop's one program (T809) in the same push.
+  - Run 51379389958 is given up for it. Of its jobs, the aarch64 image and its lint had ended, both green; the x86_64 images were still building, so there is no G3, G7, N1 or first-frame figure from it.
