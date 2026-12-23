@@ -55,7 +55,7 @@ def away(a):
     pointer("move", o["x"] + 60, o["y"] + 12)
 
 
-def on_the_way(a, do, name, count=9, every=0.06):
+def on_the_way(a, do, name, count=18, every=0.07):
     """Pictures of the display from `do()` on, one each `every` seconds."""
     o = window_rect(a.p.pid)
     do()
@@ -140,19 +140,20 @@ def main():
         print("the pointer at the edge calls it")
         recorded(a, lambda: pointer("move", int(x), int(y)), ["dock"])
         shot(a, "11-called")
+        x, y = centre(a, "dock-calendar")
+        pointer("move", int(x), int(y))
+        time.sleep(0.8)
+        check("dock.stays-under-pointer", "dock-calendar-name" in ids(a), node(a, "dock").get("bounds"))
         click(a, "dock-folder-invoices")
         away(a)
         time.sleep(1)
         check("dock.stays-with-a-folder-open", "dock-panel-invoices" in ids(a), node(a, "dock").get("bounds"))
         shot(a, "11b-called-folder")
         key("Escape")
-        x, y = centre(a, "dock-calendar")
-        pointer("move", int(x), int(y))
-        time.sleep(0.8)
-        check("dock.stays-under-pointer", "dock-calendar-name" in ids(a), node(a, "dock").get("bounds"))
-        print("the pointer leaves")
-        recorded(a, lambda: away(a), ["dock"], settle=1.2)
+        print("the folder closes with the pointer away, and the dock goes")
+        time.sleep(1.2)
         shot(a, "12-left")
+        print("  dock", node(a, "dock").get("bounds"))
     finally:
         a.stop()
     print(f"{len(failures)} not as meant: {failures}")
