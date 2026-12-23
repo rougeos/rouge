@@ -12838,8 +12838,8 @@ STEP_SECONDS = {
     "holds": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
-    # T810: not yet measured on a runner.
-    "wallpaper": (16, 18),
+    # T810: 18.8 s pixman, 19.1 s gles on run 51344104038.
+    "wallpaper": (19, 19),
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
