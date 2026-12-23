@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T21:58Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -146,3 +146,4 @@ It is the look of every window on the first machine the owner tries.
 - 2026-12-22T06:28Z The image at the second pin (run 50980325407) holds the compositor with the GPU-drawn window corners; its desktop gate passed 18 of 18 and the coordinator looked at its picture: four windows with round corners, the strip, the pointer. That run draws on a software GPU. The last item, a look on a real GPU in the GPU virtual machine, waits for the image to be on main.
 - 2026-12-23T21:58Z The one red line of corners_review (over a corner 9.35 ms, between 3.02 and 3.09 for the other two places) did not come back: 25 rounds on a hosted runner, none failed. In 3 of them every figure was about 8 ms in place of 4, with the cores free: the machine itself has two speeds.
   - The bound stays. A round over it is now taken again, twice at most: what a corner costs would be there in each of them. In the fifth tree.
+- 2026-12-23T22:44Z The check takes a round over its bound again, on main in 7460894b9.

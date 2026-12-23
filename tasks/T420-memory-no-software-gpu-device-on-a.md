@@ -1,11 +1,11 @@
 ---
 id: T420
 title: Memory: no software GPU device on a machine without a GPU
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:06Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ It matters where there is no GPU by design: the agents' own desktops, and every 
 
 ## Done when
 
-- [ ] With no GPU device, an app starts on the CPU painter without loading the software GPU: memory and first frame measured before and after; with a GPU, nothing changes (drawnOn says gpu).
+- [x] With no GPU device, an app starts on the CPU painter without loading the software GPU: memory and first frame measured before and after; with a GPU, nothing changes (drawnOn says gpu).
 - [x] A machine whose GPU appears late is thought through and written down: what the app does, and how one sees which painter is in use.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -55,3 +55,10 @@ It matters where there is no GPU by design: the agents' own desktops, and every 
   - All twelve are drawn, the first frame in 0.06 to 0.08 s, and the display's pictures are the same byte for byte before and after.
   - With the patch no graphics driver is loaded in any of them.
   - Not tried: a window that cannot be drawn without a GPU at all, such as a web view. The shipped module has none.
+- 2026-12-23T22:44Z checked: With no GPU device, an app starts on the CPU painter without loading the software GPU: memory and first frame measured before and after; with a GPU, nothing changes (drawnOn says gpu).
+- 2026-12-23T22:44Z checked: Checked by the coordinator and on main.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 4d3f412be: an app on a machine without a graphics card loads no driver, 148 to 117 MB; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS). A machine with a real card is on the list for the test PC.

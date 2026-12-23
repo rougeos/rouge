@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:17Z
+updated: 2026-12-23T22:44Z
 blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
 ---
 
@@ -55,3 +55,4 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - Not run: the whole headless check, x86_64, bench_frames. They come with the whole step.
   - The rest waits for the coordinator's word, when the four open compositor branches are in.
 - 2026-12-23T22:17Z blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
+- 2026-12-23T22:44Z The page is on main in 75ed6b00e.

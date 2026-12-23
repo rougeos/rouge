@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:16Z
+updated: 2026-12-23T22:44Z
 blocked: Building waits for OS's answer on T803: whether a storage reading can give the exact names and both identities of the live folder. The page is accepted, at 584212927.
 parent: T802
 ---
@@ -48,3 +48,4 @@ Check the smallest request that can reach Files with the exact entry under Home 
   - The page says this already, at dadde3317, and does not change. The single write also covers a quit between two writes.
 - 2026-12-23T21:16Z Accepted by the kit coordinator, with one change, in at 584212927: a refusal carries its reason (notInHome, notAllowed, busy, notSupported). Settings disables the button while a request is under way.
 - 2026-12-23T21:16Z blocked: Building waits for OS's answer on T803: whether a storage reading can give the exact names and both identities of the live folder. The page is accepted, at 584212927.
+- 2026-12-23T22:44Z The proposal is on main in 7851b3417.

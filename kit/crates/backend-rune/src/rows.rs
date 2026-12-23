@@ -23,13 +23,14 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use kit_core::{NodeId, ROOT};
+use kit_core::NodeId;
 use kit_core::bindings::{visible_range, visible_rows};
 use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::{Env, Inherited};
 use rune::{El, Tx, el};
 use serde_json::{Value, json};
 
+use crate::host::{OWN_WINDOW, Slot};
 use crate::view::{Host, build};
 use crate::{emit, now_ms};
 
@@ -387,7 +388,7 @@ struct Probe {
     /// For each root of the tree, what its view ran since its last recorded frame, so each frame
     /// says what its own update spent building the view and how many elements it built (the rest
     /// of `update` is the renderer's: events, layout, text and paint).
-    views: HashMap<NodeId, Views>,
+    views: HashMap<Slot, Views>,
 }
 
 /// How often a view ran, how long that took and how many elements it built.
@@ -399,10 +400,10 @@ struct Views {
 }
 
 /// The view of `root` ran.
-pub fn note_view(root: NodeId, us: f64, built: u64) {
+pub fn note_view(slot: Slot, us: f64, built: u64) {
     let mut p = PROBE.lock().unwrap();
     if p.recording {
-        let v = p.views.entry(root).or_default();
+        let v = p.views.entry(slot).or_default();
         v.runs += 1;
         v.us += us;
         v.built += built;
@@ -505,11 +506,11 @@ pub fn frame_encoded(f: &rune::FrameEncoded) {
     }
     let wall = |at: Instant| now_ms() - Instant::now().saturating_duration_since(at).as_secs_f64() * 1000.0;
     let lists = lists_json();
-    // A shell surface draws its own element, a window the program's root.
-    let root = f.window().and_then(crate::shell::drawn_by).unwrap_or(ROOT);
+    // A shell surface's frame has its overlay's name, the app's own window's none.
+    let slot = f.window().and_then(crate::shell::slot_of).unwrap_or(OWN_WINDOW);
     let mut p = PROBE.lock().unwrap();
     if p.recording {
-        let v = p.views.remove(&root).unwrap_or_default();
+        let v = p.views.remove(&slot).unwrap_or_default();
         let mut fr = json!({"window": f.window(), "at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq,
             "view": v.us / 1000.0, "views": v.runs, "built": v.built,
             "assistive": crate::ASSISTIVE.load(std::sync::atomic::Ordering::Relaxed)});

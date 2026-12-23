@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:29Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -299,3 +299,4 @@ Lean: 1
 - 2026-12-23T22:23Z The chooser is before the owner: iteration 4 in T644's thread, posted by apps-coordinator (kit/t625-chooser-preview, c41184fb4, eight entries). That thread is the one place for the answer; it is not approved yet.
   - The branch and its worktree stay as they are for the round. No code for the chooser, or for opening in an app that does not say it opens the type, before the owner's answer.
 - 2026-12-23T22:29Z kit/docs/lists.md now says that a template row's handlers keep the first render's values, the fault the chooser's trial found: ac116aa38 on kit/t625-lists-doc, from kit/joint-e3, sent to the coordinator.
+- 2026-12-23T22:44Z Step 2's writer is on main in 9ebf4be07. The chooser's look is with the owner in T644's thread.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:43Z
+updated: 2026-12-23T22:57Z
 ---
 
 ## Goal
@@ -24,9 +24,9 @@ The search is `surface_under` and what it calls in `src/decorations.rs`, and the
 
 ## Done when
 
-- [ ] What is under the pointer is found in one walk through the windows, whatever their number.
-- [ ] The same figures measured again with 1,000 windows, before and after, on one machine.
-- [ ] The check's steps on presses, hovers, frames, popups and held windows are green with both painters.
+- [x] What is under the pointer is found in one walk through the windows, whatever their number.
+- [x] The same figures measured again with 1,000 windows, before and after, on one machine.
+- [x] The check's steps on presses, hovers, frames, popups and held windows are green with both painters.
 
 ## Log
 
@@ -65,3 +65,10 @@ The search is `surface_under` and what it calls in `src/decorations.rs`, and the
 - 2026-12-23T22:43Z The check pointer_lookup is clean, and eleven of twelve faults put in on purpose are caught (runs 51452251043 and 51454901465)
   - Not caught: a place left on a window whose client is gone. The library has dropped that window by then, so the step cannot ask for it; that it is cleared is read in the code only.
   - The page has the new figures. The full desktop run on the final head is started.
+- 2026-12-23T22:57Z checked: What is under the pointer is found in one walk through the windows, whatever their number.
+- 2026-12-23T22:57Z checked: The same figures measured again with 1,000 windows, before and after, on one machine.
+- 2026-12-23T22:57Z checked: The check's steps on presses, hovers, frames, popups and held windows are green with both painters.
+- 2026-12-23T22:57Z Ready to land: kit/t1039-pointer-lookup at de064649e. The full desktop run on it is green (51455921809, arm64): all four parts of the compositor, the touchpad and the portal, no check failed
+  - The new step took 9.9 s there.
+  - Not measured: x86_64, and a real mouse on a real screen.
+  - What is left of a frame's cost with 1,000 windows (7 ms) is not part of this task.

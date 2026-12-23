@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:00Z
+updated: 2026-12-23T23:07Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ Each prints a line when it runs out, or fails where running out is always a faul
 ## Done when
 
 - [ ] Each wait listed in the review either fails or prints a counted line when it runs out; a run's summary shows the count, zero on main.
-- [ ] A new wait of that shape has one helper to use, in the control server and in the tests' library, named in kit/docs/ci.md.
+- [x] A new wait of that shape has one helper to use, in the control server and in the tests' library, named in kit/docs/ci.md.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -50,3 +50,14 @@ Each prints a line when it runs out, or fails where running out is always a faul
   - Three WAIT lines in the windows part: its three motions played ten times slower last longer than the 3 s a request waits. They now say so (31c3c514e).
   - Third trial running (gh-51448080297): windows, overlay-surfaces, the parts the second did not reach, and the three conformance groups that need the scroll tool.
 - 2026-12-23T22:00Z Correction to the entry before: 36 behaviour parts, not 30, and a 37th (image-fonts) not judged, as the image's fonts are not on a trial's runner.
+- 2026-12-23T22:47Z Third trial read (hosted run gh-51448080297, 31c3c514e, arm64, with our compositor): 49 behaviour parts, windows and overlay-surfaces among them: no FAIL and no WAIT line. It was stopped at the job's limit in table-open.
+  - Main (the fifth build) is merged in, 8a59c9378. One conflict, in focus_at_start.py's imports. Nothing the build brought has the shape: a scan finds only the two places left on purpose.
+  - A last trial runs on that head (gh-51456741520): the parts not reached, the ones new on main, every changed script again, and the three conformance groups that need the scroll tool.
+- 2026-12-23T22:47Z Correction: the third trial finished 50 behaviour parts, not 49.
+- 2026-12-23T22:47Z checked: A new wait of that shape has one helper to use, in the control server and in the tests' library, named in kit/docs/ci.md.
+- 2026-12-23T23:07Z Last trial read (hosted run gh-51456741520, 8a59c9378, arm64): no FAIL and no WAIT line in the worker, table-open, table-edit, focus-at-start (sway), surface-gap, input-at-once, motion-set, windows, several-surfaces (sway), older-bundle, list-ends, label-selection and soft-hyphens.
+  - This runner had neither our compositor nor the scroll tool, unlike the two before. So these have not been judged on this branch:
+  - desktop-look, shell-menus, pinch, and the halves in our compositor of desktop-program, several-surfaces and focus-at-start;
+  - the conformance groups scroll-replay, mac-list and pan-both, and canvas-control again on this head;
+  - overlay_surfaces_mac.py, which runs on macOS only.
+  - The sixth tree's run judges them, with the WAIT count.

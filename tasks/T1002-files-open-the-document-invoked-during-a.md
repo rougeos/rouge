@@ -5,8 +5,8 @@ status: in-progress
 owner: t1002-files-invoke
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:26Z
-blocked: The design handoff is reviewed. Waiting for Kit T1001 and the T644 design review before connecting the row action. Installed and accessibility checks remain open.
+updated: 2026-12-23T23:02Z
+blocked: Waiting for T1054 joint verification. The visible action and installed checks remain with T644.
 parent: T644
 ---
 
@@ -49,3 +49,7 @@ Use existing Files controllers in an isolated nonvisual trial. Do not open actua
 - 2026-12-23T19:58Z blocked: The design handoff is reviewed. Waiting for Kit T1001 and the T644 design review before connecting the row action. Installed and accessibility checks remain open.
 - 2026-12-23T21:17Z The default choice in T1050 needs the explicit service at the root. T1054 combines the controllers in isolation. Keep the check against the new row on its first render, even while an old launch or write is pending.
 - 2026-12-23T21:26Z T1054 now includes this change on top of T1050 in ce0a8a43c. Use that version when connecting the chooser. Four cases used to lose an invocation after changing rows while an earlier request was pending. All four now pass.
+- 2026-12-23T23:02Z T1001 landed. Checking the row controller against the public Table contract in T1054. The design handoff, live invocation and assistive technology checks remain separate.
+- 2026-12-23T23:02Z Reviewed the T1001 contract and T644 integration. When the design is approved, use the invoked keys with the current view, keep the table eligibility predicate and keep the keyboard command on the rendered selection. The existing browser still only opens folders.
+  - The T1054 controller passed against the published interface on 1d6eea856. Kit has the nonvisual change for joint verification. Retain the real Table, installed and assistive technology checks for T644.
+- 2026-12-23T23:02Z blocked: Waiting for T1054 joint verification. The visible action and installed checks remain with T644.

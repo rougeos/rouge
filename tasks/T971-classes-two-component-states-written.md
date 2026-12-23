@@ -1,11 +1,11 @@
 ---
 id: T971
 title: Classes: two component states written together are never drawn
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:26Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -37,3 +37,8 @@ Found by T679's work on classes that do nothing: an author writes the class, the
   - The coordinator agreed to draw it (message 7915) and asked for the order: the pair wins over either state alone, wherever each is written, and a later state wins over the pair. It is on the README's list of variants and in the tests, in b53d4c039, for the fifth joint tree. The same trial runs on that head (gh-51421609109).
 - 2026-12-23T19:46Z gh-51421609109 on b53d4c039 passes whole, and the three faults are each found there too. What is left is the landing, with the fifth joint tree and its full run.
 - 2026-12-23T21:26Z Nothing left to build here. The work (b53d4c039) is merged in the joint tree kit/joint-e0 at 18a04cf11 and not yet on main. It waits for that tree's full run, whose lines on this task I read when the coordinator names the run.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 7b948f3fe: two states of a control together have a look; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

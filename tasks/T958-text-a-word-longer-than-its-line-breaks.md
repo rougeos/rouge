@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:42Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -61,3 +61,4 @@ The first step is a page on what exists, with no code: which dictionaries there 
 - 2026-12-23T22:42Z Read in the joint tree's full run (51443097444 on 0658efee2, green on arm64, x86_64 and macOS), on both architectures: soft-hyphens 20 of 20, assistive 5 of 5, description 7 of 7, and every line of lock-screen. None failed and none was left unjudged.
   - macOS: the job passes, but it has no check of hyphens, so the hyphen was not looked at there.
   - Nothing is open in the first step. Patterns wait for a second language.
+- 2026-12-23T22:44Z On main in 4d3f412be: a line that ends at a soft hyphen draws it. Left: whether we take patterns, and for which languages (the owner's, with a second language).

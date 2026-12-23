@@ -1,11 +1,11 @@
 ---
 id: T975
 title: Framework: a prop that cannot be read costs only itself
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:22Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ Today `Tree::decode` drops every prop of an element when one value in it cannot 
 - [x] An element with one value the module cannot read keeps all its other props, shown by a test for a plain, a style and a template prop.
 - [x] The app's log names the prop and the element's kind once, in development and in a release.
 - [x] The ordinary path costs nothing more: the same bench of 12,000 rows before and after.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -45,3 +45,9 @@ Today `Tree::decode` drops every prop of an element when one value in it cannot 
 - 2026-12-23T22:09Z In the joint tree, whose workflow run is going now (51445511681). Nothing left to do here but to read it.
 - 2026-12-23T22:22Z Read in the joint tree's run (51445511681, arm64): both new tests of the core pass, and the older bundle's app with a later word in its styles does every step, each such prop named once
   - Not read: x86_64, still going. Left: the coordinator's check and the landing.
+- 2026-12-23T22:44Z checked: Checked by the coordinator and on main.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in f5320968b: a prop that cannot be read costs only itself; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

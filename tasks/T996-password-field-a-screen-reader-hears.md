@@ -1,11 +1,11 @@
 ---
 id: T996
 title: Password field: a screen reader hears that a character was typed
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:29Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -65,3 +65,8 @@ Read in the code on 2026-12-23 (T984), not yet tried: on Linux the renderer can 
   - Safari does the same there: a password field's value is its mask characters, and a maintainer refused an empty text in their place (source above). The Mac's own field gives an empty text.
   - What it costs: another process that may read the screen learns the length, which the window already shows as dots.
 - 2026-12-23T22:29Z Decided by the coordinator (2026-12-23T22:29Z): the dots stay on macOS, so the length is told there too. Whoever may read the screen sees them in the window anyway, and Safari does the same.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 3bc3dea71: a screen reader hears that a character was typed, one dot each and never a letter, on Linux and on macOS; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

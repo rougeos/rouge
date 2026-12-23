@@ -1,12 +1,11 @@
 ---
 id: T1065
 title: Store — Make local listings available as each source finishes
-status: in-progress
+status: done
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
-blocked: Waiting for Kit combined checks on both Linux architectures and landing.
+updated: 2026-12-23T23:18Z
 parent: T508
 ---
 
@@ -20,7 +19,7 @@ Use an injected reader for now. The package choice in T1003 and keeping an index
 
 - [x] Load enabled catalogs with bounded concurrency. Keep a failed or missing source distinct from a successful empty one. Publish complete sources in inventory order without waiting for all sources.
 - [x] Keep the selected offer and search tied to the current inventory. Reject late replies during refresh or after unmount, including a replacement with the same name, path and time. Avoid reads for changes of query or selection alone.
-- [ ] Exercise simultaneous sources, failure, cancellation and replacement through the real controller. Check types, structure and Store tests. Verify both Linux targets and land with Kit.
+- [x] Exercise simultaneous sources, failure, cancellation and replacement through the real controller. Check types, structure and Store tests. Verify both Linux targets and land with Kit.
 
 ## Log
 
@@ -37,3 +36,10 @@ Use an injected reader for now. The package choice in T1003 and keeping an index
 - 2026-12-23T21:44Z blocked: Waiting for Kit combined checks on both Linux architectures and landing.
 - 2026-12-23T21:46Z Reviewed the two files and repeated all 40 Store checks, scoped types and structure on arm64. Verified signature, parent and patch hash b39f747bc3fe on ebe5bdcb3. Sent to Kit for combined verification. The reader is injected, with the parser and installed access separate.
 - 2026-12-23T21:59Z Compared the Store in the combined Kit tree at d8026bdf7 with the signed ebe5bdcb3. They match. Full checks on both architectures remain ahead.
+- 2026-12-23T23:18Z On main in 671fd5394. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 40 Store tests passed on each Linux target in jobs 158994356154 and 159013598321.
+- 2026-12-23T23:18Z checked: Exercise simultaneous sources, failure, cancellation and replacement through the real controller. Check types, structure and Store tests. Verify both Linux targets and land with Kit.
+- 2026-12-23T23:18Z done
+
+## Result
+
+The Store publishes each complete catalog in inventory order. Refresh retires earlier results and keeps concurrent reads bounded. These checks used an injected reader.

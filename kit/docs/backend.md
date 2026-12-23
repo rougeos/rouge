@@ -70,8 +70,9 @@ drawn on its own: a shell surface, or a window. The Rune backend keeps the tree 
 (`host.rs`, `Program`), on the drawing thread, and each surface or window has a state of its own
 (`Host`) that reads it: the root it draws, its text editors, whether it is active, its last
 environment. A batch is applied to the tree once; what it asks for (focus, scrolling, an input's
-text) is then done in the state of the root that holds the element. For now a program draws one
-root; several are T808.
+text) is then done in the state of the root that holds the element. A program draws as many shell
+surfaces as its tree has, and one window for now (T820): the tree's first, or, when the tree says no
+window, all that is at the top.
 
 ## What a backend must provide
 
@@ -116,7 +117,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"); `watcher`: whether the watchdog is parked (nothing to watch) and how often it has been woken. Answered without the interface thread. |
 | `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
 | `{"op":"drags"}` | The delay of the recent drags, from each pointer input to the frame that showed it, with its stages (docs/protocol.md, "Drag delay"). Read only, recorded always, answered off the interface thread. |
-| `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`; `material`, on our compositor the window's material as last told (`rects`, `drawn`, the compositor's answer, `opaque`, the region the window declared, and `fill`, the background the compositor paints for the marked elements, null while they paint their own), null where nothing is asked ([protocol.md](protocol.md), "The window's material"). |
+| `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`; `material`, on our compositor the window's material as last told (`rects`, `drawn`, the compositor's answer, `opaque`, the region the window declared, and `fill`, the background the compositor paints for the marked elements, null while they paint their own), null where nothing is asked ([protocol.md](protocol.md), "The window's material"); `id` and `title`, what the app calls the window (null: nothing, and it has the app's name). |
 | `{"op":"unsettled"}` | Every element drawn in the last frame that is not at rest: entering, leaving, or with any change playing (one drawn invisible or of no size is left out: it shows nothing). Each with `id` (else the backend's key), `path`, `opacity` as drawn, `bounds`, and `target` when it differs. The first-frame checks sample it (`tests/lib/frames.py`). |
 
 **In an app of shell surfaces** ([shell-surfaces.md](shell-surfaces.md), T543), the requests

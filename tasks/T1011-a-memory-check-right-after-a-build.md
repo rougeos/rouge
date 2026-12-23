@@ -1,11 +1,11 @@
 ---
 id: T1011
 title: A memory check right after a build counts the native module's own file
-status: in-progress
+status: done
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:47Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -35,3 +35,8 @@ The script that starts the behaviour checks writes the module to the disk first.
   - Ready to land for the fifth tree: kit/t1011-module-on-disk at 367684dc4, one signed commit on main, four lines of a test script. Not run: the other behaviour parts.
 - 2026-12-23T21:47Z Waits for the fifth tree, nothing left to write.
   - Seen again on two other hosted jobs, from a branch without this fix (T1055): sway.memory was red in 5 of the 6 first runs after a build, at 57 to 62 MB, and in none of the 4 later runs. It is the same cause on arm64.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 5300b62cb; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

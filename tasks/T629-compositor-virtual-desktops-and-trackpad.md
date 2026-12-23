@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:17Z
+updated: 2026-12-23T22:44Z
 waiting: the owner
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
@@ -120,3 +120,4 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - The native build is made: 162 seconds, on this branch at 5686aa0cd. This preview and T973's both find that module, and each gives its own estimate as 5 seconds. Neither was opened to see it.
   - The thread says that two fingers stand in for three here, and that the first swipe after opening may catch once.
   - No real fingers have tried it yet. The five questions of the design stay held.
+- 2026-12-23T22:44Z The page is on main in 87a9dcfa8.

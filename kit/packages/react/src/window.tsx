@@ -7,7 +7,10 @@
 //
 // In any other app the window is its process's: a `<Window>` renders its content, and the
 // window's close ends the process as before (`onClosing`, reason `closed`).
+//
+// It is an element at the top of the app's tree, never inside another one.
 import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import type { Text } from "@rouge-kit/intl";
 import {
   claimWindow, limitWindow, loadWindow, openWindowAt, releaseWindow, setWindowControls, showWindow, sizeWindow, type WindowClaim,
 } from "./reconciler.ts";
@@ -34,6 +37,13 @@ export interface WindowSize {
 }
 
 export interface WindowProps {
+  /** The app's own name for the window (`browser`, a document's key), the same after a restart. An app
+   *  with one window needs none. */
+  readonly id?: string;
+  /** What the window is called: where the desktop lists windows, in a platform's own title bar, and by
+   *  a screen reader. What it shows, as its title bar says it: a folder's or a document's name. Left
+   *  out, the app's name. */
+  readonly title?: Text;
   /** Whether the person may close the window; default true. False for a window that has to stay
    *  while it is the one place to see work under way: its close control is disabled, a close by a
    *  key or a menu does nothing, and `onClose` is not called. The app says true again, or removes
@@ -93,8 +103,8 @@ export interface WindowProps {
 
 export const Window: FC<WindowProps> = props => {
   const {
-    isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, initialSize, minSize,
-    onClose, onResizeEnd, children,
+    id, title, isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, initialSize,
+    minSize, onClose, onResizeEnd, children,
   } = props;
 
   const [isOpen, setOpen] = useState(true);
@@ -154,5 +164,6 @@ export const Window: FC<WindowProps> = props => {
     if (claimRef.current && claimRef.current.contentSize !== initialContentSize) sizeWindow(claimRef.current, initialContentSize);
   }, [initialContentSize?.width, initialContentSize?.height, initialContentSize?.isProportional]);
 
-  return isOpen && isShown ? children : null;
+  if (!isOpen || !isShown) return null;
+  return <window window={id === undefined && title === undefined ? undefined : { id, title }}>{children}</window>;
 };

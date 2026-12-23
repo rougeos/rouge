@@ -22,7 +22,7 @@ import type { ContentSize, WindowSize } from "./window.tsx";
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", image: "image" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", window: "window", image: "image" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -770,6 +770,10 @@ export function toWire(type: string, p: Props, share = false): Props {
     }
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
+  }
+  if (p.window) {
+    const { id: name, title } = p.window;
+    w.window = { ...(name != null && { id: name }), ...(title != null && { title: String(title) }) };
   }
   for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.

@@ -1,11 +1,11 @@
 ---
 id: T983
 title: A size a person gave a window comes back after its app has chosen another
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -32,3 +32,8 @@ By reading, a window taken out of maximized has the same fault, since the size i
 - 2026-12-23T19:49Z checked: A size the app gives its own window stays when the keyboard leaves it, also after a person has resized the window or it was taken out of maximized; a check sees it and fails without the repair
 - 2026-12-23T21:29Z In the fifth joint tree (ad3cc006b on kit/joint-e0), with its check. Nothing is left to do here but the landing of that tree, which is the coordinator's.
 - 2026-12-23T21:59Z The fifth tree's desktop run 51443101524 (arm64): this task's 8 lines pass. A client that sizes in steps was left out; that is T1067, ready at 40aa811a4.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in d2ce58385: a size a person gave a window lasts after its app has chosen another; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

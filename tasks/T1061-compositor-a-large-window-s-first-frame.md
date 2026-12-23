@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:28Z
+updated: 2026-12-23T23:00Z
 ---
 
 ## Goal
@@ -56,3 +56,6 @@ If it is a wait, every app's window comes that much later than it has to.
   - The head adds two notes to that, on the page and in the README; no job ran on it.
   - The other headless steps have not run with it: the joint tree's desktop run judges them.
   - Scale 2 stays as it is, the coordinator's word: no machine we ship to has it without a graphics card.
+- 2026-12-23T22:44Z The page is on main in c1bdf83fb. The faster blur goes in with the next tree.
+- 2026-12-23T23:00Z Apps read the image's comparison again (T1093): Files' first frame is 36 ms slower there than on the older image, in 38 of 40 turns. That is this blur: on x86_64 with no graphics card it is 42.2 ms with it and 4.3 without, from the frame sent to told shown.
+  - The faster blur takes about 17 ms of it away. The OS side measures it again with the sixth tree's pin.

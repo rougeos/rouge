@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:21Z
+updated: 2026-12-23T23:14Z
 parent: T659
 ---
 
@@ -19,9 +19,9 @@ Please advise how Kit can present wide content attached to the requesting window
 
 ## Done when
 
-- [ ] Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
+- [x] Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
 - [ ] Show a wide folder list and a Quick Look panel in the same dialog. Escape should dismiss a visible Quick Look panel first, and only the next Escape should cancel the dialog.
-- [ ] Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
+- [x] Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
 
 ## Log
 
@@ -67,3 +67,15 @@ Please advise how Kit can present wide content attached to the requesting window
 - 2026-12-23T22:11Z In the fifth tree (kit/joint-e2, d04917fda). Its own desktop run 51447216250 is green: 4,633 checks pass. Two more cases for the checks are being added before the landing.
 - 2026-12-23T22:20Z The desktop run on 1140d3324 (51447216250) is green: 4,633 checks, none failed or unjudged, 297 unit tests. All 88 causes put in one at a time are seen. A small commit on top (f8f754db5) has two more cases, a comment and the figures with 1,000 windows; the step dialogs passes on it with both painters. The landing is the coordinator's.
 - 2026-12-23T22:21Z The coordinator has read and accepted f8f754db5. A limit on the dialogs over one window is left open for now, on the page's section 10 (3bce10832, the page only). Nothing more to do here until the tree's desktop run has ended.
+- 2026-12-23T22:44Z checked: Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
+- 2026-12-23T22:44Z checked: Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
+- 2026-12-23T22:44Z On main in 5e6e1226c: a dialog of one program stands over another program's window and holds it. Left: the second item, a wide folder list with a Quick Look panel in the same dialog, which comes with Files' dialogs (T659).
+- 2026-12-23T22:48Z Read T455's branch beside T664's rules, for its merge. One point of T664's own code is with the coordinator before anything is changed.
+- 2026-12-23T22:49Z A fault found by its author while reading T455: an app started from the launcher or a bar menu, while another program's dialog has the keyboard, opens behind and asks for attention. The dialog is only given the keyboard back as the launcher closes, and that ended the press that started the app.
+  - The repair is accepted: only a dialog that takes the keyboard by itself ends an earlier press. Three checks, each seen to fail first. It goes into the sixth tree.
+- 2026-12-23T22:49Z A fault of the landed code, found by reading: with another program's dialog having the keyboard, an app started from the launcher or from a menu of the bar opens behind it. Giving the keyboard back to the dialog ended the person's last press, as its taking it does. The repair is under way as a commit of its own, before T455's merge.
+- 2026-12-23T22:59Z Repaired in 6fd6e8938: earlier presses end only where another program's dialog takes the keyboard by itself, not where it is given back. Four cases, each seen to fail before (a launcher, a menu of the bar, an app's first window that closes, another window of the asking app). Four steps with both painters on a hosted runner: 559 checks, none failed. It goes into the next tree before T455's merge.
+- 2026-12-23T23:14Z Read T455's merge with T664 (128ba8c6f) for the six rules, as asked. The rules stand as they were settled.
+  - Two cases are tried on hosted runners before I say more (gh-51461335910, gh-51461344814), both by reading so far:
+  - nobody had the keyboard as an app was started, and a dialog of another app's window opens meanwhile: the app's window should still come forward;
+  - a window has the keyboard under a dialog of its own that is not modal: it should have it back after a menu of the bar. This one is in T664's own order too, on main.

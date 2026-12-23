@@ -1,12 +1,11 @@
 ---
 id: T1013
 title: Files — Offer Open only on folders in Browse Home
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:02Z
-blocked: Waiting for joint Linux checks with T1001 and landing on main.
+updated: 2026-12-23T23:19Z
 parent: T118
 ---
 
@@ -17,7 +16,7 @@ The read-only Files window can select a file but cannot yet open it. Tell assist
 ## Done when
 
 - [x] A folder offers Open and enters once. A file remains selectable without the action. Preserve keyboard selection, empty and mixed selections and a row whose kind changes in place.
-- [ ] Review the app against T1001 on main, run the relevant Linux checks on both targets and land the integration. Track a real screen reader check separately if unavailable.
+- [x] Review the app against T1001 on main, run the relevant Linux checks on both targets and land the integration. Track a real screen reader check separately if unavailable.
 
 ## Log
 
@@ -39,3 +38,13 @@ The read-only Files window can select a file but cannot yet open it. Tell assist
 - 2026-12-23T20:23Z Verified 163f2709e against the reviewed two-file patch and checked the signature. Sent it to Kit to include after T1001. The joint candidate c2c449a1d passed the controlled row probe with this change added locally.
 - 2026-12-23T20:29Z Checked the Files patch a58cbbcfe against 163f2709e and both resulting files in the joint Kit branch at abc5c8ab6. They match. Awaiting both Linux targets and the landing with T1001.
 - 2026-12-23T22:02Z Kit T1037 moves the shared test helpers. After it lands, use checks, driving and reading from kit/tests/lib on the next edit to apps/files/test/check.py. The present imports remain supported.
+- 2026-12-23T22:49Z On main, the Files keymap includes Back and Forward and takes their alternate shortcuts from Kit. The arm64 unit job passed the folder-only Open case, and the behaviour run exercised Home, Back, Forward and four byte-name rows. T1001 still needs a live screen reader check.
+- 2026-12-23T23:18Z On main in 534df3f04. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Review the app against T1001 on main, run the relevant Linux checks on both targets and land the integration. Track a real screen reader check separately if unavailable.
+- 2026-12-23T23:18Z done
+- 2026-12-23T23:19Z Kit T1001 has landed. T1105 tracks what a Linux assistive client receives and the separate screen reader check.
+
+## Result
+
+Browse Home offers Open for one selected folder. Documents stay selectable. Verified the behavior on both Linux targets. The live screen reader check remains separate with Kit T1001.

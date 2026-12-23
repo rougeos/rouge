@@ -1,11 +1,11 @@
 ---
 id: T1067
 title: Compositor: a size an app gives itself lasts, also when it sizes in steps
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:58Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -30,3 +30,8 @@ The rule becomes: the size counted as taken is the one the client commits once e
 - 2026-12-23T21:57Z checked: The other lines of T983, and the steps on sizes, pass in both renderers
 - 2026-12-23T21:57Z checked: The comment on the material's own shadow, and what the renderer's notes say of T980, are true again
 - 2026-12-23T21:58Z Read by the coordinator and in the fifth tree. An app that commits once more at its old size before it draws its answer keeps the size it has: accepted.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 16b825f78; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

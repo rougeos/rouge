@@ -1,11 +1,11 @@
 ---
 id: T581
 title: Core: the node map holds boxed nodes, so that its growth is small
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:42Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
 ## Done when
 
 - [x] Conformance timings and canvas switching measured before and after at 2 and 4 CPUs, with the figures in the log
-- [ ] If no slower beyond noise: landed, with the memory at a map's doubling measured before and after
+- [x] If no slower beyond noise: landed, with the memory at a map's doubling measured before and after
 - [ ] If slower: the figures and the decision not to, in the log
 
 ## Log
@@ -93,3 +93,9 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
   - Not judged there: lifetime.ours, since that half has no compositor of ours; it passed on arm64.
   - A correction to the last entry: the four start cases not judged on arm64 are of the part launches, and have nothing to do with T808.
 - 2026-12-23T22:42Z checked: Conformance timings and canvas switching measured before and after at 2 and 4 CPUs, with the figures in the log
+- 2026-12-23T22:44Z checked: If no slower beyond noise: landed, with the memory at a map's doubling measured before and after
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in c0563b591: 382 to 332 MB at 8,000 elements, and no slower; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).
