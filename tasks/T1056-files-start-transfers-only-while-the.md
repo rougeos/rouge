@@ -5,7 +5,8 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:35Z
+updated: 2026-12-23T21:37Z
+blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 and coordinator landing.
 parent: T856
 ---
 
@@ -51,3 +52,8 @@ Keep one queue for Files. Register the work with the host before a producer star
 - 2026-12-23T21:35Z started: Independent replay of the delayed identity check against the signed queue and public Kit API. Using real generated copy and move operations with controlled Quit decisions.
 - 2026-12-23T21:35Z unblocked: Replaying delayed source identity with generated files while Kit prepares the combined run.
 - 2026-12-23T21:35Z The replay copy pins Files at 2d0b6dd76 and overlays only Kit’s public unfinishedWork.ts at fc1197de3. Startup still constructs the queue without a host. Comparing that route with a test binding while the actual selected-entry identity reply is held.
+- 2026-12-23T21:37Z 24 Linux arm64 cases passed using real generated 64 KiB files. With the Kit binding, accepting Quit during the held identity check canceled both single and two-item copy and move requests before dispatch. Without the binding each operation committed once before the delayed closing event.
+  - Cancel allowed a second operation. A thrown first announcement left a failed row without touching either folder. Explicit retry committed once on acceptance and did nothing on refusal. Stop before the native call wrote nothing. Stop after commit preserved the result.
+  - Every file matched its expected bytes and each move kept its inode. The renderer decision and event timing were controlled. The actual startup binding and prompt remain in T856.
+- 2026-12-23T21:37Z Repeated the 24 cases with the same outcomes after verifying the queue, startup, producer and public Kit source against the two commits. Replay instructions and ordered event records are under build/t1056-replay. No production changes.
+- 2026-12-23T21:37Z blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 and coordinator landing.
