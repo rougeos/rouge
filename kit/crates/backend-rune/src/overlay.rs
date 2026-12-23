@@ -41,7 +41,7 @@ pub(crate) fn align(a: Align) -> rune::Align {
 /// menu, a submenu: its menu's own goes) are left. A window that never had the focus (the
 /// pictures, an off-screen snapshot) never gets here.
 pub(crate) fn window_left(h: &crate::Host) {
-    let mut ids: Vec<NodeId> = closed_outside(h).collect();
+    let mut ids = closed_outside(h);
     // In the tree's order of creation, so that the events come the same way each time.
     ids.sort_unstable();
     for id in ids {
@@ -50,27 +50,29 @@ pub(crate) fn window_left(h: &crate::Host) {
 }
 
 /// The open overlays that a press outside closes, in no order.
-fn closed_outside(h: &crate::Host) -> impl Iterator<Item = NodeId> + '_ {
-    h.tree
+fn closed_outside(h: &crate::Host) -> Vec<NodeId> {
+    h.tree()
         .nodes
         .iter()
         .filter(|(_, n)| n.props.overlay.as_ref().is_some_and(|o| o.modal && o.outside && !o.passive))
+        .filter(|(id, _)| attached(h, **id))
         .map(|(id, _)| *id)
-        .filter(|id| attached(h, *id))
+        .collect()
 }
 
 /// Whether an overlay that a press outside closes is open (a menu, a popover).
 pub(crate) fn closes_outside(h: &crate::Host) -> bool {
-    closed_outside(h).next().is_some()
+    !closed_outside(h).is_empty()
 }
 
 /// Whether a node is in the window's tree: its parents lead to the root.
 pub(crate) fn attached(h: &crate::Host, mut id: NodeId) -> bool {
-    for _ in 0..h.tree.nodes.len() + 1 {
-        if h.tree.root.contains(&id) {
+    let tree = h.tree();
+    for _ in 0..tree.nodes.len() + 1 {
+        if tree.root.contains(&id) {
             return true;
         }
-        match h.tree.nodes.get(&id) {
+        match tree.nodes.get(&id) {
             Some(n) => id = n.parent,
             None => return false,
         }

@@ -150,6 +150,8 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
   was active stays active, and has the keyboard again once the menu closes.
 - **A press anywhere else closes it**, and does nothing more: not in a window, on the desktop or on
   the bar. A press on the open menu's own title closes it too.
+- **A `MenuBar` moves from title to title** while a menu is open, by the pointer over another title and
+  by Left and Right, as in a window.
 - **It goes with its surface**: when the surface is removed, made again or closed by the display
   server with a menu open, the menu closes first and the keyboard goes back to the window.
 - **With no window active** (after a press on the desktop), a menu opened and closed leaves it so.
@@ -158,7 +160,8 @@ Limits of this first version:
 
 - A screen reader does not read such a menu yet: its items are in no accessibility or inspect tree
   (T535, the next step).
-- Its material is opaque: the compositor's blur does not cover popups yet (T530).
+- Its material is not blurred, and not quite opaque: about 5% of what lies under the menu shows
+  through, sharp, a window's text included. The compositor's blur does not cover popups yet (T530).
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
 - No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
 

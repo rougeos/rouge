@@ -5,18 +5,18 @@
 //!
 //! Two ways the app can fail to answer, one per threading model:
 //!
-//! - **JavaScript on the interface thread** (the default): a script that runs long holds the
+//! - **JavaScript on the interface thread** (an option): a script that runs long holds the
 //!   thread that draws, so nothing in this process can draw the loader; the window keeps its
 //!   last frame on screen (the compositor holds its buffer) and input waits in the queue. The
 //!   watchdog here only notices and reports it (the log, and the inspect request `busy`, which is
 //!   answered off the interface thread). Drawing the loader over the held frame is the
 //!   compositor's part on our OS, and the system's on macOS (docs/threads.md).
-//! - **JavaScript in a worker**: the interface thread is free, so it draws the busy state itself.
-//!   A list that waited for rows past the limit stops waiting, or events have waited for the
-//!   app past the limit (a ping the app answers tells when it has reached them), and the whole
-//!   window is drawn with a dimmed layer and a loader over it, which takes every pointer event,
-//!   until the app answers. A worker that has ended (`app_gone`) leaves the window busy for good,
-//!   and says so in the log; with no window open, the process ends ([`end_without_app`]).
+//! - **JavaScript in a worker** (the default): the interface thread is free, so it draws the busy
+//!   state itself. A list that waited for rows past the limit stops waiting, or events have waited
+//!   for the app past the limit (a ping the app answers tells when it has reached them), and the
+//!   whole window is drawn with a dimmed layer and a loader over it, which takes every pointer
+//!   event, until the app answers. A worker that has ended (`app_gone`) leaves the window busy for
+//!   good, and says so in the log; with no window open, the process ends ([`end_without_app`]).
 //!
 //! The watchdog is a thread that polls every 20 ms, but only while there is something to watch:
 //! a script running on the interface thread, or events the app has not answered. Otherwise it is

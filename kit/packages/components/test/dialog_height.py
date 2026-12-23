@@ -20,6 +20,10 @@ between them scrolls.
 - `.opens-on.first-line`: with a checkbox there and nothing that asks, the dialog opens at its first line
   and the scrolling part has the focus: Space scrolls, Tab brings the checkbox into view with the
   focus, unchecked still, and Return presses the default button.
+- `.opens-on.own-text`: the same where the long text is the app's own, among the dialog's children.
+- `.opens-on.choice`: with the last of nine choices chosen, out of view, the dialog opens at its first
+  line in the same way, and Tab brings that choice into view with the focus, still the one chosen
+  (T915). With the third chosen, which is in view, the focus is on it from the opening.
 - `.fade.*`: a red block that does not fit fades at the end where there is more, and not at the end
   it rests at; one that fits is red to both its edges.
 - `.bar`: the scroll bar shows at the panel's edge once the wheel has moved the content.
@@ -226,6 +230,28 @@ def at_open(a):
           {"focused": at, "title_to_text": round(first_line, 1), "space_scrolled": round(paged, 1), "after_tab": then, "room": room, "unchecked": unchecked, "return_closed_it": closed})
 
 
+def at_open_on_choice(a):
+    opened(a, "ownText")
+    wait_for(lambda: focused(a) == ["dialog-middle"])
+    at = focused(a)
+    key("Tab")
+    then, (seen, room) = focused(a), in_view(a, "first")
+    check("dialog-height.opens-on.own-text", at == ["dialog-middle"] and then == ["first"] and seen, {"focused": at, "after_tab": then, "room": room})
+
+    chosen = lambda: [f"app-{i}" for i in range(9) if "checked" in (find(a.tree(), f"app-{i}").get("states") or [])]
+    p = opened(a, "chosen")
+    wait_for(lambda: focused(a) == ["dialog-middle"])
+    at, first_line = focused(a), p["description"][1] - end(p["title"])
+    key("Tab")
+    then, (seen, room), still = focused(a), in_view(a, "app-8"), chosen()
+    opened(a, "chosenNear")
+    wait_for(lambda: focused(a) == ["app-2"])
+    near_at, (near_seen, _) = focused(a), in_view(a, "app-2")
+    check("dialog-height.opens-on.choice", at == ["dialog-middle"] and near(first_line, 8) and then == still == ["app-8"] and seen
+          and near_at == chosen() == ["app-2"] and near_seen,
+          {"focused": at, "title_to_text": round(first_line, 1), "after_tab": then, "room": room, "chosen": still, "with_the_third_chosen": near_at})
+
+
 def picture(a):
     path = os.path.join(RUN, "dialog-height.png")
     a.inspect.snapshot(path)
@@ -297,6 +323,7 @@ def main():
         for kind in CHOICES:
             low(a, kind)
         at_open(a)
+        at_open_on_choice(a)
         text_keys(a)
         pictures(a)
     finally:

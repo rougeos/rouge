@@ -40,6 +40,28 @@ Each entry says what changed, and one of:
     which now has both: a table refuses an id declared twice. On `main` only Files declares its own,
     and it does not spread them.
   - A sideways swipe on a touchpad does not run them yet.
+- **Note. A list or a table sends only the rows that show something else** (T926;
+  [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
+  changed when it was another object, so an app that maps its rows at each render sent the whole list
+  at every change: 3,000 records for one edit in a library of 3,000 notes. They now compare what each
+  row shows. Nothing to change; keeping unchanged items the same objects still saves some of the work.
+- **New. A picture's checked pixels, to show and to keep with one decoding: `readPixels` in
+  `@rouge-kit/pictures`** (T768; [packages/pictures/README.md](../packages/pictures/README.md)). For a
+  store of thumbnails. It takes `readPicture`'s request and gives its answers.
+  - Make the picture with `decodedImage(read.pixels)`, which copies them. After that the bytes are
+    yours alone, and their buffer can go to a worker.
+  - Look at the signal before storing. `noRoom` comes from `decodedImage`, as `tooLarge`.
+  - `readPicture` is unchanged: use it where the picture is only shown.
+- **New. A scroll view opens where the person left it, both ways** (T549). Keep what `onScroll` tells
+  and give it back: `<scroll onScroll={keep} initialScroll={place && { offset: place }}>`.
+  - It is there from the first frame, on a page that Back builds again and in a window that opens.
+  - `place` is `{ x, y }`, for an area that scrolls down, sideways or both. A number still goes along
+    the way the area scrolls. `native.show` takes both.
+  - It is read when the scroll view is built. Build it with its content: over a page still loading,
+    the place is past the end and is lost. Past the end of content that got shorter, it is the end.
+  - Save it when the scrolling rests or the page is left, not in every frame.
+  - A list goes back to a row and not to a number: `{ top: key, inset }`.
+
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".
@@ -84,15 +106,24 @@ Each entry says what changed, and one of:
   - A multi-line input now has `onScroll`, `initialScroll` and `native.scrollTo`.
   - `{ offset: 240 }` is a new place for `initialScroll` and `native.show`: so many points from the start.
   - Keep them per document, with a React `key` per document, so that nothing late reaches another one.
+- **Note. Tab enters a RadioGroup and a SegmentedControl at the chosen option** (T915), as our docs
+  said. It entered at the first one, chosen or not. Nothing to change in an app.
+  - Where none is chosen, or the chosen one is disabled, it enters at the first that is not.
+  - A dialog whose first control is such a group opens with the focus on the chosen option too, if
+    that option is in view.
+  - A check that counts its way with Tab and then an arrow key now starts from the chosen option.
+
+- **New. Where the focus is: `native.focusPlace(node)`** (T915; [protocol.md](protocol.md), `fp`). It
+  resolves to the place of what has the keyboard's focus inside the element, all of it and the part in
+  view, or to `undefined` when nothing in it has the focus.
+
 - **Note. A Dialog fits a low window** (T860; [design/components.md](../design/components.md), section 13).
   It keeps 16 points of the window above and below it. The title and the buttons always stay in view;
   the description and the children between them scroll when they do not fit.
   - Nothing to pass. Take out a height or a scroll area an app put around a dialog's content for this.
   - Tab and the arrow keys bring the control they reach into view.
   - A dialog opens at its first line, unless a field in it has `shouldAutoFocus`: that field is in view.
-    With a long description, its first control gets the focus from Tab, not at the opening.
-  - An app with a long text of its own among the children gives the focus itself, with
-    `shouldAutoFocus` on the control it wants: the dialog knows only of its description's length.
+    A control further down than what is in view gets the focus from Tab, not at the opening.
   - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog.
     Space presses the button.
   - A dialog that fits is drawn as before.
