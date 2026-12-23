@@ -14,7 +14,8 @@ the session's first windows are. On each renderer (pixman, gles):
   until READY=1, which the strip's zone now lets out before the strip draws);
 - then another app opens a window by itself (T511): it stays under the first one, which keeps the
   keyboard and covers it whole, and the strip names its app as asking for attention. The screen
-  is kept as a picture among the results. Once the first window is closed, the other has the
+  is kept as a picture (`session-start/asking-<renderer>.png`, with the job's logs in the
+  workflow, else in tests/results). Once the first window is closed, the other has the
   keyboard and its first frame on the screen, and the strip names nobody.
 
 The window asks for a frame taller than what the strip leaves (as the image's first two windows
@@ -42,6 +43,7 @@ from painter import ask, wait_for  # noqa: E402
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
+LOGS = os.path.join(KIT, "..", "build", "ci-logs")
 WINDOW_BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 SIZE = (1280, 800)
 # The window's content, asked with --size: its frame is taller than what the strip leaves.
@@ -221,7 +223,7 @@ def run(renderer, work):
             comp.kill()
         log.close()
         note.close()
-        saved = os.path.join(KIT, "tests", "results", "session-start")
+        saved = os.path.join(LOGS if os.path.isdir(LOGS) else os.path.join(KIT, "tests", "results"), "session-start")
         os.makedirs(saved, exist_ok=True)
         shutil.copy(log_path, os.path.join(saved, f"compositor-{renderer}.log"))
         for n in ("app", "other"):
