@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:19Z
+updated: 2026-12-23T08:38Z
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
@@ -103,3 +103,25 @@ A person should be able to attach a picture in another app, try several pictures
   - Cleared the corrected design for the next iteration. These are offscreen drawings with generated files. Keyboard and pointer interaction and the real portal remain unverified.
 - 2026-12-23T08:17Z preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
 - 2026-12-23T08:19Z Registered iteration 2 on kit/t659-shared-panel while the preview was idle. Both entries use the generated Mail draft and pictures. The prior checkout remains available for rollback.
+- 2026-12-23T08:33Z Measuring D509 with the real FolderCache in an isolated Node process. Two simulated callers will open generated folders alongside an idle or busy browser. Reopen and cancellation use the same cache. This excludes window creation, drawing and portal access.
+- 2026-12-23T08:34Z First isolated D509 measurements on macOS arm64 with Node 26.15.1. Two 128-file generated listings were ready in about 2 ms even when a concurrent browser read 12,000 entries. Preparing the browser’s rows then delayed the 1 ms timer by a median 15.5 ms, versus 2.4 ms for the read alone.
+  - Checking requests arriving at the start of that synchronous work and a cancelled caller sharing a pending listing. These timings exclude native windows and transport.
+- 2026-12-23T08:35Z D509 cache sample at 85d535aba, macOS arm64, Node 26.15.1. Medians from seven fresh processes per case with a subscribed Home browser. Two simulated callers each used the real prepareRequest on a different generated folder of 128 empty files.
+  - Both callers had ordered, indexed rows in 2.17 ms idle, 2.07 ms during a 12,000-file browser read and 2.00 ms when that browser later ordered its rows too. Reopen after releasing both callers took 0.61, 0.61 and 0.56 ms respectively. The OS could cache files between trials.
+  - Resident memory grew 0.53, 2.84 and 9.06 MiB respectively from before the requests until all three readers finished. These are point differences, not peaks. A 1 ms timer’s largest overdue interval per run had medians of 0.54, 2.41 and 15.52 ms.
+  - At 20,001 visible browser entries, all five trials evicted both idle chooser listings. Reopen took 1.54 ms and the median timer delay reached 28.81 ms. A visible large listing can exceed the 20,000-entry idle budget.
+- 2026-12-23T08:35Z When the caller pair was queued just before 12,000-file browser ordering and indexing, median time from queuing to both usable lists rose from 4.06 to 19.25 ms. Dispatch itself took 16.97 ms versus 0.78 ms without that synchronous work.
+  - In seven more trials, both callers requested one uncached folder alongside the large read. Aborting one took 0.18 ms median. Both promises settled after 1.03 ms median. The cancelled caller got no path, the survivor got all 128 entries and kept its subscription after the browser finished.
+  - This isolates the cache and simulates Files sorting and indexing with generated names. Window creation, input, portal requests, process startup, stalled callers, crash recovery and the two Linux targets remain unmeasured. Scheduling of large row operations warrants review before integration.
+- 2026-12-23T08:36Z Reviewed all 47 observations. The two small requests arrived together. When queued just before ordering the browser rows, both lists were usable after 19.25 ms at the median and 29.19 ms at worst. The independent cancellation cases all kept the other request intact.
+  - Compare splitting up large sorts and indexing with the existing synchronous path. Measure total browser time as well as responsiveness before considering an implementation. No scheduling decision yet.
+- 2026-12-23T08:36Z The Apps coordinator requested an isolated comparison of synchronous row ordering with a cooperative version that yields between sorted groups, while merging and while indexing. Keeping the existing app and live designs unchanged.
+- 2026-12-23T08:38Z T692 asks how to handle a hung Files process. Kit recommends the shared desktop service following its portal trial. T625 asks separately about access after confirmation. The design and large-folder trials continue.
+  - Check cancellation before the window appears, a late confirmation after cancellation, and a person taking longer to choose than the failure deadline. A crash with two requests must return an error to each caller. A later request can restart Files.
+- 2026-12-23T08:38Z Compared direct sort and indexing with stable sorted groups and bounded merges over the same 12,000 generated names. Eight fresh macOS arm64 Node processes per mode. Medians below start the paired 128-file requests just before browser ordering. Browser time includes reading. Delay is the worst overdue 1 ms timer per trial from ordering to completion.
+  - Synchronous took 20.91 ms for both callers, 32.74 ms for the browser and 18.02 ms timer delay. Groups of 512 took 8.86, 57.33 and 3.03 ms. Groups of 1,024 took 11.78, 49.74 and 3.77 ms. Groups of 2,048 took 18.54, 44.30 and 5.90 ms.
+  - In a final interleaved comparison, yielding first and sorting 1,024 rows per group with 2,048 per merge turn cut paired time from 22.83 to 11.29 ms. Median timer delay fell from 19.73 to 2.49 ms. The worst observed delay fell from 23.04 to 4.52 ms.
+  - The tradeoff was browser readiness from 38.99 to 55.39 ms and process CPU for ordering plus concurrent requests from 26.91 to 41.96 ms. Resident growth was similar at 9.37 and 9.21 MiB. These are point measurements and exclude UI and transport.
+- 2026-12-23T08:38Z The isolated variants preserved folders first, numeric locale sorting both ways, stable equal labels and exact distinct keys. Per variant all six order checks matched. Eighteen cancellation or replacement cases during sorting, merging and indexing left the prior result untouched. Three 128-row checks stayed synchronous.
+  - Recommend retaining the direct path for small listings. The yielding approach merits a targeted Linux comparison under contention for large listings only. There is a measurable cost to always yielding. These samples establish no production cutoff or real-window latency. No app or preview changes.
+- 2026-12-23T08:38Z Verified the final 16 samples. Splitting the work reduced the median pause by about 17 ms but added about 16 ms to browser completion. Keep the existing behavior while checking the tradeoff with generated data on Linux. No scheduling threshold has been adopted.

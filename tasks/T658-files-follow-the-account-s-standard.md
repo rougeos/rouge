@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:10Z
+updated: 2026-12-23T08:36Z
 waiting: the owner
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
@@ -68,3 +68,6 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - The original, unmapped and redirected Projects samples drew in light and dark with the existing host. Without a mapping, Projects remains a normal folder in Home with no sidebar link. With a redirect to Projects/Atlas, the link reads Projects (Atlas). The owner’s two live examples were left unchanged.
 - 2026-12-23T08:10Z Inspected the three staged Home views using Kit’s 269facd0c type. With no mapping, Projects remains in Home and has no favorite. The default gives one Projects shortcut. A redirect to Projects/Atlas reads Projects (Atlas) and leaves the root folder in place.
   - The registered examples are unchanged. Checks against real account data and the installed app are still pending.
+- 2026-12-23T08:30Z Read T660 on main at 09edf4a72. Its interface and implementation supply Documents and Downloads. Despite the commit title, Projects still needs the T689 follow-up. The staged design already uses that third field. Notified Kit.
+- 2026-12-23T08:32Z The joint workflow for T635 and T689 contains the same Kit system package as 2b9837cd2. Projects is still pending that workflow and Kit’s landing. The existing sample uses the staged interface.
+- 2026-12-23T08:36Z Kit reports the Files Home sidebar and content card both start at 44 pt on 5f9ec02a in the arm64 run 51283217446. Keep using the Kit layout without a local adjustment. The shared change still awaits landing.
