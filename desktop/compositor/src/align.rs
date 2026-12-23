@@ -390,7 +390,7 @@ pub fn aligned(
     }
     let passing = passing(s, st, pass_key);
     let mut out = [0.0; 2];
-    for axis in 0..2 {
+    for (axis, place) in out.iter_mut().enumerate() {
         let (lo, hi) = span(now, axis);
         let len = f64::from(hi - lo);
         let stops = origin_stops(scene, now, axis, s.gap);
@@ -398,7 +398,7 @@ pub fn aligned(
         // The press point is `off + slip` from the frame's origin: kept
         // within `hold` of the frame on each side.
         let room = (len + s.hold - off, off + s.hold);
-        out[axis] = step_move(&mut st.axes[axis], f64::from(lo), want_a, &stops, s.hold, passing, room);
+        *place = step_move(&mut st.axes[axis], f64::from(lo), want_a, &stops, s.hold, passing, room);
     }
     Point::<f64, Logical>::from((out[0], out[1])).to_i32_round()
 }
@@ -427,7 +427,7 @@ pub fn aligned_edges(
     }
     let passing = passing(s, st, pass_key);
     let mut out = [want.x, want.y];
-    for axis in 0..2 {
+    for (axis, edge) in out.iter_mut().enumerate() {
         let (start, end) = if axis == 0 { (4, 8) } else { (1, 2) };
         let side = if edges & start != 0 {
             Side::Start
@@ -439,7 +439,7 @@ pub fn aligned_edges(
         let (lo, hi) = span(now, axis);
         let now_edge = if side == Side::Start { lo } else { hi };
         let stops: Vec<f64> = edge_stops(scene, now, axis, side, s.gap).into_iter().map(f64::from).collect();
-        out[axis] = step_edge(&mut st.axes[axis], f64::from(now_edge), out[axis], &stops, s.hold, passing);
+        *edge = step_edge(&mut st.axes[axis], f64::from(now_edge), *edge, &stops, s.hold, passing);
     }
     (out[0], out[1]).into()
 }
@@ -470,7 +470,6 @@ mod tests {
     struct Drag {
         frame: Rect,
         st: Hold,
-        start: Point<f64, Logical>,
         pointer: Point<f64, Logical>,
         t: u32,
         s: Align,
@@ -481,7 +480,7 @@ mod tests {
         fn new(x0: i32, y0: i32) -> Drag {
             let frame = r(x0, y0, 300, 200);
             let start = p(x0 as f64 + 150.0, y0 as f64 + 14.0);
-            Drag { frame, st: Hold::default(), start, pointer: start, t: 1000, s: Align::DEFAULT, pass_key: false }
+            Drag { frame, st: Hold::default(), pointer: start, t: 1000, s: Align::DEFAULT, pass_key: false }
         }
 
         fn step(&mut self, sc: &Scene, dx: f64, dy: f64, ms: u32) -> Point<i32, Logical> {
@@ -758,7 +757,7 @@ mod tests {
         for _ in 0..600 {
             d.step(&sc, 0.0, -1.0, 20);
             let off = d.pointer.y - f64::from(d.frame.loc.y);
-            assert!(off >= -32.0 - 1e-9 && off <= 200.0 + 32.0 + 1e-9, "press point {off} from the frame's top");
+            assert!((-32.0 - 1e-9..=200.0 + 32.0 + 1e-9).contains(&off), "press point {off} from the frame's top");
         }
     }
 

@@ -806,7 +806,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => crate::align::Align::new(
                     hold.unwrap_or(cur.hold),
                     pass_speed.unwrap_or(cur.pass_speed),
-                    gap.map_or(cur.gap as f64, |g| g),
+                    gap.unwrap_or(cur.gap as f64),
                 ),
             };
             match align {

@@ -11417,6 +11417,316 @@ def materials(renderer, target, work):
         run_at(scale)
 
 
+def window_align(renderer, target, work):
+    """T451: a dragged window resists where it lines up (src/align.rs). Every
+    motion carries its own time (`time_us`), so a speed is what the check
+    says it is, whatever the machine's load; each press is confirmed by the
+    first motion it moves (T596). Windows of 200 by 100 (A, dragged) and 160
+    by 100 (B), each with its server frame (a bar of 28): the hold's length
+    at each of A's four edges meeting B's and at the screen's side, no hold
+    without overlap on the other axis, same-side edges only when touching,
+    an edge covered by a third window not counted, a fast drag and one with
+    Alt passing, the window never moved toward a line nor further than the
+    pointer, the pointer's lead kept after the hold, two holds in a row
+    never leaving the press point more than a hold outside the frame, the
+    settings taking effect on the next drag, and a resize by each edge and
+    by one corner. The rule draws nothing: it runs on one renderer."""
+    if renderer != "pixman":
+        return
+    rt = os.path.join(work, renderer + "-align")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-align", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    name = f"{renderer}: alignment"
+    probes = []
+    clock = [10_000_000]  # the input's time, in microseconds
+    defaults = {"hold": 32.0, "pass_speed": 250.0, "gap": 0}
+    HOLD = 32
+    BAR_Y = 14  # a press on the bar, this far below the frame's top
+    pulls = []  # (series, step, pointer's step, window's step): a window moved toward a line or past the pointer
+
+    def tick(ms):
+        clock[0] += int(ms * 1000)
+        return clock[0]
+
+    def windows():
+        return {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+
+    def fr(i):
+        f = windows()[i]["frame"]
+        return f["x"], f["y"], f["width"], f["height"]
+
+    def new(w, h, rgb):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = set(windows())
+        pr(f"toplevel {w} {h} {rgb}")
+        pr("decoration server")
+        pr("frame 500")
+        i = next(k for k in windows() if k not in before)
+        return pr, i
+
+    def alignment():
+        return ask(ctl, {"cmd": "alignment"}).get("alignment") or {}
+
+    def set_align(**kw):
+        return ask(ctl, dict({"cmd": "set_alignment"}, **kw))
+
+    def motion(x, y, ms):
+        return ask(ctl, {"cmd": "test_motion", "x": x, "y": y, "time_us": tick(ms)})
+
+    def button(x, y, state, ms=0):
+        ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": state, "time_us": tick(ms)})
+
+    def place(i, fx, fy, off=100):
+        """Puts a frame's top-left at (fx, fy) by a drag of its bar with the
+        hold at 0; the values before are put back."""
+        a = alignment()
+        set_align(hold=0)
+        for _ in range(3):
+            x, y, _, _ = fr(i)
+            if (x, y) == (fx, fy):
+                break
+            button(x + off, y + BAR_Y, "press", 1000)
+            motion(x + off + 10, y + BAR_Y + 10, 20)
+            motion(fx + off, fy + BAR_Y, 20)
+            button(fx + off, fy + BAR_Y, "release", 20)
+        set_align(hold=a["hold"], pass_speed=a["pass_speed"], gap=a["gap"])
+        return fr(i)[:2] == (fx, fy)
+
+    def drag(what, i, steps, dt=20, off=100, first=None, keys=()):
+        """A drag of i's bar from `off` points along its top: a first motion
+        of `first` (at least 4 points, away from every line: the press is
+        known to have arrived when the window moves by it), then each step
+        (dx, dy) `dt` ms after the last. Returns [(pointer x, pointer y,
+        frame x, frame y)] after the first motion and after each step, the
+        button released; None if no press arrived in three tries."""
+        dx0, dy0 = steps[0]
+        first = first or (6 * ((dx0 > 0) - (dx0 < 0)), 6 * ((dy0 > 0) - (dy0 < 0)))
+        for k in keys:
+            ask(ctl, {"cmd": "test_key", "code": k, "state": "press"})
+        out = None
+        for _ in range(3):
+            x, y, _, _ = fr(i)
+            px, py = x + off, y + BAR_Y
+            button(px, py, "press", 1000)
+            px, py = px + first[0], py + first[1]
+            motion(px, py, dt)
+            x1, y1, _, _ = fr(i)
+            if (x1, y1) == (x, y):
+                button(px, py, "release", dt)  # the press was lost: again
+                continue
+            out = [(px, py, x1, y1)]
+            break
+        if out is not None:
+            for n, (dx, dy) in enumerate(steps):
+                px, py = px + dx, py + dy
+                motion(px, py, dt)
+                x1, y1, _, _ = fr(i)
+                for p, wv in ((dx, x1 - out[-1][2]), (dy, y1 - out[-1][3])):
+                    if wv * p < 0 or abs(wv) > abs(p) or (p == 0 and wv != 0):
+                        pulls.append((what, n, (dx, dy), (x1 - out[-1][2], y1 - out[-1][3])))
+                out.append((px, py, x1, y1))
+            button(px, py, "release", dt)
+        for k in reversed(keys):
+            ask(ctl, {"cmd": "test_key", "code": k, "state": "release"})
+        check(out is not None, f"{name}: {what}: the press arrived (the window moved by the first motion)")
+        return out or [(0, 0, 0, 0)]
+
+    def held(seq, axis, at):
+        """How many steps the frame stayed at `at` on an axis after reaching
+        it: the pointer's travel the hold took."""
+        return max(0, sum(1 for s in seq if s[2 + axis] == at) - 1)
+
+    def ok_hold(n, want=HOLD):
+        return abs(n - want) <= 1
+
+    try:
+        a = alignment()
+        check({k: a.get(k) for k in defaults} == defaults and a.get("default") == defaults,
+              f"{name}: the values in force are the defaults: {a}")
+        # B placed before A exists, so that nothing covers A's bar.
+        pb, b = new(160, 100, "33aa55")
+        check(place(b, 300, 220, 80), f"{name}: B placed at 300,220: {fr(b)}")
+        pa, A = new(200, 100, "3355aa")
+        check(fr(b)[2:] == (160, 128) and fr(A)[2:] == (200, 128), f"{name}: the frames are 160x128 and 200x128: {fr(b)} {fr(A)}")
+        U = (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or [0, 0, SIZE[0], SIZE[1]]
+        right = U[0] + U[2]
+
+        # The four meeting edges: B spans x 300..460 and y 220..348.
+        cases = [
+            ("A's right edge meets B's left", (60, 240), (1, 0), 0, 300 - 200),
+            ("A's left edge meets B's right", (500, 240), (-1, 0), 0, 460),
+            ("A's bottom edge meets B's top", (280, 52), (0, 1), 1, 220 - 128),
+            ("A's top edge meets B's bottom", (280, 388), (0, -1), 1, 348),
+        ]
+        for what, at, d, axis, line in cases:
+            place(A, *at)
+            seq = drag(what, A, [d] * 90)
+            n = held(seq, axis, line)
+            check(ok_hold(n), f"{name}: {what}: held for {n} points of the pointer's travel at {line} (want {HOLD} within a point)")
+            if what.startswith("A's right"):
+                # The lead: no catching up after the hold.
+                px, _, x, _ = seq[-1]
+                check(abs((px - x) - (100 + HOLD)) <= 1 and abs(x - (66 + 90 - HOLD)) <= 1,
+                      f"{name}: after the hold the pointer keeps its lead: frame at {x}, the pointer {px - x} from its left (pressed at 100; want {100 + HOLD})")
+
+        # The screen's side (the usable area's right edge), below B.
+        place(A, right - 240, 400)
+        seq = drag("the screen's right side", A, [(1, 0)] * 90)
+        n = held(seq, 0, right - 200)
+        check(ok_hold(n), f"{name}: A's right edge at the screen's side ({right}): held for {n} (want {HOLD} within a point)")
+
+        # No overlap on the other axis: no hold.
+        place(A, 60, 400)
+        seq = drag("no overlap", A, [(1, 0)] * 90)
+        check(held(seq, 0, 100) == 0 and seq[-1][2] == 156,
+              f"{name}: A below B (no overlap on y) crossing B's left edge: held {held(seq, 0, 100)}, ended at {seq[-1][2]} (want 0, 156)")
+
+        # Same-side edges: only when touching.
+        place(A, 340, 400)
+        seq = drag("same side, apart", A, [(-1, 0)] * 90)
+        check(held(seq, 0, 300) == 0 and seq[-1][2] == 244,
+              f"{name}: A's left edge in line with B's, 52 apart: held {held(seq, 0, 300)}, ended at {seq[-1][2]} (want 0, 244)")
+        place(A, 340, 348)
+        seq = drag("same side, touching", A, [(-1, 0)] * 90)
+        n = held(seq, 0, 300)
+        check(ok_hold(n), f"{name}: A's left edge in line with B's, A touching B's bottom: held for {n} (want {HOLD} within a point)")
+
+        # A fast drag passes, and a drag with Alt held.
+        place(A, 60, 240)
+        seq = drag("fast", A, [(10, 0)] * 12, dt=8, first=(10, 0))
+        check(held(seq, 0, 100) == 0 and seq[-1][2] == 190,
+              f"{name}: a drag at 1250 points a second across B's left edge: held {held(seq, 0, 100)}, ended at {seq[-1][2]} (want 0, 190)")
+        place(A, 60, 240)
+        seq = drag("with Alt", A, [(1, 0)] * 90, keys=(56,))
+        check(held(seq, 0, 100) == 0 and seq[-1][2] == 156,
+              f"{name}: a slow drag with Alt held across B's left edge: held {held(seq, 0, 100)}, ended at {seq[-1][2]} (want 0, 156)")
+
+        # Two holds in a row on one axis (B's left edge, B's right edge, the
+        # screen's side), pressed 170 points along a frame of 200: the press
+        # point never more than a hold outside the frame.
+        place(A, 40, 240)
+        seq = drag("two holds in a row", A, [(1, 0)] * (right - 10 - 216), off=170)
+        lead = max(px - x for px, _, x, _ in seq)
+        plateaus = sum(1 for at in sorted({s[2] for s in seq}) if held(seq, 0, at) >= 10)
+        check(plateaus >= 2 and lead <= 200 + HOLD,
+              f"{name}: a long slow drag right, pressed 170 along: {plateaus} holds, the press point at most {lead - 200} outside the frame's right edge (want at least 2 holds, at most {HOLD})")
+
+        # An edge covered by a window above B (C, over B's left edge, its
+        # bottom in line with B's) does not count; C's own edge does.
+        pc, c = new(100, 110, "aa5533")
+        check(place(c, 270, 210, 80) and fr(c)[2:] == (100, 138), f"{name}: C placed over B's left edge: {fr(c)}")
+        place(A, 340, 348)
+        seq = drag("covered", A, [(-1, 0)] * 100)
+        n = held(seq, 0, 270)
+        check(held(seq, 0, 300) == 0 and ok_hold(n),
+              f"{name}: A touching B and C, its left edge across B's covered left edge: held {held(seq, 0, 300)} there (want 0), {n} at C's left edge (want {HOLD})")
+        pc.close()
+        probes.remove(pc)
+        wait_for(lambda: c not in windows(), 5)
+
+        # The values, changed on the running session, at the next drag.
+        s = set_align(hold=16)
+        place(A, 60, 240)
+        seq = drag("hold 16", A, [(1, 0)] * 90)
+        n = held(seq, 0, 100)
+        check(s.get("ok") and s["alignment"]["hold"] == 16 and ok_hold(n, 16), f"{name}: set_alignment hold 16: answered {s.get('alignment')}; held for {n} (want 16)")
+        s = set_align(hold=32, gap=1)
+        place(A, 60, 240)
+        seq = drag("gap 1", A, [(1, 0)] * 90)
+        n = held(seq, 0, 99)
+        check(s.get("ok") and ok_hold(n), f"{name}: set_alignment gap 1: held for {n} with A's right edge 1 short of B's left (want {HOLD})")
+        s = set_align(gap=0, pass_speed=0)
+        place(A, 60, 240)
+        seq = drag("pass_speed 0", A, [(10, 0)] * 12, dt=8, first=(10, 0))
+        check(s.get("ok") and abs(seq[-1][2] - (190 - HOLD)) <= 1,
+              f"{name}: set_alignment pass_speed 0: the fast drag held, ended at {seq[-1][2]} (want {190 - HOLD})")
+        s = set_align(hold=0)
+        place(A, 60, 240)
+        seq = drag("hold 0", A, [(1, 0)] * 90)
+        check(s.get("ok") and held(seq, 0, 100) == 0 and seq[-1][2] == 156, f"{name}: set_alignment hold 0: held {held(seq, 0, 100)}, ended at {seq[-1][2]} (want 0, 156)")
+        s = set_align(default=True)
+        bad = set_align(hold=-1)
+        check(s.get("ok") and {k: s["alignment"][k] for k in defaults} == defaults and not bad.get("ok") and alignment()["hold"] == 32,
+              f"{name}: set_alignment default: {s.get('alignment')}; hold -1 refused: {bad}")
+
+        check(not pulls, f"{name}: in every drag the window moved no further than the pointer and never toward a line: {pulls[:5]}")
+        for pr in (pa, pb):
+            pr.close()
+            probes.remove(pr)
+        wait_for(lambda: not windows(), 5)
+
+        # Resizing: a fresh window for each edge, its asked size read from
+        # the client. The moving edge stops on the line for the hold, then
+        # comes back under the pointer.
+        pb, b = new(160, 100, "33aa55")
+        place(b, 300, 220, 80)
+
+        def resize(what, at, point, want_edges, d, edge_of, line, n_steps=60):
+            pr, i = new(200, 100, "3355aa")
+            place(i, *at)
+            x, y, w, h = fr(i)
+            hit = motion(*point, 1000).get("edges")
+            seq, ok = [], False
+            for _ in range(3):
+                button(*point, "press", 20)
+                px, py = point[0] + d[0], point[1] + d[1]
+                motion(px, py, 20)
+                size = [int(v) for v in pr("states").split()[-2:]]
+                if size != [0, 0] and size != [200, 100]:
+                    ok = True
+                    break
+                button(px, py, "release", 20)
+            check(hit == want_edges and ok, f"{name}: resize {what}: the press at {point} is on the edges {hit} (want {want_edges}) and arrived: {ok}")
+            if ok:
+                seq.append((px, py, *edge_of(x, y, *size)))
+                for _ in range(n_steps):
+                    px, py = px + d[0], py + d[1]
+                    motion(px, py, 20)
+                    size = [int(v) for v in pr("states").split()[-2:]]
+                    seq.append((px, py, *edge_of(x, y, *size)))
+                button(px, py, "release", 20)
+            pr.close()
+            probes.remove(pr)
+            wait_for(lambda: i not in windows(), 5)
+            return seq
+
+        # (frame's place, press point, edges, step, the moving edge (x, y) from the
+        # frame's place and the asked content size, the line, its axis, the pointer less the edge)
+        R = [
+            ("by its right edge to B's left", (80, 240), (282, 304), 8, (1, 0), lambda x, y, w, h: (x + w, 0), 300, 0, 2),
+            ("by its left edge to B's right", (480, 240), (478, 304), 4, (-1, 0), lambda x, y, w, h: (680 - w, 0), 460, 0, -2),
+            ("by its bottom edge to B's top", (280, 72), (380, 202), 2, (0, 1), lambda x, y, w, h: (0, y + 28 + h), 220, 1, 2),
+            ("by its top edge to B's bottom", (280, 368), (380, 366), 1, (0, -1), lambda x, y, w, h: (0, 496 - h - 28), 348, 1, -2),
+        ]
+        for what, at, point, edges, d, edge_of, line, axis, lead in R:
+            seq = resize(what, at, point, edges, d, edge_of, line)
+            if seq:
+                n = max(0, sum(1 for s in seq if s[2 + axis] == line) - 1)
+                back = seq[-1][axis] - seq[-1][2 + axis]
+                check(ok_hold(n) and back == lead,
+                      f"{name}: resize {what}: the edge held for {n} at {line} (want {HOLD} within a point), then {back} from the pointer (want {lead}, as pressed)")
+
+        # A corner: the bottom-right one, its right edge to B's left and its
+        # bottom edge to D's top, each held on its own axis.
+        place(b, 400, 100, 80)
+        pd, dd = new(160, 100, "aa33aa")
+        place(dd, 150, 300, 80)
+        along = corner_reach(FRAME_RADIUS) - 2
+        seq = resize("by its bottom-right corner", (190, 150), (393, 278 - along), 10, (1, 1),
+                     lambda x, y, w, h: (x + w, y + 28 + h), None, 70)
+        if seq:
+            nx = max(0, sum(1 for s in seq if s[2] == 400) - 1)
+            ny = max(0, sum(1 for s in seq if s[3] == 300) - 1)
+            check(ok_hold(nx) and ok_hold(ny) and seq[-1][2] == 390 + 70 and seq[-1][3] == 278 + 70,
+                  f"{name}: resize by the bottom-right corner: its right edge held {nx} at B's left, its bottom edge {ny} at D's top (want {HOLD} each), "
+                  f"ended at {seq[-1][2]},{seq[-1][3]} (want 460,348: under the pointer)")
+    finally:
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+
 # Steps run only when named with --only: their tools are built by a job of
 # their own (the workflow's touchpad job builds desktop/touchpad and runs
 # touchpad_replay), so the four parts do not count or run them.
@@ -11469,6 +11779,7 @@ STEP_SECONDS = {
     "popup_keyboard": (19, 19),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
+    "window_align": (20, 0),
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
@@ -11566,7 +11877,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
