@@ -541,12 +541,12 @@ shares no build with the renderer.
   less, the painter's corner is squashed and the line stands off the window there, T622), in the
   protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). The active
   window's is blurred so widely that a small box casts it too weak: its picture holds 60 points of
-  the window inside each corner (`SHADOW_INSIDE`, T832; at scale 2, 477 pixels a side), or what
-  fits above scale 2.1, and the curve alone for a window under 120 points high or wide. Without a shadow piece (none
-  yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
-  16 points deep, with the design's line one point wide just outside the edge (T622), which is in
-  the piece too: a window is never left without one. The corners (T377, T563) are the same on
-  both renderers:
+  the window inside each corner and room for the blur's end past the reach (`SHADOW_INSIDE`,
+  `SHADOW_FADE`, T832; at scale 2, 509 pixels a side), or what fits above scale 2, and the curve
+  alone for a window under 120 points high or wide. Without a shadow piece (none yet, no painter,
+  one refused, or a radius and scale over the bound), a plain shadow made in code, 16 points deep,
+  with the design's line one point wide just outside the edge (T622), which is in the piece too: a
+  window is never left without one. The corners (T377, T563) are the same on both renderers:
   - The window's surfaces (its subsurfaces too) are cut to its rounded rectangle as they are
     drawn (`src/render.rs`, `Rounded`): the design's continuous corner (a superellipse spanning
     1.25 times the radius, as `corner-continuous` draws it), at the radius times the scale in the
@@ -1974,7 +1974,8 @@ band: the design's reach (59 points) accepted and drawn all the way; a reach ove
 refused by the painter, and the window has the shadow made in code all the same; and with no
 painter, that shadow, reaching no further than its own 16 points. The control socket's
 `test_shadow` (test input only) shows a window's shadow piece asked exactly as a frame asks it
-(`frames::shadow_key`), and says whether it is painted: kit's painter check
+(`frames::shadow_key`), and says whether it is painted and how far in from its sides the window's
+edge is, in pixels (`reach`): kit's painter check
 (`kit/packages/components/test/painter.py`) asks the real painter for every window shadow of the
 design's tokens that way.
 

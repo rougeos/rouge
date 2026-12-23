@@ -90,18 +90,24 @@ fn corner_run(r: u32) -> u32 {
 /// How much of the window the active shadow's picture holds inside each
 /// corner, in points. The design blurs it so widely (41 points) that a
 /// small box casts a weaker one than a window does: with only the corners'
-/// curve in it (23 points) it had 57% of the design's strength beside the
+/// curve in it (23 points) it had half the design's strength beside the
 /// window. With this much it is within 2 of 255 (T832). The other windows'
 /// shadow, blurred 17 points, needs no more than the curve.
 const SHADOW_INSIDE: u32 = 60;
 
+/// Room past the reach, in points, for the end of the active window's blur:
+/// at the reach 2% of its strength is left, and the picture ended there in a
+/// faint straight line below the window (T832). The painter says how much of
+/// it the picture takes.
+const SHADOW_FADE: u32 = 8;
+
 /// The shadow piece for a window of radius `r` (points) whose shorter side
 /// is `short`, as a frame asks it: a square with room for the largest reach
-/// around the corners' curves, and for `SHADOW_INSIDE` or what fits of it
-/// in the piece's bound (all of it up to scale 2.1). A window too small for
-/// two such corners is asked the curve's: they would be cut where they
-/// meet, and the shadow, stronger below than above, would show a step
-/// there. None when even the curve is over the bound (a large radius at a
+/// around the corners' curves, and for the active window's `SHADOW_INSIDE`
+/// and `SHADOW_FADE`, or what fits of them in the piece's bound (all of both
+/// up to scale 2). A window too small for two such corners is asked the
+/// curve's: they would be cut where they meet, and the shadow, stronger
+/// below than above, would show a step there. None when even the curve is over the bound (a large radius at a
 /// large scale).
 pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance, short: u32) -> Option<Key> {
     let px = |v: u32| (v as f64 * scale).round() as u32;
@@ -109,7 +115,7 @@ pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance, shor
     // Odd: the picture's one middle pixel is what is stretched.
     let side = |inside: u32| 2 * px(SHADOW_REACH_MAX + inside) + 1;
     let curve = side(corner_run(r));
-    let side = if active && short >= 2 * SHADOW_INSIDE { side(SHADOW_INSIDE).min((SHADOW_SIDE_MAX - 1) | 1).max(curve) } else { curve };
+    let side = if active && short >= 2 * SHADOW_INSIDE { side(SHADOW_INSIDE + SHADOW_FADE).min((SHADOW_SIDE_MAX - 1) | 1).max(curve) } else { curve };
     Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, appearance, "")
 }
 
@@ -721,7 +727,7 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{SHADOW_INSIDE, SHADOW_REACH_MAX, Shadow, corner_run, made_look, made_shadow, nine_slices, place, shadow_key};
+    use super::{SHADOW_FADE, SHADOW_INSIDE, SHADOW_REACH_MAX, Shadow, corner_run, made_look, made_shadow, nine_slices, place, shadow_key};
     use crate::painter::{Appearance, RADIUS_MAX, SHADOW_SIDE_MAX};
     use smithay::utils::Rectangle;
 
@@ -797,7 +803,7 @@ mod tests {
     fn the_active_shadow_is_cast_by_a_large_box() {
         let side = |r, active, scale, short| shadow_key(r, active, scale, Appearance::Light, short).map(|k| k.width());
         for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
-            let whole = 2 * (f64::from(SHADOW_REACH_MAX + SHADOW_INSIDE) * scale).round() as u32 + 1;
+            let whole = 2 * (f64::from(SHADOW_REACH_MAX + SHADOW_FADE + SHADOW_INSIDE) * scale).round() as u32 + 1;
             for r in 1..=RADIUS_MAX {
                 assert_eq!(side(r, true, scale, 600), Some(whole), "radius {r} at {scale}");
             }
