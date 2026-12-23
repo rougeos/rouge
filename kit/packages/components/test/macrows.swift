@@ -54,9 +54,9 @@ case "press":
     let answer = AXUIElementPerformAction(cell ?? row, kAXPressAction as CFString)
     print(answer == .success ? "pressed" : "\(answer.rawValue)")
 case "watch":
-    var observer: AXObserver?
-    let made = AXObserverCreate(pid, { _, element, told, _ in if CFEqual(element, holder) { print(told) } }, &observer)
-    guard made == .success, let observer else { print("no observer: \(made.rawValue)"); exit(5) }
+    var made: AXObserver?
+    let answer = AXObserverCreate(pid, { _, element, told, _ in if CFEqual(element, holder) { print(told) } }, &made)
+    guard answer == .success, let observer = made else { print("no observer: \(answer.rawValue)"); exit(5) }
     for told in [kAXSelectedRowsChangedNotification, kAXSelectedChildrenChangedNotification] {
         AXObserverAddNotification(observer, app, told as CFString, nil)
     }
