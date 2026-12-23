@@ -412,6 +412,26 @@ list the visible rows and which of them were empty slots. The inspect request `l
 Frame intervals on a shared machine with a software painter measure the machine as much as the
 list: compare a frame's own work between designs, and intervals only within one run.
 
+**The core's nodes, each in a box of its own (T581).** The core keeps every node in a map. A slot of
+that map held the node itself, 3,464 bytes, so a tree that grew past the map's room took tens of
+megabytes at once. A slot now holds a pointer. Measured on the build machine on 2026-12-23, arm64:
+
+| | Nodes in the slots | Nodes in boxes |
+| --- | --- | --- |
+| Growth from 3,500 to 4,000 nodes, where the map doubles | 31.7 MB | 11.3 MB |
+| Growth from 7,000 to 7,500 nodes, where it doubles again | 36.1 MB | 5.8 MB |
+| The app's private memory at 8,000 nodes | 382 MB | 332 MB |
+
+What the pointer costs, the boxed map against the other:
+
+- A switch in the canvas: no slower. +0.30 ms, error 0.31, at 4 processors and -0.48 ms, error 0.66,
+  at 2, of 26 to 29 ms (six runs a side).
+- A frame's own work in a list, at 2 processors: no slower. +1.0 %, error 0.8 % (twelve runs a side of
+  four scripts).
+- The same at 4 processors: **not decided**. +4.1 %, error 4.1 %, about 0.05 ms a frame, where the rule
+  set before the run allowed an error of 4 %. The machine did the same work in 0.7 ms in one run and
+  1.6 in another, with either map.
+
 ## Open
 
 - **The busy limit.** 1 s, a proposal (docs/threads.md). The owner decided the busy state
