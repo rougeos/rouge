@@ -396,7 +396,7 @@ impl Comp {
             (Kind::Hold, Step::Change { .. }) => {}
             (Kind::Pinch, Step::Begin { fingers }) => pointer.gesture_pinch_begin(self, &GesturePinchBeginEvent { serial, time, fingers }),
             (Kind::Pinch, Step::Change { by, scale, turn }) => {
-                pointer.gesture_pinch_update(self, &GesturePinchUpdateEvent { time, delta: by.into(), scale, rotation: turn })
+                pointer.gesture_pinch_update(self, &GesturePinchUpdateEvent { time, delta: (by[0], by[1]).into(), scale, rotation: turn })
             }
             (Kind::Pinch, Step::End { cancelled }) => pointer.gesture_pinch_end(self, &GesturePinchEndEvent { serial, time, cancelled }),
         }
