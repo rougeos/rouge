@@ -74,6 +74,19 @@ Each entry says what changed, and one of:
   [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
   and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
   `kit/` that does so has it. Behind see-through material the gradient shows, as on the desktop.
+- **New. Bring an element into view, and focus the first thing in one** (T779; [protocol.md](protocol.md),
+  `rv` and `ff`). For a strip of columns, a side panel, anything that is not a list's row.
+  - `native.reveal(node)`: the smallest move that shows all of it, up and down and sideways; none if it
+    is in full view. From a layout effect, it is in view in the first frame that draws it.
+  - `native.focusFirst(node)`: the keyboard's focus to the element or the first thing inside it that can
+    take it, and the element you name into view. One call for "Right goes to the next column". It
+    resolves to `true`, or to `false` when nothing inside can take the focus, and then nothing moves.
+  - For an element that the same handler adds, give `focusFirst` its ref object:
+    `setOpen(true); native.focusFirst(ref)`. After an `await` or in a timer, call it from a layout effect.
+  - `native.show(area, "start" | "end")` now goes to the left and right ends of an area that scrolls
+    sideways only; before, it did nothing there.
+  - `native.focus(node)` still scrolls nothing: use `focusFirst` for what may be out of sight. Tab and
+    the arrow keys bring what they reach into view by themselves.
 
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
