@@ -5741,6 +5741,51 @@ def t_keeper_hook():
            crit, ok, f"results: {got}\n{out}")
 
 
+def t_leave():
+    """LV1: a restart asked of the login service while a person is signed in
+    and working closes that person's folder in time, with everything written
+    up to the end (task T878, os/tests/leave-guest.sh)."""
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "leave-guest.sh")
+    d = overlay("LV1")
+    with vm(d, "LV1") as v:
+        v.login(300)
+        push_file(v, guest, "/run/lv1.sh")
+        _, before = v.run("bash /run/lv1.sh before 2>&1", timeout=300)
+        mark, t0 = v.mark(), time.time()
+        v.send("\nbash /run/lv1.sh restart\n")
+        up = relogin(v, mark, timeout=600)
+        took = time.time() - t0
+        after = f"no login after the restart\n{tail(v)}"
+        if up:
+            push_file(v, guest, "/run/lv1.sh")
+            _, after = v.run("bash /run/lv1.sh after 2>&1", timeout=300)
+            v.poweroff()
+    b, a = esp_fields(before), esp_fields(after)
+
+    def num(s):
+        try:
+            return float(s)
+        except (TypeError, ValueError):
+            return None
+    asked, last, stopped = num(a.get("asked")), num((a.get("stubborn") or "").split(" ")[-1]), num(a.get("stopped"))
+    # The person's programs have 5 s, then are ended by force.
+    wrote_on = (last - asked) / 1000 if asked and last else None
+    closed_in = stopped - asked / 1000 if asked and stopped else None
+    ok = (b.get("signin") == "0" and b.get("session") == "1" and b.get("programs") == "active active" and up
+          and a.get("signin") == "0" and wrote_on is not None and wrote_on >= 4
+          and (a.get("stubborn-lines") or "x").split(" ")[-1] == "0" and a.get("saved") == "whole" and a.get("big") == "whole"
+          and '"signed_out":["lv1"]' in (a.get("closed") or "") and '"data_may_be_lost":false' in (a.get("closed") or "")
+          and a.get("timeouts") == "0" and closed_in is not None and closed_in <= 30)
+    record("LV1", "A restart while a person is signed in closes their folder in time, with a program that ignores the order to end",
+           "A person is signed in, with a program that ignores SIGTERM and writes a line every 50 ms, one that takes 3 s to "
+           "save when it is told to end, and 150 MB just written. The login service is asked for a restart over its Varlink "
+           "socket. The account service closes the folder within 30 s of the request, says that nothing may be lost, and "
+           "does not reach its own stop limit. At the next start the lines are there without a gap up to at least 4 s "
+           "after the request, and the saved file and the 150 MB are whole", ok,
+           f"wrote on for {wrote_on} s after the request; folder closed {closed_in} s after it; login again after {took:.0f} s\n"
+           f"before:\n{before}\nafter:\n{after}")
+
+
 def t_keeper_dump():
     """MS3: a keeper of the machine's secret that crashes while it holds
     what it would answer leaves no core dump when machine-secret started it
@@ -6699,6 +6744,7 @@ TESTS["G7"] = t_play  # the play set and the painter in a session with ours (tas
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
+TESTS["LV1"] = t_leave  # a restart while a person is signed in and working (task T878)
 TESTS["MS3"] = t_keeper_dump  # a keeper that crashes leaves no core dump (task T362)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
