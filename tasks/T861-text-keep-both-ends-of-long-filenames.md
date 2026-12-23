@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:23Z
+updated: 2026-12-23T15:34Z
 parent: T855
 ---
 
@@ -53,3 +53,7 @@ Can the shared text or table control preserve the end as well as the beginning o
   - My new check stopped early, through two faults of its own: it looked for elements the inspect tree does not hold. So whether the cut falls where it should is not confirmed yet. Fixed in cd0c21456, not run yet. The hosted run under way (0e4e24c2f) will show that one part as failed.
   - The tooltip is pushed on a branch of its own (kit/t861-tooltip, d708df30a), so that the cut can land first.
   - The build machine has no room for a new job at the moment (14 GB free, 15 needed).
+- 2026-12-23T15:34Z The hosted run of the cut (0e4e24c2f) is green but for my new check, which had two faults of its own. Its pictures are the first look at the cut.
+  - One line is right in light and dark: "North coast…rev 1.pdf" beside "North coast…rev 2.pdf", emoji and accents whole, a Hebrew name cut at the right place.
+  - Two lines were not the design: one revision had its ellipsis on the second line, the other at the end of the first. Now the first line stays whole and the second is cut, the last ten letters kept. Not compiled yet, and the check now asks for that shape.
+  - By the coordinator's word, the cut and the tooltip go on one hosted run, on kit/t861-tooltip, and land together if it is green. First the corrected check runs in a local Linux machine with that run's module, so that its next mistake is not found by a run.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:31Z
+updated: 2026-12-23T15:35Z
 ---
 
 ## Goal
@@ -48,3 +48,5 @@ Everything of the bar needs it: the system menu, the apps' menus, the Control Ce
   - Found by reading the compositor, to be proved by a check first: a press outside a bar's menu seems to leave the keyboard on the bar, which never takes it, instead of the window that had it.
   - The build machine has room again: the compile of the renderer's patch and of this half goes there in one job.
 - 2026-12-23T15:31Z Pushed: our backend's half, with main merged in (f49503401). Its compile, together with the renderer's patch on Linux and for macOS, is job 20261223-153053-8083 on the build machine. Next, meanwhile: the compositor's check of a menu out of a bar.
+- 2026-12-23T15:35Z The compositor's check of a menu out of a bar is written (step bar_menus: opened, closed by its app, a press outside, title to title, a change of scale, the bar destroyed and made again with its menu open, no window active, the bar's process gone). Pushed without the compositor's fix first, with a hosted desktop run on it, to see what really fails. The fix is written and waits for that result.
+  - The compile job of the renderer's patch is about 13th in the build machine's line.

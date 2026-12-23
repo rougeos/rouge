@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T15:17Z
+updated: 2026-12-23T15:43Z
 ---
 
 ## Goal
@@ -41,3 +41,8 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - A developer's packaged build of one of our apps will need an id outside our namespace: a task for Kit, once the page is accepted.
 - 2026-12-23T15:17Z The design is accepted by the coordinator. Building the first half on base/reserved-ids: a Flatpak patch of its own (0007), its lint and its tests.
 - 2026-12-23T15:17Z OS coordinator: the first half is in work on base/reserved-ids. The list of our ids is a file in the image; a wrong copy under one of them does not start, and the next sign-in removes it. Both outside readings before it lands.
+- 2026-12-23T15:43Z Patch 0007 (ids kept for the image's own apps) is written; it is being compiled for the first time.
+  - Test F14 is written: installs, starts by command, library and portal, a stand-in for the image's installation, lists that cannot be read.
+  - The delivery tests (DL) put a list of their own over the image's.
+  - The pages for services, apps and the ceiling are written.
+  - Next: the Flatpak suite in a VM on the Mac with the patched build.
