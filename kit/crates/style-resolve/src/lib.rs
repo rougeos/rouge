@@ -359,8 +359,11 @@ impl Resolver {
             if issues.iter().any(|i| i.cls == *c) { continue }
             let (alone, ai) = self.resolve(&[c]);
             if !is_empty(&alone) || !ai.is_empty() { continue }
-            let without = |l: &Vec<&str>| l.iter().copied().filter(|x| x.trim_matches('!') != *c).collect::<Vec<_>>();
-            if lists.iter().all(|l| self.resolve(l).0 == self.resolve(&without(l)).0) {
+            let is_idle = lists.iter().all(|l| {
+                let without: Vec<&str> = l.iter().copied().filter(|x| x.trim_matches('!') != *c).collect();
+                self.resolve(l).0 == self.resolve(&without).0
+            });
+            if is_idle {
                 issues.push(Issue { cls: c.to_string(), message: "has no effect: alone and with the classes it is compiled with it sets nothing (a color, a width or a position whose shadow, ring or gradient is missing, or is written in another variant or another string: write them together)".into() });
             }
         }
