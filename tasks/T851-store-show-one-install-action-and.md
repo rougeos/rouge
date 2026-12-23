@@ -5,8 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:45Z
-blocked: Awaiting the Store design round on T508 and the installation service in T807. The sample exercises no live install.
+updated: 2026-12-23T15:41Z
 parent: T508
 ---
 
@@ -30,3 +29,11 @@ Show when an update is installed while the earlier version is still running. Kee
   - No installation, permission grant or persistent change takes place. Lost replies, service lifetime, activation checks and real behavior remain for integration after review.
 - 2026-12-23T14:45Z checked: Review the app page, pending and refused installs, removal with data retained and an update ready on the next start. No Install button in a search result.
 - 2026-12-23T14:45Z blocked: Awaiting the Store design round on T508 and the installation service in T807. The sample exercises no live install.
+- 2026-12-23T15:38Z unblocked
+- 2026-12-23T15:38Z Resuming the independent job model with controlled replies from the stage B proposal. The registered Store design and its owner turn are unchanged. No transport, install, data removal, permissions or live account.
+- 2026-12-23T15:39Z Requested clarification from OS about job identity across restarts, explicit retries during the retention period and changes between Look and Install. If an interrupted reply cannot be matched, the Store must not issue a second request automatically.
+- 2026-12-23T15:39Z The design uses the same sample state for Cancel and Remove. The service instead separates Cancel(job) from Remove(id, installation), and its job can outlive the window.
+  - Sent the open contract points to Apps. Install names no offered commit. Watch has no request token or resulting commit. An unchanged List and absent job after a lost reply cannot establish refusal.
+- 2026-12-23T15:41Z OS clarified stage B while this trial was underway. Install must pass the commit from Look. Changed requires a new Look and activation. Update takes the latest build, with an installation guard when available.
+  - Job IDs never recur, including across service restarts. Repeating a finished call creates a new job. The trial will reconcile Watch and List before allowing an explicit retry.
+- 2026-12-23T15:41Z OS confirmed jobs keep unique IDs across restarts. A repeated call joins active work but creates a new job after it ends. Install requires the commit from Look. If it changed, refresh the app page before a fresh choice. Pass the current installation when requesting an update or removal. These are service plans, not live capabilities.
