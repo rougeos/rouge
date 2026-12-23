@@ -64,12 +64,14 @@ export function transferProducer(
         result = await copyWithoutReplacing(originEntry, targetEntry, { item, signal, onProgress });
         if (result.kind !== "copied") return result;
       }
-      try {
-        if (result.kind === "moved") await refresh(source, name, destination, targetName);
-        else await refresh(destination, undefined, destination, targetName);
-      } catch {
+      // A busy folder can keep superseding its read. Schedule invalidation
+      // before releasing the pins, without holding a worker until it settles.
+      void Promise.resolve().then(() => result.kind === "moved"
+        ? refresh(source, name, destination, targetName)
+        : refresh(destination, undefined, destination, targetName)
+      ).catch(() => {
         // A failed refresh must never turn a published operation into a retry.
-      }
+      });
       return result;
     } finally {
       // Closing one read-only pin must not hide a result or leak the other.

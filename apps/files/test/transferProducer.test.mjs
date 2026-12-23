@@ -42,7 +42,7 @@ async function folders(t) {
 
 // The Kit wrappers and all handles are real. Only the native host is
 // controlled. Replaced objects stay in this fixture under another name.
-async function controlled(t) {
+async function controlled(t, refresh) {
   const { home, from, to } = await folders(t);
   const token = info => Buffer.from(String(info.ino));
   const binding = {
@@ -87,7 +87,10 @@ async function controlled(t) {
     const handle = await open(join(home, path), "r");
     pins.push(handle);
     return handle;
-  }, async (...edit) => { changed.push(edit); }));
+  }, async (...edit) => {
+    changed.push(edit);
+    return refresh?.();
+  }));
   t.after(() => {
     globalThis.__kitHost = previous;
     for (const call of calls) call.finish(canceled);
@@ -199,6 +202,43 @@ test("a refresh error does not turn a completed copy into a failure", async t =>
   assert.deepEqual(await until(() => row(queue).result), shared);
   queue.retry(row(queue));
   assert.equal(row(queue).attempt, 1);
+});
+
+test("committed copies and moves release both slots while the folder reads are pending", async t => {
+  const reads = Promise.withResolvers();
+  const { queue, binding, calls, changed } = await controlled(t, () => reads.promise);
+  queue.enqueue(request, binding);
+  queue.enqueue(move, binding);
+  queue.enqueue(request, binding);
+  await until(() => calls.length === 2);
+  assert.ok(row(queue, 2).isQueued);
+  const [copying, moving] = queue.snapshot().transfers;
+  calls.find(call => call.control).finish(copied);
+  await until(() => changed.length === 1);
+  calls.find(call => !call.control).finish({ kind: "moved" });
+  await until(() => changed.length === 2);
+  assert.deepEqual(changed, [
+    ["Archive", undefined, "Archive", "note"],
+    ["Work", "note", "Archive", "note"],
+  ]);
+
+  // The published results must be visible independently of the readers.
+  queue.cancel(copying);
+  queue.cancel(moving);
+  try {
+    await until(() => calls[2] && row(queue).result && row(queue, 1).result);
+    calls[2].finish(canceled);
+    await until(() => row(queue, 2).result);
+  } finally {
+    reads.reject(new Error("listing unavailable"));
+  }
+  await delay(0);
+  assert.deepEqual(row(queue).result, copied);
+  assert.deepEqual(row(queue, 1).result, { kind: "moved", destinationStatus: "confirmed" });
+  assert.deepEqual(row(queue, 2).result, canceled);
+  queue.retry(row(queue));
+  queue.retry(row(queue, 1));
+  assert.equal(calls.length, 3);
 });
 
 test("a cross-volume refusal never falls back to copying", async t => {

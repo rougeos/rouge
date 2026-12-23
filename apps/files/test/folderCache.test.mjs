@@ -768,7 +768,9 @@ async function refreshMove(t, isQueued) {
     await writeFile(join(root, parent, "folder/deep", parent + ".txt"), "");
     await writeFile(join(root, parent, parent), "");
   }
-  interceptReads(t, items => {
+  const reads = Promise.withResolvers();
+  interceptReads(t, async items => {
+    if (isQueued && moved) await reads.promise;
     const visible = moved ? "right" : "left";
     if (items.some(item => item.name === "folder")) {
       return items.some(item => item.name === visible) ? items : items.filter(item => item.name !== "folder");
@@ -800,8 +802,16 @@ async function refreshMove(t, isQueued) {
     const queue = cache.transfers;
     queue.enqueue({ operation: "move", source: "left", destination: "right", name: "folder" },
       { sourceParent: identity, destinationParent: identity, item: identity });
-    await eventually(() => queue.snapshot().transfers[0].result);
-    assert.deepEqual(queue.snapshot().transfers[0].result, { kind: "moved", destinationStatus: "changed" });
+    try {
+      await eventually(() => queue.snapshot().transfers[0].result);
+      assert.deepEqual(queue.snapshot().transfers[0].result, { kind: "moved", destinationStatus: "changed" });
+      // A new reader cannot see the old listings while the refresh is pending.
+      assert.equal(cache.get("left"), undefined);
+      assert.equal(cache.get("right"), undefined);
+    } finally {
+      reads.resolve();
+    }
+    await eventually(() => seen.left.length === 2 && seen.right.length === 2);
   } else {
     assert.deepEqual(await cache.move("left", "folder", "right"), { kind: "moved" });
   }
