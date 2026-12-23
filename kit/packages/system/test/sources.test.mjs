@@ -2,7 +2,7 @@
 // never 0, and no battery is a value of its own. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { power } from "../src/index.ts";
+import { player, power } from "../src/index.ts";
 
 test("a battery, read as the helper writes it", () => {
   assert.deepEqual(
@@ -17,4 +17,16 @@ test("no battery, and a value it cannot read", () => {
     isPresent: true, percentage: undefined, state: undefined, timeToEmpty: undefined, timeToFull: undefined, health: undefined, chargeCycles: undefined,
   });
   assert.equal(power.battery.read(null).isPresent, false);
+});
+
+test("the player shown, read as the helper writes it, and a press on it", () => {
+  const json = { isPresent: true, player: 3, name: "Music", title: "Song", artist: "One, Two", state: "paused",
+    canPlay: true, canPause: true, canGoNext: false, canGoPrevious: true };
+  assert.deepEqual(player.current.read(json), json);
+  assert.deepEqual(player.current.read({ isPresent: true, player: 3, title: null, state: "rewinding" }), {
+    isPresent: true, player: 3, name: undefined, title: undefined, artist: undefined, state: undefined,
+    canPlay: false, canPause: false, canGoNext: false, canGoPrevious: false,
+  });
+  assert.equal(player.current.read({ isPresent: false, player: null }).player, undefined);
+  assert.deepEqual(player.current.write({ action: "next", player: 3 }), { action: "next", player: 3 });
 });

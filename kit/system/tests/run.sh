@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The helper's whole check (README.md, "How it is built and checked"): build, the value's rules, the
 # power family against the stand-in on a private bus, the sound family against stand-ins for the
-# sound server's tools (each with 10 s at rest), and the crates against their list with the
-# licences cargo reads. The unit job's stage `system` (tests/ci/suite.sh).
+# sound server's tools, the player family against stand-in players on a private bus (each with
+# 10 s at rest), and the crates against their list with the licences cargo reads. The unit job's stage `system` (tests/ci/suite.sh).
 # Prints PASS/FAIL lines; exits non-zero on any failure.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -14,5 +14,6 @@ cargo test --release --locked -q 2>&1 | grep -E "^test result|FAILED|panicked" ;
   && echo "PASS system.cargo-test" || { echo "FAIL system.cargo-test"; failed=1; }
 python3 tests/power.py target/release || failed=1
 python3 tests/sound.py target/release || failed=1
+python3 tests/player.py target/release || failed=1
 python3 tests/licences.py --metadata || failed=1
 exit "$failed"

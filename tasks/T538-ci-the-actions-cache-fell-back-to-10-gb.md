@@ -1,11 +1,11 @@
 ---
 id: T538
 title: CI: the Actions cache fell back to 10 GB and x86_64 builds went cold
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T02:13Z
+updated: 2026-12-23T02:57Z
 ---
 
 ## Goal
@@ -42,8 +42,8 @@ Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget
 
 ## Done when
 
-- [ ] The cache holds main's entries for both architectures after a run, measured, with the switch off
-- [ ] A second run of main is warm on x86_64 (an image job near 34 minutes)
+- [x] The cache holds main's entries for both architectures after a run, measured, with the switch off
+- [x] A second run of main is warm on x86_64 (an image job near 34 minutes)
 - [x] The owner knows what the limit is, where it is set and what each choice costs
 - [x] os/docs/ci.md says what holds while the limit is 10 GB
 
@@ -83,3 +83,7 @@ Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget
 - 2026-12-23T02:13Z Coordinator: main's second attempt (51089909796) ended cancelled at 360.5 min. Its x86_64 image job and every test job were green and the caches are saved; the one job cut is the product images (x86_64), by the six hours a job may run: it started at 20:05Z, waited four and a half hours inside itself for the image job, then built cold from 00:38Z (it had restored the caches at its start, when they were empty) and was cut at 02:05Z. So 65d8a8a5 has no dev image and no installer from main.
   - A finding for T592: on a cold run the products job cannot succeed as built, since its wait counts against its own limit and its caches are read before the wait. On a warm run neither matters.
   - The next run on main (51209027083, 146addf4) started at once and reads the caches saved at 00:38Z
+- 2026-12-23T02:57Z Coordinator: main's run 51209027083 (146addf4) is read: green on every job, the dev and lab images published. Its x86_64 image job took 17.9 minutes and its aarch64 one 14.4: warm on both. Measured after it: the repository's cache holds 32 entries, 32 GB in all, of which main's are about 19.5 GB for both architectures (the freedesktop-sdk pieces 3.0 and 3.1 GB, the full sets 6.1 and 2.9 GB, our elements 0.9 and 1.1 GB twice each, the kernels, Node and the kit parts), far under the 100 GB the owner set. The fault is closed. What it taught is in os/docs/ci.md and in T592 (a cold build must fit one run)
+- 2026-12-23T02:57Z checked: The cache holds main's entries for both architectures after a run, measured, with the switch off
+- 2026-12-23T02:57Z checked: A second run of main is warm on x86_64 (an image job near 34 minutes)
+- 2026-12-23T02:57Z done

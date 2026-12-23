@@ -3,8 +3,15 @@
 A piece of the shell (T430): the black band along the top of the screen, started by the
 compositor from its piece file (`kit/docs/shell-surfaces.md`). What it shows is in
 `src/topBar.tsx`; the middle of the bar, the overlay of a system change, in `src/barCenter.tsx`
-(T555, the design settled in T194). Its checks are `test/menubar.py`; its canvas entries are in
-`src/topBar.canvas.tsx`.
+(T555, the design settled in T194), with its rules in `src/useBarCenter.ts`. Its checks are
+`test/menubar.py`; its canvas entries are in `src/topBar.canvas.tsx`.
+
+The middle shows Caps Lock, from the compositor's feed, and the default sound output's volume and
+mute, from the system's values (`@rouge-kit/system`, `sound.output`), whoever changes them. The
+volume keys reach the bar on the feed (its piece file says `keys = system`), and the bar sets the
+volume through the system's write; the pill shows the value read back, never the one asked. So the
+bar needs the system helper (`kit/system`), found as `packages/system/README.md` says; the checks
+build it. Without it the volume stays unknown and the keys do nothing.
 
 ## Known limits
 
@@ -12,6 +19,14 @@ compositor from its piece file (`kit/docs/shell-surfaces.md`). What it shows is 
   so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not
   built.
+- With no sound service, no output, or the volume not known yet, the volume keys do nothing
+  visible: the prototype has no form for it. A write that is refused shows nothing either (the
+  pill shows only what is read back), and nothing of a refusal's words is shown.
+- A held volume key at the real tool's speed is not yet seen on real hardware. The checks hold one
+  with the stand-in tool (30 to 60 ms a write, about a key's repeat: every step written and shown
+  in order) and with half-second writes (the waiting steps replaced by the last, the words never
+  going back). At the real 4 to 6 ms a write, each write should end long before the next repeat,
+  one step shown a repeat: that is inferred, and is looked at in the laptop's trial.
 - The surface's clear part is cheap enough (T555, T573; `test/frame_cost.py`, run by hand, since a
   timing figure on a shared runner proves nothing). A first reading on 2026-12-22 gave 3.4 ms a
   frame more for this 126 pt surface than for a 28 pt one on the CPU painter, at 2560 by 1600 and

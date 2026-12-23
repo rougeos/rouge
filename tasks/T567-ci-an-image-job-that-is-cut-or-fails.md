@@ -1,11 +1,11 @@
 ---
 id: T567
 title: CI: an image job that is cut or fails late keeps what it built
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T00:32Z
+updated: 2026-12-23T02:57Z
 ---
 
 ## Goal
@@ -56,3 +56,5 @@ A cut or a late failure of that job must lose minutes, not hours: what the build
   - Landed on main now, with the 360-minute limit, without waiting for those two: main's second attempt (300 minutes, no fix) cannot finish before its cut at 01:05Z, since the same build on the combined run has run 308 minutes and is not done; a run on main waits for it and starts right after. If the products job's wait is wrong, that job fails and the image job's saves still happen
 - 2026-12-23T00:32Z checked: Seen in a run: a build step that fails late still saves (the first real failure after this lands is read for it)
 - 2026-12-23T00:32Z Coordinator: the test run's four cache entries under base/cut-saves are deleted (about 1 GB). The branch itself stays for now: its fix is on main as 146addf4 (the same change, picked onto main), and its last commit is the test-only one that is never merged
+- 2026-12-23T02:57Z Coordinator: the ordinary path is read on main's run 51209027083: both image jobs succeeded with the step that gives the build what is left of the job's time, the saves ran as before, and the products job's wait took the image job's result and finished in 22.5 minutes. With the cut path tested on its branch, every item holds. The test branch base/cut-saves is kept (its test commit is not on main; deleting it is asked, not assumed)
+- 2026-12-23T02:57Z done

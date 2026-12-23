@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T02:22Z
+updated: 2026-12-23T02:26Z
 ---
 
 ## Goal
@@ -27,8 +27,8 @@ Not part of this: who opens a kind by default (a design note of the desktop's, t
 
 - [x] update-desktop-database is in the image; where it comes from is written down
 - [ ] The image's own entries have their cache, built with the image, the same bytes in two builds
-- [ ] An image test: an entry of ours that declares a kind is found for it by GIO
-- [ ] An image test: after a Flatpak app is installed for a person, its declared kind is found
+- [x] An image test: an entry of ours that declares a kind is found for it by GIO
+- [x] An image test: after a Flatpak app is installed for a person, its declared kind is found
 
 ## Log
 
@@ -64,3 +64,6 @@ Not part of this: who opens a kind by default (a design note of the desktop's, t
 - 2026-12-23T00:16Z Coordinator, 00:16Z: still waiting on the combined run 51143501673 for its x86_64 half (the image and accounts F10); the aarch64 image and its lint, with this task's new check, passed there. That run's x86_64 build step has run since 19:21Z and the job is cut at 01:02Z
 - 2026-12-23T00:32Z Coordinator: the combined run's x86_64 image is built (00:31Z); its saves and then the tests follow
 - 2026-12-23T02:22Z Coordinator: the combined branch's full run 51215608652 (base/next 44ab366e) is green on every job: both images, the product images, lint on both architectures, the five account jobs, the five update jobs, the six integrity jobs and the two product ones; read job by job, and the graphics job's log for G7, G8 and G9. Merged to main as its own merge (the MIME cache element, the lint check on both architectures, the account test). In G8 of that run: gio names com.rougeos.Files.desktop the default for inode/directory and among the registered
+- 2026-12-23T02:26Z checked: An image test: an entry of ours that declares a kind is found for it by GIO
+- 2026-12-23T02:26Z checked: An image test: after a Flatpak app is installed for a person, its declared kind is found
+- 2026-12-23T02:26Z Coordinator: the Flatpak test's verdict read in the combined run's account job O: F10 PASS, the user installation's mimeinfo.cache names org.rouge.Test.desktop for its kind and gio lists it among the registered. Left open: the item on the same bytes in two builds, which no run has measured yet (the reproducibility check on main reads it)
