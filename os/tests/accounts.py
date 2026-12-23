@@ -1696,10 +1696,11 @@ def judge_kept(ke):
     account, plain = ("account",) * 4, ("image", "image", "none", "none")
     installs = ke.get("install") or {}
     unread = ke.get("unreadable") or {}
-    follow = ke.get("follow") or {}
+    follow, former, helper = ke.get("follow") or {}, ke.get("former") or {}, ke.get("helper") or {}
+    place, no_name = "cannot be installed in the place of com.rougeos.test.KeptOld", "'org.rouge.Test/../com.rougeos.test.KeptOld' is not a valid name"
     return {
         "the image's list": re.fullmatch(r"root 644\nrouge-reserved-ids 1\n+com\.rougeos", ke.get("list", "")) is not None,
-        "none is installed": ke.get("bundle") == 0 and len(installs) == 5 and all(
+        "none is installed": ke.get("bundle") == 0 and len(installs) == 7 and all(
             rc != 0 and "cannot be installed: " + stranger in out for rc, out in installs.values())
             and ke.get("installed") == [] and ke.get("remotes_kept") is True,
         "under another list all three go in and run": (
@@ -1715,10 +1716,14 @@ def judge_kept(ke):
         "none is updated": ke.get("newer") == 0 and (ke.get("update") or [0])[0] != 0
                            and stranger in ke["update"][1] and ke.get("update_kept") is True,
         "no other app follows one as its new name": (
-            follow["install"][0] != 0 and "cannot be installed in the place of com.rougeos.test.KeptOld" in follow["install"][1]
+            follow["install"][0] != 0 and "com.rougeos.test.KeptOld cannot be installed: " in follow["install"][1] and place in former.get("kept", "")
             and follow["installed"] is False and follow["refs"] == [] and follow["let_in"][0] == 0
             and follow["start"] == {"rc": 0, "kept": True, "followed": False}
             and follow["other_list"] == {"rc": 0, "kept": False, "followed": True}) if len(follow) == 6 else follow,
+        "a former name that is no name is refused": (
+            no_name in former.get("no_name", "") and ke.get("no_name") == {"written": True, "rc": 0, "kept": True, "followed": False}),
+        "nor by the system's helper": len(helper) == 3 and all(
+            rc != 0 and text in out for (rc, out), text in zip(helper.values(), (kept + " cannot be installed: " + stranger, place, no_name))),
         "the image's starts beside an account's copy, which does not": (
             (ke.get("image_install") or [1])[0] == 0 and no(other_copy, "both", "account") and who("both", "image") == plain),
         "a branch that the image does not have is named": (
@@ -2114,12 +2119,12 @@ def part_fp():
     ke = r.get("kept", {})
     f14 = judge_kept(ke)
     record("F17", "An id kept for the image's own apps is started and installed from the image's own installation only",
-           "an app (from its source, from a file, or from a file that names its source), a platform and an extension "
+           "an app (from its source, a bundle, an image, a folder, or a file that names its source), a platform and an extension "
            "under com.rougeos cannot be installed "
            "in an account, and leave nothing there. Three that came in under another list do not start: by the command, by Flatpak's library, by the "
            "Flatpak portal (asked by a copy that was running), or with a grant file; none is updated; and an app of "
            "another name starts as before. An app that a source names as the new name of one of them is not installed "
-           "in its place nor downloaded, and one that was gets none of its data. With a stand-in for the image's installation at its path, the image's app "
+           "in its place nor downloaded, and one that was gets none of its data; a former name that is no name is refused; the system's helper refuses the same. With a stand-in for the image's installation at its path, the image's app "
            "starts while an account's copy beside it is refused as another copy of it, and one of a branch that the image "
            "does not have is named with its branch; it takes its platform and the "
            "extensions of both from there and none of the account's, by markers in the files of each; another folder "

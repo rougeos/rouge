@@ -2140,7 +2140,7 @@ def t_session():
              "exist): `rouge-session start` fails, "
              "the compositor ran once, 5 s later its unit is inactive (or failed) with no restart, the leader exited "
              "non-zero, no display session is left, the screen is on virtual terminal 1, and sign-out exits 0")
-    crit += (". Of the names that programs of the image own on the session's bus, none is one that an app would own by "
+    crit += (". Of the names that programs of the image own on the session's bus, and the two that the desktop will, none is one that an app would own by "
              "having it for its id (os/tests/bus-names-guest.py asks Flatpak; an id of nobody's is owned by its app)")
     user = "s1"
     pw = f"s1-{random.getrandbits(32):08x}"

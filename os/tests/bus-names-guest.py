@@ -8,7 +8,8 @@ its patch 0003 (ceiling_reserved_names). A program that owns a name with neither
 is what this finds. An id kept for the image's own apps needs neither.
 
 Prints JSON: "owned" (each name and its program), "free" (those an app would
-own: none is expected) and "control" (an id of nobody's, which its app owns).
+own, of these and of LATER: none is expected) and "control" (an id of nobody's,
+which its app owns).
 """
 import ctypes
 import json
@@ -21,6 +22,8 @@ glib.g_key_file_new.restype = glib.g_key_file_to_data.restype = ctypes.c_void_p
 glib.g_key_file_load_from_data.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_void_p]
 glib.g_key_file_to_data.argtypes = [ctypes.c_void_p] * 3
 flatpak.flatpak_get_permissions_here.argtypes = [ctypes.c_char_p] + [ctypes.c_void_p] * 4
+# The desktop will answer these; nothing in the image owns them yet.
+LATER = ["org.freedesktop.Notifications", "org.freedesktop.secrets"]
 
 
 def app_owns(name):
@@ -50,4 +53,4 @@ for entry in json.loads(subprocess.run(["busctl", "--user", "--json=short", "lis
         continue
     if "/app-flatpak-" not in read(f"/proc/{pid}/cgroup"):
         owned[name] = read(f"/proc/{pid}/exe", link=True)
-print(json.dumps({"owned": owned, "free": sorted(n for n in owned if app_owns(n)), "control": app_owns("org.example.Nobody")}))
+print(json.dumps({"owned": owned, "free": sorted(n for n in {*owned, *LATER} if app_owns(n)), "control": app_owns("org.example.Nobody")}))

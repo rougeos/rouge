@@ -62,9 +62,10 @@ NAMES = {
 
 USER_DIRS = ["xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-pictures",
              "xdg-public-share", "xdg-templates", "xdg-videos"]
-# Given to no app: the folder of each app under xdg-run/app, and the paths
-# that lead there (ceiling_never_dirs in our Flatpak patch 0003).
-NEVER_DIRS = ["xdg-run/app", "/run/user", "/var/run"]
+# Given to no app: the folder of each app under xdg-run/app, Flatpak's own two
+# beside it, and the paths that lead there (ceiling_never_dirs in our Flatpak
+# patch 0003).
+NEVER_DIRS = ["xdg-run/app", "xdg-run/.flatpak", "xdg-run/.dbus-proxy", "/run/user", "/var/run"]
 IFACE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")
 
 
@@ -128,7 +129,7 @@ def parse(data):
             errors.append(f'line {n}: "{value}" follows user-dirs.dirs, which the person\'s programs may point '
                           "anywhere: write the folder as a ~/ path")
         elif kind == "filesystem" and never_dir(value):
-            errors.append(f'line {n}: "{value}" leads to the folders other apps keep under xdg-run/app: no app is given it')
+            errors.append(f'line {n}: "{value}" leads to a folder of xdg-run that no app is given (app, .flatpak, .dbus-proxy)')
         else:
             if value == OPEN:
                 opens.append((n, line, "open, awaiting D184's rulings"))
@@ -267,10 +268,13 @@ def self_test():
         ("a user-dirs name refused", "test", good + b"filesystem xdg-download:ro\n", 1),
         ("another app's folder refused", "test", good + b"filesystem xdg-run/app/org.example.App:ro\n", 1),
         ("every app's folder refused, spelt otherwise", "test", good + b"filesystem xdg-run//./app/\n", 1),
+        ("Flatpak's own records refused", "test", good + b"filesystem xdg-run/.flatpak:ro\n", 1),
+        ("a bus proxy's socket refused", "test", good + b"filesystem xdg-run/.dbus-proxy/session\n", 1),
         ("the runtime directory by its path refused", "test", good + b"filesystem /run/user/1000/app\n", 1),
         ("/run refused", "test", good + b"filesystem /run\n", 1),
         ("a service's folder under /run", "product", good + b"filesystem /run/example\n", 0),
         ("another folder of xdg-run", "product", good + b"filesystem xdg-run/application\n", 0),
+        ("a folder with a longer name", "product", good + b"filesystem xdg-run/.flatpak-helper\n", 0),
         ("a ~/ path", "product", good + b"filesystem ~/Downloads:ro\n", 0),
         ("product, session bus refused", "product", good + b"socket session-bus\n", 1),
         ("product, system bus refused", "product", good + b"socket system-bus\n", 1),

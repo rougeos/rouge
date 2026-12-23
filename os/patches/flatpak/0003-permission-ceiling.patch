@@ -19,8 +19,8 @@ names under it, but an app that asks to own every media player's name
 (org.mpris.MediaPlayer2.*) gets none by it. The own of the app's id that
 Flatpak gives every app is not given when the id is, or is above or
 under, a name other programs answer (the portals, Flatpak, D-Bus,
-systemd, logind, the accessibility bus, the sound system, and the names
-the ceiling lists), unless an own line covers it; nor when the ceiling or
+systemd, logind, the accessibility bus, the sound system, the password
+store, notifications, and the names the ceiling lists), unless an own line covers it; nor when the ceiling or
 the app's grant file could not be read.
 "All devices" asked for becomes the graphics card when the ceiling has
 dri and not all, never against an explicit no. --devel and a runtime
@@ -29,8 +29,9 @@ runtime". flatpak info takes the app's id from the deploy's ref.
 
 Some folders are given to no app, whatever the ceiling or a grant file
 says: $XDG_RUNTIME_DIR/app, where each app has a folder that only its own
-copies share and tell each other by, and the paths that lead there. A
-line that names one does not parse.
+copies share and tell each other by; .flatpak and .dbus-proxy beside it,
+which are Flatpak's own; and the paths that lead there. A line that names
+one does not parse.
 
 The files are read strictly: a file that cannot be opened, is reached
 through a symlink, is not a root-owned regular file that only root may
@@ -79,7 +80,7 @@ index fcd17ba..803588f 100644
  GFile *flatpak_get_data_dir (const char *app_id);
  GFile *flatpak_get_data_dirs_parent (void);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 878f305..fd68dd0 100644
+index 878f305..b780469 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -34,6 +34,9 @@
@@ -118,7 +119,7 @@ index 878f305..fd68dd0 100644
          {
            if (!sandboxed)
              {
-@@ -4623,3 +4629,607 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+@@ -4623,3 +4629,610 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
                                                flatpak_context_features,
                                                evaluator);
  }
@@ -159,10 +160,11 @@ index 878f305..fd68dd0 100644
 +};
 +/* Folders no app is given, not by OPEN-ANY and not by a grant file: under
 + * $XDG_RUNTIME_DIR/app each app has a folder that only its own copies share,
-+ * and a copy tells another by it. The other lines are other ways to the same
-+ * place: the runtime directory by its path, and what holds it. */
++ * and a copy tells another by it; Flatpak's own records of what runs, and its
++ * bus proxies' sockets, are beside it. The other lines are other ways to the
++ * same places: the runtime directory by its path, and what holds it. */
 +static const char *ceiling_never_dirs[] = {
-+  "xdg-run/app", "/run/user", "/var/run", NULL
++  "xdg-run/app", "xdg-run/.flatpak", "xdg-run/.dbus-proxy", "/run/user", "/var/run", NULL
 +};
 +/* Names other programs answer on this OS: an app's id under one of them (or
 + * above one) does not get the own of its id that Flatpak gives every app. */
@@ -170,7 +172,9 @@ index 878f305..fd68dd0 100644
 +  "org.freedesktop.portal", "org.freedesktop.impl.portal", "org.freedesktop.Flatpak",
 +  "org.freedesktop.DBus", "org.freedesktop.systemd1", "org.freedesktop.login1", "org.a11y",
 +  /* Owned by the sound system, which has no service file for them */
-+  "org.pulseaudio.Server", "org.pipewire.Telephony", "org.freedesktop.ReserveDevice1", NULL
++  "org.pulseaudio.Server", "org.pipewire.Telephony", "org.freedesktop.ReserveDevice1",
++  /* The desktop's to answer, and with no service file until it does */
++  "org.freedesktop.secrets", "org.freedesktop.Notifications", NULL
 +};
 +
 +struct FlatpakCeiling
@@ -255,7 +259,7 @@ index 878f305..fd68dd0 100644
 +        if (fs_mode == FLATPAK_FILESYSTEM_MODE_NONE || strcmp (fs, "host-reset") == 0)
 +          return glnx_throw (error, "\"%s\" grants nothing", value);
 +        if (ceiling_never_filesystem (fs))
-+          return glnx_throw (error, "\"%s\" leads to the folders other apps keep under xdg-run/app: "
++          return glnx_throw (error, "\"%s\" leads to a folder of xdg-run that no app is given (app, .flatpak, .dbus-proxy): "
 +                             "no app is given it", value);
 +        /* Resolved through ~/.config/user-dirs.dirs, which any program of
 +         * the person may point anywhere: a ceiling cannot bound them. */

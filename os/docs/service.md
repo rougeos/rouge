@@ -141,7 +141,7 @@ Test 8 of the crate's table below is that case; `SV4` in the skeleton's test sho
 
 Some ids are kept for the apps this image carries itself: `com.rougeos` and every name under it, listed in `/usr/share/rouge/flatpak/reserved-ids` ([apps.md](apps.md), "The ids kept for the image's own apps"; T527).
 
-**What the compositor (T609) and our services may rely on:** when our Flatpak names an app, by its scope or as `org.flatpak` on the Wayland connection, and the id is on the list, then the app, its platform and its extensions were this image's files when it started.
+**What the compositor (T609) and our services may rely on, once T527 is done (its review is not finished):** when our Flatpak names an app, by its scope or as `org.flatpak` on the Wayland connection, and the id is on the list, then the app, its platform and its extensions were this image's files when it started.
 
 - It does **not** say that the app still behaves. It may have read something hostile.
 - It does **not** hold against the person's own programs outside a sandbox, which can claim any id (D183). Never give an id what the person is refused.

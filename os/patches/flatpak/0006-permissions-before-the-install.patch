@@ -213,7 +213,7 @@ index 103c5d3..a89faf7 100644
  FlatpakExports *flatpak_context_get_exports (FlatpakContext *context,
                                               const char     *app_id);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index c878914..7908f35 100644
+index b6b7a94..c585bf7 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -3483,6 +3483,113 @@ flatpak_context_adds_permissions (FlatpakContext *old,

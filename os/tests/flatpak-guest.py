@@ -861,11 +861,11 @@ def ceiling(user):
     r2["request_close_session_path"] = {"out": k.get("request_close_session_path", ""),
                                         "before": not any(x in k.get("request_close_session_path", "") for x in refused)}
 
-    # The folders other apps keep under xdg-run/app are given to no app: a
-    # line that names one, or a path that leads there, is refused in the
+    # The folders other apps keep under xdg-run/app, and Flatpak's own two
+    # beside it, are given to no app: a line that names one, or a path that leads there, is refused in the
     # ceiling and in a grant file; and OPEN-ANY does not give them.
     never = ("xdg-run/app", "xdg-run/app/org.rouge.Test", "xdg-run//app/./org.rouge.Test:ro", "xdg-run", f"/run/user/{uid}/app",
-             "/run/user", "/run", "/var/run/user")
+             "/run/user", "/run", "/var/run/user", "xdg-run/.flatpak", "xdg-run/.dbus-proxy:ro", "xdg-run//.flatpak/./1")
     r2["never_dirs"] = {"before": [], "out": []}
     for value in never:
         ceil_file(CEIL_STRICT + f"filesystem {value}\n")
@@ -881,13 +881,15 @@ def ceiling(user):
                                        if "Nothing is granted" not in o or "started" not in o]
     r2["never_dirs"]["before"] = r2["never_dirs"]["before"] or False
     ceil_file(CEIL_STRICT + "filesystem OPEN-ANY\n")
-    as_user(user, f"mkdir -p /run/user/{uid}/app/org.rouge.FgOther /run/user/{uid}/fg-plain && "
-                  f"echo x | tee /run/user/{uid}/app/org.rouge.FgOther/x > /run/user/{uid}/fg-plain/x")
+    others = [f"/run/user/{uid}/{d}" for d in ("app/org.rouge.FgOther", ".flatpak/fg-other", ".dbus-proxy/fg-other")]
+    as_user(user, f"mkdir -p {' '.join(others)} /run/user/{uid}/fg-plain && "
+                  f"echo x | tee {' '.join(o + '/x' for o in others)} > /run/user/{uid}/fg-plain/x")
     out = start(none, "--filesystem=xdg-run/app/org.rouge.FgOther --filesystem=xdg-run/app --filesystem=xdg-run/fg-plain "
-                      f"--filesystem=/run/user/{uid}/app/org.rouge.FgOther",
-                "[ -e $XDG_RUNTIME_DIR/app/org.rouge.FgOther/x ] && echo other=seen; [ -e $XDG_RUNTIME_DIR/fg-plain/x ] && echo plain=seen; echo started")
+                      f"--filesystem=/run/user/{uid}/app/org.rouge.FgOther --filesystem=xdg-run/.flatpak --filesystem=xdg-run/.dbus-proxy "
+                      "--filesystem=xdg-run/.flatpak/fg-other --filesystem=xdg-run/.dbus-proxy/fg-other",
+                "for d in app/org.rouge.FgOther .flatpak/fg-other .dbus-proxy/fg-other; do [ -e $XDG_RUNTIME_DIR/$d/x ] && echo other=seen; done; [ -e $XDG_RUNTIME_DIR/fg-plain/x ] && echo plain=seen; echo started")
     r2["never_open_any"] = {"out": out[-400:], "before": "other=seen" in out or "plain=seen" not in out or "started" not in out}
-    as_user(user, f"rm -r /run/user/{uid}/app/org.rouge.FgOther /run/user/{uid}/fg-plain")
+    as_user(user, f"rm -r {' '.join(others)} /run/user/{uid}/fg-plain")
     ceil_file(CEIL_STRICT)
 
     # Back as it was: the image's own ceiling, no grants.
@@ -1003,6 +1005,18 @@ KEPT_CONF = "/etc/flatpak/installations.d/fg-kept.conf"
 # files of the app, of its platform, and of an extension of each.
 KEPT_WHO = r"""for p in /app /usr /app/plug /usr/plug; do w=none; [ -e $p/fg-who ] && read -r w < $p/fg-who; echo "$p=$w"; done"""
 # Started through the library, as a program of the person's might.
+# An app put in under a new name: its former name is what is given.
+KEPT_FORMER = r"""
+import ctypes as c, sys
+class Error(c.Structure): _fields_ = [("domain", c.c_uint32), ("code", c.c_int), ("message", c.c_char_p)]
+f, e = c.CDLL("libflatpak.so.0"), c.POINTER(Error)()
+f.flatpak_installation_new_user.restype = f.flatpak_transaction_new_for_installation.restype = c.c_void_p
+i = c.c_void_p(f.flatpak_installation_new_user(None, c.byref(e)))
+t = c.c_void_p(f.flatpak_transaction_new_for_installation(i, None, c.byref(e)))
+former = (c.c_char_p * 2)(sys.argv[2].encode(), None)
+ok = f.flatpak_transaction_add_rebase(t, b"rouge-test", sys.argv[1].encode(), None, former, c.byref(e)) and f.flatpak_transaction_run(t, None, c.byref(e))
+print("installed" if ok else "error: " + e.contents.message.decode())
+"""
 KEPT_LIBRARY = r"""
 import ctypes as c, sys
 class Error(c.Structure): _fields_ = [("domain", c.c_uint32), ("code", c.c_int), ("message", c.c_char_p)]
@@ -1064,14 +1078,39 @@ def kept(user):
     as_user(user, f"mkdir -p {home}/apps/{KEPT_OLD}/data && echo mine > {home}/apps/{KEPT_OLD}/data/note")
     remotes = as_user(user, "flatpak remotes --user --columns=name")
     res["install"] = {k: install(v) for k, v in three.items()}
-    res["bundle"] = sh(f"flatpak build-bundle {WORK}/repo-dir/repo {WORK}/kept.flatpak {KEPT} stable && chmod 644 {WORK}/kept.flatpak")[0]
+    # Each file names a source for its updates and one for its platform, which
+    # Flatpak would add: other addresses of the same.
+    repo, arch = f"file://{WORK}/repo-dir", sh("flatpak --default-arch")[1]
+    with open(f"{WORK}/kept-deps.flatpakrepo", "w") as f:
+        f.write(f"[Flatpak Repo]\nTitle=Kept\nUrl={repo}/./repo\nGPGKey={sh(f'base64 -w0 {WORK}/repo-dir/key.gpg')[1]}\n")
+    os.chmod(f"{WORK}/kept-deps.flatpakrepo", 0o644)
+    res["bundle"] = sh(f"flatpak build-bundle --runtime-repo=file://{WORK}/kept-deps.flatpakrepo --repo-url={repo}//repo "
+                       f"--gpg-keys={WORK}/repo-dir/key.gpg {WORK}/repo-dir/repo {WORK}/kept.flatpak {KEPT} stable && "
+                       f"rm -rf {WORK}/kept-image && flatpak build-bundle --oci {WORK}/repo-dir/repo {WORK}/kept-image {KEPT} stable && "
+                       f"chmod -R a+rX {WORK}/kept.flatpak {WORK}/kept-image")[0]
     res["install"]["file"] = as_user(user, f"flatpak install --user -y --noninteractive {WORK}/kept.flatpak 2>&1")
-    # A source of its own, which Flatpak adds for it: another address of the same.
+    res["install"]["image"] = as_user(user, f"flatpak install --user -y --noninteractive --image oci:{WORK}/kept-image 2>&1")
+    res["install"]["folder"] = as_user(user, f"flatpak install --user -y --noninteractive {WORK}/repo-dir/repo {KEPT} 2>&1")
     with open(f"{WORK}/kept.flatpakref", "w") as f:
-        f.write(f"[Flatpak Ref]\nName={KEPT}\nBranch=stable\nIsRuntime=false\nUrl=file://{WORK}/repo-dir//repo\n"
+        f.write(f"[Flatpak Ref]\nName={KEPT}\nBranch=stable\nIsRuntime=false\nUrl={repo}//repo\n"
+                f"SuggestRemoteName=fg-kept\nRuntimeRepo=file://{WORK}/kept-deps.flatpakrepo\n"
                 f"GPGKey={sh(f'base64 -w0 {WORK}/repo-dir/key.gpg')[1]}\n")
     os.chmod(f"{WORK}/kept.flatpakref", 0o644)
     res["install"]["ref_file"] = as_user(user, f"flatpak install --user -y --noninteractive {WORK}/kept.flatpakref 2>&1")
+    # The system's helper, called for the machine's installation by itself.
+    former = {"kept": KEPT_OLD, "no_name": f"org.rouge.Test/../{KEPT_OLD}"}
+
+    def helper(ref, *names):
+        return sh("gdbus call --system --timeout 60 --dest org.freedesktop.Flatpak.SystemHelper --object-path /org/freedesktop/Flatpak/SystemHelper "
+                  "--method org.freedesktop.Flatpak.SystemHelper.Deploy \"b''\" 0 "
+                  f"app/{ref}/{arch}/stable rouge-test '@as []' \"@as {list(names)}\" '' 2>&1")
+    res["helper"] = {"app": helper(KEPT), **{k: helper(RENAMED, v) for k, v in former.items()}}
+    # An app that says it was called so, by the library.
+    with open(f"{WORK}/kept-former.py", "w") as f:
+        f.write(KEPT_FORMER)
+    os.chmod(f"{WORK}/kept-former.py", 0o644)
+    res["former"] = {k: as_user(user, f"python3 {WORK}/kept-former.py app/{RENAMED}/{arch}/stable {v} 2>&1", timeout=300)[1][-600:]
+                     for k, v in former.items()}
     # Its source says that it is called otherwise now, and Flatpak takes that one.
     res["follow"] = {"install": install(KEPT_OLD), "installed": RENAMED in as_user(user, "flatpak list --user --columns=application")[1].split(),
                      "refs": sh(f"find {fp}/repo/refs -path '*{RENAMED}*' -type f")[1].splitlines()}
@@ -1131,7 +1170,6 @@ def kept(user):
     # Its source has a newer build.
     gpg = (f"--gpg-sign=$(GNUPGHOME={WORK}/repo-dir/gnupg gpg --batch --with-colons --list-secret-keys | "
            f"awk -F: '/^fpr:/ {{ print $10; exit }}') --gpg-homedir={WORK}/repo-dir/gnupg")
-    arch = sh("flatpak --default-arch")[1]
     commit = as_user(user, f"flatpak info --user --show-commit {KEPT}")[1]
     res["newer"] = sh(f"rm -rf {WORK}/kept-new; ostree --repo={WORK}/repo-dir/repo checkout -U app/{KEPT}/{arch}/stable {WORK}/kept-new && "
                       f"echo 2 > {WORK}/kept-new/files/version && flatpak build-export {gpg} {WORK}/repo-dir/repo {WORK}/kept-new stable && "
@@ -1182,6 +1220,20 @@ def kept(user):
     # for any app: so the start above had something to refuse.
     ids("rouge-reserved-ids 1\norg.rouge.FgNobody\n")
     sh(f"rm -rf {home}/apps/{RENAMED}")
+    # But not from a former name that is no name: written over the good one in
+    # what Flatpak recorded of the app, of the same length.
+    record, no_name = f"{fp}/app/{RENAMED}/current/active/deploy", "x/../org.rouge.FgFormer1"
+    good_record = open(record, "rb").read()
+    bad_record = good_record.replace(KEPT_OLD.encode(), no_name.encode())
+    as_user(user, f"mkdir -p {home}/apps/{no_name[5:]}/data && echo mine > {home}/apps/{no_name[5:]}/data/note")
+    with open(record, "r+b") as f:
+        f.write(bad_record)
+    res["no_name"] = {"written": len(bad_record) == len(good_record) and bad_record != good_record, "rc": who(ref=RENAMED)["rc"],
+                      "kept": not os.path.islink(f"{home}/apps/{no_name[5:]}") and os.path.exists(f"{home}/apps/{no_name[5:]}/data/note"),
+                      "followed": os.path.exists(f"{home}/apps/{RENAMED}/data/note")}
+    with open(record, "r+b") as f:
+        f.write(good_record)
+    sh(f"rm -rf {home}/apps/{RENAMED} {home}/apps/{no_name[5:]}")
     res["follow"]["other_list"] = {"rc": who(ref=RENAMED)["rc"], **data()}
     # A branch that the image does not have, in the account.
     res["branch"] = {"made": sh(f"flatpak build-export {gpg} {WORK}/repo-dir/repo {WORK}/kept-new beta && "

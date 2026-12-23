@@ -123,9 +123,11 @@ How each is applied:
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
 - `filesystem`, never given: `xdg-run/app` and every folder under it. Each
   app has a folder there that only its own copies share, and a copy knows
-  another by it (T661), so no app gets another's. A line that names one is
-  refused in a ceiling and in a grant file ("leads to the folders other
-  apps keep under xdg-run/app"), and so are the paths that lead there:
+  another by it (T661), so no app gets another's. Nor are the two that
+  Flatpak keeps beside it: `xdg-run/.flatpak`, its record of what runs, and
+  `xdg-run/.dbus-proxy`, its bus proxies' sockets. A line that names one is
+  refused in a ceiling and in a grant file ("leads to a folder of xdg-run
+  that no app is given"), and so are the paths that lead there:
   `xdg-run` alone, `/run`, `/run/user` and `/var/run` with all below them.
   `OPEN-ANY` does not give them either. A single folder or socket of
   `xdg-run` (`xdg-run/pipewire-0`) and a service's folder
@@ -153,8 +155,10 @@ How each is applied:
   `org.freedesktop.Flatpak`, `org.freedesktop.DBus`,
   `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`,
   three of the sound system's (`org.pulseaudio.Server`,
-  `org.pipewire.Telephony`, `org.freedesktop.ReserveDevice1.`), every
-  name the ceiling lists as `see`, `talk`, `portal` or
+  `org.pipewire.Telephony`, `org.freedesktop.ReserveDevice1.`), two that
+  the desktop will answer (`org.freedesktop.secrets`, the password store,
+  and `org.freedesktop.Notifications`), every name the ceiling lists as
+  `see`, `talk`, `portal` or
   `portal-service`, and (patch 0007) every name with a service file in
   the image's `/usr/share/dbus-1/services`. Such an app owns neither its
   id nor `org.mpris.MediaPlayer2.<id>` unless an `own` line of the
