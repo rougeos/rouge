@@ -82,7 +82,7 @@ TABLE = "--table" in sys.argv
 CODE_STEP, CODE_GLIDE_MS, CODE_LOOK_MS = 3000.0, 600, 120
 
 
-def start(work, name):
+def start(work, name, renderer="pixman"):
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
@@ -92,7 +92,7 @@ def start(work, name):
     log = open(log_path, "w")
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * SCALE}x{OUTPUT[1] * SCALE}", "--scale", str(SCALE),
-         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders"],
+         "--renderer", renderer, "--socket", name, "--control", "--no-shell-folders"],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     if not wait_for(lambda: os.path.exists(ctl), 15):

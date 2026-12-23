@@ -346,6 +346,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `kept-size` (a window opens at the size the person left it, T565) | 21 (hosted, arm64) | 2 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
+| `pinch` (a touchpad's pinch reaches `onZoom`, T1025) | not measured yet | 2 |
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
 | `patches` (checks that prove a renderer patch nothing else sees, T042: `patches.present-confirmed`, and `patches.layer-only` with our compositor) | not measured yet | 2 |
 | `range` (a list at rest tells its app no range, T471) | 32 s on arm64, 2026-12-22 | 3 |

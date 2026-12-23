@@ -145,6 +145,12 @@
 //!                                                the holds seen since `hold` (F: the last begin's fingers,
 //!                                                0 none; O: 1 while a begin has had no end; W: begins
 //!                                                while one was open and ends with none open)
+//!   pinch                                        a pinch object (T1025), as `hold`'s
+//!   pinched                                      "begins B changes N ends E cancelled C fingers F scale S
+//!                                                turn T travel X Y open O wrong W": the pinches seen
+//!                                                since `pinch` (S: the last change's scale; T and X Y: the
+//!                                                turns and the travel of the last pinch summed; O and W as
+//!                                                for `held`, a change with none open counts as wrong)
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
@@ -462,6 +468,9 @@ struct State {
     holds: (u32, u32, u32, u32),
     hold_open: bool,
     hold_wrong: u32,
+    /// The pinches received (T1025).
+    pinch: Option<ZwpPointerGesturePinchV1>,
+    pinches: Pinches,
     /// The probe log (T478; desktop/touchpad/docs/probe-log.md): every
     /// pointer event received, a line each as it comes (`log FILE`), and the
     /// axis events of the pointer frame in progress.
@@ -2044,6 +2053,25 @@ fn main() {
                 let (b, e, c, f) = cx.state.holds;
                 format!("begins {b} ends {e} cancelled {c} fingers {f} open {} wrong {}", u8::from(cx.state.hold_open), cx.state.hold_wrong)
             }
+            ["pinch"] if cx.state.pinch.is_some() => "ok".into(),
+            ["pinch"] => {
+                match (cx.globals.bind::<ZwpPointerGesturesV1, _, _>(&cx.qh, 1..=3, ()), cx.state.pointer.clone()) {
+                    (Ok(m), Some(p)) => {
+                        cx.state.pinch = Some(m.get_pinch_gesture(&p, &cx.qh, ()));
+                        cx.roundtrip();
+                        "ok".into()
+                    }
+                    _ => "no gestures".into(),
+                }
+            }
+            ["pinched"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let p = &cx.state.pinches;
+                format!(
+                    "begins {} changes {} ends {} cancelled {} fingers {} scale {} turn {} travel {} {} open {} wrong {}",
+                    p.begins, p.changes, p.ends, p.cancelled, p.fingers, p.scale, p.turn, p.travel[0], p.travel[1], u8::from(p.open), p.wrong
+                )
+            }
             ["scrolled-reset"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 cx.state.axis = [0.0; 2];
@@ -3206,6 +3234,55 @@ impl Dispatch<ZwpPointerGestureHoldV1, ()> for State {
                 st.holds.2 += u32::from(cancelled != 0);
                 st.hold_wrong += u32::from(!st.hold_open);
                 st.hold_open = false;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// What `pinched` answers.
+#[derive(Default)]
+struct Pinches {
+    begins: u32,
+    changes: u32,
+    ends: u32,
+    cancelled: u32,
+    fingers: u32,
+    scale: f64,
+    turn: f64,
+    travel: [f64; 2],
+    open: bool,
+    wrong: u32,
+}
+
+impl Dispatch<ZwpPointerGesturePinchV1, ()> for State {
+    fn event(st: &mut Self, _: &ZwpPointerGesturePinchV1, ev: zwp_pointer_gesture_pinch_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            zwp_pointer_gesture_pinch_v1::Event::Begin { time, fingers, .. } => {
+                st.log("pinch", time, serde_json::json!({"phase": "begin", "fingers": fingers}));
+                let p = &mut st.pinches;
+                p.begins += 1;
+                p.fingers = fingers;
+                p.wrong += u32::from(p.open);
+                p.open = true;
+                (p.scale, p.turn, p.travel) = (1.0, 0.0, [0.0; 2]);
+            }
+            zwp_pointer_gesture_pinch_v1::Event::Update { time, dx, dy, scale, rotation } => {
+                st.log("pinch", time, serde_json::json!({"phase": "change", "scale": scale, "angle": rotation, "dx": dx, "dy": dy}));
+                let p = &mut st.pinches;
+                p.changes += 1;
+                p.wrong += u32::from(!p.open);
+                p.scale = scale;
+                p.turn += rotation;
+                p.travel = [p.travel[0] + dx, p.travel[1] + dy];
+            }
+            zwp_pointer_gesture_pinch_v1::Event::End { time, cancelled, .. } => {
+                st.log("pinch", time, serde_json::json!({"phase": "end", "cancelled": cancelled != 0}));
+                let p = &mut st.pinches;
+                p.ends += 1;
+                p.cancelled += u32::from(cancelled != 0);
+                p.wrong += u32::from(!p.open);
+                p.open = false;
             }
             _ => {}
         }

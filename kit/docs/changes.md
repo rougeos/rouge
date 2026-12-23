@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A pinch on the touchpad reaches `onZoom` on our desktop** (T1025). It did on macOS already.
+  - Nothing changes in an app that has `onZoom`: a pinch comes as `begin`, `change`s whose `scale`
+    multiplies the zoom so far, and `end`. Until now only Control with the wheel came.
+  - Two fingers only: three and more are the desktop's own gestures, and no app gets them.
+  - A pinch stays with the element it began on. It gets its `end` too when the pointer leaves the
+    window in the middle of it.
 - **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
   (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
   { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer
