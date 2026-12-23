@@ -11,7 +11,8 @@ with its state) and `quit` (from the menu, status 0). A bundle of an earlier num
 The same steps run on the bundle as today's code builds it (`today`), so that they are known to work
 before the first number is published. And they run on bundles spoiled on purpose, in each of which
 one name the module says or takes is another: the step it is about must fail (`spoiled`). One that
-says an earlier number must be refused (`earlier`).
+says an earlier number must be refused (`earlier`). One whose styles say a word this framework does not
+know must do every step all the same, the log naming each such prop once (`later-word`, T975).
 
     kit/packages/components/test/behaviour.sh --only older-bundle
 
@@ -131,7 +132,8 @@ def steps(a):
 
 
 def drive(folder):
-    """The steps of the bundle in `folder`, up to the first that fails: a list of what each saw."""
+    """The steps of the bundle in `folder`, up to the first that fails: a list of what each saw, and
+    the app's log."""
     a = App(bundle=os.path.join(folder, "app.mjs"), size=None, cwd=folder, env={"KIT_NEW_INSTANCE": None})
     done = []
     try:
@@ -143,13 +145,15 @@ def drive(folder):
         done.append(("stopped", False, f"after {done[-1][0] if done else 'its start'}: {e!r}"))
     finally:
         a.stop()
+    with open(a.err_path, errors="replace") as f:
+        log = f.read()
     if not done[-1][1]:
-        done[-1] = (*done[-1][:2], {"saw": done[-1][2], "log": open(a.err_path, errors="replace").read()[-600:]})
-    return done
+        done[-1] = (*done[-1][:2], {"saw": done[-1][2], "log": log[-600:]})
+    return done, log
 
 
 def served(label, folder):
-    for name, ok, seen in drive(folder):
+    for name, ok, seen in drive(folder)[0]:
         check(f"older-bundle.{label}.{name}", ok, seen)
 
 
@@ -168,7 +172,7 @@ def spoiled():
             continue
         with open(os.path.join(folder, "app.mjs"), "w", encoding="utf-8") as f:
             f.write(text.replace(says, instead))
-        name, ok, seen = drive(folder)[-1]
+        name, ok, seen = drive(folder)[0][-1]
         check(f"older-bundle.spoiled.{step}", name == step and not ok, {"ended at": name, "ok": ok, "seen": seen})
 
 
@@ -181,11 +185,26 @@ def earlier():
     refused("earlier", folder)
 
 
+def later_word():
+    folder = os.path.join(WORK, "later-word")
+    shutil.copytree(TODAY, folder, dirs_exist_ok=True)
+    with open(os.path.join(TODAY, "app.mjs"), encoding="utf-8") as f:
+        text, word = f.read(), 'curve:"continuous"'
+    with open(os.path.join(folder, "app.mjs"), "w", encoding="utf-8") as f:
+        f.write(text.replace(word, 'curve:"wavy"'))
+    done, log = drive(folder)
+    name, ok, seen = done[-1]
+    named = re.findall(r"^kit: (\w+: the prop \S+) cannot be read and is left out: ", log, re.M)
+    good = word in text and name == "quit" and ok and "view: the prop tw.curve" in named and len(named) == len(set(named))
+    check("older-bundle.later-word", good, {"ended at": name, "ok": ok, "named": named, "seen": seen})
+
+
 def main():
     number = json.load(open(os.path.join(INTERFACE, "version.json")))["version"].split(".")[0]
     served("today", TODAY)
     spoiled()
     earlier()
+    later_word()
     for folder in sorted(glob.glob(os.path.join(INTERFACE, "published", "*"))):
         n = os.path.basename(folder)
         if re.fullmatch(r"\d+", n):
