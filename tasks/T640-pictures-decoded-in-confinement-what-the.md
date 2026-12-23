@@ -1,11 +1,11 @@
 ---
 id: T640
 title: Pictures decoded in confinement: what the image offers for thumbnails and previews
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:07Z
+updated: 2026-12-23T07:21Z
 ---
 
 ## Goal
@@ -53,3 +53,19 @@ This task finds that out and says what the base offers the framework for decodin
   - HEIC (HEVC) does not decode on the image; AVIF does.
   - Next: what the confined loader reaches (the probe's report was lost to a race, being fixed), then the timings on a quieter machine.
 - 2026-12-23T07:07Z The Mac is overloaded: the VM is stopped as soon as the checks without timing are done (the probe's report, the page filter). Every time measured here is marked unreliable; the timing goes in the script for the x86_64 machine.
+- 2026-12-23T07:13Z The VM is stopped (the disk is deleted at the end). Shown without timing, on aarch64:
+  - The loader the library starts cannot read a file of the account beside its own program, nor reach the session's bus, the system's bus, a socket of the account, a local port or the network. The same probe with no confinement reaches every one of them.
+  - In a unit with RestrictNamespaces=yes or SystemCallFilter=@system-service, a stand-in loader read the account's file and reached the bus, while the picture's program saw a normal success.
+  - A page of a PDF renders with Poppler's command under bwrap with one file, no network and a filter of 59 calls.
+  - The x86_64 script is being finished: it carries the timing.
+- 2026-12-23T07:15Z The answer is written and the x86_64 check is packed for the coordinator.
+  - Recommended: one helper of the base, file and page and size in, raw pixels out, always confined, an error when it cannot confine. One interface for Quick Look, thumbnails and PDF pages.
+  - Found in the source: the library parses a picture's colour profile in the calling program, outside the confinement.
+  - Not shown: x86_64, reliable timings, and a confined PDF page's time (the measurement was at fault here; corrected in the script, not run since).
+  - The VM, its disk and the files in the build machine are removed.
+- 2026-12-23T07:15Z Coordinator: another user of the answer: the artwork of what is playing (T555; the owner requires it). One small picture at a time, from a player that may be hostile
+  - Say in the answer whether one interface serves artwork, Quick Look and thumbnails, and that a caller names the bwrap sandbox and never leaves the choice to the library
+- 2026-12-23T07:21Z Coordinator: run on the x86_64 test machine: the same as aarch64 in every check. Sandbox 3 to 7 ms a file; 24-megapixel JPEG 131 to 144 ms; PDF page at 2048: 30 ms (small file), 264 ms (large file)
+  - The stock thumbnail command works inside our own sandbox (34 ms for a small picture), so the helper may start from it
+  - The build is T675
+- 2026-12-23T07:21Z done

@@ -36,6 +36,79 @@ Each entry says what changed, and one of:
   - A window is translucent from the first frame that has its content. Before, its first frames
     were the opaque form.
 
+- **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
+  D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
+  path from Home (`$HOME/user`) exactly as on disk, or `undefined` for none.
+  - A path is given only for a directory that exists strictly inside Home, links followed to the
+    real folder. A folder is never guessed by its name: an account whose settings name none has
+    none.
+  - The path is a string, or a `Uint8Array` where a name on it is not UTF-8.
+  - It is `unknown` until read, and follows changes while watched
+    ([packages/system/README.md](../packages/system/README.md), "`folders.standard`").
+
+- **New. A rename that never replaces another item: `@rouge-kit/fs`** (T641, D505;
+  [packages/fs/README.md](../packages/fs/README.md)).
+  `renameWithoutReplacing(directory, from, to)` renames an entry of an open directory only if the
+  new name is free, in one call of the system's, so a file another program creates meanwhile is
+  kept.
+  - `directory` is a `FileHandle` or a descriptor; each name is a string, or a `Uint8Array` for a
+    name that is not text.
+  - It gives a `kind`: `renamed`, `exists`, `missing`, `unsupported`, `invalidName` (with `name`,
+    `from` or `to`) or `failed` (with the system's `code`).
+  - An SMB share always answers `unsupported`, and so does NFS: neither can promise it.
+  - On `unsupported`, tell the person: never fall back to a check and `node:fs`'s `rename`.
+  - To use it: add `"@rouge-kit/fs": "*"` to the app's dependencies, run `npm install` at the root,
+    and build the native module again (an older one makes the call reject, and says so).
+  - A Rust app has the same operation as `kit_core::fs::rename_without_replacing`.
+
+- **Note. Autocorrect also corrects the common slips: "teh" becomes "the"** (T343; the owner's
+  choice; `crates/autocorrect/README.md`). On Linux, in a field that corrects (a `TextArea` as it
+  is, or `spelling="correct"`).
+  - A misspelling common in print, which the rule used to leave alone, is corrected when two
+    letters are swapped or one is doubled or left single by mistake: "teh", "untill", "adress".
+  - Any other word people use stays as typed, one letter from a common word or not: "wifi", "perf".
+  - Nothing to change in an app. A field whose text is not prose still says so: `spelling="off"`.
+
+- **Note. Another picture in the same place is drawn** (T672). An `Image` whose `source` changed
+  while its box kept its size went on showing the old picture; one replaced by a new `Image` with
+  the same `testID` and the same box stayed empty. Both now draw the new picture, from a file and
+  from bytes.
+  - An app that gave each picture a `testID` of its own to get around it may go back to one.
+  - An `Image` that mounts with a picture another one already shows now loads too (`onLoad`).
+
+- **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
+  they start from 96% of the element's size and end there, where they drew 90%. No control uses
+  them. The point they turn about is `transformOrigin` in the element's `style`, the center unless
+  given.
+
+- **New. A text field that opens with part of its text selected: `initialSelection` on `TextInput`**
+  (T639). For a rename field: "Book list.txt" shows with "Book list" selected, so typing replaces
+  the name and keeps ".txt".
+  - The app chooses the range, in the string's own indexes:
+    `initialSelection={{ start: 0, end: name.lastIndexOf(".") }}`. For a name with
+    no dot (`lastIndexOf` gives -1) or one that starts with its only dot (0), that is a caret at
+    the start: give the whole name's length instead if the whole name should be selected.
+  - The ends are clamped to the text and widened to whole characters as a person sees them (an
+    emoji sequence, a letter with its accent). Equal ends place the caret there.
+  - It applies once, at the field's first focus: `shouldAutoFocus`, Tab and a focus by code show
+    it; a click places its own caret. After that the selection is the person's: a render, a new
+    object or a new `value` does not set it again. To have it again, mount the field again (a new
+    `key`).
+  - Without the prop nothing changes. The canvas shows it under Components, Text input, "Text
+    input: initial selection".
+
+- **New. A table tells its app which rows are in view: `Table`'s `onRowsInView`** (T642;
+  `table.tsx`). For work an app does only for the rows a person sees, such as a file's thumbnail.
+  - `onRowsInView={(keys) => …}` gives the rows' keys in the order shown: every row at least
+    partly in view, and at most two more just outside it. `[]` when the table has no rows.
+  - It is called when those keys change: the table opens, scrolls, changes height, is sorted, is
+    given other rows or another folder's. Never twice in a row with the same keys, and not at all
+    while nothing changes.
+  - During a fast scroll it is called as often as every frame. Bound the work in the app: keep only
+    the last call's keys waiting, run a few at a time, and drop what left the view.
+  - `TemplateList` has `onVisibleRange={(first, last) => …}`, the indexes alone, for a list of an
+    app's own.
+
 - **Note. An open on a slow disk no longer holds the app's other launches** (T584, step 3;
   [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
   within 20 ms is answered later, when they are (within 10 s as before), and the app takes other

@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T06:37Z
+updated: 2026-12-23T07:17Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t131-emoji-render: Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
@@ -33,7 +33,9 @@ What each costs in the image (the dev image's pull / the product archive):
 (3) Noto 3D with the 64 px pictures only: about 24 MB (+1.2% / +1.8%). Sharp in text, blurry at 64 pt.
 (4) Noto Color as vectors: about 3 MB. Crisp at every size, the flat look.
 
-Memory is the cost no picture shows. Measured the worst way (each app reads the font whole), an app that has drawn emoji holds about 100 to 135 MB more with a 3D build than with the vector font. Installed as a system font the file is shared between apps; that figure is not measured yet, and it is measured before anything lands.
+Memory, now measured with the font installed as a system font, which is how we would ship it: 3D and vectors cost the same. An app that has drawn 130 different emoji holds about 35 MB more with any of them; after a thousand it is 66 MB with vectors and 73 MB with 3D. The size of the file does not matter for this: the 58 MB font and one of 141 MB came out alike.
+
+Measured at one text size on a Linux machine with an ARM processor, not on the laptop.
 
 Speed: a thousand different emoji drawn for the first time take about 0.5 s with 3D against 0.3 s with vectors; a conversation's first frame is the same within 5 ms.
 
@@ -170,3 +172,16 @@ Lean: 1
   - the container's sudo: it ignores the job user's rule because that file is world-writable, and then asks for a password
   - stopped there as told; waiting for the coordinator's word on a run in a Linux machine on the Mac, where the namespace is allowed (tried without the renderer)
 - 2026-12-23T06:37Z Mapped measurement started in the framework's Linux machine, on the coordinator's word: the same script, through the shared lock at low priority, from a clone of its own that is removed at the end
+- 2026-12-23T07:17Z Mapped measurement done in the framework's Linux machine (aarch64): a 3D build mapped as a system font costs a process about what Noto Color's vector font does
+  - all 108 processes finished: three rounds, both painters, one process and two at once; the unprivileged namespace was allowed there
+  - Pss in MB, software painter, one process, before any emoji / after the 130 / after the 1,000: 58 MB split mapped 180/215/253; full 128 mapped 180/216/252; Noto Color vector mapped 180/215/246; split on the heap 180/264/297; full 128 on the heap 180/350/383
+  - private dirty memory after the 1,000: 142 mapped for either 3D build, 143 for the vector font, 198 and 283 on the heap
+  - of the full 128 build's 141 MB, 5 MB were read in for the 130 and 11 MB for the 1,000, all clean pages
+  - two processes, both Pss added, after the 1,000: split mapped 428, full mapped 428, vector 422, split on the heap 527, full on the heap 699; the font's pages are counted once between them
+  - limits: one text size only (20 pt at scale 2, so the 48 px images); times from this run are not usable, the machine was busy
+  - the native build took 1511 s there; the fonts, the clone, the build and the renderer checkout it fetched are removed
+- 2026-12-23T07:17Z reworded: Noto's emoji are now drawn by our own renderer, in running text, in fields and in a conversation. Open Preview shows five builds behind a switch: Noto 3D at three levels of sharpness, and the flat Noto Color as pictures and as vectors. Which one do we ship? What each costs in the image (the dev image's pull / the product archive): (1) Noto 3D, a build of ours with the 48 and 96 px pictures: 58 MB (+2.9% / +4.4%). Sharp at every text size, slightly soft at 64 pt on a 2x screen. (2) Noto 3D with the 64 and 128 px pictures: about 89 MB (+4.4% / +6.8%). Sharp at 64 pt too. (3) Noto 3D with the 64 px pictures only: about 24 MB (+1.2% / +1.8%). Sharp in text, blurry at 64 pt. (4) Noto Color as vectors: about 3 MB. Crisp at every size, the flat look. Memory, now measured with the font installed as a system font, which is how we would ship it: 3D and vectors cost the same. An app that has drawn 130 different emoji holds about 35 MB more with any of them; after a thousand it is 66 MB with vectors and 73 MB with 3D. The size of the file does not matter for this: the 58 MB font and one of 141 MB came out alike. Measured at one text size on a Linux machine with an ARM processor, not on the laptop. Speed: a thousand different emoji drawn for the first time take about 0.5 s with 3D against 0.3 s with vectors; a conversation's first frame is the same within 5 ms. Two faults that every choice has, fixed apart from it: the emoji added in Emoji 18.0 draw as a NO GLYPH box unless a variation mark follows (our renderer's Unicode data is one version behind), and the family emoji are grey silhouettes in both Noto sets (the fonts' own art). A build of ours from the published pictures is a modified font under the OFL 1.1; choosing 1, 2 or 3 is also your yes to carrying that font in the image. Not checked by me: selecting across emoji in a field, and the switch pressed in a live window (only you open the preview). (1: Noto 3D, 48 and 96 px pictures (58 MB); 2: Noto 3D, 64 and 128 px pictures (about 89 MB); 3: Noto 3D, 64 px only (about 24 MB); 4: Noto Color as vectors (flat, about 3 MB))
+- 2026-12-23T07:17Z The coordinator settled the memory question on these figures: the font ships as a mapped system font, never as bytes
+  - limits of the mapped figures: aarch64 only, 4 KiB memory pages (not a machine with 16 KiB pages), one text size (20 pt at scale 2)
+  - the measuring script stays on the work branch (kit/t131-emoji-render at ae15db5f7)
+  - nothing more is done here until the owner chooses

@@ -50,11 +50,15 @@ export interface NativeHost {
   painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
-  /** Dev setting (T343): the autocorrect rule's form in this process, while the owner chooses
-   *  (absent from older modules). Set by the canvas only. */
-  devAutocorrectVariant?(name: string): void;
+  /** Renames an entry of an open directory only if its new name is free (`@rouge-kit/fs`; absent
+   *  from older modules). `errno` is the system's own number, positive. */
+  renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
+    | { kind: "renamed" | "exists" | "missing" | "unsupported" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
-   *  cannot be asked (macOS). Set by the canvas only. */
+   *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;
 }
 

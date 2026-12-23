@@ -803,8 +803,10 @@ dependencies = [
 name = "kit-core"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]

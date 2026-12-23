@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:06Z
+updated: 2026-12-23T07:12Z
 parent: T636
 ---
 
@@ -39,3 +39,4 @@ Please check what existing apps see, whether a system API for creating a tempora
 - 2026-12-23T07:06Z Built: the drop-in for app-*.service (os/files/presets/50-rouge-app-tmp.conf) and its check in G8, not pushed yet.
   - Tried by hand under a unit prefix of its own in the build machine's user manager (systemd 259; the image has 261): an escaped name, two instances, a transient unit, a restart and a crash all behave; the folder is emptied at a restart and gone after a stop.
   - On the Demo and Tasks folders in /var/tmp: PrivateTmp is set nowhere in the repository, for them or for any app, now or in the history of kit, the desktop and the play set. G8 now records PrivateTmp for every running app unit, so the image itself will answer.
+- 2026-12-23T07:12Z Pushed to base/person-folders: base run 51273430730, with G8's new check.
