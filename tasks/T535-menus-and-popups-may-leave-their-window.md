@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:40Z
+updated: 2026-12-23T03:48Z
 ---
 
 ## Goal
@@ -410,3 +410,9 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - the compositor's unit cases and clippy;
   - the headless check's shell, popup and desktop steps on both painters;
   - the overlay-surfaces part at 2 and 4 CPUs.
+- 2026-12-23T03:48Z Remote run 20261223-034036-aae9 on c4c1ec81f (merged main) passed:
+  - compositor unit cases 133 of 133, and clippy -D warnings clean;
+  - headless check (shell, popup_grabs, popup_keyboard, focus_after_menu, desktop_press, desktop_corners) 0 failed on pixman and gles, the T535 line passing on both;
+  - the overlay-surfaces part 44 PASS at 2 CPUs (29.6 s) and at 4 CPUs (29.4 s);
+  - packages/cli 41 of 41.
+  - Reported the head to the coordinator, who starts the kit and desktop workflows on it.

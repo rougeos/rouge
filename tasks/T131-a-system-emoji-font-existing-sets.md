@@ -1,11 +1,11 @@
 ---
 id: T131
 title: A system emoji font: existing sets compared beside Apple's, then use one or redraw
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:07Z
+updated: 2026-12-23T03:49Z
 ---
 
 ## Goal
@@ -24,3 +24,11 @@ Then the owner chooses: use one, or draw our own.
 
 - [ ] A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
 - [ ] The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
+
+## Log
+
+- 2026-12-23T03:49Z started
+- 2026-12-23T03:49Z assigned: t131-emoji
+- 2026-12-23T03:49Z The coordinator, 2026-12-22: started, on the owner's question ("Do we have an agent who works on finding a good emoji font?"). Its condition is met: the cursors reached their first version.
+  - Handed to a review agent: the open sets with licence, coverage, formats and what can draw each here, and one self-contained comparison page with Apple's set drawn by the viewer's own system font, so that none of its artwork is copied.
+  - No font is added to the repository and nothing is chosen: the page goes to the owner as a private page, then the choice.
