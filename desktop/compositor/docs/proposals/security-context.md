@@ -44,6 +44,7 @@ filter for.
 | `wl_compositor`, `wl_subcompositor`, `wl_shm`, `xdg_wm_base`, `wl_seat` | to all | the owner, D190 ("Wayland is given"), as this page reads it: no window without them |
 | `zwp_linux_dmabuf_v1` | to all | the owner, D190: the graphics card |
 | `rouge_material_manager_v1` | to all | the owner, T609 |
+| `xdg_activation_v1` | to all | the owner, T511: every app may ask, under the rule of the person's last press (`docs/activation.md`) |
 | `zwlr_layer_shell_v1`, `rouge_painter_manager_v1` | to the shell | the coordinator: never to apps |
 | `wl_data_device_manager` (clipboard, drag and drop) | to all | asked back by the owner: a task of its own (1) |
 | `zwp_primary_selection_device_manager_v1` | not made | the owner, T609: "No." (2) |
@@ -54,7 +55,6 @@ filter for.
 | `zxdg_decoration_manager_v1`, `org_kde_kwin_server_decoration_manager` | to all | the owner, T609 (6) |
 | `rouge_window_shape_manager_v1` | to all | the owner, T609 (6) |
 | `wp_security_context_manager_v1` | to all but apps | the protocol |
-| Coming: `xdg_activation_v1` | | asked of the owner on T511 |
 
 Nothing that reads the screen, injects input, manages outputs or locks the session is offered to anyone. The rule "the
 person's yes" waits for the permission dialog (D143). A client gets the list once, so a yes would count from the

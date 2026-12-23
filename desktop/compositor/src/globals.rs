@@ -29,6 +29,9 @@ const TABLE: &[(&str, Rule)] = &[
     ("wl_seat", All),
     ("xdg_wm_base", All),
     ("zwp_linux_dmabuf_v1", All),
+    // The owner, T511: every app may ask to come forward, and only the
+    // person's last press lets it (activation.rs).
+    ("xdg_activation_v1", All),
     // Asked back by the owner (T609): what is copied is to be given at a
     // paste only, a task of its own.
     ("wl_data_device_manager", All),

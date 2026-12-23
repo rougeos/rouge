@@ -1,12 +1,11 @@
 ---
 id: T720
 title: Files — Use the same navigation in a browser and two file dialogs
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:18Z
-blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+updated: 2026-12-23T13:13Z
 parent: T659
 ---
 
@@ -20,7 +19,7 @@ Do not change the visible design or add persistence. Desktop visits must continu
 
 - [x] Exercise two dialogs and one ordinary browser concurrently. Verify Back, Forward, a new visit, enclosing folders and search with exact names and independent selection.
 - [x] Cancel one request during a visit. Keep the other request and the saved browser row intact. Check the browser’s desktop visit path and retain existing behavior.
-- [ ] Review the common controller with the main browser and the two generated requests. Land after the relevant hosted checks. Keep T659’s visible interaction separate.
+- [x] Review the common controller with the main browser and the two generated requests. Land after the relevant hosted checks. Keep T659’s visible interaction separate.
 
 ## Log
 
@@ -43,3 +42,12 @@ Do not change the visible design or add persistence. Desktop visits must continu
 - 2026-12-23T10:33Z blocked: Ready for Apps review and the joint hosted checks with Kit.
 - 2026-12-23T10:34Z blocked: Reviewed all eight navigation cases on Linux. Local signed 485a8794c combines the approved code with T709. Awaiting T706 and T707 on main and Kit’s T102 workflow before landing.
 - 2026-12-23T11:18Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+- 2026-12-23T12:15Z blocked: Workflow 51318282845 at 7dd7e526d passed 92 Files cases on each Linux architecture. Waiting only for Kit T102 on main before landing the reviewed Files work.
+- 2026-12-23T13:12Z checked: Review the common controller with the main browser and the two generated requests. Land after the relevant hosted checks. Keep T659’s visible interaction separate.
+- 2026-12-23T13:13Z done
+
+## Result
+
+Landed the common navigation controller in 3a82ed5f3. Browser, Open and Save share folder reads while keeping separate selection, search and history. Both Linux architectures passed the generated navigation cases.
+
+T659 covers the visible file dialogs.

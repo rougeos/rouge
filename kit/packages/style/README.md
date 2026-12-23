@@ -52,7 +52,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   (a spring with bounce only from a `spring-*` class), and curves that end at speed (`ease-in`,
   `ease-linear`) are errors; multi-part shadows keep every part, inset
   shadows included; `focus-visible:` is shown focus, distinct from `focus:`; `focus-within:`,
-  `peer-*:`, structural variants and `delay-*` are errors.
+  `peer-*:`, structural variants and `delay-*` are errors (an entrance has a delay of its own,
+  `enter-delay-40`).
 - Component states are variants: `open:`, `checked:`, `selected:`, `highlighted:`, `invalid:`,
   `disabled:` (and their `aria-*` forms). Interaction states: `hover:`, `active:`, `focus:`,
   `focus-visible:`, `group-hover:`. The design gives controls no hover colour (D62); the classes

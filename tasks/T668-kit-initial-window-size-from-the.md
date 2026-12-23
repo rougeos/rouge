@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:32Z
+updated: 2026-12-23T12:56Z
 parent: T643
 ---
 
@@ -76,3 +76,21 @@ Please advise on requesting a size for a newly opened document and keeping the w
   - Two things said earlier were wrong and are corrected: the fault comes with a bounded hold, not with the early release tried; and after the fourth round the last change of a layout may never be reported.
   - Not tried: a release with no window at all; the new patch on macOS.
   - The head (4b73a7892, only comments since the run) and the patch are with the coordinator, for the fork, the pin and the hosted run.
+- 2026-12-23T12:05Z The hosted run 51322072653 stopped at the case one-after-another on the GPU: the app had drawn its first window and was gone within the 4 s in which it closes and opens three more. Not a start race: its socket had been listening for seconds.
+  - The check now says how an app ended and goes on with the next case.
+  - A remote job repeats that case at 4 and at 2 processors, with a size and without one, to find what ends the app.
+- 2026-12-23T12:34Z The app that was gone in one-after-another on the GPU (run 51322072653, behaviour-2): it ended by itself, with status 1. The check did not ask too early.
+  - Our compositor ended it with a protocol error on rouge_window_shape_v1: \"the toplevel is gone\". It is right to.
+  - How often, before the fix (remote, arm64, GPU at 1x): at 4 CPUs 0 of 20, and once in a run of 16 windows; at 2 CPUs 6 of 20.
+  - Cause, read in the code: our shape and material objects outlived their window. The guard for a window made at the same address asks is_alive, which is always true here: the window's objects belong to the renderer's own client library, not to ours.
+  - Not from the first-size patch. In one kept trace the app also asked something of a surface already destroyed, through freed memory.
+  - Fix: both objects go in the renderer's window-released hook, before the window does. A new check, content-size.released, reads that order from the app's requests. To be proved at 2 and 4 CPUs.
+- 2026-12-23T12:39Z The fix and its check are committed, not pushed yet: the job that proves them waits in the remote machine's queue, behind six others.
+- 2026-12-23T12:54Z The closed-window fault is fixed on a branch of its own, from main: `kit/t668-closed-window`, 69bfc7f27.
+  - What we told the compositor for a window (shape and material) goes as the window is released, and nothing is made for one on its way out.
+  - The check `lifetime.ours.closes` closes and opens a window 8 times in one process, and reads the order from the app's own requests.
+  - Not compiled and not run yet. Still to be seen: green with the fix, and failing without it.
+- 2026-12-23T12:55Z Waiting for the build machine: the proof job is fifth of 13 in the line, two at a time.
+  - The next job is written: the closed-window check with the fix, then with the fix taken out. It is sent when the first one ends, or in its place if the coordinator says so.
+- 2026-12-23T12:56Z The closed-window proof goes first, on the coordinator's word: 20261223-125629-07dc, next in the line, with the fix and then with it taken out. The hosted run is 51337509650.
+  - The first proof job of this task is stopped before it began; it is sent again on a head that has the fix from main.
