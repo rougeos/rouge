@@ -6,6 +6,7 @@
 // <image> draws a picture; use <Image> (image.tsx) rather than this.
 import type { Key, ReactNode, Ref } from "react";
 import type { DecodedImage } from "./decodedImage.ts";
+import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { HostNode } from "./reconciler.ts";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
@@ -42,27 +43,6 @@ export interface Binding {
   i: [number, number];
   o: [number, number];
   extend?: boolean;
-}
-
-/** An element that follows a drag on the interface thread (docs/drags.md). */
-export interface Follow {
-  /** The testID of the element whose drag moves this one; absent: this element or any element
-   *  inside it that tracks the pointer (`onTrack`). */
-  handle?: string;
-  /** The axes it moves along; `x` is the reading direction's. */
-  axes?: "x" | "y" | "both";
-  /** Inside its parent, or between limits of its place (its start edge and top) in its parent's
-   *  points; null for no limit at that end. */
-  within?: "parent" | { x?: [number | null, number | null]; y?: [number | null, number | null] };
-  /** Points between the places it may stop at, from the lower limit. */
-  step?: number;
-  /** The places it may stop at along its one axis, in its parent's points. */
-  stops?: number[];
-  /** `center`: a press outside it brings its centre to the pointer, a press on it holds it where
-   *  it was taken (a slider's knob). Default `where-pressed`. */
-  grab?: "where-pressed" | "center";
-  /** Publish its drawn offset along its axis as a shared value, for `bind` (a slider's fill). */
-  value?: string;
 }
 
 export interface BaseProps {
@@ -140,10 +120,12 @@ export interface BaseProps {
   bind?: Binding[];
   /** Drag this element; it springs back on release and publishes its travel as `value`. */
   drag?: { axis?: "x" | "y" | "xy"; value?: string; spring?: [number, number] };
-  /** Follow a drag on the interface thread, in the frame of each pointer input, where the app
-   *  will place this element; the app is told as before (`onTrack`) and still places it
-   *  (docs/drags.md). */
-  follow?: Follow;
+  /** The user drags this element (docs/drags.md): the interface thread draws it where its
+   *  constraints put it, in the frame of each pointer input, and the app, told that place
+   *  (`onDrag`), places it there. A component starts from `Draggable` (@rouge-kit/components). */
+  draggable?: DraggableSpec;
+  /** With `draggable`: the press, each move and the release. */
+  onDrag?: (e: DragEvent) => void;
   /** Publish the drawn rect so `native.rect(ref)` can read it synchronously. */
   measure?: boolean;
   /** The pointer's shape over the element and while a press on it is held (CSS's names): a
