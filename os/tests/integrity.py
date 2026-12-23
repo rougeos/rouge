@@ -2861,6 +2861,48 @@ for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.serv
 done
 """
 
+# G8's opens (apps T557, T576): Files' saved windows, read from its own
+# database (apps/files/src/windowState.ts at the pin: the table open_windows,
+# one row a window, its folder `path` relative to Files' Home, $HOME/user)
+# with Node's SQLite, read-only, as the user. One JSON line: {"ok": true,
+# "rows": [{"key", "path"}]}, or {"ok": false, "error"}.
+G8_ROWS = r"""import { DatabaseSync } from "node:sqlite";
+try {
+  const db = new DatabaseSync(process.argv[2], { readOnly: true });
+  const rows = db.prepare("SELECT window_key AS key, path FROM open_windows ORDER BY rowid").all();
+  db.close();
+  console.log(JSON.stringify({ ok: true, rows: rows.map(r => ({ key: String(r.key), path: String(r.path) })) }));
+} catch (e) {
+  console.log(JSON.stringify({ ok: false, error: String((e && e.message) || e).slice(0, 300) }));
+}
+"""
+
+
+def g8_gio_mime(out, kind):
+    """`gio mime KIND`, as glib 2.88's gio/gio-tool-mime.c prints it: with a
+    default, `Default application for “KIND”: ID`, then `Registered
+    applications:` and a tab-indented ID a line (or `No registered
+    applications`), then the same for `Recommended applications:`; with none,
+    the one line `No default applications for “KIND”`. Returns (the default's
+    id, the registered ids), or (None, None) for any other text."""
+    lines = out.splitlines()
+    m = re.fullmatch(r"Default application for “" + re.escape(kind) + r"”: (\S+)", lines[0]) if lines else None
+    if not m:
+        return None, None
+    rest, registered = lines[1:], []
+    if rest[:1] == ["Registered applications:"]:
+        rest = rest[1:]
+        while rest and rest[0].startswith("\t") and rest[0].strip():
+            registered.append(rest.pop(0).strip())
+    elif rest[:1] == ["No registered applications"]:
+        rest = rest[1:]
+    else:
+        return None, None
+    if not rest or rest[0] not in ("Recommended applications:", "No recommended applications"):
+        return None, None
+    return m.group(1), registered
+
+
 # G9 (task T571): the framework's helper for system values, kit-system
 # (kit/system.bst; kit/system/README.md). `system.py static`, as root: where
 # the launcher's KIT_ADDON puts the native module (read from /usr/bin/kit-react
@@ -3276,9 +3318,24 @@ def t_play():
              "window of com.rougeos.Files is listed while the bus owner and the unit's main process are still that "
              "process, the only one running Files; a second Activate is answered and leaves that one window, the same "
              "process; the strip's opener (rouge-dev-app files, a start that hands its launch to the unit) exits 0 and "
-             "leaves the same. $HOME/apps/com.rougeos.Files/data is then the user's, mode 700. After `rouge-session "
-             "stop`, within 15 s no Files process runs and its unit is neither active nor failed. Recorded: the "
-             "unit's journal, the installed files, the data folder")
+             "leaves the same. Before those launches, as the user: `gio mime inode/directory` exits 0 and prints, as "
+             "glib's gio-tool-mime.c does, 'Default application for “inode/directory”: com.rougeos.Files.desktop', then "
+             "'Registered applications:' with com.rougeos.Files.desktop among its tab-indented lines, then the "
+             "recommended applications' heading (any other text fails); and `gio open /usr`, a folder outside Files' "
+             "Home ($HOME/user), exits 0 (the framework judges the kind only and takes it) and, read every 2 s for 10 s, "
+             "no window of com.rougeos.Files is listed (each a checked reading that lists another window) while the "
+             "same single process keeps the unit and the name (Files' handler declines it and shows nothing). "
+             "$HOME/apps/com.rougeos.Files/data is then the user's, mode 700. After `rouge-session "
+             "stop`, within 15 s no Files process runs and its unit is neither active nor failed. In the next session "
+             "(started again for G7's failing opener), once Files' unit is active, running and its main process owns the "
+             "name (within 60 s): a new folder $HOME/user/g8-open-<hex> made as the user; a checked reading lists no "
+             "window of com.rougeos.Files; `gio open` of that folder exits 0, and within 30 s one window of "
+             "com.rougeos.Files is listed, "
+             "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
+             "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, read-only with "
+             "Node's SQLite as the user) holds exactly one row it did not hold before, whose path is g8-open-<hex>. "
+             "The window's title is recorded, not judged. Recorded: the unit's journal, the installed files, the data "
+             "folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -4152,6 +4209,33 @@ def t_play():
         f_before = files_state()
         checks8["still the same process, with no window, before any launch"] = (
             files_one_process(f_before, files_pid) and files_no_window(f_before))
+
+        # G8, its opens (apps T557, T576): Files declares inode/directory, and
+        # the image's desktop entries' cache (T564) makes it GIO's default.
+        rc_m, o_m = rcrun(f"{mgr} gio mime inode/directory", timeout=60, lines=40)
+        # rcrun prints rc=N, then the command's output.
+        m_body = o_m.partition(f"rc={rc_m}\n")[2] if f"rc={rc_m}\n" in o_m else ""
+        m_default, m_registered = g8_gio_mime(m_body, "inode/directory")
+        checks8["gio names Files the default for folders, and among the registered"] = (
+            rc_m == 0 and m_default == "com.rougeos.Files.desktop" and "com.rougeos.Files.desktop" in (m_registered or []))
+        ev8.append(f"--- gio mime inode/directory (rc {rc_m}): default {m_default}, registered {m_registered}\n{o_m}")
+        # A folder outside Files' Home ($HOME/user), with no window open: the
+        # framework takes the open (it judges the kind only, and /usr is a
+        # folder: kit/crates/core/src/opens.rs) and answers the call, so gio
+        # ends with 0; Files' handler then declines it without a word
+        # (folderCache.ts, prepareRequest, returns no path; startFiles.tsx,
+        # open, returns before showing anything, and a windowless start
+        # dismisses nothing). So: no window in 10 s, the same process.
+        rc_o1, o_o1 = rcrun(f"{mgr} gio open /usr", timeout=60, lines=4)
+        end, f_o1, seen_o1 = time.time() + 10, {}, []
+        while time.time() < end:
+            f_o1 = files_state()
+            seen_o1.append(files_no_window(f_o1))
+            time.sleep(2)
+        checks8["gio open /usr, outside Files' Home: answered, no window, the same process"] = (
+            rc_o1 == 0 and len(seen_o1) >= 3 and all(seen_o1) and files_one_process(f_o1, files_pid))
+        ev8.append(f"--- gio open /usr (rc {rc_o1})\n{o_o1}\n--- then, every 2 s for 10 s, no Files window: {seen_o1}; "
+                   f"last: {f_o1}")
         activate = (f"{mgr} busctl --user --timeout=10 call com.rougeos.Files /com/rougeos/Files "
                     f"org.freedesktop.Application Activate 'a{{sv}}' 0")
         rc_a1, o_a1 = rcrun(activate, timeout=60, lines=3)
@@ -4319,6 +4403,69 @@ def t_play():
         checks["the opener failing neither ends nor holds the session"] = (
             rc == 0 and f.get("dev") == "failed" and f.get("comp") == "active" and f.get("target") == "active")
         ev.append(f"--- start with the opener failing (rc {rc})\n{out}\n{f}")
+
+        # G8, an open that reaches Files (apps T557, T576), in this second
+        # session, where Files has been started again at sign-in with no
+        # window (in the first, the Activate's window stays to its end). A
+        # folder made for it under Files' Home ($HOME/user), so that the path
+        # shows it reached Files: a plain Activate opens Home itself. The
+        # window's folder is read from Files' own database, the row the open
+        # made; the compositor's listing gives a window's id, app id and
+        # title, and Files' title is not asserted to name the folder.
+        end, f_2 = time.time() + 60, {}
+        while time.time() < end:
+            f_2 = files_state()
+            if (f_2.get("owner_pid") and f_2.get("owner_pid") == f_2.get("MainPID")
+                    and f_2.get("ActiveState") == "active" and f_2.get("SubState") == "running"):
+                break
+            time.sleep(3)
+        pid_2 = f_2.get("MainPID", "")
+        child = f"g8-open-{os.urandom(4).hex()}"
+        rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
+        with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as t:
+            t.write(G8_ROWS)
+        push_file(v, t.name, "/run/g7/rows.mjs")
+        os.unlink(t.name)
+        v.run("chmod 644 /run/g7/rows.mjs")
+
+        def rows():
+            _, o = v.run(f"{mgr} node /run/g7/rows.mjs /home/{u}/apps/com.rougeos.Files/data/windows.sqlite "
+                         f"2>/dev/null | tail -1", timeout=60)
+            try:
+                r = json.loads(o.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"ok": False, "error": f"no reading: {o.strip()[-200:]}"}
+            return r if isinstance(r, dict) else {"ok": False, "error": "not an object"}
+        rows_before = rows()
+        f_2b = files_state()
+        no_window_2 = f_2b.get("windows_ok") is True and f_2b["windows"] == []
+        rc_o2, o_o2 = rcrun(f"{mgr} gio open /home/{u}/user/{child}", timeout=60, lines=4)
+        end, f_o2 = time.time() + 30, {}
+        while time.time() < end:
+            f_o2 = files_state()
+            if f_o2["windows_ok"] and f_o2["windows"]:
+                break
+            time.sleep(2)
+        rows_after = rows()
+        before_keys = {r.get("key") for r in rows_before.get("rows", [])} if rows_before.get("ok") is True else None
+        new_rows = ([r for r in rows_after.get("rows", []) if r.get("key") not in before_keys]
+                    if rows_after.get("ok") is True and before_keys is not None else None)
+        def same_2(s):
+            """This session's Files: the same main process, owning the name,
+            the only one running Files, restarted no more than at its start
+            (its count carries over from the first session's unit)."""
+            return (bool(pid_2) and s.get("ActiveState") == "active" and s.get("MainPID") == pid_2
+                    and s.get("owner_pid") == pid_2 and s.get("procs", "").split() == [pid_2]
+                    and str(f_2.get("NRestarts", "")).isdigit() and s.get("NRestarts") == f_2.get("NRestarts"))
+        checks8["gio open of a folder in Files' Home, with no window: one window, the same process, that folder saved"] = (
+            rc_d == 0 and no_window_2 and same_2(f_2b) and rc_o2 == 0
+            and f_o2["windows_ok"] and len(f_o2["windows"]) == 1 and same_2(f_o2)
+            and new_rows is not None and [r.get("path") for r in new_rows] == [child])
+        titles = [w.get("title") for w in windows() if w.get("app_id") == "com.rougeos.Files"]
+        ev8.append(f"--- the next session: Files at sign-in {f_2}\n--- mkdir {child} (rc {rc_d})\n{o_d}\n"
+                   f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/user/{child} "
+                   f"(rc {rc_o2})\n{o_o2}\n--- then: {f_o2}; saved windows {rows_after}; new {new_rows}; "
+                   f"the window's title (recorded) {titles}")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
         checks["stop and sign-out"] = rc == 0 and rc2 == 0
