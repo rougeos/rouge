@@ -109,6 +109,24 @@ Each entry says what changed, and one of:
     that has a database today keeps opening it as it does until then; the path will be the same.
   - An app that starts programs: a tool for its own work inherits the folders, another app must not
     ([making-an-app.md](making-an-app.md#writing-it)).
+- **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
+  (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler
+  and pass what it gives on in the program's environment:
+  `const more = await launchEnvironment()`. For a `<ShellSurface>` only; from an ordinary window it
+  is empty for now, and the program opens all the same.
+
+- **Note. An app that is open comes forward when the person asked for it, and only then** (T511).
+  On our desktop, a launch from a press brings the app's window to the front with the keyboard. A
+  launch nobody pressed for leaves it where it is, asking for attention. An app does nothing for
+  either.
+- **Note. A commit by another connection reaches the live queries while that connection stays open**
+  (T806). On macOS an app that uses `watchExternal` saw it only when the other one closed the
+  database. On both systems one that came about a quarter of a second after another could be missed.
+  - It holds for another process and for a second connection in the same one. A write that must show
+    in the next render still goes through `run` or `transaction`.
+  - The database is watched only while a live query has a reader. The first reader gets what was
+    committed before it.
+  - Call the function `watchExternal` returns before you close the database.
 
 - **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
   [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
@@ -117,6 +135,12 @@ Each entry says what changed, and one of:
     something from a timer so that it comes in a little later.
   - The element takes its place at once, is not seen while it waits, and can take the focus.
   - An exit has no delay, and `delay-*` is still an error.
+- **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
+  was still ending made every value of its family `unknown` again, and a second or so later the app
+  had two of them. It is no longer heard once its last watch has ended.
+  - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
 
 - **Note. A table that is rendered again with nothing changed prepares no row again** (T734). Every
   render of a `Table` went over all its rows, three times as a folder of Files opened. It now does so
@@ -137,6 +161,31 @@ Each entry says what changed, and one of:
     First it takes one that a player sends inside its message, and a file of a sandboxed app's own;
     not a web address ([packages/system/README.md](../packages/system/README.md),
     "`player.artwork`").
+
+- **New. A cell of a Table edited in its row: `edit`** (T754; `packages/components/src/table.tsx`,
+  `TableEdit`). For a name changed where it stands, as Files' Rename:
+
+  ```tsx
+  <Table … edit={editing && {
+    row: editing.id, column: "name", label: t`Name`, text: editing.name,
+    initialSelection: { start: 0, end: stemEnd }, isInvalid, onChange, onCommit, onCancel,
+  }} />
+  ```
+
+  - It lasts as long as you give it. `onCommit(text)` comes at Return and when the focus leaves the
+    field (a press elsewhere, Tab); `onCancel` at Escape. To accept, give no `edit` any more: the
+    table has the focus again. To refuse, keep giving it: the field keeps its draft, its caret and
+    the focus, and `isInvalid` marks it. The words that say why are yours.
+  - End it in `onCommit` itself when the write takes time, and open it again if the write is refused.
+    An edit still given after a press on another row reads as refused, and that press selects nothing.
+  - `onCommit` comes for an unchanged text too. A row that leaves `rows` takes its field with it, with
+    neither call.
+  - What starts it is yours: a command on Return (`file.rename`), enabled with one row selected.
+    While it lasts, Return and Escape are the field's, and your commands of those keys do not run.
+  - The canvas has it to try: "Table: a name edited in its row".
+
+- **New. One row of a `TemplateList` drawn by React: `reactRow`** (T754;
+  [lists.md](lists.md)). For a row that needs what a template cannot express, such as a text field.
 
 - **Note. Starting an installed app again reaches the one that is open** (T661;
   [proposals/second-start.md](proposals/second-start.md)). A click on its icon arrives as an activate, a
