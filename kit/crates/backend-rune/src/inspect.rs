@@ -35,7 +35,11 @@ impl RuneInspector {
         let mut s = loop {
             match UnixStream::connect(&self.socket) {
                 Ok(s) => break s,
-                Err(e) if start.elapsed() > Duration::from_secs(10) => return Err(format!("renderer inspect socket: {e}")),
+                // A path over the system's limit (103 bytes on macOS, 107 on Linux) never connects:
+                // said at once. The renderer itself binds such a path, through an alias.
+                Err(e) if e.kind() == std::io::ErrorKind::InvalidInput || start.elapsed() > Duration::from_secs(10) => {
+                    return Err(format!("renderer inspect socket {} ({} bytes): {e}", self.socket, self.socket.len()));
+                }
                 Err(_) => std::thread::sleep(Duration::from_millis(20)),
             }
         };

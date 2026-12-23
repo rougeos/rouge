@@ -69,8 +69,12 @@ class MacApp:
         self.pointer = pointer
         self.path = path
         self.surfaces = path == "surface"
-        # Relative: a socket's path is limited to 104 bytes on macOS.
+        # Relative, and in kit/build (main): macOS takes 103 bytes of a socket's path, and the
+        # renderer's own is ours with a suffix. Over that, every call waits for nothing (hosted
+        # run 51274582400, whose folder was the system's temporary one).
         self.sock = os.path.relpath(os.path.join(work, f"{path}-{group}.sock"), KIT)
+        if len(self.sock) > 80:
+            raise RuntimeError(f"the socket's path is too long for macOS: {self.sock}")
         self.err_path = os.path.join(work, f"app-{path}-{group}.err")
         env = dict(os.environ, KIT_INSPECT=self.sock, RUNE_CPU_FIRST="off", KIT_OVERLAY_TRACE="1",
                    KIT_OVERLAY_SURFACES="1" if self.surfaces else "0", KIT_SYSTEM_MENUS="1" if path == "system" else "0")
@@ -81,7 +85,11 @@ class MacApp:
             if self.p.poll() is not None:
                 raise RuntimeError(open(self.err_path).read()[-2000:])
             time.sleep(0.05)
-        self.call("idle", wait=10, timeout=5)
+        try:
+            self.call("idle", wait=20, timeout=5)
+        except RuntimeError:
+            self.stop()
+            raise
         time.sleep(0.5)
 
     def call(self, op, wait=30, **kw):
@@ -89,6 +97,8 @@ class MacApp:
         os.chdir(KIT)
         try:
             r = line_call(self.sock, dict(op=op, **kw), wait)
+        except TimeoutError:
+            raise RuntimeError(f"{op}: no answer in {wait} s; the app's last lines: {json.dumps(lines(self, '')[-3:])}")
         finally:
             os.chdir(cwd)
         if "error" in r:
@@ -456,8 +466,14 @@ def system(work, pointer):
             return
         check("os.system.leaves", r[1] + r[3] > bottom + 1, {"menu": r, "window": w})
         a.run("key", ESC)
-        wait_for(lambda: not menus(a), 3)
-        check("os.system.escape", not menus(a) and picked() == "none", {"open": menus(a), "picked": picked()})
+        by_key = wait_for(lambda: not menus(a), 3)
+        if not by_key:
+            # The menu's own loop reads the input: one that takes neither a key nor a press outside
+            # takes nothing this helper posts, and the steps below would say nothing of the menu.
+            a.run("click", *behind)
+            if not wait_for(lambda: not menus(a), 3):
+                raise Unjudged(f"the system's open menu took neither a posted Escape nor a posted press outside it: {json.dumps(menus(a))}")
+        check("os.system.escape", by_key and picked() == "none", {"closed by Escape": by_key, "picked": picked()})
         close_menu(a)
 
         open_system(a, trigger)
@@ -579,6 +595,8 @@ def pictures(work, pointer, path, shooter, out):
                     if is_open(a, node):
                         a.run("key", ESC)
                         wait_for(lambda: not is_open(a, node), 1.5)
+                if is_open(a, node):
+                    raise Unjudged(f"the {name} did not close by a posted Escape, and the next picture would be of it; taken: {', '.join(taken)}")
                 a.settle()
         print(f"MEASURE os.{path}.pictures: {', '.join(taken)}", flush=True)
     finally:
@@ -634,7 +652,9 @@ def main():
     keep = os.environ.get("OS_MAC_KEEP")
     if keep:
         os.makedirs(keep, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="kit-os-", dir=os.path.join(KIT, "build") if os.path.isdir(os.path.join(KIT, "build")) else None) as work:
+    scratch = os.path.join(KIT, "build")
+    os.makedirs(scratch, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="kit-os-", dir=scratch) as work:
         pointer = compiled(work, "macpointer", POINTER_SRC)
         if not pointer:
             return 1
