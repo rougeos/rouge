@@ -127,21 +127,22 @@ jobs:
           # verdict job checks each against its own list.
           # Beside them, after the build (task T320): F4, the Flatpak test
           # with the network (a real Flathub install, UNJUDGED when the
-          # network or Flathub is the cause; 83 s), and SV, the services
-          # (185 s), which ran in O. O ended last in every run, 4 to 8
-          # minutes after the next job (base runs 50801208804 to
+          # network or Flathub is the cause; 83 s), AD, the speaker
+          # protection service (39 s, base run 50958940734; task T316), and
+          # SV, the services (185 s), which ran in O. O ended last in every
+          # run, 4 to 8 minutes after the next job (base runs 50801208804 to
           # 50915238670); each part boots a machine of its own. CT, the
           # containers (task T215; 414 s in base run 50960151244), is a job
           # of its own after a build, so that it lengthens none of these
           # (in short-1 it made that job 32.1 minutes, against 21.6 to 24.8
           # for the others), and in O with mode full.
           short-1) args=(--parts P-power,A,F4 --short) ;;
-          short-2) args=(--parts B-power,F,B-frontend --short) ;;
+          short-2) args=(--parts B-power,F,B-frontend,AD --short) ;;
           short-3) args=(--parts P-kill,CDE,B-restart,SV --short) ;;
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
-          # spec 03); after a build F4 and SV are in short-1 and short-3 and
-          # CT in a job of its own, by hand (mode full) here.
-          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT); else args=(--parts O,FP); fi ;;
+          # spec 03); after a build F4, AD and SV are in short-1, short-2
+          # and short-3 and CT in a job of its own, by hand (mode full) here.
+          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT,AD); else args=(--parts O,FP); fi ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \

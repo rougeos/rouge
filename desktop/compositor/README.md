@@ -254,6 +254,10 @@ shares no build with the renderer.
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
     whose root is shown; a refused grab dismisses the popup (`popup_done`).
+  - A window's popup is kept within the usable area, the output less what the shell's pieces
+    reserve (the bar, a dock), as windows are placed: a menu that would reach under the bar
+    slides or flips off it, by the popup's own positioner rules, as a menu does on macOS. A
+    layer surface's popup (the bar's own menus) is kept within the whole output (T535).
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
   `kit/docs/screen-corners.md`). Off by default: with the radius at 0 nothing of it is in the
   scene, and the picture is the one without it, byte for byte. When on:
@@ -694,7 +698,19 @@ shares no build with the renderer.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
-  doubles with each failure up to a second. A frame with nothing to draw is paced at the output's
+  doubles with each failure up to a second. One case is not dropped (T588): when the frame's draw
+  fails on one element, the frame is drawn again at once, once, whole, without that element. On
+  the CPU painter a client's shm buffer is read at each draw, not copied at commit, and a read
+  that faults (its pool's file cut under it) fails that draw and ends the client, as the library
+  does. In that frame the client's surface shows nothing and what is behind it shows; from the
+  next, the client is gone. A failure outside any element's draw, or a second one, is dropped as
+  above. A frame with nothing wrong pays for a list of the elements as they are drawn and for
+  noting which one is being drawn: not measurable (whole frames of eight windows, medians of
+  200, as they are and watched, the check's `unreadable` step: on the remote build machine
+  0.094 and 0.093 ms on the CPU painter, 1.208 and 1.206 ms on OpenGL ES; on a hosted arm64
+  runner 0.225 and 0.226 ms, 1.880 and 1.891 ms). The screen's draw paths take the same cure;
+  they are compiled, but no check draws them until a real screen runs it. The frame log counts
+  these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
   nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a

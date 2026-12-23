@@ -5,7 +5,9 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:30Z
+updated: 2026-12-23T04:58Z
+waiting: the owner
+preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
 ---
 
 ## Goal
@@ -15,6 +17,21 @@ The overlay for volume, brightness and the like, and the now playing indicator, 
 This task makes them real: drawn by the menu bar's shell piece (T430) on a running session, fed by real values.
 
 What is not known yet and comes first, as a short written design: where each value comes from (the volume and its mute, the brightness, the keyboard's light, Caps Lock; the player's title, artist and state; the sound's spectrum for the visualizer, T313), which of those the base system already offers and which need a task in area os, who hears the volume and brightness keys (the compositor, since no app may take them), and how the bar's center grows below the bar's 28 points without taking the keyboard or the pointer where it draws nothing (T535 touches this).
+
+## Thread
+
+- 2026-12-23T03:45Z agent, iteration 1: Iteration 1: now playing in the running bar, from the system's player. Head b599a176.
+  - Look at "Menu bar: now playing, real data" first: the prototype you settled, beside the bar's, the same made-up track.
+  - What differs from the prototype, because the system gives less:
+  - Artwork: the system gives none, so its place is a plain square with a disc outline.
+  - No tiny level after the title until the spectrum comes (a later step).
+  - A stream, with no length: the panel's lower row says the player's name.
+  - No artist: the title alone, centered.
+  - A button the player cannot use (no previous on a first track): quieter, takes no press.
+  - Also: a long title now fades over its whole 16 pt as soon as it is cut; before, a title a few points too long read as cut.
+  - Other entries: "Menu bar: now playing" (each case in the bar, dark and light), "Menu bar: now playing panel" (each panel, and a volume change in its lower row), and the laptop entry's new Now playing switch, where the pointer opens the panel.
+  - Not judged here: the motion against a real player; that is checked after you say the look is right.
+  - Your turn: is the artwork's placeholder right, and the quieter button?
 
 ## Done when
 
@@ -215,3 +232,22 @@ What is not known yet and comes first, as a short written design: where each val
   - Docs follow-up landed as f5e8a415.
   - Left of this task: the brightness (waits for the base's value), now playing from the player value (on main since 61507078), and the held key at the real tool's write speed, for the laptop's trial. The coordinator's own look at the pill is in progress.
 - 2026-12-23T03:30Z Step 3 started (now playing in the running bar, from player.current): branch kit/t555-now-playing from main at a8d638da. A design note goes to the coordinator before any build.
+- 2026-12-23T03:32Z Step 3 design note sent to the coordinator, before any build.
+  - Four places where the real data forces a difference: no artwork, no position, no spectrum, and buttons the player cannot use.
+  - Proposed for each: the placeholder square, the player's name in the panel's lower row, the level left out until step 4, and quieter unpressable buttons. All go behind a compare entry.
+  - Also proposed: the media keys act on the shown player.
+  - Waiting for the coordinator's rulings.
+- 2026-12-23T03:42Z Step 3, components over fakes pushed for the design round: kit/t555-now-playing at 9b1b8ca1 [skip ci].
+  - The item and its panel ported from the prototype (T313, T194 values unchanged), in kit/apps/shell-menubar/src: nowPlayingItem, nowPlayingExpanded, nowPlayingPanel, nowPlayingTitle, nowPlayingPosition, nowPlayingSource, nowPlayingArtwork; useNowPlaying (player.current, the writes, the media keys); useNowPlayingHover; useBarCenter takes the panel's inputs.
+  - The coordinator's rulings built: the artwork's place (plain square, disc outline); no level until step 4; the position row against T610's fields, the player's name where length or position is unknown; title alone with no artist; a button the player cannot use quieter, no press, named unavailable.
+  - Canvas entries: Menu bar: now playing; Menu bar: now playing panel; Menu bar: now playing, real data (the prototype's item and panel beside the bar's, same track). The laptop entry has a Now playing switch.
+  - Checked: type check clean; off-screen pictures at scale 2, light and dark, read. Not checked: the motion live, the writes and the keys against a player (that is the checks, after the owner's word).
+- 2026-12-23T03:43Z preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
+- 2026-12-23T03:45Z Iteration 1 posted in T555's thread (head b599a176).
+  - Changed before posting, at the coordinator's remark: a cut text takes its whole 16 pt end fade as soon as it is cut (scroll-fade-reveal-e-[1px], scroll-fade-[100%]); the default grows the fade over the last 96 pt still hidden, so a title a few points too long read as cut.
+- 2026-12-23T03:49Z T610's fields are on kit/t610-player-position (not landed): MediaPlayer.length, MediaPlayer.position {seconds, rate, at}, and mediaPositionAt(position, length, now).
+  - When T610 is on main, the bar drops its stand-in type in useNowPlaying.ts and uses mediaPositionAt in place of its own formula.
+- 2026-12-23T04:58Z Main merged into kit/t555-now-playing (T610 on main as 59f3aee4); head e95ba520 [skip ci].
+  - The stand-in type is gone: MediaPlayer.length, .position and mediaPositionAt from @rouge-kit/system.
+  - Found while re-rendering: one light picture of three caught the bar before its item was drawn (the item waited for the surface's width, read on a 50 ms retry). The item is now drawn from the first frame and the width is read only as the pointer comes, for the panel.
+  - Pictures after it: identical byte for byte to iteration 1's, in three renders running; every bar entry renders. The look is unchanged for the owner.

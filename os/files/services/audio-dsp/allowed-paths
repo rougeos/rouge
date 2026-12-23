@@ -1,0 +1,6 @@
+# Where the element services/audio-dsp/audio-dsp.bst may install files,
+# checked by os/tools/service-check within its own outer bound.
+usr/libexec/rouge-audio-dsp/rouge-audio-dsp
+usr/lib/systemd/system/rouge-audio-dsp.service
+usr/lib/sysusers.d/rouge-audio-dsp.conf
+usr/share/licenses/rouge-audio-dsp/**

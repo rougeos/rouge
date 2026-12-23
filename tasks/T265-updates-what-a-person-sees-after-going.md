@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T02:53Z
+updated: 2026-12-23T05:03Z
 ---
 
 ## Goal
@@ -173,3 +173,35 @@ Lean: 1
   - Not changed by me (the brief: propose a way to take an older version by hand, do not build it). Options in my report: exempt --to a name other than the one followed from the older rule (one line), or a flag for it that lab/update.sh passes.
 - 2026-12-23T02:47Z Stage B agent: waiting on base run 51230739641 (x86_64 image first). Meanwhile: specs/25-hardware-lab.md section 6 still says rouge-update does not order versions; a spec, so I propose its new sentence in my report instead of editing it.
 - 2026-12-23T02:53Z Stage B agent: run 51230739641: plan done, the x86_64 image and the products image building since 02:43Z; the updates jobs start after the image (expected verdict near 04:00Z).
+- 2026-12-23T03:05Z Stage B agent: 03:05Z, run 51230739641 still on the x86_64 image (22 min in, about 45 warm).
+- 2026-12-23T03:17Z Stage B agent: 03:17Z, the x86_64 image job still running (34 min).
+- 2026-12-23T03:26Z Stage B agent: 03:26Z, the x86_64 image is built; updates F, MS, I, P and B (with B7) are running; lint waits on the products image.
+- 2026-12-23T03:38Z Stage B agent: 03:38Z, updates jobs and lint (x86_64) running.
+- 2026-12-23T03:42Z Stage B agent: run 51230739641, updates B: B1 to B6 pass, and B4's new check passes (before the restart after --again, status says 'Kept to go back to: ours, after the restart' and 'At the next restart: two starts (installed again)'). B7 fails on one check of the test's own: the first --auto after v20 runs also writes the closing of the version set aside (one more line), so 'one line' counted 2. The rest of B7 passed: v10 refused by --auto and by hand with both numbers, no room, nothing staged; v30 staged and runs.
+  - Fix in the test (the closing line not counted); the other jobs of the run are still going, so nothing is pushed until it ends.
+- 2026-12-23T03:48Z Stage B agent: run 51230739641 ended: image, products, lint x86_64 (the self-test), updates F, MS, I, P pass; updates B fails on B7's line count alone (B1 to B6 and B4's new status check pass). Part B took 14.6 min with B7 (15.3 min before it, run 51011698480).
+  - Commit d? (the test fix, [skip ci]) pushed; part B alone run again with the workflow updates, against this branch's image of run 51230739641: run 51241071936.
+- 2026-12-23T03:49Z Stage B agent: (the test fix of the entry above is commit 5a18e6fd.)
+- 2026-12-23T03:58Z Stage B agent: 03:58Z, part B (run 51241071936) running.
+- 2026-12-23T04:09Z Stage B agent: 04:10Z, part B still running (about 15 min expected).
+- 2026-12-23T04:10Z Stage B agent: part B run again with the workflow updates (run 51241071936, this branch's tests at 5a18e6fd on the image of base run 51230739641, which holds the same rouge-update): updates B success in 17.2 min, B1 to B7 all pass.
+  - B7 as seen: v20 staged and runs (shown 1.20000101.20), a (set aside, unversioned) closed; v10: --auto 'not taken: 1.20000101.10 ... is older than the version this computer runs, 1.20000101.20', by hand the same plainly, exit 0, no room, nothing staged; v30 staged, status --json next_change update, after_restart running v30 kept v20; after the restart v30 runs.
+  - The run's verdict job failed before reading any result: with one part named, download-artifact put the one report straight into parts/ and the merge step's cp found no folder (a fault of the workflow's verdict with a single part, not of the tests). Stage B's work is done; report to the coordinator.
+- 2026-12-23T04:12Z Coordinator: stage B's branch is read (the updater's diff whole, and the VM test B7). The agent's seven choices: six confirmed as built; the seventh changed by my ruling, which is the coordinator's and not the owner's word: versions are put in order within the name the machine follows. A run by hand that names another image line (--to with a name other than the one followed) is a deliberate choice, and the numbers of two lines need not be comparable (a branch's count of commits against main's), so the order does not apply to it; everything by digest still does, and the command says plainly when what it takes is older by number. The automatic form, a plain run and --to the name already followed never take an older version.
+  - Why it came up: the lab's update script moves a machine to a branch's image with --to, and a branch's version is usually lower than main's; as first built it would have staged nothing and the script would have read that as a pass.
+  - Three follow-ups given to the agent: that ruling with its table rows and a check in B7; lab/update.sh stops non-zero when an image was named and nothing is staged; the updates workflow's verdict when one part is named (it failed before reading any result). The run before the merge is one combined full run with the desktop pin's branch
+- 2026-12-23T04:12Z Stage B agent: the coordinator's three follow-ups started (--to another name not ordered by number, said when older; lab/update.sh stops when a named image stages nothing; the updates verdict with one part).
+- 2026-12-23T04:13Z Stage B agent: follow-up 2 done in lab/update.sh: rouge-update's words and exit status are kept between two marker lines; when it failed, or staged nothing and did not say the machine already runs the image, the script prints its words, does nothing else and exits 2.
+  - Played against a stand-in for lab/ssh.sh (fake bootc, rouge-update and ip, the real remote block run by bash): tag moved back (exit 2, words shown), already runs (exit 0 as before), the version kept (exit 2), rouge-update failing (exit 2; before, a failing remote ended in 'nothing staged' and exit 0 too), a branch named and staged (goes on to the finalize). Not run against the lab machine.
+- 2026-12-23T04:18Z Stage B agent: follow-ups 1 and 3 written, with follow-up 2; commit 8a85f60c (signed) pushed with [updates] [lint]: base run 51245486222.
+  - 1: --to another name not ordered by number (by_order only under the name followed); one sentence before staging when it is older; 12 rows in the self-test, 8 of them fail on the previous commit's command; B7 adds --to the version kept (stages nothing, back starts it) and --to v15 (older, staged, said), one staging and no restart.
+  - 3: the verdict places a single report by its part.txt; played locally on both layouts. After this run, part B alone against its image, for the verdict.
+  - Local: self-test 301 ok, 0 failed; test_harness OK; ci-plan all passed.
+- 2026-12-23T04:27Z Stage B agent: 04:27Z, run 51245486222 building the x86_64 image.
+- 2026-12-23T04:39Z Stage B agent: 04:39Z, run 51245486222 still on the image.
+- 2026-12-23T04:48Z Stage B agent: 04:48Z, run 51245486222 still on the image (about 45 minutes warm).
+- 2026-12-23T04:57Z Stage B agent: run 51245486222 green (image, products, lint with the self-test, updates MS P I F B, verdict); part B 14.9 min, B1 to B7 pass.
+  - B7 on the VM: --to rouge-test:v20 (the version kept) stages nothing and says back starts it; --to rouge-test:v15 (1.20000101.15, older than 1.20000101.30 that runs) is staged after the sentence 'it is taken because it was named', both numbers in it. Part B's time 14.6 to 14.9 min against the earlier run: the two checks add a few seconds plus one staging, no restart.
+  - Part B alone dispatched against that run for the one-part verdict: run 51251628462.
+- 2026-12-23T05:03Z Coordinator: the follow-up commit (8a85f60c) is read, the updater's diff, the lab script and the workflow whole. It is my ruling as given: by_order applies only under the name followed; --to another name says in one sentence when what it takes is older and takes it; everything by digest unchanged. Run 51245486222 green (image, products, lint, updates P I MS F B with B7's two new checks, and the verdict job that had failed with one part named). The lab script was played against a stand-in only; it is tried on the lab PC after the merge.
+  - The decision's text for this stage is written (D185, What is built), with the ruling marked as the orchestrator's and not the owner's word; the lab spec and the plan with it. Combined branch base/next-1223 = main + the desktop pin (T591) + this + the Mac VM tool (T519): one full run, 51252427430, then each lands as its own merge

@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T07:47Z
+updated: 2026-12-23T03:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T115
@@ -28,66 +28,63 @@ Three steps:
 
 ## Choice
 
-Drags: which shape does the interface take? Your question, answered with the same slider knob written three ways.
+Drags, the four choices left, now written with Draggable. Each has my pick first; you can answer with four letters, for example: a a a a.
 
-As proposed, it is neither a hook nor a wrapper: it is one prop on the element that is dragged.
-
-```tsx
-<Knob
-  style={{ abs: [place, 0] }}
-  follow={{
-    handle: track,
-    grab: "center",
-    constraints: [axis("x"), stops(ticks), within("parent")],
-  }}
-  onTrack={e => setPlace(e.placed[0])}
-/>
-```
-
-Looking at it again with your question, I would change it to a base element, as Pressable is for presses. The dragged element starts from it, and the drag's parts are ordinary typed props:
+The shape you chose:
 
 ```tsx
 const Knob = tiwi(Draggable)`
-  size-[18px]
-  rounded-full
+size-[18px]
+rounded-full
 `;
 
 <Knob
-  place={[place, 0]}
-  handle={track}
-  grab="center"
-  constraints={[axis("x"), stops(ticks), within("parent")]}
-  onDrag={e => setPlace(e.placed[0])}
+place={[place, 0]}
+handle={track}
+grab="center"
+constraints={[axis("x"), stops(ticks), within("parent")]}
+onDrag={e => setPlace(e.placed[0])}
 />
 ```
 
-A hook would look like this. The hook holds the place, so the component writes less, but the place then lives in the hook and not in the app's state, and its result must be spread onto the element, which our component rules forbid:
+(1) How are the constraints written?
 
-```tsx
-const drag = useDrag({
-  handle: track,
-  constraints: [axis("x"), stops(ticks), within("parent")],
-});
+a) An ordered list of small named constraints, as above, the same in Rust; where two disagree the last one wins. My pick.
 
-<Knob {...drag.props} />
-```
+b) A builder chain: constraints={drag().axis("x").stops(ticks).within("parent")}.
 
-A wrapper would look like this. It adds a box to the layout that is not the knob, and the knob is then placed by something it cannot see:
+c) Flat props on Draggable: axis="x" stops={ticks} within="parent". Shorter for a slider, but the order between them can no longer be said.
 
-```tsx
-<Drag handle={track} constraints={[axis("x"), stops(ticks), within("parent")]} onDrag={…}>
-  <Knob />
-</Drag>
-```
+(2) How does a constraint or the handle name another element?
 
-In all of them the constraints are the same list of plain data, because the interface thread must be able to read them without running app code. Rust gets the same shape.
+a) By ref (handle={track}), plus the words "parent" and "siblings". My pick.
 
-The four earlier choices (how constraints are written, how one names another element, who places the element, app code on the interface thread) come back right after this one.
+b) By its test id, as the handle is named today.
 
-1. A base element, Draggable, that the dragged element starts from (my pick)
-2. One prop on any element, as first proposed (follow)
-3. A hook
-4. A wrapping Drag element
+c) Both.
+
+(3) Who places the dragged element?
+
+a) The app, through place, from the position the constraints gave it (e.placed), so it never repeats its limits. The interface thread draws one frame ahead and the app keeps the last word. My pick.
+
+b) The app, from the raw travel of the pointer, as today.
+
+c) The interface thread alone; the app is only told where it ended. A larger exception to the rule that the app's state decides.
+
+(4) App code on the interface thread?
+
+a) Declared constraints only for now. JavaScript functions there are feasible (measured on Linux arm64 only) and are built when the first case needs them, likely reordering a list or the dock: about four weeks then. My pick.
+
+b) Build JavaScript functions right after the constraints: about four weeks.
+
+c) A second, embedded engine: five to six weeks.
+
+d) A restricted subset compiled to an expression tree: about five weeks.
+
+The constraints themselves are about two weeks to build. Fourteen cases are written out in kit/docs/proposals/drag-constraints.md (slider, split view, column resize and reorder, sheet heights, crop rectangle, dock reorder and others).
+
+1. a a a a: all four as picked; build it
+2. I answer with four letters
 
 Lean: 1
 
@@ -340,3 +337,7 @@ Lean: 1
 - 2026-12-22T07:47Z Owner, 2026-12-21, in the task's answer, before choosing: 'What shape is the API going to take? Is that a hook that generates properties? Or a new Drag element that can wrap children? Give me an example.'
   - The coordinator answers in the task with the three shapes side by side, and asks which. The four earlier choices come back after it, since the shape changes how the first two read.
 - 2026-12-22T07:47Z asked: Drags: which shape does the interface take? Your question, answered with the same slider knob written three ways. As proposed, it is neither a hook nor a wrapper: it is one prop on the element that is dragged. ```tsx <Knob style={{ abs: [place, 0] }} follow={{ handle: track, grab: "center", constraints: [axis("x"), stops(ticks), within("parent")], }} onTrack={e => setPlace(e.placed[0])} /> ``` Looking at it again with your question, I would change it to a base element, as Pressable is for presses. The dragged element starts from it, and the drag's parts are ordinary typed props: ```tsx const Knob = tiwi(Draggable)` size-[18px] rounded-full `; <Knob place={[place, 0]} handle={track} grab="center" constraints={[axis("x"), stops(ticks), within("parent")]} onDrag={e => setPlace(e.placed[0])} /> ``` A hook would look like this. The hook holds the place, so the component writes less, but the place then lives in the hook and not in the app's state, and its result must be spread onto the element, which our component rules forbid: ```tsx const drag = useDrag({ handle: track, constraints: [axis("x"), stops(ticks), within("parent")], }); <Knob {...drag.props} /> ``` A wrapper would look like this. It adds a box to the layout that is not the knob, and the knob is then placed by something it cannot see: ```tsx <Drag handle={track} constraints={[axis("x"), stops(ticks), within("parent")]} onDrag={…}> <Knob /> </Drag> ``` In all of them the constraints are the same list of plain data, because the interface thread must be able to read them without running app code. Rust gets the same shape. The four earlier choices (how constraints are written, how one names another element, who places the element, app code on the interface thread) come back right after this one. (1: A base element, Draggable, that the dragged element starts from (my pick); 2: One prop on any element, as first proposed (follow); 3: A hook; 4: A wrapping Drag element)
+- 2026-12-23T03:47Z answered: option 1 (A base element, Draggable, that the dragged element starts from (my pick))
+- 2026-12-23T03:47Z The owner, 2026-12-23, in the task's answer: the interface is a base element, Draggable, that the dragged element starts from (option 1).
+  - The proposal (kit/docs/proposals/drag-constraints.md) is rewritten to that shape when the four remaining choices are answered; they go back to the owner now, written with Draggable.
+- 2026-12-23T03:47Z asked: Drags, the four choices left, now written with Draggable. Each has my pick first; you can answer with four letters, for example: a a a a. The shape you chose: ```tsx const Knob = tiwi(Draggable)` size-[18px] rounded-full `; <Knob place={[place, 0]} handle={track} grab="center" constraints={[axis("x"), stops(ticks), within("parent")]} onDrag={e => setPlace(e.placed[0])} /> ``` (1) How are the constraints written? a) An ordered list of small named constraints, as above, the same in Rust; where two disagree the last one wins. My pick. b) A builder chain: constraints={drag().axis("x").stops(ticks).within("parent")}. c) Flat props on Draggable: axis="x" stops={ticks} within="parent". Shorter for a slider, but the order between them can no longer be said. (2) How does a constraint or the handle name another element? a) By ref (handle={track}), plus the words "parent" and "siblings". My pick. b) By its test id, as the handle is named today. c) Both. (3) Who places the dragged element? a) The app, through place, from the position the constraints gave it (e.placed), so it never repeats its limits. The interface thread draws one frame ahead and the app keeps the last word. My pick. b) The app, from the raw travel of the pointer, as today. c) The interface thread alone; the app is only told where it ended. A larger exception to the rule that the app's state decides. (4) App code on the interface thread? a) Declared constraints only for now. JavaScript functions there are feasible (measured on Linux arm64 only) and are built when the first case needs them, likely reordering a list or the dock: about four weeks then. My pick. b) Build JavaScript functions right after the constraints: about four weeks. c) A second, embedded engine: five to six weeks. d) A restricted subset compiled to an expression tree: about five weeks. The constraints themselves are about two weeks to build. Fourteen cases are written out in kit/docs/proposals/drag-constraints.md (slider, split view, column resize and reorder, sheet heights, crop rectangle, dock reorder and others). (1: a a a a: all four as picked; build it; 2: I answer with four letters)

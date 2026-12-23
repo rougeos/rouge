@@ -47,6 +47,32 @@ Each entry says what changed, and one of:
     answer; null where nothing is asked). A check that compares the whole report must expect it.
   - Elsewhere (macOS, other compositors, the canvas) nothing changes.
 
+- **New. The standard motion: six purposes as classes, each a spring with no bounce** (T291,
+  D229; [motion.md](motion.md)). Something that moves names what it is doing and takes its class,
+  the same in TSX and in Rust's `tiwi!`:
+  - `motion-appear` (0.25 s) and `motion-appear-out` (0.2 s): a popover, menu, tooltip or banner
+    appearing and leaving in place.
+  - `motion-move` (0.4 s) and `motion-move-out` (0.3 s): a panel, sheet or column travelling.
+  - `motion-resize` (0.3 s): a change of size or place in a layout, and what it pushes.
+  - `motion-state` (0.2 s): a color, a check, a selection.
+  - `motion-follow` (0.3 s): a release from under the finger.
+  - `motion-dismiss` (0.4 s) and `motion-dismiss-out` (0.25 s): something cleared, and brought back.
+  - The values are tokens in `design/theme.css` (`--motion-*`). Nothing bounces; the switch keeps
+    its own motion. No control changes its motion yet: an app may start using the classes for its
+    own motion instead of a `spring-*` or `duration-*` class.
+
+- **New. The media player's track length and position** (T610, D228). `player.current`'s value
+  gains `length` (seconds; `undefined` for a stream) and `position`, `{ seconds, rate, at }`:
+  where the track was at `at`, the app's own `performance.now()` as the line came, moving at
+  `rate` (0 when paused or stopped). [packages/system/README.md](../packages/system/README.md).
+  - A new position comes with each change of track, state or rate and each seek, never while the
+    track merely plays: the app advances it itself with `mediaPositionAt(position, length, now)`.
+  - Advance it only while it is drawn: a timer at the step the text needs, started with the row
+    and stopped with it. The README's `usePlayerTime` does so.
+  - A player that buffers while it says it plays is ahead in the app until its next change.
+  - **Note** for an app with a source of its own: `Source.read` now takes a second argument,
+    `at`. A reader that ignores it needs no change.
+
 - **New. A launch whose caller cannot be read in time is refused `com.rougeos.Launch.Stalled`**
   (T584, step 1; [proposals/opens.md](proposals/opens.md), the limits). An app's launches are
   bounded against one local client:

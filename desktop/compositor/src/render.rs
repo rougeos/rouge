@@ -6,6 +6,7 @@
 //! timer at the output's refresh.
 
 use std::{
+    cell::Cell,
     collections::VecDeque,
     time::{Duration, Instant},
 };
@@ -1676,6 +1677,114 @@ fn has_material(w: &Window) -> bool {
         || PopupManager::popups_for_surface(surface).any(|(p, _)| crate::material::rects_of(p.wl_surface()).is_some_and(|p| !p.is_empty()))
 }
 
+/// One element of a frame as the damage tracker draws it (T588): while its
+/// own draw runs, it says that it is the one being drawn, so that a frame
+/// whose draw fails on it can be drawn again without it. Everything else is
+/// the element's own.
+pub struct Watched<'a, E> {
+    e: &'a E,
+    i: usize,
+    at: &'a Cell<Option<usize>>,
+}
+
+impl<E: Element> Element for Watched<'_, E> {
+    fn id(&self) -> &Id {
+        self.e.id()
+    }
+    fn current_commit(&self) -> CommitCounter {
+        self.e.current_commit()
+    }
+    fn location(&self, scale: Scale<f64>) -> Point<i32, Physical> {
+        self.e.location(scale)
+    }
+    fn src(&self) -> Rectangle<f64, BufferCoords> {
+        self.e.src()
+    }
+    fn transform(&self) -> Transform {
+        self.e.transform()
+    }
+    fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.e.geometry(scale)
+    }
+    fn damage_since(&self, scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
+        self.e.damage_since(scale, commit)
+    }
+    fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        self.e.opaque_regions(scale)
+    }
+    fn alpha(&self) -> f32 {
+        self.e.alpha()
+    }
+    fn kind(&self) -> Kind {
+        self.e.kind()
+    }
+    fn is_framebuffer_effect(&self) -> bool {
+        self.e.is_framebuffer_effect()
+    }
+}
+
+impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Watched<'_, E> {
+    fn draw(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), R::Error> {
+        self.at.set(Some(self.i));
+        let r = self.e.draw(frame, src, dst, damage, opaque_regions, cache);
+        if r.is_ok() {
+            self.at.set(None);
+        }
+        r
+    }
+    fn underlying_storage(&self, renderer: &mut R) -> Option<smithay::backend::renderer::element::UnderlyingStorage<'_>> {
+        self.e.underlying_storage(renderer)
+    }
+    fn capture_framebuffer(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        cache: &smithay::utils::user_data::UserDataMap,
+    ) -> Result<(), R::Error> {
+        self.at.set(Some(self.i));
+        let r = self.e.capture_framebuffer(frame, src, dst, cache);
+        if r.is_ok() {
+            self.at.set(None);
+        }
+        r
+    }
+}
+
+/// Draws a frame of `elems` with `draw` (the damage tracker's or the
+/// screen's pass, which gets them watched). When the pass fails on one
+/// element's draw, that element leaves `elems` and the frame is drawn again
+/// at once, once, without it (T588): on the CPU painter a client's shm
+/// buffer is read at each draw, and a read that faults (its pool's file cut
+/// under it) fails the draw and ends that client; the one client's surface
+/// then misses one frame instead of everyone. The pass that failed has
+/// already dropped the damage tracker's state, so the second draws the
+/// whole output. A failure outside any element's draw (binding the target,
+/// finishing the frame), or a second failure, is the caller's as before.
+/// Returns the pass's result and, when it was drawn again, why the first
+/// failed.
+pub fn draw_sparing<E: Element, T>(
+    elems: &mut Vec<E>,
+    mut draw: impl FnMut(&[Watched<'_, E>]) -> Result<T, String>,
+) -> (Result<T, String>, Option<String>) {
+    let at = Cell::new(None);
+    let first = draw(&elems.iter().enumerate().map(|(i, e)| Watched { e, i, at: &at }).collect::<Vec<_>>());
+    let (Err(why), Some(i)) = (&first, at.get()) else { return (first, None) };
+    let why = format!("{why}; the element {:?}", elems[i].id());
+    elems.remove(i);
+    at.set(None);
+    let again = draw(&elems.iter().enumerate().map(|(i, e)| Watched { e, i, at: &at }).collect::<Vec<_>>());
+    (again, Some(why))
+}
+
 /// What the control socket reports as the frame log.
 #[derive(Default, Clone, serde::Serialize)]
 pub struct FrameLog {
@@ -1705,6 +1814,9 @@ pub struct FrameLog {
     /// smoothed: the output's pass's, and the shrink way's picture's
     /// (null when not drawn or not known). For the checks (T352).
     pub sharp: [Option<bool>; 2],
+    /// Frames whose draw failed on one element and that were drawn again at
+    /// once without it (`draw_sparing`, T588).
+    pub spared: u64,
 }
 
 impl FrameLog {
@@ -1807,6 +1919,17 @@ impl Comp {
         if let Some(wait) = self.backend.material_retry_in() {
             self.dirty = true;
             self.render_after(wait.max(frame));
+        }
+    }
+
+    /// A frame was drawn again at once without the one element whose draw
+    /// failed (`draw_sparing`): counted, and said in the log at first and
+    /// then at each power of two, since a client can cause it at will.
+    pub fn frame_spared(&mut self, why: &str) {
+        self.frames.spared += 1;
+        let n = self.frames.spared;
+        if n <= 3 || n.is_power_of_two() {
+            tracing::warn!("a frame's draw failed on one element ({why}): drawn again at once without it ({n} since start)");
         }
     }
 

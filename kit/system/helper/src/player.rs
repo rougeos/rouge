@@ -7,7 +7,16 @@
 //!   one that did not answer), and none of those it has read is playing;
 //! - a value: `isPresent` (false with no player), then the player's `player` (a small number the
 //!   helper counts, never a bus name), its `name`, `title`, `artist` and `state`, and what it says
-//!   it can do (`canPlay`, `canPause`, `canGoNext`, `canGoPrevious`).
+//!   it can do (`canPlay`, `canPause`, `canGoNext`, `canGoPrevious`); the track's `length` in
+//!   seconds, and its `position`, `{seconds, rate}`: where the track is as the line is written,
+//!   and how fast it moves from there (0 when it does not), so that the app advances it itself.
+//!
+//! The position is read, never polled: a player does not signal it as it moves. It is read with
+//! the player whole, again at a change of track, of state or of rate, and a seek (`Seeked`) says it
+//! with no read. One read at a time a player: a change during one has it read once more after,
+//! and a seek during one has its answer dropped, the seek being as new. A length or position that
+//! is negative, not a number, past a week, or a position more than 5 s past the length, is not
+//! believed: null. A rate outside 0.1 to 10 is taken as 1.
 //!
 //! Which player: the last to start playing. With none seen to start since the helper started, the
 //! first playing one, then the first paused one, then the first, in the order of their names; so
@@ -18,6 +27,7 @@
 //! touches nobody. Nothing is polled: the helper sleeps on its channel until the bus, the app or a
 //! call's end says something, or until the next line may be written.
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use futures_lite::StreamExt;
@@ -50,6 +60,13 @@ const MAX_DETAIL: usize = 400;
 const LINE_GAP: Duration = Duration::from_millis(100);
 /// The most skips (next, previous) waiting; past it the oldest waiting one is superseded.
 const MAX_SKIPS: usize = 8;
+/// The longest length, and the furthest position, believed: a week, in microseconds.
+const MAX_SPAN_US: i64 = 7 * 24 * 3600 * 1_000_000;
+/// How far past the track's length a position may be and still be believed (then as the length):
+/// a player's clock and its length may not agree to the last moment.
+const PAST_LENGTH_US: i64 = 5_000_000;
+/// The rates believed; any other is taken as 1.
+const RATES: RangeInclusive<f64> = 0.1..=10.0;
 
 enum Event {
     Input(Vec<u8>),
@@ -59,8 +76,14 @@ enum Event {
     /// A player's properties changed: (its unique name, the interface, the values, the names of
     /// those that changed without their value).
     Changed(String, String, HashMap<String, OwnedValue>, Vec<String>),
-    /// A player was read: its unique name, and its root's and player's properties.
-    Read(String, Option<(HashMap<String, OwnedValue>, HashMap<String, OwnedValue>)>),
+    /// A player was read: its unique name, and its root's and player's properties, with when the
+    /// player's answered.
+    Read(String, Option<(HashMap<String, OwnedValue>, HashMap<String, OwnedValue>, Instant)>),
+    /// A player's position was read: its unique name, the count of its position's changes when the
+    /// read was sent, and the value with when it came.
+    Position(String, u64, Option<(OwnedValue, Instant)>),
+    /// A player said it seeked: its unique name, the position, and when it was heard.
+    Seeked(String, i64, Instant),
     /// A write's call ended.
     Called(u64, Json),
     BusEnded,
@@ -118,6 +141,9 @@ pub async fn run() {
     // read once more after, which no change can then be older than.
     let mut reading: HashSet<String> = HashSet::new();
     let mut stale: HashSet<String> = HashSet::new();
+    // The same for the reads of a position alone.
+    let mut reading_position: HashSet<String> = HashSet::new();
+    let mut stale_position: HashSet<String> = HashSet::new();
     // The players there at the start: the first line waits until each is read or its bound ends.
     let mut is_starting = true;
     for (name, owner) in players_now(&conn).await {
@@ -132,8 +158,14 @@ pub async fn run() {
         if is_starting && reading.is_empty() {
             is_starting = false;
         }
+        // The line held for a new track's position, until when.
+        let mut held = None;
         if !is_starting {
-            out.offer(model.line(), Instant::now());
+            let now = Instant::now();
+            match model.line(now) {
+                Ok(line) => out.offer(line, now),
+                Err(until) => held = Some(until),
+            }
             // A change of player supersedes the writes pressed on the one before.
             if writes.shown != model.shown_id() {
                 writes.shown = model.shown_id();
@@ -141,12 +173,15 @@ pub async fn run() {
             }
             writes.start_next(&conn, &tx, &model);
         }
-        let event = match out.due {
+        let event = match out.due.into_iter().chain(held).min() {
             Some(at) => match tokio::time::timeout_at(at, rx.recv()).await {
                 Ok(Some(e)) => e,
                 Ok(None) => return,
                 Err(_) => {
-                    out.flush(Instant::now());
+                    let now = Instant::now();
+                    if out.due.is_some_and(|due| due <= now) {
+                        out.flush(now);
+                    }
                     continue;
                 }
             },
@@ -166,10 +201,10 @@ pub async fn run() {
                 }
             }
             Event::Changed(owner, interface, values, invalidated) => {
-                let applied = model.apply(&owner, &interface, &values);
+                let applied = model.apply(&owner, &interface, &values, Instant::now());
                 // A player not read yet (it did not answer), or one that names what changed
                 // without its value: read whole again; and once more after a read in flight.
-                let needs_read = matches!(applied, Applied::ReadAgain) || (matches!(applied, Applied::Done) && !invalidated.is_empty());
+                let needs_read = matches!(applied, Applied::ReadAgain) || (matches!(applied, Applied::Done | Applied::Moved) && !invalidated.is_empty());
                 if reading.contains(&owner) {
                     if !matches!(applied, Applied::Ignored) {
                         stale.insert(owner);
@@ -177,17 +212,49 @@ pub async fn run() {
                 } else if needs_read {
                     reading.insert(owner.clone());
                     spawn_read(&conn, &tx, owner);
+                } else if matches!(applied, Applied::Moved) {
+                    if reading_position.contains(&owner) {
+                        stale_position.insert(owner);
+                    } else if let Some(count) = model.position_count(&owner) {
+                        reading_position.insert(owner.clone());
+                        spawn_read_position(&conn, &tx, owner, count);
+                    }
+                }
+            }
+            Event::Seeked(owner, us, at) => {
+                let applied = model.seeked(&owner, us, at);
+                if reading.contains(&owner) {
+                    if !matches!(applied, Applied::Ignored) {
+                        stale.insert(owner);
+                    }
+                } else if matches!(applied, Applied::ReadAgain) {
+                    reading.insert(owner.clone());
+                    spawn_read(&conn, &tx, owner);
                 }
             }
             Event::Read(owner, props) => {
                 reading.remove(&owner);
                 match props {
-                    Some((root, player)) => model.read(&owner, &root, &player, !is_starting),
-                    None => eprintln!("kit-system: player: a player did not answer in {} s; left out until it changes", CALL_LIMIT.as_secs()),
+                    Some((root, player, at)) => model.read(&owner, &root, &player, !is_starting, at),
+                    None => {
+                        eprintln!("kit-system: player: a player did not answer in {} s; left out until it changes", CALL_LIMIT.as_secs());
+                        model.position_not_read(&owner);
+                    }
                 }
                 if stale.remove(&owner) && model.is_kept(&owner) {
                     reading.insert(owner.clone());
                     spawn_read(&conn, &tx, owner);
+                }
+            }
+            Event::Position(owner, count, got) => {
+                reading_position.remove(&owner);
+                if stale_position.remove(&owner) {
+                    if let Some(count) = model.position_count(&owner) {
+                        reading_position.insert(owner.clone());
+                        spawn_read_position(&conn, &tx, owner, count);
+                    }
+                } else {
+                    model.position_read(&owner, count, got);
                 }
             }
             Event::Called(id, result) => writes.called(id, result),
@@ -254,16 +321,29 @@ async fn subscribe(conn: &Connection, tx: &UnboundedSender<Event>) -> zbus::Resu
         .member("PropertiesChanged")?
         .path(PATH)?
         .build();
+    let seeks = MatchRule::builder()
+        .msg_type(MessageType::Signal)
+        .interface(PLAYER_INTERFACE)?
+        .member("Seeked")?
+        .path(PATH)?
+        .build();
     let owners = MessageStream::for_match_rule(owners, conn, Some(64)).await?;
     let changes = MessageStream::for_match_rule(changes, conn, Some(256)).await?;
+    let seeks = MessageStream::for_match_rule(seeks, conn, Some(256)).await?;
     let tx = tx.clone();
     tokio::spawn(async move {
-        let mut events = owners.or(changes);
+        let mut events = owners.or(changes).or(seeks);
         while let Some(m) = events.next().await {
             let Ok(m) = m else { continue };
             let header = m.header();
-            let event = if header.member().is_some_and(|n| n.as_str() == "NameOwnerChanged") {
+            let member = header.member().map(|n| n.as_str().to_string());
+            let event = if member.as_deref() == Some("NameOwnerChanged") {
                 m.body().deserialize::<(String, String, String)>().ok().map(|(n, o, w)| Event::Owner(n, o, w))
+            } else if member.as_deref() == Some("Seeked") {
+                // Heard now: the position is as of this moment, to the nearest the helper can know.
+                let at = Instant::now();
+                let sender = header.sender().map(|s| s.to_string());
+                sender.zip(m.body().deserialize::<i64>().ok()).map(|(s, us)| Event::Seeked(s, us, at))
             } else {
                 let sender = header.sender().map(|s| s.to_string());
                 let body = m.body().deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>().ok();
@@ -298,9 +378,11 @@ fn spawn_read(conn: &Connection, tx: &UnboundedSender<Event>, owner: String) {
         };
         let read = tokio::time::timeout(CALL_LIMIT, async {
             let player = get_all(PLAYER_INTERFACE).await?;
+            // The position in it is as of its answer.
+            let at = Instant::now();
             // A player whose root says nothing is still a player: its name is then unknown.
             let root = get_all(ROOT_INTERFACE).await.unwrap_or_default();
-            zbus::Result::Ok((root, player))
+            zbus::Result::Ok((root, player, at))
         })
         .await;
         let props = match read {
@@ -315,19 +397,86 @@ fn spawn_read(conn: &Connection, tx: &UnboundedSender<Event>, owner: String) {
     });
 }
 
+/// Reads a player's position alone, in a task of its own with its bound. `count` is the count of
+/// its position's changes when sent: an answer that comes after another change is dropped.
+fn spawn_read_position(conn: &Connection, tx: &UnboundedSender<Event>, owner: String, count: u64) {
+    let conn = conn.clone();
+    let tx = tx.clone();
+    tokio::spawn(async move {
+        let call = conn.call_method(Some(owner.as_str()), PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(PLAYER_INTERFACE, "Position"));
+        let got = match tokio::time::timeout(CALL_LIMIT, call).await {
+            Ok(Ok(reply)) => {
+                let at = Instant::now();
+                reply.body().deserialize::<OwnedValue>().ok().map(|v| (v, at))
+            }
+            // A player that has no position to give: not known, and said by nothing else.
+            Ok(Err(_)) => None,
+            Err(_) => {
+                eprintln!("kit-system: player: a player did not give its position in {} s", CALL_LIMIT.as_secs());
+                None
+            }
+        };
+        let _ = tx.send(Event::Position(owner, count, got));
+    });
+}
+
+/// A line to the app, with the position it carries forward to the moment it is written.
+#[derive(Debug)]
+pub struct Line {
+    json: Json,
+    position: Option<Carried>,
+}
+
+/// A position read: where (microseconds), when, how fast it moves from there, and where it stops.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Carried {
+    us: i64,
+    at: Instant,
+    rate: f64,
+    most: i64,
+}
+
+impl Line {
+    /// What tells two lines apart: the position as read, not as carried, so that a line held still
+    /// is the same line.
+    fn key(&self) -> String {
+        format!("{}{:?}", self.json, self.position)
+    }
+
+    /// The line as written at `now`.
+    pub fn at(&self, now: Instant) -> Json {
+        let mut json = self.json.clone();
+        if let Some(c) = self.position {
+            json["value"]["position"] = json!({ "seconds": seconds(carry(c.us, c.at, c.rate, now, c.most)), "rate": c.rate });
+        }
+        json
+    }
+}
+
+/// Where a position read at `at` is at `now`, moving at `rate`, kept within 0 to `most`.
+fn carry(us: i64, at: Instant, rate: f64, now: Instant, most: i64) -> i64 {
+    let moved = now.saturating_duration_since(at).as_micros() as f64 * rate;
+    ((us as f64 + moved).round() as i64).clamp(0, most)
+}
+
+/// Microseconds as seconds, to the millisecond.
+fn seconds(us: i64) -> f64 {
+    (us as f64 / 1000.0).round() / 1000.0
+}
+
 /// The lines to the app, at most one each LINE_GAP: a value that comes sooner waits for the gap's
 /// end, and a later one replaces it. So no change waits longer than the gap.
 #[derive(Default)]
 struct Throttle {
     last: String,
     sent_at: Option<Instant>,
-    waiting: Option<Json>,
+    waiting: Option<Line>,
     due: Option<Instant>,
 }
 
 impl Throttle {
-    fn offer(&mut self, line: Json, now: Instant) {
-        if line.to_string() == self.last {
+    fn offer(&mut self, line: Line, now: Instant) {
+        if line.key() == self.last {
             self.waiting = None;
             self.due = None;
             return;
@@ -348,9 +497,9 @@ impl Throttle {
         }
     }
 
-    fn send(&mut self, line: Json, now: Instant) {
-        lines::send(&line);
-        self.last = line.to_string();
+    fn send(&mut self, line: Line, now: Instant) {
+        lines::send(&line.at(now));
+        self.last = line.key();
         self.sent_at = Some(now);
         self.waiting = None;
         self.due = None;
@@ -550,10 +699,31 @@ struct Player {
     can: [bool; 4],
     /// When it was last seen to start playing (a count, larger is later).
     started: Option<u64>,
+    /// Its track's `mpris:trackid`, to tell a new track from a change of the same one.
+    track: Option<String>,
+    /// Microseconds, as believed.
+    length: Option<i64>,
+    /// As believed: 1 for any other.
+    rate: f64,
+    position: Position,
+    /// The changes to its position, counted: a read sent before one is not taken after it.
+    position_count: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Position {
+    #[default]
+    Unknown,
+    /// Microseconds, as read at that moment.
+    At(i64, Instant),
+    /// A new track, its position being read since then: the line waits for it, a gap at most.
+    Reading(Instant),
 }
 
 enum Applied {
     Done,
+    /// Done, and the position is to be read.
+    Moved,
     Ignored,
     ReadAgain,
 }
@@ -591,7 +761,7 @@ impl Model {
             return false;
         }
         self.next_id += 1;
-        self.players.insert(owner.to_string(), Player { id: self.next_id, names: BTreeSet::from([name.to_string()]), ..Player::default() });
+        self.players.insert(owner.to_string(), Player { id: self.next_id, names: BTreeSet::from([name.to_string()]), rate: 1.0, ..Player::default() });
         true
     }
 
@@ -611,14 +781,16 @@ impl Model {
 
     /// A player read whole. `is_news`: read after the start, so that a player found playing has
     /// just started.
-    fn read(&mut self, owner: &str, root: &HashMap<String, OwnedValue>, player: &HashMap<String, OwnedValue>, is_news: bool) {
+    /// `at`: when the player's properties were answered.
+    fn read(&mut self, owner: &str, root: &HashMap<String, OwnedValue>, player: &HashMap<String, OwnedValue>, is_news: bool, at: Instant) {
         let Some(p) = self.players.get_mut(owner) else { return };
         p.is_read = true;
         p.name = text(root, "Identity", MAX_NAME);
-        Self::set_player(p, player, &mut self.next_start, is_news);
+        Self::set_player(p, player, &mut self.next_start, is_news, Some(at), at);
     }
 
-    fn apply(&mut self, owner: &str, interface: &str, values: &HashMap<String, OwnedValue>) -> Applied {
+    /// `now`: when the change came.
+    fn apply(&mut self, owner: &str, interface: &str, values: &HashMap<String, OwnedValue>, now: Instant) -> Applied {
         let Some(p) = self.players.get_mut(owner) else { return Applied::Ignored };
         if !p.is_read {
             return Applied::ReadAgain;
@@ -629,14 +801,60 @@ impl Model {
                     p.name = text(values, "Identity", MAX_NAME);
                 }
             }
-            PLAYER_INTERFACE => Self::set_player(p, values, &mut self.next_start, true),
+            PLAYER_INTERFACE => {
+                if Self::set_player(p, values, &mut self.next_start, true, None, now) {
+                    return Applied::Moved;
+                }
+            }
             _ => return Applied::Ignored,
         }
         Applied::Done
     }
 
-    /// What a player's own interface says, all of it or the part that changed.
-    fn set_player(p: &mut Player, values: &HashMap<String, OwnedValue>, next_start: &mut u64, may_start: bool) {
+    /// A seek, heard at `at`: believed as a read position is.
+    fn seeked(&mut self, owner: &str, us: i64, at: Instant) -> Applied {
+        let Some(p) = self.players.get_mut(owner) else { return Applied::Ignored };
+        if !p.is_read {
+            return Applied::ReadAgain;
+        }
+        p.position = believed_position(us, p.length).map_or(Position::Unknown, |us| Position::At(us, at));
+        p.position_count += 1;
+        Applied::Done
+    }
+
+    /// The count of a kept player's position's changes, to send with a read of it.
+    fn position_count(&self, owner: &str) -> Option<u64> {
+        self.players.get(owner).map(|p| p.position_count)
+    }
+
+    /// A position read, sent when the count was `count`: taken if nothing changed it since.
+    fn position_read(&mut self, owner: &str, count: u64, got: Option<(OwnedValue, Instant)>) {
+        let Some(p) = self.players.get_mut(owner) else { return };
+        if p.position_count != count {
+            return;
+        }
+        p.position = got
+            .and_then(|(v, at)| integer(&v).and_then(|us| believed_position(us, p.length)).map(|us| Position::At(us, at)))
+            .unwrap_or(Position::Unknown);
+        p.position_count += 1;
+    }
+
+    /// A read whole that did not answer: a new track's position is not waited for any longer.
+    fn position_not_read(&mut self, owner: &str) {
+        if let Some(p) = self.players.get_mut(owner)
+            && matches!(p.position, Position::Reading(_))
+        {
+            p.position = Position::Unknown;
+            p.position_count += 1;
+        }
+    }
+
+    /// What a player's own interface says, all of it (`read_at`: when it was answered) or the part
+    /// that changed (at `now`). True when its position is to be read: a new track, or a change of
+    /// its state or rate.
+    fn set_player(p: &mut Player, values: &HashMap<String, OwnedValue>, next_start: &mut u64, may_start: bool, read_at: Option<Instant>, now: Instant) -> bool {
+        let (status_before, rate_before) = (p.status, p.moving_rate());
+        let track_before = (p.track.clone(), p.title.clone(), p.length);
         if let Some(v) = values.get("PlaybackStatus") {
             let status = match string(v).as_deref() {
                 Some("Playing") => Status::Playing,
@@ -660,6 +878,15 @@ impl Model {
                 };
                 clean(&names.join(", "), MAX_TEXT)
             });
+            p.track = metadata.as_ref().and_then(|m| m.get("mpris:trackid")).and_then(|v| match &**v {
+                Value::ObjectPath(o) => Some(o.as_str().chars().take(MAX_TEXT).collect()),
+                Value::Str(s) => Some(s.as_str().chars().take(MAX_TEXT).collect()),
+                _ => None,
+            });
+            p.length = metadata.as_ref().and_then(|m| m.get("mpris:length")).and_then(|v| number(v)).and_then(believed_length);
+        }
+        if let Some(v) = values.get("Rate") {
+            p.rate = believed_rate(v);
         }
         let can_control = values.get("CanControl").and_then(boolean);
         for (i, key) in ["CanPlay", "CanPause", "CanGoNext", "CanGoPrevious"].iter().enumerate() {
@@ -670,6 +897,35 @@ impl Model {
         if can_control == Some(false) {
             p.can = [false; 4];
         }
+
+        // A read whole says the position with the rest. A change never does (the interface does
+        // not signal it as it moves): a position in one is passed over.
+        if let Some(at) = read_at {
+            p.position = values
+                .get("Position")
+                .and_then(integer)
+                .and_then(|us| believed_position(us, p.length))
+                .map_or(Position::Unknown, |us| Position::At(us, at));
+            p.position_count += 1;
+            return false;
+        }
+        if (p.track.clone(), p.title.clone(), p.length) != track_before {
+            // Never the last track's: none until its own is read.
+            if !matches!(p.position, Position::Reading(_)) {
+                p.position = Position::Reading(now);
+            }
+            p.position_count += 1;
+            return true;
+        }
+        if p.status != status_before || p.moving_rate() != rate_before {
+            // Where it was at the change, as near as known, until it is read.
+            if let Position::At(us, at) = p.position {
+                p.position = Position::At(carry(us, at, rate_before, now, p.most()), now);
+            }
+            p.position_count += 1;
+            return true;
+        }
+        false
     }
 
     /// The player shown, with its unique name.
@@ -700,32 +956,106 @@ impl Model {
         !self.not_kept.is_empty() || self.players.values().any(|p| !p.is_read)
     }
 
-    pub fn line(&self) -> Json {
+    /// The line now; or, while the player shown has a new track whose position is being read, the
+    /// moment until which the line waits for it (a gap at most; then it goes with no position).
+    pub fn line(&self, now: Instant) -> Result<Line, Instant> {
         let shown = self.shown().map(|(_, p)| p);
         if self.is_incomplete() && shown.is_none_or(|p| p.status != Status::Playing) {
-            return json!({ "source": SOURCE, "state": "unknown" });
+            return Ok(Line { json: json!({ "source": SOURCE, "state": "unknown" }), position: None });
         }
+        let mut position = None;
         let value = match shown {
             None => json!({
                 "isPresent": false, "player": null, "name": null, "title": null, "artist": null, "state": null,
                 "canPlay": false, "canPause": false, "canGoNext": false, "canGoPrevious": false,
+                "length": null, "position": null,
             }),
-            Some(p) => json!({
-                "isPresent": true,
-                "player": p.id,
-                "name": p.name,
-                "title": p.title,
-                "artist": p.artist,
-                "state": match p.status {
-                    Status::Playing => json!("playing"),
-                    Status::Paused => json!("paused"),
-                    Status::Stopped => json!("stopped"),
-                    Status::Unknown => Json::Null,
-                },
-                "canPlay": p.can[0], "canPause": p.can[1], "canGoNext": p.can[2], "canGoPrevious": p.can[3],
-            }),
+            Some(p) => {
+                match p.position {
+                    Position::Reading(since) if now < since + LINE_GAP => return Err(since + LINE_GAP),
+                    Position::At(us, at) => position = Some(Carried { us, at, rate: p.moving_rate(), most: p.most() }),
+                    _ => {}
+                }
+                json!({
+                    "isPresent": true,
+                    "player": p.id,
+                    "name": p.name,
+                    "title": p.title,
+                    "artist": p.artist,
+                    "state": match p.status {
+                        Status::Playing => json!("playing"),
+                        Status::Paused => json!("paused"),
+                        Status::Stopped => json!("stopped"),
+                        Status::Unknown => Json::Null,
+                    },
+                    "canPlay": p.can[0], "canPause": p.can[1], "canGoNext": p.can[2], "canGoPrevious": p.can[3],
+                    "length": p.length.map(seconds),
+                    // Written with the line (Line::at), carried to that moment.
+                    "position": null,
+                })
+            }
         };
-        json!({ "source": SOURCE, "state": "value", "value": value })
+        Ok(Line { json: json!({ "source": SOURCE, "state": "value", "value": value }), position })
+    }
+}
+
+impl Player {
+    /// How fast its position moves: its rate while it plays, else 0.
+    fn moving_rate(&self) -> f64 {
+        if self.status == Status::Playing { self.rate } else { 0.0 }
+    }
+
+    /// The furthest its position goes: the length, or a week with none.
+    fn most(&self) -> i64 {
+        self.length.unwrap_or(MAX_SPAN_US)
+    }
+}
+
+/// A length, in microseconds, if it is believed: more than 0, at most a week.
+fn believed_length(us: i64) -> Option<i64> {
+    (us > 0 && us <= MAX_SPAN_US).then_some(us)
+}
+
+/// A position, in microseconds, if it is believed: not negative, at most a week, and no more than
+/// a little past the length (then as the length).
+fn believed_position(us: i64, length: Option<i64>) -> Option<i64> {
+    let most = length.unwrap_or(MAX_SPAN_US);
+    let limit = length.map_or(MAX_SPAN_US, |l| l + PAST_LENGTH_US);
+    (0..=limit).contains(&us).then(|| us.min(most))
+}
+
+/// A rate, as believed: a number from 0.1 to 10, else 1.
+fn believed_rate(v: &OwnedValue) -> f64 {
+    match &**v {
+        Value::F64(r) if RATES.contains(r) => *r,
+        _ => 1.0,
+    }
+}
+
+/// A whole number of the interface's (a 64-bit integer, or a player's smaller or unsigned one).
+fn integer(v: &OwnedValue) -> Option<i64> {
+    fn of(v: &Value) -> Option<i64> {
+        match v {
+            Value::I64(n) => Some(*n),
+            Value::U64(n) => i64::try_from(*n).ok(),
+            Value::I32(n) => Some(i64::from(*n)),
+            Value::U32(n) => Some(i64::from(*n)),
+            Value::I16(n) => Some(i64::from(*n)),
+            Value::U16(n) => Some(i64::from(*n)),
+            Value::U8(n) => Some(i64::from(*n)),
+            Value::Value(inner) => of(inner),
+            _ => None,
+        }
+    }
+    of(v)
+}
+
+/// A number: a whole one, or a finite one with a fraction (some players send the length so),
+/// rounded. Anything else, text included, is not one.
+fn number(v: &OwnedValue) -> Option<i64> {
+    match &**v {
+        Value::F64(n) if n.is_finite() && n.abs() < 9.0e18 => Some(n.round() as i64),
+        _ => integer(v),
     }
 }
 
@@ -795,13 +1125,46 @@ mod tests {
 
     fn add(m: &mut Model, n: &str, status: &str, is_news: bool) {
         assert!(m.name_owned(&format!("{PREFIX}.{n}"), &format!(":1.{n}")));
-        m.read(&format!(":1.{n}"), &root(n), &player(status, &format!("{n} song")), is_news);
+        m.read(&format!(":1.{n}"), &root(n), &player(status, &format!("{n} song")), is_news, Instant::now());
+    }
+
+    /// The line as written now.
+    fn line(m: &Model) -> Json {
+        let now = Instant::now();
+        m.line(now).unwrap().at(now)
+    }
+
+    /// A player's properties with a track of `length`, at `position`, at `rate`.
+    fn track(status: &str, title: &str, length: Option<Value<'static>>, position: Option<Value<'static>>, rate: Option<Value<'static>>) -> HashMap<String, OwnedValue> {
+        let mut props = player(status, title);
+        let mut metadata = dict(&props["Metadata"]).unwrap();
+        metadata.insert("mpris:trackid".to_string(), owned(Value::from(zbus::zvariant::ObjectPath::try_from(format!("/track/{}", title.len())).unwrap())));
+        if let Some(l) = length {
+            metadata.insert("mpris:length".to_string(), owned(l));
+        }
+        props.insert("Metadata".to_string(), owned(Value::from(metadata)));
+        if let Some(p) = position {
+            props.insert("Position".to_string(), owned(p));
+        }
+        if let Some(r) = rate {
+            props.insert("Rate".to_string(), owned(r));
+        }
+        props
+    }
+
+    fn one(m: &mut Model, props: &HashMap<String, OwnedValue>, at: Instant) {
+        assert!(m.name_owned(&format!("{PREFIX}.a"), ":1.a"));
+        m.read(":1.a", &root("a"), props, false, at);
+    }
+
+    fn status(s: &str) -> HashMap<String, OwnedValue> {
+        HashMap::from([("PlaybackStatus".to_string(), owned(Value::from(s.to_string())))])
     }
 
     #[test]
     fn no_player_is_a_value() {
         let m = Model::default();
-        assert_eq!(m.line()["value"]["isPresent"], json!(false));
+        assert_eq!(line(&m)["value"]["isPresent"], json!(false));
     }
 
     #[test]
@@ -809,9 +1172,9 @@ mod tests {
         let mut m = Model::default();
         add(&mut m, "a", "Paused", false);
         assert_eq!(
-            m.line()["value"],
+            line(&m)["value"],
             json!({ "isPresent": true, "player": 1, "name": "a", "title": "a song", "artist": "One, Two", "state": "paused",
-                    "canPlay": true, "canPause": true, "canGoNext": false, "canGoPrevious": true })
+                    "canPlay": true, "canPause": true, "canGoNext": false, "canGoPrevious": true, "length": null, "position": null })
         );
     }
 
@@ -821,19 +1184,19 @@ mod tests {
         add(&mut m, "b", "Playing", false);
         add(&mut m, "a", "Paused", false);
         // None seen to start: the first playing one.
-        assert_eq!(m.line()["value"]["name"], json!("b"));
+        assert_eq!(line(&m)["value"]["name"], json!("b"));
         let play = HashMap::from([("PlaybackStatus".to_string(), owned(Value::from("Playing".to_string())))]);
-        m.apply(":1.a", PLAYER_INTERFACE, &play);
-        assert_eq!(m.line()["value"]["name"], json!("a"));
+        m.apply(":1.a", PLAYER_INTERFACE, &play, Instant::now());
+        assert_eq!(line(&m)["value"]["name"], json!("a"));
         // Paused, it is still the last to have started.
         let pause = HashMap::from([("PlaybackStatus".to_string(), owned(Value::from("Paused".to_string())))]);
-        m.apply(":1.a", PLAYER_INTERFACE, &pause);
-        assert_eq!(m.line()["value"]["name"], json!("a"));
+        m.apply(":1.a", PLAYER_INTERFACE, &pause, Instant::now());
+        assert_eq!(line(&m)["value"]["name"], json!("a"));
         m.name_lost(&format!("{PREFIX}.a"), ":1.a");
-        assert_eq!(m.line()["value"]["name"], json!("b"));
+        assert_eq!(line(&m)["value"]["name"], json!("b"));
         // A player that comes playing has just started.
         add(&mut m, "c", "Playing", true);
-        assert_eq!(m.line()["value"]["name"], json!("c"));
+        assert_eq!(line(&m)["value"]["name"], json!("c"));
     }
 
     #[test]
@@ -841,11 +1204,11 @@ mod tests {
         let mut m = Model::default();
         add(&mut m, "a", "Paused", false);
         assert!(m.name_owned(&format!("{PREFIX}.slow"), ":1.slow"));
-        assert_eq!(m.line(), json!({ "source": SOURCE, "state": "unknown" }));
+        assert_eq!(line(&m), json!({ "source": SOURCE, "state": "unknown" }));
         let play = HashMap::from([("PlaybackStatus".to_string(), owned(Value::from("Playing".to_string())))]);
-        m.apply(":1.a", PLAYER_INTERFACE, &play);
-        assert_eq!(m.line()["value"]["name"], json!("a"));
-        assert!(matches!(m.apply(":1.slow", PLAYER_INTERFACE, &play), Applied::ReadAgain));
+        m.apply(":1.a", PLAYER_INTERFACE, &play, Instant::now());
+        assert_eq!(line(&m)["value"]["name"], json!("a"));
+        assert!(matches!(m.apply(":1.slow", PLAYER_INTERFACE, &play, Instant::now()), Applied::ReadAgain));
     }
 
     #[test]
@@ -855,9 +1218,9 @@ mod tests {
             add(&mut m, &format!("p{i:02}"), "Stopped", false);
         }
         assert!(!m.name_owned(&format!("{PREFIX}.extra"), ":1.extra"));
-        assert_eq!(m.line()["state"], json!("unknown"));
+        assert_eq!(line(&m)["state"], json!("unknown"));
         m.name_lost(&format!("{PREFIX}.extra"), ":1.extra");
-        assert_eq!(m.line()["state"], json!("value"));
+        assert_eq!(line(&m)["state"], json!("value"));
     }
 
     #[test]
@@ -874,5 +1237,146 @@ mod tests {
         assert!(matches!(parse_write(br#"{"write":"player.current","id":3,"value":{"action":"next"}}"#), Err((Some(3), _))));
         assert!(matches!(parse_write(br#"{"write":"player.current","id":3,"value":{"action":"stop","player":1}}"#), Err((Some(3), _))));
         assert!(matches!(parse_write(b"nope"), Err((None, _))));
+    }
+
+    #[test]
+    fn the_position_is_carried_to_the_line_and_stops_with_a_pause() {
+        let t0 = Instant::now();
+        let mut m = Model::default();
+        one(&mut m, &track("Playing", "x", Some(Value::from(200_000_000i64)), Some(Value::from(30_000_000i64)), Some(Value::from(1.0f64))), t0);
+        let later = t0 + Duration::from_millis(2500);
+        let l = m.line(later).unwrap();
+        assert_eq!(l.at(later)["value"]["length"], json!(200.0));
+        assert_eq!(l.at(later)["value"]["position"], json!({ "seconds": 32.5, "rate": 1.0 }));
+        // The same reading is the same line, whenever it is offered.
+        assert_eq!(l.key(), m.line(later + Duration::from_secs(9)).unwrap().key());
+        // A pause: where it was at the pause, and still; its position to be read.
+        assert!(matches!(m.apply(":1.a", PLAYER_INTERFACE, &status("Paused"), later), Applied::Moved));
+        let much_later = later + Duration::from_secs(60);
+        assert_eq!(m.line(much_later).unwrap().at(much_later)["value"]["position"], json!({ "seconds": 32.5, "rate": 0.0 }));
+        // Carried no further than the length.
+        m.apply(":1.a", PLAYER_INTERFACE, &status("Playing"), later);
+        let past = later + Duration::from_secs(1000);
+        assert_eq!(m.line(past).unwrap().at(past)["value"]["position"]["seconds"], json!(200.0));
+        // The same state again is no change.
+        assert!(matches!(m.apply(":1.a", PLAYER_INTERFACE, &status("Playing"), past), Applied::Done));
+    }
+
+    #[test]
+    fn a_rate_is_believed_from_a_tenth_to_ten() {
+        let t0 = Instant::now();
+        for (rate, taken) in [(Value::from(2.0f64), 2.0), (Value::from(0.0f64), 1.0), (Value::from(-1.0f64), 1.0), (Value::from(1e9f64), 1.0),
+                              (Value::from(f64::NAN), 1.0), (Value::from(f64::INFINITY), 1.0), (Value::from(2i32), 1.0)] {
+            let mut m = Model::default();
+            one(&mut m, &track("Playing", "x", None, Some(Value::from(0i64)), Some(rate)), t0);
+            assert_eq!(m.line(t0).unwrap().at(t0)["value"]["position"]["rate"], json!(taken));
+        }
+        // A change of rate is a change: the position is read again.
+        let mut m = Model::default();
+        one(&mut m, &track("Playing", "x", None, Some(Value::from(0i64)), None), t0);
+        let faster = HashMap::from([("Rate".to_string(), owned(Value::from(2.0f64)))]);
+        assert!(matches!(m.apply(":1.a", PLAYER_INTERFACE, &faster, t0 + Duration::from_secs(1)), Applied::Moved));
+        let t2 = t0 + Duration::from_secs(2);
+        assert_eq!(m.line(t2).unwrap().at(t2)["value"]["position"], json!({ "seconds": 3.0, "rate": 2.0 }));
+    }
+
+    #[test]
+    fn a_length_or_position_not_believed_is_null() {
+        let t0 = Instant::now();
+        let week = MAX_SPAN_US;
+        let lengths: [(Value<'static>, Json); 9] = [
+            (Value::from(-1i64), Json::Null),
+            (Value::from(0i64), Json::Null),
+            (Value::from(week + 1), Json::Null),
+            (Value::from(i64::MIN), Json::Null),
+            (Value::from(u64::MAX), Json::Null),
+            (Value::from("200000000"), Json::Null),
+            (Value::from(f64::NAN), Json::Null),
+            (Value::from(150_000_000.4f64), json!(150.0)),
+            (Value::from(90_000_000u64), json!(90.0)),
+        ];
+        for (length, taken) in lengths {
+            let mut m = Model::default();
+            one(&mut m, &track("Paused", "x", Some(length), Some(Value::from(1_000_000i64)), None), t0);
+            assert_eq!(line(&m)["value"]["length"], taken);
+            assert_eq!(line(&m)["value"]["position"]["seconds"], json!(1.0));
+        }
+        // With a length of 100 s.
+        let positions: [(Value<'static>, Json); 8] = [
+            (Value::from(-1i64), Json::Null),
+            (Value::from(i64::MIN), Json::Null),
+            (Value::from(106_000_000i64), Json::Null),
+            (Value::from(103_000_000i64), json!({ "seconds": 100.0, "rate": 0.0 })),
+            (Value::from("5"), Json::Null),
+            (Value::from(5.0f64), Json::Null),
+            (Value::from(true), Json::Null),
+            (Value::from(5_000_000i32), json!({ "seconds": 5.0, "rate": 0.0 })),
+        ];
+        for (position, taken) in positions {
+            let mut m = Model::default();
+            one(&mut m, &track("Paused", "x", Some(Value::from(100_000_000i64)), Some(position), None), t0);
+            assert_eq!(line(&m)["value"]["position"], taken);
+            assert_eq!(line(&m)["value"]["length"], json!(100.0));
+        }
+        // With no length (a stream), a position up to a week.
+        let mut m = Model::default();
+        one(&mut m, &track("Paused", "x", None, Some(Value::from(week + 1)), None), t0);
+        assert_eq!(line(&m)["value"]["position"], Json::Null);
+        let mut m = Model::default();
+        one(&mut m, &track("Paused", "x", None, Some(Value::from(3_600_000_000i64)), None), t0);
+        assert_eq!(line(&m)["value"]["position"], json!({ "seconds": 3600.0, "rate": 0.0 }));
+    }
+
+    #[test]
+    fn a_new_track_waits_a_gap_for_its_position_and_never_shows_the_last() {
+        let t0 = Instant::now();
+        let mut m = Model::default();
+        one(&mut m, &track("Playing", "x", Some(Value::from(200_000_000i64)), Some(Value::from(50_000_000i64)), None), t0);
+        let next = track("Playing", "next one", Some(Value::from(100_000_000i64)), None, None);
+        let t1 = t0 + Duration::from_secs(1);
+        assert!(matches!(m.apply(":1.a", PLAYER_INTERFACE, &next, t1), Applied::Moved));
+        assert_eq!(m.line(t1).unwrap_err(), t1 + LINE_GAP);
+        // Past the gap: the line goes, with no position.
+        let l = m.line(t1 + LINE_GAP).unwrap().at(t1 + LINE_GAP);
+        assert_eq!((l["value"]["title"].clone(), l["value"]["length"].clone(), l["value"]["position"].clone()), (json!("next one"), json!(100.0), Json::Null));
+        // Another change meanwhile does not hold it longer.
+        let again = track("Playing", "and again", Some(Value::from(100_000_000i64)), None, None);
+        m.apply(":1.a", PLAYER_INTERFACE, &again, t1 + LINE_GAP);
+        assert!(m.line(t1 + LINE_GAP).is_ok());
+        // A read sent before a change is dropped; one sent after is taken.
+        let count = m.position_count(":1.a").unwrap();
+        m.position_read(":1.a", count - 1, Some((owned(Value::from(70_000_000i64)), t1)));
+        assert_eq!(m.line(t1 + LINE_GAP).unwrap().at(t1)["value"]["position"], Json::Null);
+        m.position_read(":1.a", count, Some((owned(Value::from(2_000_000i64)), t1)));
+        assert_eq!(m.line(t1).unwrap().at(t1)["value"]["position"], json!({ "seconds": 2.0, "rate": 1.0 }));
+        // A player that does not answer for it: null.
+        m.apply(":1.a", PLAYER_INTERFACE, &next, t1);
+        let count = m.position_count(":1.a").unwrap();
+        m.position_read(":1.a", count, None);
+        assert_eq!(m.line(t1).unwrap().at(t1)["value"]["position"], Json::Null);
+    }
+
+    #[test]
+    fn a_seek_is_believed_as_a_read_is_and_drops_a_read_in_flight() {
+        let t0 = Instant::now();
+        let mut m = Model::default();
+        one(&mut m, &track("Paused", "x", Some(Value::from(100_000_000i64)), Some(Value::from(0i64)), None), t0);
+        let count = m.position_count(":1.a").unwrap();
+        assert!(matches!(m.seeked(":1.a", 40_000_000, t0), Applied::Done));
+        m.position_read(":1.a", count, Some((owned(Value::from(1i64)), t0)));
+        assert_eq!(line(&m)["value"]["position"]["seconds"], json!(40.0));
+        m.seeked(":1.a", 102_000_000, t0);
+        assert_eq!(line(&m)["value"]["position"]["seconds"], json!(100.0));
+        m.seeked(":1.a", 200_000_000, t0);
+        assert_eq!(line(&m)["value"]["position"], Json::Null);
+        m.seeked(":1.a", -5, t0);
+        assert_eq!(line(&m)["value"]["position"], Json::Null);
+        // A seek of another player than the one shown is no change of the line.
+        add(&mut m, "b", "Stopped", false);
+        m.seeked(":1.a", 10_000_000, t0);
+        let before = m.line(t0).unwrap().key();
+        m.seeked(":1.b", 10_000_000, t0);
+        assert_eq!(m.line(t0).unwrap().key(), before);
+        assert!(matches!(m.seeked(":1.nobody", 1, t0), Applied::Ignored));
     }
 }

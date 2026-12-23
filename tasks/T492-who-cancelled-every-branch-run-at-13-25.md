@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:59Z
+updated: 2026-12-23T03:46Z
 ---
 
 ## Goal
@@ -95,3 +95,7 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
   - The handover lines (10) and the sound lines (44) are in it on both architectures, and no old id appears in any log.
   - The first pill's on-time line (T577) was fixed on arm64 and known on x86_64 this time, the reverse of the last run: on software rendering it goes either way with the runner, as logged there.
   - Landed since and docs only: the plan and the bar's README (3728e4d4, 78966be5).
+- 2026-12-23T03:46Z The owner, 2026-12-22, to the coordinator: "Are we still hitting github job concurrency issues?"
+  - Measured at 03:46Z on 2026-12-23, from GitHub's own times for each job (created to started) on the four kit and compositor runs of the last hour: 65 jobs, the median wait 4 to 5 s, the longest 7 s, none over a minute.
+  - At that moment four runs were going at once (three of the base system's, one of kit's).
+  - So no job waited for a runner in that hour. The landing discipline of this task still holds the load down (a branch's run, then landings without a run of their own), so this says the queue is fine at today's load, not what the account's limit now is.

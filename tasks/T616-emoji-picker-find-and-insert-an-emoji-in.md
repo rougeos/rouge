@@ -1,0 +1,71 @@
+---
+id: T616
+title: Emoji picker: find and insert an emoji in any text field
+status: in-progress
+owner: emoji picker agent
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T05:20Z
+waiting: the owner
+preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+---
+
+## Goal
+
+The owner, 2026-12-22, to the coordinator: "Now that we have our emoji font, we can also start building an emoji picker."
+
+The font itself is not chosen yet (T131: the owner asked to see Noto 3D drawn in our apps and its size first). The picker does not depend on which font wins, so its design starts now.
+
+What it is: the system's way to find and insert an emoji into whatever text field has the keyboard, in our apps first. Behavior follows the classic macOS guidelines (D63): opened by a shortcut and from the Edit menu, at the caret, searchable at once, usable from the keyboard alone.
+
+Design first, with the owner, in the canvas (design rounds): research, a written proposal, then prototype entries. Nothing is built into the library or the compositor before the owner says the design is right.
+
+## Thread
+
+- 2026-12-23T05:20Z agent, iteration 1: The emoji picker, first look: seven entries, the picker at the caret in a message field first.
+  - Type to search: names and keywords, every word must match, the emoji you use most come first among equals.
+  - Arrows move the selection, Return inserts it and the field gets the keyboard back.
+  - Option-Return (or a press with Option) opens the selected emoji's skin tones; the button at the foot sets one default tone.
+  - Escape clears the search; a second Escape closes the picker.
+  - The emoji drawn here are the Mac's own font. They stand for whichever font is chosen (T131).
+  - Control-Command-Space may be taken by macOS itself in this preview, so the face button beside the field opens the picker too.
+  - Your turn, by trying it:
+  - The key: Control-Command-Space as here, and Super-period as well (as on Windows)?
+  - After an insert: close (as now), or stay open for another?
+  - Density: 8, 9 or 10 emoji a row? The density entry switches between them.
+  - Skin tones: one default tone, a tone for each emoji, or both (as now)?
+  - Categories: at the foot (as now), or under the search?
+  - With no text field focused, should the key open the picker to copy an emoji, or do nothing?
+
+## Done when
+
+- [ ] A written study of how macOS, Windows, GNOME and one phone system do it (public documentation and behavior seen from outside), and a proposal: layout, search, categories, skin tones, recents, keyboard, where it opens, how it inserts
+- [ ] Prototype entries in the canvas over invented data, and a design round with the owner; the owner says the design is right
+- [ ] The questions that are the owner's are put: the data for names and keywords in every language (a data set and its license), and how it reaches apps that are not ours
+- [ ] Built as a component and a system piece, checked, landed; the apps coordinator told
+
+## Log
+
+- 2026-12-23T04:46Z The owner, 2026-12-22, to the coordinator, right after: "The goal will be for it to work in all text fields. From our apps of course, but also 3rd party apps."
+  - So it is a piece of the system, not a control inside one app: the picker is one shell surface, and what it inserts reaches the focused field of any app, ours or not.
+  - The coordinator's reading: for apps that are not ours this means the compositor carrying text to a client's text field (the text-input and input-method protocols, and whatever apps under XWayland need), which is something new a client can receive from the compositor: designed first, read by both outside readers before it merges (as T609), and placed after the design round.
+- 2026-12-23T04:47Z started
+- 2026-12-23T04:58Z Study read (public documentation of macOS, Windows 11, GNOME and GTK, the phone; the Wayland text-input, input-method and virtual-keyboard texts; the data sets and their licenses) and the compositor surveyed as it is today
+  - The compositor has no text-input, input-method or virtual-keyboard protocol yet, no XWayland, and knows nothing of a caret; the system keys reach one shell piece through its feed (T555)
+  - The prototype's search measured at the full count: 3,813 emoji (the runtime's own Unicode 17 tables, names made up by a generator), median 0.24 ms, p95 0.46 ms a keystroke, search and the grid's rows together
+- 2026-12-23T05:12Z Prototype built and pictured off-screen: ten canvas entries in Prototypes/Emoji picker.
+  - The pictures draw stand-ins (a letter and a tone number), never emoji artwork; real glyphs only live, or locally on request.
+  - Search measured at 3,813 emoji with made-up names: about 0.24 ms median, 0.46 ms at the 95th percentile, per keystroke.
+  - Next: the written study and proposal.
+- 2026-12-23T05:16Z Study, proposal and prototype committed and pushed to kit/t616-emoji-picker (b4fde0568, signed, [skip ci]).
+  - The written study and proposal: kit/docs/proposals/emoji-picker.md.
+  - Ten canvas entries under Prototypes/Emoji picker, all pictured off-screen and looked at.
+  - Checks run: the prototypes' Node tests (48 pass), the components' tests (61 pass), the type check (clean).
+  - Reported to the coordinator; the thread waits for their look at the pictures.
+- 2026-12-23T05:19Z preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+- 2026-12-23T05:19Z The design stage is delivered on kit/t616-emoji-picker (b4fde056): the study and proposal (kit/docs/proposals/emoji-picker.md) and ten canvas entries over invented data. The coordinator looked at the pictures and set the preview; the first iteration goes to the owner's thread.
+  - Measured by the agent: search over 3,813 emoji in 0.24 ms a keystroke (median), 0.46 ms at the 95th percentile.
+  - Owed by the coordinator: the question on the names' data set and its license, and on apps that have no text-input, with the security design of the compositor's half; and a spec row to correct (specs/03-app-model.md says the compositor already implements text-input, which it does not).
+  - Not verified: live use in the canvas, Linux, the stand-ins in CI.
+- 2026-12-23T05:20Z Iteration 1 posted to the owner, after the coordinator looked at the pictures and set the preview.
+  - Follow-up pushed (7257e3cd5): the default-tone button has its tooltip; the library's gaps written in the proposal's last section.

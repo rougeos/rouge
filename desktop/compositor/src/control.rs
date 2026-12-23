@@ -237,8 +237,11 @@ enum Request {
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
-    /// each frame (blur.rs), as when all behind them moves.
-    Bench { frames: usize, reblur: Option<bool> },
+    /// each frame (blur.rs), as when all behind them moves; `watched`: each
+    /// frame drawn as a real frame is, through `draw_sparing` (T588: its
+    /// cost on a frame with nothing wrong, against the same frames drawn
+    /// without it).
+    Bench { frames: usize, reblur: Option<bool>, watched: Option<bool> },
     /// A window's corner radius in points, declared for it (until the shape
     /// protocol, stage 4); 0 takes it away.
     TestRadius { id: u64, radius: u32 },
@@ -1091,7 +1094,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.schedule_redraw();
             json!({"ok": true})
         }
-        Request::Bench { frames, reblur } => match state.bench_frames(frames.min(500), reblur.unwrap_or(false)) {
+        Request::Bench { frames, reblur, watched } => match state.bench_frames(frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },

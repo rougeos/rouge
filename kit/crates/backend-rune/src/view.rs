@@ -689,8 +689,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
 
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
+    let overlay = h.tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref());
+    // The overlays inside this one (a submenu in its menu) know what they are inside.
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::enter(c, overlay);
     let built = build(h, c, inh, env, flow);
-    match h.tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref()) {
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::leave(overlay);
+    match overlay {
         Some(o) => overlay::attach(parent, built, o, c),
         None => parent.child(built),
     }
@@ -710,6 +716,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     crate::window::before_build(cx);
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::before_build();
     let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = if crate::shell::active() {
@@ -723,11 +731,31 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
         // losing it closes what a press outside would close (overlay.rs, T560).
         .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| {
-            if !focused && h.window_focused {
+            // The keyboard gone to a popup of this window's own is not the window left: the popup
+            // host closes its popups when the window really loses it (popups.rs).
+            #[cfg(feature = "overlay-surfaces")]
+            let to_popup = crate::popups::has_popups();
+            #[cfg(not(feature = "overlay-surfaces"))]
+            let to_popup = false;
+            if !focused && h.window_focused && !to_popup {
                 overlay::window_left(h);
             }
+            let was_inactive = h.window_inactive;
             h.window_focused = focused;
-            h.window_inactive = !focused;
+            // A window whose menu holds the keyboard still looks active, as on macOS; drawn
+            // inactive, the whole window was drawn again as the menu opened, and again at the
+            // next press (a frame each on a slow painter: T535).
+            if focused || !to_popup {
+                h.window_inactive = !focused;
+            }
+            #[cfg(feature = "overlay-surfaces")]
+            crate::popups::parent_focus(focused);
+            // A focus event runs a view, and so a frame, only when the window's shown look
+            // changes (active or inactive): the focus=true after its own popup held the keyboard
+            // changes nothing, and drew a whole frame on a slow painter before the press.
+            if h.window_inactive == was_inactive {
+                _tx.live_only();
+            }
         });
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
@@ -739,6 +767,10 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = root.child(crate::busy::layer(env.dark));
     }
     crate::window::after_build(h, cx);
+    #[cfg(feature = "overlay-surfaces")]
+    {
+        root = crate::popups::after_build(h, cx, root);
+    }
     crate::image::prune(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
@@ -767,5 +799,8 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
 }
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+    #[cfg(feature = "overlay-surfaces")]
+    return crate::popups::poll(_h, _tx);
+    #[cfg(not(feature = "overlay-surfaces"))]
     false
 }

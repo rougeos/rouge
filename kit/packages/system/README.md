@@ -82,6 +82,8 @@ interface, MPRIS), which `useSystemWrite` also presses:
 | `title`, `artist` | the item playing; the artists joined with ", " |
 | `state` | `playing`, `paused`, `stopped` |
 | `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` | what the player says it can do now |
+| `length` | the track's length in seconds; `undefined` for a stream, or where the player does not say |
+| `position` | `{ seconds, rate, at }`: where the track was at `at` (the app's `performance.now()`), moving at `rate` (0 when it does not); `undefined` where the player does not say or did not answer in 2 s |
 
 The player shown is the last to start playing; when it goes, the one before it. With none seen to
 start since the app began watching, the first playing one, then the first paused, then the first,
@@ -94,6 +96,21 @@ that follow it within 100 ms are held to the end of the 100 ms, the last one win
 
 `noService` when there is no session bus. `unknown` while a player is there that the helper has not
 read (it did not answer, or more than 32 are there) and none of those read is playing.
+
+The position is a point in time, not a running count: a new one comes with each change of track,
+state or rate and each seek, and none while the track merely plays on. The app advances it
+itself with `mediaPositionAt(position, length, performance.now())` (the position moved on at its
+rate, within 0 and the length), and only while it draws it: a timer that runs while the row is on
+screen, at the step its text needs (a second for "1:23"), and stops with it, so that a playing
+track costs an app that does not show it nothing. `at` is stamped once, as the helper's line
+comes, on the app's own clock, and kept with the value: a component that mounts later advances
+from the same moment, and no clock is shared with another process. A new track's position is
+never the last one's.
+
+What the app cannot know: a player that plays but does not move (buffering) says nothing, so the
+position is ahead in the app until the player's next change or seek. Nothing guesses at it. A
+length or position that cannot be (negative, not a number, past a week) is `undefined`, never
+passed on.
 
 A sandboxed app sees what its own bus shows it: its own player only, unless its manifest may talk
 to the others'.
@@ -172,6 +189,47 @@ export const useNowPlaying = controller(function useNowPlaying(): NowPlayingCont
     onPlayPause: () => press(p?.state === "playing" ? "pause" : "play"),
     onNext: () => press("next"),
     onPrevious: () => press("previous"),
+  };
+});
+```
+
+The position, advanced while the row is drawn: the hook runs in the row's component, so that its
+timer starts with the row and ends with it.
+
+```ts
+// src/usePlayerTime.ts
+import { controller } from "@rouge-kit/react";
+import { mediaPositionAt, type MediaPlayer } from "@rouge-kit/system";
+import { useEffect, useState } from "react";
+
+export interface PlayerTimeController {
+  /** Seconds into the track now; undefined when the player does not say. */
+  readonly seconds: number | undefined;
+  readonly length: number | undefined;
+}
+
+export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): PlayerTimeController {
+  const position = p.position;
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    setNow(performance.now());
+    if (position === undefined || position.rate === 0) return;
+    // Each tick on the next whole second of the track, the step "1:23" needs.
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const t = performance.now();
+      setNow(t);
+      const seconds = mediaPositionAt(position, p.length, t);
+      // At the track's end it stays: the next track is a new value.
+      if (p.length !== undefined && seconds >= p.length) return;
+      timer = setTimeout(tick, ((Math.floor(seconds) + 1 - seconds) / position.rate) * 1000 + 5);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [position, p.length]);
+  return {
+    seconds: position === undefined ? undefined : mediaPositionAt(position, p.length, now),
+    length: p.length,
   };
 });
 ```
