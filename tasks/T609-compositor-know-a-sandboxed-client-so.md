@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:10Z
+updated: 2026-12-23T10:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -117,3 +117,13 @@ Lean: 1
   - The outside readers' prompt is written and with the coordinator. The remote job on the earlier commit is still waiting for its place.
 - 2026-12-23T10:10Z Pushed 0ba70eb91 on kit/t609-security-context: main merged in, and one function (clients::key_of) that says what a client is counted as, for T511 to use as well. The three steps pass on both renderers on the arm64 build machine; unit tests 174 of 174.
   - The remote job that was waiting is stopped, by the coordinator's word: the hosted desktop workflow runs on this head instead. Both outside readers are at work.
+- 2026-12-23T10:15Z Both outside readers have read the part that knows a sandboxed app. Two findings matter for people: two instances of one app were told apart wrongly, and a sandbox's socket could be left behind.
+  - Both are being fixed, with a check each. The rest is small and listed for the agent.
+  - The first part (connections and descriptors) is on main; main's own compositor run on it is green.
+- 2026-12-23T10:41Z Both outside readers have answered, and the coordinator ruled on each point. Pushed f84f623e8 on kit/t609-security-context:
+  - each connection keeps the instance it came through; only the app's share is counted together;
+  - a sandbox's socket is asked for one connection at a time, and let go when it is shut down;
+  - a sandbox's end must be a pipe's (either end, Flatpak gives the writing one) or a connected socket;
+  - ids are printable ASCII with no space;
+  - the buffers of one pool count as one descriptor, and a buffer that only a surface still holds is counted.
+  - Each has a check, which fails on the code before. The three steps pass at 2 and at 4 processors on both renderers; unit tests 178 of 178.

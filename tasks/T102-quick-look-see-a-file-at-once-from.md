@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T09:51Z
+updated: 2026-12-23T10:16Z
 ---
 
 ## Goal
@@ -171,3 +171,8 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - The canvas samples are drawn as pixels, when an entry is first shown.
   - Type check clean, 173 Node tests pass. Nothing native has run on it.
   - It is pushed once job 20261223-091611-cb91 has been read; the job was 6th in line.
+- 2026-12-23T10:16Z Job 20261223-091611-cb91 read: blur is fixed, two reds left, both changed since
+  - blur passes right after quick-look and held-typing, the order that broke it.
+  - snapshots: the centering of one sample's row. The first rename did not help; the sample has another name now, and the next job prints every row's reading.
+  - first-frame: the thumbnail was decoded after the first frame while it was a file's bytes. It is decoded pixels now; the next job runs the part three times.
+  - Pushed at c2c317997, with the panel on decoded pixels. Short job 20261223-101615-b74a is in line.

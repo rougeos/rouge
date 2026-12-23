@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:03Z
+updated: 2026-12-23T10:37Z
 ---
 
 ## Goal
@@ -37,3 +37,10 @@ The owner's rule is that a list with a clear selection of its own needs no outli
   - The surface I had added to the list checks' app stopped that app from starting (the CPU painter draws no surface), so 'tables' failed too. That app is as on main again; the surface has a small app of its own, on the GPU path.
   - The search drew nothing; why is not known, my job kept no output. It now runs first, outside the checks' session, and prints its output if it fails.
   - A second job is submitted with all three.
+- 2026-12-23T10:23Z In the coordinator's joint run 51308578790 (kit/joint-train-1223g at 6778469aa: arm64, x86_64, macOS), which runs menu-ring and, for the first time, the macOS step. The coordinator reads it.
+  - My second remote job (20261223-100350-c00c) stays in the shared machine's line, for what that run cannot show: the search for every element with the default ring, and the corrected check failing without the fix. Waiting on that machine.
+- 2026-12-23T10:37Z Second remote job (20261223-100350-c00c, at ec098cdc2): the check holds both ways, and the search works.
+  - With the fix, menu-ring passes 10 of 10 (context menu, menu, select, menu bar, a web view's surface; light and dark) and the list checks 50 of 50. Without it, all 10 fail; the surface has a blue ring too (2,868 pixels), seen in its picture.
+  - The search, ring forced on in 302 entries. In what ships, two kinds are named so far: a list with nothing selected (T164's open question for the owner), and a menu bar's titles, whose look the app gives.
+  - In the prototypes, many buttons with no look for the focus: dock tiles, bar titles, control center tiles, a notification's open button, now playing, the app grid's keys. The canvas's own demo entries have a few.
+  - My job cut short its list of rings it could not match to an element, and the menus were on that list. So 'nothing else in the library' is not shown yet. A third, short job (20261223-103739-74e3) prints it whole; waiting on the shared machine.
