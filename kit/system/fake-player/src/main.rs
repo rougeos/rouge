@@ -22,7 +22,7 @@
 //! `"-Infinity"` as such numbers, any other text as text. `{"rate":R}` is its rate, a number read
 //! the same way (any lie but a number is 1).
 //! `{"position":N}` moves it there and says nothing, as a player's clock does; `{"seek":N}` moves it
-//! and says `Seeked`; `{"seeks":N}` seeks N times, a millisecond apart, to 1 s and a millisecond
+//! and says `Seeked`; `{"seeks":N}` seeks N times, a thousand a second, to 1 s and a millisecond
 //! more each time (`fake-player: seeked` after). `{"positionAnswer":"hold"}` answers no read of its
 //! position until `"answer"`, and `"fail"` refuses one. A new title, Next and Previous are a new
 //! track (its `mpris:trackid`), at 0.
@@ -315,7 +315,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
             if let Some(n) = change.get("seeks").and_then(|n| n.as_u64()) {
+                // A thousand a second on average: the ticks a late one missed come at once.
+                let mut tick = tokio::time::interval(std::time::Duration::from_millis(1));
                 for i in 0..n as i64 {
+                    tick.tick().await;
                     let us = 1_000_000 + i * 1000;
                     {
                         let mut s = state.lock().unwrap();
@@ -323,7 +326,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         s.since = Instant::now();
                     }
                     seek(us).await?;
-                    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
                 }
                 say("fake-player: seeked");
                 continue;
