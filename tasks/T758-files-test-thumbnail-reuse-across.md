@@ -1,11 +1,11 @@
 ---
 id: T758
 title: Files — Test thumbnail reuse across launches in a bounded cache
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:40Z
+updated: 2026-12-23T11:41Z
 parent: T524
 ---
 
@@ -53,3 +53,8 @@ Measure repeated folder opens and actual on-disk size. The initial 32 MiB limit 
   - For reproduction, run the isolated T711 visible queue with 60 matching generated rows, five fresh processes per mode at each of zero and 5 ms delay. For capacity, insert 12,000 rows with the five T524 aspect ratios and then all squares. Meter filesystem allocation and overhead, leave headroom for temporary writes and coalesce recency updates off the foreground thread. Keep Quick Look independent. No live data, design or production format changed.
 - 2026-12-23T11:39Z checked: Report reproducible results, remaining platform dependencies and the implementation recommendation. No live thumbnail writes or changes to the design sample.
 - 2026-12-23T11:40Z Reviewed both arm64 logs. The two exact keys returned 385 and 462 on each launch, with zero cold hits and two warm hits. Both processes closed all four handles and exited successfully. The trial supports measuring real decode costs before choosing the limit.
+- 2026-12-23T11:41Z done
+
+## Result
+
+Verified the generated-data experiment recorded on main in 565a3f414. Warm reuse saved 189 ms across 60 simulated 5 ms decodes, but was slower with zero decode cost. Exact Linux names survived restart. The 32 MiB allocation trial is provisional. Real disk caching waits for the OS exclusions, Kit and measurement with a real decoder.

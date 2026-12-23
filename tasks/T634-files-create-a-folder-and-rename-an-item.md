@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:40Z
+updated: 2026-12-23T11:42Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t634-files-inline: New folder and rename
+preview: canvas kit/t634-files-cell: New folder and rename
 ---
 
 ## Goal
@@ -42,6 +42,9 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T11:14Z agent, iteration 4: Try the shorter names in the list. Book list, Garden plan and Lake at dusk show their file type under Kind. Map.jpg and Map.pdf keep their extensions so you can tell them apart. Scripts and names with multiple extensions stay explicit too.
   - Press Return on Book list to see Book list.txt with the stem selected. Search still uses the full name. Rename still uses the dialog while the inline field is in progress. Changes affect only this sample.
   - your turn: Which default feels better here, hiding familiar extensions when the names stay distinct or always showing the full name?
+- 2026-12-23T11:42Z agent, iteration 5: Rename now happens in the file list. Select Book list and press Return or click the pencil. The full name Book list.txt appears with Book list selected. Try typing a new name, then Return to accept or Escape to cancel. Try Projects to see a duplicate name.
+  - New Folder still opens a dialog. Everything here uses sample data. Hiding familiar extensions when names stay distinct is a proposal.
+  - Does inline rename feel right, and would you keep the shorter names in the list?
 
 ## Done when
 
@@ -94,3 +97,6 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T11:33Z Applied the canvas panning fix T674 to this sample at 90a55eb0b and the prior one at a84c4dd00. The canvas sources match main and both typechecks passed. Files edits and the selected samples are unchanged. No gesture sent to the preview.
 - 2026-12-23T11:40Z Integrated the T754 Table editor from 4626b5c26 in a separate sample. The editor shows Book list.txt with Book list highlighted. The Projects collision keeps the field focused and marks it invalid, with a message below the rows even at 680 × 360. New Folder stays a dialog.
   - Both light and dark preset drawings used an existing module. The interactive sample passed its focused typecheck, and canvas sources match main. No live key or pointer input tested. Iteration 4 remains available during review.
+- 2026-12-23T11:42Z preview: canvas kit/t634-files-cell: New folder and rename
+- 2026-12-23T11:42Z Iteration 5 uses the actual inline editor on kit/t634-files-cell. Canvas sources matched main before registration, with the old sample retained. No owner window was open or changed.
+  - For a real asynchronous rename, keeping the editor open while waiting would make a click on another row look refused. End the edit when the local check accepts it. If the operation reports a collision later, preserve the draft without taking focus or selection from subsequent work. The current sample edits generated data synchronously.
