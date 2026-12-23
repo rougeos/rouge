@@ -54,8 +54,8 @@ the decoder's process together, whatever either does:
 
 - **Time:** 5 seconds, held by the program, so that the usual end is an answer; and by the unit a
   second later (`RuntimeMaxSec`), which ends everything in it, a decoder that hangs included.
-- **Memory:** one limit for the unit, the decoder within it. To be measured with an AVIF of 4,096
-  pixels a side: one of 24 megapixels took 243 MB at its peak.
+- **Memory and tasks:** one limit for the unit, the decoder within it: 768 MB and 128 tasks. The
+  largest picture, 4,096 pixels a side, took 553 MB and 35 tasks (measured by the base, T882).
 - **Number:** two connections at most (`MaxConnections`), and a request that has not come whole
   within a second is dropped. The player helper has one run at a time and waits for its end.
 - **A burst never breaks the socket.** By default, too many starts put a socket into a failure that
@@ -77,6 +77,12 @@ used on the unit:
 - Anything that makes a mount namespace (`PrivateTmp`, `ProtectHome`, `ProtectSystem`): in an
   account's service manager it puts the program in a user namespace of its own, from which it can
   no longer read in `/proc` who the player is (met in T657).
+
+Each line was then tried alone on the image's own service manager (T882). A system-call filter,
+`RestrictNamespaces`, `ProtectHome=yes` and `ProtectKernelTunables` stopped every picture.
+`PrivateTmp`, `PrivateDevices`, `PrivateNetwork`, `ProtectSystem=strict`, `ProtectControlGroups` and
+`ProtectProc=invisible` did not. All of them stay out for now; `PrivateNetwork` for good, since this
+program opens the connection for a web address (step 2).
 
 ### Three processes in one run
 
@@ -157,11 +163,12 @@ At most 4 KB of text, but for `data:`. Whatever is not listed is "no picture": o
 ### `file:`
 
 The folders of a sandboxed app: its own `/tmp` (outside, `$XDG_RUNTIME_DIR/.flatpak/<app id>/tmp`),
-its data folder (`~/apps/<app id>/data`), and `$XDG_RUNTIME_DIR/app/<app id>`. The first is
+its `data`, `cache` and `tmp` in `~/apps/<app id>`, and `$XDG_RUNTIME_DIR/app/<app id>`. The first is
 shared by the app's running instances, and stays after they end. The path the player
 names, as it sees it, is turned into one of these; the app id is a single name in it, never `.` or
-`..`. Two browsers were seen to use the first two: each writes a page's picture to a file of its
-own and names that, so a page does not choose the path.
+`..`. Two browsers were seen to write a page's picture to a file of their own and name that, so a
+page does not choose the path: one in its `/tmp`, one in its `data` (T680). `cache` and `tmp`, which
+the app's `TMPDIR` names (T756), are as much its own, and other players may write there.
 
 1. **To the folder.** Every step from a root the app cannot write (`$HOME`, `$XDG_RUNTIME_DIR`) is
    taken with no link followed (`RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`), and each must be a
