@@ -159,8 +159,11 @@ surface of its own and leave its window, as on macOS: an xdg popup on Wayland, a
 macOS. The design is [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md). Nothing
 changes for a component or an app.
 
-- It is built with the backend's `overlay-surfaces` feature and turned on at run time with
-  `KIT_OVERLAY_SURFACES=1`. Without them, every overlay is drawn in its window, as above.
+- It is built in by default (the backend's `overlay-surfaces` feature) and turned on at run time
+  with `KIT_OVERLAY_SURFACES=1`. Without the switch, every overlay is drawn in its window, as
+  above.
+- Not in the image yet: its element builds the module without default features, so the popup
+  path reaches the image by a change of that element when the switch's default changes.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's
   section 16.
 
