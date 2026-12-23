@@ -256,6 +256,8 @@ Props are defined by what they mean, not by any renderer's types.
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
+| `actions` | What assistive technology can do with the node beside pressing it, by name, in order: `["Open"]`. Each sends `action`. Not reached by the pointer or a key; none while the node is disabled. |
+| `press_selects` | A press selects the node and does nothing else (a list's row). Assistive technology hears whether it is `selected`, and is offered the press only while it is not: the platforms ask to take a node out of the selection by pressing it, and such a request is then refused. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
 | `inactive` | Draw the node and its subtree as in a window that is not the active one (`inactive` styles apply): a preview of an inactive window. A real window needs nothing. |
 | `appearance` | `"dark"` or `"light"`: draw the node and its subtree in that appearance, whatever the window's (`dark` styles and the matching value of every colour follow it). Overlays opened from inside the subtree (popovers, menus) take it too; the innermost node that names one wins. Absent: the window's. For content on a surface that is black in both appearances, such as the desktop's column on black (T225), or a light island in a dark window. |
@@ -479,6 +481,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval |
 | `dpress` | `id` |
 | `longpress` | `id`, and `shift`, `cmd`, `alt` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
+| `action` | `id`, `n`: assistive technology asked for the node's action at place `n` of its `actions` |
 | `input`, `submit` | `id`, `v` (text), `seq` |
 | `focus`, `hover` | `id`, `on` |
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
@@ -487,7 +490,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat` (held, and come again by itself): a key named in the node's `keys` |
 | `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` or a `tlist` shows; for a `vlist` the client renders children with `index` props for them, for a `tlist` it is for the app alone (a table's `onRowsInView`). Worked out from the rows' estimate, without a padding above the rows. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
-| `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press or a held press) fired for the record `key` |
+| `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press, a held press or a named action) fired for the record `key` |
 | `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown` |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
 | `dismiss` | `id`: a modal overlay should close (Escape, or with `outside` a press outside it); with the dismiss bit only |
@@ -525,7 +528,7 @@ delivered in the same turn), so a press, a release and a cancel (`track` `down` 
 never merged or reordered, and the last move before a release is delivered before it. An app
 that keeps up sees every event, one turn later. Not merged:
 
-- `key`, `keydown`, `input`, `submit`, `press`, `dpress`, `longpress`, `row`, `context`, `dismiss`, `focus`:
+- `key`, `keydown`, `input`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
   each one matters.
 - `adjust`: steps, which would have to be added up, mixed with limits and set values.
 - `zoom`: each `change` multiplies the zoom about its own point; merging two would have to

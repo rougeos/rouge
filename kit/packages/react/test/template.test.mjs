@@ -90,6 +90,16 @@ if (process.argv.includes("--write")) {
     assert.throws(() => capture(() => h("view", { onHoverIn: () => {} }), toWire), /only onPress and onLongPress/);
   });
 
+  test("named actions keep their names in the props and their handlers' numbers beside the press's", () => {
+    const c = capture((r) => h("view", {
+      "aria-disabled": r.state.eq("off"), onPress: () => "press",
+      accessibleActions: [{ name: "Open", onInvoke: () => "open" }, { name: "Remove", onInvoke: () => "remove" }],
+    }), toWire);
+    assert.deepEqual(c.root.on, { press: 0, actions: [1, 2] });
+    assert.deepEqual(c.handlers.map((f) => f()), ["press", "open", "remove"]);
+    assert.deepEqual(c.root.bind, { disabled: { eq: [{ f: "state" }, { lit: "off" }] } });
+  });
+
   test("a part under a variant is made once, not once per value", () => {
     // Before T075 the walk made every part again for every value of every variant above it:
     // the cursor, under the band's 2 values and the line's 10, was made 20 times.

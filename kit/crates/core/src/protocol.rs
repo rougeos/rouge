@@ -480,6 +480,9 @@ pub enum Event {
         #[serde(flatten)]
         mods: PressMods,
     },
+    /// Assistive technology asked for the node's action at place `n` of `Props::actions`.
+    #[serde(rename = "action")]
+    Action { id: NodeId, n: usize },
     /// The user edited a text input. `seq` counts the user's edits of this field.
     #[serde(rename = "input")]
     Input { id: NodeId, v: String, seq: u64 },

@@ -672,6 +672,8 @@ export const List: FC<ListProps> = props => {
                         testID={`${testID}-${r.key}`}
                         aria-label={r.name}
                         aria-selected={r.isSelected}
+                        aria-disabled={r.sel.eq("off")}
+                        pressSelects
                         focusable={false}
                         onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) =>
                           s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
