@@ -16,7 +16,7 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | [protocol.md](protocol.md) | The protocol between an interface and the core: operations, batches, props, events, requests, motion | `crates/core/src/protocol.rs`, `props.rs`, `motion.rs`; `packages/react/src/reconciler.ts` |
 | [backend.md](backend.md) | Where the line between the core and the renderer runs, what a backend provides, the inspect interface, how Rune is used | `crates/core/src/backend.rs`, `inspect.rs`, `review.rs`; `crates/backend-rune`; `crates/node-host` |
 | [threads.md](threads.md) | Where the app's JavaScript runs (a worker by default, D76), one pass per commit, the busy state | `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`, `crates/backend-rune/src/busy.rs` |
-| [lists.md](lists.md) | The two lists (D70, D81): how each supplies rows, the template list's protocol, and which to choose | `packages/react/src/VirtualList.tsx`, `TemplateList.tsx`, `template.ts`; `crates/core/src/template.rs`; `crates/backend-rune/src/rows.rs` |
+| [lists.md](lists.md) | The two lists (D70, D81): how each supplies rows, the template list's protocol, and which to choose | `packages/react/src/virtualList.tsx`, `templateList.tsx`, `template.ts`; `crates/core/src/template.rs`; `crates/backend-rune/src/rows.rs` |
 | [overlays.md](overlays.md) | The primitives under menus, popovers, tooltips and dialogs | `crates/core/src/overlay.rs`, `crates/backend-rune/src/overlay.rs` |
 | [shell-surfaces.md](shell-surfaces.md) | The desktop's own pieces as shell surfaces of an app with no window (`ShellSurface`: level, edge, reserved space, keyboard, pointer), exit 69 where none can be had, and the app's id declared in `package.json` (T242) | `crates/core/src/shell.rs`, `crates/backend-rune/src/shell.rs`, `packages/react/src/shellSurface.tsx`, `packages/cli/node/declaration.mjs` |
 | [images.md](images.md) | `Image`: a picture from a file or bytes, fitted to its box (contain, cover, fill, none) and aligned, its size from layout alone, decoded off the frame's path at the size it is drawn at, its formats, its states in inspect (T252) | `crates/core/src/image.rs`, `crates/backend-rune/src/image.rs`, `packages/react/src/image.tsx`, `apps/canvas/entries/images.canvas.tsx` |
@@ -28,6 +28,7 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | [review-checklist.md](review-checklist.md) | The rules for a new component, app or canvas entry, one line each, answered yes or no, each pointing to where it is explained; what the structure check covers; conventions no document states yet | every `*.tsx` and app under `kit/` |
 | [motion.md](motion.md) | The standard motion (D229): six purposes, each a spring with no bounce, as classes (`motion-*`) and tokens (`--motion-*`); reduced motion; what the framework cannot do yet | `design/theme.css`, `packages/style/utilities.css`, `apps/canvas/entries/motion-set.ts` |
 | [drags.md](drags.md) | Elements the user drags (`Draggable`): the constraints they declare, how the interface thread draws them ahead of the app and how the app keeps the last word, the checks | `crates/core/src/drag.rs`, `crates/backend-rune/src/draggable.rs`, `drags.rs`, `packages/react/src/drag.ts`, `packages/components/src/draggable.tsx` |
+| [scenes.md](scenes.md) | Scenes: moving pictures drawn on the GPU by our own code, as an element (`SceneView`) | `packages/react/src/sceneView.tsx`, `crates/backend-rune/src/scene.rs`, `scene/` |
 | [scrolling.md](scrolling.md) | Our scrolling against AppKit: the physics, the scroll bar, the checks | `crates/backend-rune/src/platform.rs`, `scroll_bar.rs`, `scroll_record.rs` |
 | [caret.md](caret.md) | The text caret as measured on macOS, and ours | `crates/core/src/theme.rs` (caret tokens), `design/theme.css` |
 | [web-view.md](web-view.md) | The web view prototype: surfaces, the engine interface, the stand-in engine | `crates/core/src/surface.rs`, `crates/web`, `crates/web-cef`, `crates/node-host/src/web.rs` |
@@ -50,6 +51,7 @@ on the renderer, and how the fork is rebased).
 | --- | --- |
 | [changes.md](changes.md) | What changed in the framework that someone writing an app must know, newest first; how an app's need reaches the framework |
 | [making-an-app.md](making-an-app.md) | Making an app: `kit-react create` from the template app, building, starting and checking it, running it on macOS and on our OS, where apps live, what is decided and what is missing (T244) |
+| [design-rounds.md](design-rounds.md) | Working on a visual change with the owner: the preview, the thread, and the checks only after the look is right (T295) |
 | [ci.md](ci.md) | Pushing a branch and reading the workflow's checks (D79); what each job runs; the behaviour shards |
 | [remote.md](remote.md) | Builds and targeted checks on the remote build machine |
 | [../apps/canvas/README.md](../apps/canvas/README.md) | Running the canvas: in the Linux VM, natively on the Mac, headless; writing entries |
@@ -64,9 +66,14 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | Document | Of |
 | --- | --- |
 | [records/accessibility-cost.md](records/accessibility-cost.md) | What keeping the accessibility tree costs a first visit (T088, T089) |
+| [records/component-structure-audit.md](records/component-structure-audit.md) | Every component against the one structure, and the plan that converted them (T161) |
 | [icons-at-1x.md](icons-at-1x.md) | Icons at scale 1: fitting against drawing unfitted (T034, T041; Q91) |
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
 | [perf-review/2026-12-22.md](perf-review/2026-12-22.md) | The first weekly review of the framework's and the compositor's bottlenecks, the build system and the product, with its ranked cuts (T389) |
+| [organization-review/2026-12-23.md](organization-review/2026-12-23.md) | The weekly review of how kit and the desktop are organized, ranked, with what to do about each (T1022) |
+| [renderer-upstream/2026-12-21.md](renderer-upstream/2026-12-21.md) | Where the renderer's upstream went in a week, against what we build on it (T042) |
+| [proposals/pill-ends.md](proposals/pill-ends.md) | The longer end of a pill, as designed with the owner (T347) |
+| [proposals/wallpaper-tint.md](proposals/wallpaper-tint.md) | The round on windows tinted by the wallpaper (T612); how the tint works is in [protocol.md](protocol.md) |
 
 `threads.md`, `scrolling.md` and `caret.md` also hold measurements of their time beside the
 reference; the parts dated in their text are records.
@@ -95,7 +102,7 @@ reference; the parts dated in their text are records.
 | [proposals/open-file.md](proposals/open-file.md) | Opening a file from an app (T625, step 1): what an app calls (`openFile`, `openFileWith`, `appsForFile`, and for several files `openFiles`, T850), a path as text or exact bytes, each result by name, where the code lives |
 | [proposals/work-under-way.md](proposals/work-under-way.md) | Work under way (T858, the interface only): a window that cannot be closed for a time, a question before the app quits, the app's line in the login service's list and the desktop's question before a sign-out; what Files and the base system are asked to agree on |
 | [proposals/settings-links.md](proposals/settings-links.md) | An app invites the person to a page of Settings (T646): a link scheme or an action, the page names, sandboxed callers, what bounds repeated invitations. |
-| [proposals/file-dialogs.md](proposals/file-dialogs.md) | Open, Save and Open With for every app (T625, step 2; a draft, nothing built): who answers the portal for the dialogs that Files draws, and what the asking app gets when Files crashes or hangs |
+| [proposals/file-dialogs.md](proposals/file-dialogs.md) | Open, Save and Open With for every app (T625, step 2; built: what Files gets in its code): who answers the portal for the dialogs that Files draws, and what the asking app gets when Files crashes or hangs |
 | [proposals/hybrid-components.md](proposals/hybrid-components.md) | Hybrid apps: components written in Rust inside an app and used typed from TSX; what a developer writes, three places the component could run, four ways to produce its TypeScript types, loading and shipping its native part, the path to an all-Rust app, a prototype of the type generation; for the owner's choice (T395, 2026-12-22) |
 | [proposals/held-input.md](proposals/held-input.md) | Input in order: a press or a key that comes while the app is still answering the one before is held until the app has answered; what is held, what never waits, the bound, the cost and the checks (T444, 2026-12-22; the choices are the kit coordinator's) |
 | [proposals/emoji-picker.md](proposals/emoji-picker.md) | The system's emoji picker (T616): how four systems do it, the layout, search (measured at the full set), categories, skin tones, recents, keys, placement, accessibility; the system shape (text-input in the compositor, a private protocol for the picker) with its threat questions; the candidate data sets; the owner's questions (2026-12-23, the panel's design settled) |
@@ -104,6 +111,17 @@ reference; the parts dated in their text are records.
 | [proposals/now-playing-artwork.md](proposals/now-playing-artwork.md) | The picture of what is playing: who finds, fetches and decodes what a player names, which addresses are followed, the bounds, and what is seen (T677, 2026-12-23) |
 | [proposals/pictures.md](proposals/pictures.md) | Pictures and PDF pages an app did not make: the one call to the base's confined helper, what is believed of its answer, the panel's and the Flatpak's steps after it (T681) | `packages/pictures` |
 | [proposals/several-surfaces.md](proposals/several-surfaces.md) | Several desktop surfaces, and later several windows, in one program (T808, T820): what it costs in memory, measured against one program each; one tree with several roots, the events that name their root, what the backend keeps for each, what a window needs besides, the checks and the order (a design, 2026-12-23) |
+| [proposals/desktop-program.md](proposals/desktop-program.md) | The desktop's one program (T809, D236): how a part is written and started, and the order they are built in; the menu bar runs in it |
+| [proposals/bar-center-piece.md](proposals/bar-center-piece.md) | The bar's middle as a real part of the shell (T555): where its values come from |
+| [proposals/app-names.md](proposals/app-names.md) | An app's name in the menu bar from what it installed (T613); built, and described in `system/README.md` |
+| [proposals/app-icons.md](proposals/app-icons.md) | An installed app's icon, beside its name (T869); not built |
+| [proposals/system-values.md](proposals/system-values.md) | The study behind `@rouge-kit/system` (T556, D228) |
+| [proposals/system-menus.md](proposals/system-menus.md) | The Mac's own menus on a Mac (T624); decided |
+| [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md) | Menus and popups in a surface of their own, past the window's edge (T535); built behind a switch ([overlays.md](overlays.md)) |
+| [proposals/offscreen-pictures.md](proposals/offscreen-pictures.md) | The design behind [pictures.md](pictures.md) and [painter.md](painter.md) (T258) |
+| [proposals/autocorrect.md](proposals/autocorrect.md), [autocorrect-data.md](proposals/autocorrect-data.md) | Autocorrect in text fields and its word lists (T314, T343); decided (D216) |
+| [proposals/live-scene-values.md](proposals/live-scene-values.md) | A scene's numbers changed while it runs, for a design round (T295); not built |
+| [screen-corners.md](screen-corners.md) | A look to try: the whole desktop rounded at its corners (T133) |
 
 ## The design language
 

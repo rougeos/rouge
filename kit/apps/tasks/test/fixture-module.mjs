@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The canvas's copy of the fixture folder (fixture/*.md) as a module, src/fixture-files.ts: the
 // canvas is bundled and cannot read the folder beside its source. Run after changing a fixture
-// file; test/fixture.test.mjs fails while the module and the folder differ.
+// file; test/store.test.mjs fails while the module and the folder differ.
 //   node apps/tasks/test/fixture-module.mjs [--check]
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
