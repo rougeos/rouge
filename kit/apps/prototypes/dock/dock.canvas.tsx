@@ -34,7 +34,7 @@ export const DockMinimizedBeside = entry("Dock, held: a window minimized to its 
 
 export const DockMinimizedIcon = entry("Dock, held: a window minimized to its app's icon", () => <DockChoose initial={{ minimized: "icon" }} minimizedAtStart={["messages-1"]} initialMenu="messages" />, SCREEN);
 
-export const DockMenu = entry("Dock, held: an app's menu", () => <DockChoose initialMenu="files" />, SCREEN);
+export const DockMenu = entry("Dock, held: an app's menu", () => <DockChoose initialMenu="messages" />, SCREEN);
 
 export const DockSmall = entry("Dock, held: small, the longer mark, no tint", () => <DockChoose initial={{ size: "small", mark: "longer", tint: "plain" }} shownName="notes" />, SCREEN);
 

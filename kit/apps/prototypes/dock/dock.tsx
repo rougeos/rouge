@@ -3,7 +3,7 @@
 // the second separator the pinned folders, then the minimized windows. The bar is the material
 // (D226), with the windows' tint or without. Each item is placed by dock-geometry.ts, and the bar and
 // the items make room together, on the standard motion's Resize.
-import { useState, type FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
 import { layoutGrid } from "@rouge-kit/icons";
@@ -83,6 +83,9 @@ export const Dock: FC<DockProps> = props => {
   const { ids, metrics, choices, material, state, initialFolder, initialMenu, shownName, onFolderLayout, onBusy } = props;
   const { desktop } = state;
   const [openFolder, setOpenFolder] = useState<string | undefined>(initialFolder);
+  // A window's picture enters only when the window comes to a dock that is there already.
+  const hasCome = useRef(false);
+  useEffect(() => { hasCome.current = true; }, []);
   const { tile, inset, foot, radius } = metrics;
   const layout = layoutDock(ids, metrics);
 
@@ -139,7 +142,7 @@ export const Dock: FC<DockProps> = props => {
     if (window) {
       return (
         <DockItem key={id} start={start} inset={inset} tile={tile} isNameShown={isNameShown} isMenuInitiallyOpen={isMenuInitiallyOpen} testID={`dock-${id}`} onMenuOpen={onBusy} label={window.title} menu={windowMenu()} onPress={() => state.onRestore(window.id)} onMenu={value => (value === "close" ? state.onClose(window.id) : state.onRestore(window.id))}>
-          <WindowMiniature app={APPS[window.app]} size={window.size} tile={tile} />
+          <WindowMiniature app={APPS[window.app]} size={window.size} tile={tile} isArriving={hasCome.current} />
         </DockItem>
       );
     }
