@@ -1697,6 +1697,12 @@ def judge_folders(fo, h):
     }
 
 
+def font_names(p):
+    """Each font setting an app is told: [the family, the file it leads to in
+    the sandbox, that file's family]."""
+    return {m[0]: list(m[1:]) for m in re.findall(r"^name=([\w-]+)\|(.*)\|(.*)\|(.*)$", (p.get("names") or {}).get("out", ""), re.M)}
+
+
 def judge_portal(p, after, person="u1"):
     """F15's verdicts, by name, from what flatpak-guest.py portal() saw."""
     AT_ONCE, STARTED = 1000, 5000  # ms: an answer, and one that starts the front end
@@ -1709,7 +1715,7 @@ def judge_portal(p, after, person="u1"):
         w = s.get("words", "")
         accent = "'accent-color': <(0.0, 0.0, 1.0)>" in w
         return (s.get("rc") == 0 and s["ms"] < within and f"'color-scheme': <uint32 {scheme}>" in w and accent == blue
-                and "'font-name': <'Inter 9.75'>" in w and "'monospace-font-name': <'Fira Code 9'>" in w)
+                and re.search(r"'font-name': <'Inter( Variable)? 9\.75'>", w) is not None and "'monospace-font-name': <'Fira Code 9'>" in w)
 
     def not_there(run, name="file", words=("No such interface", "UnknownMethod", "UnknownInterface")):
         s = said(run, name)
@@ -1730,6 +1736,8 @@ def judge_portal(p, after, person="u1"):
                 and u["pid"] != fresh.get("pid") and u.get("offers") == fresh.get("offers")
                 and any(o.startswith("org.freedesktop.portal.Settings ") for o in fresh.get("offers") or []))
     signals = (p.get("change") or {}).get("signals") or []
+    names = font_names(p)
+    ui, mono = names.get("font-name", ["", ""]), names.get("monospace-font-name", ["", ""])
     dm = p.get("damage") or {}
     six = p.get("kill_six") or {}
     kinds = ("broken", "one_megabyte", "link", "pipe", "missing")
@@ -1745,6 +1753,10 @@ def judge_portal(p, after, person="u1"):
         "defaults": reads("first", 0, within=STARTED),
         "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
                      for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf")),
+        # "Inter" is the name of no font here (the files' family is "Inter
+        # Variable"): recorded while the service says it, judged after.
+        "the interface font's name": ui[0] == "Inter" or (ui[0] == "Inter Variable" and "/rouge/InterVariable" in ui[1]),
+        "the code font's name": mono[0] == "Fira Code" and mono[1].endswith("/rouge/FiraCode-VF.ttf"),
         "dark": reads("dark", 1, True),
         "change": any(0 <= t < 1 and "color-scheme" in w and "uint32 2" in w for t, w in signals),
         "damage, running": all(reads((dm.get(k) or {}).get("running"), *((0, False) if k == "missing" else (1, True)))
@@ -2100,7 +2112,8 @@ def part_fp():
            "the service starts and stops with graphical-session.target. Asked before that target is up and before the manager "
            "knows the desktop's name, and again while the compositor is down, the front end answers, and the same process "
            "then serves the session with every portal, by name and version, that one started in it offers. Under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
-           "settings portal, and has the three font files; with the person's file replaced, it is told within a second. "
+           "settings portal, and has the three font files; the code font's name leads to its file inside the sandbox, and the interface "
+           "font's too once the service says Inter Variable (recorded while it says Inter); with the person's file replaced, it is told within a second. "
            "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
            "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
            "The front end runs under a memory limit of 512 MB with no swap; with it ended, the next question starts another "
@@ -2113,7 +2126,8 @@ def part_fp():
            all(f15.values()), ", ".join(f"{k} {v}" for k, v in f15.items())
            + f"\nms, first question of an app: front end to start, service there {ms('front_start')}; service masked "
            f"{ms('masked_front_start')}; front end running, service masked {ms('masked')}; service frozen {ms('frozen')}; "
-           f"a change told after {[s[0] for s in (po.get('change') or {}).get('signals') or []]} s\n"
+           f"a change told after {[s[0] for s in (po.get('change') or {}).get('signals') or []]} s; "
+           f"the told fonts' names lead to {font_names(po)}\n"
            + json.dumps(po, indent=1)[:14000])
 
     # F13: what an app would get, before it is installed (patch 0006).

@@ -1109,6 +1109,14 @@ for what in "$@"; do case $what in
   file) call file $portal --method org.freedesktop.portal.FileChooser.OpenFile "" "Open" "{}" ;;
   backend) call backend --dest BACKEND --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.Settings.ReadAll "[]" ;;
   fonts) for f in InterVariable.ttf InterVariable-Italic.ttf FiraCode-VF.ttf; do [ -s /run/host/fonts/rouge/$f ] && echo "font=$f"; done ;;
+  # The font each told name leads to. The runtime has no preferences of its
+  # own: these are the lines a real one has for the system's fonts.
+  names) echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><cachedir>/run/host/fonts-cache</cachedir><include>/run/host/font-dirs.xml</include><cachedir>/tmp/fonts</cachedir></fontconfig>' > /tmp/fonts.conf
+    for key in font-name monospace-font-name; do
+      told=$(gdbus call --session --timeout 60 $portal --method org.freedesktop.portal.Settings.ReadOne org.gnome.desktop.interface $key 2>&1)
+      told=${told#*\'}; told=${told%%\'*}; family=${told% *}
+      echo "name=$key|$family|$(FONTCONFIG_FILE=/tmp/fonts.conf fc-match -f '%{file}|%{family[0]}' "${family//-/\\-}" 2>&1)"
+    done ;;
   watch) gdbus monitor --session $portal | while read -r l; do echo "$EPOCHREALTIME $l"; done ;;
 esac; done
 """.replace("BACKEND", BACKEND)
@@ -1119,8 +1127,7 @@ def portal(user):
     own ceiling, with the person's file changed and damaged, and the service
     stopped, killed, frozen and masked. There is no compositor here. What a
     session gives that this needs is set by hand: the desktop's name, as the
-    leader sets it, and graphical-session.target, without which the front end
-    does not start (its unit says Requisite=): the compositor's unit runs a
+    leader sets it, and graphical-session.target: the compositor's unit runs a
     sleep, and the apps that start with a session, which need a compositor,
     are held back. G3 asks in a real session."""
     home = f"/home/{user}"
@@ -1199,6 +1206,7 @@ def portal(user):
     res["with_session"] = ctl(f"show -P ActiveState graphical-session.target {unit}")[1].split()
     ctl(f"stop {front} {unit}")
     res["first"] = app("settings settings file backend fonts")
+    res["names"] = app("names")
     res["ceiling_flag"] = app("backend", f"--talk-name={BACKEND}")
     res["host"] = as_user(user, f"gdbus call --session --dest {BACKEND} --object-path /org/freedesktop/portal/desktop "
                                 "--method org.freedesktop.impl.portal.Settings.ReadAll '[]'")
