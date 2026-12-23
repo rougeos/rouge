@@ -204,6 +204,9 @@ export const AppChoiceList: FC<AppChoiceListProps> = props => {
       onChoose(id);
     }
   };
+  // The row's handler is kept from the first render; it reaches the present choice through this.
+  const live = useRef(press);
+  live.current = press;
 
   const move = (e: KeyDownEvent) => {
     const at = apps.findIndex(a => a.id === chosen);
@@ -263,7 +266,7 @@ export const AppChoiceList: FC<AppChoiceListProps> = props => {
                   focusable={false}
                   $chosen={r.isChosen}
                   testID={`${testID}-${r.key}`}
-                  onPress={(e: { count?: number }) => press(String(r.key), e.count)}
+                  onPress={(e: { count?: number }) => live.current(String(r.key), e.count)}
                 >
                   <AppTile icon={r.icon} tint={r.tint.is(...TINTS)} />
                   <Name>{r.title}</Name>

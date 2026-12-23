@@ -103,6 +103,10 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
     }
   };
 
+  // "Always" was said of the app chosen, and goes with no other: a double press may name another row
+  // before that row is drawn as the choice.
+  const open = (id: string) => onOpen(id, isAlways && canBeAlways && id === chosen);
+
   return (
     <Dialog
       title={t`Open With`}
@@ -118,7 +122,7 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
         if (!hasApps) {
           onFindInStore();
         } else if (chosen) {
-          onOpen(chosen, isAlways && canBeAlways);
+          open(chosen);
         }
       }}
       onCancel={onCancel}
@@ -138,7 +142,7 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
             room={windowHeight - AROUND_LIST - (isDefaultGone || !hasSuggested ? DESCRIPTION_LINE : 0)}
             testID={`${testID}-apps`}
             onChoose={choose}
-            onOpen={id => onOpen(id, isAlways && canBeAlways)}
+            onOpen={open}
           />
         ) : undefined}
         {hasSuggested ? (
