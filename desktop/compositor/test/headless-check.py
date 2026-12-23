@@ -17082,8 +17082,8 @@ STEP_SECONDS = {
     "touchpad": (1, 1),
     # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.
     "holds": (6, 6),
-    # T1025: not yet measured on a runner.
-    "pinches": (8, 8),
+    # T1025: 5.4 s on a hosted arm64 runner (gh-51433243562), both renderers.
+    "pinches": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     # T810: 18.8 s pixman, 19.1 s gles on run 51344104038.
