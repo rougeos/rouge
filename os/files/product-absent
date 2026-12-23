@@ -10,6 +10,7 @@ services/apps/apps.bst  # the App Store's service (T807): TEST/dev image only un
 services/audio-dsp/audio-dsp.bst  # speaker protection service (T316, T324 C1a): TEST/dev image only until reviewed and binary size weighed
 kit/launcher.bst      # the framework's launcher and the background app (T257): TEST/dev image only for now
 kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework
+rouge/picture-helper.bst  # the picture helper (T675): TEST/dev image only for now, with the framework and Files, which use it
 kit/painter.bst       # the desktop's painter (T258, T299): TEST/dev image only for now
 kit/play.bst          # the play set and the development strip (T299): dev/TEST image only, never shipped
 apps/files.bst        # Files (T519): on the framework, so TEST/dev image only for now, as kit/launcher.bst

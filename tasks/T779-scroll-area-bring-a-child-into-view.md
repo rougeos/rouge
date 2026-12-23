@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:37Z
+updated: 2026-12-23T13:26Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Today a scroll area can be shown at its start or its end only from top to bottom
 
 ## Done when
 
-- [ ] In a scroll area that scrolls sideways, start and end mean its left and right ends
-- [ ] A child named by its key is brought into view by the smallest move, along both axes, in the frame that draws the change that added it
-- [ ] Moving the keyboard's focus into a child that is out of sight brings it into view, or it is written why an app does that itself
+- [x] In a scroll area that scrolls sideways, start and end mean its left and right ends
+- [x] A child named by its key is brought into view by the smallest move, along both axes, in the frame that draws the change that added it
+- [x] Moving the keyboard's focus into a child that is out of sight brings it into view, or it is written why an app does that itself
 - [ ] Checked on both architectures and on macOS; protocol.md and changes.md say it; Files' columns sample uses it
 
 ## Log
@@ -35,3 +35,14 @@ Today a scroll area can be shown at its start or its end only from top to bottom
   - The job itself ended failed, both times by the job's script:
   - pan-both was given no scroll tracer, so it is not judged yet; and on main's code the app stopped at the first missing call, so the two sideways ends were not measured there.
   - A short second job does those two.
+- 2026-12-23T13:14Z checked: In a scroll area that scrolls sideways, start and end mean its left and right ends
+- 2026-12-23T13:14Z checked: A child named by its key is brought into view by the smallest move, along both axes, in the frame that draws the change that added it
+- 2026-12-23T13:14Z checked: Moving the keyboard's focus into a child that is out of sight brings it into view, or it is written why an app does that itself
+- 2026-12-23T13:14Z Second remote job (20261223-123735-1f36, arm64) passed: scroll-into-view 3 runs of 3 with the change, the react package's 54 tests, list-place and pan-both.
+  - On main's code the end of a sideways area, the smallest move, both axes and the added column fail, as they should. The start passed there without proof, since the strip never left it: the check now asks that it was at its end first (509e9caf1).
+  - main is merged in (7fc3b8c5f): two docs conflicted, both sides kept. The merged code is type-checked only.
+  - Left: the workflow run, for the merged head, x86_64, macOS and the focus check under our compositor; and Files' columns sample (T776).
+- 2026-12-23T13:26Z The workflow run 51341314209 failed, for two reasons:
+  - arm64: the code built, then GitHub's runner gave up after 120 s on hashFiles in the step 'Hand cargo's sources to the unit job'. No arm64 or x86_64 test ran.
+  - macOS: this task's new step. The app started on the software painter and reported no first frame in 20 s. It was the only macOS check that forces that painter; it now leaves the choice to the renderer, as the check before it does, which drew. Likely the cause, not proven until a macOS run.
+  - main is merged in again (5d1174bb8). It needs a new run.

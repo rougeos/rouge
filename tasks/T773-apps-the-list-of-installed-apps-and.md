@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:42Z
+updated: 2026-12-23T12:48Z
 ---
 
 ## Goal
@@ -39,3 +39,5 @@ T625's package (@rouge-kit/apps) already reads the entries to open a file, so th
   - A removal names the id, the source and the place as that service's own List gave them. If the app is no longer from there, nothing is removed and the answer is Changed.
   - An update from the same source is not a change. An app in the image is never removed; the person's copy of one can be, and the system's comes back.
   - For this step: an app that is also in the image counts as part of the system. To settle in the design: whether installedApps() carries the source and the place, or Files reads them from that service.
+- 2026-12-23T12:48Z The way a removal names an installation has moved on since the entry above: Files' trial (T818) now uses an opaque installation id given by the base system's apps service, which tells a reinstall apart too.
+  - That id is the service's. Whether installedApps() passes it on or Files reads it from the service is settled in this step's design, from the service's interface as it then stands (T807).

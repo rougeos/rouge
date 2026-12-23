@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:47Z
+updated: 2026-12-23T12:52Z
 ---
 
 ## Goal
@@ -64,3 +64,10 @@ It holds up the desktop's pin in the image (T704): the bar there is a first fram
   - With the fix and the patch, twelve parts under our compositor pass (287 checks, lifetime and see-through-start among them).
   - Not settled: one process of the build without the patch and without the fix also died, as it opened its window again. So main may have the fault too, rarely. A run with a backtrace and more rounds is in the line.
   - The first form of the new check (a window closed and opened again in one process) did not catch the fault: it opened again too soon. Changed, to be shown failing in the same run.
+- 2026-12-23T12:50Z Waiting for the build machine: the run with the backtrace and the changed check is tenth of eleven in its line. Meanwhile the fix and its texts are made ready on the branch.
+- 2026-12-23T12:51Z The fix for the closed window's surface goes to main first and by itself, with t258 (T668), who found the same fault from the other side: its objects are released just before the window is destroyed. My fix, the reproduction and the new check are handed over. This branch takes main's fix when it lands.
+- 2026-12-23T12:52Z Which checks change painter with the patch: those that ask for the painter by name (only) and open a see-through window, so those under our compositor. They ran on the software GPU before and run on the CPU painter with it.
+  - shape, material, painter, focus-dismiss, focus-at-start, held-bar, scroll-points, window-size, closing, lifetime, flick, hold, compositor-gone, first-content, patches, session-start.
+  - All of them pass with the patch, with no expected picture or bound changed. For lifetime that is with a fix of the closed window's surface in.
+  - None of them needs the GPU by name. The checks that do (drawn-on.gpu, gpu-pictures, and the system's own check of the demo) ask for it already, with off.
+  - The patch's note and the tighter margin of the new check (30 ms; the old behavior is 65 ms late) are on the branch, fe47d57da.
