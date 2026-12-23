@@ -240,7 +240,7 @@ mod tests {
         let panicked = std::thread::spawn(|| {
             let mut pending = waiting();
             pending.push(Event::Launch(Launch::Activate));
-            pending.push(Event::WindowClosed);
+            pending.push(Event::WindowClosed { hold: None });
             panic!("the launches in hand");
         });
         assert!(panicked.join().is_err() && PENDING.is_poisoned());
