@@ -2,7 +2,7 @@
 <protocol name="rouge_window_shape_v1">
   <copyright>SPDX-License-Identifier: MIT</copyright>
 
-  <interface name="rouge_window_shape_manager_v1" version="2">
+  <interface name="rouge_window_shape_manager_v1" version="3">
     <description summary="a window's shape, for the frame the compositor keeps around it">
       Offered to every client. It describes only the client's own window: how round
       its corners are, where a press moves it, where the compositor puts its own
@@ -68,12 +68,13 @@
     </enum>
   </interface>
 
-  <interface name="rouge_window_shape_v1" version="2">
+  <interface name="rouge_window_shape_v1" version="3">
     <enum name="error">
       <entry name="bad_radius" value="0" summary="a radius above 32 points"/>
       <entry name="too_complex" value="1" summary="a drag region of more than 64 rectangles"/>
       <entry name="gone" value="2" summary="a request after its toplevel was destroyed"/>
       <entry name="bad_appearance" value="3" summary="an appearance that is neither light nor dark" since="2"/>
+      <entry name="bad_control" value="4" summary="a control that is neither close nor minimize" since="3"/>
     </enum>
     <enum name="appearance" since="2">
       <entry name="light" value="0" summary="dark ink on a light window"/>
@@ -142,6 +143,31 @@
         that never sends it gets.
       </description>
       <arg name="appearance" type="uint" enum="appearance"/>
+    </request>
+
+    <!-- Version 3. -->
+
+    <enum name="control" bitfield="true" since="3">
+      <entry name="close" value="1" summary="the close button"/>
+      <entry name="minimize" value="2" summary="the minimize button"/>
+    </enum>
+
+    <request name="set_disabled_controls" since="3">
+      <description summary="which buttons are drawn disabled">
+        The buttons that do nothing now, for a window that has to stay for a while:
+        it is the one place that shows work under way. The compositor draws them
+        disabled, its own at the place asked and those of a server-side frame
+        alike. None is the default. The zoom button cannot be disabled.
+
+        It is a matter of drawing only. A press on a disabled close button still
+        sends xdg_toplevel.close, and it is the client that does nothing with it.
+        So a client that stops handling its window's closes is found out as ever,
+        and nobody is left with a window that cannot be asked to close. While the
+        client does not answer the compositor's pings, its buttons are drawn as if
+        it had disabled none. A client gains nothing from it but a dimmed button
+        on its own window.
+      </description>
+      <arg name="controls" type="uint" enum="control"/>
     </request>
   </interface>
 </protocol>

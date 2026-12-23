@@ -94,7 +94,7 @@ pub(crate) fn connected() {
 
 /// What the person may do with the window now: what the app said, while it answers. Once its window
 /// is drawn busy, or its thread has ended, it could not take its word back: both then.
-fn controls() -> WindowControls {
+pub(crate) fn controls() -> WindowControls {
     let has_word = !crate::busy::shown();
     WindowControls {
         closable: CLOSABLE.load(Ordering::Relaxed) || !has_word,

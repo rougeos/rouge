@@ -46,7 +46,7 @@ Each entry says what changed, and one of:
   - The person's close does nothing and `onClose` is not called, until the app says true again. A quit
     and the session's end go past it.
   - An app that has stopped answering has no say: its window can be closed.
-  - On a Mac the buttons are grey. Our compositor still draws them live; that comes later.
+  - The two buttons are drawn disabled, on a Mac and by our compositor.
   - A drawn `WindowFrame` takes the same two props and shows the two controls disabled.
 
 - **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).

@@ -40,6 +40,9 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   close is as any other. An app that does not answer has no say (`.stuck`): the first close it
   refuses finds it so, and the next one closes the window. Nor has one whose thread has ended
   (`.gone`). The close is seen to reach the window by the backend's trace.
+  Under our compositor (`ours.stays`, `ours.stays.framed` in its own frame, and `.stuck` of each): the window's close and minimize are drawn
+  disabled, a press on that close is refused by the app, and both are live again once the app says so,
+  or once it is found stuck, so that the next press closes the window.
 - **work** (T858): the app has work under way (`setUnfinishedWork`).
   - `quit`: its Quit asks it (`onQuitRequest`, once a Quit) and it goes on, then its own `quit()`
     ends it, with `closing` `quit` and 0; with no work left, Quit ends it at once. `quit.windowless`:
@@ -782,12 +785,15 @@ def work_on_sway(work):
             s.cmd("work")
             asked = []
             for n in (1, 2):
+                if not s.alive():
+                    break
                 s.cmd("askquit")
                 wait_for(lambda: count(s, "quit-request") >= n, 5, 0.02)
                 time.sleep(0.3)
                 asked.append([count(s, "quit-request"), s.alive(), (window_rect(s.pid) is not None) == has_window])
             told = s.closings()
-            s.cmd("quit")
+            if s.alive():
+                s.cmd("quit")
             code = s.ended()
             check(f"lifetime.sway.work.{name}", asked == [[1, True, True], [2, True, True]] and told == [] and code == 0 and s.closings() == ["quit"],
                   {"asked": asked, "closing_before": told, "status": code, "closing": s.closings()})
@@ -808,8 +814,9 @@ def work_on_sway(work):
         wait_for(lambda: count(s, "quit-request") >= 1, 5, 0.02)
         time.sleep(0.3)
         seen = {"asked": count(s, "quit-request"), "stayed": s.alive() and window_rect(s.pid) is not None, "closing_before": s.closings()}
-        s.cmd("done")
-        s.cmd("closewindow")
+        if seen["stayed"]:
+            s.cmd("done")
+            s.cmd("closewindow")
         code = s.ended()
         seen.update(status=code, closing=s.closings())
         check("lifetime.sway.work.close.plain", seen["asked"] == 1 and seen["stayed"] and seen["closing_before"] == [], seen)
@@ -1067,6 +1074,7 @@ def on_ours(work):
 
         ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
         declared_on_ours(ours, mapped, ctl, work)
+        stays_on_ours(ours, mapped, ctl, work)
         closes_on_ours(ours, mapped, ctl, work)
         early_close(work, "ours", ours, lambda e: [w for w in mapped() if w.get("app_id") == e.id], lambda e, w: ask(ctl, {"cmd": "close", "id": w["id"]}))
         s = Started(work, "ours-kept", KEPT, env=ours)
@@ -1095,6 +1103,41 @@ def on_ours(work):
         saved = os.path.join(KIT, "tests", "results", "lifetime")
         os.makedirs(saved, exist_ok=True)
         shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+
+
+def stays_on_ours(ours, mapped, ctl, work):
+    """T858: `ours.stays` and `ours.stays.stuck`, above."""
+    shown = lambda: next(iter(mapped()), None)
+    drawn_off = lambda: ((shown() or {}).get("shape") or {}).get("disabled")
+    both = ["close", "minimize"]
+    env = {**ours, "LIFETIME_STAYS": "1", "LIFETIME_BLOCK_MS": str(STUCK_MS), "KIT_TRACE_WINDOW": "1"}
+    # With the app's own title bar, and in the compositor's frame.
+    for name, kit in (("stays", {**KEPT, **DECLARED}), ("stays.stuck", {**KEPT, **DECLARED}), ("stays.framed", KEPT), ("stays.framed.stuck", KEPT)):
+        s = Started(work, "ours-" + name.replace(".", "-"), kit, env=env, size=None)
+        try:
+            seen = {"off": bool(wait_for(lambda: drawn_off() == both, 10, 0.02))}
+            w = shown()
+            # A press on the close button where the window says it is, as the person's.
+            x, y = (8, -14) if w.get("decorated") else w["shape"]["controls"]
+            seen["framed"] = bool(w.get("decorated")) == ("framed" in name)
+            press = lambda: ask(ctl, {"cmd": "test_click", "x": w["x"] + x + 7, "y": w["y"] + y})
+            if not name.endswith("stuck"):
+                press()
+                seen["refused"] = bool(wait_for(lambda: any("close-refused" in t for t in traced(s.a.err_path)), 5, 0.02))
+                seen["stayed"] = bool(shown()) and drawn_off() == both
+                s.cmd("free")
+            else:
+                s.cmd("block")
+                press()
+            # Live again: the app said so, or it was found stuck.
+            seen["live"] = bool(wait_for(lambda: drawn_off() == [], 5, 0.02))
+            press()
+            seen["gone"] = bool(wait_for(lambda: shown() is None, 5, 0.02))
+            seen["alive"] = s.alive()
+            check(f"lifetime.ours.{name}", all(seen.values()), {**seen, "trace": traced(s.a.err_path)[-6:]})
+        finally:
+            s.stop()
+            wait_for(lambda: shown() is None, 5, 0.02)
 
 
 def closes_on_ours(ours, mapped, ctl, work):

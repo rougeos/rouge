@@ -51,6 +51,9 @@ const RECTS_MAX: usize = 64;
 
 /// The window was opened for our compositor's shape (the probe found the protocol).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The app has said that a button of its window does nothing ([`controls_said`]). From then on a
+/// window with the compositor's own frame has a shape object too, for that alone.
+static SAID_OFF: AtomicBool = AtomicBool::new(false);
 /// The window is released, and none was made since ([`window_released`]).
 static RELEASED: AtomicBool = AtomicBool::new(false);
 
@@ -80,6 +83,23 @@ thread_local! {
 /// Whether the window was opened for our compositor's shape.
 pub(crate) fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
+}
+
+/// The app said what the person may do with the window (window.rs, `controls`). Told after a frame,
+/// as the rest is, and this may be all that changed: one is asked for.
+pub(crate) fn controls_said(tx: &mut rune::Tx) {
+    let c = crate::window::controls();
+    if !(c.closable && c.minimizable) {
+        SAID_OFF.store(true, Ordering::Relaxed);
+    }
+    if is_told() {
+        tx.after_presented(|_h: &mut Host, _o, _tx: &mut rune::Tx| {});
+    }
+}
+
+/// Whether the compositor is told anything of the window.
+fn is_told() -> bool {
+    active() || (cfg!(target_os = "linux") && SAID_OFF.load(Ordering::Relaxed))
 }
 
 /// Before the window opens: whether the compositor offers the shape protocol, for a window opened
@@ -224,11 +244,19 @@ pub(crate) struct Declared {
     pub region: Option<Vec<(bool, i32, i32, i32, i32)>>,
     /// Whether the window is drawn dark.
     pub dark: bool,
+    /// The buttons that do nothing now (window.rs, `controls`), drawn disabled.
+    pub is_close_off: bool,
+    pub is_minimize_off: bool,
 }
 
 /// The shape of the tree as last drawn. `last` is what was told before: a controls node hidden
 /// (full screen) keeps the controls told.
 fn current(last: Option<&Declared>) -> Declared {
+    let may = crate::window::controls();
+    let (is_close_off, is_minimize_off) = (!may.closable, !may.minimizable);
+    if !active() {
+        return Declared { is_close_off, is_minimize_off, ..Declared::default() };
+    }
     let radius = RADIUS.with(Cell::get).map_or(0, |(_, r)| r.clamp(0.0, RADIUS_MAX).round() as u32);
     let parts: Vec<(Part, [f32; 4])> = PARTS.with(|m| m.borrow().values().map(|(p, l)| (*p, l.get())).collect());
     let shown = |r: &[f32; 4]| r[2] > 0.0 && r[3] > 0.0;
@@ -282,7 +310,7 @@ fn current(last: Option<&Declared>) -> Declared {
             Some(rects)
         }
     };
-    Declared { radius, controls, region, dark: DARK.with(Cell::get) }
+    Declared { radius, controls, region, dark: DARK.with(Cell::get), is_close_off, is_minimize_off }
 }
 
 thread_local! {
@@ -309,7 +337,7 @@ pub(crate) fn frame_ready() {
 /// frame that is not handed over, because it looks like the last one), and one more frame asked for
 /// when anything was told, whose commit carries it if this frame had none.
 pub(crate) fn frame_drawn() {
-    if !active() {
+    if !is_told() {
         return;
     }
     #[cfg(target_os = "linux")]
@@ -431,7 +459,7 @@ mod wl {
         wayland_scanner::generate_client_code!("../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
     }
     use proto::rouge_window_shape_manager_v1::RougeWindowShapeManagerV1;
-    use proto::rouge_window_shape_v1::{Appearance, RougeWindowShapeV1};
+    use proto::rouge_window_shape_v1::{Appearance, Control, RougeWindowShapeV1};
 
     /// The XML as an input of this file, so a change to it rebuilds the crate.
     const _PROTOCOL: &[u8] = include_bytes!("../../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
@@ -556,7 +584,7 @@ mod wl {
             let (globals, queue) = registry_queue_init::<Objects>(&conn).ok()?;
             let qh = queue.handle();
             let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).ok()?;
-            let manager: RougeWindowShapeManagerV1 = globals.bind(&qh, 1..=2, ()).ok()?;
+            let manager: RougeWindowShapeManagerV1 = globals.bind(&qh, 1..=3, ()).ok()?;
             // SAFETY: the window's live `xdg_toplevel` (rune::wayland_toplevel), used on the
             // thread that draws the window, while it is open.
             let id = unsafe { ObjectId::from_ptr(XdgToplevel::interface(), toplevel_ptr.as_ptr().cast()) }.ok()?;
@@ -577,6 +605,10 @@ mod wl {
             if last.is_none_or(|l| l.dark != d.dark) {
                 self.set_appearance(d.dark);
             }
+            let off = |d: &Declared| (d.is_close_off, d.is_minimize_off);
+            if last.map_or((false, false), off) != off(&d) {
+                self.set_disabled(&d);
+            }
             if last.map(|l| l.controls) != Some(d.controls) {
                 match d.controls {
                     Some((x, y)) => self.shape.set_controls(x, y),
@@ -586,6 +618,7 @@ mod wl {
                         self.shape = self.manager.get_window_shape(&self.toplevel, &self.qh, ());
                         self.shape.set_corner_radius(d.radius);
                         self.set_appearance(d.dark);
+                        self.set_disabled(&d);
                         self.set_region(&d.region);
                         self.told = Some(d);
                         let _ = self.conn.flush();
@@ -600,6 +633,16 @@ mod wl {
             self.told = Some(d);
             let _ = self.conn.flush();
             true
+        }
+
+        /// For a compositor that knows it: an older one draws them live, and they do nothing.
+        fn set_disabled(&self, d: &Declared) {
+            if self.shape.version() >= 3 {
+                let mut off = Control::empty();
+                off.set(Control::Close, d.is_close_off);
+                off.set(Control::Minimize, d.is_minimize_off);
+                self.shape.set_disabled_controls(off);
+            }
         }
 
         fn set_appearance(&self, dark: bool) {
@@ -663,7 +706,10 @@ mod wl {
                 *s = Shaped::open(display, toplevel);
                 if s.is_none() {
                     GAVE_UP.with(|g| g.set(true));
-                    eprintln!("kit: the window's shape could not be told to the compositor; it keeps no frame of the compositor's");
+                    // With the compositor's own frame there may be no such protocol, and no harm.
+                    if super::active() {
+                        eprintln!("kit: the window's shape could not be told to the compositor; it keeps no frame of the compositor's");
+                    }
                     return false;
                 }
             }

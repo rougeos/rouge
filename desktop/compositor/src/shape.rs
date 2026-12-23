@@ -123,6 +123,8 @@ struct Asked {
     drag: Option<Vec<Rect>>,
     controls: Option<(i64, i64)>,
     dark: bool,
+    /// The buttons drawn disabled, bits of the protocol's `control`.
+    disabled: u32,
 }
 
 /// Kept on the toplevel's surface, cleared with the toplevel.
@@ -157,7 +159,7 @@ pub struct ShapeGlobal {
 
 impl ShapeGlobal {
     pub fn new(dh: &DisplayHandle) -> ShapeGlobal {
-        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(2, ShapeManagerGlobal) }
+        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(3, ShapeManagerGlobal) }
     }
 }
 
@@ -269,6 +271,16 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
             }),
             // Since version 2: on an object of version 1 the library ends the
             // client itself (`invalid_method`), and this is not reached.
+            shape::Request::SetDisabledControls { controls } => {
+                let WEnum::Value(controls) = controls else {
+                    violation(res, shape::Error::BadControl as u32, "bad_control", "a control that is neither close nor minimize");
+                    return;
+                };
+                with_data(surface, |d| {
+                    d.pending.disabled = controls.bits();
+                    d.dirty = true;
+                });
+            }
             shape::Request::SetAppearance { appearance } => {
                 let dark = match appearance {
                     WEnum::Value(shape::Appearance::Light) => false,
@@ -298,6 +310,12 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
             });
         }
     }
+}
+
+/// The buttons the client asked to have drawn disabled, bits of the protocol's `control`: with a
+/// server frame too. For the drawing alone: no press is refused here (the protocol says why).
+fn disabled(tl: &ToplevelSurface) -> u32 {
+    with_data(tl.wl_surface(), |d| d.current.as_ref().map_or(0, |s| s.disabled))
 }
 
 /// A rectangle with every number brought into ±SANE (sizes into 0 to
@@ -404,6 +422,17 @@ impl Comp {
         Some(Rectangle::new((x as i32, top as i32).into(), (CONTROLS_W, CONTROLS_H).into()))
     }
 
+    /// The buttons drawn disabled now, bits of the protocol's `control`: none while the client does
+    /// not answer.
+    fn disabled_now(&self, w: &Window) -> u32 {
+        w.toplevel().filter(|_| self.answering(w)).map_or(0, disabled)
+    }
+
+    /// Whether the window's close button is drawn disabled.
+    pub fn is_close_disabled(&self, w: &Window) -> bool {
+        self.disabled_now(w) & shape::Control::Close.bits() != 0
+    }
+
     /// Whether a press at `pos` (global) is in a window's drag region:
     /// inside its window geometry as it is now, and its region; never while
     /// it is fullscreen.
@@ -435,6 +464,9 @@ impl Comp {
         // cut with, 0 where they stayed square.
         let drawn = w.user_data().get::<std::cell::RefCell<crate::state::WinData>>().map(|d| d.borrow().frame.drawn).unwrap_or(0);
         let radius_drawn = self.shape_radius(w).map(|_| drawn);
+        let bits = self.disabled_now(w);
+        let named = [(shape::Control::Close, "close"), (shape::Control::Minimize, "minimize")];
+        let disabled: Vec<&str> = named.into_iter().filter(|(c, _)| bits & c.bits() != 0).map(|(_, name)| name).collect();
         self.with_shape(w, |s| {
             let drag = s.drag.as_ref().map(|rects| {
                 rects
@@ -443,9 +475,9 @@ impl Comp {
                     .map(|r| serde_json::json!([if r.add { "add" } else { "sub" }, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0]))
                     .collect::<Vec<_>>()
             });
-            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "recomputes": recomputes})
+            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "disabled": disabled, "recomputes": recomputes})
         })
-        // Under our own bar only the appearance applies.
-        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "recomputes": recomputes}))
+        // Under our own bar only the appearance and the disabled buttons apply.
+        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "disabled": disabled, "recomputes": recomputes}))
     }
 }

@@ -2,7 +2,7 @@
 
 **Status: agreed on 2026-12-23** by the coordinators of the apps (Files: T799, T856, D524), of the OS
 (T859, spec 34 section 5) and of Kit; their answers are under each one's points below. Steps 1
-and 2 are written. It holds only the interface, what each side does, and the steps.
+to 3 are written. It holds only the interface, what each side does, and the steps.
 
 How claims are marked: **(R)** read in our code or the renderer's at our pin; **(S)** read in the
 login service's source, systemd 261, not tried; **(A)** assumed.
@@ -184,7 +184,7 @@ each rule is seen to fail once with its code taken out.
 | --- | --- | --- |
 | 1 | `isClosable`, `isMinimizable`: the refusal, a Mac's buttons, `WindowFrame`'s look and its canvas entry | yes |
 | 2 | `setUnfinishedWork`, `quit()`, the Quit and Close Window roles: every row of the quit table, on Linux and a Mac | yes |
-| 3 | Our compositor draws the controls disabled and refuses the press: one request more in `rouge_window_shape_v1`, for windows with its frame too | no: until then the control looks live and does nothing |
+| 3 | Our compositor draws the controls disabled: one request more in `rouge_window_shape_v1`, for windows with its frame too. It still sends the close, and the app refuses it: that is how an app that hangs is found out, after which its window can be closed | no: until then the control looks live and does nothing |
 | 4 | The line in the login service's list, against a stand-in; the real one is the image's check (T859) | no |
 | 5 | The desktop's dialog: a design round with the owner first, then the build in the desktop's program | no |
 
