@@ -12,6 +12,7 @@ import { runClosing } from "./closing.ts";
 import { PictureScale, setWindowScale } from "./displayScale.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
+import type { ContentSize } from "./window.tsx";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -241,7 +242,8 @@ function flush(force = false) {
     }
   }
   const loading = isLoadingNow();
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent) {
+  const contentSize = contentSizeNow();
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && contentSize === contentSizeSent) {
     // Nothing to send: whether these commits were to land at once or move is moot, and must not
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
@@ -263,6 +265,12 @@ function flush(force = false) {
   if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
   if (answeredInput) msg.input = { committing: 0, ...answeredInput, sent: clock() };
   if (loading !== loadingSent) msg.loading = loadingSent = loading;
+  if (contentSize !== contentSizeSent) {
+    contentSizeSent = contentSize;
+    msg.content_size = JSON.parse(contentSize);
+    // In development, one that comes after the window is shown is said by the backend, which knows.
+    if (process.env.NODE_ENV !== "production") msg.tells_late_size = true;
+  }
   answeredInput = undefined;
   answering = undefined;
   trace = undefined;
@@ -317,6 +325,7 @@ export interface WindowClaim {
   isOpen: boolean;
   isShown: boolean;
   isLoading: boolean;
+  contentSize: ContentSize | undefined;
   isClosed: boolean;
   readonly closed: () => void;
 }
@@ -325,6 +334,25 @@ const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
  *  first present waits a little more for content while it loads (docs/proposals/first-content.md). */
 let loadingSent = false;
 const isLoadingNow = () => [...thread.windows].some((c) => c.isOpen && c.isLoading);
+
+/** A start's own `--size` (packages/cli/node/launch.mjs) wins over what the app gives. */
+const isSizeAsked = process.env.KIT_SIZE_ASKED === "1";
+/** What the backend was last told of the size the open window's content is first shown at
+ *  (`content_size` on a batch, as its text): the last one before the window is shown counts
+ *  (docs/proposals/window-content-size.md). */
+let contentSizeSent = "null";
+let saidBadSize = false;
+function contentSizeNow(): string {
+  const size = isSizeAsked ? undefined : [...thread.windows].find((c) => c.isOpen)?.contentSize;
+  if (!size) return "null";
+  const { width, height, isProportional } = size;
+  if (![width, height].every((side) => Number.isFinite(side) && side > 0)) {
+    if (!saidBadSize) log(`[react] <Window initialContentSize>: ${width} by ${height} is not a size in points; the window opens at the size in the package file`);
+    saidBadSize = true;
+    return "null";
+  }
+  return JSON.stringify({ width, height, ...(isProportional ? { is_proportional: true } : {}) });
+}
 let saidSecond = false;
 let saidFragmentRef = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
@@ -366,7 +394,7 @@ function endCloseHold(told: boolean) {
  * `wasClosed`: this `<Window>` was told of its close, and React runs its effects again (strict
  * mode's second mount). It stays closed: its new claim asks for no window and tells nothing (T731).
  */
-export function claimWindow(closed: () => void, isShown = true, isLoading = false, wasClosed = false): WindowClaim | undefined {
+export function claimWindow(closed: () => void, isShown = true, isLoading = false, wasClosed = false, contentSize?: ContentSize): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
@@ -375,7 +403,7 @@ export function claimWindow(closed: () => void, isShown = true, isLoading = fals
   const isToTell = thread.closedUnclaimed && !wasClosed;
   const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
-  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosed, closed };
+  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, contentSize, isClosed, closed };
   thread.windows.add(claim);
   // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
@@ -406,6 +434,12 @@ export function showWindow(claim: WindowClaim, isShown: boolean) {
 /** A `<Window>`'s `isLoading` changed: sent with the next batch. */
 export function loadWindow(claim: WindowClaim, isLoading: boolean) {
   claim.isLoading = isLoading;
+  scheduleFlush();
+}
+
+/** A `<Window>`'s `initialContentSize` changed: sent with the next batch. */
+export function sizeWindow(claim: WindowClaim, contentSize: ContentSize | undefined) {
+  claim.contentSize = contentSize;
   scheduleFlush();
 }
 
@@ -571,6 +605,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.windowControls) w.window_controls = p.windowControls;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
+  if (p.isWindowContent) w.is_window_content = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {

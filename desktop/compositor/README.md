@@ -479,8 +479,9 @@ shares no build with the renderer.
   bar counted); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
   until the client acknowledges a configure carrying it, so a configure sent or held back meanwhile
   carries it too; later configures do not repeat it (T299). When the area is shorter than a bar and a point, the output is used
-  instead. Its first configure tells it that area's size as its bounds, less the bar when it asked
-  for a server frame. It gets the keyboard (unless a menu
+  instead. Its first configure tells it that area's size less 8 points at each end as its bounds, less
+  the bar when it asked for a server frame: the size a window too big is fitted to, so that an app
+  that keeps within its bounds clears the bar and the dock (T668). It gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click: a press on an inactive window's
   own surface is sent to its app first, while the window is still inactive, and the window comes
   forward at that button's release; at once if the app answers the press with a popup grab, a move

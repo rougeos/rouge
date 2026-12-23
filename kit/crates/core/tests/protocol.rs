@@ -69,6 +69,25 @@ fn round_trips_through_the_encoder() {
 }
 
 #[test]
+fn a_windows_content_size_is_given_taken_back_or_left_alone() {
+    use kit_core::backend::ContentSize;
+    let size = |s: &str| decode_batch(&format!(r#"{{"seq": 1, "ops": []{s}}}"#)).unwrap().content_size;
+    let picture = ContentSize { width: 864.0, height: 540.0, is_proportional: true };
+    assert_eq!(size(""), None, "nothing said");
+    assert_eq!(size(r#", "content_size": null"#), Some(None), "none any more");
+    assert_eq!(size(r#", "content_size": {"width": 864, "height": 540, "is_proportional": true}"#), Some(Some(picture)));
+    assert_eq!(size(r#", "content_size": {"width": 864, "height": 540}"#), Some(Some(ContentSize { is_proportional: false, ..picture })));
+    // What is not a size counts as none.
+    for bad in [r#"{"width": 0, "height": 540}"#, r#"{"width": 864}"#, r#"{"width": -1, "height": 1}"#, r#""864x540""#] {
+        assert_eq!(size(&format!(r#", "content_size": {bad}"#)), Some(None), "{bad}");
+    }
+    for content_size in [Some(None), Some(Some(picture)), Some(Some(ContentSize { is_proportional: false, ..picture }))] {
+        let b = Batch { seq: 2, content_size, tells_late_size: true, ..Default::default() };
+        assert_eq!(decode_batch(&encode_batch(&b)).unwrap(), b);
+    }
+}
+
+#[test]
 fn a_shared_value_set_by_the_interface_reaches_the_backend() {
     let mut t = kit_core::tree::Tree::default();
     let b = decode_batch(r#"{"seq": 1, "ops": [["sv", "table-1:size", 40]]}"#).unwrap();

@@ -318,6 +318,7 @@ class Proxy:
         self.path, self.target, self.hold_first = path, target, hold_first
         self.events = []  # (time, n, "open" | "closed"), in the client's order
         self.lock = threading.Lock()
+        self.sending = (threading.Lock(), threading.Lock())  # to the clients, to the compositor
         self.clients = {}  # n: the client's end of connection n
         self.closed = set()  # the connections noted closed
         self.ours = set()  # the connections whose client's end we shut down ourselves
@@ -372,8 +373,14 @@ class Proxy:
         with self.lock:
             self.note(n, "closed")
 
+    def passing(self, data, n, from_client):
+        """What goes on of a piece from connection `n`: all of it. A check that holds something
+        back says so here (content_size.py)."""
+        return data
+
     def pump(self, src, dst, n, from_client):
         size = socket.CMSG_SPACE(28 * array.array("i").itemsize)
+        fds = array.array("i")
         while True:
             try:
                 data, anc, _, _ = src.recvmsg(65536, size)
@@ -381,20 +388,25 @@ class Proxy:
                 break
             if not data:
                 break
-            fds = array.array("i")
             for level, kind, d in anc:
                 if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
                     fds.frombytes(d[:len(d) - len(d) % fds.itemsize])
             try:
-                if fds:
-                    dst.sendmsg([data], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
-                else:
-                    dst.sendall(data)
+                with self.sending[from_client]:
+                    data = self.passing(data, n, from_client)
+                    if not data:
+                        continue  # its descriptors go with the next piece
+                    if fds:
+                        dst.sendmsg([data], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
+                    else:
+                        dst.sendall(data)
             except OSError:
                 break
-            finally:
-                for f in fds:
-                    os.close(f)
+            for f in fds:
+                os.close(f)
+            fds = array.array("i")
+        for f in fds:
+            os.close(f)
         with self.lock:
             if from_client:
                 self.note(n, "closed")
