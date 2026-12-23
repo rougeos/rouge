@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:07Z
+updated: 2026-12-23T14:10Z
 blocked: Controlled checks are ready for review with T625 at 3a5e68807. Waiting for native and shared hosted verification.
 parent: T644
 ---
@@ -78,3 +78,4 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T13:47Z The shared run 51345979024 on 5d24f3f3f includes Kit 3a5e68807 and Files f3e504532. ARM64 built in 8m09s and tests are running. The two later tests in c8830ec70 are still separate. Check both Linux results by 14:39 UTC.
 - 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
 - 2026-12-23T14:07Z Kit reproduced a false fileUnreadable for simultaneous opens on x86_64 in 51340931841. T625 is correcting the four-read limit. Hold this change until the fixed revision passes both Linux targets, even if 51351437019 passes.
+- 2026-12-23T14:10Z Kit is testing the fix for concurrent opens at 85f827ec8 in 51352112081. T850 covers a group of selected files in a single handoff. Keep Files opening one at a time pending the new interface. The receiving app controls its own windows.
