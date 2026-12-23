@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:20Z
+updated: 2026-12-23T10:27Z
 ---
 
 ## Goal
@@ -38,3 +38,11 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - After an ordinary close the bus may hold a launch for the start queued behind the stop (T579); a helper that took the name then would answer it 'did not start'.
   - So: nothing at an exit with 0, and otherwise the manager's times say whether this start ever had its name. Only one that never had it is answered for.
   - Writing step 1.
+- 2026-12-23T10:24Z Step 1 is written on kit/t714-did-not-start (on T693's head), not compiled yet:
+  - the app's unit runs kit-react did-not-start each time it stops (ExecStopPost=);
+  - it answers what the bus holds with com.rougeos.Launch.DidNotStart and the app's id, only for a run that never had its name;
+  - a start from a terminal reads the unit's times and says at once that the app did not start.
+  - A check with a stand-in for the user manager (launches, not-started), and a job that also takes out each of the two rules. It goes on the build machine when T630's job has ended.
+  - Now step 2: the first launch answered once the app's code has loaded.
+- 2026-12-23T10:27Z Step 2 is written (cd2eef28b), not compiled yet: a launch that had the app started is answered once the app's code has loaded, with DidNotStart if it fails to, as taken after 10 s; if the process dies the bus ends the call.
+  - The checks are launches not-started and loading. The job also measures how long a first launch waits, with and without this, for a small app and for Files.

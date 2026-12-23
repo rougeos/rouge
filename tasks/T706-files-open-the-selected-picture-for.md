@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:13Z
+updated: 2026-12-23T10:54Z
 blocked: Waiting for the joint Kit T690 run to check the native regular-file operation on both targets.
 parent: T650
 ---
@@ -41,3 +41,4 @@ This is the file operation only. T650 and T524 continue the design rounds. The d
 - 2026-12-23T10:08Z Verified that the combined Files tree def540fd8 matches the six paths above Kit dd484193a in 8e415b32e. Published kit/t706-files-joint for the shared run. Kit handles the run and lands T690 first.
   - Reviewed the local arm64 Linux results. 67 of 71 passed. Four checks still need the native module. macOS passed 60 and skipped 11. No installed window or decoder claim.
 - 2026-12-23T10:13Z Kit started the shared workflow 51305900998 on d5a177140. Verified 8e415b32e is included and the entire Files tree is identical. Kit is monitoring the run. I will follow up at 10:55 UTC if the result has not arrived.
+- 2026-12-23T10:54Z At 10:54 UTC all required arm64 jobs and macOS passed on d5a177140. The x86_64 build passed. The four behavior jobs, conformance and unit tests on x86_64 are still running. Followed up with Kit for the results and T690 landing.
