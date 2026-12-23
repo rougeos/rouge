@@ -11,11 +11,11 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
   a character, for a status, and is the whole text for a button (docs/component-style.md, "Names
   and descriptions").
 - `description.password`: a password field is read as one, with the name given to it (`label`) and no
-  group around it, as a field that can be typed in; the inspect tree has that name too. Its letters
-  are nowhere, neither in what is read from outside nor in the inspect tree: its content is absent,
-  as the renderer has it today, or a dot a letter (T984).
-- `description.password-typed`: Linux, with real keys: neither are the letters in what the app says
-  as they are typed.
+  group around it, as a field that can be typed in; the inspect tree has that name too (T984). Its
+  content is a dot for each letter (T996), and the letters are nowhere, neither in what is read from
+  outside nor in the inspect tree.
+- `description.password-typed`: Linux, with real keys: the app says each letter typed as one dot
+  come, and one taken away as one dot gone; neither are the letters in anything it says then.
 - `description.window-name`: the window has the name that the app declares (`kit.name`), in the
   inspect tree and as it is read from outside. For two apps: this one, and the same code under
   another declaration. On Linux so does the application that holds the window (T981). On macOS that
@@ -152,21 +152,28 @@ def password(a, read):
     inside = (find(tree, "password") or {}).get("label")
     told = [e.role for e in seen if SECRET in f"{e.name} {e.description} {e.text}"]
     check("description.password", letters() == f"{len(SECRET)} letters" and field is not None and field.name == inside == "Password for Ada"
-          and set(TYPED_IN) <= set(field.states) and set(field.text or "") <= {"•"} and not told and SECRET not in json.dumps(tree),
+          and set(TYPED_IN) <= set(field.states) and field.text == "•" * len(SECRET) and not told and SECRET not in json.dumps(tree),
           {"read": field, "inspect": inside, "letters": letters(), "told in": told})
     if IS_MAC:
         return
     sys.path.insert(0, HERE)
     from atspi import Client
-    from behaviour import click, typed
+    from behaviour import click, key, typed
     with Client(a.p.pid).events() as ev:
         click(a, "password")
         typed("Zebra")
+        key("BackSpace")
     # The field's focus is heard, so what is typed after it would be too.
     heard = any("StateChanged" in l and "'focused', 1" in l for l in ev.lines)
     told = [l for l in ev.lines if re.search("Kumquat|Zebra|<'[A-Za-z]'>", l)]
-    check("description.password-typed", letters() == f"{len(SECRET) + 5} letters" and heard and not told,
-          {"letters": letters(), "focus heard": heard, "told in": told[:3], "signals": sorted({l.split(" ")[1] for l in ev.lines if " " in l})[:8]})
+    # Several letters may come in one signal; together they are as many dots as letters.
+    changes = [re.search(r"TextChanged \('(\w+)', \d+, (\d+), <'([^']*)'>", l) for l in ev.lines if "TextChanged" in l]
+    dots = {way: "".join(m[3] for m in changes if m and m[1] == way) for way in ("insert", "delete")}
+    after = next((e.text for e in read() if e.role == PASSWORD), None)
+    check("description.password-typed", letters() == f"{len(SECRET) + 4} letters" and heard and not told and None not in changes
+          and dots == {"insert": "•" * 5, "delete": "•"} and after == "•" * (len(SECRET) + 4),
+          {"letters": letters(), "focus heard": heard, "told in": told[:3], "dots": dots, "read after": after,
+           "changes": [l.split(" ", 1)[1] for l in ev.lines if "TextChanged" in l][:8]})
 
 
 def run(a):
