@@ -31,6 +31,11 @@ The person's own choice (`$XDG_CONFIG_HOME/mimeapps.list`) comes before every li
 
 **It is derived when the image is composed**, by an integration command of the element, and not in the element's own build. The MIME database is whole only there: shared-mime-info's integration command makes it from the packages of every element in the image. Whether the image carries Files is known only there too. BuildStream runs integration commands in the order of the dependencies, after every file is in place, so the element's dependency on `shared-mime-info` puts its command after that one. The tool is removed by the same command, and is not in the image.
 
+**What it costs a person**, in other people's apps that ask GIO (read in a container of the dev image, 2026-12-23, with real Flatpak installs):
+
+- *JSON and scripts with only a plain text editor.* When the one installed editor declares `text/plain` and nothing narrower, a JSON file, a Python or a Perl script is refused, as are 36 of the 37 text kinds that the database puts below programs. An app that declares the kind itself, or the person's own choice, opens it.
+- *An app that renames kinds.* An installed app whose MIME package makes both a program's kind and an ordinary one, such as PDF, other names of its own kind makes that ordinary kind refused too, even with an app installed that declares it. No program opens because of it, the person's own choice still wins, and removing the app undoes it.
+
 A new kind of program that comes with a new freedesktop-sdk pin is therefore in the list with no step of ours.
 
 ## Checking it
@@ -43,7 +48,6 @@ A new kind of program that comes with a new freedesktop-sdk pin is therefore in 
   - another list of defaults is anywhere under `/etc` or `/usr` (`mimeapps.list`, `*-mimeapps.list`, `defaults.list`);
   - `gio mime` does not name the list's entry for each of its kinds.
 - `not-opened-kinds self-test` gives the check's verdicts on made-up databases and images. It needs no image, and the lint runs it first.
-- `os/tests/accounts.py` F10 (part `FP`), beside what follows: the test app declares programs too, and `gio open` of a program in the person's session runs the refusing entry's program, not the app.
-- `os/tests/accounts.py` F10 (part `FP`): after the test app is installed for a user, the cache of their exports names its entry for the kind it declares (`application/x-rouge-test`), and `gio mime` in their session lists it.
+- `os/tests/accounts.py` F10 (part `FP`): after the test app is installed for a user, the cache of their exports names its entry for the kind it declares (`application/x-rouge-test`), and `gio mime` in their session lists it. The app declares programs too: `gio open` of a program in their session runs the refusing entry's program, not the app (T576).
 
 By hand, in a running image: `gio mime <kind>` lists the registered applications for a kind. An entry whose `Exec=` program is not on `PATH` is passed over by GIO, cache or not.
