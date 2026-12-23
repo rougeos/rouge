@@ -294,7 +294,8 @@ fn leak(s: String) -> &'static str {
 }
 
 /// A font file's bytes, read into the one allocation the renderer then keeps for as long as the app
-/// runs. A `Vec` would be copied into it, and macOS counts the freed copy as the app's (T653).
+/// runs. A `Vec` would be copied into it, and macOS 27 goes on counting the freed copy as the app's
+/// (measured; macOS 15 does not, T653).
 fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
     use std::io::Read;
     let mut file = std::fs::File::open(path)?;
