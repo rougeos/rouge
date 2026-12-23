@@ -30,6 +30,11 @@ def stroke(total, steps=20, ms=12, dy=0.0, back=0.0, rest=0.1, glide=True):
     return out
 
 
+def middle(lines, key):
+    v = sorted(l[key] for l in lines if l.get(key) is not None)
+    return round(v[len(v) // 2], 1) if v else None
+
+
 def on(a, tool, pointer, record):
     root = lambda: a.inspect.tree()
 
@@ -71,7 +76,8 @@ def on(a, tool, pointer, record):
         gaps = sorted(round((y["t"] - x["t"]) * 1000, 1) for x, y in zip(shown, shown[1:]))
         kinds = {o: sum(1 for l in after if l["outcome"] == o) for o in ("drawn", "unchanged", "skipped")}
         print(f"NOTE {name}: frames in 0.5 s after the lift {kinds}, over {round((shown[-1]['t'] - shown[0]['t']) * 1000) if shown else None} ms, "
-              f"middle gap {gaps[len(gaps) // 2] if gaps else None} ms, longest {gaps[-1] if gaps else None} ms, the display's rate {shown[0]['hz'] if shown else None}")
+              f"middle gap {gaps[len(gaps) // 2] if gaps else None} ms, longest {gaps[-1] if gaps else None} ms, the display's rate {shown[0]['hz'] if shown else None}, "
+              f"each frame's own work: update {middle(shown, 'update')} ms, encode {middle(shown, 'encode')} ms")
 
     case("far", ("Terminal", 3), stroke(-300))
     if state()[0] == "Notes" and "last swipe" not in said():

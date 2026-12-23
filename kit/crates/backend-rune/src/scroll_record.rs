@@ -152,6 +152,7 @@ pub(crate) fn encoded(f: &rune::FrameEncoded) {
         serde_json::json!({
             "k": "enc", "t": at(f.at()), "seq": f.seq(), "outcome": outcome, "skip": f.skipped().map(|s| format!("{s:?}")),
             "presents_at": f.presents_at().map(at), "hz": f.refresh_hz(),
+            "start": f.started().map(at), "update": f.update_ms(), "encode": f.encode_ms(), "returned": f.present_returned().map(at),
         })
         .to_string(),
     );
