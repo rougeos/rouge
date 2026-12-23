@@ -1,5 +1,8 @@
 # The emoji picker (a study and a proposal)
 
+**State: decided, not built** (T616). The owner approved the design as the canvas's prototype shows
+it; the picker itself is T876 and waits for the owner's answers there.
+
 Task T616, its design stage.
 
 The owner, 2026-12-22: "Now that we have our emoji font, we can also start building an emoji
@@ -8,7 +11,6 @@ picker."
 The owner, the same day: "The goal will be for it to work in all text fields. From our apps of
 course, but also 3rd party apps."
 
-Status: design only. Nothing in the library, the shell or the compositor changes with this note.
 The prototype is in the canvas, under Prototypes/Emoji picker
 (`kit/apps/prototypes/emoji-picker/`), over made-up data.
 

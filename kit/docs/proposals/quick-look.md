@@ -1,8 +1,10 @@
 # Quick Look: what an app calls, and what the framework lacks
 
-T102, 2026-12-23. **Status: accepted by the kit coordinator on 2026-12-23.
-Built: the panel in the caller's own window (`packages/components/src/quickLook.tsx`), and Space from
-a focused list.** The rest is a proposal still.
+**State: partly built** (T102). Built: the panel in the caller's own window
+(`packages/components/src/quickLook.tsx`), and Space from a focused list. The rest is still
+proposed, and its motion waits for the owner.
+
+Accepted by the kit coordinator on 2026-12-23.
 Kit's part only: the panel's look and its first sample are the Files app's (T650), decoding is the
 base system's (T640), and the path of decoded pixels is T642.
 

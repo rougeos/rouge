@@ -1,5 +1,8 @@
 # Autocorrect: a word-frequency source we can ship
 
+**State: a study**, and its answer was taken: the lists that ship are made from the source it
+recommends (T343, D216; [the crate's README](../../crates/autocorrect/README.md)).
+
 Task T343, its first stage. It follows the autocorrect proposal
 ([autocorrect.md](autocorrect.md)), decided in
 [D216](../../../decisions/D216-autocorrect-for-typing-slips-with-one-spelling-prop.md).
@@ -12,9 +15,6 @@ The owner asked to try a permissive source first:
 
 This note reads the terms of each candidate directly and measures the rule again with each one,
 using the same program. Its figures sit beside the study's.
-
-Status: research only. Nothing in the product changes with this note. Which list ships is
-decided when stage 2 (the rule, on our fork of the renderer) starts.
 
 ## Short answer
 
