@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn a_kind_is_named_in_the_sessions_language_with_its_endings() {
         let w = world("kinds-named");
-        w.put("image/mime/globs2", "50:image/png:*.png\n50:image/png:*.apng\n50:a/b.Macro:*.xm\n60:a/two:*.two\n50:a/one:*.two\n50:a/one:*.one\n50:image/png:screenshot*\n50:a/one:*.tar.one\n50:a/case:*.C:cs\n");
+        w.put("image/mime/globs2", "50:image/png:*.png\n50:image/x-png:*.png\n50:image/png:*.apng\n50:a/b.Macro:*.xm\n60:a/two:*.two\n50:a/one:*.two\n50:a/one:*.one\n50:image/png:screenshot*\n50:a/one:*.tar.one\n50:a/case:*.C:cs\n");
         w.put("image/mime/image/png.xml", "<?xml version=\"1.0\"?>\n<mime-type type=\"image/png\">\n  <!--by update-mime-database-->\n  <comment>PNG image</comment>\n  <comment xml:lang=\"fr\">image PNG</comment>\n  <comment xml:lang=\"pt-BR\">Imagem &lt;PNG&gt; &#x26; &amp;c&nope;\u{202e}</comment>\n</mime-type>\n");
         w.put("image/mime/a/b.Macro.xml", "<comment>Macros</comment>");
         w.app("home", "org.all", "a/b.macro;a/case;");
