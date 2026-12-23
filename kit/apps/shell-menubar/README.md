@@ -20,7 +20,7 @@ player, no chooser), as an item in the bar that grows into its panel under the p
 previous, play or pause and next; the media keys press the same player. The item stays while the
 pill shows; the panel and the pill are never out together, and a change while the panel is out
 shows in the panel's lower row (`src/useBarCenter.ts`). The design is the prototype's (T313,
-T194); where the real data differs (no artwork, no live level until the spectrum, a stream's
+T194); where the real data differs (no picture from the player yet, no live level until the spectrum, a stream's
 unknown length, no artist, a button the player cannot use) the canvas entry "Menu bar: now
 playing, real data" puts the two side by side.
 
@@ -36,8 +36,9 @@ superseded, and nothing of a refusal's words. The pill and the panel show only w
   built.
 - With no sound service, no output, or the volume not known yet, the volume keys do nothing
   visible: the prototype has no form for it. With no player shown, the media keys do nothing.
-- No artwork: the bar makes no network request and decodes no file a player names, so the
-  artwork's place holds a plain square. The tiny live level beside the title comes with the
+- No picture from the player yet (T555): the bar makes no network request and decodes no file a
+  player names, so every song has a gradient, picked by a hash of its title and artist, which
+  stays the artwork of a song with no picture. The tiny live level beside the title comes with the
   spectrum (step 4). Where the system knows no length or no position (T610: a stream, a
   player that does not say), the panel's lower row says the player's name.
 - A held volume key at the real tool's speed is not yet seen on real hardware. The checks hold one

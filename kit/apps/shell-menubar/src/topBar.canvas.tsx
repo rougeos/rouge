@@ -10,7 +10,7 @@
 // as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
 // no network or sound item yet. Sound is the set's filled twin; Wi-Fi is a glyph of our own, its
 // shape the owner's over several rounds (below).
-import type { FC } from "react";
+import { useEffect, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { volume2, wifi, type FilledIcon } from "@rouge-kit/icons";
 import { Icon, SegmentedControl } from "@rouge-kit/components";
@@ -24,12 +24,13 @@ import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type Battery } from "./useBattery.ts";
 import { useClock } from "./useClock.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
-import { useNowPlaying } from "./useNowPlaying.ts";
+import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
+import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
 import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
 import { NowPlayingSource } from "./nowPlayingSource.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
-import { NOW_PLAYING_FOOTER_H, NOW_PLAYING_PANEL, type NowPlaying } from "./nowPlaying.ts";
+import { NOW_PLAYING_COVERS, NOW_PLAYING_FOOTER_H, NOW_PLAYING_PANEL, type NowPlaying } from "./nowPlaying.ts";
 // The prototype's own item and panel, beside the bar's in the entry that compares them (T555).
 import { NowPlayingIndicator as PrototypeItem } from "../../prototypes/desktop/nowPlayingIndicator.tsx";
 import { NowPlayingPanel as PrototypePanel } from "../../prototypes/desktop/nowPlayingPanel.tsx";
@@ -222,7 +223,7 @@ const PLAYING_LABELS: Readonly<Record<Playing, string>> = {
 
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says,
  *  what plays, and the middle of the bar at rest or showing a change. */
-const fakesOf = (state: State, center: Center, playing: Playing): readonly Fake[] => [
+const fakesOf = (state: State, center: Center, player: NowPlayingController): readonly Fake[] => [
   fake(useFocusedApp, () => ({ app: state.app })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
@@ -231,7 +232,7 @@ const fakesOf = (state: State, center: Center, playing: Playing): readonly Fake[
       ? { change: undefined, isOverlayShown: false, isPanelBlocked: false, panelChange: undefined }
       : { change: CENTER_CHANGES[center], isOverlayShown: true, isPanelBlocked: true, panelChange: undefined },
   ),
-  fake(useNowPlaying, () => ({ nowPlaying: PLAYINGS[playing], onPlayPause: () => {}, onNext: () => {}, onPrevious: () => {} })),
+  fake(useNowPlaying, () => player),
 ];
 
 //
@@ -351,6 +352,16 @@ const PanelCell = tiwi.view`
   gap-2
 `;
 
+// The twelve gradients at the panel's size, then at the bar's.
+const Covers = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  items-center
+  gap-2
+  w-[280px]
+`;
+
 const PanelLabel = tiwi.text`
   text-[10px]
   text-white/60
@@ -397,6 +408,26 @@ const Note = tiwi.text`
 
 const Screen: FC<ScreenProps> = props => {
   const { state, wallpaper, height, hasExtras, center, playing } = props;
+  // The player's buttons work on the fake: next and previous go through the prototype's songs,
+  // from the case's own.
+  const [step, setStep] = useState(0);
+  const [isToggled, setToggled] = useState(false);
+  useEffect(() => {
+    setStep(0);
+    setToggled(false);
+  }, [playing]);
+  const first = PLAYINGS[playing];
+  const song = NOW_PLAYING_TRACKS[Math.abs(step) % NOW_PLAYING_TRACKS.length] ?? TRACK;
+  const player: NowPlayingController = {
+    nowPlaying: first && {
+      ...first,
+      ...(step === 0 ? {} : { title: song.title, artist: song.artist }),
+      isPlaying: first.isPlaying !== isToggled,
+    },
+    onPlayPause: () => setToggled(!isToggled),
+    onNext: () => setStep(step + 1),
+    onPrevious: () => setStep(step - 1),
+  };
   const extras = hasExtras ? (
     <>
       <Icon icon={WIFI_FAN} isFilled label="Wi-Fi" />
@@ -406,7 +437,7 @@ const Screen: FC<ScreenProps> = props => {
 
   return (
     <ScreenBox role="none" style={{ h: height }}>
-      <Fakes fakes={fakesOf(state, center, playing)}>
+      <Fakes fakes={fakesOf(state, center, player)}>
         <TopBar status={extras} />
         <Area role="none" $wallpaper={wallpaper} />
         <BarCenter />
@@ -599,8 +630,15 @@ export const NowPlayingPanels = entry("Menu bar: now playing panel", () => (
         />
       </PanelBox>
     </PanelCell>
+    <PanelCell>
+      <PanelLabel>The gradients a song can have, by a hash of its title and artist</PanelLabel>
+      <Covers>
+        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={cover} cover={cover} size={40} />)}
+        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={`${cover}-small`} cover={cover} size={16} />)}
+      </Covers>
+    </PanelCell>
   </Panels>
-), { group: GROUP, size: [3 * 320 + 4 * 16, 3 * (90 + 8 + 12) + 4 * 16], padding: 0, background: "sunken" });
+), { group: GROUP, size: [3 * 320 + 4 * 16, 3 * (90 + 8 + 12) + 22 + 4 * 16], padding: 0, background: "sunken" });
 
 export const NowPlayingRealData = entry("Menu bar: now playing, real data", () => (
   <Page>
@@ -620,7 +658,7 @@ export const NowPlayingRealData = entry("Menu bar: now playing, real data", () =
         onNext={() => {}}
       />
     </BarStrip>
-    <Label>The running bar's item, from the system's value: the artwork's place, no level until the spectrum (step 4)</Label>
+    <Label>The running bar's item, from the system's value: the song's gradient, no level until the spectrum (step 4)</Label>
     <Screen state={CASES.tasks} wallpaper="dark" height={28} hasExtras={false} center="rest" playing="playing" />
     <Panels>
       <PanelCell>
@@ -655,7 +693,7 @@ export const NowPlayingRealData = entry("Menu bar: now playing, real data", () =
       </PanelCell>
     </Panels>
     <Note>
-      The same made-up track, drawn by the prototype the owner settled (T194) and by the running bar from the system's value of the player shown. The system gives no artwork, so the bar holds its place with a plain square and the disc outline; the tiny level comes with the spectrum (step 4). The position row is the prototype's, advanced by the bar from the system's position (T610); where the length or the position is not known, the row says the player's name. With no artist, the title stands alone; a button the player says it cannot use is quieter and takes no press.
+      The same made-up track, drawn by the prototype the owner settled (T194) and by the running bar from the system's value of the player shown. The artwork is a gradient picked by a hash of the title and the artist, as it will be for a song with no picture; players' own pictures are not read yet. The buttons are the library's round icon buttons. The tiny level comes with the spectrum (step 4). The position row is the prototype's, advanced by the bar from the system's position (T610); where the length or the position is not known, the row says the player's name. With no artist, the title stands alone; a button the player says it cannot use is the library's disabled button.
     </Note>
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, 18 + 28 + 18 + 28 + 2 * (90 + 8 + 12) + 4 * 16 + 80 + 6 * 12 + 48], padding: 24, background: "sunken" });

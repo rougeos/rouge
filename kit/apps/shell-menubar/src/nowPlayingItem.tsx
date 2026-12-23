@@ -1,6 +1,6 @@
 // What is playing, in the middle of the bar (T555, step 3; the prototype's NowPlayingIndicator,
 // T313, the owner's choice, A, and T194): an item like a menu title, in the bar's own height, with
-// the artwork's place small, the title and the artist in the quieter ink. With the pointer over it
+// the artwork small, the title and the artist in the quieter ink. With the pointer over it
 // (or pressed), the item grows into the panel (NowPlayingExpanded), its content fading with a blur
 // into the panel's; the panel shrinks back into it when the pointer has left. The item comes in
 // with its fade only when something starts after nothing was; shown from the start, it is drawn
@@ -34,6 +34,7 @@ import {
   NOW_PLAYING_ITEM_MAX,
   NOW_PLAYING_SPRING,
   NOW_PLAYING_START_PAD,
+  nowPlayingCover,
   nowPlayingPanelBox,
   type NowPlaying,
 } from "./nowPlaying.ts";
@@ -247,7 +248,7 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
             <Away role="none" spring={isMoving ? NOW_PLAYING_SPRING : undefined} style={away}>
               <AwayFade role="none" $time={isMoving ? "moving" : "still"} style={{ opacity: shown, blur: NOW_PLAYING_BLUR * (1 - shown) }}>
                 <Item label={labelOf(drawn)} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
-                  <NowPlayingArtwork size={16} />
+                  <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={16} />
                   <NowPlayingTitle
                     title={drawn.title}
                     artist={drawn.artist}

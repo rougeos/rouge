@@ -27,6 +27,9 @@ export interface NowPlaying {
   readonly position: MediaPosition | undefined;
 }
 
+/** The colors a track's gradient is drawn in (NowPlayingArtwork). */
+export type NowPlayingCover = (typeof NOW_PLAYING_COVERS)[number];
+
 /** A box, in the surface's points. */
 export interface NowPlayingBox {
   readonly x: number;
@@ -79,9 +82,25 @@ export const NOW_PLAYING_ITEM_GUESS: readonly [number, number] = [236, 22];
 /** The height of the panel's lower row: the position's, or what takes its place. */
 export const NOW_PLAYING_FOOTER_H = 12;
 
+/** The gradients a track can have; the first three are the prototype's. */
+export const NOW_PLAYING_COVERS = [
+  "ember", "harbor", "orchard", "rose", "amber", "lagoon", "iris", "brick", "moss", "sky", "plum", "slate",
+] as const;
+
 //
 // Functions.
 //
+
+/** The gradient of a track: a hash of its title and its artist (FNV-1a, 32 bits), so the same song
+ *  has the same one each time. */
+export const nowPlayingCover = (nowPlaying: NowPlaying): NowPlayingCover => {
+  let hash = 0x811c9dc5;
+  for (const c of `${nowPlaying.title}\n${nowPlaying.artist ?? ""}`) {
+    hash = Math.imul(hash ^ (c.codePointAt(0) ?? 0), 0x01000193) >>> 0;
+  }
+  // The high half folded in, since the low bits alone mix poorly; unsigned, as `^` gives a sign.
+  return NOW_PLAYING_COVERS[((hash ^ (hash >>> 16)) >>> 0) % NOW_PLAYING_COVERS.length] ?? "ember";
+};
 
 /** Where the panel rests, on a surface of this width. */
 export const nowPlayingPanelBox = (width: number): NowPlayingBox => ({
