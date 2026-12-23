@@ -17,3 +17,25 @@ export function setAutocorrectVariant(variant: AutocorrectVariant) {
 export function setAutocorrectStandIn(isOn: boolean) {
   loadHost().devAutocorrectStandIn?.(isOn);
 }
+
+/** Dev-only trial (T131), on its branch only: not to land as it is. The emoji fonts this process
+ *  was started with (`KIT_DEV_EMOJI_FONTS`), which of them the renderer loaded, and which is in
+ *  use; undefined where the module predates it. */
+export interface EmojiFonts {
+  readonly chosen: string | undefined;
+  readonly fonts: readonly { readonly label: string; readonly isLoaded: boolean; readonly bytes: number; readonly reason: string | undefined }[];
+}
+
+export function emojiFonts(): EmojiFonts | undefined {
+  const json = loadHost().devEmojiFonts?.();
+  if (json === undefined) {
+    return undefined;
+  }
+  const v = JSON.parse(json) as { chosen: string | null; fonts: { label: string; isLoaded: boolean; bytes: number; reason: string | null }[] };
+  return { chosen: v.chosen ?? undefined, fonts: v.fonts.map((f) => ({ label: f.label, isLoaded: f.isLoaded, bytes: f.bytes, reason: f.reason ?? undefined })) };
+}
+
+/** Dev-only trial (T131), as `emojiFonts`: the emoji font in use, by its label. */
+export function setEmojiFont(label: string) {
+  loadHost().devEmojiFont?.(label);
+}

@@ -78,6 +78,14 @@ put starting $$
 # its launcher): inherited, it opened this window without one too, its toolbar under the window's
 # buttons and nothing to move it by. This window keeps the platform's title bar, as the canvas does.
 unset RUNE_OPEN_INACTIVE KIT_CANVAS_SESSION_NAME KIT_CANVAS_SWITCH_LOG KIT_CANVAS_ONLY KIT_MIN_SIZE
+# Dev-only trial (T131), on its branch only: not to land as it is. The worktree's optional,
+# gitignored build/preview.env gives the window variables whose names start with KIT_DEV_ (one
+# KEY=value a line; others are ignored).
+if [[ -f $top/build/preview.env ]]; then
+  while IFS='=' read -r key value; do
+    if [[ $key =~ ^KIT_DEV_[A-Z0-9_]+$ ]]; then export "$key=$value"; fi
+  done < "$top/build/preview.env"
+fi
 unset KIT_TITLE_BAR KIT_APP_ID KIT_LAUNCHED_AT
 export RUNE_CPU_FIRST=off
 $background && export RUNE_OPEN_INACTIVE=1

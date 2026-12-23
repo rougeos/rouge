@@ -362,6 +362,20 @@ pub fn dev_autocorrect_stand_in(on: bool) {
     }
 }
 
+/// Dev-only trial (T131), on its branch only: not to land as it is, nor to write an app against.
+/// The emoji fonts given in `KIT_DEV_EMOJI_FONTS` as JSON (`{chosen, fonts: [{label, isLoaded,
+/// bytes, reason}]}`), for the canvas entry that compares them.
+#[napi]
+pub fn dev_emoji_fonts() -> String {
+    kit_backend_rune::dev_emoji::fonts().to_string()
+}
+
+/// Dev-only trial (T131), as `dev_emoji_fonts`: makes the font labelled `label` the emoji family.
+#[napi]
+pub fn dev_emoji_font(label: String) -> Result<()> {
+    kit_backend_rune::dev_emoji::choose(&label).map_err(Error::from_reason)
+}
+
 /// Quit the app: its process ends, with status 0, after its `closing` (reason `quit`).
 #[napi]
 pub fn quit() {

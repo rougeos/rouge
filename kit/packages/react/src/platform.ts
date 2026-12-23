@@ -56,6 +56,10 @@ export interface NativeHost {
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;
+  /** Dev-only trial (T131), on its branch only: not to land as it is. */
+  devEmojiFonts?(): string;
+  /** Dev-only trial (T131), on its branch only: not to land as it is. */
+  devEmojiFont?(label: string): void;
 }
 
 export function loadHost(): NativeHost {

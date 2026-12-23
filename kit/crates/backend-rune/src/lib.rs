@@ -18,6 +18,8 @@ mod autocorrect;
 mod bus;
 mod busy;
 mod closing;
+/// Dev-only trial (T131), on its branch only: not to land as it is.
+pub mod dev_emoji;
 mod drags;
 mod follow;
 mod group_focus;
@@ -299,6 +301,8 @@ fn run_loop(w: WindowSpec) {
         );
     }
     let _ = picture::FAMILIES.set(spec.families);
+    // Dev-only trial (T131), on its branch only: the emoji fonts compared (dev_emoji.rs).
+    dev_emoji::register();
     // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
     // recorded with the scrolling (scroll_record.rs).
     // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
@@ -336,6 +340,8 @@ fn run_loop(w: WindowSpec) {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
         drags::frame_encoded(f);
+        // Dev-only trial (T131), on its branch only.
+        dev_emoji::frame(f);
         if f.outcome() == rune::FrameOutcome::Drawn {
             present::frame_drawn(f.seq());
         }
