@@ -1,9 +1,9 @@
 // The helper's processes as the package runs them (src/family.ts), with a stand-in helper
 // (fakeHelper.mjs): the first line's protocol, values and their identity, a helper that ends (its
 // values unknown, then started again), a helper of another protocol (refused, not started again),
-// and the last watch's end (the helper's input closed, nothing started again). Run with Node's
-// type stripping.
-import { afterEach, test } from "node:test";
+// the last watch's end (the helper's input closed, nothing started again), and a helper that ends
+// after a newer one has started, which says nothing. Run with Node's type stripping.
+import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +25,7 @@ writeFileSync(planFile, JSON.stringify({
   steady: { lines: [first("steady"), value("steady", "value", { n: 1 }), value("other", "value", { n: 9 })], then: "wait" },
   gone: { lines: [first("gone"), value("gone", "noService")], then: "wait" },
   crash: { lines: [first("crash"), value("crash", "value", { n: 2 })], then: "exit" },
-  again: { lines: [first("again"), value("again", "value", { n: 1 })], then: "wait" },
+  soon: { lines: [first("soon"), value("soon", "value", { n: 1 })], then: "wait" },
   old: { lines: [first("old", 0), value("old", "value", { n: 3 })], then: "wait" },
   junk: { lines: ["not json", first("junk"), value("junk", "value", { n: 4 })], then: "wait" },
   writable: { lines: [first("writable"), value("writable", "value", { n: 5 })], then: "wait" },
@@ -39,8 +39,7 @@ writeFileSync(planFile, JSON.stringify({
 }));
 
 const { watch: watchSource, current, write, player } = await import("../src/index.ts");
-// Every watch ends with its test, a failed one too: a helper left running would keep this file from
-// ending.
+// Every watch ends with its test, a failed one too, so that no test runs beside another's helper.
 const stops = new Set();
 const watch = (...of) => {
   const stop = watchSource(...of);
@@ -53,7 +52,14 @@ afterEach(() => {
 });
 const source = (family) => ({ family, name: `${family}.thing`, read: (json) => ({ n: json?.n }), write: (v) => v });
 const starts = (family) => readFileSync(logFile, "utf8").split("\n").filter((l) => l === `${family} started`).length;
-const ended = (family) => readFileSync(logFile, "utf8").split("\n").includes(`${family} ended`);
+const ends = (family) => readFileSync(logFile, "utf8").split("\n").filter((l) => l === `${family} ended`).length;
+const ended = (family) => ends(family) > 0;
+/** Changes what the next helper of `family` does; those already started keep what they read. */
+const plan = (family, does) => writeFileSync(planFile, JSON.stringify({ ...JSON.parse(readFileSync(planFile, "utf8")), [family]: does }));
+
+// A test that fails may leave a helper running, whose open input would keep this process for ever:
+// the failure is to be read, not waited on.
+after(() => void setTimeout(() => process.exit(), 1000).unref());
 
 /** The limit is for what never comes: starting a process alone can take seconds on a busy machine. */
 async function until(predicate, what, ms = 60_000) {
@@ -113,16 +119,16 @@ test("a helper that ends: its values unknown, then it starts again after a pause
 });
 
 test("a watch that comes as the last one ends: one new helper, and the old one's end is not its", async () => {
-  const s = source("again");
+  const s = source("soon");
   const stop = watch(s, () => {});
   await until(() => current(s).kind === "value", "a value");
   stop();
   const seen = [];
   const stopAgain = watch(s, () => seen.push(current(s).kind));
-  await until(() => ended("again") && current(s).kind === "value", "the old helper's end and the new one's value");
+  await until(() => ended("soon") && current(s).kind === "value", "the old helper's end and the new one's value");
   // Longer than the pause after which a helper that ended by itself is started again.
   await sleep(1500);
-  assert.equal(starts("again"), 2);
+  assert.equal(starts("soon"), 2);
   assert.deepEqual(seen, ["value"]);
   stopAgain();
 });
@@ -234,4 +240,78 @@ test("a source served on demand: the helper is told when it is watched, and when
   await until(() => told().length === 3 && current(extra).kind === "value", "the second helper");
   assert.deepEqual(told()[2], ["demand.extra"]);
   stop();
+});
+
+// An app that leaves a page and comes back at once (T793): the first helper was told to end, and is
+// still running when the second has given its value. Here the first ends only when the test says.
+test("a helper that ends late says nothing: its lines and its end are not its family's any more", async () => {
+  const s = source("late");
+  const mayEnd = join(dir, "late-may-end");
+  const mayAnswer = join(dir, "late-may-answer");
+  plan("late", { lines: [first("late"), value("late", "value", { n: 1 })], then: "wait", endWhen: mayEnd,
+    // A value of its own, and an answer to every write there may be.
+    lateLines: [value("late", "value", { n: 1 }), ...Array.from({ length: 100 }, (_, i) => ({ source: "late.thing", write: i + 1, result: "refused", detail: "late" }))] });
+  const stopFirst = watch(s, () => {});
+  await until(() => current(s).kind === "value", "the first helper's value");
+  stopFirst();
+  plan("late", { lines: [first("late"), value("late", "value", { n: 2 })], then: "wait", answerWhen: mayAnswer });
+  const seen = [];
+  const stop = watch(s, () => seen.push(current(s)));
+  await until(() => current(s).kind === "value", "the second helper's value");
+  assert.equal(ends("late"), 0, "the first is still running");
+  const held = current(s);
+  const answer = write(s, { n: 3 });
+  writeFileSync(mayEnd, "");
+  await until(() => ends("late") === 1, "the first helper to end");
+  // Longer than the pause after which a helper that ended is started again.
+  await sleep(1300);
+  assert.equal(current(s), held, "the value the second gave, the same object");
+  assert.deepEqual(seen, [{ kind: "value", value: { n: 2 } }]);
+  assert.equal(starts("late"), 2, "no third helper");
+  writeFileSync(mayAnswer, "");
+  assert.deepEqual(await answer, { kind: "done" }, "the write is the second's to answer");
+  await until(() => current(s).value?.n === 3, "the value read back");
+  stop();
+  await until(() => ends("late") === 2, "the second helper to end");
+});
+
+test("left and come back to ten times quickly: one helper at the end, none after the last watch", async () => {
+  const s = source("quick");
+  plan("quick", { lines: [first("quick"), value("quick", "value", { n: 1 })], then: "wait" });
+  for (let i = 0; i < 10; i++) {
+    watch(s, () => {})();
+    // Ever quicker: the first have ended before the next starts, the last few are still running
+    // when the one that stays does.
+    await sleep((9 - i) * 15);
+  }
+  const seen = [];
+  const stop = watch(s, () => seen.push(current(s).kind));
+  await until(() => starts("quick") === 11 && ends("quick") === 10, "the ten to have ended");
+  await until(() => current(s).kind === "value", "the value");
+  await sleep(1300);
+  assert.equal(starts("quick") - ends("quick"), 1, "one helper");
+  assert.deepEqual(seen, ["value"]);
+  stop();
+  await until(() => starts("quick") === ends("quick"), "the last helper to end");
+  await sleep(1300);
+  assert.equal(starts("quick"), 11);
+  assert.equal(ends("quick"), 11);
+});
+
+test("a watcher that leaves and comes back as it hears that the helper ended: one helper started, not two", async () => {
+  const s = source("again");
+  plan("again", { lines: [first("again"), value("again", "value", { n: 1 })], then: "exit" });
+  let stop = () => {};
+  const comeBack = () => {
+    if (current(s).kind !== "unknown") return;
+    stop();
+    plan("again", { lines: [first("again"), value("again", "value", { n: 2 })], then: "wait" });
+    stop = watch(s, () => {});
+  };
+  stop = watch(s, comeBack);
+  await until(() => current(s).value?.n === 2, "the second helper's value");
+  await sleep(1300);
+  assert.equal(starts("again"), 2);
+  stop();
+  await until(() => ends("again") === 1, "the second helper to end");
 });

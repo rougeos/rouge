@@ -40,9 +40,12 @@ Each entry says what changed, and one of:
 - **Note. A source read in the app's own process can say `noService`** (T788): `OwnSource.observe` takes a
   second function for it. A fake of one that ignores it keeps working.
 
-- **Note. A system value read again just after its last reader went starts one helper, not two** (T788). When a
-  component that read a value (the battery, the sound output, the player) went and another came at
-  once, a second helper could start a second later, and the first ran on until the app ended.
+- **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
+  was still ending made every value of its family `unknown` again, and a second or so later the app
+  had two of them. It is no longer heard once its last watch has ended.
+  - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
 
 - **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
   `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,
