@@ -117,7 +117,9 @@ A look at the folder is one `lstat` on a file system in memory. No question goes
 - A listed name is remembered as allowed, as now. One that is not listed is not remembered, only
   refused again for a second (`recent`): a file may come late.
 - The look still counts against `Questions`, so the bound on the serving thread stays one bound.
-- There is no control group to key the rate by. All copies of the app share one key.
+- There is no control group to key the rate by, so each copy is counted by its unique name, and all of
+  them together by the bound for everyone (50 a second). One key for all would lose launches: each
+  click is a new copy, and an open answered `Busy` is sent again four times a second.
 - If the folder cannot be written, the app still takes its name and says so in a line. Second starts
   are then refused. Owning nothing instead would let two copies run on the same data.
 
@@ -250,14 +252,14 @@ and they refuse whoever they cannot read.
 | Who is a caller? | user, control group and root, through the bus | is its unique name listed? |
 | Who is the owner? | the same, and the app's unit | is its unique name listed? |
 | Questions to the bus about them | one for each | **none** |
-| Key of the rate | the control group | one for all copies |
+| Key of the rate | the control group | the unique name |
 
 **Where it goes:**
 
 - `kit/crates/core/src/launch.rs`, plain functions: the app's id in the text of `/.flatpak-info`;
   whether a text is a unique name; two new kinds of `Read`, `Copy` and `NotListed`; the refusal
   `NotACopy`, for a caller and for an owner.
-- `kit/crates/backend-rune/src/copies.rs`, new: the folder. It lists us, looks a name up, removes our
+- `kit/crates/core/src/copies.rs`, new, where the workflow runs its unit tests: the folder. It lists us, looks a name up, removes our
   file, and removes old ones.
 - `bus.rs`: `claim` reads the fact and lists us; `Application::read` and `forward` ask the folder in a
   sandbox, and `caller_of` outside; the serving thread's end removes the file.
@@ -266,7 +268,9 @@ and they refuse whoever they cannot read.
 
 1. **The path is fixed:** `/run/user/<uid>/app/<id>`, never from `XDG_RUNTIME_DIR`. It must be there
    already. We make only `launch-1/<the bus's id>` under it, mode 700. A sub-sandbox has no such folder,
-   and one made by us would list nobody.
+   and one made by us would list nobody. The folder is opened once, by descriptor, and each part from
+   `<id>` on without following a link. (`app` itself is a link of Flatpak's own.) `<id>` and both of ours
+   must be the person's own and closed to others, or the start counts as one that cannot list itself.
 2. **The look goes through the open folder** (`fstatat`, links not followed), and wants a plain file of
    our user. A unique name is checked to be `:`, digits, `.`, digits before it is used as a file's name.
    So no sender can name a path.
@@ -274,17 +278,26 @@ and they refuse whoever they cannot read.
    A look that failed for any other reason than "no such file" is `Unreadable`: refused as
    `UnknownCaller`, and not remembered. Each look counts against `Questions`.
 4. **The second connection to the bus is not opened in a sandbox,** nor its process descriptors asked
-   for: nothing there uses them.
+   for: nothing there uses them. `GetId` is the one question added. The bus library sends one question
+   at a time, so it is a trip of its own; the connection not made saves more. The checks give the time
+   a start's claim takes with the rule and without it.
 5. **At the owner's end** the name is let go first, and the file removed after. The other way round, a
    second copy would meet an owner that is not listed.
-6. **A second copy removes its file when its call is answered or given up.** An app that hung and comes
+6. **The file belongs to the claim, not to the call.** It goes on every way out that does not own the
+   name, and stays when the start becomes the app: an owner that answers `Ending` sends the second copy
+   back to ask for the name, and it may then get it. An app that hung and comes
    back later then refuses that call. It is the same today outside: the caller has gone, so it cannot
    be read.
 7. **An owner that is not listed** is asked about again every 50 ms for 1 s, as one that is ending is.
    Then the start ends with 1 and a line of its own.
-8. **Old files** are removed once, when the name is owned: at most 1,000, older than a minute, never our
+8. **Old files** are removed once, by the owner of the name, after its first frame: at most 1,000, older than a minute, never our
    own. A clock that jumps can cost one second start its launch, never the owner its file.
-9. **The launch goes to the unique name that was looked up.** `forward` holds it in one variable from
+9. **A start that cannot list itself says so once in the log,** with the cause and no path. It runs, takes
+   no launch, and hands none over.
+10. **The folder stays the one that was opened.** Nothing of ours removes it. If something else removed
+   `launch-1` under a running app, its later copies would be refused until it ends.
+11. **The launch goes to the unique name that was looked up.** The stand-in did the same through
+   Flatpak's proxy. `forward` holds it in one variable from
    the look to the call; check 5 breaks that on purpose.
 
 **How the checks are seen to fail,** each time by one line changed:
@@ -293,7 +306,8 @@ and they refuse whoever they cannot read.
 - the look answers "not listed" for everyone, which is how an installed app behaves today: 1 and 2 fail;
 - the launch is sent to the app's name: 5 fails;
 - old files are never removed: 7 fails;
-- a folder that cannot be written ends the start, or the id is not compared: 8 fails;
+- the id is not compared, or the folder's mode: 8 fails;
+- all copies share one key of the rate: the dozen clicks in a second fail;
 - the new rule is on outside a sandbox too: 9 fails.
 
 ## Checks

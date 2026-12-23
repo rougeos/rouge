@@ -12,6 +12,8 @@
 //!   owned, it hands its own launch to the owner, after [`kit_core::launch::check_owner`], and
 //!   the launcher exits. A process that cannot serve (no second connection for reading callers,
 //!   a bus that gives no process descriptors, no thread) owns no name, and says so.
+//!   In a Flatpak's sandbox no question about a caller or an owner goes to the bus: a look in the
+//!   app's own folder tells its copies ([`kit_core::copies`], T661).
 //! - Each call, before any of the app's code sees it: a caller refused before is refused again
 //!   from memory, and one allowed before is allowed again (T584); otherwise its credentials are
 //!   asked on the second connection (`GetConnectionCredentials`), its process is read through
@@ -49,6 +51,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use kit_core::backend::Claim;
+use kit_core::copies::{self, Copies, Sandbox};
 use kit_core::launch::{self, Action, AfterCall, Caller, Known, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, Verdicts};
 use kit_core::opens::{JUDGE_INLINE, Judge, Judging, Opens};
 use kit_core::stuck::Stuck;
@@ -118,6 +121,17 @@ fn hold_before_release() {
     if !hold.is_zero() {
         eprintln!(r#"{{"event":"trace-launch","what":"hold","ms":{}}}"#, hold.as_millis());
         std::thread::sleep(hold);
+    }
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_HOLD_BEFORE_SEND_MS, a second start waits this
+/// long between its check of the owner and its call, so that a check can give the app's name to
+/// another program meanwhile (launches.py, `copies.owner-replaced`).
+fn hold_before_send() {
+    #[cfg(feature = "test-hooks")]
+    if let Some(ms) = std::env::var("KIT_TEST_HOLD_BEFORE_SEND_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        eprintln!(r#"{{"event":"trace-launch","what":"hold-send","ms":{ms}}}"#);
+        std::thread::sleep(Duration::from_millis(ms));
     }
 }
 
@@ -480,6 +494,15 @@ static SERVING: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
 /// is not kept opens nothing without one (T584), so its activate is never acted on here. It is
 /// what lib.rs acts on when this process serves no name.
 pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens, from_bus: Option<Option<Launch>>) -> Claim {
+    let began = Instant::now();
+    let claim = claim_name(id, own, actions, opens, from_bus);
+    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+        eprintln!(r#"{{"event":"trace-launch","what":"claimed","ms":{:.3}}}"#, began.elapsed().as_secs_f64() * 1000.0);
+    }
+    claim
+}
+
+fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens, from_bus: Option<Option<Launch>>) -> Claim {
     let Some(path) = object_path(id) else {
         eprintln!("kit: {} is not a bus name: this process owns nothing on the session bus", launch::printable(id));
         return Claim::First;
@@ -491,8 +514,12 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
             return Claim::First;
         }
     };
+    // Listed before the name is asked for, and until this start ends or lets the name go: held here
+    // and by what serves, so that every way out that does not own the name removes the file.
+    let sandbox = sandbox_of(&conn, id);
     let unit = launch::unit_name(id);
-    let shipped = (unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit.as_str());
+    // In a sandbox `/usr` is the platform's, and no unit of the app's is ours to go through.
+    let shipped = (matches!(sandbox, Sandbox::None) && unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit.as_str());
     let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
     // Read here, once, and kept: read at the first call, a moment with no free descriptor would
     // have every launch refused until the app ends.
@@ -508,14 +535,20 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
     }
 
     // What serving needs, before the name is asked for: a process that cannot serve owns nothing.
-    let Ok(credentials) = Connection::session_timeout(SETUP_WITHIN) else {
-        eprintln!("kit: {id} could not open a second connection to the session bus, to read its callers: it owns no name there");
-        return Claim::First;
+    // In a sandbox nothing is asked about a caller, so no second connection is made.
+    let credentials = if matches!(sandbox, Sandbox::None) {
+        let Ok(credentials) = Connection::session_timeout(SETUP_WITHIN) else {
+            eprintln!("kit: {id} could not open a second connection to the session bus, to read its callers: it owns no name there");
+            return Claim::First;
+        };
+        if let Some(missing) = no_process_fd(&credentials) {
+            eprintln!("kit: {id} owns no name on the session bus: {missing}; every launch from another process would be refused");
+            return Claim::First;
+        }
+        Some(credentials)
+    } else {
+        None
     };
-    if let Some(missing) = no_process_fd(&credentials) {
-        eprintln!("kit: {id} owns no name on the session bus: {missing}; every launch from another process would be refused");
-        return Claim::First;
-    }
     let Ok(wakeup) = Wakeup::new() else {
         eprintln!("kit: {id} cannot serve its name (no wakeup descriptor): it owns no name on the session bus");
         return Claim::First;
@@ -540,24 +573,29 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
     // One count of reads stuck in the kernel for the app, its judging of opens and its reads of
     // callers' roots together (kit_core::stuck).
     let stuck = Stuck::default();
-    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, Judge::new(opens, stuck.clone()), stuck, credentials));
+    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, Judge::new(opens, stuck.clone()), stuck, sandbox.clone(), credentials));
 
     let deadline = Instant::now() + HANDOVER_WITHIN;
     let mut is_last = false;
+    let mut is_unlisted;
     loop {
         match conn.request_name(id, fdo::REQUEST_NAME_DO_NOT_QUEUE, SETUP_WITHIN) {
             Ok(fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER) => {
                 let owned_at = Instant::now();
-                let claim = serve(conn, id.to_string(), Arc::clone(&shared));
+                let claim = serve(conn, id.to_string(), Arc::clone(&shared), sandbox);
                 return match from_bus {
                     Some(_) if claim == Claim::First && shared.serving.load(Ordering::Acquire) => first_call(&shared, owned_at),
                     _ => claim,
                 };
             }
-            Ok(fdo::REQUEST_NAME_REPLY_EXISTS) => match forward(&conn, id, own, shipped, Route::Claim) {
+            Ok(fdo::REQUEST_NAME_REPLY_EXISTS) => match forward(&conn, id, own, shipped, Route::Claim, &sandbox) {
                 Forward::Done(claim) => return claim,
-                Forward::OwnerGone if is_last => break,
-                Forward::OwnerGone => {
+                // An owner that is not listed may be one that is ending: the same wait.
+                again => {
+                    is_unlisted = matches!(again, Forward::NotListed);
+                    if is_last {
+                        break;
+                    }
                     std::thread::sleep(Duration::from_millis(50));
                     // One last ask after the last wait.
                     is_last = Instant::now() >= deadline;
@@ -573,7 +611,47 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
             }
         }
     }
+    if is_unlisted {
+        return Claim::Refused(format!("{id} is held on the session bus by a program that is not a copy of this app: nothing was sent to it"));
+    }
     Claim::Refused(format!("{id} is ending and its name is still held after {} s: start it again", HANDOVER_WITHIN.as_secs()))
+}
+
+/// Whether this start is in a Flatpak's sandbox, from its own root, and then its listing for its
+/// copies (T661). A root that cannot be read is not a sandbox's: callers are then asked about as
+/// outside one, and refused where they cannot be read. A sandboxed start that cannot list itself
+/// still runs, and says once why its other starts will not reach it.
+fn sandbox_of(conn: &Connection, id: &str) -> Sandbox {
+    let root = copies::root();
+    let is_sandboxed = if root == Path::new("/") { our_root().is_some_and(|(_, has_info)| *has_info) } else { root.join(".flatpak-info").exists() };
+    if !is_sandboxed {
+        return Sandbox::None;
+    }
+    let began = Instant::now();
+    let bus: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetId", &(), CREDENTIALS_WITHIN);
+    let listed = bus
+        .map_err(|e| format!("the session bus did not give its id: {}", launch::printable(&e.to_string())))
+        .and_then(|bus| Copies::list(&root, id, own_uid(), &bus, conn.unique_name().unwrap_or("")));
+    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+        eprintln!(r#"{{"event":"trace-launch","what":"listed","is_listed":{},"ms":{:.3}}}"#, listed.is_ok(), began.elapsed().as_secs_f64() * 1000.0);
+    }
+    match listed {
+        Ok(copies) => Sandbox::Listed(Arc::new(copies)),
+        Err(why) => {
+            eprintln!("kit: {id} could not list itself for its other copies ({why}): while it is open, starting it again does nothing");
+            Sandbox::Alone
+        }
+    }
+}
+
+/// The app's first frame is on screen: the serving thread then removes the files of copies that
+/// did not end well. Nothing outside a sandbox.
+pub(crate) fn first_frame() {
+    if copies::first_frame()
+        && let Some(shared) = held(&SERVING).as_ref()
+    {
+        shared.wakeup.wake();
+    }
 }
 
 /// What is missing for reading callers through process descriptors, if anything: the bus is
@@ -598,7 +676,10 @@ fn no_process_fd(conn: &Connection) -> Option<String> {
 /// JUDGE_WITHIN later. After a panic the gate is shut first, and the open still pending taken out
 /// and answered `Ending` (our launcher sends it again, and the bus starts a process for the name
 /// the close lets go): no launch is given by a process that no longer serves its name.
-struct Ended(Arc<Shared>, Connection);
+///
+/// This start's file among its copies goes after the name, and before the thread is counted as gone:
+/// a start that ends unseen may exit right after that.
+struct Ended(Arc<Shared>, Connection, Sandbox);
 
 impl Drop for Ended {
     fn drop(&mut self) {
@@ -606,19 +687,23 @@ impl Drop for Ended {
             shut(&self.0);
         }
         self.1.close();
+        self.2.unlist();
         set_released(&self.0);
         self.0.set_gone();
     }
 }
 
 /// Pumps the connection on a thread of its own: what came with the name first, then as it comes.
-fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
+fn serve(conn: Connection, id: String, shared: Arc<Shared>, sandbox: Sandbox) -> Claim {
     let ours = Arc::clone(&shared);
     let name = id.clone();
     shared.serving.store(true, Ordering::Release);
+    if matches!(sandbox, Sandbox::Listed(_)) {
+        copies::want_removal();
+    }
     let spawned = std::thread::Builder::new().name("kit-launches".into()).spawn(move || {
         // First, so that it is dropped last, on every way out (a panic in a handler included).
-        let _ended = Ended(Arc::clone(&ours), conn.clone());
+        let _ended = Ended(Arc::clone(&ours), conn.clone(), sandbox.clone());
         let conn = conn;
         if serving_ends_at_once() {
             return;
@@ -636,6 +721,8 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
                 hold_before_release();
                 conn.release_name(&name, RELEASE_WITHIN).ok();
                 is_released = true;
+                // After the name: a copy that met an owner not listed would send it nothing.
+                sandbox.unlist();
                 set_released(&ours);
                 drain(&conn);
                 // Read no more: nothing is answered from here on, by this thread or any other.
@@ -649,6 +736,14 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
             }
             if sources[1].is_readable() {
                 ours.wakeup.clear();
+                if copies::take_due()
+                    && let Sandbox::Listed(copies) = &sandbox
+                {
+                    let removed = copies.remove_old();
+                    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+                        eprintln!(r#"{{"event":"trace-launch","what":"old-files","removed":{removed}}}"#);
+                    }
+                }
             }
             if sources[0].is_readable() && conn.pump_incoming().is_err() {
                 gone = true;
@@ -892,19 +987,23 @@ enum Forward {
     /// The owner ended, or is ending, and the call is known not to have reached it: ask for the
     /// name again.
     OwnerGone,
+    /// This start is in a sandbox, and the owner is not listed as a copy of the app: nothing was sent.
+    NotListed,
 }
 
 /// Hands this start's launch to the owner of `id`, once the owner is checked. `shipped`: the
 /// app's unit, when the image ships it.
 /// `route`: this start's own (Claim inside the app's unit, ThroughUnit from a terminal).
-fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>, route: Route) -> Forward {
+/// `sandbox`: this start's, where the owner must be a listed copy. The launch goes to the unique
+/// name that was checked, never to `id`, which may change hands between the check and the call.
+fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>, route: Route, sandbox: &Sandbox) -> Forward {
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
     let owner = match owner {
         Ok(o) => o,
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Forward::OwnerGone,
         Err(e) => return Forward::Done(Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string())))),
     };
-    let read = caller_of(conn, &owner, own_uid(), &Stuck::default(), CREDENTIALS_WITHIN);
+    let read = sandbox.look(&owner).unwrap_or_else(|| caller_of(conn, &owner, own_uid(), &Stuck::default(), CREDENTIALS_WITHIN));
     if read == Read::Gone {
         return Forward::OwnerGone;
     }
@@ -916,9 +1015,10 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
             return Forward::OwnerGone;
         }
     }
-    if let Err(why) = launch::check_owner(read.caller(), own_uid(), shipped) {
+    if let Err(why) = launch::check_owner_read(&read, own_uid(), shipped) {
         let is_held_elsewhere = launch::is_held_elsewhere(route, shipped, &why);
         let line = match why {
+            OwnerRefusal::NotACopy => return Forward::NotListed,
             OwnerRefusal::Unknown => format!("{id} is held on the session bus by a process that could not be read: nothing was sent to it"),
             OwnerRefusal::OtherUser => format!("{id} is held on the session bus by another user's process: nothing was sent to it"),
             OwnerRefusal::Sandboxed(cgroup) => format!("{id} is held on the session bus by a sandboxed app ({}): nothing was sent to it", launch::printable(&cgroup)),
@@ -940,6 +1040,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
     let Some(path) = object_path(id) else { return Forward::Done(Claim::First) };
     // An open answered `Busy` (the app judges another open's slow paths) is sent again to the
     // same owner, every BUSY_AGAIN_EVERY, until FORWARD_OPEN_WITHIN from the first send.
+    hold_before_send();
     let first_sent = Instant::now();
     let (e, name) = loop {
         let answer: Result<(), _> = match own {
@@ -999,7 +1100,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
     match owner {
         Ok(_) => {
-            if let Forward::Done(claim) = forward(conn, id, own, Some(unit), Route::ThroughUnit) {
+            if let Forward::Done(claim) = forward(conn, id, own, Some(unit), Route::ThroughUnit, &Sandbox::None) {
                 return claim;
             }
         }
@@ -1020,12 +1121,12 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
     let deadline = Instant::now() + UNIT_WITHIN;
     let mut asked = Instant::now();
     loop {
-        match forward(conn, id, own, Some(unit), Route::ThroughUnit) {
+        match forward(conn, id, own, Some(unit), Route::ThroughUnit, &Sandbox::None) {
             Forward::Done(claim) => return claim,
-            Forward::OwnerGone if Instant::now() >= deadline => {
+            Forward::OwnerGone | Forward::NotListed if Instant::now() >= deadline => {
                 return Claim::Refused(format!("{unit} was started and {id} did not take its name within {} s: nothing was sent", UNIT_WITHIN.as_secs()));
             }
-            Forward::OwnerGone => {
+            Forward::OwnerGone | Forward::NotListed => {
                 // Nobody holds the name: the unit may have been ending when it was asked (its
                 // closing lets the name go first), and that start did nothing. Asked again; the
                 // manager queues a start behind a stop under way.
@@ -1059,6 +1160,9 @@ struct Application {
     /// a bound and counted here past it.
     stuck: Stuck,
     uid: u32,
+    /// Where its callers are looked up when it is in a sandbox; the connection below is then none,
+    /// and never made.
+    sandbox: Sandbox,
     /// A connection of its own for credentials questions, asked while a call is handled; made
     /// again, at most once a second, when it fails.
     credentials: Mutex<(Option<Connection>, Instant)>,
@@ -1072,7 +1176,7 @@ struct Application {
 struct NotTaken(Refusal, String);
 
 impl Application {
-    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, judge: Judge, stuck: Stuck, credentials: Connection) -> Self {
+    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, judge: Judge, stuck: Stuck, sandbox: Sandbox, credentials: Option<Connection>) -> Self {
         Self {
             id: id.to_string(),
             shared,
@@ -1080,7 +1184,8 @@ impl Application {
             judge,
             stuck,
             uid: own_uid(),
-            credentials: Mutex::new((Some(credentials), Instant::now())),
+            sandbox,
+            credentials: Mutex::new((credentials, Instant::now())),
             rate: Mutex::new(Rate::default()),
             questions: Mutex::new(Questions::default()),
             verdicts: Mutex::new(Verdicts::default()),
@@ -1100,7 +1205,12 @@ impl Application {
     /// that is slow can leave callers not yet known refused for a second more. Not asked for a
     /// call that finds the gate shut at the top of the handler; one already past it when the gate
     /// shuts is still read, within its bounds.
+    ///
+    /// In a sandbox, one look in the app's folder, and none of this.
     fn read(&self, unique: &str) -> Read {
+        if let Some(read) = self.sandbox.look(unique) {
+            return read;
+        }
         let began = Instant::now();
         let mut held = self.credentials.lock().unwrap();
         if held.0.is_none() && held.1.elapsed() >= RECONNECT_EVERY {
@@ -1142,14 +1252,14 @@ impl Application {
                 }
                 let verdict = launch::check_read(&read, self.uid);
                 self.verdicts.lock().unwrap().note(unique, &read, &verdict, now);
-                let cgroup = read.caller().map(|c| c.cgroup.clone()).unwrap_or_default();
+                let cgroup = read.group().to_string();
                 if let Err(why) = verdict {
                     return Err(NotTaken(why, cgroup));
                 }
                 cgroup
             }
         };
-        self.rate.lock().unwrap().allow(&cgroup, now).map_err(|why| NotTaken(why, cgroup.clone()))?;
+        self.rate.lock().unwrap().allow(launch::rate_key(&cgroup, unique), now).map_err(|why| NotTaken(why, cgroup.clone()))?;
         Ok(cgroup)
     }
 
