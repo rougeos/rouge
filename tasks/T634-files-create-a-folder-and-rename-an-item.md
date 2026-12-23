@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:19Z
+updated: 2026-12-23T07:35Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t634-files-actions: New folder and rename
@@ -25,6 +25,9 @@ The design preview must work with sample items only. The actual operations are a
   - Press Shift-Command-N and try Projects for a conflict, then choose a different name. Return saves and Escape cancels.
   - Select one item and press Return to rename it. The field shows the full name. Automatic selection before the extension is pending in T639.
   - your turn: Does the name dialog feel right, or what should change?
+- 2026-12-23T07:27Z agent, iteration 2: Accepting an unchanged name now closes Rename and keeps the selection. There is no rename request or conflict warning.
+  - Try Return twice on Book list.txt. A change of capitalization still counts as an edit. An existing name such as Projects still gives a warning.
+  - your turn: How do Rename and New Folder feel with these cases?
 
 ## Done when
 
@@ -47,3 +50,12 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T06:16Z preview: canvas kit/t634-files-actions: New folder and rename
 - 2026-12-23T06:17Z Coordinator inspected the sample browser, Rename and conflict renders. The preview uses sample entries, with no user files touched. Selection of the filename stem is pending Kit T639.
 - 2026-12-23T06:19Z The preview is available and waiting on design feedback. The task thread and message listeners remain active.
+- 2026-12-23T07:17Z Applied the d3866e918 canvas launcher change locally. Reopening this preview can reuse its current module without waiting for unrelated builds. The dialog and sample data are unchanged.
+- 2026-12-23T07:26Z Kit’s rename operation reports a collision for a name renamed to itself. The current sample disables confirmation in that case. Updating it so accepting the original name ends editing without a request.
+- 2026-12-23T07:27Z Unchanged names close the dialog without calling the save handler. A case-only edit still reaches that handler. The focused typecheck passed and the four light and dark samples drew. The original-name action is enabled and the true collision still disables confirmation.
+- 2026-12-23T07:28Z Kit T639 landed on main at 1d35177c5. Try selecting the name stem at first focus for an ordinary file. Select the whole name for a folder or a file with no usable extension, including .profile. Keep a real pointer click responsible for its own caret.
+- 2026-12-23T07:28Z T639 is on the remote main branch at 1d35177c5. Preparing initial selection separately so the existing preview stays usable while checking native module availability.
+- 2026-12-23T07:29Z Kit confirmed I should start one matching build. The documented native-input comparison found no match among 38 stamped modules. One offscreen draw is queued with reuse enabled under the normal lock.
+  - The staged dialog preserves a file’s final extension only when the base and suffix are both nonempty. Folders, a lone dotfile, a trailing dot and names without extensions select the entire name.
+- 2026-12-23T07:32Z The shared queue began at 07:29:16 UTC. After three minutes, one native build remains ahead. The staged module targets 1d35177c5. Newer revisions require their own input comparison.
+- 2026-12-23T07:35Z The native build acquired the shared lock at 07:35:35 UTC, after 6 minutes 19 seconds in the queue. The existing preview is still available.

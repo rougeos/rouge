@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T05:48Z
+updated: 2026-12-23T07:27Z
 ---
 
 ## Goal
@@ -100,3 +100,4 @@ Lean: 1
   - Not yet seen: a staged image's version (the next update of the lab PC shows it), aarch64 (the Mac's VM), the Release's title and notes (that step was skipped in this run, see the entry before), and the two builds of one commit
 - 2026-12-23T05:48Z checked: The registry holds a tag with the version for each published build, and the Release's title and notes show it
 - 2026-12-23T05:48Z Coordinator: main's run 51251845661 (02ec9cc1) is read, green on every job in 48.4 min, and is the first to publish end to end with a version: tags rouge-dev:1.20261223.3346 and latest written (the tag tool's read-back in use, no stale reading this time), and the Release replaced as 'rouge-dev 2026-12-23.3346' with its four files and the version in its notes. So the second item holds. Its first item is seen for the running image on the lab PC and, in this run, on the aarch64 disk started under emulation ('booted ... version 1.20261223.3346'); the staged image's version is still to be seen, with T265's check on the lab PC
+- 2026-12-23T07:27Z Coordinator: bootc status on the lab PC (x86_64) shows the versions of the running image and of the one kept (1.20261223.3401 and 1.20261223.3262). aarch64 is still to be read

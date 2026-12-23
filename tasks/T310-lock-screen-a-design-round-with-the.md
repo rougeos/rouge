@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T06:39Z
-waiting: the owner
+updated: 2026-12-23T07:02Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -278,6 +277,19 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - live now; switch Background between Their wallpaper and Their wallpaper, blurred
   - waiting for: nothing yet, unless something still moves
 - 2026-12-23T06:39Z agent, state: building: people with different backgrounds, and the blur fade between them
+- 2026-12-23T06:45Z agent, iteration 30: Gold to wallpaper, and wallpaper to wallpaper, cross with a blur fade
+  - Background has a new choice, Each their own: Ada has the gold, Tomás their wallpaper, Mei their wallpaper blurred. Choose another person (the pictures at the top right, or the arrow keys) to see each crossing
+  - the time crosses too, from lit by the gold to plain white; the date stays still
+  - two people who both have the gold still change color as before, with no crossing
+  - it takes 0.6 s, as the gold's change of color. One background into another, under Background, has 0.3 s to compare
+  - locking again now comes back to the person who was signed in, not always to the first
+  - live now, no need to reopen the preview
+  - waiting for: does the crossing look right, and 0.6 s or 0.3 s
+- 2026-12-23T06:55Z owner: Yeah that's good.
+  - Now last item of work: here on my mac, gold is too slow. Can we optimize performance without changing the look? Could this be written as a custom shader or something?
+- 2026-12-23T06:55Z agent, state: seen
+- 2026-12-23T06:55Z agent, state: looking at where the gold spends its time; it is already our own GPU shader, so I measure first
+- 2026-12-23T07:02Z agent, state: found the main cost: the shafts of light were worked out 36 times a pixel, twice a frame, where once gives the same picture. A new build is queued behind other agents' builds; I measure before and after, then post
 
 ## Done when
 
@@ -384,3 +396,12 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T06:35Z Owner, 2026-12-23 06:34Z, in the thread: 'Ok. What's left is testing the transition between gold to wallpaper when one user has set the wallpaper as their lock screen. We might want to crossblurfade in that case. Same in between two wallpapers actually. Also, there's a weird bug where moving from the wappaper to the wallpaper blurred option moves some elements on screen.'
   - Read as: iteration 28 (the password field's focus, 78adadc5) is accepted by the 'Ok.'
   - Being worked on now, after a restart of the session
+- 2026-12-23T06:45Z Two iterations for the owner's 06:34Z remark, committed, not pushed.
+  - Iteration 29 (d7f77c36a): the blurred wallpaper no longer moves. It was drawn larger than the screen and its stand-in picture lays out its blocks by its size; now the same picture at the same place. The clock, the person and the bar were compared in the tree of both backgrounds: same places.
+  - Iteration 30: people with different backgrounds (Each their own), one crossing into another with a 12 pt blur fade over 0.6 s (0.3 s to compare), the time included.
+  - Checked off screen: a picture in the middle of gold to wallpaper shows both, blurred, with the time whole; the settled gold entry is the same picture as before, byte for byte, light and dark; type check clean.
+  - Not checked: the middle of a crossing between two wallpapers (the pictures fell at its ends), and the feel of the motion, which is the owner's to judge.
+  - The library's CrossFade takes a new length, 600 ms, for a whole screen's background.
+- 2026-12-23T06:55Z Owner, 2026-12-23 06:55Z, in the thread: 'Yeah that's good. Now last item of work: here on my mac, gold is too slow. Can we optimize performance without changing the look? Could this be written as a custom shader or something?'
+  - The first sentence settles iterations 29 and 30: the blur fade between backgrounds, at its default 0.6 s (a841a4726).
+  - Next: measure the gold's cost on the GPU, then make it cheaper with the same picture.
