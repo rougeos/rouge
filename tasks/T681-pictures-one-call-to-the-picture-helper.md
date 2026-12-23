@@ -5,7 +5,7 @@ status: queued
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:01Z
+updated: 2026-12-23T08:08Z
 ---
 
 ## Goal
@@ -46,3 +46,7 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 - 2026-12-23T08:01Z Asked by the apps side, to go in the proposal: a request for the facts alone (the picture's own size and page count), with no pixels.
   - Preview wants it when it opens a document, to size its window before the picture is ready.
   - Quick Look stays at one call: the facts come with its picture.
+- 2026-12-23T08:08Z Proposed for the open file that Quick Look and T681 take: a small type with the descriptor and close, which Node's FileHandle already satisfies.
+  - A file opened by native code (T690) then fits, with no path opened again. As far as known, Node has no public way to make a FileHandle from a descriptor.
+  - T681 never closes the file; whoever opened it does, once the call has settled. Quick Look closes what its caller's open gave it.
+  - Waiting for the kit coordinator's word on the type.

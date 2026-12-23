@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:04Z
+updated: 2026-12-23T08:08Z
 ---
 
 ## Goal
@@ -52,3 +52,12 @@ It blocks the first real installed app (T245, T656). A program of the image with
 - 2026-12-23T08:04Z The coordinator read the design note (kit/docs/proposals/second-start.md) and accepted it.
   - The private /tmp change lands first and alone, then the rule for sandboxed copies; both outside readers read each.
   - Added: a launch is sent to the owner's unique name, never to the app's name, so it cannot reach whoever takes the name in between.
+- 2026-12-23T08:06Z The first change is written, on kit/t661-private-tmp: an app with a private /tmp takes launches.
+  - the coordinator's idea was tried and works: such an app can still read a caller's name, and Flatpak's bus proxy is refused by it, so a sandboxed app that has no scope is not let in
+  - it applies only where the app's own user map shows such a namespace, never because a read failed
+  - a remote job builds it, runs the launch checks, and breaks the rule twice to see the new checks fail
+  - the real case needs the image: the check container lets no process make a user namespace
+- 2026-12-23T08:08Z The rule for a private /tmp never applies inside a Flatpak's sandbox, whose user map looks the same (asked by the coordinator; a unit test).
+  - read on the image by the base system: the user map is the one line the rule asks for
+  - the temporary-folder task does not wait for this; it lets the image make /tmp itself private afterwards
+  - the prompt for the two outside readers is written; the remote job waits for a slot

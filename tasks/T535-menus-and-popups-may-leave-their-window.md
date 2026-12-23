@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:05Z
+updated: 2026-12-23T08:06Z
 ---
 
 ## Goal
@@ -495,3 +495,6 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T08:05Z Found by T642's agent, by reading: an overlay opened from inside a popup, replacing another in one commit against the same anchor and side, never learns where its anchor is. The second submenu would not open.
   - Where: kit/crates/backend-rune/src/overlay.rs, attach(): its watch has no name of its own, so it takes the old one's place. A name from the overlay's own node would do.
   - To be fixed, with a check that fails first, before this task's switch is turned on.
+- 2026-12-23T08:06Z Taken from the coordinator (#4401): the fault in attach() (kit/crates/backend-rune/src/overlay.rs), found by reading.
+  - Read there: the zero-size watch handed to popups::want is made with no key, unlike the stand-in for a point, which has one from the node's id.
+  - Order: first T624's remote run is read; then a check that opens a second submenu replacing the first in one commit and fails; then the name. The popups' switch stays off until it is in.

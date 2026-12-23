@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:04Z
+updated: 2026-12-23T08:09Z
 ---
 
 ## Goal
@@ -421,3 +421,8 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The new cases pass at both scales (light and dark over two known colors, repainted, the first frame, a panel that jumps, a panel alone).
   - The control, main's backend under the new check: 35 pass, 10 fail, as wanted.
   - The fault: on a resize the new strip shows the tint over a backdrop that is not blurred, for one frame. Likely cause, not yet confirmed: the new rectangle is told one commit after the resized frame; our opaque background hid that before.
+- 2026-12-23T08:09Z The resize's flash: cause confirmed in the code, fixed in a90f02d5a on kit/t530-chrome-ground (signed, [skip ci]), not yet run.
+  - Cause: the resized content and the new rectangle were not in the same commit. The rectangle was told after the frame was drawn, so it went with the next one.
+  - Fix: the rectangle is told before the frame is painted, from its layout, on every frame. An element that moves on a curve is still told one frame late.
+  - The same commit matches our shape and material objects to a window by address and by the surface being alive, for an app whose window is closed and opened again.
+  - Job 20261223-080934-74d5 runs the check three times, then twice with the backend as it was before, and measures what the extra layout read costs a resize.

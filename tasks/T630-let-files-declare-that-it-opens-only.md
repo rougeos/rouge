@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:00Z
+updated: 2026-12-23T08:19Z
 parent: T594
 ---
 
@@ -53,3 +53,7 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
   - One slip: the launcher's declaration tests were run once on the owner's Mac (node only, small temporary folders it removes), against the brief's rule that nothing is tested there. They run on the build machine from now on.
   - Its first job on the build machine: 20261223-075548-1897.
 - 2026-12-23T08:00Z Waiting for a slot on the build machine: job 20261223-075548-1897 was 11th in the line when sent, 10th now. The code, the checks, the documents and the outside readers' prompt are written; nothing else of T630 can go on before the job's result.
+- 2026-12-23T08:19Z First job on Linux (20261223-075548-1897, at 7bfe58e7a):
+  - the change's own checks all pass: launches.within.* 21 of 21, launches.from-bus.not-in-home, the core's unit tests (opens 24, launch 27) and the launcher's node tests (18);
+  - 11 other checks of the launches part failed and 1 was unjudged. The job built the native module without the checks' hooks, my script's mistake, and several of the lines say so. That this explains all of them is not shown yet;
+  - the whole part is run again with the hooks: 20261223-081931-4792.

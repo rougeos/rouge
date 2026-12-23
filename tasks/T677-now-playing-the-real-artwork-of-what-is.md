@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:00Z
+updated: 2026-12-23T08:15Z
 ---
 
 ## Goal
@@ -76,3 +76,7 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - It waits for T642 on main: a picture went missing in my own drawing, which is T672's fault, fixed on T642's branch.
   - Not seen yet: the motion itself.
   - Step 1 is still waiting for a slot of the remote machine (place 6).
+- 2026-12-23T08:15Z First remote run of step 1 (x86_64, at 0b81ba542): it compiles with no warning.
+  - Passed: the unit tests (13 of the program, 38 of the helper), the player's checks, the licence list.
+  - Not shown: the program's own checks stopped before the first one, a fault of the script's reader (it lost the second of two lines that came together); fixed. The package's tests ran, but my filter hid their result.
+  - Next: the run again at the head with both put right, after T689's tests.

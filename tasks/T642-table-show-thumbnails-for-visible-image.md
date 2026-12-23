@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:01Z
+updated: 2026-12-23T08:18Z
 parent: T524
 ---
 
@@ -88,3 +88,5 @@ Please provide a way to show an already decoded picture in the icon slot and req
   - Not judged by it: scale 2, the prototypes, the Tasks app and the examples (the job stops at its first red step), and x86_64 (it starts only after a green arm64).
   - The check's fix has a test that must fail when a row's text is 1 pt low, with an icon, with a picture 8 pt wide and with neither. Over the pictures of two hosted runs it turns the red ones green and leaves 341 other entries green.
   - Committed, not pushed: it goes up with main once T672 has landed, for one full run.
+- 2026-12-23T08:18Z Main is merged in with T672 (landed as 44b754031), and the check's fix is pushed: head 632603607, 33 files, +1773 -52 against main. The coordinator is asked for the full run on it.
+  - Checked on this head: types, the shard list, the react package's 42 tests, the picture check's own tests. Nothing native has run on it yet.
