@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t496
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T19:00Z
+updated: 2026-12-23T19:45Z
 blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
 waiting: the owner
 parent: T118
@@ -87,3 +87,4 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Both readers retained their text after recovery into a copy. The controller ignores repeated recovery and events from a closed editor. Unsaved text is lost on quit if the database still rejects writes.
 - 2026-12-23T19:00Z I reviewed and verified the T978 controller at a07196991 on top of T970. Keep one reporter and the dirty reader mounted while asking. In the nine controlled cases Kit received counts only. A failed registration can still leave a gap, and a non-last window needs separate Close handling.
   - The preview stays unchanged. T977 asks about a separate recovery copy after a failed save.
+- 2026-12-23T19:45Z T997 follow-up for empty and failed saves. Use the title as the accessible name and keep the explanation in the description as in T544.

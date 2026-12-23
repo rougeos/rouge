@@ -1,11 +1,11 @@
 ---
 id: T879
 title: Shell surfaces: a menu opens out of the menu bar
-status: in-progress
+status: done
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:54Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Everything of the bar needs it: the system menu, the apps' menus, the Control Ce
 - [x] `Menu` works from a trigger inside a `<ShellSurface>`, with the interface it has in an app's window
 - [x] The menu has the keyboard while it is open, though the bar itself never takes it, and gives it back to the window that had it
 - [x] A press anywhere else closes it, on another window and on the desktop too; going along the bar with a menu open switches menus
-- [ ] Checks on our compositor, seen to fail without the change; a run read; changes.md; landed
+- [x] Checks on our compositor, seen to fail without the change; a run read; changes.md; landed
 
 ## Log
 
@@ -99,3 +99,9 @@ Everything of the bar needs it: the system menu, the apps' menus, the Control Ce
   - Item 3: going along the bar is shown by slide and side, a press on a window by outside. A press on the desktop is checked by the compositor's bar_menus with a probe client only; shell-menus gets that check with our own Menu in its next job.
 - 2026-12-23T18:54Z checked: A press anywhere else closes it, on another window and on the desktop too; going along the bar with a menu open switches menus
 - 2026-12-23T18:54Z Item 3: a press on the desktop closes a bar's menu, now also with our own Menu: shell-menus.desktop (gh-51408385395). It lands with T535's branch kit/d-screen-readers.
+- 2026-12-23T20:09Z checked: Checks on our compositor, seen to fail without the change; a run read; changes.md; landed
+- 2026-12-23T20:09Z done
+
+## Result
+
+On main in c57e6e201 with its last check (a menu's size after a change of scale), the rest earlier on 2026-12-23; kit run 51420238207 and desktop run 51420244117, read job by job (Linux arm64 and macOS).

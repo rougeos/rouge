@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:57Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ A hook that gives the size in points and changes when the layout does, at most o
 
 ## Done when
 
-- [ ] The hook gives the right size on the first frame, after a resize, after a change of the display's scale and in a second view beside the first
+- [x] The hook gives the right size on the first frame, after a resize, after a change of the display's scale and in a second view beside the first
 - [x] An app that does not use it pays nothing; one that does draws no extra frame while its size stands still
 - [x] An example in the docs: a picture asked for again only when the drag of the window's edge has ended
 - [ ] Green on arm64, x86_64 and macOS; Preview's author told
@@ -84,3 +84,9 @@ A hook that gives the size in points and changes when the layout does, at most o
   - a held window laid out without the kept size: first-size.told.kept and .made.kept;
   - every size told: first-size.told for a document.
   - Not run: macOS and x86_64. The head is with the coordinator for tree D.
+- 2026-12-23T20:09Z Step 2 is on main in 05f486fcf: a loading window is laid out at its size before its first frame. Its author reads the macOS lines and closes the task.
+- 2026-12-23T20:09Z checked: The hook gives the right size on the first frame, after a resize, after a change of the display's scale and in a second view beside the first
+- 2026-12-23T20:09Z On main in tree D (8297f3d5e). Read in its run (51420238207), 0 failures:
+  - Linux arm64: first-size and view-size, a change of the display's scale among them;
+  - macOS: both, each of the five windows with its picture in its first frame.
+  - x86_64 still to read.

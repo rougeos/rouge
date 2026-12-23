@@ -1,11 +1,11 @@
 ---
 id: T947
 title: Table — Navigate into a folder without choosing it for Open
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:16Z
+updated: 2026-12-23T19:34Z
 parent: T935
 ---
 
@@ -72,3 +72,8 @@ A Table with report.txt, a folder link to Projects and an unavailable file link 
 - 2026-12-23T18:49Z checked: Exercise mouse, keyboard and accessible activation. The user can enter Projects, but neither link is confirmed. A disabled file stays inert. Tell Apps T943 how to wire it.
 - 2026-12-23T19:16Z The x86_64 half of run 51404439871: the build, conformance and all four behavior shards are green, the new part among them.
   - unit-pictures is red there on four checks of the installed apps' list. The base's own run without this change (51398035679) fails the same four, so they are not this work's. The coordinator is told.
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in f82de69ee; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:57Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ What is asked: a window's size is something an app can read when it changes and 
 
 ## Done when
 
-- [ ] An app can read its window's size as it changes, and open its window at a size it gives; the size from the package file is the first size only
-- [ ] The same call works for a kept app's reopened window
+- [x] An app can read its window's size as it changes, and open its window at a size it gives; the size from the package file is the first size only
+- [x] The same call works for a kept app's reopened window
 - [x] kit/docs/app-structure.md says how an app keeps and restores the size, with the template doing it; changes.md has the entry
 - [x] Whether the compositor restores a reopened window's place is put as a question, with what other systems do
 
@@ -52,3 +52,8 @@ What is asked: a window's size is something an app can read when it changes and 
   - a held window laid out without the kept size: first-size.told.kept and .made.kept;
   - every size told: first-size.told for a document.
   - Not run: macOS and x86_64. The head is with the coordinator for tree D.
+- 2026-12-23T20:09Z On main in 8297f3d5e: an app hears its window's size when the person has let go, and opens at the size it gives. Its author reads the macOS lines and closes the task.
+- 2026-12-23T20:09Z checked: An app can read its window's size as it changes, and open its window at a size it gives; the size from the package file is the first size only
+- 2026-12-23T20:09Z checked: The same call works for a kept app's reopened window
+- 2026-12-23T20:09Z On main in tree D (8297f3d5e). Read in its run (51420238207): kept-size, 10 checks on Linux arm64, 0 failures.
+  - On macOS the check ended on an import it did not need, mended by the coordinator; then 7 of 7 (51424027439). x86_64 still to read.

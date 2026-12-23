@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T19:32Z
+updated: 2026-12-23T20:07Z
 ---
 
 ## Goal
@@ -33,3 +33,9 @@ A leaving element stays where it was on screen while it fades, whatever its pare
   - A row that loses its second word: 43 points to the side from the first frame. CrossFade with an instant resize, in a centered parent: 44 points. A box that moves twice: 43 one way, then 13 the other.
   - So it does not slide, it jumps at once and fades there. The eye reads that as a slide.
   - A repair is written as a proposed renderer patch (leaving-keeps-its-place, against ebdc7cf0). It is being compiled and checked, with a list of every place it moves in the designs we have checks for.
+- 2026-12-23T20:07Z The repair was built and played (job gh-51419770027, arm64, head 32cfbb4a7): all 8 leaving-place checks pass in 3 of 3 plays, what leaves is at its place in every frame.
+  - The 13 other parts that hold something that leaves: 750 checks passed, none failed.
+  - The same job listed everything the repair moves. Two of those were wrong, and the rule is narrower now:
+  - a box pushed by a line above it that gets taller (the motion page) was held; it carries what leaves it again,
+  - and a box on its way on a spring was taken for one that jumped when something else changed (the bar's title, 2 to 3 points).
+  - Next: the same job again with both cases in the check, and with the accepted now playing title (T313) played, for its figures.

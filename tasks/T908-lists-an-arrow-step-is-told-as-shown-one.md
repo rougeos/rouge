@@ -1,11 +1,11 @@
 ---
 id: T908
 title: Lists: an arrow step is told as shown one to two frames later once the list scrolls
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:03Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -118,3 +118,8 @@ Not known: whether the frame itself is late on the screen, or only the report of
   - With our compositor: shell-menus 14 and focus 10, all pass. My own job could not judge those two parts.
   - Four lines are not judged, all of launches, for rights the runner does not give.
   - What is left is the landing.
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in f18e71d70: with something moving, a key is answered on the screen after 25 ms where it took 40, a click after 25 where it took 55; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

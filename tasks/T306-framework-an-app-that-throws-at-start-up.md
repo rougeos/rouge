@@ -1,11 +1,11 @@
 ---
 id: T306
 title: Framework: an app that throws at start-up shows a blank window and says nothing
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T19:18Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ An app that fails to start must say so: one line on its error output with the er
 
 - [x] A check: a bundle that throws at start-up exits non-zero with one line naming the error, and leaves no window; seen failing first
 - [x] The same for an error in the first render
-- [ ] Landed on main on a run the coordinator has read
+- [x] Landed on main on a run the coordinator has read
 
 ## Log
 
@@ -46,3 +46,9 @@ An app that fails to start must say so: one line on its error output with the er
   - Not run by me: macOS, x86_64, and what needs our own compositor.
 - 2026-12-23T19:18Z checked: A check: a bundle that throws at start-up exits non-zero with one line naming the error, and leaves no window; seen failing first
 - 2026-12-23T19:18Z checked: The same for an error in the first render
+- 2026-12-23T20:09Z checked: Landed on main on a run the coordinator has read
+- 2026-12-23T20:09Z done
+
+## Result
+
+On main in ae45e0aeb: an app that fails before anything is on the screen ends, with one line that names the error; kit run 51420238207 and desktop run 51420244117, read job by job (Linux arm64 and macOS).

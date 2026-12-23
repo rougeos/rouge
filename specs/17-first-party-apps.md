@@ -64,6 +64,17 @@ T989 measured the first 24 results after parsing and matching each of two public
 
 T989 let an obsolete read finish. In the follow-up trial (T993), replacing an active source while two readers ran and two more waited could cancel the old read and lose its replacement. Reserving one pending request per admitted source kept the latest version of all four catalogs through six changes each. Both shutdown and normal completion released every reader and catalog file. The limits in that trial are experimental. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
 
+**Open in Q527 (T1003).** The Store could run the reader in a WebAssembly worker or ship a native helper for each architecture. The worker ends with the Store. The helper needs its own shutdown and memory limits. Both still need a packaging test with licenses, catalog access and measurements on the installed Linux app. Q522 covers keeping an index between launches separately.
+
+T1000 compared the same reader over three rounds per catalog on one arm64 Mac. Linux built the WebAssembly module. The labels below identify the catalogs. The times are medians from worker creation through receiving the first 24 matches, excluding the Store window.
+
+| Catalog | Matches | Native helper | Fresh WebAssembly module | Reused module |
+| --- | ---: | ---: | ---: | ---: |
+| x86_64 | 3,425 | 227 ms | 307 ms | 275 ms |
+| aarch64 | 2,991 | 206 ms | 299 ms | 258 ms |
+
+The reader output and both the first page and complete listings matched. Six worker stops during parsing took at most 0.89 ms. Truncated input never published a partial listing. The module used 1.25 MiB of a 32 MiB limit on its linear memory. That limit excludes the worker’s input, output and JavaScript heap. In separate runs the Node process peaked at 144–150 MB with a fresh module and 127–131 MB with the native helper, whose own peak was under 4 MB.
+
 ## Installing and updating apps
 
 [The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
