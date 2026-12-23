@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A window whose first frame already has what was made at the size it is shown** (T865;
+  `packages/react/src/viewSize.ts`). `useViewSize` in a `<Window isLoading>` has its size before the
+  window is shown, and `useDisplayScale` its scale. So an app that makes a picture for them has the
+  rest of the 150 ms to finish it and take `isLoading` away: the first frame holds the picture.
+  - With `initialContentSize` the size is the one the window opens at, and the only one told.
+  - Nothing to change in an app that follows no size, or whose window is not loading: a view added to
+    an open window still has its size one render later. Past the 150 ms the window opens on its
+    loading state, as before.
+  - Our compositor says the display's scale in time. Where it comes after the first frame, the picture
+    is asked for once more, at the right one.
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
@@ -494,7 +504,7 @@ Each entry says what changed, and one of:
   - `{ width, height }` in points, of an element that the same component draws and names by `ref`. The
     component renders again when the size changes, and not for a move or a scroll.
   - `undefined` means "not laid out yet" and nothing else. So it is in the first render; the real size
-    comes one render later, and the first frame is drawn without it. An off-screen picture is rendered
+    comes one render later, and the first frame is drawn without it unless the window waits (above). An off-screen picture is rendered
     once, before its layout, so there it is always `undefined`.
   - In a window that opens at its document's size (`initialContentSize`) the first size is the one it
     opens at, never one from before.

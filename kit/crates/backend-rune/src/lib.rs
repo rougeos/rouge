@@ -688,7 +688,9 @@ impl Backend for RuneBackend {
                         launches::first_content(tx, has_content);
                         launches::show(&app);
                         // Held until it has content: what was applied before, if anything.
-                        first_content::applied(has_content, None, None, false);
+                        if first_content::applied(has_content, None, None, false) {
+                            host.lay_out_held();
+                        }
                     } else {
                         app.close()
                     }

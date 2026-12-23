@@ -13,6 +13,10 @@
 //! later one does nothing (content_size.rs works out the window's). So does one whose minimum is larger than
 //! the size it would open at (min_size.rs).
 //!
+//! A loading window whose app follows the size of an element (`useViewSize`, T865) is laid out
+//! while it is held, at the size it opens at, after each batch that changed something: the app is
+//! told the size, and its display's scale, in time to draw for them before the first frame.
+//!
 //! A window with no content is never shown, however long (the owner's answer, 2026-12-23). After
 //! 1 s the app's log says that it is still held, naming the app. Nor is one of an app whose end was
 //! asked for before the window was released.
@@ -125,8 +129,9 @@ pub(crate) fn window_made() {
 /// A batch was applied (or a window opened on what was applied before): `has_content` when the
 /// tree has something in it, `loading` when the batch says the window's loading state changed,
 /// `content_size` when it says the size of its content did (`tells_late`: one that comes too late
-/// is said in the log, for the app's developer).
-pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Option<Option<ContentSize>>, tells_late: bool) {
+/// is said in the log, for the app's developer). Whether the window has content and stays held,
+/// loading.
+pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Option<Option<ContentSize>>, tells_late: bool) -> bool {
     let window = {
         let mut s = state();
         if let Some(l) = loading {
@@ -146,11 +151,11 @@ pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Op
             }
         }
         if s.released || !has_content || !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
-            return;
+            return false;
         }
         if s.loading {
             if s.waiting {
-                return;
+                return true;
             }
             s.waiting = true;
             let window = s.window;
@@ -158,11 +163,50 @@ pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Op
                 std::thread::sleep(LOADING_WAIT);
                 release(window);
             });
-            return;
+            return true;
         }
         s.window
     };
     release(window);
+    false
+}
+
+/// The held window is laid out, drawing nothing, at the size it would open at now, and what is
+/// followed in it is told to the app. It stays held.
+pub(crate) fn lay_out_held() {
+    let Some(h) = crate::HANDLE.get() else { return };
+    let window = state().window;
+    let choosing = crate::view_size::choosing();
+    h.app.fit_held_present(move |size, room, _is_settled| {
+        let _ = &choosing;
+        held_size(window, size, room)
+    });
+}
+
+/// The size the held window numbered `window` takes for now, as `first_size` would choose it. Its
+/// release chooses again: what the app gives until then still counts.
+fn held_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    let content = {
+        let mut s = state();
+        if s.window != window || s.released {
+            return None;
+        }
+        if s.content_size.is_none() && !s.left_size && opening_size() == OPENING_SIZE.get().copied() {
+            return None;
+        }
+        // Should the app take the size back before the release, the window has to leave it.
+        s.left_size = true;
+        s.content_size
+    };
+    chosen(content, size, room)
+}
+
+/// The size a window laid out at `size` opens at: its content's, else the app's or its own minimum.
+fn chosen(content: Option<ContentSize>, size: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    match content {
+        Some(content) => Some(crate::content_size::window_size(content, size, room)),
+        None => opening_size(),
+    }
 }
 
 /// Whether the open window has its first size: from then on, another is asked of the renderer.
@@ -246,8 +290,5 @@ fn first_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>, is_settle
         }
         s.content_size
     };
-    match content {
-        Some(content) => Some(crate::content_size::window_size(content, size, room)),
-        None => opening_size(),
-    }
+    chosen(content, size, room)
 }
