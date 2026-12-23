@@ -87,6 +87,12 @@ the current base. Each move comes with a dated reading of upstream's direction i
    reworked or dropped, its check is what says the behaviour survived. Changed pictures are
    sorted (noise within the tolerance, upstream's change, a break of ours) and listed before
    any reference moves.
+   What a key costs is measured too, on the old pin and the new one, one after the other on one
+   machine: `tests/bench/key_cost.sh` types in a field beside nothing, 400 rows and 1,600 rows, and
+   prints each phase of a key's frame. The renderer's commit walks every node that a key leaves as it
+   was, so the cost grows with the window. On 2026-12-23, at `f17fb003` on a hosted arm64 runner: 0.6 ms
+   beside nothing, 1.1 to 1.5 beside 400 rows, 2.5 to 2.9 beside 1,600. A port that no longer grows
+   closes T297; macOS has not been measured, and is at the next port, by a macOS job.
 4. The accessibility tree: `a11y.tree-unchanged` (conformance group `assistive`) compares what
    an assistive client reads over AT-SPI from the demo's basics tab with
    `tests/data/a11y/basics.txt` (one line an object: its AT-SPI role number, name, state bits
