@@ -42,11 +42,15 @@ What it reports, for each path:
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
 - `os.surface.tree`: with the menu open in its popup, each of its items is in the window's tree once,
   in the window's points, where the pointer finds it;
+- `os.surface.slide`: in the menus' test app (test/app/menus.tsx), a menu bar in an ordinary window:
+  with a menu open, the pointer on the next title opens that one's in its place, with no press, and
+  the keyboard is in it (Down, Return);
 - `os.<path>.reader`: the menu as an assistive client has it over the accessibility bus, in a session
   of its own with the client there first: `items`, its rows in their order; `focus`, on the row Down
   moves to; `press`, a row pressed from the bus is picked; `gone`, the closed menu's rows answer
-  nothing; `submenu`, the rows of a submenu opened with the keys, one of them pressed from the bus;
-  `submenu-focus`, on the submenu's row and not on the first menu's (KNOWN).
+  nothing; `submenu-focus`, on a submenu's row as Right opens it and Down moves in it, and on the
+  first menu's row again once Left has closed it; `submenu`, the submenu's rows, one of them pressed
+  from the bus.
 
 Whether a popup's menu is open is read from the backend's trace (KIT_OVERLAY_TRACE: opened, then
 not closed or dismissed since), never from the inspect tree: read from the tree while a popup's items
@@ -69,7 +73,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # The verdicts' lines, from a module that needs no pictures: the macOS check imports this file,
 # and the macOS runner's python has no PIL (behaviour.py's pictures need it).
-from verdicts import check, failures, known_or_check  # noqa: E402
+from verdicts import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
 if sys.platform != "darwin":
     # Our compositor's helpers, which need pictures; the macOS check takes only the shared names.
@@ -77,6 +81,7 @@ if sys.platform != "darwin":
     from atspi import Client  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "overlay_surfaces.mjs")
+MENUS_BUNDLE = os.path.join(HERE, "app", "dist", "menus.mjs")
 OUT = os.path.join(KIT, "tests", "results", "overlay-surfaces")
 SCREEN = (1200, 800)
 WINDOW = "360x240"
@@ -85,7 +90,7 @@ WINDOW = "360x240"
 PART = os.environ.get("OS_PART") == "1"
 TRIES = int(os.environ.get("OS_TRIES", "5" if PART else "20"))
 PAINTER = os.environ.get("OS_PAINTER", "cpu" if PART else "gpu")
-ESC, ENTER, RIGHT, DOWN, KEY_C = 1, 28, 106, 108, 46
+ESC, ENTER, LEFT, RIGHT, DOWN, KEY_C = 1, 28, 105, 106, 108, 46
 MENU = "edge-menu"
 CONTEXT = "edge-context-menu"
 FOCUSED = 12  # AT-SPI's state of that name
@@ -124,7 +129,7 @@ def readout(a, id):
     return json.dumps(n)[:120]
 
 
-def session(work, surfaces, purpose=""):
+def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW):
     """Our compositor, and the app in it with the menu's path chosen."""
     path = ("surface" if surfaces else "window") + purpose
     rt = os.path.join(work, path)
@@ -140,7 +145,7 @@ def session(work, surfaces, purpose=""):
     if not wait_for(lambda: os.path.exists(ctl), 15):
         raise RuntimeError("compositor did not start: " + open(log_path, errors="replace").read()[-1500:])
     app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
-    a = App(bundle=BUNDLE, size=WINDOW, n=0, painter=PAINTER, cwd=KIT, env=app_env)
+    a = App(bundle=bundle, size=size, n=0, painter=PAINTER, cwd=KIT, env=app_env)
     a.surfaces = surfaces
     a.wait_first_frame(30)
     a.wait_sockets()
@@ -778,6 +783,35 @@ def run(work, surfaces, offsets):
     return result
 
 
+def slide(work):
+    """An ordinary window's menu bar, its menus in popups: the pointer goes from title to title."""
+    comp, log, log_path, ctl, a = session(work, True, "-slide", MENUS_BUNDLE, "720x620")
+    try:
+        if not lines(a, "surfaces of their own"):
+            print("UNJUDGED os.surface.slide: SKIPPED, the backend is built without its overlay-surfaces feature", flush=True)
+            return
+        w = window(ctl)
+        # Read before a menu is open: an open one leaves the rest of the window out of the tree.
+        b = {n: find(a.tree(), n)["bounds"] for n in ("bar-file", "bar-edit")}
+        at = {n: (w["x"] + r[0] + r[2] / 2, w["y"] + r[1] + r[3] / 2) for n, r in b.items()}
+        click(ctl, *at["bar-file"])
+        first = wait_for(lambda: opened_ids(a), 5) or []
+        from_ = placed(a, first[-1]) if first else None
+        glide(ctl, at["bar-file"], at["bar-edit"])
+        ids = wait_for(lambda: (lambda i: i if len(i) > len(first) else None)(opened_ids(a)), 3) or []
+        settle(a)
+        to = placed(a, ids[-1]) if ids else None
+        key(ctl, DOWN)
+        settle(a)
+        key(ctl, ENTER)
+        shut = bool(wait_for(lambda: not is_open(a), 3))
+        settle(a)
+        check("os.surface.slide", bool(from_ and to) and to["x"] > from_["x"] + 10 and readout(a, "out-bar") == "undo" and shut,
+              {"from": from_, "to": to, "picked": readout(a, "out-bar"), "closed": shut})
+    finally:
+        end(comp, log, log_path, a, "surface-slide")
+
+
 def assistive(on):
     """Says whether an assistive client reads. A window keeps what it found at its start."""
     subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if on else "off"], check=True, capture_output=True, timeout=10)
@@ -832,11 +866,15 @@ def read(work, surfaces):
         context_open(a, ctl, w, surfaces, {}, (w["x"] + w["width"] - 30, w["y"] + w["height"] - 60))
         key(ctl, DOWN)
         settle(a)
-        key(ctl, RIGHT)
-        rows = rows_read(client, names)
-        at = {"submenu": rows_focused(client, rows), "first menu": rows_focused(client, rows_read(client, ["Transformations"]))}
-        known_or_check(f"os.{path}.reader.submenu-focus", at == {"submenu": names[:1], "first menu": []}, at,
-                       "T535: a submenu gets its keys through the first menu, whose row keeps the focus")
+        first = rows_read(client, ["Transformations"])
+        moves = []
+        for code, name in ((RIGHT, names[0]), (DOWN, names[1]), (LEFT, "Transformations"), (RIGHT, names[0])):
+            key(ctl, code)
+            if code == RIGHT:
+                rows = rows_read(client, names)
+            now = lambda: rows_focused(client, first + rows)
+            moves.append((name, bool(wait_for(lambda: now() == [name], 3)), now()))
+        check(f"os.{path}.reader.submenu-focus", bool(first) and all(ok for _, ok, _ in moves), {"moves": moves})
         lower = next((n for n in rows if n["name"] == "Make Lower Case"), None)
         answer = press_row(client, lower) if lower else None
         shut = bool(wait_for(lambda: not is_open(a, CONTEXT), 3))
@@ -859,6 +897,10 @@ def main():
                 results.append(run(work, surfaces, offsets))
             except Exception as e:  # one path failing still reports the other
                 check(f"os.{'surface' if surfaces else 'window'}.run", False, {"error": str(e)[:600]})
+        try:
+            slide(work)
+        except Exception as e:
+            check("os.surface.slide", False, {"error": str(e)[:600]})
         # After what is measured above, with no client there.
         assistive(True)
         try:

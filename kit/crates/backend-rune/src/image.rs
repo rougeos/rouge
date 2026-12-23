@@ -164,7 +164,7 @@ fn renderer_align(p: Place) -> Align {
 /// view's thread.
 fn wake() {
     if let Some(h) = HANDLE.get() {
-        h.update_if(|h: &mut Host, _tx: &mut Tx| settle(h));
+        h.redraw_changed(settle);
     }
 }
 
@@ -395,9 +395,9 @@ pub fn prune(h: &Host) {
 /// The view's thread: settles what the renderer has finished (each element's state, its event)
 /// and asks again for boxes that have been still long enough. A node that has left is passed over;
 /// [`prune`] forgets it.
-/// Whether the view should run again.
-pub fn settle(h: &Host) -> bool {
-    let mut changed = false;
+/// The elements to draw again.
+pub fn settle(h: &Host) -> Vec<NodeId> {
+    let mut changed = Vec::new();
     ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
         for (id, asked, kind) in std::mem::take(&mut *CLASSIFIED.lock().unwrap()) {
@@ -407,7 +407,7 @@ pub fn settle(h: &Host) -> bool {
             e.state = State::Failed { kind, detail };
             report(id, e);
             publish(e);
-            changed = true;
+            changed.push(id);
         }
         let settle_after = Duration::from_millis(ki::RESIZE_SETTLE_MS);
         let mut next: Option<Duration> = None;
@@ -416,7 +416,7 @@ pub fn settle(h: &Host) -> bool {
                 if at.elapsed() >= settle_after {
                     if ki::target(size, scale, e.held).is_some() {
                         request(e);
-                        changed = true;
+                        changed.push(id);
                     }
                     e.moved = None;
                 } else {
@@ -452,13 +452,13 @@ pub fn settle(h: &Host) -> bool {
             e.state = State::Shown { width: w.round() as u32, height: h.round() as u32 };
             report(id, e);
             publish(e);
-            changed = true;
+            changed.push(id);
         }
         if let Some(delay) = next {
             arm(delay);
         }
     });
-    if changed {
+    if !changed.is_empty() {
         REVISION.fetch_add(1, Ordering::Relaxed);
     }
     changed

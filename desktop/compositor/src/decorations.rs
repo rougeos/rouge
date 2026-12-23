@@ -551,8 +551,9 @@ impl Comp {
         for (i, r) in (0u32..).zip(buttons).filter_map(|(i, r)| Some((i, r?))) {
             let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(r, p));
             // Minimize waits for the dock (D202): drawn disabled, as an
-            // inactive window's is, and it takes no press.
-            let look = if i == MINIMIZE {
+            // inactive window's is, and it takes no press. Close is drawn
+            // so when the client asked (T858); its press goes on as ever.
+            let look = if i == MINIMIZE || (i == CLOSE && self.is_close_disabled(w)) {
                 INACTIVE
             } else if held {
                 PRESSED

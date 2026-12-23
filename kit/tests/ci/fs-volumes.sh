@@ -11,7 +11,9 @@ repo=$(cd "$(dirname "$0")/../../.." && pwd)
 image=$(docker inspect -f '{{.Image}}' kit-box)
 dir=$(mktemp -d); t0=$SECONDS; failed=0
 unmount() { mountpoint -q "$dir/$1" && sudo umount "$dir/$1"; }
-trap 'for v in btrfs ext4 exfat vfat small disk; do unmount $v || true; done; rm -rf "$dir"' EXIT
+hang=
+trap '[ -z "$hang" ] || { sudo umount -l "$dir/hangs"; sudo kill "$hang"; } || true
+  for v in btrfs ext4 exfat vfat small disk; do unmount $v || true; done; rm -rf "$dir"' EXIT
 
 check() { # check NAME yes|no SEEN
   if [ "$2" = yes ]; then echo "PASS fs-volumes.$1: $3"; else echo "FAIL fs-volumes.$1: $3"; failed=$((failed + 1)); fi
@@ -73,15 +75,31 @@ mkdir "$dir/disk"; truncate -s 128M "$dir/disk.img"
 mkfs.ext4 -q -E lazy_itable_init=0,lazy_journal_init=0 "$dir/disk.img"; mount_ disk
 sudo chown "$(id -u):$(id -g)" "$dir/disk"
 
+# A mount that never answers: a file system whose program reads no question. Whatever looks into it
+# waits until it is unmounted, `mountpoint` and `ls` too.
+mkdir "$dir/hangs"
+sudo python3 -c '
+import ctypes, os, sys, time
+at, uid, gid = sys.argv[1:]
+fuse = os.open("/dev/fuse", os.O_RDWR)
+options = f"fd={fuse},rootmode=40000,user_id={uid},group_id={gid},allow_other"
+libc = ctypes.CDLL(None, use_errno=True)
+if libc.mount(b"hangs", at.encode(), b"fuse", 0, options.encode()):
+    sys.exit("no mount that hangs: " + os.strerror(ctypes.get_errno()))
+time.sleep(600)' "$dir/hangs" "$(id -u)" "$(id -g)" &
+hang=$!
+for _ in $(seq 50); do ! grep -q " $dir/hangs " /proc/mounts || break; sleep 0.1; done
+check hangs.mounted "$(grep -q " $dir/hangs " /proc/mounts && echo yes || echo no)" "a mount that does not answer"
+
 # Every file operation's own checks, with btrfs (a person's home) and then ext4 as the temporary
 # folder they work in.
 for fs in btrfs ext4; do
-  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_SMALL=/v/small KIT_FS_DISK=/v/disk KIT_FS_STICKS="$sticks" bash -c '
+  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_SMALL=/v/small KIT_FS_DISK=/v/disk KIT_FS_HANGS=/v/hangs KIT_FS_STICKS="$sticks" bash -c '
     for f in $(ls -t /src/kit/target/debug/deps/kit_core-* | grep -v "\.d$"); do
       if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" fs:: --nocapture; fi
     done; echo "no test program of kit-core"; exit 1' 2>&1) && ok=yes || ok=no
-  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk)|skipped" <<<"$out" || true
-  [ $ok = yes ] || echo "$out" | tail -60
+  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount)|skipped" <<<"$out" || true
+  [ $ok = yes ] || { grep -A3 'panicked at' <<<"$out" || true; tail -60 <<<"$out"; }
   check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 done
 echo "fs-volumes.sh: $((SECONDS - t0)) s, $failed failed"

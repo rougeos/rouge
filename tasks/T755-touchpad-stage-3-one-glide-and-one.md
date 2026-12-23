@@ -5,7 +5,8 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:05Z
+updated: 2026-12-23T19:48Z
+blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
 ---
 
 ## Goal
@@ -91,3 +92,11 @@ The engine takes its input from one small type, so that our own reading of the t
 - 2026-12-23T17:05Z checked: Our own apps scroll and glide exactly as before, by the checks that exist
 - 2026-12-23T17:05Z The coordinator read both runs on f352aa3d1: desktop 51382604386 and the framework's 51382598022, 0 failed. In our own apps two resting fingers stop a glide within 2 frames, one leaves it going, and a short flick goes as far as before.
   - Pushed with tonight's main merged: c7dcb22cd. The coordinator lands it with the next joint tree. Left: the laptop.
+- 2026-12-23T17:18Z A program with GTK 3 only for its title bar was taken for a GTK 3 app: SDL's programs load libdecor, which maps it (seen in ScummVM's list by the agent of T876). Its scroll would have been divided by 3.4 to 7.9.
+  - GTK 3 no longer counts beside libdecor or SDL: such a program is unknown and its scroll is sent as it is. 18a3ac1a3, one commit on c7dcb22cd, for the next joint tree.
+  - Checked: clippy clean, 259 unit tests with a new one for this, and the scrolling and toolkits steps on both renderers, 145 lines, 0 failed. No SDL program was scrolled.
+- 2026-12-23T17:22Z Correction: the framework's run 51382598022 has not ended. Its arm64 and macOS jobs are green and were read by the coordinator; four x86_64 jobs (behaviour 1 to 3, unit-pictures) began at 17:10 UTC and still go. I wait for them.
+- 2026-12-23T17:26Z The framework's run 51382598022 has ended: 0 failed, x86_64 included (3,845 lines passed there, read line by line).
+  - On x86_64 the touchpad's own parts (hold, flick, scroll-points) were not judged: that run builds our compositor for arm64 only. So "our own apps glide as before" is shown on arm64, and on x86_64 by nothing yet.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
+- 2026-12-23T19:48Z blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.

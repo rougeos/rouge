@@ -103,6 +103,9 @@ pub struct WinData {
     /// configure until the client acknowledges one carrying it carries it
     /// too (one held back included); then the size before comes back.
     pub fit: Option<(Size<i32, Logical>, PendingSize)>,
+    /// The size its configures ask for (a person's resize, the size back
+    /// from maximized), once its client has had it (`size_left`, T983).
+    pub taken: PendingSize,
     /// Its size when the compositor placed it (`place`; the fitted size
     /// when it was asked for one), and whether the person has moved or
     /// resized it since: a window nobody moved or resized is placed again
@@ -1978,6 +1981,27 @@ fn fit_acked(w: &Window, tl: &ToplevelSurface, acked: PendingSize) {
     }
 }
 
+/// At a window's commit: once its client has had the size it was given (a
+/// person's resize, the size back from maximized) and has left it for one of
+/// its own, the configures to come ask for none. The size given would else
+/// stay in each of them, and the next one, sent for another reason (the
+/// window is no longer active), would undo the client's choice (T983). Not
+/// judged during a resize, nor before every configure is acknowledged: a
+/// client on its way to the size it was given has not left it.
+fn size_left(w: &Window) {
+    let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
+    let mut d = d.borrow_mut();
+    let (given, resizing) = tl.with_pending_state(|s| (s.size, s.states.contains(xdg_toplevel::State::Resizing)));
+    if given.is_none() || crate::mode::mode_of(w) != crate::mode::Mode::Normal {
+        d.taken = None;
+    } else if given == Some(w.geometry().size) {
+        d.taken = given;
+    } else if d.taken == given && d.fit.is_none() && !resizing && crate::mode::outstanding(tl) == 0 {
+        d.taken = None;
+        tl.with_pending_state(|s| s.size = None);
+    }
+}
+
 /// The connection a window's client has.
 pub fn client_id(w: &Window) -> Option<ClientId> {
     w.toplevel()?.wl_surface().client().map(|c| c.id())
@@ -2122,6 +2146,7 @@ impl CompositorHandler for Comp {
                 if has_buffer(surface) {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
+                    size_left(&window);
                 } else {
                     unmapped = self.unmap_window(&window);
                 }
@@ -2681,7 +2706,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, through: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, through: None }));
         self.unmapped.push(window);
     }
 
