@@ -24,7 +24,9 @@ Usage (from desktop/compositor, after `cargo build --profile checked --bins --ex
 Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 """
 import argparse
+import contextlib
 import gc
+import io
 import select
 import json
 import math
@@ -2780,6 +2782,75 @@ def cpu_sample(pid):
     return time.monotonic(), busy, own, wait
 
 
+def frame_verdict(ms, bound, free, waited, others_ms):
+    """PASS, FAIL or UNJUDGED for the frame times `ms` against `bound`, their
+    p95's (T586); with it the p95, and the excess: what must come off the
+    slowest frames for the p95 to be inside. `free` cores were left, the
+    compositor's main thread waited for a core `waited` of the time, and
+    other programs ran for `others_ms`.
+
+    Load only adds time to a frame, so inside the bound is a pass whatever
+    the load. Over it, the load can be the reason only if the machine was
+    loaded and other programs ran for at least the excess: whenever another
+    program holds a frame up, it is on a core. The main thread's wait alone
+    does not say so: with OpenGL ES in software it is mostly behind the
+    compositor's own drawing threads."""
+    kept = sorted(ms)[:int(len(ms) * 0.95)]
+    p95, excess = kept[-1], sum(m - bound for m in kept if m > bound)
+    if p95 <= bound:
+        return "PASS", p95, 0.0
+    loaded = free < 1.0 or waited > 0.1
+    return "UNJUDGED" if loaded and others_ms >= excess else "FAIL", p95, excess
+
+
+def judge_frames(who, bound, what, ms, a, b, tag="frame time"):
+    """The verdict on a bench's frame times, printed with all it was judged
+    on, and counted if it failed; `a` and `b`: `cpu_sample` before and
+    after."""
+    span = b[0] - a[0]
+    others = max(0.0, (b[1] - a[1]) - (b[2] - a[2]))
+    free, waited = os.cpu_count() - others / span, (b[3] - a[3]) / span
+    verdict, p95, excess = frame_verdict(ms, bound, free, waited, 1000 * others)
+    seen = (f"{what}, mean {sum(ms) / len(ms):.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time, "
+            f"other programs ran {1000 * others:.0f} ms in {1000 * span:.0f} ms")
+    if verdict != "PASS":
+        seen += f"; {excess:.0f} ms must come off the slowest frames for the p95 to be inside"
+    if verdict == "UNJUDGED":
+        print(f"UNJUDGED {who}: frame time not judged, the machine is loaded, enough to be the reason: {seen} ({tag})", flush=True)
+    else:
+        check(verdict == "PASS", f"{who}: frame time, {seen} ({tag})")
+
+
+def frame_rule(_target):
+    """T586: when a frame time is judged (`frame_verdict`), on made-up
+    figures; and an unjudged one says why, and is no failure."""
+    bound = 16.7
+    even, slow6 = [20.0] * 100, [3.0] * 94 + [40.0] * 6  # 313.5 ms and 23.3 ms over
+    for what, want, ms, free, waited, others in (
+            ("inside the bound, the machine idle", "PASS", [3.0] * 100, 4.0, 0.0, 0),
+            ("inside, the main thread waiting behind its own threads", "PASS", [3.0] * 100, 4.0, 0.2, 5),
+            ("inside, the machine loaded", "PASS", [16.0] * 100, 0.1, 0.5, 5000),
+            ("on the bound", "PASS", [bound] * 100, 4.0, 0.0, 0),
+            ("five frames of a hundred over", "PASS", [3.0] * 95 + [500.0] * 5, 4.0, 0.0, 0),
+            ("six frames of a hundred over, the machine idle", "FAIL", slow6, 4.0, 0.0, 0),
+            ("over, the main thread waiting behind its own threads", "FAIL", even, 4.0, 0.2, 40),
+            ("over, no core free, by more than other programs ran", "FAIL", even, 0.9, 0.2, 313),
+            ("over, no core free, by less than other programs ran", "UNJUDGED", even, 0.9, 0.0, 314),
+            ("over, waiting, by less than other programs ran", "UNJUDGED", slow6, 3.0, 0.2, 24),
+            ("over, other programs running but cores free and no wait", "FAIL", even, 1.0, 0.1, 5000)):
+        got = frame_verdict(ms, bound, free, waited, others)[0]
+        # In lower case: a search of a run's log for UNJUDGED finds none here.
+        check(got == want, f"a frame time {what}: {got.lower()}, wanted {want.lower()} (T586)")
+    # Two seconds, the compositor on a core for one of them, others for 0.4 s.
+    out, n = io.StringIO(), len(failures)
+    with contextlib.redirect_stdout(out):
+        judge_frames("example", bound, "a scene", even, (0.0, 0.0, 0.0, 0.0), (2.0, 1.4, 1.0, 0.3))
+    line = out.getvalue().strip()
+    check(line.startswith("UNJUDGED ") and len(failures) == n
+          and all(f in line for f in ("p95 20.00 ms (bound 16.7 ms)", "waited 15%", "ran 400 ms in 2000 ms", "314 ms must come off")),
+          f"an unjudged frame time says why, and is no failure: {line.lower()!r} (T586)")
+
+
 def window_frames(renderer, target, work):
     """T120 stage 2 (ii): shadows and corners from window geometry, from the
     test painter's pieces (a band all round: black reaching 24 points when
@@ -2858,7 +2929,7 @@ def window_frames(renderer, target, work):
         stop(comp, log)
 
     # The frame time with six framed windows, drawn in full, against a
-    # bound; not judged on a loaded machine.
+    # bound (`judge_frames`).
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-frames6", env, ("--no-shell-folders", "--shell", f"{tp} --set a"))
     probes = []
     try:
@@ -2874,18 +2945,8 @@ def window_frames(renderer, target, work):
         a = cpu_sample(comp.pid)
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp.pid)
-        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-        span = b[0] - a[0]
-        others = ((b[1] - a[1]) - (b[2] - a[2])) / span
-        free = os.cpu_count() - others
-        waited = (b[3] - a[3]) / span
-        bound = FRAME_P95_BOUND_MS[renderer]
-        seen = f"six windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
         check(len(ids) == 6 and framed, f"{renderer}: six framed windows for the timing: {len(ids)} (frame time)")
-        if free < 1.0 or waited > 0.1:
-            print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
-        else:
-            check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+        judge_frames(renderer, FRAME_P95_BOUND_MS[renderer], "six windows", ms, a, b)
     finally:
         for pr in probes:
             pr.close()
@@ -3210,17 +3271,8 @@ def server_frames(renderer, target, work):
         a = cpu_sample(comp.pid)
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp.pid)
-        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-        span = b[0] - a[0]
-        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
-        waited = (b[3] - a[3]) / span
-        bound = FRAME_P95_BOUND_MS[renderer]
-        seen = f"six server-framed windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
         check(len(ws) == 6 and all(w.get("decorated") for w in ws), f"{renderer}: six server-framed windows for the timing (frame time)")
-        if free < 1.0 or waited > 0.1:
-            print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
-        else:
-            check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+        judge_frames(renderer, FRAME_P95_BOUND_MS[renderer], "six server-framed windows", ms, a, b)
 
     run_one(renderer + "-timing", 1, timing)
 
@@ -3419,18 +3471,9 @@ def shapes(renderer, target, work):
         a = cpu_sample(comp.pid)
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp.pid)
-        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-        span = b[0] - a[0]
-        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
-        waited = (b[3] - a[3]) / span
-        bound = FRAME_P95_BOUND_MS[renderer]
-        seen = f"six shaped windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
         check(len(ws) == 6 and all((w.get("shape") or {}).get("radius") == 10 and w.get("framed") for w in ws),
               f"{renderer}: six shaped windows, rounded, for the timing (frame time)")
-        if free < 1.0 or waited > 0.1:
-            print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
-        else:
-            check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+        judge_frames(renderer, FRAME_P95_BOUND_MS[renderer], "six shaped windows", ms, a, b)
     finally:
         for pr in probes:
             pr.close()
@@ -5629,18 +5672,9 @@ def modes(renderer, target, work):
             a = cpu_sample(comp.pid)
             ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
             b = cpu_sample(comp.pid)
-            mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-            span = b[0] - a[0]
-            free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
-            waited = (b[3] - a[3]) / span
-            bound = FRAME_P95_BOUND_MS[renderer]
-            seen = f"six windows, one fullscreen, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
             check(len(ws) == 6 and sum(1 for w in ws if (w.get("mode") or {}).get("mode") == "fullscreen") == 1,
                   f"{renderer}: six windows, one of them fullscreen, for the timing (frame time)")
-            if free < 1.0 or waited > 0.1:
-                print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
-            else:
-                check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+            judge_frames(renderer, FRAME_P95_BOUND_MS[renderer], "six windows, one fullscreen", ms, a, b)
         finally:
             close_all()
     finally:
@@ -8886,9 +8920,10 @@ def corners_review(renderer, target, work):
         # the middle one was 4.23 to 4.32 ms over three runs, and the corner
         # one 17.34 before the bound and 5.50 after: the bound (twice, plus
         # 1 ms) sits well between. Judged only when neither measure ran on
-        # a loaded machine (as the frame time checks: fewer than one free
-        # core, or waiting for a processor more than a tenth of the time);
-        # otherwise UNJUDGED, which is not a pass.
+        # a loaded machine (fewer than one free core, or waiting for a
+        # processor more than a tenth of the time); otherwise UNJUDGED,
+        # which is not a pass. Not by `frame_verdict`: load on the first
+        # measure would make the second look good.
         N = 6000
         times, load = {}, []
         for where, (x, y) in (("in the middle", (146, 96)), ("over a corner", (0, 0))):
@@ -9224,17 +9259,7 @@ def stuck(renderer, target, work):
         a = cpu_sample(comp_pid[0])
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp_pid[0])
-        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-        span = b[0] - a[0]
-        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
-        waited = (b[3] - a[3]) / span
-        bound = FRAME_P95_BOUND_MS[renderer]
-        seen = f"two hundred stuck windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
-        print(f"MEASURE {name}: {seen} (D202 2, S4)", flush=True)
-        if free < 1.0 or waited > 0.1:
-            print(f"UNJUDGED {name}: frame time not judged, the machine is loaded: {seen} (D202 2, S4)", flush=True)
-        else:
-            check(p95 <= bound, f"{name}: frame time, {seen} (D202 2, S4)")
+        judge_frames(name, FRAME_P95_BOUND_MS[renderer], "two hundred stuck windows", ms, a, b, "D202 2, S4")
         p1("thaw")
         back = wait_for(lambda: all(w.get("answering") is not False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
         check(back, f"{name}: and all two hundred unmarked at its pong (D202 2, S4)")
@@ -12589,7 +12614,7 @@ STEP_SECONDS = {
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
-    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "window_frames": (2, 3),
+    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
     # T377: measured on the remote build machine (pixman 2.7 s, gles 5.6 s
     # with four scales), one and a half times that for a hosted runner and
@@ -12734,7 +12759,7 @@ def main():
     if a.only:
         steps = [f for f in steps + ASKED if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
-    units = ([] if a.only else [(None, bad_options)]) + [(r, s) for r in renderers for s in steps]
+    units = ([] if a.only else [(None, bad_options), (None, frame_rule)]) + [(r, s) for r in renderers for s in steps]
     if a.shard:
         units = shard_of(units, a.shard)
     # Where each step's time goes (T365): its sleeps (fixed ones, and the
