@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T07:26Z
+updated: 2026-12-23T08:04Z
 ---
 
 ## Goal
@@ -106,3 +106,28 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-23T07:26Z The coordinator settled the bar and the next step
   - 100 ms holds for the first picture at the panel's own size at the display's scale, a 24-megapixel JPEG included. Full size may follow later and has no bar. If T675's figure misses it, the coordinator hears before anything is built around it.
   - The panel takes decoded pixels (T642) as a step of its own, after T642's step b lands.
+- 2026-12-23T07:36Z Read the interface of the base's picture helper (T675): it fits the panel as it is, no change for callers
+  - Asked for two timings: the start as an app's own thread pays it, and arrow keys held (25 starts a second, each ended by the next).
+  - The call that Quick Look, Files' rows and Preview would share is not part of this task; suggested as a kit task of its own.
+- 2026-12-23T07:37Z The coordinator's answers on the picture helper: a progressive JPEG and a large AVIF may come after 100 ms, with the thumbnail or the icon until then
+  - The shared picture call is T681, this agent's, after T642's step b.
+  - Corrected a misreading: the panel's picture area is 520 by 325 points, so 1040 by 650 pixels is its size at scale 2. The final size is the design round's (T650).
+- 2026-12-23T07:44Z Run at 534e88374 read: all quick-look and images checks pass on Linux, one fault is open.
+  - Pointer, focus, held Space and each row's pixels pass, from a table and from a list.
+  - The canvas entry Waiting for the Picture is still blank: no thumbnail, and the window never goes idle.
+  - T672's two fixes do not cover it, so the earlier explanation was wrong. The cause is not known yet.
+  - A traced run of that entry, alone and after the others, is queued on the build machine.
+- 2026-12-23T07:46Z Answered the Files agent on fit, the extra buttons, the close button and motion for the round (T650).
+  - The look changes in the component itself; the interface stays as it is until the round is settled.
+  - If the round drops the step and open buttons, onStep and onOpen have no caller: the kit coordinator decides then.
+- 2026-12-23T08:00Z The blank thumbnail is on macOS too, seen by the Files agent with a matching module at 534e88374.
+  - Drawn alone, the entry shows its thumbnail in 49 ms; after the entry that shows the same picture it stays blank and never goes idle.
+  - So it is no painter's fault. It is the moment the last element showing a picture leaves and a new one asks for the same picture.
+  - The count of the bytes in JavaScript was read and is correct. The traced run is to show what the native side is told.
+  - To add with the fix: a check that dismisses the panel, shows the same item again and reads the pixels.
+- 2026-12-23T08:03Z Checks written for the blank thumbnail: the same item dismissed and shown again at once, while its picture loads and after it is on screen.
+  - Also a step between two items that have the same thumbnail. Each reads the color drawn.
+  - They are committed locally and not pushed, since no push is wanted until the full runs are read.
+  - They run as a patch on the pushed head: 20261223-080350-8bad, waiting for a slot.
+- 2026-12-23T08:04Z The kit coordinator lifted the hold on pushes. The checks for a picture shown again are pushed at 8fdf6f192.
+  - They have not run yet. The full run stays held until the blank thumbnail is explained.

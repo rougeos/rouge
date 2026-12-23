@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:22Z
+updated: 2026-12-23T08:04Z
 ---
 
 ## Goal
@@ -416,3 +416,8 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - What an app forgets to paint: our background is painted beside the material's rectangles, read from the layout before the frame is painted; left out only in a frame where the material moves; nothing is declared opaque that was not painted.
   - New cases: every frame of a window being opened, and a window that marks a panel and paints nothing else.
   - The first job was stopped while it waited (its commit is replaced); job 20261223-072211-9000 takes its place, at the end of the line.
+- 2026-12-23T08:04Z Job 20261223-072211-9000 (kit/t530-chrome-ground at b59e0c98a): the chrome now shows the blur, one fault left.
+  - Unit cases 4 of 4. The material check three times: 43 pass, 2 fail each time, the same two: resized-no-stale at scale 1 and 2.
+  - The new cases pass at both scales (light and dark over two known colors, repainted, the first frame, a panel that jumps, a panel alone).
+  - The control, main's backend under the new check: 35 pass, 10 fail, as wanted.
+  - The fault: on a resize the new strip shows the tint over a backdrop that is not blurred, for one frame. Likely cause, not yet confirmed: the new rectangle is told one commit after the resized frame; our opaque background hid that before.

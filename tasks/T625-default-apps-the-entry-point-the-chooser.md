@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:23Z
+updated: 2026-12-23T07:41Z
 ---
 
 ## Goal
@@ -70,3 +70,19 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
 - 2026-12-23T07:23Z Waiting on the build machine: the job that compiles step 1 and runs its tests was queued at 07:18Z and is fifth of ten in the line.
   - Nothing of step 1 has been compiled yet. The branch is at 51d651c70, two rounds of fixes ahead of the queued job, so a second job follows it.
   - The step 2 draft is in the index of kit/docs and says that nothing in it was tried.
+- 2026-12-23T07:35Z Step 2, the file dialogs: the design has one rule for a request's life (it ends when Files has not listed it for 15 s; no limit on a person's choice), ids of the service's own, and a section on the dialog above the asking window (T664).
+  - The trial with the real portal now holds the three cases the coordinators asked for: a cold start, a late confirmation, and one dialog of two closing. It has not run yet.
+  - The full readings of T576 agree with default-apps.md; two causes there are now marked as found by reading.
+- 2026-12-23T07:37Z Step 2: the design now says how the dialog holds the window that asked (T664), as the kit coordinator ruled; the owner sees it in the dialogs' design round.
+  - The hold belongs to the request, so a hung Files frees the window after 15 s at most.
+  - A window that its app closes gives its request up; a handle that only expires does not.
+  - T576's trial of the text package holds with the real tools: 37 of 37 text kinds reach an editor, a program stays refused. Written in default-apps.md.
+  - The trial with the real portal, and the compile of step 1, still wait for the build machine.
+- 2026-12-23T07:39Z Step 2: the hold on the window that asked is rewritten to the kit coordinator's rule. It follows the dialog on the screen, with the standard protocols only (xdg-foreign, xdg-dialog); the compositor's library has both at our pin.
+  - Two gaps found and marked open: the compositor's ping does not see an app whose JavaScript alone is stuck, and the compositor cannot tell what was typed since the request.
+  - Step 1's compile job is second of nine in the build machine's line.
+- 2026-12-23T07:41Z Step 1 is compiled and run for the first time (the build machine, on the commit before the last fixes): 11 of the 12 package tests pass, and all of the shared reader's, the hostile ones included.
+  - The failing test found a real fault: a program started for a file had its two outputs closed, since Node marks them so. The first file such a program opened could have received what it prints. Fixed at 42b49418a.
+  - Hostile files: a file at the size bound is read in under 4 ms, 8,192 entries in 24 ms, 500 ordinary entries in 2.3 ms.
+  - The second reading of the text package's trial agrees with T576's: with an editor every text kind reaches it, a program stays refused; with none, all are refused.
+  - A second job runs on the head, with the trial of the real portal.
