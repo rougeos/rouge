@@ -213,7 +213,7 @@ a client's own translucent fill.
   buffer to its mean once, when the wallpaper commits a new picture. A wallpaper that changes over
   the day is sampled again at most every few seconds. The shell's wallpaper client could instead
   announce the colour itself, but then the colour is only as true as that client.
-- *How an app's window learns it.* An event on a surface of ours, "the tint is now #rrggbb", sent
+- *How an app's window learns it* (section 7 has a way in which no app does). An event on a surface of ours, "the tint is now #rrggbb", sent
   when the colour changes and when the window enters another output. This could be an addition to
   `rouge_material_v1` or a protocol of its own. The framework's backend receives it and gives it to
   the theme.
@@ -300,39 +300,57 @@ separating there. On a tinted chrome both show. In dark nothing changes.
 
 ## 7. What the chosen one asks, to ship it
 
-Read against `main` on 2026-12-23. Proposed, not built. Three pieces, after the window's edge (T622).
+Read against `main` on 2026-12-23. Proposed, not built. It comes after the window's edge (T622).
 
-**1. The framework: the fill of the window's material takes a tint.** Smaller than section 4 said: no new
-colour token, and neither style resolver changes.
+**Who learns the wallpaper's color: no app.** The first version of this section had the compositor send
+the color to every window, which then tinted its own fill. In one sentence, what that would tell: any
+app, one that is not ours included, would learn the average color of the user's wallpaper on the
+display its window is on, and each change of it, which is not the picture but is enough for two apps to
+guess that they run for the same person.
 
-- An app's window marks its chrome already (`isWindowMaterial`, the frame of the unified layout). That
-  element's background is the only fill that is tinted, when its style is resolved for painting: 30% of
-  the tint's hue and chroma in Oklab, the fill's own lightness and opacity kept.
-- The tint is a field of `Env`, beside `translucent`, and part of its `bucket`, so that a change of tint
-  paints the window again and nothing else does. No tint is today's look, on every platform.
-- Both forms take it: the translucent one (`bg-material`) and the opaque one (`bg-chrome`), which is
-  drawn where the blur is not offered.
-- A new tint cross-fades in, by the motion standard.
+It is not needed. The app tells the compositor the fill it would have painted, and the compositor paints
+it, tinted. Nothing goes back to the app, and the protocol's sentence stays true as it is: "Nothing of
+what is behind a surface is ever sent to any client."
 
-**2. The compositor: the wallpaper's mean, told to the material's surfaces.**
+**1. The protocol and the compositor.**
 
 - The mean is taken once, when the wallpaper's picture is made or changes, one per output. With the
-  wallpaper drawn by the compositor from a picture (T810) the picture is there to read. Today it is a
-  program's surface, and reading that back would be work thrown away.
-- `rouge_material_v1`, version 2: an event `tint` on the material object, with the colour. It is sent when
-  the object is made, when the colour changes and when the window's output changes. It is sent whether
-  the blur is drawn or not.
-- The protocol says today that nothing of what is behind a surface is ever sent to a client. That
-  sentence has to change: an app learns one colour, the wallpaper's mean. It is the same colour
-  wherever the window is on that output.
+  wallpaper drawn by the compositor from a picture (T810) the picture is there to read.
+- `rouge_material_v1`, version 2: one request, `set_fill`, with a color and its opacity, kept until the
+  surface's next commit as the rectangles are. The compositor draws that fill over the blur and under
+  the surface, cut as the material is: 30% of the way to the mean in hue and chroma, in Oklab, the
+  fill's own lightness and opacity kept.
+- The fill is drawn whether the blur is or not (turned off, not offered, or past the compositor's
+  bounds). The app has painted nothing there, so a fill left out would be a hole in the window. It is
+  therefore an element of its own, outside the blur's bounds.
+- A new wallpaper, or a window moved to another display, changes the fill in the compositor alone, with
+  its cross-fade. No app is woken.
 - Any app can reach this protocol, so the change goes to both outside readers before it merges.
 
-**3. Checks.** The tinted fills in light and dark against this note's numbers, with a tint given by the
-check; the contrast table; no repaint while a window moves; the event on a change of wallpaper and
-of output.
+**2. The framework.**
 
-The order: the framework first (it can be checked with a given tint, and changes no look alone), the
-wallpaper's picture (T810), then the compositor's event, which turns the tint on.
+- The element an app's window marks already (`isWindowMaterial`, the frame of the unified layout) has its
+  resolved background told with its rectangle, `bg-material` or `bg-chrome` as today, and leaves it
+  unpainted. Everything else of the window is drawn over it as before.
+- Only where the compositor offers version 2. Elsewhere the app paints the fill itself, untinted: today's
+  look.
+- Only for a marked element that lands at once where it is laid out, as the window's frame does. One that
+  moves on a curve is told a frame late, and would show a hole for that frame: it paints its own fill.
+- An app's own picture of its window (the inspector's `snapshot`) no longer has the chrome's fill in it. A
+  check that judges the chrome reads the compositor's picture.
+
+**What was considered and left:** the compositor shifting the blurred backdrop under a fill that the app
+still paints, with no change in the apps. The fill is 76 to 80% opaque, so the backdrop would have to move
+three to four times as far as the result, and it runs out of range. Computed over the six wallpapers, it misses
+the chosen tone by up to 3 of 255 on average and 9 at worst, where the tint itself is 7 to 14 on the
+three colorful ones. It also shows nothing in the opaque form.
+
+**3. Checks.** On the compositor's picture: the tinted fills in light and dark against this note's numbers,
+with a wallpaper given by the check; the same with the blur off; no hole on the first frame, while the
+window is resized, and past the blur's bounds; and nothing sent to the app when the wallpaper changes.
+
+The order: the wallpaper's picture (T810), then the compositor's half, then the framework's, which turns
+the tint on for our apps.
 
 **Not covered by what the owner chose:**
 
