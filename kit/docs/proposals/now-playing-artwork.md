@@ -29,9 +29,10 @@ following one must not give its author anything they lack:
 3. **Making requests from this machine** to itself, to a router or to a device at home, for a web
    page that could not.
 4. **Attacking the decoder** with a malformed picture.
-5. **Holding the machine:** an endless answer, a huge picture, a pipe that never gives, a new
+5. **Attacking the web client** with a malformed answer, to hold what it can reach.
+6. **Holding the machine:** an endless answer, a huge picture, a pipe that never gives, a new
    address every moment.
-6. **Leaving a trace** of what a person listened to.
+7. **Leaving a trace** of what a person listened to.
 
 What is accepted: a player with the network can already make any request itself, and the server
 that holds a picture sees one more request for it.
@@ -56,12 +57,45 @@ fetch and the decoder's process together, whatever either does:
   usual end is an answer.
 - **Memory:** one limit for the unit, the decoder within it. To be measured with an AVIF of 4,096
   pixels a side: one of 24 megapixels took 243 MB at its peak.
-- **Tasks**, no new privileges, a read-only system, no folder of the account but those below.
-- **Not** `RestrictNamespaces` nor a system-call filter: in such a unit the image's picture library
-  was seen to decode with no confinement and to say so only on its error output (T640). The
-  decoding helper asks for its sandbox by name and gives an error without it.
+- **Number:** the socket takes a few connections at a time (`MaxConnections`), besides the start
+  limit below.
+- **Tasks**, and no new privileges.
 
 A request that is no longer wanted is canceled by closing the connection.
+
+**The unit confines little, so the program confines itself.** Two kinds of restriction cannot be
+used on the unit:
+
+- `RestrictNamespaces` or a system-call filter: in such a unit the image's picture library was seen
+  to decode with no confinement and to say so only on its error output (T640). The decoding helper
+  asks for its sandbox by name and gives an error without it.
+- Anything that makes a mount namespace (`PrivateTmp`, `ProtectHome`, `ProtectSystem`): in an
+  account's service manager it puts the program in a user namespace of its own, from which it can
+  no longer read in `/proc` who the player is (met in T657).
+
+### Three processes in one run
+
+| Process | Holds | Confined by |
+| --- | --- | --- |
+| The parent | Reads who the player is and its address, opens a player's file, looks a web address's name up, decides. It parses addresses and no content | The unit's limits. Not Landlock: a process under it cannot mount, so the decoder's sandbox would fail |
+| The web client, a child, for `https:` only | One connection and the memory file it fills | Landlock and a system-call filter of its own, both set before it reads a byte from the network (below) |
+| The decoder, a child (T675) | The sealed memory file | Its own sandbox: no network, no bus, no file |
+
+**The web client** gets from the parent the address, the numeric addresses its name has, and the
+open memory file: no other descriptor, not the bus and not the socket. Then it closes itself in:
+
+- **Landlock**, for files: it may read the certificates and its libraries, and write nothing.
+- **A system-call filter**, for what Landlock leaves open: no socket but an internet one, no new
+  program, no change of a file's mode, owner or times. Landlock refuses a connection to a socket
+  by its path only from its ninth version, and the session's bus is such a socket: through it a
+  hijacked client could have the service manager start any program, outside every limit here. The
+  filter is the child's own, set after the parent has started it, so the decoder never inherits it.
+- With either missing, it ends and there is no picture.
+
+This is why the parent looks the name up: the system's resolver is reached through such a socket.
+
+What a hijacked client could still do is make connections to the network, the home's included,
+for 5 seconds. Neither tool can refuse one by its address.
 
 ### Who may ask, and for what
 
@@ -99,14 +133,21 @@ with no sandbox has it).
 
 - Port 443, the system's certificates, no proxy (the address checked would be the proxy's), no
   cookies, no referrer, no name of the desktop in the request, no compressed answer.
-- **The address is judged on the socket about to connect**, not on a lookup made before, so that a
-  second lookup cannot differ (libcurl's open-socket callback; to check). Refused:
+- The client is libcurl, a direct dependency, held to the `https` protocol and to following no
+  redirect by itself.
+- **There is one lookup, the parent's**, and libcurl is given its answer, so that a second lookup
+  cannot differ. The parent judges each address, and the client judges again the one its socket is
+  about to connect to: libcurl's open-socket callback is given it and can refuse, and its security
+  notes advise it for this. Refused:
   - loopback, private, link-local, shared (`100.64.0.0/10`), unique local, multicast, reserved
     and unspecified addresses;
   - an IPv6 address that carries an IPv4 one (mapped, NAT64, 6to4) whose IPv4 part is refused;
   - an address of this machine, and one on a network it is directly on: with IPv6 a device at home
     has a public address.
-- At most 3 redirects, followed by the program, each held to every rule here.
+- At most 3 redirects. The client ends with the new address, and the parent holds it to every rule
+  here and starts another client.
+- The limit on size is held in the callback that receives the bytes: libcurl's own option does not
+  cover an answer that announces no length.
 
 **Known limit: a media server at home shows gradients.** A player with the network could ask such a
 server itself. But a web page could name a local address through a browser that passes addresses
@@ -124,8 +165,8 @@ come: a length announced is used only to refuse early. The decoder gets that and
 player's file, so nothing changes under it.
 
 The picture's sides may be 4,096 at most, read from its header by the decoding helper before it
-decodes. The answer is always 128 by 128 pixels, RGBA, cropped to the middle square: 64 KB. That is
-enough for the panel's 40 points at three pixels a point.
+decodes. The answer is always 128 by 128 pixels, RGBA, filled and cropped at the center by the
+decoding helper: 64 KB. That is enough for the panel's 40 points at three pixels a point.
 
 ## When a picture is asked for
 
@@ -169,7 +210,10 @@ A stand-in player and a local server, on both architectures:
   refused range, and a name that changes its address between two lookups;
 - a picture whose header lies, one of 4,097 pixels, one that holds the decoder past its time; what
   the unit's limits leave running, which must be nothing;
-- the sandbox refused: no picture, and never a decode;
+- the decoder's sandbox refused, or Landlock absent: no picture, and never a decode or a fetch;
+- a probe in the web client's place: it can read no file of the account, write none, start no
+  program, and reach neither bus nor any other socket of the account, on a kernel whose Landlock is
+  older than its ninth version too;
 - a new track in the middle of a fetch; an address that changes every 100 ms for a minute, its
   starts counted;
 - no process of it at rest.
@@ -180,9 +224,9 @@ reads.
 
 ## Open
 
-- The decoding helper takes "the longest side wanted". A picture cropped to a square needs its
-  shortest side at 128. Asked of T675: a second way to say the size, or the crop itself.
-- What real players name, sandboxed and not: to be read on the image before the folders above are
-  settled. Not covered here: a picture handed over through the document portal.
+- The version of Landlock in the image's kernel. The filter is needed only below the ninth, and
+  is kept in any case.
+- What real players name, sandboxed and not: the OS coordinator reads it on the test machine with
+  two or three real players, before the folders above are settled. Not covered here: a picture handed over through the document portal.
 - `player.artwork` starts work the bar alone wants, while other apps watch `player.current`. The
   helper has to be told which of its sources are watched: a new line in its protocol.
