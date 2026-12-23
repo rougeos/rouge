@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { createElement, useSyncExternalStore } from "react";
 import { act, create } from "react-test-renderer";
+import { folderRows } from "../src/folderRows.ts";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -55,8 +56,8 @@ await build({
           export const Window = ({ children }) => children;
           export function Files({ onVisit }) {
             const view = useWindowState();
-            host.browser = { ...view, ...useNavigation(view, onVisit) };
-            useFolder(view.state.path);
+            const navigation = useNavigation(view, onVisit);
+            host.browser = { ...view, ...navigation, snapshot: useFolder(view.state.path).snapshot };
             return null;
           }
         `,
@@ -119,6 +120,27 @@ async function fixture(t) {
   };
   return { home, windows, session, chooser, tree };
 }
+
+test("a browser and two dialogs can share rows while changing independent choices", async t => {
+  const { chooser } = await fixture(t);
+  const open = await chooser({ kind: "open" });
+  const save = await chooser({ kind: "save", name: "Draft" });
+  const listing = view => folderRows(view.state.snapshot, view.state.direction, view.search);
+  const home = folderRows(host.browser.snapshot, host.browser.state.direction, host.browser.search);
+  assert.equal(listing(open.current), home);
+  assert.equal(listing(save.current), home);
+  await act(() => open.current.setSearch("work"));
+  assert.deepEqual(listing(open.current).rows, [home.byName.get("Work")]);
+  assert.equal(listing(save.current), home);
+  await act(() => save.current.update({ direction: "descending", selected: ["Work"] }));
+  assert.equal(listing(save.current).rows[0].name, "Work");
+  await act(() => open.caller.abort());
+  assert.equal(save.current.state.name, "Draft");
+  assert.deepEqual(save.current.state.selected, ["Work"]);
+  assert.deepEqual(host.browser.state.selected, []);
+  assert.equal(host.browser.state.direction, "ascending");
+  assert.equal(home.rows[0].name, "Photos");
+});
 
 test("one browser and two dialogs keep separate history, search, selections and Save draft", async t => {
   const { windows, chooser } = await fixture(t);
