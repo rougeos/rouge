@@ -414,3 +414,57 @@ key it answers, so it is designed with the shortcut that first needs it.
 compositor, a test app with a bar: opens by a press, leaves the bar's surface, arrows and Enter,
 Escape, the keyboard back to the window that had it, a press on another window and on the desktop, a
 submenu, from one title to the next, and the bar hidden with its menu open.
+
+## 18. Screen readers (T535, P2): the design
+
+Proposed; nothing of it is built. What it says of the renderer was read in its code, at the version
+that holds `popup-of-layer`. macOS is the part known least.
+
+**What is missing.** A popup has a runtime of its own, and with it a tree of its nodes. Nothing hands
+that tree to the system: the popup host has no accessibility at all. Our own inspect tree asks the
+renderer for windows and shell surfaces, and knows no popups either.
+
+**Linux.** The renderer already serves a surface without a window: a layer surface has an
+accessibility adapter made without one, as every shell surface of ours does. A popup gets the same:
+
+- One adapter for each popup, kept beside its content and made with it. It goes with the popup, before
+  the popup's surface does.
+- It is served where the popup's frame is stepped, and once more when it asks for a wake. Its
+  deadline for a late update joins the popup host's own.
+- What a screen reader asks for (press this row, focus that one) runs on the popup's runtime with the
+  window's state lent to it (P1), so a row pressed that way does what a click does.
+- It is told that it has the focus while the popup has the keyboard. Without that a reader hears no
+  move from row to row.
+- When no reader is there it costs a check a frame, as a window's does.
+
+**macOS.** The adapter there is made from a window of the windowing library, and a popup's panel is
+the renderer's own, with a view of its own. So the adapter needs a second way to be made, from a
+view. Two things must be tried on the macOS test VM before this is promised:
+
+- whether the panel, which is never the key window, is read at all by VoiceOver;
+- whether the focus inside it is announced while the key window is another.
+
+If either fails, the menu is announced from the window instead, as a child of its trigger.
+
+**The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
+element they opened from, in the window's points: the popup's place against its root window, less the
+shadow margin. The renderer knows both. For a shell surface it is the same against the surface.
+
+**In order:**
+
+1. The renderer's patch for Linux, `popup-a11y`: the adapter, its focus and its wake.
+2. The inspect tree, with the acts (press, focus) on a popup's node.
+3. macOS, after the two trials.
+
+**Checks,** each to be seen to fail without the change:
+
+- A client of the accessibility bus finds the open menu, its items with their names and roles, and the
+  one that has the focus as the arrows move; it presses one, and the app hears it.
+- The menu is gone from the bus when it closes, and when its window or its bar goes with it open.
+- The same from a menu of the bar, whose surface never has the keyboard.
+- The inspect tree holds each item once, at the place where the pointer finds it.
+- An open costs no more than before with no reader there (`os.surface.opens`).
+
+**Open:**
+
+- Whether the switch may become the default on Linux before macOS is done. The coordinator's.
