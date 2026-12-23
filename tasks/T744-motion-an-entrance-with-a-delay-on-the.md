@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:31Z
+updated: 2026-12-23T12:04Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ The renderer has such a delay on its own clock. The framework does not pass it o
 ## Done when
 
 - [x] The interface is settled with the coordinator in a few lines: how a delay is written on an entrance (and whether on an exit), beside the standard motions, and what Reduce Motion does with it
-- [ ] Built in the core, the backend and both style resolvers; the fade's first frame comes within one frame of the 40 ms set, in a check that fails with a timer
+- [x] Built in the core, the backend and both style resolvers; the fade's first frame comes within one frame of the 40 ms set, in a check that fails with a timer
 - [ ] The notification column uses it in place of its timer, and its agent has measured it again
 
 ## Log
@@ -49,3 +49,7 @@ The renderer has such a delay on its own clock. The framework does not pass it o
   - Not run yet: the Rust unit tests, the comparison of the two style resolvers, and the check in a real window.
   - Found, not part of this change: a scroll area's entrance plays at 0.30 s whatever its motion class says. Asked the coordinator where to fix it.
 - 2026-12-23T11:31Z checked: The interface is settled with the coordinator in a few lines: how a delay is written on an entrance (and whether on an exit), beside the standard motions, and what Reduce Motion does with it
+- 2026-12-23T11:45Z The hosted run is under way (run 51321922139). The builds, the debug check and macOS passed; the tests on arm64 are running.
+- 2026-12-23T12:04Z The hosted run on 02a02aa6d (51321922139) passed: debug check, macOS, build, conformance, unit and pictures, the four behaviour jobs and the compositor, on arm64. The x86_64 build was still going at 12:01Z and does not decide the run. Ready for the coordinator to read and land.
+- 2026-12-23T12:04Z checked: Built in the core, the backend and both style resolvers; the fade's first frame comes within one frame of the 40 ms set, in a check that fails with a timer
+- 2026-12-23T12:04Z Item 2 ticked on the hosted conformance job. Measured on Linux in the joint run (51322932182), which carries the same code: the fade starts 38.1 ms after the element appears for 40 asked; the same content put there by the app's own 40 ms timer starts at 114.2 ms, so the check fails with a timer.

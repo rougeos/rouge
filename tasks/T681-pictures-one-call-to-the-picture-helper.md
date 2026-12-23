@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:30Z
+updated: 2026-12-23T11:41Z
 ---
 
 ## Goal
@@ -115,3 +115,10 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 - 2026-12-23T11:30Z The 36 checks of readPicture pass on Linux too, three times of three (job 20261223-112441-e91d at 35738c8dd)
   - The same at the new head 086279893, and a trial of the real-helper script with a correct stand-in, are in job 20261223-113020-a3c0.
   - The OS side runs the script against the real helper in its next set on the x86_64 test machine.
+- 2026-12-23T11:41Z The call gives up a helper that hangs: 15 s, at a5ce1c0ba on kit/t681-pictures.
+  - The helper's own limit is 10 s and is kept by the helper itself; nothing outside ends one that sleeps.
+  - Answer: failed, with the reason in the log. The interface is the same.
+  - Five new checks; four of them fail with the limit taken out, the fifth looks for a timer left behind.
+  - 41 of 41 pass on the Mac, three times. Not yet run on Linux at this commit.
+  - The script for the base's image tests ran on Linux (arm64) at the commit before, with a stand-in helper: 15 of 15 lines pass, and it fails when there is no helper.
+  - Still open: the real helper.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:38Z
+updated: 2026-12-23T11:48Z
 ---
 
 ## Goal
@@ -41,3 +41,6 @@ The list's cursor should start on the selected row. That also gives such a list 
   - Not checked: macOS, and Tasks' and Files' own windows. No run yet.
 - 2026-12-23T11:38Z checked: Seen in a running app before the change: selection set by the app, one Down, the wrong row
 - 2026-12-23T11:38Z checked: Down and Up go to the neighbor of the selected row in List, TemplateList, Table and Sidebar; with several rows selected, from the last one touched; a selection the app changes later moves the cursor too
+- 2026-12-23T11:48Z T697 is on main, so main (4a7b87a60) is merged into the branch: head 0d88c9035, pushed. Only the two docs clashed, both entries kept.
+  - On the merged tree: the type check is clean and the components' Node tests pass 71 of 71. The running-app checks have not run since the merge.
+  - Ready for the coordinator's run.

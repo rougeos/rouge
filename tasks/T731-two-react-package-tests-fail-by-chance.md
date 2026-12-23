@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:27Z
+updated: 2026-12-23T11:48Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ A test that fails by chance costs a whole run each time it does. Either the test
   - The collection at rest looks once, 50 ms after the close. If React has not yet given the window's elements back by then, it waited for the next commit, and a closed app makes none: the memory was never given back. My own version of the test, on a stopped clock, hid this.
   - Repaired: it is asked again when the last element is given back. A case in release.test.mjs makes it happen every time, and failed before the repair.
   - The loaded series runs again on the final tree, 600 runs of release and 200 of early-close.
+- 2026-12-23T11:48Z Done on the final tree, head f3407fec9, main merged in: the type check and the React package's whole suite pass (77 of 77). Under load, release passed 600 of 600 and early-close 200 of 200.

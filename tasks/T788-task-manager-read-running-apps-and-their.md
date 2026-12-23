@@ -1,7 +1,7 @@
 ---
 id: T788
 title: Task Manager — Read running apps and their CPU and memory use
-status: queued
+status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
@@ -23,3 +23,6 @@ Check cpu.stat usage_usec over elapsed time and memory.stat anon, kernel and shm
 ## Log
 
 - 2026-12-23T12:13Z assigned: t656-app-package
+- 2026-12-23T12:13Z started
+- 2026-12-23T12:13Z Started with the design, no code yet.
+  - Asked the apps coordinator for the OS side's list of files and for what the list must show.
