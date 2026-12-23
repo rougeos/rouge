@@ -239,7 +239,8 @@ Props are defined by what they mean, not by any renderer's types.
 | `tw`, `style` | Style objects, below. `tw` comes from compiled classes, `style` from inline styles; `style` wins. |
 | `id` | Stable id for tests, agents and accessibility: the node's id in the inspect tree. Defaults to `n<id>`. |
 | `role` | An ARIA role name: `button`, `checkbox`, `switch`, `list`, `listitem`, `heading`, `link`, `tab`, `tablist`, `tabpanel`, `textbox`, `img` (or `image`), `tree` and `treeitem`, `grid`, `row`, `columnheader` and `gridcell` (tables), `group`, … Unknown names become `group`. |
-| `label` | The accessible name. |
+| `label` | The accessible name. An element that has none and is named from its content (a button, a status, a row that takes the focus) is named by its texts, which stop at 400 bytes, at the end of a character. |
+| `description` | The accessible description: a longer text that assistive technology offers after the name (`aria-description` in TSX). On Linux it is the object's description, on macOS its help. |
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |

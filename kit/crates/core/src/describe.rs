@@ -297,6 +297,7 @@ pub fn node_json(tree: &Tree, ov: &Overrides, key: &str, env: &Env) -> Result<Va
         "kind": n.kind.name(),
         "role": p.role.map(|r| r.name()),
         "label": p.label,
+        "description": p.description,
         "text": p.text,
         "states": states,
         "src": src(&n.raw),

@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. An accessible description: `aria-description`** (T544; [component-style.md](component-style.md),
+  "Names and descriptions"). A longer text that a screen reader offers after the name, on any element.
+  - An empty state, a notice or a card is named by its title (`aria-label`) and described by its
+    sentence. Before, it was named by all of its texts, or the sentence was left out.
+  - A name taken from an element's own texts stops at 400 bytes. Give a name to what may hold more.
+  - The inspect interface's tree has it as `description`.
+
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
   - `enter-scale-94` and `exit-scale-106`: any whole number from 50 to 110, in percent, with the

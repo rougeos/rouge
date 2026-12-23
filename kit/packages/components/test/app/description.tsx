@@ -1,0 +1,61 @@
+// Elements with an accessible description beside their name, and without (test/description.py, T544):
+// an empty state named by its title and described by its sentence, a button whose description
+// changes when it is pressed, one with a name alone, and one named by a text of its own that is
+// longer than a name taken from content may be.
+import { useState, type FC } from "react";
+import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Column, Text } from "../../src/index.ts";
+
+//
+// Constants.
+//
+
+const SENTENCE = "At the end of each day, each area’s coordinator writes a report. They show here as they are written.";
+// Two bytes a letter after the first, so that byte 400 is in the middle of one.
+const LONG = `a${"ä".repeat(300)}`;
+
+//
+// Style.
+//
+
+const Page = tiwi(Column)`
+  items-start
+  gap-2
+  p-4
+  w-full
+  h-full
+  bg-surface-1
+`;
+
+const Item = tiwi.view`
+  p-2
+  bg-fill-2
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
+  const [isSaved, setIsSaved] = useState(false);
+  return (
+    <Page>
+      <Item role="status" aria-label="No Reports Yet" aria-description={SENTENCE} testID="empty">
+        <Text>No Reports Yet</Text>
+        <Text>{SENTENCE}</Text>
+      </Item>
+      <Item role="button" aria-label="Save" aria-description={isSaved ? "Saved" : "Not saved yet"} onPress={() => setIsSaved(true)} testID="save">
+        <Text>Save</Text>
+      </Item>
+      <Item role="button" aria-label="Plain" onPress={() => {}} testID="plain">
+        <Text>Plain</Text>
+      </Item>
+      <Item role="button" onPress={() => {}} testID="long">
+        <Text>{LONG}</Text>
+      </Item>
+    </Page>
+  );
+};
+
+render(<App />);

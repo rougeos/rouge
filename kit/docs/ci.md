@@ -650,6 +650,11 @@ it runs, so they are not checked; x86_64 Macs are not built for. A patched rende
 drives the app through the inspect interface and posts no input, so it is never UNJUDGED. Its one check
 that needs real keys, the focus ring's, is Linux's only.
 
+`description` (T544) runs there too, the same script and app as the Linux part of that name: an element's
+name and description read from outside the app, there through the system's accessibility interface
+(`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the system does not let the
+check read other apps.
+
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular
 file, on a Mac's own file system. It opens no window and compiles nothing in Rust. Its line gives the

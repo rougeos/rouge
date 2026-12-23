@@ -201,6 +201,7 @@ fn convert(v: &Value) -> InspectNode {
         id: s("key"),
         role,
         label: s("name"),
+        description: s("description"),
         // A range control's value is its number when it has no text of its own.
         value: image.map(|(_, fit)| fit.to_string()).or_else(|| s("value")).or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
         bounds: [at(0), at(1), at(2), at(3)],

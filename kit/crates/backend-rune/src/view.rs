@@ -485,6 +485,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(l) = &p.label {
         e = e.label(l.clone())
     }
+    if let Some(d) = &p.description {
+        e = e.description(d.clone())
+    }
     if p.mixed {
         e = e.checked_mixed()
     } else if let Some(c) = p.checked {

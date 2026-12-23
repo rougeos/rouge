@@ -271,6 +271,7 @@ jobs:
             kit/packages/fs/src/*|kit/packages/fs/test/*|\
             kit/packages/components/test/overlay_surfaces*.py|kit/packages/components/test/app/overlaySurfaces.tsx|\
             kit/packages/components/test/scroll_into_view.py|kit/packages/components/test/app/scrollIntoView.tsx|\
+            kit/packages/components/test/description.py|kit/packages/components/test/app/description.tsx|kit/packages/components/test/macax.swift|\
             kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -943,6 +944,30 @@ jobs:
           echo "FAIL scroll-into-view: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/scroll-into-view-mac.log" | tr '\n' ' ' | cut -c1-600)" | tee -a "$GITHUB_STEP_SUMMARY"
         fi
         { echo; echo "scroll-into-view: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: An element's accessible description, as assistive technology reads it (description, T544)
+      # The Linux part's own script and app; here it reads through the system's accessibility
+      # interface (macax.swift). UNJUDGED (2): the system does not let the check read other apps.
+      # Uses the workspace's npm ci from the step above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/description-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry description.tsx --css app.css --out dist/description.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL description: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/description.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL|UNJUDGED) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL description: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=description UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "description: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.

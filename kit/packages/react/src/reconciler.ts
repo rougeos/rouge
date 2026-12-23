@@ -575,6 +575,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.role) w.role = p.role;
   const label = p["aria-label"] ?? p.accessibilityLabel;
   if (label != null) w.label = String(label);
+  if (p["aria-description"] != null) w.description = String(p["aria-description"]);
   const checked = p["aria-checked"] ?? p.checked;
   if (checked === "mixed") { w.checked = true; w.mixed = true; }
   else if (checked != null) w.checked = !!checked;
