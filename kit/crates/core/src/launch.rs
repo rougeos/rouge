@@ -311,8 +311,10 @@ pub enum Read {
     /// Read through its process descriptor.
     Known(Caller),
     /// The bus answered about the caller, and its process could not be read through it (no
-    /// descriptor, the process ended, or its root could not be read).
+    /// descriptor, or its root could not be read).
     Unreadable,
+    /// The same, because the process has ended: the bus has yet to drop its connection.
+    Ended,
     /// The caller's connection has gone from the bus.
     Gone,
     /// Our own question failed: the connection it went on, or its answer in time.
@@ -332,6 +334,7 @@ impl Read {
         match self {
             Read::Known(_) => "Known",
             Read::Unreadable => "Unreadable",
+            Read::Ended => "Ended",
             Read::Gone => "Gone",
             Read::Transport => "Transport",
             Read::Stalled => "Stalled",
@@ -911,7 +914,9 @@ pub fn unit_again_after(asked: u32) -> Duration {
 /// question, so that they are of one moment, and of one run where they say so.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UnitTimes {
-    /// The unit left `inactive` or `failed` (`InactiveExitTimestampMonotonic`).
+    /// The unit left `inactive` or `failed` (`InactiveExitTimestampMonotonic`): at each start, and as
+    /// it begins to wait for the manager's own restart (but with `RestartMode=direct`, which no unit
+    /// of ours has).
     pub left_inactive: u64,
     /// The unit became `active` (`ActiveEnterTimestampMonotonic`): for an app's, which is
     /// `Type=dbus`, the moment the manager saw its name owned.
@@ -940,8 +945,12 @@ impl UnitTimes {
 
     /// Whether the last run has ended and was never seen to start, its end after `asked`: a run that
     /// ended before the unit was asked for says nothing of the one that was.
+    ///
+    /// Told by the main process's times alone. The unit has left `failed` again while it waits to be
+    /// restarted, those times still the ended run's: by [`Self::did_start`], which is asked while the
+    /// unit stops, an app that crashed after it had started would be one that never did.
     pub fn failed_to_start_since(&self, asked: u64) -> bool {
-        self.main_ended > asked && self.main_ended >= self.main_began && !self.did_start()
+        self.main_ended > asked && self.main_ended >= self.main_began && self.became_active < self.main_began
     }
 }
 
@@ -1392,7 +1401,7 @@ mod tests {
         // Our own connection failed, the caller had gone, or its process could not be read (which
         // may pass): refused this time, never remembered, so that the caller is taken on its next
         // call once it can be read.
-        for read in [&Read::Transport, &Read::Gone, &Read::Unreadable] {
+        for read in [&Read::Transport, &Read::Gone, &Read::Unreadable, &Read::Ended] {
             assert_eq!(check_caller(read.caller(), 1000), Err(Refusal::UnknownCaller));
             assert!(!is_remembered(read), "{read:?}");
         }
@@ -1564,8 +1573,11 @@ mod tests {
         assert!(!run(100, 150, 310, 400).did_start() && run(100, 150, 310, 400).failed_to_start_since(290));
         // The second runs still: the end read is the first's.
         assert!(!run(300, 0, 310, 200).failed_to_start_since(90));
-        // No process could be begun this time: the main process's times are the run's before.
-        assert!(!run(300, 150, 110, 200).did_start());
+        // No process could be begun this time: the manager forgets the main process's times as it
+        // starts the unit.
+        assert!(!run(300, 150, 0, 0).did_start() && !run(300, 150, 0, 0).failed_to_start_since(90));
+        // It had its name and crashed, and the unit waits to be restarted: it did start.
+        assert!(!run(250, 150, 110, 200).failed_to_start_since(190));
         // It ended before the unit was asked for.
         assert!(!run(100, 0, 110, 200).failed_to_start_since(200));
         // A unit that never ran.

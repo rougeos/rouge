@@ -635,6 +635,19 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
     claim
 }
 
+/// The claim of a start that owns no name, `why` its line. The app goes on without one, but for its
+/// own unit's start (`unit`, the start being in it): the unit starts with the name (Type=dbus), so
+/// the manager would end the app under the person's hands once its time to start is over, and the
+/// launches that wait for it would wait till then. That start fails at once, and they are told
+/// ([`did_not_start`]).
+fn unnamed(unit: Option<&str>, why: String) -> Claim {
+    if let Some(unit) = unit {
+        return Claim::Refused(format!("{why}; {unit} cannot start without it"));
+    }
+    eprintln!("kit: {why}");
+    Claim::First
+}
+
 fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens, from_bus: Option<Option<Launch>>) -> Claim {
     let Some(path) = object_path(id) else {
         eprintln!("kit: {} is not a bus name: this process owns nothing on the session bus", launch::printable(id));
@@ -643,8 +656,8 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     let conn = match Connection::session_timeout(SETUP_WITHIN) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("kit: no session bus ({}): {id} owns no name there, and a second start of it starts a second process", launch::printable(&e.to_string()));
-            return Claim::First;
+            let unit = shipped_unit(id).filter(|unit| is_in_unit(unit));
+            return unnamed(unit.as_deref(), format!("no session bus ({}): {id} owns no name there, and a second start of it starts a second process", launch::printable(&e.to_string())));
         }
     };
     // Listed before the name is asked for, and until this start ends or lets the name go: held here
@@ -672,20 +685,17 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     // In a sandbox nothing is asked about a caller, so no second connection is made.
     let credentials = if matches!(sandbox, Sandbox::None) {
         let Ok(credentials) = Connection::session_timeout(SETUP_WITHIN) else {
-            eprintln!("kit: {id} could not open a second connection to the session bus, to read its callers: it owns no name there");
-            return Claim::First;
+            return unnamed(shipped, format!("{id} could not open a second connection to the session bus, to read its callers: it owns no name there"));
         };
         if let Some(missing) = no_process_fd(&credentials) {
-            eprintln!("kit: {id} owns no name on the session bus: {missing}; every launch from another process would be refused");
-            return Claim::First;
+            return unnamed(shipped, format!("{id} owns no name on the session bus: {missing}; every launch from another process would be refused"));
         }
         Some(credentials)
     } else {
         None
     };
     let Ok(wakeup) = Wakeup::new() else {
-        eprintln!("kit: {id} cannot serve its name (no wakeup descriptor): it owns no name on the session bus");
-        return Claim::First;
+        return unnamed(shipped, format!("{id} cannot serve its name (no wakeup descriptor): it owns no name on the session bus"));
     };
     let first = if from_bus.is_some() { First::Waiting } else { First::Over };
     let shared = Arc::new(Shared {
@@ -720,7 +730,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
         match conn.request_name(id, fdo::REQUEST_NAME_DO_NOT_QUEUE, SETUP_WITHIN) {
             Ok(fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER) => {
                 let owned_at = Instant::now();
-                let claim = serve(conn, id.to_string(), Arc::clone(&shared), sandbox);
+                let claim = serve(conn, id.to_string(), Arc::clone(&shared), sandbox, shipped);
                 return match from_bus {
                     Some(_) if claim == Claim::First && shared.serving.load(Ordering::Acquire) => first_call(&shared, owned_at),
                     _ => claim,
@@ -740,12 +750,10 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
                 }
             },
             Ok(other) => {
-                eprintln!("kit: the session bus answered {other} when {id} asked for its name: it owns nothing there");
-                return Claim::First;
+                return unnamed(shipped, format!("the session bus answered {other} when {id} asked for its name: it owns nothing there"));
             }
             Err(e) => {
-                eprintln!("kit: {id} could not ask for its name on the session bus ({}): it owns nothing there", launch::printable(&e.to_string()));
-                return Claim::First;
+                return unnamed(shipped, format!("{id} could not ask for its name on the session bus ({}): it owns nothing there", launch::printable(&e.to_string())));
             }
         }
     }
@@ -839,7 +847,7 @@ impl Drop for Ended {
 }
 
 /// Pumps the connection on a thread of its own: what came with the name first, then as it comes.
-fn serve(conn: Connection, id: String, shared: Arc<Shared>, sandbox: Sandbox) -> Claim {
+fn serve(conn: Connection, id: String, shared: Arc<Shared>, sandbox: Sandbox, unit: Option<&str>) -> Claim {
     let ours = Arc::clone(&shared);
     let name = id.clone();
     shared.serving.store(true, Ordering::Release);
@@ -926,8 +934,7 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>, sandbox: Sandbox) ->
             // `ended` went with the closure, and closed the connection: the bus has let the name go
             // with it.
             shared.serving.store(false, Ordering::Release);
-            eprintln!("kit: {id} could not start its thread for launches ({e}): it owns no name on the session bus");
-            Claim::First
+            unnamed(unit, format!("{id} could not start its thread for launches ({e}): it owns no name on the session bus"))
         }
     }
 }
@@ -1245,7 +1252,12 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         return Forward::Done(Claim::Refused(format!("{id} is held on the session bus, and this start could not list itself for its other copies: it hands nothing over, and ends")));
     }
     let read = sandbox.look(&owner).unwrap_or_else(|| caller_of(conn, &owner, own_uid(), &Stuck::default(), CREDENTIALS_WITHIN));
-    if read == Read::Gone {
+    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+        eprintln!(r#"{{"event":"trace-launch","what":"owner","read":"{}"}}"#, read.kind());
+    }
+    // Ended: a name goes with its process, a moment later. The app's unit may be started again
+    // before the bus has dropped what answered for the start that failed ([`did_not_start`]).
+    if matches!(read, Read::Gone | Read::Ended) {
         return Forward::OwnerGone;
     }
     if read == Read::Unreadable {
@@ -1272,8 +1284,13 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         return Forward::Done(if is_held_elsewhere { Claim::Yielded(line) } else { Claim::Refused(line) });
     }
     // A start with no launch of its own (--windowless: the session's, at sign-in) asks nothing of
-    // the app that already runs.
-    let Some(own) = own else { return Forward::Done(Claim::Forwarded) };
+    // the app that already runs. Through its unit, it asks the manager whether that is the app: what
+    // answers for a start that failed ([`did_not_start`]) holds the name in the same unit.
+    let Some(own) = own else {
+        let unit = shipped.filter(|_| route == Route::ThroughUnit);
+        let times = unit.and_then(|unit| unit_times(conn, unit, Instant::now() + UNIT_READ_WITHIN));
+        return if times.is_none_or(|t| t.did_start()) { Forward::Done(Claim::Forwarded) } else { Forward::OwnerGone };
+    };
     let mut platform_data = VarDict::new();
     if let Some(token) = std::env::var("XDG_ACTIVATION_TOKEN").ok().as_deref().and_then(launch::token) {
         platform_data.insert("activation-token".into(), Value::Str(token.to_string()));
@@ -1957,7 +1974,7 @@ fn caller_of(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, withi
 /// by its number under `/proc`, and the descriptor is asked last whether that process is still
 /// unreaped. A number is given to another process only once its process is reaped, so a read that
 /// passes that last check was of the caller's own process, whatever it read; one that fails it is
-/// `Unreadable`. The window this leaves is none.
+/// `Unreadable`, or `Ended` when the descriptor says so. The window this leaves is none.
 fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, within: Duration) -> Result<Caller, Read> {
     let creds: VarDict = match conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), within) {
         Ok(c) => c,
@@ -1967,7 +1984,14 @@ fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, wit
     };
     let uid = creds.get("UnixUserID").cloned().map(Value::into_unwrapped).and_then(|v| v.as_u32()).ok_or(Read::Unreadable)?;
     let Some(Value::Fd(fd)) = creds.get("ProcessFD").cloned().map(Value::into_unwrapped) else { return Err(Read::Unreadable) };
-    let pidfd = fd.as_fd();
+    match read_process(fd.as_fd(), uid, own_uid, stuck) {
+        Err(Read::Unreadable) if has_ended(fd.as_fd()) => Err(Read::Ended),
+        read => read,
+    }
+}
+
+/// The process of a caller of the user `uid`, by its descriptor.
+fn read_process(pidfd: BorrowedFd<'_>, uid: u32, own_uid: u32, stuck: &Stuck) -> Result<Caller, Read> {
     let pid = pid_of(pidfd).ok_or(Read::Unreadable)?;
     // Another user's process is said to be so, before anything of it is read that it would refuse
     // us (its root).
@@ -2121,6 +2145,14 @@ fn has_flatpak_info(pid: i32) -> Result<bool, Read> {
 fn pid_of(pidfd: BorrowedFd<'_>) -> Option<i32> {
     let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd())).ok()?;
     info.lines().find_map(|l| l.strip_prefix("Pid:")).and_then(|v| v.trim().parse().ok()).filter(|p: &i32| *p > 0)
+}
+
+/// Whether the process a process descriptor names has ended, reaped or not: the descriptor is then
+/// readable (pidfd_open(2)).
+fn has_ended(pidfd: BorrowedFd<'_>) -> bool {
+    let mut poll = libc::pollfd { fd: pidfd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    // SAFETY: one pollfd of ours, written by the call, which does not wait.
+    unsafe { libc::poll(&mut poll, 1, 0) == 1 && poll.revents & libc::POLLIN != 0 }
 }
 
 fn own_uid() -> u32 {

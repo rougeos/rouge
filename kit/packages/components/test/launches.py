@@ -79,6 +79,10 @@ process of the session may make them. Checked:
   app owns its name. A start from a terminal says at once that the app did not start, and
   does not take the end of a run before it for its own. The container runs no user manager: a
   stand-in answers for it here, and that the manager runs the two in turn is the image's to show.
+  A start that finds the name still held for a process that has ended, reaped or not, as the unit's
+  next may for what answered for the last, waits until the bus has dropped it and is the app
+  (`name-of-an-ended-process`). The unit's own start fails when it cannot own its name (`no-name`),
+  where any other goes on without one.
 - **loading** (T714): the launches a start by the bus gives the app while its code loads are
   answered once it has loaded; with `DidNotStart` if it fails, a start from a terminal ending with
   its line and status 1; by the bus if the process dies; and as taken once the wait's bound has
@@ -1977,6 +1981,38 @@ def as_bus_proxy():
     take_name("xdg-dbus-proxy")
 
 
+def ask_for_name(s):
+    """The app's name asked for on the connection `s`, whose Hello was its only call; not queued for."""
+    name = ID.encode()
+    body = struct.pack("<I", len(name)) + name + b"\0"
+    body += b"\0" * (-len(body) % 4) + struct.pack("<I", 4)  # DO_NOT_QUEUE
+    raw_call(s, 2, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su", body)
+
+
+def name_of_an_ended_process(is_reaped):
+    """The app's name held on a connection whose process has ended, and is reaped or not: a moment
+    that passes by itself when a process ends, held here for as long as the socket is. The socket,
+    and what reaps the process."""
+    here, there = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    pid = os.fork()
+    if pid == 0:
+        try:
+            s, _ = named_connection()
+            ask_for_name(s)
+            wait_for(lambda: owner_pid() == os.getpid(), 5, 0.01)
+            socket.send_fds(there, [b"x"], [s.fileno()])
+        finally:
+            os._exit(0)
+    there.close()
+    _, fds, _, _ = socket.recv_fds(here, 1, 1)
+    here.close()
+    # Ended, and left as it is.
+    os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+    if is_reaped:
+        os.waitpid(pid, 0)
+    return socket.socket(fileno=fds[0]), (lambda: None) if is_reaped else (lambda: os.waitpid(pid, 0))
+
+
 class Held:
     """The app's name held by a process that is not the app, until `end`, which gives what came to
     it, as bytes, or why it could not hold the name (`error`). `prep`, given the process's unique
@@ -1992,10 +2028,7 @@ class Held:
                 os.close(self.stop)
                 s, unique = named_connection()
                 prep(unique)
-                name = ID.encode()
-                body = struct.pack("<I", len(name)) + name + b"\0"
-                body += b"\0" * (-len(body) % 4) + struct.pack("<I", 4)  # DO_NOT_QUEUE
-                raw_call(s, 2, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su", body)
+                ask_for_name(s)
                 came = b""
                 while not select.select([stop], [], [], 0)[0]:
                     if select.select([s, stop], [], [], 0.2)[0] and select.select([s], [], [], 0)[0]:
@@ -3070,7 +3103,8 @@ def not_started(work):
         """What the unit runs as it stops, given the program's status as the manager gives it."""
         t = time.monotonic()
         p = subprocess.run([NODE, CLI, "did-not-start", ID], capture_output=True, text=True, timeout=20,
-                           env=env(KIT_TEST_IMAGE_UNITS=units, KIT_TRACE_LAUNCH="1", EXIT_CODE="exited", EXIT_STATUS=status, **({"KIT_TEST_OWN_UNIT": "1"} if in_unit else {})))
+                           env=env(KIT_TEST_IMAGE_UNITS=units, KIT_TRACE_LAUNCH="1", SERVICE_RESULT="success" if status == "0" else "exit-code",
+                                   EXIT_CODE="exited", EXIT_STATUS=status, **({"KIT_TEST_OWN_UNIT": "1"} if in_unit else {})))
         return p.returncode, p.stderr.strip()[-300:], round((time.monotonic() - t) * 1000)
 
     def terminal():
@@ -3151,6 +3185,37 @@ def not_started(work):
         code, said, ms = terminal()
         check("launches.not-started.terminal-after-an-end", code == 1 and f"{ID} did not start" in said and manager.starts == 2 and ms < 5000,
               {"status": code, "said": said, "start_ms": ms, "unit_starts": manager.starts})
+
+        # The name still held for a process that has ended: the start waits, and is the app.
+        met = {}
+        for label, is_reaped in (("reaped", True), ("not-reaped", False)):
+            s, reap = name_of_an_ended_process(is_reaped)
+            app = Started(work, f"not-started-{label}", PLAIN, extra={"KIT_TRACE_LAUNCH": "1"})
+            asked = wait_for(lambda: traced(app, "owner") or not app.alive(), 30, 0.005)
+            read = [o["read"] for o in traced(app, "owner")][:1]
+            s.close()
+            owned = wait_for(lambda: owner_pid() == app.p.pid, 10, 0.02)
+            app.wait_launches(1)
+            met[label] = {"asked": bool(asked), "read": read, "owned": bool(owned), "launches": app.launches(), "stderr": None if owned else app.stderr()}
+            app.stop()
+            reap()
+            wait_for(lambda: owner_pid() is None, 10, 0.05)
+        check("launches.not-started.name-of-an-ended-process",
+              all(m["read"] == ["Ended"] and m["owned"] and m["launches"] == [{"kind": "activate"}] for m in met.values()), met)
+
+        # No session bus: the unit's own start fails, where another goes on.
+        no_bus = {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={d}/no-bus", "KIT_TEST_IMAGE_UNITS": units}
+        app = Started(work, "not-started-no-name-unit", PLAIN, args=("--from-bus",), extra={**no_bus, "KIT_TEST_OWN_UNIT": "1"})
+        ended = wait_for(lambda: not app.alive(), 30, 0.02)
+        unit = {"ended": bool(ended), "status": app.p.poll(), "launches": app.launches(), "stderr": app.stderr()[-400:]}
+        app.stop()
+        app = Started(work, "not-started-no-name", PLAIN, extra=no_bus)
+        app.wait_launches(1, 30)
+        other = {"alive": app.alive(), "launches": app.launches(), "stderr": app.stderr()[-400:]}
+        app.stop()
+        check("launches.not-started.no-name", unit["ended"] and unit["status"] == 1 and "cannot start without it" in unit["stderr"] and unit["launches"] == []
+              and other["alive"] and other["launches"] == [{"kind": "activate"}] and "owns no name there" in other["stderr"],
+              {"unit": unit, "other": other})
     finally:
         os.remove(service)
         manager.close()

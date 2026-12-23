@@ -31,12 +31,12 @@ done
 
 # Run by an app's unit each time it stops (kit-react service-files; T714): a
 # start that ended before it took its name is told to the launches that wait for
-# it. An end with status 0 is none, and needs no Node: this is what each quit of
-# an app costs. It takes the app's id, no path; the native module does nothing
-# unless it runs inside that app's own unit.
+# it. An end with status 0 that the manager calls a success is none, and needs no
+# Node: this is what each quit of an app costs. It takes the app's id, no path;
+# the native module does nothing unless it runs inside that app's own unit.
 if [ "${1:-}" = did-not-start ]; then
   [ $# -eq 2 ] || die "did-not-start takes the app's id"
-  [ "${EXIT_CODE:-}:${EXIT_STATUS:-}" != exited:0 ] || exit 0
+  [ "${SERVICE_RESULT:-}:${EXIT_CODE:-}:${EXIT_STATUS:-}" != success:exited:0 ] || exit 0
   export KIT_ADDON="$KIT/kit_node_host.node"
   exec /usr/bin/node "$KIT/kit-react.mjs" did-not-start "$2"
 fi

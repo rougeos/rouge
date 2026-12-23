@@ -4,14 +4,16 @@
 // app for two minutes; the native module answers them (`didNotStart`,
 // crates/backend-rune/src/bus.rs), with the error com.rougeos.Launch.DidNotStart.
 //
-// After an end with status 0 there is nothing to answer: every start that ends so had its name, or
-// found another process holding it. On the image the launcher's script sees that first, before
-// Node is started (os/files/kit-launcher/kit-react): it is what each ordinary quit costs.
+// After an end with status 0 that the manager calls a success there is nothing to answer: every
+// start that ends so had its name, or found another process holding it. The manager's own word is
+// read too: a start it ended for taking too long may exit with 0, and it gives no status at all when
+// it could not begin the program. On the image the launcher's script sees that first, before Node is
+// started (os/files/kit-launcher/kit-react): it is what each ordinary quit costs.
 import { createRequire } from "node:module";
 import { writeSync } from "node:fs";
 import { addonPath } from "@rouge-kit/react/addon";
 
-export const endedWell = (env) => env.EXIT_CODE === "exited" && env.EXIT_STATUS === "0";
+export const endedWell = (env) => env.SERVICE_RESULT === "success" && env.EXIT_CODE === "exited" && env.EXIT_STATUS === "0";
 
 export function didNotStart(id) {
   if (endedWell(process.env)) return;

@@ -49,6 +49,10 @@ test("a unit that ended with status 0 needs no answer; one that was killed or fa
   assert.ok(endedWell({ SERVICE_RESULT: "success", EXIT_CODE: "exited", EXIT_STATUS: "0" }));
   assert.ok(!endedWell({ SERVICE_RESULT: "success", EXIT_CODE: "killed", EXIT_STATUS: "TERM" }));
   assert.ok(!endedWell({ SERVICE_RESULT: "exit-code", EXIT_CODE: "exited", EXIT_STATUS: "1" }));
+  // Ended by the manager for taking too long to start, its own closing exiting with 0; and one whose
+  // program could not begin, with a status left in the manager's own environment.
+  assert.ok(!endedWell({ SERVICE_RESULT: "timeout", EXIT_CODE: "exited", EXIT_STATUS: "0" }));
+  assert.ok(!endedWell({ SERVICE_RESULT: "resources", EXIT_CODE: "exited", EXIT_STATUS: "0" }));
   assert.ok(!endedWell({}));
 });
 

@@ -573,7 +573,8 @@ name under `com.rougeos.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `To
 **What the rules need of the system.** Control groups v2: a group is read from the unified line of
 `/proc/<pid>/cgroup` (`0::`), as written, and a process with none (a system of v1 only) is
 `UnknownCaller`. A bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or dbus-daemon
-1.16): without it the app owns no name and says so in one line at its start. Paths in UTF-8: the
+1.16): without it the app owns no name and says so in one line at its start, or does not start when
+that start is its unit's (T714). Paths in UTF-8: the
 app's interface is text, so a name that is not UTF-8 is refused (`NotText`, T558).
 
 **On the image, said exactly.** The forwarding start compares the owner with the unit only when the
@@ -665,13 +666,19 @@ StartLimitIntervalSec=0
   43 ms with the program missing, 406 ms after a crash at 0.3 s.
   - It answers only for a run that the manager did not see start, by the times it keeps of the unit.
     After a close or a later crash, a launch that waits is for the start queued behind that stop.
-    After an exit with status 0 it ends before Node is started: that is what an ordinary quit pays.
+    After an exit with status 0 that the manager calls a success it ends before Node is started: that
+    is what an ordinary quit pays.
   - Seen to start is seen to own the name, which is not quite owning it: the manager reads that a
     process ended before it reads that a name changed hands (read in systemd 261's source, not
     measured). An app that dies within moments of owning its name was not seen to start. What waits
     then has asked for the start that failed, like the rest, and is told so.
   - The manager starts the unit again only once it has ended, so it cannot hold the name against the
-    app's next start. That is why it is not a unit of its own (`OnFailure=`), which could.
+    app's next start. That is why it is not a unit of its own (`OnFailure=`), which could. The bus
+    may drop the name a moment after the process has ended: a start that finds the name held for a
+    process that has ended waits for it, 1 s at most.
+  - The app's own unit does not start without its name. It would show its window and be ended by the
+    manager, whose start waits for that name, once its time to start was over. It fails at once, and
+    those who wait are told.
   - A start asked for while it runs is given the failure of the one before (the same trial): right
     for a double click, and why it waits for nothing.
   - A start from a terminal reads the same times, and says at once that the app did not start.
