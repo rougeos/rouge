@@ -149,7 +149,26 @@ class Symbols:
 
 
 # Who holds an allocation: the first of its callers, from the inside out, that one of these knows.
-HOLDERS = []
+HOLDERS = [(name, re.compile(pattern)) for name, pattern in (
+    ("the software GPU", r"^lib(vulkan|LLVM|gallium|drm|EGL|GL)"),
+    ("V8, new objects", r"SemiSpace|NewLargeObjectSpace|PagedNewSpace"),
+    ("V8, kept objects", r"PagedSpace|LargeObjectSpace|OldGeneration"),
+    ("V8, code and built-in objects", r"CodeRange|ReadOnly|EmbeddedData"),
+    ("SQLite", r"!sqlite3|!pcache1|!btree"),
+    ("ICU", r"!(icu_|u[a-z]+_)|^libicu"),
+    ("fonts", r"rune_text_fonts|skrifa|fontique|read_fonts|fontconfig"),
+    ("autocorrect", r"autocorrect"),
+    ("accessibility", r"accesskit|atspi|rune_a11y"),
+    ("text and glyphs", r"rune_text|parley|swash|zeno|glyph"),
+    ("the CPU painter", r"cpu_boot|CpuPainter"),
+    ("our tree", r"!<*kit_core::"),
+    ("our elements", r"!<*kit_backend_rune::"),
+    ("the renderer's elements", r"!<*rune_el::"),
+    ("the renderer's tree and layout", r"!<*rune_(runtime|taffy|motion)|taffy"),
+    ("the window and the display's protocol", r"wayland|winit|xkb|zbus|dbus"),
+    ("the renderer, the rest", r"!<*rune"),
+    ("Node, the rest", r"^node!"),
+)]
 NOBODY = re.compile(r"^heap\.so!|!(<?alloc::|<?core::|<?std::|<?hashbrown|__rust|__rdl|__rg|malloc|calloc|realloc|operator new|<alloc|<core|<std|<hashbrown)")
 
 
@@ -194,7 +213,7 @@ def by_holder(pid, path, stacks):
     def tell(where, kb, stack):
         names = [symbols.name(a) for a in stack]
         told[where, holder_of(names)] += kb
-        short = tuple(n for n in names if not NOBODY.search(n))[:stacks[1]]
+        short = tuple(n for i, n in enumerate(names) if not NOBODY.search(n) and n != names[i - 1])[:stacks[1]]
         seen[where, holder_of(names), short] += kb
 
     blocks = []
@@ -216,6 +235,9 @@ def by_holder(pid, path, stacks):
         for n, count in pages.items():
             if n is None:
                 told["mappings", "not told"] += count * PAGE / 1024
+                if stacks[0] and count * PAGE >= 256 << 10:
+                    near = [f"{x['path'] or 'anonymous'} {x['perms']} {(x['end'] - x['start']) >> 10} KB" for x in maps if x["end"] == m["start"] or x["start"] == m["end"]]
+                    print(f"{count * PAGE / 1048576:7.2f} MB  not told  {m['start']:x} {m['perms']} {(m['end'] - m['start']) >> 10} KB, beside {near}")
             else:
                 tell(inside[n][2], count * PAGE / 1024, inside[n][3])
     resident = sum(m["Private_Dirty"] for m in maps if m["kind"].startswith("C library"))
@@ -225,16 +247,23 @@ def by_holder(pid, path, stacks):
     return {f"{w}: {h}": kb for (w, h), kb in told.items()}
 
 
-def start(name, painter, work, heap):
+def start(name, painter, work, heap, more):
     folder, _, _, _ = APPS[name]
+    bundle = f"{folder}/dist/app.mjs"
     env = {"KIT_SYSTEM_HELPER": "/nonexistent"} if name == "shell" else {}
     if name == "tasks":
         env |= {"TASKS_DIR": os.path.join(REPO, "tasks"), "TASK_TOOL": os.path.join(REPO, "tools", "task")}
     if heap:
-        env |= {"LD_PRELOAD": heap, "KIT_HEAP": os.path.join(work, "heap"), "KIT_HEAP_V8": os.path.join(work, "v8"),
-                "NODE_OPTIONS": f"--import={os.path.join(HERE, 'memory', 'v8.mjs')}"}
-    a = App(bundle=f"{folder}/dist/app.mjs", cwd=folder, size="1000x700" if APPS[name][3] else None, painter=painter, env=env)
+        env |= {"LD_PRELOAD": heap, "KIT_HEAP": os.path.join(work, "heap"), "KIT_HEAP_V8": os.path.join(work, "v8")}
+        # The app's own code runs in a worker, which no preload of Node's reaches: V8's count is
+        # taken by a line at the end of the app's bundle.
+        bundle = f"{folder}/dist/memory.mjs"
+        with open(bundle, "w") as f:
+            f.write(open(f"{folder}/dist/app.mjs").read() + "\n" + open(os.path.join(HERE, "memory", "v8.mjs")).read())
+    a = App(bundle=bundle, cwd=folder, size="1000x700" if APPS[name][3] else None, painter=painter, env=env | more)
     try:
+        if name != "shell":  # which says no first frame: its surfaces are not windows
+            a.wait_first_frame(60)
         a.wait_sockets(30)
         end = time.time() + 30
         while not (a.tree().get("children")):
@@ -258,8 +287,10 @@ def main():
     ap.add_argument("--node", default=kitapp.NODE)
     ap.add_argument("--cli", default=kitapp.CLI)
     ap.add_argument("--installed")
+    ap.add_argument("--env", action="append", default=[], help="KEY=VALUE for the program: a trial of a setting")
     ap.add_argument("--out", default=os.environ.get("KIT_JOB_FILES") or RESULTS)
     args = ap.parse_args()
+    more = dict(e.split("=", 1) for e in args.env)
     names, painters = args.apps.split(","), args.painter.split(",")
     for name in names:
         if args.installed:
@@ -280,16 +311,16 @@ def main():
         for r in range(args.rounds):
             for name in names:
                 for painter in painters:
-                    a = start(name, painter, work, heap)
+                    a = start(name, painter, work, heap, more)
                     try:
-                        one = {"app": name, "painter": painter, "threads": len(os.listdir(f"/proc/{a.p.pid}/task")), "maps": by_mapping(smaps(a.p.pid)),
+                        one = {"app": name, "painter": painter, "first_ms": round(a.first["ms"] - a.spawn_ms) if a.first else None, "threads": len(os.listdir(f"/proc/{a.p.pid}/task")), "maps": by_mapping(smaps(a.p.pid)),
                                "kit": a.inspect.call("memory")}
                         if heap:
                             print(f"\n#### {name}, {painter}, who holds it", flush=True)
                             one["holders"] = by_holder(a.p.pid, os.path.join(work, "heap"), [int(x) for x in args.stacks.split(",")])
-                            one["v8"] = {t: json.load(open(p)) for t in ("main", "app") if os.path.exists(p := os.path.join(work, f"v8.{a.p.pid}.{t}"))}
+                            one["v8"] = json.load(open(os.path.join(work, f"v8.{a.p.pid}")))
                         said.append(one)
-                        print(json.dumps({"app": name, "painter": painter, "own": round(sum(m["own"] for m in one["maps"].values()) / 1024, 1), "threads": one["threads"]}), flush=True)
+                        print(json.dumps({"app": name, "painter": painter, "own": round(sum(m["own"] for m in one["maps"].values()) / 1024, 1), "threads": one["threads"], "first_ms": one["first_ms"]}), flush=True)
                     finally:
                         a.stop()
     finally:
@@ -303,7 +334,7 @@ def main():
             runs = [s for s in said if (s["app"], s["painter"]) == (name, painter)]
             mid = lambda f: statistics.median([f(r) for r in runs]) / 1024
             kinds = sorted({k for r in runs for k in r["maps"]}, key=lambda k: -mid(lambda r: r["maps"].get(k, {}).get("own", 0)))
-            print(f"\n**{name}**, painter {painter}, {runs[0]['threads']} threads\n\n| | Its own | of it in huge pages | Read from files, by it alone | With its share of what is shared |\n| --- | --- | --- | --- | --- |")
+            print(f"\n**{name}**, painter {painter}, {runs[0]['threads']} threads, first frame after {[r['first_ms'] for r in runs]} ms\n\n| | Its own | of it in huge pages | Read from files, by it alone | With its share of what is shared |\n| --- | --- | --- | --- | --- |")
             cell = lambda k, f: f"{mid(lambda r: r['maps'].get(k, {}).get(f, 0)):.1f}"
             for k in kinds:
                 print(f"| {k} | " + " | ".join(cell(k, f) for f in ("own", "huge", "clean", "pss")) + " |")
