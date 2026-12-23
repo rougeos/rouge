@@ -1,0 +1,32 @@
+---
+id: T616
+title: Emoji picker: find and insert an emoji in any text field
+status: in-progress
+owner: emoji picker agent
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T04:46Z
+---
+
+## Goal
+
+The owner, 2026-12-22, to the coordinator: "Now that we have our emoji font, we can also start building an emoji picker."
+
+The font itself is not chosen yet (T131: the owner asked to see Noto 3D drawn in our apps and its size first). The picker does not depend on which font wins, so its design starts now.
+
+What it is: the system's way to find and insert an emoji into whatever text field has the keyboard, in our apps first. Behavior follows the classic macOS guidelines (D63): opened by a shortcut and from the Edit menu, at the caret, searchable at once, usable from the keyboard alone.
+
+Design first, with the owner, in the canvas (design rounds): research, a written proposal, then prototype entries. Nothing is built into the library or the compositor before the owner says the design is right.
+
+## Done when
+
+- [ ] A written study of how macOS, Windows, GNOME and one phone system do it (public documentation and behavior seen from outside), and a proposal: layout, search, categories, skin tones, recents, keyboard, where it opens, how it inserts
+- [ ] Prototype entries in the canvas over invented data, and a design round with the owner; the owner says the design is right
+- [ ] The questions that are the owner's are put: the data for names and keywords in every language (a data set and its license), and how it reaches apps that are not ours
+- [ ] Built as a component and a system piece, checked, landed; the apps coordinator told
+
+## Log
+
+- 2026-12-23T04:46Z The owner, 2026-12-22, to the coordinator, right after: "The goal will be for it to work in all text fields. From our apps of course, but also 3rd party apps."
+  - So it is a piece of the system, not a control inside one app: the picker is one shell surface, and what it inserts reaches the focused field of any app, ours or not.
+  - The coordinator's reading: for apps that are not ours this means the compositor carrying text to a client's text field (the text-input and input-method protocols, and whatever apps under XWayland need), which is something new a client can receive from the compositor: designed first, read by both outside readers before it merges (as T609), and placed after the design round.
