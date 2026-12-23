@@ -2,7 +2,9 @@ import { constants, fstat, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { openRegularFile, renameWithoutReplacing, type FileFacts, type OpenFile, type OpenResult } from "@rouge-kit/fs";
+import {
+  moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type FileFacts, type MoveResult, type OpenFile, type OpenResult,
+} from "@rouge-kit/fs";
 import { byteNames, nameBytes } from "./byteNames.ts";
 
 export interface FolderEntry {
@@ -71,18 +73,22 @@ export function isTextName(name: string): boolean {
 export class FolderCache {
   private readonly home: string;
   private readonly renameEntry: typeof renameWithoutReplacing;
+  private readonly moveEntry: typeof moveWithoutReplacing;
   private readonly openFile: typeof openRegularFile;
   private readonly folders = new Map<string, Folder>();
   private reads = 0;
   private closed = false;
 
-  constructor(home: string, renameEntry = renameWithoutReplacing, openFile = openRegularFile) {
+  constructor(
+    home: string, renameEntry = renameWithoutReplacing, openFile = openRegularFile, moveEntry = moveWithoutReplacing,
+  ) {
     if (!isAbsolute(home)) {
       throw new TypeError("Expected an absolute Home path");
     }
     this.home = resolve(home);
     this.renameEntry = renameEntry;
     this.openFile = openFile;
+    this.moveEntry = moveEntry;
   }
 
   // A reader already displaying this folder may keep the last complete listing
@@ -142,6 +148,49 @@ export class FolderCache {
     }, key);
   }
 
+  // Keep the listed name byte-for-byte. Kit alone decides whether the
+  // destination is free, in the same operation that moves the entry.
+  async move(path: string, key: string, destination: string): Promise<MoveResult> {
+    if (process.platform !== "linux") {
+      return { kind: "unsupported" };
+    }
+    const source = this.folders.get(path);
+    const target = this.folders.get(destination);
+    const stamp = source?.stamp;
+    const identity = target?.identity;
+    if (!source || !target || !stamp || !identity || source.isStale || target.isStale) {
+      throw staleEntry();
+    }
+    if (!source.snapshot?.entries.some(entry => entry.name === key)) {
+      return { kind: "missing" };
+    }
+    const name = key.startsWith("\0") ? nameBytes(key) : key;
+    const from = await this.openDirectory(path);
+    let to: FileHandle | undefined;
+    let result: MoveResult;
+    try {
+      to = await this.openDirectory(destination);
+      const [origin, arrival] = await Promise.all([from.stat({ bigint: true }), to.stat({ bigint: true })]);
+      // The source name could have changed before its watch fired. A new
+      // sibling at the destination is harmless, but a new parent is not.
+      if (this.folders.get(path) !== source || source.isStale || source.stamp !== stamp
+        || stamp !== `${origin.dev}:${origin.ino}:${origin.mtimeNs}:${origin.ctimeNs}`
+        || this.folders.get(destination) !== target || target.isStale || target.identity !== identity
+        || identity !== `${arrival.dev}:${arrival.ino}`) {
+        throw staleEntry();
+      }
+      result = await this.moveEntry({ directory: from, name }, { directory: to, name });
+    } finally {
+      // A failure closing either read-only handle must not hide a committed
+      // move, prevent the other close or leave both listings unchanged.
+      await Promise.allSettled([from.close(), to?.close()]);
+    }
+    if (result.kind === "moved") {
+      await this.refreshEdit(path, key, destination, key);
+    }
+    return result;
+  }
+
   // Pin the directory observed by the current listing for one exclusive
   // operation. Never check the destination here or retry with plain rename.
   private async editEntries(
@@ -172,12 +221,15 @@ export class FolderCache {
       await handle.close();
     }
 
+    await this.refreshEdit(path, source, path, name);
+  }
+
+  private async refreshEdit(path: string, source: string | undefined, destination: string, name: string) {
     // A rename can move an entire cached subtree. Recheck both sides, even
     // if an unwatched path at the new location held a missing-folder error.
     if (source !== undefined) {
-      const prefix = path ? path + "/" : "";
-      const previous = prefix + source;
-      const next = prefix + name;
+      const previous = path ? path + "/" + source : source;
+      const next = destination ? destination + "/" + name : name;
       this.folders.forEach((item, key) => {
         if (key === previous || key.startsWith(previous + "/") || key === next || key.startsWith(next + "/")) {
           void this.invalidate(item);
@@ -186,9 +238,8 @@ export class FolderCache {
     }
     // Supersede an in-flight read even when watches are unavailable.
     const current = this.folders.get(path);
-    if (current) {
-      await this.invalidate(current);
-    }
+    const target = destination !== path && this.folders.get(destination);
+    await Promise.all([current && this.invalidate(current), target && this.invalidate(target)]);
   }
 
   // Quick Look takes ownership on handoff, even when the panel has gone.
