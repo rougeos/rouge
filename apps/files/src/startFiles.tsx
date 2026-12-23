@@ -46,6 +46,8 @@ export async function startFiles(
       return;
     }
     finished = true;
+    // Stop admission before canceling visits or disposing dialogs can call back.
+    cache.transfers.end();
     cancel();
     stopLaunches();
     dispose();

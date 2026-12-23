@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:43Z
+updated: 2026-12-23T17:17Z
 ---
 
 ## Goal
@@ -42,3 +42,14 @@ SegmentedControl is built the same way and was not measured.
   - The renderer's own mark for a selected member is not used. By its source at our pin, it moves the focus back to the marked option until the app has answered, in a group whose choice follows the focus.
   - The check (part radio-tab): Tab and Shift+Tab through five groups; a choice the app changed by itself; three quick arrow keys and a held one, with an app that takes half a second to accept.
   - The job also runs the check with the renderer's mark in place, and on the code before the change. Both should fail.
+- 2026-12-23T16:58Z Proved on arm64 for the groups themselves (hosted job gh-51385072108, 29f8498f4): the check's 6 results pass, three times over.
+  - On the code before the change, the 4 about where Tab enters fail. SegmentedControl had the fault too, and is mended with it.
+  - With the renderer's own mark in place of ours, Tab is right but keys are lost: three quick presses of Down asked the app for the same option three times, and a held key went back and forth between two. So that way is ruled out.
+  - Not run in that job: the other checks that use Tab. I named a part that does not exist.
+  - A second job (gh-51388142952, 772189827, with T860 and T870 merged in) runs those. It also measures a dialog whose chosen option is below the fold, because T860's rule says that nothing out of view may hold the focus.
+- 2026-12-23T17:17Z The second job (gh-51388142952) passes: 37 of 37 of our parts, and 566 of the other parts, none failing. But its measurement found that the change breaks T860's rule.
+  - A dialog's opening focus goes to the chosen option too now. With the last of nine chosen in a window 360 points high, that is 69 points below what is in view.
+  - Mended in 2f84b519d. A dialog now asks where its focus is once it is open, and leaves any control that is out of view until Tab. Before, it judged by its description's length only.
+  - This also covers a long text of the app's own among a dialog's children, which T860 left to the app.
+  - It needed one new question to the renderer's side, `native.focusPlace(node)`: where the focus is, and how much of it is in view.
+  - Two new cases hold it. The job gh-51392307117 runs them on this change, and on the dialog as T860 has it, where they should fail.

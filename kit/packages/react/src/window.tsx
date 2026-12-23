@@ -8,7 +8,9 @@
 // In any other app the window is its process's: a `<Window>` renders its content, and the
 // window's close ends the process as before (`onClosing`, reason `closed`).
 import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
-import { claimWindow, loadWindow, releaseWindow, showWindow, sizeWindow, type WindowClaim } from "./reconciler.ts";
+import {
+  claimWindow, loadWindow, releaseWindow, setWindowControls, showWindow, sizeWindow, type WindowClaim,
+} from "./reconciler.ts";
 
 //
 // Props.
@@ -25,10 +27,23 @@ export interface ContentSize {
 }
 
 export interface WindowProps {
+  /** Whether the person may close the window; default true. False for a window that has to stay
+   *  while it is the one place to see work under way: its close control is disabled, a close by a
+   *  key or a menu does nothing, and `onClose` is not called. The app says true again, or removes
+   *  the `<Window>`, as soon as it can go. It is about this window only: a quit, a force quit and
+   *  the session's end pass it by. While the app does not answer, the person can close it all the
+   *  same. */
+  readonly isClosable?: boolean;
+  /** Whether the person may minimize the window; default true, as `isClosable`. */
+  readonly isMinimizable?: boolean;
   /** The person closed the window (its close button, the window menu, a shortcut). Its content
    *  has been taken down; the app removes the `<Window>` here, and forgets the window if it keeps
    *  windows (D501: a close the person asks for retires it). Until it is removed and rendered
-   *  again, it draws nothing. */
+   *  again, it draws nothing.
+   *
+   *  While the app has work under way (`setUnfinishedWork`), the window stays on screen until the
+   *  app has answered, at most half a second: a commit that takes this `<Window>` away and renders
+   *  another, with a key of its own, has the new content in the same window. */
   readonly onClose: () => void;
   /** Whether the app shows the window; default true. False hides it, and its content is not
    *  mounted meanwhile (the children render only while it is shown); at a visible start it keeps
@@ -54,7 +69,9 @@ export interface WindowProps {
 //
 
 export const Window: FC<WindowProps> = props => {
-  const { isShown = true, isLoading = false, initialContentSize, onClose, children } = props;
+  const {
+    isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, onClose, children,
+  } = props;
 
   const [isOpen, setOpen] = useState(true);
   const closeRef = useRef(onClose);
@@ -72,8 +89,7 @@ export const Window: FC<WindowProps> = props => {
     const claim = claimWindow(() => {
       isClosedRef.current = true;
       setOpen(false);
-      closeRef.current();
-    }, isShownRef.current, isLoadingRef.current, isClosedRef.current, contentSizeRef.current);
+    }, () => closeRef.current(), isShownRef.current, isLoadingRef.current, isClosedRef.current, contentSizeRef.current);
     claimRef.current = claim;
     if (!claim) setOpen(false);
     return () => {
@@ -86,6 +102,12 @@ export const Window: FC<WindowProps> = props => {
     isShownRef.current = isShown;
     if (claimRef.current && claimRef.current.isShown !== isShown) showWindow(claimRef.current, isShown);
   }, [isShown]);
+
+  // After the claim's effect above, so that a window's first commit says it too; and again after
+  // strict mode's second mount, whose claim is new.
+  useLayoutEffect(() => {
+    if (claimRef.current) setWindowControls(claimRef.current, isClosable, isMinimizable);
+  }, [isClosable, isMinimizable]);
 
   useLayoutEffect(() => {
     isLoadingRef.current = isLoading;

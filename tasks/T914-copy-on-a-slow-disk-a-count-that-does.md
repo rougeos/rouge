@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:33Z
+updated: 2026-12-23T17:06Z
 parent: T847
 ---
 
@@ -32,3 +32,11 @@ It comes on top of T847, which lands as it is (kit coordinator, 2026-12-23).
   - Ways: a plain copy, steps of 16 MiB, and steps that follow the disk (what it wrote in the last 0.2 s, 1 to 16 MiB).
   - Disks: exFAT and ext4 at 20 and at 5 MB/s, fast btrfs and ext4. Read for each: the time, the longest time the count stands still, and when each count came.
   - From a dry run against a pretend disk with a queue without end: there the count never stood still, not even with 16 MiB steps. So the pauses should come from the disk's queue being full while a step is handed over. The run prints the size of that queue.
+- 2026-12-23T17:06Z Read hosted run 51383030678. Its unit part failed through my measurement and not through the code: a wait for the system's device list hung, and the step's four minutes ran out. The step's log was kept, so what came before that can be read.
+  - Fast disks: steps that follow the speed cost the same as steps of 16 MiB. btrfs 16% faster than plain, btrfs with text 5% slower, ext4 7% faster.
+  - exFAT at 20 MB/s: the count stood still for up to 1.58 s with 16 MiB, 0.76 s with steps by speed. Better, and over the aim of half a second.
+  - Not measured: 5 MB/s, and ext4 on a slow disk.
+  - Why 0.76 s: that disk ends newer writes before older ones. Then the count catches up in one go, the speed looks too high, and the next step comes out too large.
+  - A small simulation of such a disk gives 1.61 s and 0.90 s for the two, close to what was measured.
+  - The remedy: take the slower of two speeds, the last step's and the whole copy's. In the simulation no disk from 5 to 400 MB/s then stands still for more than 0.4 s.
+  - A second measurement goes, with that rule, and with a disk that has the queue of a USB stick.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:51Z
+updated: 2026-12-23T17:12Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ Not known: whether the frame itself is late on the screen, or only the report of
 ## Done when
 
 - [x] Known from the frames themselves: whether the frame with the new row is late, or only its report
-- [ ] The cause is named, with a run that shows it
+- [x] The cause is named, with a run that shows it
 - [ ] Mended, or the reason not to is written; a check fails without the change
 
 ## Log
@@ -53,3 +53,23 @@ Not known: whether the frame itself is late on the screen, or only the report of
   - From the key to the screen: 44 to 46 ms, against about 10 when nothing moves (5 in the small app). The lab's 14 and 51 ms fit that.
   - So the scroll bar is only one case: any motion in the window should do the same to a key or a click that the app answers. Being measured now with something that turns and keys at random moments (gh-51386854801).
 - 2026-12-23T16:51Z checked: Known from the frames themselves: whether the frame with the new row is late, or only its report
+- 2026-12-23T16:59Z It is not about lists: while anything moves in a window, a key that the app answers takes about 41 ms to the screen (gh-51387748146).
+  - A small list with a spinner beside it, 60 keys at random moments, twice, on a 60 Hz test display. Medians from the key's arrival to the frame on the display:
+  - the painter we ship: 3 ms with nothing moving, 40 to 41 with the spinner (90% under 47);
+  - the GPU painter: 17 to 24 ms with nothing moving, 40 to 41 with the spinner.
+  - With the spinner the app's code hears of the key 8 to 9 ms after it arrived; with nothing moving, at once.
+  - The test display shows a frame at once when the window was at rest; a real one shows it at its next refresh, so there the figures at rest are up to 16 ms higher.
+  - Text typed in a field should not be touched by this: the renderer draws it without asking the app. Read in the code, not measured.
+  - A likely mending exists: the renderer has a mode, off by default, that gives a key or a press to the app when it arrives, while drawing keeps its pace. It is being compared with today's now (gh-51387847964).
+  - Corrected from the entry on the cause: the key waited 11 to 14 ms in those four steps, and was on the screen after 43 to 46.
+- 2026-12-23T16:59Z checked: The cause is named, with a run that shows it
+- 2026-12-23T17:09Z The renderer's immediate mode takes one refresh away (gh-51387847964, keys, 60 each, twice, in mixed order).
+  - With the spinner, from the key to the screen: 40 ms today, 25 with it, on both painters. The app's code hears of the key at once, not after 8 ms.
+  - With nothing moving: no difference, 3 ms on the painter we ship and 17 on the GPU painter (one of today's two runs there read 24).
+  - Clicks are not measured: my script's clicks did not reach the list. They come next.
+  - Plan: turn it on for keys and for presses in our windows, with a check that counts the frames that go out between a key and its answer.
+- 2026-12-23T17:12Z The change is on kit/t908-list-step (72b6fe220): the renderer's immediate mode is on for keys and presses, in windows and shell surfaces, on Linux.
+  - macOS keeps the old way until it is measured there. A menu in a surface of its own does too; those are off by default.
+  - A new check, `input-at-once`: the same app as shipped and told to wait for the frame. A key and a click must reach the app at least 4 ms sooner as shipped, with a ring turning.
+  - A hosted job runs it (gh-51391313178), with the other input parts, a control that must fail, and the clicks measured to the screen.
+  - My earlier clicks never reached the list: the test pointer reads whole numbers only, and my positions had decimals.

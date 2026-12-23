@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:44Z
+updated: 2026-12-23T17:09Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -235,3 +235,4 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T16:22Z T906 measured 1,800 changes through the Linux Files controller. The slowest picture request started 2.108 ms after selection. Changing one of 20 visible rows took about 0.045 ms extra at the median for 12,000 entries. Kit T389 has the measurements for its separate frame investigation. OS T907 tracks progressive JPEG decoding.
 - 2026-12-23T16:30Z Checked the arm64 log of 51375569159. Files passed 275 tests with the no-helper case skipped. The Kit Quick Look test expected no more reads after closing but observed one. The next joint run includes the T102 correction verified in isolation. No x86_64 result in this run.
 - 2026-12-23T16:44Z Kit measured the scrolling case separately. Each step requiring the list to scroll cost an extra 22 ms before the frame was reported shown. The selection reached the reader quickly. Whether presentation itself or only its report was late remains open. The owner review and installed checks remain separate.
+- 2026-12-23T17:09Z Kit T908 confirmed the late arrow step was visible. The test pressed every 700 ms, during the scrollbar fade. With a spinner, key-to-screen latency on a 60 Hz test display was 40 ms, versus 3 ms at rest. Dispatching input immediately brought the moving case to 25 ms. Kit is testing the shared setting. No change in Files yet.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T16:49Z
+updated: 2026-12-23T17:12Z
 ---
 
 ## Goal
@@ -192,3 +192,7 @@ Lean: 1
   - Two more windows keep the keyboard, agreed with the coordinator: one of the app that was just pressed, and one that follows a window that went with the keyboard (a splash screen).
   - Found by reading and closed: a window nobody asked for could get the keyboard as a dialog over it closed. The keyboard now goes to a window the person has been in.
   - Kit run 51379201003: four of six parts green, the last two not known, GitHub refuses calls for now.
+- 2026-12-23T17:12Z Head bb49a9b57 (main 829a6291 merged, T627's wait in it).
+  - A hosted runner compiled it (gh-51387918983, on 510859df4): clippy clean, 249 unit tests pass, and the 20 steps that had not run under the rule pass on both renderers.
+  - Three cases of the activation step failed there, the same on both renderers, all three the check's own mistakes: a press beside the panel it meant, and a window mapped again expected under its old app id. Mended in bb49a9b57, running now with 30 ways to break the rule.
+  - The strip shows the mark on both renderers (session-start.*.unasked in kit run 51379201003); its picture was not kept by the workflow, and is from the next run on.

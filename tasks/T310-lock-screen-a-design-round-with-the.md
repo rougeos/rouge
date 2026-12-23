@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T17:12Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -555,3 +555,14 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T16:21Z The coordinator accepted the work as described. 22176886a is in the next joint landing (branch kit/joint-j3), whose run covers the merge with main that the lock screen's own run did not. The two changes the owner has not seen go into the coordinator's report to them. Nothing more is pushed to this branch meanwhile.
 - 2026-12-23T16:53Z Landed: all of the lock screen's work is on main as 938708601. In the four files that others changed as well, every line of it is there.
   - The branch needs nothing more and is left as it is.
+- 2026-12-23T16:56Z Asked by the coordinator: is the field empty after every way of locking, since one picture showed dots? It is.
+  - That picture was older than the mend, and its dots came from the film, which typed the password again by itself.
+  - Driven again off screen on the files main has: locking at rest and during the sign-in move, over the gold and over a wallpaper. The field holds no text at any moment after the lock.
+  - The automatic check covers the lock at rest; after a lock during the move it checks the keyboard only. Offered to the coordinator as one more line.
+- 2026-12-23T17:05Z The coordinator asked for the empty field to be checked after a lock during the sign-in as well. It is on a branch from main, kit/t310-lock-empty, 4c37de92e: the test file only.
+  - The same commit makes that lock come early enough. On a slow runner the old wait ended after the sign-in's move, so the lock was one at rest and the check passed without testing it.
+  - A hosted job runs it three times as it is and three times against its fault, a lock that keeps the old lock screen: gh-51389676972.
+- 2026-12-23T17:12Z The first form of the new check was no good: with its fault put in it passed three times out of three on a hosted runner (gh-51389676972).
+  - The fault is real, and off screen on the Mac it leaves the dots. On the runner the desktop's first frame outlasts the sign-in's 1 s, so the lock always came after the move, however early the button was pressed. The keyboard check for that lock, which is on main, had the same hole there.
+  - Now the test holds the sign-in half way until the desktop is drawn, lets it go, and locks. It also checks that the lock came within the move, so it cannot pass without having tested it.
+  - 75bc4b92a, tests only. A hosted job runs it three times as it is and three times against each of two faults: gh-51391286417.

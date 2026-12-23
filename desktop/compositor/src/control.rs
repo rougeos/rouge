@@ -40,6 +40,10 @@
 //!   {"cmd":"set_tint","color":"#ba6047"}  what the materials' fills are
 //!                       tinted by (fill.rs) in place of the wallpaper's
 //!                       color; null for none. Only with test input on
+//!   {"cmd":"leaving"}   the popups that have gone and are still seen
+//!                       (leaving.rs), and what their pictures cost
+//!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
+//!                       after it went; null: let run. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
 //!                       any of them set now, the others kept;
 //!                       "gain":"default" alone for the defaults
@@ -152,6 +156,10 @@ enum Request {
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
+    /// The popups that have gone and are still seen (leaving.rs), and what they cost.
+    Leaving,
+    /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
+    HoldLeaving { ms: Option<u64> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
@@ -263,8 +271,12 @@ enum Request {
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
     /// What keeps count of an unused machine (idle.rs): `wakes`, how often
     /// its timer woke us; `asked`, the requests there are; `awake`, whether
-    /// something keeps the screen on.
+    /// something keeps the screen on; `keepers`, the surfaces that ask and are
+    /// counted; `stops`, the apps the person stopped (awake.rs).
     TestIdle,
+    /// Where apps are looked up from now on (awake.rs, `Places`), and the
+    /// control group each program that connects is taken to be in.
+    TestUnits { entries: std::path::PathBuf, group: Option<String> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
@@ -920,6 +932,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
             }
         }
+        Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldLeaving { ms } => {
+            state.hold_leaving(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
+        }
         Request::SetMaterial { on, freeze, fail, retry_ms, steps } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
@@ -1003,6 +1021,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestFocus { .. }
             | Request::TestKeysHeld { .. }
             | Request::TestIdle
+            | Request::TestUnits { .. }
             | Request::TestTokens
             | Request::TestLaunchedHold { .. }
             | Request::Bench { .. }
@@ -1048,7 +1067,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestIdle => {
             let (wakes, asked, awake) = state.idle.report();
-            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake})
+            let (keepers, stops) = state.awake.report();
+            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "stops": stops})
+        }
+        Request::TestUnits { entries, group } => {
+            state.awake.places = crate::awake::Places { entries, group };
+            json!({"ok": true})
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();
@@ -1410,6 +1434,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Who its sandbox says it is (sandbox.rs); null: not in one.
                 "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
                     .map(|a| json!({"engine": a.engine, "app": a.id, "instance": a.instance})),
+                "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),

@@ -99,6 +99,7 @@ import {
 import { tiwi } from "@rouge-kit/style";
 import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CellField } from "./cellField.tsx";
+import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { Draggable } from "./draggable.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -125,6 +126,9 @@ export interface TableColumn<T> {
   readonly flex?: number;
   /** Numbers: aligned to the end, with digits of equal width. */
   readonly isNumeric?: boolean;
+  /** Where a text too long for the column is cut: at its `end` (default), or in its `middle`, for
+   *  a file's name, whose end tells two revisions apart. Not for numbers. */
+  readonly cut?: "end" | "middle";
   /** A click on the header asks to sort by this column (`onSort`). */
   readonly isSortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
@@ -752,6 +756,10 @@ const CellText = tiwi.text`
   truncate
 `;
 
+const CellTextWithEnds = tiwi(CellText)`
+  truncate-middle
+`;
+
 const CellNumber = tiwi.text`
   grow
   min-w-0
@@ -1050,7 +1058,7 @@ export function Table<T>(props: TableProps<T>) {
             >
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {cols.map((c, i) => {
-                const T = c.isNumeric ? CellNumber : CellText;
+                const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
                 const icon = <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />;
                 return (
                   <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
@@ -1201,21 +1209,23 @@ export function Table<T>(props: TableProps<T>) {
         ) : rows.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
-          <Scroller
-            items={records}
-            keyField="key"
-            rowHeight={rowHeight}
-            listRef={s.listRef}
-            initialScroll={shown !== undefined ? { row: shown } : undefined}
-            onVisibleRange={onVisibleRange}
-            $bar={isRounded ? "rounded" : "square"}
-            $bounce={shouldBounce}
-            testID={`${testID}-list`}
-            reactRow={editedRow}
-            row={(r) => drawRow({
-              record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(),
-            })}
-          />
+          <CutTextTooltip isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
+            <Scroller
+              items={records}
+              keyField="key"
+              rowHeight={rowHeight}
+              listRef={s.listRef}
+              initialScroll={shown !== undefined ? { row: shown } : undefined}
+              onVisibleRange={onVisibleRange}
+              $bar={isRounded ? "rounded" : "square"}
+              $bounce={shouldBounce}
+              testID={`${testID}-list`}
+              reactRow={editedRow}
+              row={(r) => drawRow({
+                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(),
+              })}
+            />
+          </CutTextTooltip>
         )}
       </Body>
     </Rows>
