@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:26Z
+updated: 2026-12-23T14:06Z
 ---
 
 ## Goal
@@ -46,3 +46,6 @@ Not known yet: whether other abandoned renders (an interrupted transition, an er
   - Found beside it, not changed:
   - A removed picture's bytes are dropped with the next batch. An app whose last window has closed sends none, so it keeps them until it opens one.
   - An off-screen picture looks its bytes up by number when it is drawn, on another thread. From reading the code, a drop that comes first would leave the picture blank; not tried.
+- 2026-12-23T14:06Z Waiting for joint run 1223r, not on main yet. Nothing is left for me to do here unless the run is red.
+  - I read the joint tree's reconciler.ts and it is right: 2,400 random updates, no element that was never sent reached the release of bytes, and no count fell below what is held.
+  - A correction to my last entry: an off-screen picture is not left blank by an early drop. Off-screen pictures do not draw image elements yet (docs/pictures.md, Not yet). The bytes kept after the last window closes are T811.

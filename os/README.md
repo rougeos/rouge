@@ -62,7 +62,9 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `bst` | Runs BuildStream in freedesktop-sdk's pinned `bst2` container, with `buildstream.conf` (`BST_CACHE`, `BST_RUNTIME`, `BST_IMAGE`). |
 | `bst-fetch-retry` | Runs a BuildStream command again when it failed while fetching sources, three attempts in all by default ([docs/ci.md](docs/ci.md), task T138). |
 | `buildstream.conf` | The user configuration for BuildStream runs through `bst`. |
-| `ci-apt-update` | `apt-get update` on a hosted Ubuntu runner from Ubuntu's own package sources only: the other sources set aside, three tries (task T259). |
+| `ci-apt-install` | Installs Ubuntu packages in a job on a hosted runner, and leaves a slow package server after a minute for the next one of the runner's list, keeping what it has (task T824). |
+| `ci-apt-update` | `apt-get update` there, from Ubuntu's own package sources only: the other sources set aside, three tries of two minutes at most (tasks T259, T824). `ci-apt-install` calls it. |
+| `ci-has-artifacts` | Notes for a job's save step whether a cache folder has anything to save, without the runner's `hashFiles`, which fails the job after two minutes (task T833). |
 | `ci-keys` | Prints, for `$GITHUB_ENV`, the names of the GitHub cache entries keyed on parts of our tree: our kernel, freedesktop-sdk's two families, Node, the framework's module and build tools, and a hardware variant's kernel ([docs/ci.md](docs/ci.md)). |
 | `ci-plan` | Which jobs a run of `base.yml` has: on a push to a work branch, those its head commit's message names in square brackets (`[integrity]`, `[updates]`, …), all of them when it names none. `plan` runs in the workflow's first job, `show` prints the plan a message would give, and `self-test` checks its decisions ([docs/ci.md](docs/ci.md), task T327). |
 | `ci-prepare` | Prepares a hosted runner: frees disk, chooses where BuildStream's cache lives (`BST_CACHE`), and prints the starting point for measurements. |
@@ -149,7 +151,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | Suite | Letters |
 | --- | --- |
 | `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`; `PD`, and `PC` with `PA` and `PE`, what the product image refuses); `U` update and factory reset; `MS` the machine's secret; `G` graphics; `M` memory; `D` the development door and the dev image without a TPM; `N` Node; `F` fonts. |
-| `accounts.py` | `O1` to `O29` the ordinary path; `F1` to `F11` Flatpak; `SV1` to `SV12` the service skeleton; stress parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product), each part's stress result recorded as `S-<part>`. |
+| `accounts.py` | `O1` to `O29` the ordinary path; `F1` to `F12` Flatpak; `SV1` to `SV12` the service skeleton; stress parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product), each part's stress result recorded as `S-<part>`. |
 | `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence, `R` room for an update, `I` the install command, `P-<a, b or c>` power cuts. |
 
 Spec 22's promises are also called P1 to P10; they are not test IDs.

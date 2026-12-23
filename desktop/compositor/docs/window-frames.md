@@ -221,7 +221,9 @@ machine with stage (ii).
 - **Hello.** The painter binds and sends `hello(set)`, where `set` names its piece set (the painter
   app's version and content hash). The compositor keys every piece it keeps by set. When a new set
   arrives, it asks for the pieces now on screen. It switches to them all at once, when every one
-  has arrived, so that two sets are never mixed on screen; then it drops the old set.
+  is answered, so that two sets are never mixed on screen; then it drops the old set. A piece the
+  painter refuses, or has not painted in 5 seconds, counts as answered (T867): the fallback is drawn
+  for that one, the others come in, and a late picture is used when it comes.
 - **The compositor asks** with the event `paint(serial, kind, scale, appearance, args)`. `scale` is
   in 120ths. `appearance` is light or dark. `kind` is one of:
   - `bar` (the start, middle and end of the title bar, with active or inactive);

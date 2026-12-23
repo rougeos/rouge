@@ -5,8 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:19Z
-waiting: the owner
+updated: 2026-12-23T14:29Z
 ---
 
 ## Goal
@@ -31,12 +30,16 @@ A closed lid, or choosing Sleep, always puts the machine to sleep, whatever you 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T14:27Z option 1: Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it. (my pick)
+
 ## Done when
 
 - [ ] The session's programs are told after the time they ask for, and again at the first input; input from every device counts
 - [x] A program that keeps the screen awake is respected, and what may do so is written down
 - [x] Not offered to apps; a check for it (T609's table)
-- [ ] Checks, the README, a run read, both outside readers, landed; the OS coordinator told of the new global
+- [x] Checks, the README, a run read, both outside readers, landed; the OS coordinator told of the new global
 
 ## Log
 
@@ -107,3 +110,13 @@ Lean: 1
   - the timer left where it was at an input: 1 line, 3 wake-ups while someone types;
   - offered to everyone: 4 lines, a person's program and an app, both by what is offered and by binding the number.
   - Kit run 51335577549: all arm64 jobs green; x86_64 is building.
+- 2026-12-23T13:38Z Kit run 51335577549 on 264c26b05, read whole: every job green on arm64 and x86_64, 7,175 PASS, no FAIL. UNJUDGED are the lines that need our compositor on x86_64 (not built there), four that need a user namespace, and two timings on a slow x86_64 runner.
+  - main had moved (T511's activation tokens): merged into the branch as 05054206d, two conflicts, both of lists standing side by side (a test request, a step). The branch now also has 03c142b27, the condition on the missing cap beside the rule in globals.rs. A desktop run of the merge is going, 51345901297: it is the one to land on.
+- 2026-12-23T13:49Z Desktop run 51345901297 on the merge 05054206d, read whole: green, 3,047 PASS, no FAIL, 200 unit tests and the lint; `nobody_there` passes with both renderers (16.9 s and 17.0 s), and so do T511's `activation` and the sandboxed clients beside it. The branch still merges into main without a conflict. Ready to land.
+- 2026-12-23T13:50Z On main: b5d602660. The OS and the Mac coordinators are told of it by the kit coordinator.
+  - The task stays open for two things:
+  - the owner's answer on whether an app that is not ours may keep the screen on;
+  - real devices: a keyboard, a touchpad and a lid counted on a machine, which nothing headless covers (Done when 1).
+- 2026-12-23T13:50Z checked: Checks, the README, a run read, both outside readers, landed; the OS coordinator told of the new global
+- 2026-12-23T14:27Z answered: option 1 (Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it. (my pick))
+- 2026-12-23T14:29Z The owner answered the question on other apps (2026-12-23, passed on by the kit coordinator, D241): "Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it." It is work of its own, after T810. This task stays open for real devices only.

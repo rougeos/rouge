@@ -158,7 +158,7 @@ def start(scale, work, name, shell, extra_env=None):
     log = open(log_path, "w")
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{SIZE[0] * scale}x{SIZE[1] * scale}", "--scale", str(scale), "--renderer", "pixman",
-         "--socket", name, "--control", "--no-shell-folders", "--shell", shell],
+         "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none", "--shell", shell],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     return comp, log, log_path, os.path.join(rt, name + ".control")
 

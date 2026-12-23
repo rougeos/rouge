@@ -326,11 +326,16 @@ impl Comp {
         self.frame_draws.clear();
         let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
-        let mut spinning = false;
+        // Front to back, and the pointer before them: past the number of
+        // pieces the painter is asked for (painter.rs, `WANTED_MAX`), those
+        // furthest behind go without (T867). What is drawn over what is not
+        // decided here (render.rs).
+        let windows: Vec<Window> = self.space.elements().rev().cloned().collect();
         // The spinner's phase for this frame: the clock's (the first with
         // reduced motion), the same for every window.
         self.spin.phase = if self.reduced_motion { 0 } else { ((self.start.elapsed().as_millis() % SPINNER_PERIOD_MS) * SPINNER_PHASES as u128 / SPINNER_PERIOD_MS) as u32 };
+        // The pointer's cursor: its piece, and a spinner cursor's cell.
+        let mut spinning = self.cursor_prepare(scale, s120);
         for w in &windows {
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
             let mut frame = Frame::default();
@@ -385,8 +390,6 @@ impl Comp {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
         }
-        // The pointer's cursor: its piece, and a spinner cursor's cell.
-        spinning |= self.cursor_prepare(scale, s120);
         // The spinner turns: the next frame is asked for, by a timer of
         // its own (asking from here would be undone by the frame being
         // drawn); never while nothing is spinning.
