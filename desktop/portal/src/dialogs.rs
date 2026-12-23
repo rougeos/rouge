@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
-use zbus::message::{Flags, Type};
+use zbus::message::{Builder, Flags, Type};
 use zbus::names::OwnedUniqueName;
 use zbus::zvariant::{DynamicType, Value};
 use zbus::{Connection, Message};
@@ -153,8 +153,8 @@ struct Asked {
 #[derive(Debug)]
 struct Open {
     request: Request,
-    /// The front end's call, answered when the request ends.
-    call: Message,
+    /// The front end's answer, sent when the request ends.
+    answer: Builder<'static>,
     started: Instant,
     /// The Files that may go while this waits: the one that was there already as it came, or that
     /// has said it is ending. The next one is asked then.
@@ -257,7 +257,7 @@ impl Dialogs {
         match event {
             Event::Bus(message) if is_answer(&message) => self.answered(&message, now)?,
             Event::Bus(message) if message.message_type() == Type::Signal => self.owner_changed(&message, now)?,
-            Event::Bus(message) => self.called(message, now)?,
+            Event::Bus(message) => self.called(&message, now)?,
             Event::Looked(id, found) => self.looked(id, found)?,
             Event::Entry(id, only_shows) => {
                 if let Some(open) = self.requests.get_mut(&id) {
@@ -270,36 +270,36 @@ impl Dialogs {
 
     // ---- What the front end asks.
 
-    fn called(&mut self, call: Message, now: Instant) -> zbus::Result<()> {
+    fn called(&mut self, call: &Message, now: Instant) -> zbus::Result<()> {
         let header = call.header();
         let sender = header.sender().map(|sender| sender.as_str());
         if sender.is_none() || sender != self.front_end.as_deref() {
-            return self.refuse(&call, "org.freedesktop.DBus.Error.AccessDenied", "Only the portal's front end is served");
+            return self.refuse(call, "org.freedesktop.DBus.Error.AccessDenied", "Only the portal's front end is served");
         }
         let path = header.path().map(|path| path.as_str()).unwrap_or_default();
         let member = header.member().map(|name| name.as_str()).unwrap_or_default();
         if header.interface().is_some_and(|name| name == REQUEST) {
             if member != "Close" {
-                return self.refuse(&call, "org.freedesktop.DBus.Error.UnknownMethod", "No such method");
+                return self.refuse(call, "org.freedesktop.DBus.Error.UnknownMethod", "No such method");
             }
             // Answered also when it has ended already: the two can cross.
-            self.out.push(answer(&call, &())?);
+            self.out.push(answer(call, &())?);
             let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| open.request.handle == path).map(|(id, _)| *id).collect();
             return ids.into_iter().try_for_each(|id| self.end(id, ENDED));
         }
         let kind = match member {
-            _ if path != PATH => return self.refuse(&call, "org.freedesktop.DBus.Error.UnknownObject", "No such object"),
+            _ if path != PATH => return self.refuse(call, "org.freedesktop.DBus.Error.UnknownObject", "No such object"),
             "OpenFile" => Kind::Open,
             "SaveFile" => Kind::Save,
-            "SaveFiles" => return self.turn_away(&call, "several names to save are not served yet", now),
-            _ => return self.refuse(&call, "org.freedesktop.DBus.Error.UnknownMethod", "No such method"),
+            "SaveFiles" => return self.turn_away(call, "several names to save are not served yet", now),
+            _ => return self.refuse(call, "org.freedesktop.DBus.Error.UnknownMethod", "No such method"),
         };
-        match Request::read(kind, &call) {
-            Err(reason) => self.turn_away(&call, reason, now),
-            Ok(request) if !self.apps.may_ask(&request.app, now) => self.turn_away(&call, "an app asks too often", now),
-            Ok(request) if self.is_full(&request) => self.turn_away(&call, "too many dialogs at the same time", now),
+        match Request::read(kind, call) {
+            Err(reason) => self.turn_away(call, reason, now),
+            Ok(request) if !self.apps.may_ask(&request.app, now) => self.turn_away(call, "an app asks too often", now),
+            Ok(request) if self.is_full(&request) => self.turn_away(call, "too many dialogs at the same time", now),
             Ok(request) => {
-                self.begin(request, call, now);
+                self.begin(request, Message::method_return(&header)?, now);
                 Ok(())
             }
         }
@@ -313,7 +313,7 @@ impl Dialogs {
         self.requests.len() >= MAX_REQUESTS || of_one >= MAX_REQUESTS_OF_ONE || is_known
     }
 
-    fn begin(&mut self, request: Request, call: Message, now: Instant) {
+    fn begin(&mut self, request: Request, answer: Builder<'static>, now: Instant) {
         self.last = self.last.wrapping_add(1);
         let id = self.last;
         let only_shows = match request.kind {
@@ -324,7 +324,7 @@ impl Dialogs {
             _ => Some(false),
         };
         let old_files = self.files.owner.clone();
-        self.requests.insert(id, Open { request, call, started: now, old_files, stage: Stage::Waiting, filter: None, only_shows });
+        self.requests.insert(id, Open { request, answer, started: now, old_files, stage: Stage::Waiting, filter: None, only_shows });
     }
 
     /// When it cannot be read now, it stays unread, and the app gets its files to read only.
@@ -652,7 +652,7 @@ impl Dialogs {
             progress.stop();
         }
         self.calls.retain(|_, (call, _)| *call != Call::Choose(id));
-        self.out.push(answer(&open.call, &(response, results))?);
+        self.out.push(open.answer.build(&(response, results))?);
         Ok(())
     }
 

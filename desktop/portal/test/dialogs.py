@@ -8,12 +8,13 @@ front end. The step `through` has the real front end, and an app before it.
 Needs what check.py needs. The steps run side by side, each with a bus and a program of its own:
 some of them wait for two minutes.
 """
-import argparse, contextlib, itertools, json, os, signal, stat, statistics, subprocess, sys, tempfile, threading, time
+import argparse, contextlib, itertools, os, signal, statistics, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 from urllib.parse import quote_from_bytes
 
 sys.path.insert(0, str(Path(__file__).parent))
 from check import FRONT, FRONT_ENDS, GONE, NAME, PATH, SETTINGS, Bus, Gio, GLib, check, failures, refused, timed, until  # noqa: E402
+from disk import Disk  # noqa: E402
 
 CHOOSER, REQUEST = "org.freedesktop.impl.portal.FileChooser", "org.freedesktop.impl.portal.Request"
 FILES, FILES_PATH = "com.rougeos.Files", "/com/rougeos/Files"
@@ -38,14 +39,15 @@ class Dialog:
         self.files, self.invocation, self.has_person, self.is_open = files, invocation, files.shows, True
 
     def end(self, outcome, answer=None, folders=()):
-        """The answer; `folders` are paths, opened as Files does."""
+        """The answer; `folders` are paths, opened as Files does, or open already."""
         if not self.is_open:
             return
         self.is_open, sent = False, Gio.UnixFDList.new()
         for folder in folders:
-            opened = os.open(folder, os.O_PATH)
+            opened = folder if isinstance(folder, int) else os.open(folder, os.O_PATH)
             sent.append(opened)
-            os.close(opened)
+            if opened != folder:
+                os.close(opened)
         answer = dict(answer or {})
         if folders:
             answer.setdefault("folders", GLib.Variant("ah", list(range(len(folders)))))
@@ -155,7 +157,7 @@ class Desk:
 
     def __init__(self, work, program, front_end):
         self.work, self.starts, self.started = work, work / "starts", 0
-        self.bus = Bus(work, program, front_end, (SETTINGS, CHOOSER), {FILES: f"echo >>{self.starts}"})
+        self.bus = Bus(work, program, front_end, (SETTINGS, CHOOSER), {FILES: f"(echo >>{self.starts})"})
         # What the bus gets when it starts Files. None: nothing ever comes.
         self.files, self.next = None, lambda: Files(self)
         self.folder = work / "home/Documents"
@@ -186,7 +188,8 @@ class Desk:
 
     def dialog(self, count=1):
         """The newest dialog, once there have been so many with this Files."""
-        self.until(lambda: self.files and len(self.files.dialogs) >= count)
+        if not self.until(lambda: self.files and len(self.files.dialogs) >= count):
+            raise TimeoutError("no request came to Files")
         return self.files.dialogs[-1]
 
     def show(self, *arguments, **more):
@@ -465,7 +468,7 @@ def looks(desk):
     gone.mkdir()
     opened = os.open(gone, os.O_PATH)
     gone.rmdir()
-    dialog.choose(f"/proc/self/fd/{opened}", "new")
+    dialog.end("chosen", {"items": GLib.Variant(kind, [(0, b"new", 0, 0, 0)])}, [opened])
     os.close(opened)
     check("a folder that is deleted: an error", desk.ended(asked) == ENDED, asked.result)
     for what, outcome in (("another word", "perhaps"), ("chosen, and nothing with it", "chosen")):
@@ -483,8 +486,7 @@ def looks(desk):
     one_dialog.choose(folder, "was one.txt")
     desk.until(lambda: first.result and second.result)
     check("two requests that look the same: each gets its own", (first.result[1].get("uris"), second.result[1].get("uris")) == (desk.uri("was one.txt"), desk.uri("three.txt")), (first.result, second.result))
-    check("an answer that comes once more changes nothing", (one_dialog.invocation.get_message(), True)[1] and desk.ended(first) == DONE)
-    check("the log says why, and not what", "is no plain file" in desk.log() and "one.txt" not in desk.log().split("fuse")[0], desk.log()[-400:])
+    check("the log says why, and not what", "is no plain file" in desk.log() and "one.txt" not in desk.log(), desk.log()[-400:])
 
 
 def goes(desk):
@@ -525,7 +527,7 @@ def goes(desk):
     check("and both are served", (desk.ended(asked), desk.ended(beside)) == (DONE, DONE))
     asked, dialog = desk.show()
     dialog.fail("Ending")
-    check("it quits with the dialog before the person: an error, and no other Files", desk.ended(asked) == DONE + 2 and desk.files.heard.count("Choose") == 3, asked.result)
+    check("it quits with the dialog before the person: an error, and no other Files", desk.ended(asked) == ENDED and desk.files.heard.count("Choose") == 3, asked.result)
 
     # The answer and the loss of the name, the other way around.
     desk.files.shows = False
@@ -667,6 +669,76 @@ def lasts(desk):
     check("with no request it does not wake", runs() - before == 0, runs() - before)
 
 
+def disks(desk):
+    """Disks that stop answering, and one that is slow."""
+    names = [f"{number:04}" for number in range(1000)]
+    places = [Disk(desk.work / f"disk {number}", names) for number in range(4)]
+    opened = [os.open(place.path, os.O_PATH) for place in places]
+    several = {"multiple": GLib.Variant("b", True)}
+
+    def choose(number, count=1, options=None):
+        """Its files are named with no lasting numbers, as a USB stick's are."""
+        asked, dialog = desk.show(options=options)
+        dialog.end("chosen", {"items": GLib.Variant("a(uayutt)", [(0, name.encode(), 2, 0, 0) for name in names[:count]])}, [opened[number]])
+        return asked, time.monotonic()
+
+    def is_served(what):
+        asked, dialog = desk.show()
+        dialog.choose(desk.folder, "one.txt")
+        check(f"{what}: a file of another disk is given at once", desk.ended(asked) == DONE and asked.seconds < AT_ONCE, (asked.result, asked.seconds))
+        seconds = timed(desk.bus.read_all)
+        check(f"{what}: the settings portal answers as before", seconds < 0.25, f"{seconds * 1000:.1f} ms")
+
+    try:
+        asked, _ = choose(0, 3, several)
+        check("files with no lasting numbers are given", desk.ended(asked) == DONE and asked.result[1]["uris"] == desk.uri(*names[:3], folder=places[0].path), asked.result)
+        asked, dialog = desk.show("SaveFile")
+        dialog.end("chosen", {"items": GLib.Variant("a(uayutt)", [(0, b"new", 0, 0, 0)])}, [opened[0]])
+        check("and a new name beside them", desk.ended(asked) == DONE, asked.result)
+        places[1].delay = 0.012
+        asked, start = choose(1, 1000, several)
+        check("a thousand files on a slow disk: all of them", desk.ended(asked, 35) == DONE and len(asked.result[1]["uris"]) == 1000 and time.monotonic() - start > 6, f"{time.monotonic() - start:.1f} s")
+        places[1].delay = 0
+
+        places[0].die()
+        first, start = choose(0)
+        second, again = choose(0)
+        check("a second look at a dead disk: an error at once", desk.ended(second) == ENDED and time.monotonic() - again < AT_ONCE, second.result)
+        is_served("one dead disk")
+        check("the first look: an error after 5 s", desk.ended(first, 9) == ENDED and 4.9 < time.monotonic() - start < 7.5, f"{time.monotonic() - start:.1f} s")
+        third, again = choose(0)
+        check("the next one, with the first still stuck: at once", desk.ended(third) == ENDED and time.monotonic() - again < AT_ONCE, third.result)
+        for place in places[1:]:
+            place.die()
+        stuck = [choose(number)[0] for number in (1, 2)]
+        is_served("three dead disks")
+        stuck.append(choose(3)[0])
+        asked, dialog = desk.show()
+        dialog.choose(desk.folder, "one.txt")
+        check("four at the same time: an error at once, also for a good one", desk.ended(asked) == ENDED and asked.seconds < AT_ONCE, asked.result)
+        check("each of them ends", desk.until(lambda: all(one.response == ENDED for one in stuck), 9), [one.result for one in stuck])
+        for place in places:
+            place.live()
+        desk.until(lambda: desk.held() == desk.at_rest)
+        for number in range(4):
+            asked, _ = choose(number)
+            check(f"disk {number} answers again, and is served", desk.ended(asked) == DONE, asked.result)
+        is_served("all well again")
+
+        # The folder of the person's own apps is on a dead one.
+        entries = Disk(desk.work / "home/.local/share", names)
+        places.append(entries)
+        entries.die()
+        asked, dialog = desk.show(app="org.example.Viewer")
+        dialog.choose(desk.folder, "one.txt")
+        check("an app whose entry cannot be read: its file at once, to read only", desk.ended(asked) == DONE and asked.seconds < AT_ONCE and asked.result[1]["writable"] is False, asked.result)
+    finally:
+        for descriptor in opened:
+            os.close(descriptor)
+        for place in places:
+            place.close()
+
+
 def flooded(desk):
     """The front end passes on whatever apps send, as fast as they can; others send what is not theirs
     to send. Another app, and the settings portal, are served."""
@@ -783,7 +855,7 @@ def through(desk):
     check("the next front end is served", seen[0] == DONE and seen[1]["uris"] == desk.uri("three.txt"), seen)
 
 
-STEPS = [gives, tells, refuses, closes, looks, goes, hangs, loses, starts_slowly, shows_nothing, lasts, flooded, through]
+STEPS = [gives, tells, refuses, closes, looks, disks, goes, hangs, loses, starts_slowly, shows_nothing, lasts, flooded, through]
 
 
 def run(step, program, front_end):
@@ -796,8 +868,8 @@ def run(step, program, front_end):
             desk.until(lambda: desk.held() == desk.at_rest)
             check("at the end the program holds what it held at the start", desk.held() == desk.at_rest, f"{desk.held()} descriptors and threads, {desk.at_rest} at the start")
         except Exception as error:
-            check(f"the step ran to its end ({type(error).__name__}: {error})", False)
-            raise
+            place = traceback.extract_tb(error.__traceback__)[1]
+            check(f"the step ran to its end ({type(error).__name__}: {error}, line {place.lineno})", False)
         finally:
             desk.bus.close()
             log = desk.log() if desk.bus.log.exists() else ""

@@ -20,13 +20,15 @@ const MAX_ITEMS: usize = 1000;
 /// answers.
 const MAX_LOOKS: usize = 4;
 
+/// Which folder, the name in it, what is there, and its device and inode.
+type Item = (u32, Vec<u8>, u32, u64, u64);
+
 /// Files' answer, as it is on the bus.
 #[derive(Debug, DeserializeDict, Type)]
 #[zvariant(signature = "dict", crate = "zbus::zvariant")]
 pub struct Answer {
     folders: Option<Vec<zvariant::OwnedFd>>,
-    /// Which folder, the name in it, what is there, and its device and inode.
-    items: Option<Vec<(u32, Vec<u8>, u32, u64, u64)>>,
+    items: Option<Vec<Item>>,
     pub filter: Option<u32>,
 }
 
