@@ -235,6 +235,10 @@ def main():
     def uncaught(start):
         return [l["text"] for l in log_lines(log)[start:] if l.get("text", "").startswith("uncaught")]
 
+    def caught(start):
+        """Errors that a boundary caught: an entry's is drawn anew after a reload, so the tree alone hides them."""
+        return [l["text"] for l in log_lines(log)[start:] if l.get("text", "").startswith("caught")]
+
     def node(id):
         return next((x for x in walk(tree() or {}) if x.get("id") == id), None)
 
@@ -317,8 +321,8 @@ def main():
             files.write(HOOK, HOOK_ONE_MORE)
             quiet()
             then = said("reload-hooked")
-            check("reload.hook-calls-one-more", first == "hook one" and then == "hook one two" and not uncaught(start) and not bad_lines(start),
-                  {"first": first, "then": then, "uncaught": uncaught(start)[:2], "errors": bad_lines(start)[:4]})
+            check("reload.hook-calls-one-more", first == "hook one" and then == "hook one two" and not caught(start) and not uncaught(start) and not bad_lines(start),
+                  {"first": first, "then": then, "caught": caught(start)[:2], "uncaught": uncaught(start)[:2], "errors": bad_lines(start)[:4]})
             # It throws: its error in its place, the canvas around it as it was; then it is repaired.
             start = len(log_lines(log))
             files.write(HOOK, HOOK_THROWS)
