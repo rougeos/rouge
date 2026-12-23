@@ -5,7 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:47Z
+updated: 2026-12-23T04:58Z
 ---
 
 ## Goal
@@ -31,3 +31,6 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - So it is a piece of the system, not a control inside one app: the picker is one shell surface, and what it inserts reaches the focused field of any app, ours or not.
   - The coordinator's reading: for apps that are not ours this means the compositor carrying text to a client's text field (the text-input and input-method protocols, and whatever apps under XWayland need), which is something new a client can receive from the compositor: designed first, read by both outside readers before it merges (as T609), and placed after the design round.
 - 2026-12-23T04:47Z started
+- 2026-12-23T04:58Z Study read (public documentation of macOS, Windows 11, GNOME and GTK, the phone; the Wayland text-input, input-method and virtual-keyboard texts; the data sets and their licenses) and the compositor surveyed as it is today
+  - The compositor has no text-input, input-method or virtual-keyboard protocol yet, no XWayland, and knows nothing of a caret; the system keys reach one shell piece through its feed (T555)
+  - The prototype's search measured at the full count: 3,813 emoji (the runtime's own Unicode 17 tables, names made up by a generator), median 0.24 ms, p95 0.46 ms a keystroke, search and the grid's rows together

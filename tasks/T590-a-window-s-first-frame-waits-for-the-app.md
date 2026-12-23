@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:53Z
+updated: 2026-12-23T05:00Z
 ---
 
 ## Goal
@@ -50,3 +50,11 @@ To design first, short: what 'has content' means for the framework (the first co
   - Found: the CPU painter draws a frame of nothing before the first commit; the GPU painter's first frame comes about 70 ms after the first render, which hid a 50 ms read on main.
   - So the holds check reads at 100 ms; the unasked check judges frames, not a time.
   - Gate b's measurement started: remote 20261223-045333-2944 (main as today, kept visible, and a start with no window that opens at its content; 12 interleaved rounds a painter).
+- 2026-12-23T04:59Z Gate b measured (remote 20261223-045333-2944, 12 interleaved starts a case, a read of 100 ms, times from the backend's start, medians):
+  - CPU: content first presented at 132 to 134 ms as today (after a frame of nothing at 6 to 14 ms and one of loading); with b, at 136.8 ms, and it is the first frame. b costs about 3 to 5 ms.
+  - GPU (lavapipe in the container): content first presented at 157 to 166 ms as today (loading first at 96 to 102 ms); with b, at 224 ms (max 234). b costs about 60 to 67 ms: the window's surface and the painter's first frame are paid after the content, not beside it.
+  - By the Done-when, b passes on the CPU painter and fails on the GPU painter. Not measured: macOS, a real GPU.
+- 2026-12-23T05:00Z Gate b measured by the agent on the build machine (12 starts a case, medians): on the CPU painter the rows are first shown at 137 ms against 132 to 134 today, 3 to 5 ms more, and as the first frame; on the GPU painter (a software one in the container) at 224 ms against 157 to 166, 60 to 67 ms more, since the painter's setup is then paid after the content. That fails the task's bound.
+  - Also found: on the CPU painter every start shows a frame of nothing before the app's first content, 12 of 12.
+  - The coordinator's ruling: gate a (draw, but hold the first present), with a design read first. It also holds every window's first present until the app's first commit, which removes the empty frame for all apps.
+  - Not measured: a real GPU, macOS.

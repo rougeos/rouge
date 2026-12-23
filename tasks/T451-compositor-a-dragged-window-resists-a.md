@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:56Z
+updated: 2026-12-23T05:00Z
 ---
 
 ## Goal
@@ -113,3 +113,7 @@ Lean: 1
 - 2026-12-23T04:56Z The gap's default is 1 point between two windows that meet, 0 at the screen's and the usable area's edges, as macOS was measured (the coordinator's reading of the owner's answer).
   - Unit test, check lines, README and the proposal follow; head d0ed3a355.
   - Its run on the build machine is queued.
+- 2026-12-23T05:00Z First run of window_align on the build machine (2 CPUs, head d0ed3a355): every line passed but one, the corner resize's expected end, which counted 70 steps instead of the first motion and 70 (the window was right, 461,349).
+  - Clippy clean; 157 unit tests pass.
+  - The step took 24 s.
+  - Fixed in d52e573c8; three rounds at 2 and at 4 CPUs and the whole headless check are running.

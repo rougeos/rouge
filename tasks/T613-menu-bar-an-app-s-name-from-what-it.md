@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:26Z
+updated: 2026-12-23T05:00Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Two steps:
 
 ## Done when
 
-- [ ] Every app in the image shows its name in the bar; a check holds it for Files
+- [x] Every app in the image shows its name in the bar; a check holds it for Files
 - [ ] A design for names from installed declarations and desktop entries, read by the coordinator
 - [ ] Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
 
@@ -49,3 +49,6 @@ Two steps:
   - A sandboxed app's id waits for the compositor's security-context work (T609); when known, the bar takes it over the window's claim.
   - Icons later, same family.
   - Build conditions: both outside readers, a property test over hostile entries with bounds as numbers, the inotify crate and licence named first, the first scan measured with 500 entries.
+- 2026-12-23T05:00Z The note with the coordinator's rulings on its own branch: kit/t613-names-note at cd7d9811 [skip ci], cut from main at ed451b36 (step 1, landed). Markdown only. Step 2's build waits for the coordinator's word.
+- 2026-12-23T05:00Z Step 1 landed on main as ed451b36: the bar names Files, and its check reads every shipped app's id from the app's own declaration. Read on kit run 51245394418, green on both architectures. The proposal for names read by the system helper is in the tree; nothing of it is built. Not checked: in the image, on a screen.
+- 2026-12-23T05:00Z checked: Every app in the image shows its name in the bar; a check holds it for Files

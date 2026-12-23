@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T04:53Z
+updated: 2026-12-23T04:59Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -306,3 +306,8 @@ Lean: 1
   - The round moves onto the latest main (a merge, then one native build on the Mac, as a design round allows).
   - "The rest of the menu bar" is read as: the bar in these entries is the validated one (T430, and the pill's place as T555 landed it), drawn from the real bar's own components where the packages allow, with this round's changes on top.
   - The standard springs are tried as a knob beside the current animation, with the values of the motion standard (T291, not on main yet), the same as that round's own notification column entry.
+- 2026-12-23T04:59Z Round 3, iteration 6 under way (the coordinator's rulings of 04:53Z):
+  - origin/main merged (b9136765, [skip ci]); one native build on the Mac, 3 min 30 s, no wait on the lock.
+  - The black bar matched to the menu bar of T430 by eye, side by side with its own canvas entry: the system menu's asterisk, Wi-Fi as the bar's fan, sound filled, the battery drawn to its level, the time 12 pt after the battery and 16 pt from the screen's end. The glyphs are copied into apps/prototypes/desktop/barGlyphs.ts: the bar's components cannot be imported (an app on an app, and the clock in the bar is not a control).
+  - The standard springs as a third Motion choice, with T291's own values (Move 0.4/0.3 s, Appear 0.25/0.2 s, no bounce); the proposed slide stays the default.
+  - Commit 1051aafb pushed to kit/t203-round3 with [skip ci]; the motion is being measured frame by frame on the remote machine (run 20261223-045920-3edf).
