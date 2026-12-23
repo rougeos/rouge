@@ -247,8 +247,9 @@ says which reason applied to each.
 against the build's 4m17s on `main`'s run 50978377463, so no time to a verdict, and about 1.6
 runner-minutes a run). It hands the binary to `behaviour-2`, the shard that holds every part that
 runs under it (`painter`, `shape`, `patches`, `focus-at-start`, `session-start`, `scroll-points`,
-`window-size`, `flick`, `closing`). Every arm64 test job leaves `required` beside it, so a part that needs it
-and finds none fails; only x86_64, which never gets it, prints UNJUDGED. A branch that changes
+`window-size`, `flick`, `closing`). The job `compositor (x86_64)` does the same for the x86_64 jobs, in
+every run that has them (T990; until then those parts were UNJUDGED there). Every test job leaves
+`required` beside it, so a part that needs it and finds none fails, on both. A branch that changes
 only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
 the changed compositor on `main`.
 

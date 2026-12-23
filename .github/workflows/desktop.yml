@@ -6,7 +6,9 @@
 # in the matrix and N the matrix's size, so that every step runs in exactly one job whatever the
 # matrix holds). Each job builds for itself (about a minute, no slower than fetching a shared
 # build); the unit tests, clippy and the theme's check run in the first, whose part is the
-# shortest. No x86_64 job yet. It saves nothing to the Actions cache. On a branch, a first job
+# shortest. The same four run on x86_64 on `main`, beside them, and on a branch only when a run
+# started by hand asks for them (T990: `kit/tests/tools/ci desktop`), so that no branch waits for
+# them. It saves nothing to the Actions cache. On a branch, a first job
 # (`plan`, a few seconds) ends the run when the branch changes nothing here against main (T375).
 #
 # A fifth job beside them, `touchpad` (T478), checks the touchpad library's own workspace
@@ -207,7 +209,7 @@ jobs:
         retention-days: 14
         if-no-files-found: ignore
 
-  # The same four parts on x86_64 (T990).
+  # The same four parts on x86_64 (T990): on main, and by hand.
   compositor-x86_64:
     name: compositor (x86_64, part ${{ matrix.part }})
     needs: plan
