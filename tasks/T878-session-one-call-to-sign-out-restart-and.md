@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:51Z
+updated: 2026-12-23T16:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -78,3 +78,7 @@ A firmware update being written always holds a restart, whatever you choose here
   - Still to try, on an image: that a restart closes a folder in time when a program ignores the order to end.
 - 2026-12-23T15:51Z Pushed to base/leave: the test LV1 alone, before any code of the service.
   - A restart is asked while a person is signed in, with a program that ignores the order to end, one that takes 3 s to save, and 150 MB just written. The folder must close within 30 s with nothing lost.
+- 2026-12-23T16:30Z First run of the restart test red (51373882009): the test, and a finding about today's image.
+  - The image: nothing was lost and the folder closed cleanly, but 90 s after the request. The program that ignores the order to end got systemd's full 90 s, and the account service only begins to close the folder once all the person's programs are gone. Its own rule of 5 s and then by force does not apply at a restart.
+  - The test: the 150 MB were never written (the image has no runuser), and the check said whole when it compared nothing with nothing. The 30 s limit was my guess and contradicts the page.
+  - Next: the test repaired, with a timeline. No repair of the image before that is read.

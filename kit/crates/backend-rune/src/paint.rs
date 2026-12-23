@@ -169,6 +169,12 @@ pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
     Some(t)
 }
 
+/// From or to this size in percent. Under 90 the renderer has to be told that it is meant.
+fn scale_by(percent: u16) -> rune::Transition {
+    let t = rune::Transition::scale(f32::from(percent) / 100.0);
+    if percent < 90 { t.allow_small_scale() } else { t }
+}
+
 fn effect(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
@@ -184,6 +190,13 @@ fn effect(t: Transition) -> Option<rune::Transition> {
         // In from the bottom edge, out through the top; and the reverse.
         Transition::RollUp => roll(rune::Edge::Bottom),
         Transition::RollDown => roll(rune::Edge::Top),
+        Transition::ScaleBy(n) => scale_by(n),
+        // Leaving, it fades: the renderer fades every removal, and its blur follows that fade.
+        Transition::Zoom(n) => {
+            let mut t = scale_by(n);
+            t.insertion.opacity = 1.0;
+            t
+        }
         Transition::Unknown => return None,
     })
 }

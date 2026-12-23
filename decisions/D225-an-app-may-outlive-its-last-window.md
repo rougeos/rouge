@@ -90,6 +90,19 @@ Reasons the owner gave beyond the answer itself: none. The leans' reasons above 
 - Any unsandboxed program of the person can call a resident app on the session bus, and can take an app's name before the app starts. The design bounds what a call can cause and has our launchers check who holds the name; it does not protect against a hostile unsandboxed program, which our services already treat as the person (D183). Both outside reviewers read this part before it merges.
 - The figures are from a container drawing on the CPU. What a kept process holds on a GPU, and the image's cold start with Files, are still to be measured.
 
+## Refined on 2026-12-23: what counts as asked for
+
+Point 4 says that a window nobody asked for opens without the keyboard. Task T511 asked who may say that a window was asked for, and the owner answered:
+
+> "option 1: Yes, every app may ask, under that rule; I think we can count opening in a terminal (and more generally: launched by another app) as a signal that triggers the 10s. That was it doesn't appear behind the terminal."
+
+So, in place of an activation token alone:
+
+- Every app may hand its window's activation to another, for the person's last press only, once, and for 10 seconds at most.
+- A program that another app started because of the person's last press, a command typed in a terminal above all, counts as asked for by that press for 10 seconds: its first window comes forward with the keyboard. A later press ends that, and so does typing on.
+
+The 10 seconds and what ends them were the coordinator's proposal, which the owner's answer accepts. Both were built on 2026-12-23 (T511). That a window nobody asked for opens without the keyboard comes next, in the same task.
+
 ## Links
 
 - `kit/docs/proposals/app-lifetime.md`: the design, its measurements, the steps and what it asks of the compositor, the session and the base system.

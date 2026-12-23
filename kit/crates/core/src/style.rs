@@ -417,6 +417,9 @@ pub struct Env {
     /// The platform draws a blur of what is behind the window behind its material (`translucent:`
     /// styles apply).
     pub translucent: bool,
+    /// The platform paints the background of the window's material itself (T815): an element
+    /// marked `is_window_material` resolves to its own as always, and leaves it unpainted.
+    pub material_filled: bool,
     /// Window width in points.
     pub width: f32,
     /// Window height in points.
@@ -437,10 +440,11 @@ impl Env {
         Env { dark, inactive: self.inactive || p.inactive, ..self }
     }
 
-    /// A number that changes only when a resolved style could: the breakpoint, the
-    /// appearance, whether the window is active and whether it is translucent. A resize within one breakpoint keeps it, so cached subtrees stay valid.
+    /// A number that changes only when what is drawn of a style could: the breakpoint, the
+    /// appearance, whether the window is active, whether it is translucent and who paints its
+    /// material. A resize within one breakpoint keeps it, so cached subtrees stay valid.
     pub fn bucket(&self) -> u64 {
         let bp = BREAKPOINTS.iter().filter(|&&m| self.width >= m).count() as u64;
-        bp * 8 + self.dark as u64 + 2 * self.inactive as u64 + 4 * self.translucent as u64
+        bp * 16 + self.dark as u64 + 2 * self.inactive as u64 + 4 * self.translucent as u64 + 8 * self.material_filled as u64
     }
 }

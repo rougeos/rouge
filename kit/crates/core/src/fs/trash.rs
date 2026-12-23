@@ -29,7 +29,8 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 
-use super::{Identity, IdentityError, MoveError, OpenError, Which, entry_name, identify_entries, move_without_replacing, open_regular_file};
+use super::moving::is_item;
+use super::{MoveError, OpenError, Which, entry_name, identify_entries, move_without_replacing, open_regular_file};
 
 const HEAD: &str = "[Trash Info]";
 const PATH: &str = "Path";
@@ -100,6 +101,7 @@ impl From<MoveError> for TrashError {
         match e {
             MoveError::Exists => TrashError::Exists,
             MoveError::Missing => TrashError::Missing,
+            MoveError::OtherItem => TrashError::OtherItem,
             MoveError::OtherVolume => TrashError::OtherVolume,
             MoveError::IntoItself => TrashError::IntoItself,
             MoveError::Unsupported => TrashError::Unsupported,
@@ -208,7 +210,7 @@ fn move_to(
             Err(e) => return Err(TrashError::Other(e)),
         }
         meanwhile();
-        match move_without_replacing(directory, name, files.as_fd(), &there) {
+        match move_without_replacing(directory, name, item, files.as_fd(), &there) {
             Ok(()) => return Ok(there),
             Err(e) => {
                 // Our own record, of an item that did not come: if it cannot be removed, it is a
@@ -238,22 +240,9 @@ pub fn put_back(
     entry_name(to).ok_or(TrashError::InvalidName(Which::Destination))?;
     let files = part(trash, c"files")?.ok_or(TrashError::NoTrash)?;
     let info = part(trash, c"info")?.ok_or(TrashError::NoTrash)?;
-    if item.is_some() {
-        is_item(&identify_entries(files.as_fd(), [name]).entries.pop().expect("one answer for one name"), item)?;
-    }
-    move_without_replacing(files.as_fd(), name, to_directory, to)?;
+    move_without_replacing(files.as_fd(), name, item, to_directory, to)?;
     let removed = remove(&info, &record_name(name));
     Ok(removed.is_err_and(|e| e.kind() != io::ErrorKind::NotFound))
-}
-
-/// Refuses an entry that is not there and, given `item`, one that is not proven to be it.
-fn is_item(found: &Result<Identity, IdentityError>, item: Option<&[u8]>) -> Result<(), TrashError> {
-    match (found, item) {
-        (Err(IdentityError::Missing), _) => Err(TrashError::Missing),
-        (_, None) => Ok(()),
-        (Ok(found), Some(item)) if found.as_bytes() == item => Ok(()),
-        _ => Err(TrashError::OtherItem),
-    }
 }
 
 /// The record of the item `name` of the Trash folder `trash`.
@@ -747,6 +736,23 @@ mod tests {
         let gone = move_to(work.as_fd(), OsStr::new("b"), None, trash.as_fd(), OsStr::new("b"), AT, || fs::remove_file(home.work.path(b"b")).unwrap());
         assert!(matches!(gone, Err(TrashError::Missing)), "{gone:?}");
         assert_eq!(home.info(), vec![b"a 2.trashinfo".to_vec()]);
+    }
+
+    #[test]
+    fn an_item_replaced_between_the_two_steps_stays_and_leaves_no_record() {
+        for place in places() {
+            let home = Home::within(&place, "replaced-between");
+            home.work.write(b"a", "seen");
+            let (work, trash) = (home.work.dir(), home.trash.dir());
+            let Some(seen) = identity(&work, "a") else { continue };
+            let result = move_to(work.as_fd(), OsStr::new("a"), Some(&seen), trash.as_fd(), OsStr::new("a"), AT, || {
+                home.work.write(b"new", "saved since");
+                fs::rename(home.work.path(b"new"), home.work.path(b"a")).unwrap();
+            });
+            assert!(matches!(result, Err(TrashError::OtherItem)), "{result:?}");
+            assert_eq!(home.work.read(b"a").as_deref(), Some("saved since"));
+            assert!(home.is_empty());
+        }
     }
 
     #[test]

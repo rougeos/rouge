@@ -306,6 +306,12 @@ exit-scale
 exit-blur
 exit-push
 exit-slide-down
+enter-scale-95
+exit-scale-105 blur-fade-8
+enter-zoom-90
+enter-zoom-110 blur-fade-8
+exit-scale-49
+enter-scale-75
 enter-roll-up
 enter-roll-down
 exit-roll-up
