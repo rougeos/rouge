@@ -1,11 +1,11 @@
 ---
 id: T691
 title: Messages: the conversation list fades at its ends like every sidebar
-status: queued
+status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:42Z
+updated: 2026-12-23T08:54Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ Found by the agent of T539 in its run's pictures, 2026-12-23.
 - 2026-12-23T08:42Z Settled by the coordinator (08:42Z): a prop on List named isInSidebar, which ends the list as the Sidebar does, with the numbers in one place that both read.
   - No design round: the owner asked for the fade in all sidebars and accepted these defaults on T539. The coordinator looks at the pictures of Messages: light and dark, at rest, in the middle and at the end.
   - Starts when T539 is on main; that lands with T590 on one joint run.
+- 2026-12-23T08:54Z started

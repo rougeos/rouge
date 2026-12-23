@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:32Z
+updated: 2026-12-23T08:48Z
 ---
 
 ## Goal
@@ -82,3 +82,7 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - Next: the run again at the head with both put right, after T689's tests.
 - 2026-12-23T08:32Z main is merged in (T660 landed); the head is 3a64fbade, the program and the package unchanged by it.
   - Second remote run started at 08:32Z at that head, in the line: all the checks, the package's tests shown this time, and a real status at the end.
+- 2026-12-23T08:48Z Second remote run (3a64fbade, x86_64): 89 of 91 of the program's checks pass: the doubts about who a player is, the decoder's bad answers, the bounds in time, the helper's asking and its limits, 0 wakeups at rest.
+  - Failed: a file in the app's data folder and one in its runtime folder. The checks' stand-in Home was under /tmp, which the program takes for the app's own /tmp, as it should. The refusals in those two folders are therefore not shown either.
+  - The setup is corrected and 4 checks added (c62fe700b); a third run is in the line.
+  - Also failed: a test of T660's, on main, that counts wakeups at rest (13 in 2 s, at most 6 allowed; 1 in its first run). The cause is being measured in the same run.

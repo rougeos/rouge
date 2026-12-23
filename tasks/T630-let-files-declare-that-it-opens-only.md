@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:39Z
+updated: 2026-12-23T08:50Z
 parent: T594
 ---
 
@@ -63,3 +63,14 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
   - Home is looked for at each open, not once at the start as the design said: a Home made later is taken.
   - Left: the two readings, a hosted run on the merged head, the landing, then telling Apps (T632) and OS (T631) the revision.
 - 2026-12-23T08:39Z checked: Check refusal outside Home with no window and with a window open. Keep valid opens of Home and its child folders working.
+- 2026-12-23T08:47Z Both outside readers have read the change, 2026-12-23. Neither found a way for a path that leads outside Home to be opened.
+  - One real fault: a Home reached through two links (kept on another disk, for one) would have refused the person's own folders. It is being fixed.
+  - The other points are stronger tests and more exact words. One round, then a joint run with Files' side (T632).
+- 2026-12-23T08:49Z Correction by the coordinator, 2026-12-23: the fault with a Home behind two links cannot happen on our system.
+  - An account's top folder is a read-only mount and user is a subvolume in it (specs/04, section 1.1), so no link can stand on the way.
+  - The change stays with its two forms, as written and as it leads; the note says what is not covered.
+- 2026-12-23T08:50Z Both outside readers answered: no way for a path that leads outside Home to be accepted. Their round, as the coordinator ruled it, is written at 14946abf4, not run yet.
+  - Code: a HOME written with .. names no place.
+  - Checks: the kind of a refused path is never read (counted); a Home that is missing while its account's folder is there; the launcher's variables; another window stays in front; every line of the app's log; all six cases on the command line; the app's whole history after two refused calls.
+  - A Home behind two links was taken, then withdrawn by the coordinator: on our system no link leads to Home. opens.md says so.
+  - Next: one job, with the rule taken out as well, once T693's measurement has ended.

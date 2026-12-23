@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:37Z
+updated: 2026-12-23T08:54Z
 ---
 
 ## Goal
@@ -79,3 +79,7 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - The app reads its own namespace once, as it claims its name.
   - The three reasons a machine makes no user namespace are three lines; tried here against stand-ins for the program.
   - The note lists each further caller that is taken now, and what holds if the proxy is ever renamed.
+- 2026-12-23T08:54Z The review round passes on Linux (aarch64), at 63774b215: 31 unit tests, and all the launch checks: 115 pass, 0 fail, 4 not judged.
+  - Broken on purpose in two ways, the named checks fail each time, the new one for the owner included.
+  - Not shown yet: a real user namespace, which is the image's to show.
+  - Sent to the coordinator to read and land.

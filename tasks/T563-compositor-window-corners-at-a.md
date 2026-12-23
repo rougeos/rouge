@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:23Z
+updated: 2026-12-23T08:46Z
 ---
 
 ## Goal
@@ -20,3 +20,7 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
 
 - [ ] The corner of a framed window on the cpu painter at 1.25, 1.5 and 1.75 follows the same curve as at 1 and 2, within one device pixel, with and without a material behind it; a picture check for each
 - [ ] The frame's cost on the cpu painter is measured before and after
+
+## Log
+
+- 2026-12-23T08:46Z Seen on T530's pictures, 2026-12-23: on the software painter at scale 2, a real app window (Files) has square corners; the GPU painter rounds it. So scale 2 is not clean on both painters. Likely T377's known limit, a window whose buffer goes through a viewport; the compositor's own reason follows from T530's agent. A virtual machine without a GPU meets it.

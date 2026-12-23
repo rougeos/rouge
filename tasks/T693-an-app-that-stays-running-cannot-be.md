@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:42Z
+updated: 2026-12-23T08:44Z
 ---
 
 ## Goal
@@ -27,3 +27,6 @@ A person gets there by quitting and opening Files four times in a minute, or aft
 
 - 2026-12-23T08:42Z assigned: t486-app-lifetime
 - 2026-12-23T08:42Z started
+- 2026-12-23T08:44Z Begun on kit/t693-start-limit, from main. The coordinator's values are taken for a kept app, and no start limit for the others either.
+  - A loop found while reading, in our own launcher: a start from a terminal asks the manager to start the unit every 200 ms for 10 s while nobody holds the name (bus.rs, through_unit). A start asked for does not wait the manager's restart delay. With no start limit, one command on an app that dies before it owns its name could start it up to fifty times. It will ask less and less often.
+  - What a refused start costs is measured first (job 20261223-084400-8882), then QUIET_FOR is chosen from it.

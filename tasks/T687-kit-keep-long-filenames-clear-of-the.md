@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:32Z
+updated: 2026-12-23T08:54Z
 parent: T644
 ---
 
@@ -19,8 +19,8 @@ T644 needs a supported way to show a long unbroken name within the available wid
 
 ## Done when
 
-- [ ] Give Files the supported way to wrap or constrain a long unbroken name in multiline text without editing the original string. Check the neighboring control stays clear.
-- [ ] Cover the short, spaced and unbroken cases. Include a name with combined characters and keep the full value available for accessibility.
+- [x] Give Files the supported way to wrap or constrain a long unbroken name in multiline text without editing the original string. Check the neighboring control stays clear.
+- [x] Cover the short, spaced and unbroken cases. Include a name with combined characters and keep the full value available for accessibility.
 
 ## Log
 
@@ -45,3 +45,11 @@ T644 needs a supported way to show a long unbroken name within the available wid
   - No character is broken: accents as marks give the same lines as composed letters, and joined emoji with no place to break the same lines as those with one, at three widths.
   - Of 512 pictures (components, prototypes, Tasks, the menu bar, Files' entry, the examples; light and dark, at scale 2), 508 are the same bytes with and without the change. The other 4 are the two new entries.
   - Main is merged in. The entry and the check now also cover a name as a styled run and a text of two lines at most. A second job runs them at scale 1 and 2 and brings back the picture to look at.
+- 2026-12-23T08:49Z checked: Give Files the supported way to wrap or constrain a long unbroken name in multiline text without editing the original string. Check the neighboring control stays clear.
+- 2026-12-23T08:49Z checked: Cover the short, spaced and unbroken cases. Include a name with combined characters and keep the full value available for accessibility.
+- 2026-12-23T08:49Z Ready for review: kit/t687-long-words at 375459f08, main merged in, merges cleanly.
+  - Second remote job (20261223-083232-baeb, at 8b1b49ec) passed: the check gives 34 of 34 at scale 1 and at scale 2, the inline-text and alignment checks pass at both. After it, only a comment's line breaks changed.
+  - I looked at the pictures, light and dark: names wrap clear of the button in all six rows, a styled run and a two-line text included, accents and family emoji whole.
+  - Both 'Done when' items are ticked for the kit's entry, which has the row's shape at 448 pt.
+  - Not verified: macOS with the change (no build there), Files' own page at 680 x 360, and the full workflow run, which is the coordinator's to start.
+- 2026-12-23T08:54Z In the coordinator's joint tree (kit/joint-train-1223b at 49e70324d), whose full run on all three platforms started at 08:57Z. The coordinator reads it. I wait on that run and push nothing to the branch until then.
