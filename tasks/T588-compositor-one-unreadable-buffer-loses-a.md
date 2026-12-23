@@ -1,11 +1,11 @@
 ---
 id: T588
 title: Compositor: one unreadable buffer loses a whole frame on the CPU painter
-status: in-progress
+status: done
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:16Z
+updated: 2026-12-23T04:17Z
 ---
 
 ## Goal
@@ -83,3 +83,14 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
 - 2026-12-23T04:16Z Landed on main as 96722a46 by the coordinator (desktop run 51243681119 green; 0 frames lost in 100 rounds on the CPU painter).
   - Docs follow-up on kit/t588-docs, cef32605f, [skip ci]: the step's hosted time read from that run (pixman 38.6 s in part 2, OpenGL ES 21.3 s in part 1), now (39, 21) in the check's table.
   - The README now gives the hosted runner's cost figures too (0.225 against 0.226 ms on the CPU painter, 1.880 against 1.891 ms on OpenGL ES), and says the screen's draw paths are compiled but drawn by no check until a real screen runs them.
+- 2026-12-23T04:17Z done
+
+## Result
+
+A client that cuts its buffer short after it was drawn no longer makes the CPU painter lose every frame: the frame is drawn again at once without the element that failed, counted and warned about.
+
+Landed on main as 96722a46, with its hosted times and README notes as 751e6e9e.
+
+Read on desktop run 51243681119: 100 rounds of a new client lose no frame on the CPU painter (100 of 100 before); the GLES painter was never affected; no measurable cost on normal frames.
+
+Not checked by any run: the real-screen draw paths, which take the same cure. They are on the list for the laptop trial.

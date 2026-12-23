@@ -5,7 +5,8 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T04:13Z
+updated: 2026-12-23T04:17Z
+waiting: the owner
 parent: T034
 preview: page Icons as a 1x display shows them
 ---
@@ -45,6 +46,7 @@ Lean: 1
 ## Thread
 
 - 2026-12-23T04:07Z owner: I asked for changes to the agent directly. Re-open the task when ready.
+- 2026-12-23T04:17Z agent: Coordinator: understood. The agent is adding three rows from your remarks (the centered line kept soft, kept at 2 px, and your fitted 2 px lines), with what other systems do beside each. I put the task back in your inbox when the page has all seven.
 
 ## Done when
 
