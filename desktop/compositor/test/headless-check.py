@@ -1858,10 +1858,12 @@ def kept_awake(renderer, target, work):
 
         # An app has 64 surfaces that ask, and no more.
         crowd = inside(film_box, asks=False)
+        # (The other app's hidden window asks still.)
+        before = ask(ctl, {"cmd": "test_idle"})["keepers"]
         crowd("keep-awake many 64")
         crowd("keep-awake on")
         crowd("frame 1000")
-        r = told(), on(), ask(ctl, {"cmd": "test_idle"})["keepers"], count("one more is not counted")
+        r = told(), on(), ask(ctl, {"cmd": "test_idle"})["keepers"] - before, count("one more is not counted")
         crowd("keep-awake off")
         crowd("keep-awake many 63")
         crowd("keep-awake on")
