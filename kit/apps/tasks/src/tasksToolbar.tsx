@@ -42,14 +42,16 @@ const SearchBox = tiwi.view`
 
 export const TasksToolbar: FC<TasksToolbarProps> = props => {
   const { state, testID } = props;
+  const isReports = state.view === "reports";
   return (
     <Toolbar label={t`Tasks`} testID={`${testID}-toolbar`}>
       <ToolbarTitle title={t`Tasks`} subtitle={t`${plural(state.total, { one: "# task", other: "# tasks" })}`} testID={`${testID}-title`} />
       <ToolbarSpace />
-      <SegmentedControl label={t`Show`} value={state.filter} onChange={state.setFilter} options={FILTERS} testID={`${testID}-filter`} />
+      {/* The filter and the search are the tasks': in Reports they wait, drawn. */}
+      <SegmentedControl label={t`Show`} value={state.filter} options={FILTERS} isDisabled={isReports} testID={`${testID}-filter`} onChange={state.setFilter} />
       {/* A task needs an area: without a list of areas there is nothing to choose from. */}
       <IconButton icon={squarePen} label={t`New Task`} isDisabled={!state.areas.length} onPress={() => state.setNewOpen(true)} testID={`${testID}-new`} />
-      <SearchBox role="none"><SearchField variant="light" value={state.search} onChange={state.setSearch} testID={`${testID}-search`} /></SearchBox>
+      <SearchBox role="none"><SearchField variant="light" value={state.search} isDisabled={isReports} testID={`${testID}-search`} onChange={state.setSearch} /></SearchBox>
     </Toolbar>
   );
 };

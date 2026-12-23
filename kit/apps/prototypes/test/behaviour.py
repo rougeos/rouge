@@ -17,7 +17,7 @@ FIELD_LINE = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.j
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
+from behaviour import check, not_judged, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
 import rings  # noqa: E402
 
 
@@ -255,7 +255,7 @@ def files_checks(a):
     head, sub = title()
     key("ctrl+shift+n")
     head2, sub2 = title()
-    check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.new-folder" and by_key[0].get("isEnabled")
+    check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.newFolder" and by_key[0].get("isEnabled")
           and not doc.get("errors") and head2 == "sam" and sub == "7 items" and sub2 == "1 of 8 selected"
           and any(x.startswith("untitled folder") for x in rows()),
           {"by Shift+Mod+N": by_key, "errors": doc.get("errors"), "before": sub, "after": sub2})
@@ -272,6 +272,17 @@ def files_checks(a):
     chord("ctrl", "bracketleft")
     check("files.commands-chord-from-field", title()[0] == "Pictures" and any((i or "").startswith("files-search") for i in focused(a)),
           {"title": title(), "focused": focused(a)})
+    # The sidebar and the table are two panels, each a focus scope (D220): the table handles Select
+    # All. The focus in the search field leaves the sidebar the current panel (it had the focus
+    # last), where nothing claims Select All; a press in the table makes the table current.
+    def select_all():
+        d = a.inspect.call("commands") or {}
+        return d.get("focus"), next((c.get("isEnabled") for c in d.get("commands") or [] if c.get("id") == "edit.selectAll"), None), d.get("errors")
+    in_sidebar = select_all()
+    click(a, "files-table-20")
+    in_table = wait_for(lambda: (lambda r: r if r[0] == ["table"] else None)(select_all())) or select_all()
+    check("files.commands-select-all-follows-panel", in_sidebar[:2] == (["sidebar"], False) and in_table[:2] == (["table"], True)
+          and not in_sidebar[2] and not in_table[2], {"search field focused": in_sidebar, "table pressed": in_table})
 
 
 def messages_checks(a):
@@ -579,7 +590,7 @@ def compose_checks(a):
 
 def header_pixels(a, hb, tb):
     """The header on the pixels, light and dark (T150): with nothing under it (the thread at its
-    top) it is the card's colour exactly, white in light and surface-1 (#121212) in dark; with
+    top) it is the card's colour exactly, white in light and window-content (#040404) in dark; with
     messages scrolled under it, their shapes show through, blurred. Read on the header's stretch
     between the name and the scroll bar's strip, from 1 pt below the card's top edge (its
     hairline is the card's). At rest the blur still reaches the window's chrome above the card
@@ -595,7 +606,7 @@ def header_pixels(a, hb, tb):
         _, _, rows = sb.read_png(path)
         os.remove(path)
         return [p for r in rows for p in r]
-    for dark, card in ((False, (255, 255, 255)), (True, (18, 18, 18))):
+    for dark, card in ((False, (255, 255, 255)), (True, (4, 4, 4))):
         mode = "dark" if dark else "light"
         a.inspect.call("appearance", dark=dark)
         a.inspect.call("scroll", id="messages-thread", y=0)
@@ -626,11 +637,11 @@ def header_checks(a):
     title = node(a, "messages-header-title")
     check("messages.header-names-the-conversation", on_two and on_two.get("label") == "Theo Lindqvist" and on_two.get("role") == "heading"
           and title and title.get("label") == "Maya Okafor", [on_two and on_two.get("label"), title and title.get("label")])
-    # Its paint: the card's own surface at 80% (frosted-1) over a 12 pt backdrop blur, no line
-    # under it (T150), whatever the window's material.
+    # Its paint: the card's own colour at 80% (window-content, T061) over a 12 pt backdrop blur,
+    # no line under it (T150), whatever the window's material.
     st = (a.inspect.call("node", id="messages-header") or {}).get("style") or {}
     fill = (st.get("fill") or "").lower()
-    check("messages.header-is-frosted-1", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
+    check("messages.header-is-the-content-at-80", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
           and not st.get("borderBottom") and not st.get("borderWidth"),
           {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate", "borderBottom", "borderWidth")})
 
@@ -729,11 +740,16 @@ def files_layout_checks(a):
     # The content card has no role, so it is not in the tree: its edges are found on the window's
     # own rendering, scanning from inside the table outwards (up from its middle, and towards the
     # window's end edge) for the first pixel of the window's background (the bar's, right of the
-    # search field).
+    # search field). Read in dark: in light the card and the chrome are one white (T061), so only
+    # the hairline would part them; in dark the card is #040404 on #181818.
     from PIL import Image
     import tempfile
     full = os.path.join(tempfile.mkdtemp(prefix="kit-t126-"), "window.png")
+    a.inspect.call("appearance", dark=True)
+    a.inspect.idle(5)
     a.inspect.call("snapshot", path=full, rect=[int(win[0]), int(win[1]), int(win[2]), int(win[3])])
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
     im = Image.open(full).convert("RGB")
     at = lambda X, Y: im.getpixel((int(X - int(win[0])), int(Y - int(win[1]))))
     d = lambda c, e: sum(abs(c[i] - e[i]) for i in range(3))
@@ -833,11 +849,16 @@ def files():
 
 
 def files_ink():
-    """T191: in the Files window, Date Modified, Size and Kind are drawn in a lighter ink than the
-    name (the secondary text token), in a row at rest and in a selected row, light and dark; the
-    lighter ink still reads. Read from the window's pixels: a column's ink is its strongest
-    difference from the row's ground (the row's own pixel before the first cell's text), the name
-    measured after its icon."""
+    """T523: in the Files window every column's text is the primary text token, the name's ink
+    and Date Modified's, Size's and Kind's alike, in a row at rest and in a selected row, light and
+    dark (owner, 2026-12-22: "Let's have the table content text be white, not grey (change base
+    component)."; until then, T191, the other columns were in the lighter secondary ink, which
+    this check held, and which run 51096458417 saw fail on the new table: every column 214 in
+    dark at rest). Read from the window's pixels: a column's ink is its strongest difference from
+    the row's ground (the row's own pixel before the first cell's text), the name measured after
+    its icon. The columns are equal within 4% of the name, and the name within 10% of the token's
+    own ink over that ground (black or white at 90%, design/theme.css; a glyph's strongest pixel
+    is the token's color, give or take the text's rendering)."""
     import tempfile
     d = tempfile.mkdtemp(prefix="kit-t191-")
     a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600")
@@ -858,7 +879,9 @@ def files_ink():
             im = Image.open(path).convert("RGB")
             sx = im.width / int(b[2])
             ground = im.getpixel((int(4 * sx), im.height // 2))
-            out = {}
+            # The primary token over this ground: black at 90% in light, white at 90% in dark.
+            ink = 255 if dark else 0
+            out = {"token": round(max(abs(0.9 * (ink - g)) for g in ground[:3]))}
             for c, h in heads.items():
                 x0 = h[0] + (18 + 26 if c == "name" else 8) - int(b[0])
                 x1 = min(h[0] + h[2] - 8 - int(b[0]), int(b[2]) - 1)
@@ -866,6 +889,8 @@ def files_ink():
                              for x in range(max(0, int(x0)), int(x1)) for y in range(2, int(b[3]) - 2))
             return out
 
+        primary = lambda v: (all(abs(v[c] - v["name"]) <= 0.04 * v["name"] for c in ("modified", "size", "kind"))
+                             and abs(v["name"] - v["token"]) <= 0.1 * v["token"])
         rows = [n["id"] for n in walk(node(a, "files-table-list")) if n.get("role") == "row"]
         row = rows[3]
         for dark in (False, True):
@@ -873,11 +898,10 @@ def files_ink():
             a.inspect.call("appearance", dark=dark)
             time.sleep(0.3)
             rest = inks(row, f"{mode}-rest")
-            lighter = lambda v: all(0.45 * v["name"] <= v[c] <= 0.8 * v["name"] for c in ("modified", "size", "kind"))
-            check(f"files.secondary-columns.{mode}.rest", lighter(rest), rest)
+            check(f"files.primary-columns.{mode}.rest", primary(rest), rest)
             click(a, row)
             sel = inks(row, f"{mode}-selected")
-            check(f"files.secondary-columns.{mode}.selected", "selected" in (node(a, row).get("states") or []) and lighter(sel), sel)
+            check(f"files.primary-columns.{mode}.selected", "selected" in (node(a, row).get("states") or []) and primary(sel), sel)
             modclick(a, row, "ctrl")
     finally:
         a.stop()
@@ -946,12 +970,29 @@ def desktop_checks(a):
     n_before = [n.get("label") for n in walk(before) if n.get("label")]
     click(a, f"{D}-bar-files-file")
     settle()
-    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.new-window").get("states") or [])
-    click(a, f"{D}-bar-files-file-menu-file.new-folder")
+    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.newWindow").get("states") or [])
+    click(a, f"{D}-bar-files-file-menu-file.newFolder")
     settle()
     n_after = [n.get("label") for n in walk(node(a, f"{D}-files-title")) if n.get("label")]
     check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
           for n in walk(node(a, f"{D}-files-table-list"))), [disabled, n_before, n_after])
+    # Edit > Select All runs in the panel that has the focus: the table, after a press on a row.
+    # A row in view: the list draws rows above and below its viewport too.
+    first = next((n.get("id") for n in walk(node(a, f"{D}-files-table-list")) if n.get("role") == "row"
+                  and in_view(a, f"{D}-files-table-list", n.get("id"))[0]), None)
+    if first:
+        click(a, first)
+        settle()
+    click(a, f"{D}-bar-files-edit")
+    settle()
+    item = node(a, f"{D}-bar-files-edit-menu-edit.selectAll")
+    enabled = bool(item) and "disabled" not in (item.get("states") or [])
+    click(a, f"{D}-bar-files-edit-menu-edit.selectAll")
+    settle()
+    rows_now = [n for n in walk(node(a, f"{D}-files-table-list")) if n.get("role") == "row"]
+    check("desktop.bar.menu-select-all-in-table", enabled and rows_now and all("selected" in (n.get("states") or []) for n in rows_now),
+          {"row pressed": first, "item": item and item.get("states"), "rows": len(rows_now),
+           "selected": sum("selected" in (n.get("states") or []) for n in rows_now)})
     key("Escape")
     settle()
     # The menu bar: with a menu open, the pointer on another title opens that one in its place
@@ -1250,7 +1291,7 @@ def materials_checks(a):
     wait = None if o.waited_ms is None else round(o.waited_ms / 30, 1)
     seen = {"moves": len(moves), "shown": shown, "behind": behind[:6], "free_cores": free, "wait_ms_per_move": wait}
     if len(moves) == 30 and not behind and shown < 4 and (free is None or free < 2 or wait is None or wait > 15):
-        print(f"UNJUDGED materials.follow-first-frame: not judged (too few frames on a loaded machine) {json.dumps(seen)}", flush=True)
+        not_judged("materials.follow-first-frame", "too few frames on a loaded machine", seen)
     else:
         check("materials.follow-first-frame", len(moves) == 30 and shown >= 4 and not behind, seen)
     # The record says the same. What this guards: that the moves of a followed drag go through
@@ -1328,17 +1369,19 @@ def looks_checks(a, settle, bar_point):
         settle()
 
     # The defaults: nothing already seen changes.
-    check("looks.defaults", checked("mat-desk-chrome-a") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
-          [checked("mat-desk-chrome-a"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
-    # The window material: D (lighter) paints Files' sidebar lighter than A; back to A, as before.
+    check("looks.defaults", checked("mat-desk-chrome-material") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
+          [checked("mat-desk-chrome-material"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
+    # The window's chrome: opaque (the chrome tone, T061) paints Files' sidebar otherwise than the
+    # material over the wallpaper; back to the material, as before.
     side = "mat-desk-files-sidebar"
-    under_a = mean(side, "material-a")
-    pick("mat-desk-chrome-d")
-    under_d = mean(side, "material-d")
-    pick("mat-desk-chrome-a")
-    again = mean(side, "material-a-again")
-    check("looks.material-switches", checked("mat-desk-chrome-a") and sum(under_d) > sum(under_a) + 30 and max(abs(again[k] - under_a[k]) for k in range(3)) <= 2,
-          [under_a, under_d, again])
+    under_m = mean(side, "material")
+    pick("mat-desk-chrome-opaque")
+    under_o = mean(side, "opaque")
+    pick("mat-desk-chrome-material")
+    again = mean(side, "material-again")
+    check("looks.material-switches", checked("mat-desk-chrome-material") and max(abs(under_o[k] - under_m[k]) for k in range(3)) >= 6
+          and max(abs(again[k] - under_m[k]) for k in range(3)) <= 2,
+          [under_m, under_o, again])
     # Files in front, so its window is active; then a row of its table pressed (the table has the focus).
     x, y = bar_point("files")
     pointer("move", x, y)
@@ -1493,7 +1536,7 @@ def corners_checks(a):
     # window material's control off the band) and a new case, which draw the desktop again from
     # scratch; then everything back as it was.
     # The Dragging switch (T135) is held with them.
-    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
+    picked = ("mat-desk-chrome-opaque", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
     for id in picked:
         a.action(id)
     a.action("corners-radius-r16")
@@ -1510,12 +1553,12 @@ def corners_checks(a):
     after_case = [("checked" in states(id)) for id in picked]
     a.action("corners-case-free")
     a.action("corners-radius-square")
-    a.action("mat-desk-chrome-a")
+    a.action("mat-desk-chrome-material")
     a.action("mat-desk-looks-list-today")
     a.action("mat-desk-looks-sidebar-today")
     a.action("desk-dragging-follows")
     settle()
-    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
+    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-material"),
           {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})
 
 
@@ -1674,13 +1717,13 @@ def blur_keep():
     if judged < len(names) / 2:
         print(f"NOTE blur-keep.same-pixels: fewer than half the shots were judged ({judged} of {len(names)}): no frame was shown for {unsettled}", flush=True)
     if n0 == n1 == len(names) == 10 and differ and all(int(f[:2]) in unsettled for f in differ):
-        print(f"UNJUDGED blur-keep.same-pixels: not judged (no frame was shown for those shots) {json.dumps(seen, default=str)[:600]}", flush=True)
+        not_judged("blur-keep.same-pixels", "no frame was shown for those shots", seen)
     else:
         check("blur-keep.same-pixels", n0 == n1 == len(names) == 10 and not differ, seen)
     seen = {"encode_ms_off": off, "encode_ms_on": on, "other_cores": [o0.cores, o1.cores], "cpus": o0.cpus}
     busy = max(o0.cores or 0, o1.cores or 0) > o0.cpus - 2
     if busy or off is None or on is None:
-        print(f"UNJUDGED blur-keep.cheaper: not judged ({'the machine is busy' if busy else 'no frames recorded'}) {seen}", flush=True)
+        not_judged("blur-keep.cheaper", "the machine is busy" if busy else "no frames recorded", seen)
     else:
         check("blur-keep.cheaper", on <= 0.9 * off, seen)
 
@@ -1696,38 +1739,6 @@ def materials():
         materials_checks(a)
     finally:
         a.stop()
-
-
-def overlay_checks(a):
-    """The system change overlay (desktop/systemOverlay.tsx, T194): each box is a status (a polite
-    live region) named with its value, nothing in it can take the focus or is exposed apart from
-    it, Tab goes past it, and a press on it takes nothing."""
-    want = {"overlay-pill": "Volume, 56%", "overlay-square": "Volume, 56%", "overlay-bar": "Output: Headphones, volume 44%"}
-    for id, label in want.items():
-        n = node(a, id)
-        inner = walk(n)[1:] if n else []
-        check(f"overlay.{id[8:]}.status", n.get("role") == "status" and n.get("label") == label and "live-polite" in (n.get("states") or []),
-              [n.get("role"), n.get("label"), n.get("states")])
-        check(f"overlay.{id[8:]}.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n))
-              and not any(x.get("role") not in ("none", "group", "text", "image") or x.get("label") for x in inner),
-              [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
-    # Tab from the first button reaches the second and comes back, never stopping in an overlay.
-    a.inspect.act("overlay-before", "focus")
-    time.sleep(0.2)
-    seen = [focused(a)]
-    for _ in range(4):
-        key("Tab")
-        time.sleep(0.2)
-        seen.append(focused(a))
-    flat = [i for f in seen for i in f]
-    check("overlay.tab-skips", "overlay-after" in flat and not any(str(i).startswith(("overlay-pill", "overlay-square", "overlay-bar")) for i in flat), seen)
-    # A press on it takes no focus and changes nothing in it.
-    before = node(a, "overlay-pill")
-    click(a, "overlay-pill")
-    time.sleep(0.2)
-    after = node(a, "overlay-pill")
-    check("overlay.press-takes-nothing", not any(str(i).startswith("overlay-") and i not in ("overlay-before", "overlay-after") for i in focused(a))
-          and before.get("states") == after.get("states") and after.get("label") == want["overlay-pill"], [focused(a), before.get("states"), after.get("states")])
 
 
 def launcher_checks(a):
@@ -1833,18 +1844,6 @@ def launcher():
         a.inspect.idle(5)
         time.sleep(0.3)
         launcher_checks(a)
-    finally:
-        a.stop()
-
-
-def overlay():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "overlay.mjs"), size="1000x400")
-    try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        time.sleep(0.3)
-        overlay_checks(a)
     finally:
         a.stop()
 
@@ -2087,48 +2086,167 @@ def notifications():
         a.stop()
 
 
-def edge_verdict(widths, end):
-    """Whether an edge, seen as (time in ms, width) at each drawn frame, eases into rest at `end`:
-    its last step under a point, its speed falling from the peak on (a rise of more than a quarter
-    between two frames fails), the last speed a tenth of the peak's or less. None when it cannot
-    be judged: too few moving frames, or frame intervals too uneven to read a speed from (on a
-    loaded machine a frame drawn late and the next one early make a rise that the motion does not
-    have; seen 2026-12-21 with two suites side by side). A pair of steps whose intervals differ by
-    more than half is not judged; more than a third of such pairs after the peak and the whole is
-    not. A rise between two evenly spaced frames always fails."""
-    moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
-    speeds = [round(d / dt * 1000) for _, d, dt in moves]
-    seen = {"frames moving": len(moves), "last steps (pt)": [round(d, 2) for _, d, _ in moves[-6:]], "speeds (pt/s)": speeds,
-            "intervals (ms)": [round(dt, 1) for _, _, dt in moves], "end width": widths[-1][1] if widths else None}
-    if len(moves) < 8:
+# How the edge's motion is judged (T553). The edge is on a spring with no bounce (CROP_MOTION's
+# `edge`, [seconds, bounce]): from rest at `start` to rest at `end`, its distance from `end` is
+# (1 + ωτ)·e^(−ωτ) of the whole, τ after it starts, ω = 2π / seconds. The check judges each drawn
+# frame's position against that curve, at the frame's own time, and nothing else.
+#
+# A frame's own time is not one number: its edge is computed when the frame starts, which is after
+# the previous frame was recorded, and the frame is recorded when it has been drawn (the `drawn`
+# list's `at`, the backend's rows.rs). So the moment a frame's position stands for lies between the
+# previous frame's record and its own. On a loaded runner a frame that takes long to draw is
+# recorded late, and the speeds read from neighbouring records rise and fall with the pacing alone:
+# that failed this check three times in two days (the last, run 51116698218: a frame recorded
+# 38.9 ms after the one before, its speed read 1050 pt/s and the next 1330, a rise of 27% that the
+# motion did not have).
+#
+# So the verdict asks one question, in time and with no speed in it: is there a moment the design's
+# spring starts (CROP_MOTION's `edge`, read from desktop.tsx, the value the test app moves with)
+# such that every frame's position is the curve's at some moment within that frame's own window?
+# Each frame bounds the start between two values; the windows agree or they do not, and how far
+# they disagree is in milliseconds. The duration is not fitted: the renderer moves the edge with
+# ω = 2π / seconds exactly (its spring), so the design's value is the motion's, and what pacing
+# does is already in the windows. A duration fitted freely would let a motion twice as slow pass
+# (a seeded case below). A frame drawn late only widens its own window, so uneven pacing alone
+# cannot fail the verdict: run 51116698218's frames, as far as its line gives them, need no slack
+# at 0.45 s. What the motion itself does wrong cannot hide in a window: a position held for frames
+# while the windows move on, a jump, a second push after the peak, a spring of another length,
+# each needs some frame tens of milliseconds outside its window. EDGE_SLACK, 2 ms, is the clock's
+# share, not pacing's. The curve is read down to a point from rest, the motion one can see: under
+# a point the renderer's own arithmetic and its settling are not the analytic curve (the proof on
+# the remote machine, 2026-12-22: in 7 of 20 pinned rounds the first frame and the frames under
+# 0.1 pt could not both be within their windows, by 2.3 to 4.3 ms; from a point up, every round
+# needs 0 ms). The end is judged apart, in points: at rest, and the step that crosses into the last
+# point under 2 pt (a spring at 0.45 s moves about 14 pt/s there: a frame would have to take 140
+# ms to step 2 pt), so a motion that does not ease, or that jumps to rest, fails there.
+#
+# Not a sleep, not a retry, not a looser bound: the frames are the same, read against time.
+EDGE_SLACK = 2.0
+
+
+def crop_spring():
+    """CROP_MOTION's edge spring, [seconds, bounce], as desktop/desktop.tsx declares it."""
+    src = open(os.path.join(HERE, "..", "desktop", "desktop.tsx")).read()
+    m = re.search(r"export const CROP_MOTION\b[^=]*=\s*\{\s*edge:\s*\[\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\]", src)
+    return float(m.group(1)), float(m.group(2))
+
+
+def edge_verdict(widths, end, seconds):
+    """Whether an edge, seen as (time of the frame's record in ms, width) at each drawn frame,
+    moves on a spring of `seconds` with no bounce and comes to rest at `end` (the comment above).
+    None when it cannot be judged: fewer than eight frames moving (a runner too loaded to draw the
+    motion)."""
+    moving = [i for i in range(1, len(widths)) if abs(widths[i][1] - widths[i - 1][1]) > 0.01]
+    seen = {"frames moving": len(moving), "end width": widths[-1][1] if widths else None}
+    if len(moving) < 8:
         seen["why"] = "too few frames on a loaded machine"
         return None, seen
-    peak = speeds.index(max(speeds))
-    pairs = list(zip(moves[peak:], moves[peak + 1:]))
-    uneven = [max(m0[2], m1[2]) / min(m0[2], m1[2]) > 1.5 for m0, m1 in pairs]
-    if pairs and sum(uneven) * 3 > len(pairs):
-        seen["why"] = f"frame intervals uneven in {sum(uneven)} of {len(pairs)} steps after the peak"
-        return None, seen
-    rises = [(round(m0[1] / m0[2] * 1000), round(m1[1] / m1[2] * 1000)) for (m0, m1), bad in zip(pairs, uneven)
-             if not bad and m1[1] / m1[2] * 1000 > m0[1] / m0[2] * 1000 * 1.25 + 5]
-    seen["rises on even frames"] = rises
-    tail = speeds[peak:]
-    return abs(widths[-1][1] - end) < 0.5 and moves[-1][1] <= 1.0 and not rises and tail[-1] <= tail[0] / 10, seen
+    first = moving[0] - 1
+    t_start, dist = widths[first][0], abs(widths[first][1] - end)
+    seen["path (ms, pt from rest)"] = [[round(t - t_start, 1), round(abs(w - end), 2)] for t, w in widths[first:moving[-1] + 1]]
+    faults = []
+    if abs(widths[-1][1] - end) >= 0.5:
+        faults.append(f"stops {round(abs(widths[-1][1] - end), 2)} pt from rest")
+    into = next((i for i in range(first + 1, len(widths)) if abs(widths[i][1] - end) < 1.0), None)
+    step_in = abs(widths[into][1] - widths[into - 1][1]) if into else None
+    if step_in is not None and step_in > 2.0:
+        faults.append(f"steps {round(step_in, 2)} pt into the last point from rest")
+
+    def spent(r):
+        # How far along the curve a distance from rest is: x = ωτ where (1 + x)·e^(−x) = r / dist.
+        y, lo, hi = r / dist, 0.0, 60.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if (1 + mid) * math.exp(-mid) > y else (lo, mid)
+        return (lo + hi) / 2
+    # Each frame between start and rest: its window (the previous record, its own) and x.
+    rows = [(widths[i - 1][0], widths[i][0], spent(abs(widths[i][1] - end)), i) for i in range(first + 1, len(widths))
+            if 1.0 <= abs(widths[i][1] - end) < dist - 1e-6]
+    if len(rows) < 4:
+        faults.append("fewer than four frames between start and rest")
+        seen["faults"] = faults
+        return False, seen
+
+    def disagree(k):
+        # With k = 1/ω (ms), frame i puts the start in [a − x·k, b − x·k]: by how much the
+        # latest lower bound passes the earliest upper one.
+        return max(a - x * k for a, b, x, _ in rows) - min(b - x * k for a, b, x, _ in rows)
+    k = seconds * 1000 / (2 * math.pi)
+    t0 = (max(a - x * k for a, b, x, _ in rows) + min(b - x * k for a, b, x, _ in rows)) / 2
+    need = max(0.0, disagree(k) / 2)
+    seen["spring"] = {"duration (s)": seconds, "starts (ms)": round(t0 - t_start, 1), "slack needed (ms)": round(need, 2),
+                      "step into the last point (pt)": None if step_in is None else round(step_in, 2)}
+    if need > EDGE_SLACK:
+        off = sorted(((max(a - (t0 + x * k), (t0 + x * k) - b), i) for a, b, x, i in rows), reverse=True)[:3]
+        faults.append(f"the {seconds} s spring passes no closer than {round(need, 1)} ms to every frame's own time; furthest off: "
+                      + ", ".join(f"{round(abs(widths[i][1] - end), 1)} pt at {round(widths[i][0] - t_start)} ms, {round(o, 1)} ms out" for o, i in off))
+    seen["faults"] = faults
+    # The verdict's numbers first, so that a PASS line, cut at 300 characters, still shows them.
+    return not faults, {key: seen[key] for key in ("faults", "spring", "frames moving", "end width", "path (ms, pt from rest)")}
 
 
 def edge_verdict_checks():
-    """The judgement itself, on made-up frames: a critically damped edge at an even 60 Hz passes,
-    the same with one step too long fails (a real rise on even frames), and the same drawn at
-    uneven times is not judged."""
-    def spring(times, start=1440.0, end=1080.0, duration=0.45):
-        w = 2 * math.pi / duration
-        return [(t, end + (start - end) * (1 + w * t / 1000) * math.exp(-w * t / 1000)) for t in times]
-    even = [i * 1000 / 60 for i in range(0, 80)]
-    smooth = spring(even) + [(even[-1] + 1000 / 60, 1080.0)]
-    bumped = [(t, w - (6 if i == 20 else 0)) for i, (t, w) in enumerate(smooth)]
-    jittered = spring([t + (6 if i % 2 else -6) for i, t in enumerate(even)]) + [(even[-1] + 1000 / 60, 1080.0)]
-    results = {name: edge_verdict(frames, 1080)[0] for name, frames in (("even", smooth), ("rise on even frames", bumped), ("uneven", jittered))}
-    check("onblack.edge-judgement-itself", results == {"even": True, "rise on even frames": False, "uneven": None}, results)
+    """The judgement itself, on frames made here as the renderer makes them (each computed when it
+    starts and recorded when drawn, some drawn slowly): the 0.45 s spring at uneven times passes,
+    and so do the frames of run 51116698218 as far as its line gives them; a stop, a jump, a second
+    push, an end that does not ease and the same motion on a spring twice as long each fail."""
+    start, end = 1440.0, 1080.0
+    dist = start - end
+
+    def spring(tau, seconds=0.45):
+        w = 2 * math.pi / seconds
+        return 1.0 if tau <= 0 else (1 + w * tau) * math.exp(-w * tau)
+
+    def drawn(curve, period=1000 / 30, slow=25.0):
+        # A fixed sequence (no randomness between runs): every third frame takes `slow` ms more.
+        out, t, n = [(0.0, start)], 0.0, 0
+        while n < 400:
+            n += 1
+            s = t + (n * 7 % 5)
+            t = s + period * 0.5 + (n % 4) * 2 + (slow if n % 3 == 0 else 0)
+            r = curve((s - 9.0) / 1000)
+            r = 0.0 if r * dist < 0.01 else r
+            out.append((t, end + r * dist))
+            if r == 0:
+                break
+        return out + [(t + period, end)]
+
+    def today():
+        # Run 51116698218's line as far as it goes: its first eight steps (each speed by its
+        # interval; the line was cut after the seventh interval, and the eighth, the 1330 pt/s
+        # step, is put at 28 ms, inside the 25.6 to 38.9 ms the run shows), then the design's
+        # spring drawn on from there every 28 ms, at the pace the rest of its line implies.
+        speeds, known = [64, 76, 1189, 1201, 2050, 1694, 1050, 1330], [35.3, 25.7, 25.6, 37.0, 32.7, 31.0, 38.9, 28.0]
+        out, t, w = [(0.0, start)], 0.0, start
+        for s, i in zip(speeds, known):
+            t, w = t + i, w - s * i / 1000
+            out.append((t, w))
+        # Where the 0.45 s spring is at that width, and on from there.
+        tau = next(i / 1e5 for i in range(1, 10 ** 6) if spring(i / 1e5) * dist <= w - end)
+        while True:
+            t, tau = t + 28.0, tau + 0.028
+            r = spring(tau)
+            out.append((t, end + (0.0 if r * dist < 0.01 else r * dist)))
+            if r * dist < 0.01:
+                return out + [(t + 30, end)]
+
+    t60 = next(i / 10000 for i in range(1, 100000) if spring(i / 10000) <= 0.4)
+    v60 = (2 * math.pi / 0.45) ** 2 * t60 * math.exp(-2 * math.pi / 0.45 * t60)
+    cases = {
+        "a spring at uneven times": drawn(spring),
+        "run 51116698218": today(),
+        "held for three frames": drawn(lambda tau: spring(tau if tau < 0.15 else max(0.15, tau - 0.1))),
+        "a 40 pt jump near the end": drawn(lambda tau: max(0.0, spring(tau) - 40 / dist) if spring(tau) * dist < 48 else spring(tau)),
+        "a second push": drawn(lambda tau: 0.8 * spring(tau) + 0.2 * spring(tau - 0.2)),
+        "straight to rest": drawn(lambda tau: spring(tau) if tau < t60 else max(0.0, 0.4 - v60 * (tau - t60))),
+        "a spring twice as long": drawn(lambda tau: spring(tau, 0.9)),
+    }
+    results = {name: edge_verdict(frames, end, 0.45) for name, frames in cases.items()}
+    want = {"a spring at uneven times": True, "run 51116698218": True, "held for three frames": False,
+            "a 40 pt jump near the end": False, "a second push": False, "straight to rest": False,
+            "a spring twice as long": False}
+    check("onblack.edge-judgement-itself", {n: v for n, (v, _) in results.items()} == want,
+          {n: [v, s.get("spring", {}).get("slack needed (ms)"), (s.get("faults") or [""])[0][:90]] for n, (v, s) in results.items()})
 
 
 def on_black_checks(a):
@@ -2242,9 +2360,10 @@ def on_black_checks(a):
     widths = [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
     reveal = [(t, n["ob-reveal"].get("opacity"), n["ob-reveal"].get("scale")) for t, n in frames if n.get("ob-reveal")]
     moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
-    verdict, seen = edge_verdict(widths, 1440 - 360)
+    seconds, bounce = crop_spring()
+    verdict, seen = edge_verdict(widths, 1440 - 360, seconds) if bounce == 0 else (False, {"why": f"CROP_MOTION's edge has a bounce of {bounce}: this verdict judges a spring with none (T553)"})
     if verdict is None:
-        print(f"UNJUDGED onblack.edge-eases-into-rest: not judged ({seen['why']}) {json.dumps(seen)}", flush=True)
+        not_judged("onblack.edge-eases-into-rest", seen["why"], seen)
     else:
         check("onblack.edge-eases-into-rest", verdict, seen)
     first_move = moves[0][0] if moves else None
@@ -2815,86 +2934,6 @@ def now_playing():
         a.stop()
 
 
-def grown_overlay_checks(a):
-    """The system change overlay grown with the now-playing motion (desktop/grownOverlay.tsx, T344),
-    with the settled values (the owner, 2026-12-21: "That's pretty good! Let's go with this for
-    now."): nothing is shown until a change; a change is announced as a status named with it while
-    the focus stays on the button that made it, and nothing in it can take the focus; the pill
-    starts at half its size in the middle of the bar (116 by 22) and comes to rest centered 8 pt
-    under it (232 by 44) on its spring, its last step under half a point and nothing past rest by
-    more than one, its content's middle on the pill's in every frame; a change to another kind
-    while it is out changes the content and its name while the pill keeps its shape (the content's
-    cross-fade is the library's CrossFade, as it ships: this reads what is seen, not how CrossFade
-    waits); it is gone after its time."""
-    rest = [384, 36, 232, 44]
-    check("go.hidden-at-first", not node(a, "go"), node(a, "go"))
-
-    def drawn(id):
-        frames = a.inspect.call("lists", record=False).get("drawn") or []
-        return [((f.get("nodes") or {}).get(id) or {}).get("rect") for f in frames], [((f.get("nodes") or {}).get("go-shape") or {}).get("rect") for f in frames]
-
-    # A change by the keyboard: it comes out from half its size.
-    a.inspect.act("go-volume", "focus")
-    time.sleep(0.2)
-    a.inspect.idle(5)
-    a.inspect.call("lists", record=True)
-    key("space")
-    n = wait_for(lambda: node(a, "go"))
-    check("go.announced", bool(n) and n.get("role") == "status" and n.get("label") == "Volume, 63%", [n and n.get("role"), n and n.get("label")])
-    check("go.focus-stays", "go-volume" in focused(a), focused(a))
-    check("go.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n)), n)
-    time.sleep(0.6)
-    a.inspect.idle(5)
-    contents, shapes = drawn("go")
-    rects = [r for r in shapes if r]
-    first = rects[0] if rects else None
-    check("go.starts-at-half", bool(first) and all(abs(first[i] - v) < 0.5 for i, v in enumerate([442, 3, 116, 22])), first)
-    last = rects[-1] if rects else None
-    steps = [max(abs(r1[i] - r0[i]) for i in range(4)) for r0, r1 in zip(rects, rects[1:])]
-    moving = [s for s in steps if s > 0.01]
-    past = max((r[2] - rest[2] for r in rects), default=0), max((r[3] - rest[3] for r in rects), default=0)
-    check("go.comes-to-rest", bool(last) and all(abs(last[i] - rest[i]) < 0.5 for i in range(4)) and len(moving) >= 4
-          and moving[-1] <= 0.5 and max(past) <= 1.0,
-          {"frames": len(rects), "moving": len(moving), "last steps (pt)": [round(s, 2) for s in moving[-6:]], "past rest (w, h)": [round(v, 2) for v in past], "last": last})
-    mid = lambda r: (r[0] + r[2] / 2, r[1] + r[3] / 2)
-    pairs = [(mid(c), mid(s)) for c, s in zip(contents, shapes) if c and s]
-    off = max((max(abs(c[0] - s[0]), abs(c[1] - s[1])) for c, s in pairs), default=None)
-    check("go.content-moves-with-the-pill", len(pairs) >= 4 and off is not None and off < 1, {"frames with both": len(pairs), "most apart (pt)": off})
-
-    # Another kind while it is out: the content and its name change, the pill keeps its shape.
-    a.inspect.call("lists", record=True)
-    click(a, "go-brightness")
-    renamed = wait_for(lambda: (node(a, "go") or {}).get("label") == "Brightness, 81%")
-    time.sleep(0.5)
-    a.inspect.idle(5)
-    _, shapes = drawn("go")
-    rects = [r for r in shapes if r]
-    moved = max((max(abs(r[i] - rest[i]) for i in range(4)) for r in rects), default=None)
-    check("go.another-kind-keeps-the-pill", bool(renamed) and len(rects) >= 2 and moved is not None and moved < 0.5,
-          {"renamed": bool(renamed), "frames": len(rects), "most off rest (pt)": moved})
-
-    # It goes back after its time (1 s here) and is gone: the status leaves the tree, and the shape
-    # (which has no role) is no longer drawn.
-    a.inspect.call("lists", record=True)
-    gone = wait_for(lambda: not node(a, "go"), tries=30)
-    time.sleep(1)
-    a.inspect.idle(5)
-    _, shapes = drawn("go")
-    check("go.leaves", bool(gone) and len(shapes) >= 2 and shapes[-1] is None, {"status gone": bool(gone), "frames": len(shapes), "last shape": shapes[-1] if shapes else None})
-
-
-def grown_overlay():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "grownOverlay.mjs"), size="1000x400", env={"KIT_WATCH_DRAWN": "go,go-shape"})
-    try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        time.sleep(0.3)
-        grown_overlay_checks(a)
-    finally:
-        a.stop()
-
-
 def combined_checks(a):
     """The combined launcher (app-grid/combinedLauncher.tsx, T219) with the everyday set: 34 cells,
     5 a row, 20 a page. The field has the focus on open and on reopen and keeps it; nothing is
@@ -3057,10 +3096,8 @@ def main():
     materials()
     blur_keep()
     corners()
-    overlay()
     liquid()
     now_playing()
-    grown_overlay()
     app_grid()
     launcher()
     notifications()

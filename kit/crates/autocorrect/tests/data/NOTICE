@@ -1,0 +1,16 @@
+The files in this folder are not under the repository's MIT licence.
+
+en.tatoeba.tsv.gz, de.tatoeba.tsv.gz
+
+  Sentences from Tatoeba (https://tatoeba.org), by its contributors, licensed under the Creative
+  Commons Attribution 2.0 France License (https://creativecommons.org/licenses/by/2.0/fr/). The
+  downloads page says: "These files are released under CC BY 2.0 FR." Each line keeps the
+  sentence's Tatoeba id, so that its author can be found at
+  https://tatoeba.org/en/sentences/show/<id>.
+
+  How the sample was drawn: from the per-language exports (eng_sentences.tsv, deu_sentences.tsv,
+  https://downloads.tatoeba.org/exports/per_language/, downloaded on 2026-12-21), the sentences
+  whose id ends in 0, which were held out of every word list we made and are kept for measuring;
+  of those, sorted by id, every Nth, so that 16,000 remain (kit/tests/bench/autocorrect/lists.py,
+  `sample`). The sentences are unchanged. These files are distributed under the same licence.
+  They are test data only: nothing built from this repository ships them.

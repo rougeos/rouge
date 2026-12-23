@@ -9,6 +9,12 @@
 # shortest. No x86_64 job yet. It saves nothing to the Actions cache. On a branch, a first job
 # (`plan`, a few seconds) ends the run when the branch changes nothing here against main (T375).
 #
+# A fifth job beside them, `touchpad` (T478), checks the touchpad library's own workspace
+# (desktop/touchpad/: unit tests, clippy) and replays its synthetic trace into the headless
+# compositor (the check's step `touchpad_replay`, run by name), so the four parts keep their time.
+# It needs the compositor and the probe too, so it builds both; it saves nothing to the cache
+# either. A branch that changes only desktop/touchpad/ runs it alone.
+#
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.
 name: desktop
 
@@ -18,9 +24,16 @@ on:
     paths:
       - desktop/compositor/**
       - '!desktop/compositor/**/*.md'
+      # The touchpad library and its tools (T478): the touchpad job only.
+      - desktop/touchpad/**
+      - '!desktop/touchpad/**/*.md'
       # The cursor theme and what it is made from (T106, D218).
       - desktop/cursor-theme/**
       - kit/design/cursors/ours/**
+      # The framework's window radius, toolbar inset and control sizes: the
+      # grips' checks read them (T448: our controls keep their presses).
+      - kit/packages/components/src/window-context.ts
+      - kit/packages/components/src/scale.ts
       - .github/workflows/desktop.yml
   workflow_dispatch:
 
@@ -50,6 +63,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       run: ${{ steps.plan.outputs.run }}
+      touchpad: ${{ steps.plan.outputs.touchpad }}
     steps:
     - id: plan
       env:
@@ -62,21 +76,34 @@ jobs:
           && n=$(head -1 <<<"$files") || n=error
         ours() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
-            desktop/compositor/*.md) return 1 ;;
-            desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|.github/workflows/desktop.yml) return 0 ;;
+            desktop/compositor/*.md|desktop/touchpad/*.md) return 1 ;;
+            desktop/touchpad/*) return 2 ;;
+            desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts|.github/workflows/desktop.yml) return 0 ;;
           esac
           return 1
         }
-        why=
+        why= pad=
         if [ "$EVENT" = workflow_dispatch ]; then why="started by hand"
         elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
         elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
         else
           while read -r f; do
-            if [ -n "$f" ] && ours "$f"; then why="the branch changes $f"; break; fi
+            [ -n "$f" ] || continue
+            rc=0; ours "$f" || rc=$?  # the shell stops at a failing command (-e) otherwise
+            case $rc in
+              0) why="the branch changes $f"; break ;;
+              2) [ -n "$pad" ] || pad="the branch changes $f" ;;
+            esac
           done < <(tail -n +2 <<<"$files")
         fi
-        if [ -n "$why" ]; then
+        # The touchpad job runs whenever the compositor's do (it replays into the compositor), and
+        # alone for a change to desktop/touchpad/ only.
+        if [ -n "$why" ] || [ -n "$pad" ]; then
+          echo "touchpad=true" >> "$GITHUB_OUTPUT"
+        fi
+        if [ -z "$why" ] && [ -n "$pad" ]; then
+          echo "run=false" >> "$GITHUB_OUTPUT"; echo "compositor jobs: no; touchpad job: yes ($pad)"
+        elif [ -n "$why" ]; then
           echo "run=true" >> "$GITHUB_OUTPUT"; echo "compositor jobs: yes ($why)"
         else
           echo "run=false" >> "$GITHUB_OUTPUT"
@@ -149,5 +176,63 @@ jobs:
       with:
         name: desktop-headless-check-arm64-part${{ matrix.part }}
         path: build/headless-check.log
+        retention-days: 14
+        if-no-files-found: ignore
+
+  # The touchpad library's workspace and its replay into the compositor (T478; desktop/touchpad/
+  # README.md). Beside the four parts, not in them.
+  touchpad-arm64:
+    name: touchpad (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.touchpad == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop/touchpad
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install the development packages
+      # The compositor's (it is built here for the replay), which cover the recorder's libinput.
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
+        sudo apt-get install -y -q --no-install-recommends \
+          pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
+          libxkbcommon-dev libpixman-1-dev libwayland-dev \
+          libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
+    - name: Install the toolchain (rust-toolchain.toml)
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup show active-toolchain || rustup toolchain install
+        rustc --version
+        cargo clippy --version
+    - name: Build the touchpad tools
+      run: cargo build --locked --profile checked --bins
+    - name: Unit tests
+      run: cargo test --locked --profile checked
+    - name: Clippy
+      run: cargo clippy --locked --release --all-targets -- -D warnings
+    - name: Build the compositor and its probe
+      working-directory: desktop/compositor
+      run: cargo build --locked --profile checked --bins --examples
+    - name: A trace replayed twice, the same events (pixman, and OpenGL ES on llvmpipe)
+      working-directory: desktop/compositor
+      run: |
+        mkdir -p ../../build
+        python3 -I test/headless-check.py --renderer all --only touchpad_replay --target target/checked \
+          --touchpad-target ../touchpad/target/checked 2>&1 | tee ../../build/touchpad-replay.log
+        exit "${PIPESTATUS[0]}"
+    - name: Keep the check's log
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: desktop-touchpad-replay-arm64
+        path: build/touchpad-replay.log
         retention-days: 14
         if-no-files-found: ignore

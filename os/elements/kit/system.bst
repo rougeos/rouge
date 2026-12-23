@@ -1,0 +1,179 @@
+# The framework's helper for system values, kit-system (kit/system, kit
+# T570, D228; this element, T571): the battery and power from the power
+# service on the system bus, and the sound output through the sound
+# server's own tools. TEST and dev images only, with the framework:
+# os/files/product-absent names this element.
+#
+#   /usr/lib/rouge/kit/kit-system          beside the native module, in the folder the
+#                                          launcher's KIT_ADDON names, where the package
+#                                          @rouge-kit/system looks for it; root's, 0755
+#   /usr/share/licenses/rouge-kit-system/  our LICENSE, and each compiled crate's licence
+#                                          files with an index
+#
+# What it is at run time (kit/system/README.md): a child of an app on a
+# pipe, started at the app's first watch of a value and ended when the app
+# closes its input. It holds no privilege (no setuid, no file
+# capabilities), listens on no socket and takes no bus name: it reads the
+# system bus as the app's user (UPower, rouge/system.bst), and for sound
+# starts /usr/bin/pw-dump --monitor and /usr/bin/wpctl, both in the image
+# with PipeWire and WirePlumber, by their path and never through a shell. So
+# it is not a service under agents/outside-reviews.md, unless it one day
+# gains a socket or a bus name. It links glibc and the compiler's runtime
+# (libgcc_s, as the native module does) and no other library: no libdbus,
+# nothing of PipeWire's. G9 holds it to that list.
+#
+# Built from our repository at the commit kit/node-host.bst is pinned to
+# (a build step refuses another: the package that starts it and the helper
+# speak one protocol), then the cargo-vendor source (docs/cargo-source.md),
+# which vendors every crate of kit/system/Cargo.lock at fetch time and pins
+# the tree by a digest. kit/system is a Cargo workspace of its own, with its
+# own lock: none of its crates enters kit's workspace, the renderer's build
+# or the compositor's. The lock names 81 crates; Cargo resolves a lock for
+# every platform, so all 81 are vendored, and 58 are compiled on Linux, the
+# same on x86_64 and aarch64. Moving the commit: with the other five
+# elements, `os/tools/bst source track kit/system.bst`, then the git_repo
+# ref set back to the pin (os/docs/apps.md, "Moving the pin").
+#
+# Licences: the list of record is kit/system/README.md's table of the 58
+# compiled crates, which the framework's coordinator keeps with the lock.
+# The build fails if the crates compiled here (cargo tree, for this package
+# and platform) are not exactly that table's, if the vendored folders are
+# not exactly the lock's packages, if a compiled crate has neither a licence
+# file nor a licence field, or if its licence is MPL or GPL-family with no
+# permissive choice. Of the 23 crates vendored but never compiled, r-efi
+# offers LGPL-2.1-or-later beside MIT and Apache-2.0; nothing of it is built
+# or installed.
+kind: manual
+
+sources:
+- kind: git_repo
+  url: github:rougeos/rouge.git
+  track: main
+  ref: 0b640296acb80aee9898c4585078852646f43623
+- kind: cargo-vendor
+  manifest: kit/system/Cargo.toml
+  ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
+# For its source-commit: the helper and the package that starts it must come
+# from one commit.
+- kit/node-host.bst
+
+depends:
+- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+
+variables:
+  kitdir: '%{prefix}/lib/rouge/kit'
+  licensedir: '%{datadir}/licenses/rouge-kit-system'
+
+environment:
+  MAXJOBS: '%{max-jobs}'
+  CARGO_HOME: '%{build-root}/.cargo-home'
+
+environment-nocache:
+- MAXJOBS
+
+config:
+  build-commands:
+  - |
+    h=$(cat .git/HEAD)
+    case "$h" in "ref: "*) h=$(cat ".git/${h#ref: }") ;; esac
+    m=$(cat "%{kitdir}/source-commit")
+    if [ "$h" != "$m" ]; then
+      echo "kit/system.bst is at commit $h, kit/node-host.bst at $m: move the refs to the same commit"
+      exit 1
+    fi
+    echo "helper and module both at commit $h"
+  # rust-toolchain.toml names the toolchain rustup would fetch; the element
+  # builds with freedesktop-sdk's Rust. The stand-in power service
+  # (fake-power) is for kit's checks only and is not built.
+  - |
+    cd kit/system
+    rm -f rust-toolchain.toml
+    echo "$(rustc --version); $(cargo --version)"
+    cargo build --release --frozen --offline -p kit-system --jobs "${MAXJOBS}"
+
+  install-commands:
+  - install -Dm755 kit/system/target/release/kit-system "%{install-root}%{kitdir}/kit-system"
+  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  # Licences (as kit/node-host.bst's step, on the crates compiled), held to
+  # the README's list of record. The build sandbox has no sed or grep: plain
+  # shell.
+  - |
+    set -eu
+    v=.cargo-home/vendor
+    out="%{install-root}%{licensedir}/crates"
+    want=0; name=""; ver=""
+    while IFS= read -r line; do
+      case "$line" in
+        '[[package]]') name=""; ver="" ;;
+        'name = "'*) name=${line#name = \"}; name=${name%\"} ;;
+        'version = "'*) ver=${line#version = \"}; ver=${ver%\"} ;;
+        'source = '*)
+          want=$((want + 1))
+          [ -d "$v/$name-$ver" ] || { echo "licences: $name $ver is in the lock file but not vendored"; exit 1; } ;;
+      esac
+    done < kit/system/Cargo.lock
+    have=$(( $(ls "$v" | wc -l) ))
+    [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
+    # The list of record: the README's table after "These 58 are built",
+    # up to the next paragraph ("These 23 are in the lock ...").
+    listed=" "; nl=0; inside=no
+    while IFS= read -r line; do
+      case "$line" in
+        'These 58 are built'*) inside=yes; continue ;;
+        'These 23 are'*) inside=no ;;
+      esac
+      [ "$inside" = yes ] || continue
+      case "$line" in
+        '| `'*)
+          rest=${line#| \`}; n=${rest%%\`*}
+          rest=${rest#*| }; ver=${rest%% |*}
+          listed="$listed$n-$ver "; nl=$((nl + 1)) ;;
+      esac
+    done < kit/system/README.md
+    [ "$nl" -eq 58 ] || { echo "licences: kit/system/README.md lists $nl compiled crates, 58 expected"; exit 1; }
+    # To a file first: in a pipe, a failed cargo tree would leave an empty
+    # list and a check that passes.
+    (cd kit/system && cargo tree --frozen --offline -p kit-system -e normal,build \
+       --prefix none --format '{p}|{l}') > compiled.raw
+    sort -u compiled.raw > compiled.txt
+    mkdir -p "$out"
+    printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
+    n=0; ours=0
+    while IFS='|' read -r p lic; do
+      lic=${lic% (\*)}
+      set -- $p
+      c="$1-${2#v}"
+      [ ! -e "$out/$c" ] || continue
+      d="$v/$c"
+      if [ ! -d "$d" ]; then
+        # The helper itself, a path package: the repository's LICENSE.
+        case "$p" in *"(/"*) ours=$((ours + 1)); continue ;; esac
+        echo "licences: $c is compiled but not vendored"; exit 1
+      fi
+      case "$listed" in *" $c "*) ;; *) echo "licences: $c is compiled but not in kit/system/README.md's list"; exit 1 ;; esac
+      case "$lic" in
+        *MPL*|*GPL*|*EUPL*|*EPL-*|*CDDL*|*OSL-*)
+          case "$lic" in
+            *MIT*|*Apache-2.0*) ;;
+            *) echo "licences: $c is compiled in and its licence is $lic, with no permissive alternative"; exit 1 ;;
+          esac ;;
+      esac
+      files=""
+      for f in "$d"/*; do
+        case "${f##*/}" in
+          [Ll][Ii][Cc][Ee][Nn][CcSs][Ee]* | [Cc][Oo][Pp][Yy][Ii][Nn][Gg]* | [Nn][Oo][Tt][Ii][Cc][Ee]* | [Uu][Nn][Ll][Ii][Cc][Ee][Nn][Ss][Ee]*)
+            files="$files ${f##*/}" ;;
+        esac
+      done
+      [ -n "$lic$files" ] || { echo "licences: $c has neither a licence file nor a licence field"; exit 1; }
+      mkdir -p "$out/$c"
+      for f in $files; do cp -R "$d/$f" "$out/$c/"; done
+      printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
+      n=$((n + 1))
+    done < compiled.txt
+    [ "$ours" -eq 1 ] || { echo "licences: $ours packages of our own compiled, 1 expected (kit-system)"; exit 1; }
+    [ "$n" -eq "$nl" ] || { echo "licences: $n crates compiled, $nl in kit/system/README.md's list"; exit 1; }
+    echo "licences: $have vendored crates ($want in the lock file); $n compiled crates, as the README lists, with their licence files"

@@ -9,7 +9,9 @@ unjudged = []
 
 def check(name, ok, seen):
     results[name] = {"pass": bool(ok), "seen": seen}
-    print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:400]}", flush=True)
+    # A PASS line is cut at 400 characters; a FAIL line is printed whole (T553).
+    said = json.dumps(seen, ensure_ascii=False, default=str)
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {said[:400] if ok else said}", flush=True)
     if not ok:
         failures.append(name)
 
@@ -19,7 +21,7 @@ def not_judged(name, why, seen):
     too loaded to time anything): its own kind of line, `UNJUDGED`, neither a pass nor a failure,
     counted apart in the summary so that a loaded run is seen and not read as a pass."""
     results[name] = {"pass": None, "not_judged": why, "seen": seen}
-    print(f"UNJUDGED {name}: not judged ({why}) {json.dumps(seen, ensure_ascii=False, default=str)[:400]}", flush=True)
+    print(f"UNJUDGED {name}: not judged ({why}) {json.dumps(seen, ensure_ascii=False, default=str)}", flush=True)
     unjudged.append(name)
 
 

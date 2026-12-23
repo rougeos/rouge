@@ -21,6 +21,10 @@ on Linux, and on macOS it does not draw a real window's first frame (below, "Not
 The conformance suite runs in the default model; one run in the interface model on Linux is an
 optional job (`KIT_THREAD=interface tests/conformance/run.sh`).
 
+An app that runs without a window (`kit.runsWithoutWindow`, docs/app-structure.md) runs in a
+worker only: the interface-thread model runs Node's loop through the window's state, which such
+an app gives up while it has no window, and the launcher refuses the other two for it (T486).
+
 ## The interface-thread model
 
 `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`.
@@ -105,7 +109,9 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   - events have waited for the app past the limit. Every event sent to the app is counted;
     while some are unanswered, the watchdog sends a `ping` event carrying the count, at most
     every 50 ms, and the app calls `pong(count)` when it reaches it (events arrive in order, so
-    it has then handled all of them). An idle app gets no pings. A stuck script that no list
+    it has then handled all of them). An idle app gets no pings. The inspect interface's `act`
+    waits for that answer before it acts, and sends a ping of its own meanwhile, at most every
+    50 ms (T440; docs/backend.md). A stuck script that no list
     waits for is covered this way: the press that started it is unanswered. The watchdog polls
     every 20 ms only while events wait (or, in the other model, while a script runs on the
     interface thread), and is parked otherwise, woken by the event that arms it (T416): an idle
@@ -114,6 +120,80 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
 
   The layer takes every pointer event. It stays until the app answers: its next batch, or a
   `pong`.
+- **Input in order** (T444; [proposals/held-input.md](proposals/held-input.md)). On Linux only
+  for now: on macOS the hold does nothing (below, "macOS, not held yet"). A discrete
+  input (a pointer button, a key, input-method text, a touch's start or end) that comes while
+  the app's answer to the input before it is outstanding waits in the renderer, with every input
+  of its window after it, until the app has answered and the tree is rebuilt from that answer;
+  then it is judged against that tree, with the time it was made. Nothing waits while that answer
+  is in: typing at 15 keys a second into the Tasks app holds no key, idle or with every core busy.
+  - The answer waited for is to the events a person's press, key or text made (`busy.rs`,
+    `input_made`), and the batches the app sent with it; never to the streams the renderer sends
+    because something scrolled, loaded or was laid out (a list's ranges and rows, scrolling,
+    hovering, a drag's moves). An app can be sent those without pause, and an input that waited
+    for all of them would wait for a lull: Messages' thread list sends about 190 ranges a second
+    while at its end (T471), and its keys waited up to 2.9 s that way (T444's log).
+  - The question is `busy::hold_verdict`, asked by the renderer for each such input: go when
+    that answer is in; once the window is drawn busy, a press is dropped (the layer took it
+    before) and a key waits up to 10 s more (type-ahead through a stall); otherwise wait, and the
+    app is pinged at once, so the wait is its answer time.
+  - The answer's arrival wakes the renderer's loop and nothing more: the answer's own batch is
+    what rebuilds the tree, before the input is fed. A rebuild at the wake made every list on
+    screen send its range again, an event that the next verdict then waited for, about once a
+    millisecond (T444's log). `held-wait-sleeps` bounds the view's builds over a held wait (6).
+  - A press is answered before its release is given to the app, so the press's own state (a row
+    selected, the focus moved to a list) is drawn until the release's answer, as a person sees it
+    for as long as the button is down. A press and a release sent with no time between them,
+    which no pointer produces, used to show only the result. The settled checks now click as a
+    person does, sampled through, and first set the scene so that the press has no state of its
+    own (the row already selected, the focus already on the list); every sample is still the
+    picture before or the settled one, in that order, but for the clicked control's pressed look
+    inside its own bounds before the settled picture (`tests/lib/frames.py`, `click`;
+    `settled.seeded.*`). The hold makes no result later: on 2 CPUs a folder opened
+    34 and 46 ms (medians) after a double click's last release with it, 49 and 47 ms without;
+    after a fast double click, 49 and 48 ms with it, 44 and 49 ms without (T444's log).
+  - Considered and not done: drawing a press and its waiting release as one picture. The
+    renderer would hold back each frame while input waits, so a burst of keys typed ahead would
+    show nothing until the last was answered, and it needs a patch to how the renderer presents;
+    a person's click shows the pressed state anyway.
+  - Motion behind a held input is kept to its last position, and a key's repeats to one; motion,
+    scrolling and gestures never start a hold, wait only behind a held pointer input (a click
+    fed after the view scrolled would land on what is there now), and pass held keys. A release
+    is never dropped, so nothing stays pressed; once the window is drawn busy it goes at once.
+    Lifecycle, focus, geometry and close never wait, nor does what the compositor does with a
+    press before any client sees it.
+  - A press on a window's bar needs no rule of its own: under sway a kit window has no
+    client-side move region (`.window_drag()` only where our compositor's shape protocol is,
+    `crates/backend-rune/src/window.rs`), and under ours the bar is the compositor's, which moves
+    the window itself, even from an app that reads nothing (`held-bar`, `shape`). Kit has no drag
+    out yet.
+  - `KIT_HOLD_TRACE` logs each held input (busy.rs). It changes the timing it observes: it pings
+    the app after every event, so answers are known sooner than without it. A pass with the
+    trace on says nothing about the same check without it; that is how the wait for a lull
+    above passed on the remote machine and failed in the workflow.
+  - `KIT_INPUT_HOLD=0` turns it off: a diagnostic, to measure without it, not a setting for an
+    app or a person. The renderer's side is `patches/rune/input-hold.patch`, in the pin since
+    `pin-2026-12-22j`.
+  - **macOS, not held yet.** On macOS a handler reads, while the event is dispatched, what AppKit
+    left beside it, and an event held and fed later would find it gone or replaced by a later
+    event's:
+    - a key's commands and direct commit: rune-window's `KeyMetadataQueue`
+      (`macos/hooks.rs`) holds them in an active slot set only while `dispatch_keyboard_event`
+      delivers that key (`doCommandBySelector:`'s selectors, text the input method inserted
+      without marked text and the range it replaces); the host reads them with
+      `take_key_commands`, `take_direct_commit` and `take_ime_replacement` as it handles the key
+      (`window/host/events/window/keys.rs`, and the overlay's `window_event.rs`);
+    - a composition's clauses and a reconversion's range: the view's `ime_clauses` and
+      `ime_replacement` slots, one each, overwritten by the next `setMarkedText:` or
+      `insertText:`, read by `take_composition` and `take_select` as the `Ime` event is handled;
+    - the current event: `press_activation::for_window` asks `current_event_is_first_mouse()`
+      of `NSApp.currentEvent`, and a drag out must start inside the mouse-dragged event that
+      crossed the threshold (`begin_host_drag_out`); a title-bar drag uses the live event too.
+    A first version carried these with the held event (taken when it is held, given back by
+    the readers while it is fed: about 65 lines) and was not compiled; it is in T444's log and
+    the branch's history. Carried or not, it must be checked on macOS before the hold is on
+    there: typing through a slow answer, Command shortcuts, dead keys, an input method's
+    composition, a click on an inactive window, a title-bar drag right after a click.
 
 **When the app's worker ends** (T062). In the worker model the launcher's thread is held in the
 drawing loop, so its JavaScript never runs again: a `worker.on("error")` or `on("exit")` there
@@ -128,7 +208,15 @@ click. Now:
   `kit: the app's JavaScript thread has stopped …` and `{"event":"app-gone",…}`, and draws the
   window busy for good;
 - the canvas's control API logs `{"event":"control-closed",…}` when its record and socket go
-  with the thread.
+  with the thread, or as the process ends (`onClosing`).
+
+**When the process ends** (T432). In every model the renderer ends the process itself once its
+last window has closed or it has quit, and nothing of the app's thread runs after that: not its
+`exit` handlers, not `beforeExit`. The one thing that runs is the app's `onClosing` handlers,
+for at most 200 ms ([app-structure.md](app-structure.md#when-the-process-ends);
+`crates/backend-rune/src/closing.rs`). The backend catches SIGTERM, SIGHUP and SIGINT for it,
+since Node gives signals only to the main thread, which in the worker model is held in the
+drawing loop: before, a signal killed the process there with no word.
 
 **When the app cannot load** (T384). A start whose app never loads ends at once, with one line
 that names the file and says why (`kit-react start: …` or `kit-react dev: …`) and a failing exit

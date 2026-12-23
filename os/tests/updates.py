@@ -83,7 +83,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
+sys.path.insert(0, os.path.join(HERE, "..", "files", "update"))
 import vmtest  # noqa: E402
+import rouge_version  # noqa: E402
 
 A = None
 RESULTS = []
@@ -190,6 +192,28 @@ def layout_blobs(tag):
     d = [m for m in index["manifests"] if m.get("annotations", {}).get("org.opencontainers.image.ref.name") == tag][0]
     man = json.load(open(os.path.join(A.layout, "blobs", "sha256", d["digest"].split(":")[1])))
     return d["digest"], man
+
+
+def label_of(tag):
+    """The version label of TAG's config in the registry layout (D194, task
+    T325), None when it has none."""
+    _, man = layout_blobs(tag)
+    cfg = json.load(open(os.path.join(A.layout, "blobs", "sha256", man["config"]["digest"].split(":")[1])))
+    return ((cfg.get("config") or {}).get("Labels") or {}).get(rouge_version.LABEL)
+
+
+def has_tag(tag):
+    index = json.load(open(os.path.join(A.layout, "index.json")))
+    return any(m.get("annotations", {}).get("org.opencontainers.image.ref.name") == tag for m in index["manifests"])
+
+
+def versions_shown(v):
+    """The version bootc's status shows for the image that runs and the one
+    staged (task T325): (booted, staged), each None when it shows none."""
+    _, out = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"]; "
+                   "print(\"VERSIONS\", *[((s.get(k) or {}).get(\"image\") or {}).get(\"version\") for k in (\"booted\", \"staged\")])'")
+    m = re.findall(r"VERSIONS (\S+) (\S+)", out)
+    return tuple(None if x == "None" else x for x in m[-1]) if m else ("(not read)", "(not read)")
 
 
 def verity_in(out):
@@ -623,6 +647,23 @@ def t_room_update(tag):
         v.login(300)
         ok &= signed_in(v, ev)
         v.run(INSECURE)
+        # The version of what runs (task T325): the label of A's image.
+        shown0 = versions_shown(v)
+        want_a, want_t = label_of("a"), label_of(tag)
+        ev.append(f"bootc status: runs version {shown0[0]}, staged {shown0[1]} (A's label: {want_a})")
+        versions_ok = shown0 == (want_a, None)
+        # A later version with A's files (a2: A's layers under another
+        # config, another version): bootc refuses to stage it, so
+        # rouge-update says there is nothing to update, asks no room and
+        # stages nothing (task T325).
+        same_ok = None
+        if has_tag("a2"):
+            _, same = v.run(f"S=$(date +%s); rouge-update --to {REGISTRY}/rouge-test:a2 2>&1 | tail -4; echo RC=${{PIPESTATUS[0]}}; "
+                            "echo ROOMS=$(journalctl -u rouge-accounts --since @$S --no-pager -o cat | grep -c 'held free')",
+                            timeout=600)
+            same_ok = "RC=0" in same and "nothing to update" in same and "ROOMS=0" in same and not staged_image(v)
+            ev.append(f"--- rouge-update --to a2 (A's files, version {label_of('a2')}):\n{same}\nstaged {staged_image(v) or 'nothing'}")
+        extra.update(same_files_nothing_to_update=same_ok)
         free = root_free(v)
         extra["root_free_bytes_before"] = free
         sp0 = space(v)
@@ -665,6 +706,11 @@ def t_room_update(tag):
                      folder_after=dev_of(last).get("fs_size"), staged=staged)
         took = "RC=0" in up and staged == want
         ev.append(f"staged {staged or 'nothing'} (the layout's digest for {tag}: {want})")
+        shown1 = versions_shown(v)
+        _, st = v.run("rouge-update status 2>&1 | head -3")
+        ev.append(f"bootc status: runs version {shown1[0]}, staged {shown1[1]} ({tag}'s label: {want_t})\n"
+                  f"--- rouge-update status:\n{st}")
+        versions_ok &= shown1 == (want_a, want_t) and f"Staged:               {rouge_version.shown(want_t)} (" in st
         booted = None
         if took:
             mk = v.mark()
@@ -673,6 +719,9 @@ def t_room_update(tag):
             if p:
                 v.login(60)
                 booted = image_digest(v)
+                shown2 = versions_shown(v)
+                versions_ok &= shown2 == (want_t, None)
+                ev.append(f"bootc status after the restart: runs version {shown2[0]}, staged {shown2[1]}")
             ev.append(f"after the restart: runs {booted}")
         # F1: nothing new (it runs what it follows): no room asked, nothing taken.
         nothing = False
@@ -687,8 +736,9 @@ def t_room_update(tag):
             nothing = ("RC=0" in again and "already runs this version" in again and "ROOMS=0" in again
                        and before is not None and before == after)
             ev.append(f"--- rouge-update again, with nothing new (F1):\n{again}\ndev's folder {before} before, {after} after")
-        extra.update(nothing_new_asks_nothing=nothing, shrunk_while_writing=bool(chased))
-        ok &= refused and took and back and booted == want and nothing and not chased
+        extra.update(nothing_new_asks_nothing=nothing, shrunk_while_writing=bool(chased), versions_shown=versions_ok,
+                     version_a=want_a, version_target=want_t)
+        ok &= refused and took and back and booted == want and nothing and not chased and versions_ok and same_ok is not False
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
@@ -700,7 +750,10 @@ def t_room_update(tag):
            "then stages the image (the layout's digest), which runs after a restart; while the room was held dev's folder "
            "was smaller and was not shrunk again while the partition stayed above its reserve (F2), and 15 s after the "
            "command ended nothing is held and the folder has grown again; then, with nothing new, `rouge-update` exits 0 "
-           "saying so, asks no room and leaves the folder's size as it was (F1)",
+           "saying so, asks no room and leaves the folder's size as it was (F1). Versions (T325): bootc's status shows "
+           "each image's version label for what runs and what is staged, and `rouge-update status` shows it; a later "
+           "version with the files of the one that runs (a2, when the layout has it) is not staged: exit 0, nothing to "
+           "update, no room asked",
            "pass" if ok else "fail", "\n".join(ev), **extra)
 
 

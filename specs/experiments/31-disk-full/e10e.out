@@ -1,0 +1,52 @@
+=== e10e-1
+(First run: 'delete the newest with the cleaner' waited for the next 30 s commit, since the script did not commit before waiting for the cleaner; fixed for the runs below. The machine was shared with other work: the throughputs vary by 2x between runs.)
+[00:43:50] E10 part e []; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:43:50] outer: 17179869184 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:44:04] e quotas off, 0 snapshots: sequential write 1362 MiB/s; overwrite+fsync 297 files/s; small file create+fsync 297 files/s; snapshot create+commit (last 1) 0.000..0.000 s; delete the oldest 0.000 s, with the cleaner 0.000 s; delete the newest with the cleaner 0.000 s
+[00:44:49] e quotas off, 50 snapshots: sequential write 1272 MiB/s; overwrite+fsync 292 files/s; small file create+fsync 351 files/s; snapshot create+commit (last 10) 0.004..0.006 s; delete the oldest 0.007 s, with the cleaner 1.013 s; delete the newest with the cleaner 30.103 s
+[00:45:34] e quotas off, 200 snapshots: sequential write 1593 MiB/s; overwrite+fsync 513 files/s; small file create+fsync 587 files/s; snapshot create+commit (last 10) 0.004..0.008 s; delete the oldest 0.006 s, with the cleaner 1.009 s; delete the newest with the cleaner 30.075 s
+[00:45:35] teardown done; loops left: 0, maps left: 0
+[00:45:37] outer: 17179869184 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:45:48] e quotas simple, 0 snapshots: sequential write 1527 MiB/s; overwrite+fsync 436 files/s; small file create+fsync 442 files/s; snapshot create+commit (last 1) 0.000..0.000 s; delete the oldest 0.000 s, with the cleaner 0.000 s; delete the newest with the cleaner 0.000 s
+[00:46:29] e quotas simple, 50 snapshots: sequential write 1589 MiB/s; overwrite+fsync 375 files/s; small file create+fsync 478 files/s; snapshot create+commit (last 10) 0.004..0.005 s; delete the oldest 0.008 s, with the cleaner 1.013 s; delete the newest with the cleaner 30.078 s
+[00:47:17] e quotas simple, 200 snapshots: sequential write 1593 MiB/s; overwrite+fsync 446 files/s; small file create+fsync 439 files/s; snapshot create+commit (last 10) 0.003..0.006 s; delete the oldest 0.005 s, with the cleaner 1.011 s; delete the newest with the cleaner 30.123 s
+[00:47:17] e quotas simple: qgroups 203; the user subvolume's (3759087616, 3759087616, None, None); status ['Qgroupid    Referenced    Exclusive   Path ']
+[00:47:18] teardown done; loops left: 0, maps left: 0
+[00:47:20] outer: 17179869184 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:47:31] e quotas full, 0 snapshots: sequential write 1924 MiB/s; overwrite+fsync 278 files/s; small file create+fsync 359 files/s; snapshot create+commit (last 1) 0.000..0.000 s; delete the oldest 0.000 s, with the cleaner 0.000 s; delete the newest with the cleaner 0.000 s
+[00:48:17] e quotas full, 50 snapshots: sequential write 1924 MiB/s; overwrite+fsync 384 files/s; small file create+fsync 559 files/s; snapshot create+commit (last 10) 0.004..0.007 s; delete the oldest 0.005 s, with the cleaner 1.012 s; delete the newest with the cleaner 30.093 s
+[00:49:59] e quotas full, 200 snapshots: sequential write 1198 MiB/s; overwrite+fsync 192 files/s; small file create+fsync 591 files/s; snapshot create+commit (last 10) 0.005..0.007 s; delete the oldest 0.006 s, with the cleaner 2.015 s; delete the newest with the cleaner 2.084 s
+[00:49:59] e quotas full: qgroups 203; the user subvolume's (2565451776, 16384, None, None); status ['Qgroupid    Referenced    Exclusive   Path ']
+[00:50:00] teardown done; loops left: 0, maps left: 0
+
+=== e10e-2
+(Second run, the commit before the cleaner's wait added.)
+[00:54:37] E10 part e []; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:54:38] outer: 17179869184 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:55:01] e quotas off, 0 snapshots: sequential write 427 MiB/s; overwrite+fsync 194 files/s; small file create+fsync 240 files/s; snapshot create+commit (last 1) 0.000..0.000 s; delete the oldest 0.000 s, with the cleaner 0.000 s; delete the newest with the cleaner 0.000 s
+[00:55:31] e quotas off, 50 snapshots: sequential write 605 MiB/s; overwrite+fsync 220 files/s; small file create+fsync 198 files/s; snapshot create+commit (last 10) 0.007..0.012 s; delete the oldest 0.034 s, with the cleaner 1.047 s; delete the newest with the cleaner 1.049 s
+[00:56:12] e quotas off, 200 snapshots: sequential write 556 MiB/s; overwrite+fsync 305 files/s; small file create+fsync 186 files/s; snapshot create+commit (last 10) 0.006..0.028 s; delete the oldest 0.023 s, with the cleaner 1.032 s; delete the newest with the cleaner 1.100 s
+[00:56:14] teardown done; loops left: 0, maps left: 0
+[00:56:16] outer: 17179869184 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:56:38] e quotas simple, 0 snapshots: sequential write 774 MiB/s; overwrite+fsync 194 files/s; small file create+fsync 274 files/s; snapshot create+commit (last 1) 0.000..0.000 s; delete the oldest 0.000 s, with the cleaner 0.000 s; delete the newest with the cleaner 0.000 s
+[00:56:58] e quotas simple, 50 snapshots: sequential write 811 MiB/s; overwrite+fsync 182 files/s; small file create+fsync 296 files/s; snapshot create+commit (last 10) 0.007..0.017 s; delete the oldest 0.007 s, with the cleaner 1.015 s; delete the newest with the cleaner 1.014 s
+[00:57:40] e quotas simple, 200 snapshots: sequential write 366 MiB/s; overwrite+fsync 258 files/s; small file create+fsync 200 files/s; snapshot create+commit (last 10) 0.008..0.015 s; delete the oldest 0.053 s, with the cleaner 1.066 s; delete the newest with the cleaner 0.032 s
+[00:57:40] e quotas simple: qgroups 203; the user subvolume's (3768426496, 3768426496, None, None); status ['Qgroupid    Referenced    Exclusive   Path ']
+[00:57:42] teardown done; loops left: 0, maps left: 0
+[00:57:44] outer: 17179869184 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:58:11] e quotas full, 0 snapshots: sequential write 324 MiB/s; overwrite+fsync 175 files/s; small file create+fsync 217 files/s; snapshot create+commit (last 1) 0.000..0.000 s; delete the oldest 0.000 s, with the cleaner 0.000 s; delete the newest with the cleaner 0.000 s
+[00:58:47] e quotas full, 50 snapshots: sequential write 647 MiB/s; overwrite+fsync 238 files/s; small file create+fsync 304 files/s; snapshot create+commit (last 10) 0.006..0.010 s; delete the oldest 0.014 s, with the cleaner 1.016 s; delete the newest with the cleaner 1.047 s
+[01:01:15] e quotas full, 200 snapshots: sequential write 986 MiB/s; overwrite+fsync 82 files/s; small file create+fsync 315 files/s; snapshot create+commit (last 10) 0.005..0.007 s; delete the oldest 0.042 s, with the cleaner 5.056 s; delete the newest with the cleaner 10.063 s
+[01:01:15] e quotas full: qgroups 203; the user subvolume's (2565570560, 16384, None, None); status ['Qgroupid    Referenced    Exclusive   Path ']
+[01:01:17] teardown done; loops left: 0, maps left: 0
+
+=== e10e-sync
+(Simple quotas with discard=sync.)
+[01:05:43] E10 part e ['simple', 'sync']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[01:05:44] outer: 17179869184 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[01:06:04] e quotas simple discard=sync, 0 snapshots: sequential write 641 MiB/s; overwrite+fsync 249 files/s; small file create+fsync 237 files/s; snapshot create+commit (last 1) 0.000..0.000 s; delete the oldest 0.000 s, with the cleaner 0.000 s; delete the newest with the cleaner 0.000 s
+[01:06:25] e quotas simple discard=sync, 50 snapshots: sequential write 658 MiB/s; overwrite+fsync 235 files/s; small file create+fsync 287 files/s; snapshot create+commit (last 10) 0.009..0.014 s; delete the oldest 0.029 s, with the cleaner 1.036 s; delete the newest with the cleaner 1.026 s
+[01:06:56] e quotas simple discard=sync, 200 snapshots: sequential write 861 MiB/s; overwrite+fsync 309 files/s; small file create+fsync 318 files/s; snapshot create+commit (last 10) 0.006..0.018 s; delete the oldest 0.013 s, with the cleaner 1.020 s; delete the newest with the cleaner 1.036 s
+[01:06:56] e quotas simple: qgroups 203; the user subvolume's (3776319488, 3776319488, None, None); status ['Qgroupid    Referenced    Exclusive   Path ']
+[01:06:57] teardown done; loops left: 0, maps left: 0
+

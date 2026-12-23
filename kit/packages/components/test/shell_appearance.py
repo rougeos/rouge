@@ -71,7 +71,7 @@ def case(name, state, body):
     w = s = None
     try:
         w = App(bundle=BUNDLE, size="400x300", painter="cpu", n=0, cwd=os.path.dirname(BUNDLE),
-                env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": "io.rouge.ShellAppearanceTest"})
+                env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": "com.rougeos.ShellAppearanceTest"})
         w.wait_first_frame(60)
         w.wait_sockets()
         s = App(bundle=BUNDLE, painter="shipped", n=1, env={"SHELL_TEST_MODE": "bar", "KIT_SHELL": "1"})

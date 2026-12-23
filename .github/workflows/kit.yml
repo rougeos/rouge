@@ -4,7 +4,7 @@
 # reads the result later (kit/tests/tools/ci).
 #
 # Six jobs per architecture: the build, then unit and pictures in one job, conformance, and the
-# behaviour checks in three shards (tests/ci/behaviour-shards), then a check that the shards ran every
+# behaviour checks in four shards (each part declares its shard, packages/components/test/parts/), then a check that the shards ran every
 # behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
 # when the branch touches what differs between architectures (the plan job below; T152), and
@@ -51,6 +51,10 @@ on:
         default: false
       macos:
         description: Run the macOS job too (a kit/ branch runs it only when it touches Rust or the native module's build)
+        type: boolean
+        default: false
+      autocorrect:
+        description: Hold the autocorrect rule to its floors with real dictionaries (a kit/ branch does only when it touches crates/autocorrect)
         type: boolean
         default: false
 
@@ -136,6 +140,7 @@ jobs:
         name: kit-bin-${{ runner.arch }}
         path: |
           kit/target/addon/kit_node_host.node
+          kit/target/addon/kit-system
           kit/target/release/vinput
           kit/target/release/examples/scroll_trace
         retention-days: 7
@@ -197,12 +202,15 @@ jobs:
       x86_64: ${{ steps.plan.outputs.x86_64 }}
       x86_64_now: ${{ steps.plan.outputs.x86_64_now }}
       macos: ${{ steps.plan.outputs.macos }}
+      autocorrect: ${{ steps.plan.outputs.autocorrect }}
+      debug: ${{ steps.plan.outputs.debug }}
     steps:
     - id: plan
       env:
         GH_TOKEN: ${{ github.token }}
         ASK_X86_64: ${{ inputs.x86_64 || false }}
         ASK_MACOS: ${{ inputs.macos || false }}
+        ASK_AUTOCORRECT: ${{ inputs.autocorrect || false }}
         EVENT: ${{ github.event_name }}
         MESSAGE: ${{ github.event.head_commit.message }}
         # What the branch is compared with (three dots: from the merge base).
@@ -244,13 +252,30 @@ jobs:
           esac
           return 1
         }
-        macos() {
+        native() { # what the native module is compiled from
           case "$1" in
+            # The system helper's own workspace: no part of the native module (system/README.md).
+            kit/system/*) return 1 ;;
             kit/*.rs|kit/*Cargo.toml|kit/Cargo.lock|kit/rust-toolchain.toml|kit/.cargo/*|\
             kit/crates/node-host/build-addon.sh|kit/tests/ci/renderer.sh|.github/workflows/kit.yml) return 0 ;;
           esac
           return 1
         }
+        macos() { # and the macOS job's own checks (os.mac, T535)
+          native "$1" && return 0
+          case "$1" in
+            kit/packages/components/test/overlay_surfaces*.py|kit/packages/components/test/app/overlaySurfaces.tsx|\
+            kit/apps/tasks/test/macpointer.swift) return 0 ;;
+          esac
+          return 1
+        }
+        autocorrect() {
+          case "$1" in
+            kit/crates/autocorrect/*|.github/workflows/kit.yml) return 0 ;;
+          esac
+          return 1
+        }
+        debug() { native "$1"; }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
@@ -280,6 +305,8 @@ jobs:
           echo "x86_64_now=false" >> "$GITHUB_OUTPUT"; echo "x86_64 at once: no (after the arm64 tests have passed, if it runs)"
         fi | tee -a "$GITHUB_STEP_SUMMARY"
         decide macos "$ASK_MACOS"
+        decide autocorrect "$ASK_AUTOCORRECT"
+        decide debug false
 
   # Our compositor (desktop/compositor), for the behaviour parts that run under it (painter,
   # shape, flick, scroll-points, window-size and others; T258): built beside the build job on the
@@ -322,6 +349,70 @@ jobs:
         path: desktop/compositor/target/checked/rouge-compositor
         retention-days: 1
         if-no-files-found: error
+
+  # The autocorrect rule held to its floors (kit/crates/autocorrect/tests/floors.sh): the shipped
+  # lists, a Tatoeba sample and our own docs, checked with LibreOffice's dictionaries fetched at a
+  # pinned commit (a fetch that fails fails the job). Not on every run, since a fetch is a new way
+  # for an unrelated run to lose time and the floors move only with the rule or its lists: on a
+  # branch when the plan says so (the crate or this workflow changed, [autocorrect] in the head
+  # commit, or asked by hand), and on main only when started by hand with it ticked (the weekly
+  # performance review). Needs no other job.
+  autocorrect-arm64:
+    name: autocorrect floors (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.autocorrect == 'true' || (github.ref == 'refs/heads/main' && inputs.autocorrect)) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Start the Fedora 44 container
+      timeout-minutes: 25
+      run: kit/tests/ci/box.sh start --rust
+    - name: Run the floors
+      run: kit/tests/ci/suite.sh autocorrect
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "autocorrect floors ($RUNNER_ARCH)"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-autocorrect-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
+
+  # The native module checked without the release profile (T480): the renderer's verify code is
+  # compiled only with debug assertions, which every other job builds without, and a move of the
+  # renderer that broke it went unseen. A `cargo check` of kit-node-host, beside the build (it
+  # needs no other job and no job needs it). On main always; on a branch when the plan says so
+  # (what the macOS job is compiled from changed, or [debug] in the head commit).
+  debug-arm64:
+    name: debug check (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.debug == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Start the Fedora 44 container
+      timeout-minutes: 25
+      run: kit/tests/ci/box.sh start --rust
+    - name: Check
+      run: kit/tests/ci/suite.sh debug-check
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "debug check ($RUNNER_ARCH)"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-debug-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
 
   # x86_64's build, at once: on main always, as the arm64 build; on a branch only when its head
   # commit asks with [x86_64-now]. Otherwise a branch's x86_64 build is the next job, after the
@@ -394,10 +485,59 @@ jobs:
       with:
         name: kit-compositor-${{ runner.arch }}
         path: kit/target/compositor
+    # The image's own fonts, for the shard that runs the part image-fonts (T371): carried from an
+    # earlier run as a workflow artifact named by the image's pinned digest, as the renderer is,
+    # else read from the registry once (kit/tests/ci/image_fonts.py). A failed pull makes the part
+    # UNJUDGED with its reason, never PASS.
+    - name: Find the image's fonts from an earlier run
+      id: fonts
+      if: ${{ startsWith(matrix.suite, 'behaviour-') }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SUITE: ${{ matrix.suite }}
+      run: |
+        # The shard is the one the part's own file names (`part image-fonts N`, T436).
+        shard=$(sed -nE 's/^part image-fonts ([0-9]+)$/\1/p' kit/packages/components/test/parts/*.sh)
+        [ -n "$shard" ] || { echo "::error::no part file declares image-fonts"; exit 1; }
+        [ "$shard" = "${SUITE#behaviour-}" ] || exit 0
+        key=$(python3 kit/tests/ci/image_fonts.py key)
+        run=$(kit/tests/ci/renderer.sh find "$key" || true)
+        echo "want=yes" >> "$GITHUB_OUTPUT"; echo "key=$key" >> "$GITHUB_OUTPUT"; echo "run=$run" >> "$GITHUB_OUTPUT"
+        if [ -n "$run" ]; then echo "image fonts $key: from run $run"; else echo "image fonts $key: none, read from the registry"; fi
+    - name: Download them
+      if: ${{ steps.fonts.outputs.want == 'yes' && steps.fonts.outputs.run != '' }}
+      continue-on-error: true
+      timeout-minutes: 5
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ steps.fonts.outputs.key }}
+        path: ${{ runner.temp }}/image-fonts
+        run-id: ${{ steps.fonts.outputs.run }}
+        github-token: ${{ github.token }}
+    - name: Read them from the registry if not, and unpack them
+      id: fonts-pull
+      if: ${{ steps.fonts.outputs.want == 'yes' }}
+      timeout-minutes: 15
+      run: |
+        d=$RUNNER_TEMP/image-fonts; mkdir -p "$d"
+        if [ ! -f "$d/image-fonts.tar.zst" ]; then
+          python3 kit/tests/ci/image_fonts.py pull "$d"
+          [ -f "$d/image-fonts.tar.zst" ] && echo "pulled=yes" >> "$GITHUB_OUTPUT"
+        fi
+        if [ -f "$d/image-fonts.tar.zst" ]; then python3 kit/tests/ci/image_fonts.py unpack "$d"; fi
+    - name: Keep them for later runs
+      if: ${{ steps.fonts-pull.outputs.pulled == 'yes' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.fonts.outputs.key }}
+        path: ${{ runner.temp }}/image-fonts/image-fonts.tar.zst
+        retention-days: 30
+        compression-level: 0
     - name: Start the Fedora 44 container
       timeout-minutes: 25
       run: |
-        chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace
+        chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace kit/target/addon/kit-system
         if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-compositor; fi
         # The compositor job (arm64 only) runs with every arm64 test job: on arm64 a part that
         # needs it fails without it, never UNJUDGED (T437).
@@ -439,8 +579,9 @@ jobs:
         suite: [conformance, unit-pictures]
     steps: *test-steps
 
-  # The behaviour checks, split in shards evened by measured time (tests/ci/behaviour-shards; one
-  # entry here per line there, which the check below enforces).
+  # The behaviour checks, split in shards evened by measured time (each part declares its shard in
+  # its file, packages/components/test/parts/; one entry here per shard declared there, which the
+  # check below enforces).
   behaviour-arm64:
     name: ${{ matrix.suite }} (arm64)
     # The compositor job finishes long before the build, and runs whenever the build does; if it
@@ -455,7 +596,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2, behaviour-3]
+        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4]
     steps: *test-steps
 
   behaviour-x86_64:
@@ -470,7 +611,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2, behaviour-3]
+        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4]
     steps: *test-steps
 
   # A branch's x86_64 tests after its arm64 tests have passed (build-x86_64-after, T417): the
@@ -498,7 +639,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2, behaviour-3]
+        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4]
     steps: *test-steps
 
   # The prepared container image (kit/tests/ci/box.sh image, kit/docs/ci.md): built and pushed
@@ -625,7 +766,10 @@ jobs:
       run: |
         mkdir -p "$KIT_CI_LOGS"
         t=$(date +%s); code=0
-        CARGO_BUILD_JOBS=3 kit/crates/node-host/build-addon.sh >"$KIT_CI_LOGS/macos.log" 2>&1 || code=$?
+        # With the backend's overlay-surfaces feature (T535), its switch off but for os.mac's
+        # popup lines: the popup path judged on a hosted run, with no second build.
+        CARGO_BUILD_JOBS=3 KIT_ADDON_FEATURES=kit-backend-rune/overlay-surfaces \
+          kit/crates/node-host/build-addon.sh >"$KIT_CI_LOGS/macos.log" 2>&1 || code=$?
         s=$(( $(date +%s) - t ))
         tail -40 "$KIT_CI_LOGS/macos.log"
         if grep -q '^ *Compiling rune v' "$KIT_CI_LOGS/macos.log"; then r="the renderer's main crate was compiled"; else r="the renderer was carried from an earlier run"; fi
@@ -637,6 +781,76 @@ jobs:
         fi
         echo "$line"
         { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: A flick through the system, with its momentum after the lift (scroll.mac-flick.glides, and under reduced motion)
+      # T457: the one check that runs a window on macOS. A gesture posted through the system's
+      # event tap needs the runner's session to take synthetic input; where it does not, the
+      # check says UNJUDGED with the reason, which is not a pass.
+      run: |
+        t=$(date +%s); code=0
+        # With the module's features (overlay-surfaces, above): the backend compiled once.
+        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --features overlay-surfaces --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
+        b=$(( $(date +%s) - t ))
+        if [ "$code" != 0 ]; then
+          tail -30 "$KIT_CI_LOGS/mac-flick-build.log"
+          line="FAIL scroll.mac-flick.glides: its window does not build (exit $code, after ${b}s)"
+        else
+          # The runner's session has Reduce Motion on. The check judges the flick as the session has
+          # it and again with reduced motion asked for through the renderer's own hook (T469), so
+          # the session's setting is turned off for the first, on a hosted runner only (a throwaway
+          # machine; never on a machine of ours), and what it reads after is logged. The check
+          # itself only reads it.
+          if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+            defaults write com.apple.universalaccess reduceMotion -bool false >>"$KIT_CI_LOGS/mac-flick.log" 2>&1 || true
+          fi
+          echo "reduce motion: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | head -1); $(sw_vers -productVersion)" >>"$KIT_CI_LOGS/mac-flick.log"
+          line=$(MAC_FLICK_KEEP="$KIT_CI_LOGS" python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>>"$KIT_CI_LOGS/mac-flick.log" | grep -E '^(PASS|FAIL|UNJUDGED) ') || code=$?
+          # UNJUDGED (2): this runner's session did not let the check judge (the reason is on the
+          # line). Not a pass and not a failure of the change: the job stays green, the line goes
+          # to the summary as a warning, and the fork's gate runs the check in the macOS test VM
+          # (kit/patches/rune/README.md, step 5).
+          if [ "$code" = 2 ]; then echo "::warning title=scroll.mac-flick.glides UNJUDGED::${line:0:900}"; code=0; fi
+          [ -n "$line" ] || line="FAIL scroll.mac-flick.glides: the check printed nothing (exit $code; mac-flick.log)"
+          line=$(printf '%s\n' "$line" | sed "s/\$/ (its window built in ${b}s)/")
+        fi
+        echo "$line"
+        echo "$line" >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: Menus in a surface of their own, at a small window's edges (os.mac, T535)
+      # T535: the app of kit/packages/components/test/app/overlaySurfaces.tsx with the native
+      # module above, its menus in the window and then in child panels of their own
+      # (KIT_OVERLAY_SURFACES=1), input posted through the system. Nothing is installed but the
+      # workspace's npm ci, with the runner's own Node. UNJUDGED (2): the session took no posted
+      # input; a warning with its reason, as for the flick.
+      run: |
+        t=$(date +%s); code=0
+        # A failure of npm ci (the registry included) fails the step loudly, never a pass.
+        { node --version; npm ci --no-audit --no-fund; } >"$KIT_CI_LOGS/overlay-mac-setup.log" 2>&1 || code=$?
+        n=$(( $(date +%s) - t ))
+        if [ "$code" = 0 ]; then
+          (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry overlaySurfaces.tsx --css app.css --out dist/overlay_surfaces.mjs) \
+            >>"$KIT_CI_LOGS/overlay-mac-setup.log" 2>&1 || code=$?
+        fi
+        b=$(( $(date +%s) - t - n ))
+        if [ "$code" != 0 ]; then
+          tail -30 "$KIT_CI_LOGS/overlay-mac-setup.log"
+          echo "FAIL os.mac: its app does not build (exit $code; npm ci ${n}s, the bundle ${b}s)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+        fi
+        # Ten minutes at most: macOS has no timeout(1), so perl's alarm ends it (exit 142).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" OS_MAC_KEEP="$KIT_CI_LOGS/overlay-mac" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 600 python3 kit/packages/components/test/overlay_surfaces_mac.py 2>>"$KIT_CI_LOGS/overlay-mac.log") || code=$?
+        s=$(( $(date +%s) - t ))
+        printf '%s\n' "$out" | tee "$KIT_CI_LOGS/overlay-mac.txt"
+        # (bash -e and pipefail: a grep that matches nothing is not an error here.)
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        if [ -z "$out" ]; then
+          [ "$code" != 0 ] || code=1
+          out="FAIL os.mac: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/overlay-mac.log" | tr '\n' ' ' | cut -c1-600)"
+          echo "$out"
+        fi
+        { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: Keep the renderer build for later runs
       if: steps.renderer.outputs.run == ''

@@ -2,19 +2,17 @@
 // where the blur is plain to see: a bar over scrolling content, a popup over an image, a sidebar
 // over content, the desktop's menu bar and dock over windows and a wallpaper with detail.
 //
-// Knobs: the blur's radius (the Gaussian's standard deviation, points), the fill's opacity and
-// the backdrop's saturation (1: none; macOS materials raise it, without it a blur reads grey).
-// Their defaults are today's popup material (`bg-frosted-2 backdrop-blur-popup`: white or #262626
-// at 80% over a 30 pt blur, no saturation). The tokens and components are not changed here: the
-// last entry puts candidates beside today's values for the owner to choose.
+// Every surface is in the material (`bg-material` over `backdrop-material`, design/tokens.md;
+// the owner's choice in T061's design round, 2026-12-22): white at 80% (#1e1e1e at 76% in dark)
+// over a 30 pt blur with the backdrop's saturation raised 2.4 times.
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
-import { BAR, CANDIDATES, POPUP, material } from "./material.ts";
+import { MATERIAL, MATERIAL_RECIPE } from "./material.ts";
 import { Poster } from "./poster.tsx";
-import { CHROME_MATERIALS, DESKTOP_H, DESKTOP_W } from "./desktop.ts";
+import { DESKTOP_H, DESKTOP_W } from "./desktop.ts";
 import { BAR_FITS, CORNER_CHOICES, type BarFit, type CornerChoice } from "../desktop/screen-corners.ts";
 import { CORNER_SCENES, type CornerScene } from "./corners.ts";
 import { CornersDesktop } from "./cornersDesktop.tsx";
@@ -23,12 +21,11 @@ import { Looks } from "./looks.tsx";
 import { LOOKS_NOTE, type LookChoice } from "./look-choices.ts";
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
+import { MaterialOverview } from "./materialOverview.tsx";
 
 //
 // Types.
 //
-
-type Paint = Record<string, unknown>;
 
 interface LookRow {
   readonly name: string;
@@ -42,9 +39,6 @@ interface LookRow {
 //
 
 const GROUP = "Lab/Materials";
-const RADII = [0, 8, 20, 30, 60] as const;
-const OPACITIES = [0.3, 0.5, 0.6, 0.7, 0.8, 0.9] as const;
-const SATURATIONS = [1, 1.5, 1.8, 2] as const;
 
 const CARDS = Array.from({ length: 24 }, (_, i) => i);
 const MENU = ["New Folder", "Rename", "Duplicate", "-", "Copy Link", "Export…", "-", "Move to Trash"];
@@ -64,25 +58,6 @@ const LOOK_ROWS: LookRow[] = [
   { name: "Accent and Tint in an inactive window", list: "accent", sidebar: "tint", isActive: false },
 ];
 
-// The bar and the sidebar, today and as macOS draws its header and sidebar materials (measured
-// the same way: header 16% of the backdrop over white in light, 22% over #2a2a2a in dark, no
-// saturation, about 28 pt; sidebar 8% over #e3e3e3 in light, 20% over #3c3c3c in dark, saturation
-// about 1.3 and 1.9, 18 and 24 pt).
-const BARS = [
-  { name: "Toolbar: today", note: "frosted-1: white or #121212 at 80% over a 30 pt blur", kind: "bar" as const, paint: material(BAR, 0.8, 30, 1) },
-  { name: "Toolbar: as macOS's header", note: "white at 84% (dark: #2a2a2a at 78%) over 28 pt, no saturation", kind: "bar" as const, paint: material({ l: "#ffffff", d: "#2a2a2a" }, { l: 0.84, d: 0.78 }, 28, 1) },
-  { name: "Sidebar: today", note: "chrome: #ececec or #262626, opaque (no blur)", kind: "sidebar" as const, paint: material({ l: "#ececec", d: "#262626" }, 1, 0, 1) },
-  { name: "Sidebar: as macOS's sidebar", note: "#e3e3e3 at 92% (dark: #3c3c3c at 80%) over 20 pt, saturation 1.5", kind: "sidebar" as const, paint: material({ l: "#e3e3e3", d: "#3c3c3c" }, { l: 0.92, d: 0.8 }, 20, 1.5) },
-];
-
-function useMaterialKnobs() {
-  return useKnobs({
-    radius: knob<number>(30, RADII),
-    opacity: knob<number>(0.8, OPACITIES),
-    saturation: knob<number>(1, SATURATIONS),
-  });
-}
-
 //
 // Props.
 //
@@ -92,19 +67,11 @@ interface CardProps {
 }
 
 interface MenuSurfaceProps {
-  readonly paint: Paint;
   readonly testID?: string;
 }
 
 interface LookRowsProps {
   readonly rows: readonly LookRow[];
-}
-
-interface SampleProps {
-  readonly name: string;
-  readonly note: string;
-  readonly paint: Paint;
-  readonly kind?: "menu" | "bar" | "sidebar";
 }
 
 //
@@ -185,6 +152,8 @@ const MenuPanel = tiwi.view`
   border-line-1
   dark:border-line-2
   shadow-menu
+  bg-material
+  backdrop-material
 `;
 
 const MenuRow = tiwi.view`
@@ -303,37 +272,6 @@ const Pair = tiwi.view`
   gap-10
 `;
 
-const Samples = tiwi.view`
-  flex
-  flex-row
-  gap-6
-`;
-
-const SampleBar = tiwi.view`
-  flex
-  flex-row
-  items-center
-  px-3
-  border-b-hairline
-  border-line-1
-`;
-
-const SampleSidebar = tiwi.view`
-  flex
-  flex-col
-  gap-0.5
-  pt-4
-  px-2
-`;
-
-const SampleRow = tiwi.view`
-  flex
-  flex-row
-  items-center
-  h-7
-  px-2
-`;
-
 const CostRoot = tiwi.view`
   relative
   w-full
@@ -375,11 +313,11 @@ const Card: FC<CardProps> = props => {
   );
 };
 
-/** A menu's surface and rows (as the Menu component draws them), with a given material. */
+/** A menu's surface and rows (as the Menu component draws them). */
 const MenuSurface: FC<MenuSurfaceProps> = props => {
-  const { paint, testID } = props;
+  const { testID } = props;
   return (
-    <MenuPanel testID={testID} style={paint}>
+    <MenuPanel testID={testID}>
       {MENU.map((m, i) => m === "-" ? <MenuSeparator key={i} /> : (
         <MenuRow key={i} $highlighted={i === 1}><ItemText>{m}</ItemText></MenuRow>
       ))}
@@ -410,31 +348,6 @@ const LookRows: FC<LookRowsProps> = props => {
   );
 };
 
-/** One material as the compare shows it, over a poster: a menu, a toolbar or a sidebar. */
-const Sample: FC<SampleProps> = props => {
-  const { name, note, paint, kind = "menu" } = props;
-  return (
-    <Group style={{ w: 280 }}>
-      <Framed style={{ w: 280, h: 300 }}>
-        <Poster w={280} h={300} seed={2} label="Aa" />
-        {kind === "menu" ? <view style={{ abs: [36, 14] }}><MenuSurface paint={paint} /></view> : null}
-        {kind === "bar" ? (
-          <SampleBar style={{ abs: [0, 0], w: 280, h: 52, ...paint }}>
-            <BarTitle>Library</BarTitle>
-          </SampleBar>
-        ) : null}
-        {kind === "sidebar" ? (
-          <SampleSidebar style={{ abs: [0, 0], w: 160, h: 300, ...paint }}>
-            {SIDEBAR.map((x) => <SampleRow key={x}><ItemText>{x}</ItemText></SampleRow>)}
-          </SampleSidebar>
-        ) : null}
-      </Framed>
-      <NoteTitle>{name}</NoteTitle>
-      <Note style={{ w: 280 }}>{note}</Note>
-    </Group>
-  );
-};
-
 //
 // Entries.
 //
@@ -442,7 +355,6 @@ const Sample: FC<SampleProps> = props => {
 // ---------------------------------------------------------------- a bar over scrolling content
 
 export const BarOverScrolling = entry("Materials: a bar over scrolling content", () => {
-  const k = useMaterialKnobs();
   return (
     <BarWindow testID="mat-bar-window" style={{ w: 720, h: 480 }}>
       {/* The window's 12 pt corners clip the list at both ends of its bar: the bar keeps clear
@@ -453,7 +365,7 @@ export const BarOverScrolling = entry("Materials: a bar over scrolling content",
         </Cards>
       </Scroller>
       {/* The unified window's bar: content scrolls under it from the first row. */}
-      <Bar testID="mat-bar" style={{ abs: [0, 0], w: 720, h: 52, ...material(BAR, k.opacity, k.radius, k.saturation) }}>
+      <Bar testID="mat-bar" style={{ abs: [0, 0], w: 720, h: 52 }}>
         <BarTitle>Library</BarTitle>
         <Spacer />
         <BarButton><ButtonText>Sort</ButtonText></BarButton>
@@ -466,11 +378,10 @@ export const BarOverScrolling = entry("Materials: a bar over scrolling content",
 // ---------------------------------------------------------------- a popup over an image
 
 export const PopupOverImage = entry("Materials: a popup menu over an image", () => {
-  const k = useMaterialKnobs();
   return (
     <Stage style={{ w: 640, h: 420 }}>
       <Poster w={640} h={420} seed={3} label="Weekend" />
-      <view style={{ abs: [180, 60] }}><MenuSurface testID="mat-popup" paint={material(POPUP, k.opacity, k.radius, k.saturation)} /></view>
+      <view style={{ abs: [180, 60] }}><MenuSurface testID="mat-popup" /></view>
     </Stage>
   );
 }, { group: GROUP, size: [688, 468] });
@@ -478,11 +389,10 @@ export const PopupOverImage = entry("Materials: a popup menu over an image", () 
 // ---------------------------------------------------------------- a sidebar over content
 
 export const SidebarOverContent = entry("Materials: a sidebar over content", () => {
-  const k = useMaterialKnobs();
   return (
     <SidebarWindow style={{ w: 720, h: 440 }}>
       <Poster w={720} h={440} seed={5} label="   Gallery" />
-      <SidebarPane testID="mat-sidebar" style={{ abs: [0, 0], w: 220, h: 440, ...material(BAR, k.opacity, k.radius, k.saturation) }}>
+      <SidebarPane testID="mat-sidebar" style={{ abs: [0, 0], w: 220, h: 440 }}>
         <SidebarHeading>Favorites</SidebarHeading>
         {SIDEBAR.map((s, i) => (
           <SidebarRow key={s} $selected={i === 2}>
@@ -497,38 +407,34 @@ export const SidebarOverContent = entry("Materials: a sidebar over content", () 
 
 // ---------------------------------------------------------------- the desktop's bar and dock
 
-// Two windows that move by their title bars, their chrome in a material chosen in the menu bar
-// (materialsDesktop.tsx); the knobs paint the menu bar and the dock. Under it, the screen's corners to try
+// Two windows that move by their title bars, their chrome in the material or opaque, as chosen in
+// the menu bar (materialsDesktop.tsx); the menu bar and the dock in the material. Under it, the screen's corners to try
 // (T133, cornersDesktop.tsx): square by default; rounded, the top bar adapts, and the cases show what
 // else meets the corners. Its knobs: corners, topBar, scene. Under those, what the selection
 // switches do (T127, look-choices.ts); in the next entry, what each window material is and how its text
 // reads (legibility.ts).
 export const DesktopBarAndDock = entry("Materials: the desktop's menu bar and dock", () => {
   const k = useKnobs({
-    radius: knob<number>(30, RADII),
-    opacity: knob<number>(0.8, OPACITIES),
-    saturation: knob<number>(1, SATURATIONS),
     corners: knob<CornerChoice>("square", CORNER_CHOICES.map((c) => c.value)),
     topBar: knob<BarFit>("clear", BAR_FITS.map((c) => c.value)),
     scene: knob<CornerScene>("free", CORNER_SCENES.map((c) => c.value)),
   });
   return (
     <Page>
-      <CornersDesktop bar={material(POPUP, k.opacity, k.radius, k.saturation)} corner={k.corners} fit={k.topBar} scene={k.scene}
+      <CornersDesktop bar={MATERIAL} corner={k.corners} fit={k.topBar} scene={k.scene}
         onCorner={(v) => setKnobs({ corners: v })} onFit={(v) => setKnobs({ topBar: v })} onScene={(v) => setKnobs({ scene: v })} />
       <Note style={{ w: DESKTOP_W }}>{LOOKS_NOTE}</Note>
     </Page>
   );
 }, { group: GROUP, size: [DESKTOP_W + 48, DESKTOP_H + 48 + 40 + 60], db: `${FILES}\n${MESSAGES}`, now: NOW });
 
-export const WindowMaterials = entry("Materials: the window materials and their legibility", () => (
+export const WindowMaterials = entry("Materials: the material's legibility", () => (
   <NoteList style={{ w: 900 }}>
-    <NoteTitle style={{ w: 900 }}>The window materials of the desktop's menu bar (above). The contrast of primary / secondary text, at worst, over a white, a mid gray, a black and a saturated backdrop (4.5:1 is the least for text).</NoteTitle>
-    {CHROME_MATERIALS.map((c) => (
-      <Note key={c.name} style={{ w: 900 }}>{`${c.name}: ${c.note}. Light: ${legibilityLine(c, false)}. Dark: ${legibilityLine(c, true)}.`}</Note>
-    ))}
+    <NoteTitle style={{ w: 900 }}>The contrast of primary / secondary text on the material, at worst, over a white, a mid gray, a black and a saturated backdrop (4.5:1 is the least for text).</NoteTitle>
+    <Note style={{ w: 900 }}>{`Light: ${legibilityLine(MATERIAL_RECIPE, false)}.`}</Note>
+    <Note style={{ w: 900 }}>{`Dark: ${legibilityLine(MATERIAL_RECIPE, true)}.`}</Note>
   </NoteList>
-), { group: GROUP, size: [948, 560], padding: 24 });
+), { group: GROUP, size: [948, 200], padding: 24 });
 
 // ---------------------------------------------------------------- the selection, compared
 
@@ -537,18 +443,12 @@ export const SelectionCompare = entry("Materials: selection (compare)", () => <L
 export const SelectionCompareMore = entry("Materials: selection, continued (compare)", () => <LookRows rows={LOOK_ROWS.slice(3)} />,
   { group: GROUP, size: [1508, 1100], padding: 24, background: "sunken", db: `${FILES}\n${MESSAGES}`, now: NOW });
 
-// ---------------------------------------------------------------- today and candidates
+// ---------------------------------------------------------------- the material
 
-export const FrostCompare = entry("Materials: frost, today and candidates", () => (
-  <Rows>
-    <Samples>
-      {CANDIDATES.map((c) => <Sample key={c.name} name={c.name} note={c.note} paint={material(c.base, c.opacity, c.radius, c.saturation)} />)}
-    </Samples>
-    <Samples>
-      {BARS.map((c) => <Sample key={c.name} name={c.name} note={c.note} kind={c.kind} paint={c.paint} />)}
-    </Samples>
-  </Rows>
-), { group: GROUP, size: [1240, 840] });
+// The material where it is used (materialOverview.tsx): the four surfaces, or the desktop with
+// its windows. Light and dark from the canvas's appearance.
+export const MaterialEntry = entry("Materials", () => <MaterialOverview defaultView="surfaces" />,
+  { group: GROUP, size: [1248, 880], padding: 24, db: `${FILES}\n${MESSAGES}`, now: NOW });
 
 // ---------------------------------------------------------------- frame cost
 

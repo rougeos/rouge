@@ -1,36 +1,38 @@
 #!/usr/bin/env python3
-"""A text area's selection over several lines is one shape (T207; kit/docs/caret.md, "Selection").
-The owner: "Round only at first and last line. Extend hightlights to end of line." So:
+"""A text area's selection over several lines is one shape, with square corners (T207;
+kit/docs/caret.md, "Selection"). The owner: "Round only at first and last line. Extend hightlights
+to end of line.", then, 2026-12-22: "Let's not round text selection." So:
   - every line the selection runs past the end of is highlighted to the text's edge on the side
     the line ends (the right for a left-to-right paragraph, the left for a right-to-left one), and
     every line after the first from the edge it starts on: a line in the middle, blank or not,
     spans the text's whole width; the first line starts at the selection's start; the last stops
     at its last selected character;
-  - only the shape's outer corners are rounded: the first line's top corners and the last line's
-    bottom ones; the joins between lines are square, with no notch, no gap and no row painted
-    twice (the highlight is translucent: a doubled row would be darker);
-  - a selection within one line keeps its four rounded corners.
+  - every corner is square: the shape's outer corners (the first line's top ones, the last
+    line's bottom ones), the joins between lines, with no notch, no gap and no row painted twice
+    (the highlight is translucent: a doubled row would be darker), and the four corners of a
+    selection within one line or of each of two shapes that do not meet. A corner pixel is the
+    highlight's colour (over 90% of it), as every pixel along the shape's edges is.
 
 The test app (app/selection.tsx) has text areas of three lines at the regular size, 240 pt wide,
 one per case. For each case it puts the caret where the selection will start and where it will
 end and reads the caret's place from a picture (caret_height.measure), makes the selection with
 the keyboard, takes a picture of the field through the inspect interface, and reads from it, on
-each line (caret_height.line_boxes), the highlight's left and right ends on a row below the top
-corners' rounding and one above the bottom corners' (rows the text's glyphs do not reach: the
-texts have no descenders), the corner pixels' share of the highlight, and the colour of every
+each line (caret_height.line_boxes), the highlight's left and right ends on a row 2 pt below the
+line's top and one 2 pt above its bottom (rows the text's glyphs do not reach: the texts have no
+descenders), the corner pixels' share of the highlight, and the colour of every
 pixel across each join. The text's edges are the symmetric content box: the highlight of a whole
 line must span from where the caret stands at a line's start to as far from the right edge.
 
 Cases: s-three (from the middle of the first line to the middle of the third), s-blank (the same
-over a blank line), s-single (within one line: four rounded corners, ends at the characters;
+over a blank line), s-single (within one line: four square corners, ends at the characters;
 its picture's digest is printed, to compare two builds byte for byte), s-rtl (right-to-left
 paragraphs: the first line runs to the left edge), s-wrap (one paragraph that wraps onto three
 rows: the rows behave as lines), s-trail (Select All in "H one line\\nH two\\n": the second line's
-line break is selected, so it runs to the edge and is the shape's last line, rounded at the
+line break is selected, so it runs to the edge and is the shape's last line, square at the
 bottom; the empty line after the last break holds no character and shows nothing), s-line (one
-whole line with its line break: to the edge, four rounded corners, nothing on the next line),
+whole line with its line break: to the edge, four square corners, nothing on the next line),
 s-apart (two lines whose parts do not meet: the first from its start to the edge, the second from
-the edge to its end, left of where the first starts; two shapes, each with four rounded corners).
+the edge to its end, left of where the first starts; two shapes, each with four square corners).
 Light and dark; Linux, in the headless session (tests/lib/session.sh), at the session's scale:
 run it at scale 1 and 2. The pictures go to tests/results/selection-shape, and beside the CI logs.
   python3 selection_shape.py"""
@@ -47,7 +49,8 @@ import caret_height as H  # noqa: E402
 
 SHOTS = os.path.join(KIT, "tests", "results", "selection-shape")
 LINES = 3  # every area is three lines tall
-RADIUS = 2.0  # the highlight's corner radius, in points
+ROW_IN = 2.0  # how far in from a line's top and bottom its ends are read, in points
+SQUARE = 0.9  # a square corner's pixel shows more of the highlight than this
 
 # Each case: the keys that put the caret at the selection's start, at its end, and that make the
 # selection (from a caret anywhere in the field).
@@ -119,8 +122,9 @@ def case(a, fid, tag, scale, ref):
     s = scale
     edge = int(4 * s)
     boxes = [[round(t), round(b)] for t, b in H.line_boxes("regular", LINES, False, h, s)]
-    r2 = int(round(RADIUS * s))
-    # Clean rows of each line: under the top corners' rounding, over the bottom ones'.
+    r2 = int(round(ROW_IN * s))
+    # Clean rows of each line, a little inside its top and bottom (where a rounded corner would
+    # draw less), which the glyphs do not reach.
     tops = [t + r2 for t, _ in boxes]
     bots = [b - r2 - 1 for _, b in boxes]
     # The field's background, from the picture without a selection, and the highlight: the most
@@ -171,7 +175,7 @@ def case(a, fid, tag, scale, ref):
             t, b = boxes[0]
             cs = [corner(sp[0], t), corner(sp[1] - 1, t), corner(sp[1] - 1, b - 1), corner(sp[0], b - 1)]
             seen["corners"] = cs
-            props["four rounded corners"] = all(c < 0.6 for c in cs)
+            props["four square corners"] = all(c > SQUARE for c in cs)
     elif fid == "s-line":
         s0 = span(0)
         props["the line edge to edge"] = s0 is not None and near(s0[0], left) and near(s0[1], right)
@@ -180,7 +184,7 @@ def case(a, fid, tag, scale, ref):
             t, b = boxes[0]
             cs = [corner(left, t), corner(right - 1, t), corner(right - 1, b - 1), corner(left, b - 1)]
             seen["corners"] = cs
-            props["four rounded corners"] = all(c < 0.6 for c in cs)
+            props["four square corners"] = all(c > SQUARE for c in cs)
     elif fid == "s-apart":
         s0, s1 = span(0), span(1)
         props["first line from its start to the edge"] = s0 is not None and near(s0[0], xs) and near(s0[1], right)
@@ -192,7 +196,7 @@ def case(a, fid, tag, scale, ref):
             cs = {"first line": [corner(s0[0], t0), corner(s0[1] - 1, t0), corner(s0[1] - 1, b0 - 1), corner(s0[0], b0 - 1)],
                   "second line": [corner(s1[0], t1), corner(s1[1] - 1, t1), corner(s1[1] - 1, b1 - 1), corner(s1[0], b1 - 1)]}
             seen["corners"] = cs
-            props["two shapes, four rounded corners each"] = all(c < 0.6 for v in cs.values() for c in v)
+            props["two shapes, four square corners each"] = all(c > SQUARE for v in cs.values() for c in v)
     elif fid == "s-trail":
         s0, s1 = span(0), span(1)
         props["first line edge to edge"] = s0 is not None and near(s0[0], left) and near(s0[1], right)
@@ -202,8 +206,8 @@ def case(a, fid, tag, scale, ref):
             t0, b1 = boxes[0][0], boxes[1][1]
             cs = {"first line top": [corner(left, t0), corner(right - 1, t0)], "second line bottom": [corner(left, b1 - 1), corner(right - 1, b1 - 1)]}
             seen["corners"] = cs
-            props["rounded at the top of the first line and the bottom of the second"] = all(c < 0.6 for v in cs.values() for c in v)
-            props["square join"] = all(corner(xx, yy) > 0.9 for xx in (left, right - 1) for yy in (boxes[0][1] - 1, boxes[1][0]))
+            props["square at the top of the first line and the bottom of the second"] = all(c > SQUARE for v in cs.values() for c in v)
+            props["square join"] = all(corner(xx, yy) > SQUARE for xx in (left, right - 1) for yy in (boxes[0][1] - 1, boxes[1][0]))
             props["one colour across the join"] = seam(rows, hl, boxes, 0, [left, right], [left, right], r2, s, seen)
     else:
         rtl = fid == "s-rtl"
@@ -226,8 +230,8 @@ def case(a, fid, tag, scale, ref):
                      "middle line": [corner(s1[0], t1), corner(s1[1] - 1, t1), corner(s1[0], b1 - 1), corner(s1[1] - 1, b1 - 1)],
                      "last line top": [corner(s2[0], t2), corner(s2[1] - 1, t2)]}
             seen["corners"] = {"outer": outer, "joins": joins}
-            props["rounded at the outer ends"] = all(c < 0.6 for v in outer.values() for c in v)
-            props["square joins"] = all(c > 0.9 for v in joins.values() for c in v)
+            props["square at the outer ends"] = all(c > SQUARE for v in outer.values() for c in v)
+            props["square joins"] = all(c > SQUARE for v in joins.values() for c in v)
             props["one colour across the joins"] = seam(rows, hl, boxes, 0, s0, s1, r2, s, seen) and seam(rows, hl, boxes, 1, s1, s2, r2, s, seen)
     seen["holds"] = props
     check(f"selection-shape.{tag}", all(props.values()), {"failed": [k for k, v in props.items() if not v], **seen})

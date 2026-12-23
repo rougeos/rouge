@@ -147,6 +147,29 @@ against the decision; it changes nothing of it.
 - **Bounds added by review:** a scale that would make a screen larger than 8192 points a side is
   refused, and the shrunk picture is bounded in size.
 
+## Refined 2026-12-22: exact drawing, for now
+
+The owner compared the two ways on a real screen (an Apple Silicon laptop's own panel, with the
+compositor's switch between them) and answered the question left open above, in task T292:
+
+> "option 1: Exact: apps draw at the fractional scale; It's honestly very close. Let's do exact
+> for now. I might do more tests with different displays in the future, so maybe keep it fairly
+> easy to switch. No need to expose in settings though."
+
+So:
+
+- Between 1 and 2, the exact way is the one Rouge uses. It already was the compositor's default.
+- Drawing at 2 and shrinking stays in the compositor, behind the same switch as before (the
+  compositor's `--scale-way`, and the session tool's `scale dev <scale> exact|shrink`, without a
+  restart), so that the comparison can be made again on other displays. Its checks stay.
+- The choice is not shown in Settings.
+
+The reason given is the comparison itself: the two were "very close" on that screen, and exact
+drawing was already the default. This is a choice "for now", made on one panel; the owner may
+compare again on other displays.
+
+What it costs: the shrinking way's code and checks are kept for a way no person is offered.
+
 ## Links
 
 - [D205](D205-display-scale-exact-drawing-and-whole-pixel-lines.md), which this refines.

@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# /usr/lib/systemd/system/rouge-apple-biometrics.service
+#
+# Non-root system service exposing Apple Silicon Touch ID over D-Bus as
+# `io.rouge.Biometrics` (/io/rouge/Biometrics), speaking directly to Linux
+# 7.4.0's `/dev/sep-bio` v5 ioctl interface.
+#
+# Activated on demand via `/usr/share/dbus-1/system-services/io.rouge.Biometrics.service`
+# (with `ConditionPathExists=/dev/sep-bio`), so there is no `[Install]` section
+# or `multi-user.target.wants` symlink.
+
+[Unit]
+Description=Rouge Apple Silicon Biometrics Service (io.rouge.Biometrics)
+# Order after dbus, udev, and Apple firmware extraction.
+After=dbus.service systemd-udevd.service rouge-apple-fwextract.service
+Requires=dbus.service
+ConditionPathExists=/dev/sep-bio
+
+[Service]
+Type=dbus
+BusName=io.rouge.Biometrics
+ExecStart=/usr/libexec/rouge/variants/apple/biometrics
+Restart=on-failure
+RestartSec=2s
+# Bound stop latency until proper interruptible shutdown wake-up is implemented (follow-up T477).
+TimeoutStopSec=5s
+
+# Runs as dedicated non-root system user `rouge-apple-biometrics` (UID/GID 851)
+# with only CAP_SYS_ADMIN retained:
+# - udev sets root:rouge-apple-biometrics (0660 on /dev/sep-bio, 0440 on /dev/sep-bio-rearm)
+# - IOC_PREPARE_ENROL, IOC_ENROL_START, IOC_DELETE, and IOC_DELETE_ALL
+#   currently require CAP_SYS_ADMIN in the `/dev/sep-bio` kernel driver (follow-up T470).
+User=rouge-apple-biometrics
+Group=rouge-apple-biometrics
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+NoNewPrivileges=yes
+UMask=0077
+
+# Strict device allowlist: /dev/null (required by systemd for StandardInput=null
+# under DevicePolicy=strict), /dev/sep-bio (rw), and /dev/sep-bio-rearm (r).
+# Nonces use getrandom(2) directly; no /dev/urandom access is granted.
+DevicePolicy=strict
+DeviceAllow=/dev/null rw
+DeviceAllow=/dev/sep-bio rw
+DeviceAllow=/dev/sep-bio-rearm r
+
+# Filesystem & kernel sandboxing (modeled on os/docs/service.md).
+# Caller identity uses dbus-daemon's ProcessFD + PIDFD_GET_INFO + cgroupfs inode
+# walk with zero /proc/<pid> reads, so ProtectProc=invisible works cleanly.
+# Note: while CAP_SYS_ADMIN is retained for the first landing (T470), ioctl(2)
+# on openable paths remains reachable; see hardware/apple/biometrics/README.md.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+InaccessiblePaths=-/dev/shm -/dev/mqueue
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@mount @swap @reboot @module @raw-io @debug @privileged @resources @keyring @ipc @chown @setuid userfaultfd
+SystemCallErrorNumber=EPERM
+
+# Disable core dumps.
+LimitCORE=0
+
+# Resource bounds: main D-Bus thread + at most 1 capture worker thread.
+MemoryMax=32M
+TasksMax=8

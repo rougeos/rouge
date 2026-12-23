@@ -20,7 +20,7 @@ import {
   type ScrollFadeSizes, type SidebarSection,
 } from "@rouge-kit/components";
 import { Poster } from "../materials/poster.tsx";
-import { chromeMaterial } from "../materials/desktop.ts";
+import { MATERIAL } from "../materials/material.ts";
 
 //
 // Types.
@@ -112,8 +112,8 @@ const Body = tiwi.view`
   min-h-0
 `;
 
-// The pane: 4 points of room above the sidebar today; a faded sidebar takes that room inside its
-// list (a content inset), so its pane has none and the list starts on the panel's top (T167).
+// The pane: 4 points of room above the sidebar today; a faded sidebar's pane has none, so its list
+// starts on the panel's top, its rows on that line (T167, T298).
 const SidePane = tiwi.view`
   flex
   flex-col
@@ -218,13 +218,13 @@ const Compare: FC<CompareProps> = props => {
           <Line><Label>Grows over</Label><SegmentedControl options={[48, 96, 160].map((v) => ({ value: `${v}`, label: `${v}` }))} value={`${k.reveal}`} onChange={(v) => setKnobs({ reveal: Number(v) })} label="Grows over" size="small" testID="sf-reveal" /></Line>
         </Stack>
       </Controls>
-      <Note>The reference app's numbers, the defaults: at each end the full fade is 12% of the list's height, at most 40 pt; resting at an end, the fade there is 4 pt (the first row is not visibly faded); scrolled away from it, the fade grows to full over the first 96 pt, on an ease-in-out curve of the offset, and the far end shrinks back to 4 pt over its last 96 pt. It follows the scroll frame for frame and never moves on its own. The rows themselves fade to transparent (an alpha mask, not a color laid over them): on the translucent sidebar, the backdrop shows through the faded rows. The scroll bar is not faded. A row the keyboard moves to stops clear of the full fade. Cost, measured on the software painter: nothing while still (no frame is drawn); while scrolling, about 0.2 ms more processor time per frame at scale 1 (1.74 against 1.55 ms) and about 1 ms more at scale 2 (2.38 against 1.40 ms), beside the same list without the fade. On the GPU the ramp is a few instructions per pixel in the clip the shader already runs, with no extra layer or pass.</Note>
+      <Note>The reference app's numbers, the defaults: at each end the full fade is 12% of the list's height, at most 40 pt; resting at an end, the fade there is 4 pt (the first row is not visibly faded); scrolled away from it, the fade grows to full over the first 96 pt, on an ease-in-out curve of the offset, and the far end shrinks back to 4 pt over its last 96 pt. It follows the scroll frame for frame and never moves on its own. The rows themselves fade to transparent (an alpha mask, not a color laid over them): on the translucent sidebar, the backdrop shows through the faded rows. The scroll bar is not faded. A row the keyboard moves to stops clear of the full fade. Cost, measured on the software painter: nothing while still (no frame is drawn); while scrolling, about 0.2 ms more processor time per frame at scale 1 (1.74 against 1.55 ms) and about 1 ms more at scale 2 (2.38 against 1.40 ms), beside the same list without the fade. On the GPU the ramp is a few instructions per pixel in the clip the shader already runs, with no extra layer or pass. The faded list's rows start on the content panel's top line, and its scroll bar ends 2 pt inside the panel's top and bottom lines (T298).</Note>
       <Caption>Opaque sidebar</Caption>
       <Pair fade={fade} id="sf-opaque" at={at} />
       <Caption>Translucent sidebar over a backdrop</Caption>
       <Backdrop style={{ w: 2 * W + 24 + 48, h: H + 48 + 24 }}>
         <Poster w={2 * W + 24 + 48} h={H + 48 + 24} seed={3} label="Scroll fade" />
-        <WindowChromeContext.Provider value={{ material: chromeMaterial("a") }}>
+        <WindowChromeContext.Provider value={{ material: MATERIAL }}>
           <Pair fade={fade} id="sf-material" at={at} />
         </WindowChromeContext.Provider>
       </Backdrop>

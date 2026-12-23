@@ -9,4 +9,5 @@ kargs = [
   "nvme_apple.ans_power_mgmt=1",
   "appledrm.t8103_ext_idle=1",
   "appledrm.t8103_dpms_idle=1",
+  "firmware_class.path=/run/rouge-apple-firmware/firmware",
 ]

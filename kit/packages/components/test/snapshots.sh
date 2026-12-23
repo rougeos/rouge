@@ -35,6 +35,8 @@ for scale in 1 2; do
   # Every gradient direction against a browser's drawing of the same CSS (T151).
   limited 60 node packages/components/test/gradients.mjs "$out/scale-$scale" "$scale"
   limited 60 node packages/components/test/inline-text.mjs "$out/scale-$scale" "$scale"
+  # A table row's icon ink by tone and by selection (T521, T523).
+  limited 60 node packages/components/test/table-icon-ink.mjs "$out/scale-$scale" "$scale"
   # The code view's syntax colors (T148), at scale 2 only (the check's header says why).
   if [ "$scale" = 2 ]; then limited 60 node packages/components/test/code-view.mjs "$out/scale-$scale" "$scale"; fi
   if [ -n "${2:-}" ]; then limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
@@ -44,6 +46,8 @@ for scale in 1 2; do
     limited 60 node packages/components/test/window-layout.mjs "$out/prototypes/scale-$scale" "$scale"
     limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" light
     limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" dark
+    # Buttons and the segmented control on a window's material, against their tokens (T185).
+    limited 60 node packages/components/test/material-buttons.mjs "$out/prototypes/scale-$scale" "$scale"
   fi
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"
@@ -60,3 +64,15 @@ limited 300 node packages/components/test/window-edge.mjs "$out/window-edge"
 # byte for byte (T289; apps/canvas/test/display-scale.mjs).
 limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Lab/Display scale/*" --out "$out/display-scale" --scale 2
 limited 60 node apps/canvas/test/display-scale.mjs "$out/display-scale"
+# The bar's black pills keep their longer end and today's pill its own, and the liquid scene's pill
+# is the element's at the hand-over, at scale 1 and 2 (T347; test/pill-ends.mjs). At scale 2 the
+# stills are the prototypes' pictures above.
+for scale in 1 2; do
+  limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Foundations/Shapes/Pill ends (compare)" --out "$out/pill-ends/scale-$scale" --scale "$scale"
+  stills=$out/prototypes/scale-$scale
+  if [ "$scale" = 1 ]; then
+    stills=$out/pill-ends/stills-1
+    limited 300 node packages/canvas/node/cli.mjs snapshot apps/prototypes --only "Prototypes/Desktop/*the motion in stills (compare)" --out "$stills" --scale 1
+  fi
+  limited 60 node packages/components/test/pill-ends.mjs "$out/pill-ends/scale-$scale" "$scale" "$stills"
+done

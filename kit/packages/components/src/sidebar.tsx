@@ -133,6 +133,15 @@ const TONES = ["rest", "selected", "focused", "tint", "disabled"] as const;
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const SMALL = { w: 12, h: 12, shrink: 0 } as const;
 const ACTION_ICON = { w: 14, h: 14, shrink: 0 } as const;
+// A faded list on the content panel's lines (T167, T176, T298). Its room above its first row:
+// none, so the first section's title starts on the list's top edge, the panel's top line (the
+// owner, 2026-12-22: "Let's do 0 for now"; it was 4). Measured against that line: the title's
+// letters 6.5 pt below it.
+const FADE_TOP_INSET = 0;
+// In the unified layout, where the bar's ends stop inside the content card's top and bottom lines
+// (the owner, 2026-12-22: "Lines -2"): on the lines, the thumb looked as if it ran past the card,
+// whose rounded corner leaves the card's side short of them. Measured against those lines.
+const FADE_BAR_INSET = 2;
 
 /** The inline style that asks a scrolling element for a fade of `sizes` (the same properties
  *  the scroll-fade-* classes set). */
@@ -198,11 +207,11 @@ export interface SidebarProps {
    *  at an end, growing as the list scrolls away from it (`scroll-fade`, the tokens'
    *  --scroll-fade-* sizes; packages/style/README.md, "Scroll fade"). `true` for the tokens' sizes,
    *  or the sizes to use. Off by default: put to the owner to try (T149). With it, the list
-   *  meets the content panel's lines (T167, T176; design/components.md, "Scroll edge
-   *  treatments"): its rows start 4 points in from its top (a content inset; the pane gives it no
-   *  padding of its own) and its bar's thumb starts on its top edge; in the unified layout it runs
-   *  to the pane's bottom, its last row resting the toolbar inset above it (a content inset) and
-   *  its bar ending there, on the card's bottom line. */
+   *  meets the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
+   *  treatments"): its rows start on its top edge (no content inset; the pane gives it no padding
+   *  of its own) and its bar's thumb starts on that edge; in the unified layout it runs to the
+   *  pane's bottom, its last row resting the toolbar inset above it (a content inset), and its
+   *  bar's ends stop 2 points inside the card's top and bottom lines. */
   readonly scrollFade?: boolean | ScrollFadeSizes;
   /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
    *  read once. */
@@ -537,13 +546,17 @@ export const Sidebar: FC<SidebarProps> = props => {
   };
 
   const fadeKey = JSON.stringify(scrollFade ?? false);
-  // A faded list on the content panel's lines (T167, T176): the rows' 4 points at the top are a
-  // content inset and the thumb starts on the list's top edge (no inset there); in the unified
-  // layout the list runs to the pane's bottom, the fade touching it, with the toolbar inset (the
-  // card's mb-2) inside it as a content inset and as the bar's room at that end.
+  // A faded list on the content panel's lines (T167, T176, T298): its rows start on its top edge;
+  // in the unified layout it runs to the pane's bottom, the fade touching it, with the toolbar
+  // inset (the card's mb-2) inside it as a content inset, and the bar's ends stop FADE_BAR_INSET
+  // inside the card's lines; without the card (divided) there is no corner there and the thumb
+  // starts on the list's top edge.
   const isUnified = useWindowLayout() === "unified";
   const fadeStyle = useMemo(
-    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: 4, bar_top: 0, ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET } : {}) } : undefined),
+    () => (scrollFade ? {
+        ...scrollFadeStyle(scrollFade), pt: FADE_TOP_INSET, bar_top: isUnified ? FADE_BAR_INSET : 0,
+        ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET + FADE_BAR_INSET } : {}),
+      } : undefined),
     [fadeKey, isUnified],
   );
 

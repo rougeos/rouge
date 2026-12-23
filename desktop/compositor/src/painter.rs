@@ -612,6 +612,7 @@ impl Comp {
         painter.test_bufs.retain(|(k, _, _)| shown.iter().any(|(s, _)| s == k));
         painter.test_shown = shown;
         self.frames_prepare();
+        self.grips_show_prepare();
         let p = &mut self.painter;
         if p.seen != p.wanted {
             p.wanted = std::mem::take(&mut p.seen);

@@ -22,3 +22,16 @@ pub fn visible_rows(offset: f32, viewport: f32, estimate: f32) -> (usize, usize)
     let last = ((offset + viewport) / estimate).ceil() as usize;
     (first, last)
 }
+
+/// The rows a virtual list of `count` rows tells its app it shows (the `range` event, T471):
+/// `(first, last)`, last exclusive, with `first <= last <= count` always. Worked out from the
+/// rows' estimate, as [`visible_rows`]. Where the rows are taller than the estimate, a list at
+/// its end has an offset past `count` rows of the estimate: it then shows its last rows, so the
+/// range is the last rows a viewport holds at the estimate, ending at `count`, never one whose
+/// first row is past its last. An empty list's range is `(0, 0)`.
+pub fn visible_range(offset: f32, viewport: f32, estimate: f32, count: usize) -> (usize, usize) {
+    let (first, last) = visible_rows(offset, viewport, estimate);
+    let held = last - first;
+    let last = last.min(count);
+    (first.min(last.saturating_sub(held)), last)
+}

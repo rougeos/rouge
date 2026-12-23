@@ -1,0 +1,23 @@
+---
+id: T592
+title: CI: a cold x86_64 image build is 320 minutes of serial work; make it fit one run
+status: queued
+owner: coordinator
+area: os
+created: 2026-12-23
+updated: 2026-12-23T00:48Z
+---
+
+## Goal
+
+Measured in run 51143501673 (2026-12-22), the first x86_64 image job with nothing of its build in GitHub's cache but Node: the build step took 310 minutes, and one element was built at a time from start to end (556 builds, 320 minutes of build time in 326 minutes of wall time; nothing else was built during the kernel's 89 minutes).
+
+Where the 320 minutes went: 155 on 54 freedesktop-sdk elements that its public cache does not serve (Mesa 23, glycin 13, a private systemd 9, the GStreamer Rust plugins 9, SPIR-V tools 8), 89 on the kernel, 69 on our own elements (bootc 30, the framework's module 16), 8 on Nvidia's modules. Node, when it is cold too, is 113 more: 433 minutes, over the 360 a hosted job may run.
+
+A warm run is not affected: this is the cost of losing the cache, which happened once (T538). Since T567 a cut job keeps its work, so a cold main recovers over two runs. The question here is whether it should take one.
+
+## Done when
+
+- [ ] It is known why one element is built at a time (a setting of ours, or the runner's four processors), with what two builders at once does to the kernel's time on a hosted runner
+- [ ] A proposal, with its measured or estimated cold time: the kernel, Node and freedesktop-sdk's missing elements each built in a job of its own that saves its entry, in parallel, before the image job; or larger runners for a cold run only, with their cost for the owner
+- [ ] Why 54 freedesktop-sdk elements are not served by its public cache is written down, with whether any of them could be

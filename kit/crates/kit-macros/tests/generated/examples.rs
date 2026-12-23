@@ -176,6 +176,29 @@ pub mod commands {
     }
 }
 
+pub mod focus_scopes {
+    use kit_core::style::Style;
+    use kit_macros::tiwi;
+    use super::layout::{Column, Row};
+    tiwi! {
+    Layout = Column "
+        gap-2
+        w-[480px]
+    "
+
+    Panels = Row "
+        gap-3
+        h-48
+    "
+    }
+    pub fn cases() -> Vec<(String, Style)> {
+        vec![
+            ("focus_scopes.Layout.default".into(), Layout::new().style()),
+            ("focus_scopes.Panels.default".into(), Panels::new().style()),
+        ]
+    }
+}
+
 pub mod toggles {
     use kit_core::style::Style;
     use kit_macros::tiwi;
@@ -565,5 +588,5 @@ pub mod app {
 
 /** Every case: the layout's and each example's. */
 pub fn cases() -> Vec<(String, Style)> {
-    [layout::cases(), button::cases(), text_field::cases(), select::cases(), menus::cases(), commands::cases(), toggles::cases(), table::cases(), template_list::cases(), sidebar::cases(), window::cases(), dialog::cases(), tooltip::cases(), animated_number::cases(), styling::cases(), setting_row::cases(), icon::cases(), app::cases()].concat()
+    [layout::cases(), button::cases(), text_field::cases(), select::cases(), menus::cases(), commands::cases(), focus_scopes::cases(), toggles::cases(), table::cases(), template_list::cases(), sidebar::cases(), window::cases(), dialog::cases(), tooltip::cases(), animated_number::cases(), styling::cases(), setting_row::cases(), icon::cases(), app::cases()].concat()
 }

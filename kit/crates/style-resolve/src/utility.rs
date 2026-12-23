@@ -216,6 +216,21 @@ impl Resolver {
                     "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
                     "--ui-edge-fade" => out.push(Set("edge_fade", json!(v != "none"))),
                     "--ui-truncate" if v == "fade" => out.push(Set("truncate", json!("fade"))),
+                    // The material's backdrop (design/theme.css, `backdrop-material`): a blur in
+                    // px and a saturation, as the CSS property writes them.
+                    "backdrop-filter" => {
+                        for part in parts.iter() {
+                            if let Some(x) = part.strip_prefix("blur(").and_then(|r| r.strip_suffix(')')) {
+                                let px = eval_num(x).filter(|x| x.unit == "px").map(|x| x.n).ok_or_else(|| format!("not supported: {part} in @utility {u}"))?;
+                                out.push(Set("bblur", n(px)));
+                            } else if let Some(x) = part.strip_prefix("saturate(").and_then(|r| r.strip_suffix(')')) {
+                                let k = eval_num(x).filter(|x| x.unit.is_empty() || x.unit == "%").map(|x| if x.unit == "%" { x.n / 100.0 } else { x.n }).ok_or_else(|| format!("not supported: {part} in @utility {u}"))?;
+                                if k != 1.0 { out.push(Set("bsat", n(k))) }
+                            } else {
+                                return no(&format!("{part} in @utility {u} (only blur and saturate)"));
+                            }
+                        }
+                    }
                     _ => return no(&format!("{p} in @utility {u}")),
                 }
             }
@@ -339,6 +354,11 @@ impl Resolver {
                 let px = self.spacing(v).ok_or_else(bad)?;
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
             }
+        }
+        // A pill's longer, smoother end (utilities.css): a theme value only (corner-smoothing-bar-pill).
+        if let Some(v) = after("corner-smoothing-") {
+            let s = self.theme.var(&format!("--corner-smoothing-{v}")).and_then(|x| x.trim().parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 0.0);
+            return s.map(|s| vec![Set("cornerSmoothing", json!(s))]).ok_or_else(bad);
         }
         // The edge fade of any element (utilities.css): any of these turns it on. A band names its
         // side and where along the other axis it is measured from.

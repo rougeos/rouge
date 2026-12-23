@@ -1,0 +1,16 @@
+[package]
+name = "rouge-touchpad-replay"
+description = "A touchpad trace replayed into the headless compositor at its recorded timing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "rouge-touchpad-replay"
+path = "src/main.rs"
+
+[dependencies]
+rouge-touchpad-trace.workspace = true
+serde_json.workspace = true
+libc.workspace = true
