@@ -550,8 +550,6 @@ impl Udev {
 
 impl Comp {
     pub fn render_udev(&mut self) {
-        let pointer = self.scene_pointer();
-        let input = scene_input!(self, pointer);
         let Backend::Udev(u) = &mut self.backend else { return };
         if !u.active {
             // The session's return draws it.
@@ -565,6 +563,10 @@ impl Comp {
         }
         self.dirty = false;
         let t = Instant::now();
+        self.before_frame();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Udev(u) = &mut self.backend else { return };
         let (mut failed, mut spared) = (None, None);
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
@@ -668,7 +670,9 @@ impl Comp {
 
     fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {
         let frame = self.frame_duration();
-        let now = self.clock.now();
+        // With no time from the hardware, when the frame's pass began: not
+        // now, which some virtual screens make the moment its drawing ended.
+        let began = self.pass_began;
         let Backend::Udev(u) = &mut self.backend else { return };
         let (time, flags) = match meta.as_ref().map(|m| m.time) {
             Some(DrmEventTime::Monotonic(tp)) if !tp.is_zero() => (
@@ -677,7 +681,7 @@ impl Comp {
                     | wp_presentation_feedback::Kind::HwClock
                     | wp_presentation_feedback::Kind::HwCompletion,
             ),
-            _ => (now, wp_presentation_feedback::Kind::Vsync),
+            _ => (began, wp_presentation_feedback::Kind::Vsync),
         };
         let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
         match on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}"))) {

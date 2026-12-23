@@ -333,7 +333,8 @@ impl Comp {
             return;
         }
         self.dirty = false;
-        let (t, began) = (Instant::now(), self.clock.now());
+        let t = Instant::now();
+        self.before_frame();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return };
@@ -400,7 +401,7 @@ impl Comp {
                 self.update_primary_outputs(&states);
                 if drawn {
                     let mut fb = self.take_feedback(&states);
-                    fb.presented(began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
+                    fb.presented(self.pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
                     self.frames.drawn(ms, t.elapsed(), hw);
                 } else {

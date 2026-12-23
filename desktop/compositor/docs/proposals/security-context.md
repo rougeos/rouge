@@ -73,20 +73,20 @@ app's next start.
 
 | An app is told, today | When | Does a blur's length show? |
 | --- | --- | --- |
-| the frame callback | right after the draw, stamped with that moment | **Yes.** CPU painter: all of it (T530 measured 3 ms at scale 1, 15 at 2). Graphics card: the time to send the commands, or the whole frame where the driver has no usable fence |
+| the frame callback | right after the draw (before this change), stamped with that moment | **Yes.** CPU painter: all of it (T530 measured 3 ms at scale 1, 15 at 2). Graphics card: the time to send the commands, or the whole frame where the driver has no usable fence |
 | the presentation time | the hardware's time of the refresh | only as a whole refresh missed |
 | the same, if the hardware gives none | when we handle the event | **Yes** |
 
-What would change:
+What changes:
 
-1. **Callbacks go out before the draw,** to the surfaces the last frame showed, stamped with the pass's start. Apps
-   get them earlier than today, so none is slowed.
-2. **A surface shown for the first time** gets its callback one refresh after the pass began, by a timer. Otherwise
-   an app could make a new surface for each frame and time that.
-3. **A missing hardware time** is counted on from the last refresh, never "now". The headless backend does the same.
+1. **Callbacks go out when the pass begins,** before anything of it is composed, to the surfaces the last frame showed
+   and to those that never had one.
+2. **A surface that a frame uncovers** gets its callback one refresh after the pass began.
+3. **A missing hardware time** is the time the pass began, never "now". The headless screen does the same.
 
-This changes the pacing of every app, ours included. So it is a commit of its own, with the frame bench before and after
-(dropped frames, press to frame).
+It changes the pacing of every app, ours included. The figures before and after are in the README ("When a client may draw
+again"): an app that needs more than the compositor leaves of a refresh misses far fewer, and one that draws all the
+time and fast sees a press later by what the compositor's drawing takes.
 
 What stays, accepted by the kit coordinator:
 
@@ -127,5 +127,5 @@ client in it. Headless, both renderers, each check seen to fail first.
 3. An app that binds a hidden global by its number is refused. An app is not offered the manager.
 4. No id, an overlong one, control characters: still an app, with no id, escaped in the log.
 5. Connections until the file descriptors run out: the compositor goes on, on both sockets.
-6. With a blur made 8 ms longer by a test fault, callbacks (arrival and stamp, from the pass's start) and presentation
-   times are the same as without it, also for a surface shown for the first time.
+6. With every frame made to take 40 ms, a callback comes when the pass begins and the presentation time is of then, also
+   for a surface shown for the first time.

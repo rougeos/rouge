@@ -761,8 +761,8 @@ shares no build with the renderer.
   comes with the shortcuts.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
-  clients get their frame callbacks, and the next frame is tried again later, after a pause that
-  doubles with each failure up to a second. One case is not dropped (T588): when the frame's draw
+  clients have had their frame callbacks at its start, and the next frame is tried again later,
+  after a pause that doubles with each failure up to a second. One case is not dropped (T588): when the frame's draw
   fails on one element, the frame is drawn again at once, once, whole, without that element. On
   the CPU painter a client's shm buffer is read at each draw, not copied at commit, and a read
   that faults (its pool's file cut under it) fails that draw and ends the client, as the library
@@ -780,6 +780,30 @@ shares no build with the renderer.
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
+- **When a client may draw again** (T609). Frame callbacks go out when a frame's pass begins, before
+  anything of it is composed, so a client draws its next frame while the compositor draws this one,
+  and its callback does not tell how long that takes (a blur behind another's window). A surface that
+  a frame uncovers gets its callback one refresh after that frame's pass began. The presentation time
+  is the hardware's; where there is none (a virtual screen, the headless one) it is when the pass
+  began. What it gives, on the headless screen, with a client that draws at each callback (5 s a row,
+  60 Hz, two runs each on an arm64 build machine, a test's added time to each frame,
+  `ROUGE_COMPOSITOR_TEST_DRAW_MS`):
+
+  | The compositor draws for | The client draws for | Refreshes missed of 300, after the draw / before it | Press to screen, mean ms, after / before |
+  | --- | --- | --- | --- |
+  | nothing | 4 ms | 0, 0 / 0, 0 | 46, 44 / 44, 43 |
+  | 3 ms | 4 ms | 0, 0 / 2, 0 | 39, 39 / 46, 44 |
+  | 3 ms | 10 ms | 33, 24 / 2, 0 | 46, 45 / 45, 44 |
+  | 3 ms | 14 ms | 90, 87 / 2, 6 | 62, 60 / 45, 46 |
+  | 8 ms | 4 ms | 8, 6 / 0, 0 | 37, 35 / 44, 44 |
+  | 8 ms | 10 ms | 133, 136 / 0, 0 | 66, 67 / 45, 44 |
+  | 14 ms | 4 ms | 129, 133 / 3, 15 | 61, 66 / 44, 48 |
+  | 14 ms | 14 ms | 183, 189 / 54, 61 | 73, 75 / 51, 56 |
+
+  A client that draws fast loses what the compositor's drawing takes, because it looks at its input
+  that much earlier; one that needs more than what is left of the refresh misses far fewer. Only a
+  window that is drawing all the time waits for callbacks: one at rest draws at once on a press,
+  before and after alike.
 - **The pointer.** Our vector set when there is a painter (above, and
   [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
   every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
@@ -1632,6 +1656,9 @@ Then a layer surface's first frame (`layer_first`): a background's first buffer 
 callback and `presented` within three frames; a commit without damage still gets its frame
 callback; a background under a fullscreen window gets its frame callback within a second, the
 screen idle, at its own deadline (a second after its last), not a fresh second later.
+Then what a frame's times tell (task T609, `callback_times`), with every frame made to take 40 ms:
+a new surface's callback comes before the frame's end, a window's within 15 ms of its commit with a
+presentation time of the pass's start, and a covered window's soon after it is uncovered.
 Then the window's mode (task T263, `modes`), each check naming its row of the design's table: every
 request in every mode, with what is sent; the zoom button; every order of maximize and fullscreen
 and back to the saved place; two requests before one commit; the person's drag out of maximized and

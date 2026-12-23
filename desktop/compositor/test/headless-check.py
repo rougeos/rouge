@@ -1435,11 +1435,14 @@ def unreadable(renderer, target, work):
                 r = a("frame 1000")
                 wid = wait_for(lambda: next((w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before and w["mapped"]), None), 5)
                 w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == wid), None)
+                # The pointer on the window, drawn there; then the cut, and one move off it: its
+                # pixels that were under the pointer are drawn again. (Off and back on would be
+                # two moves in one pass: the same picture, and no frame due.)
+                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 50, "y": w["y"] + 50})
+                time.sleep(0.04)
                 a("pool-cut")
                 drawn0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
-                # Off the window, then over it: its pixels under the pointer are drawn again.
                 ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
-                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 50, "y": w["y"] + 50})
                 ok = wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] > drawn0, 1.0, 0.01)
                 after.append(bool(ok))
                 if a("frame 200", timeout=3) != "done 1":
@@ -1750,6 +1753,64 @@ def shell(renderer, target, work):
     check(gone and comp.returncode == 0, f"{renderer}: on a clean exit (status {comp.returncode}) the shell process is ended (T241)")
     quitter.close()
     stayer.close()
+
+
+def callback_times(renderer, target, work):
+    """T609: what a client is told of a frame's time does not hold how long
+    the compositor took to draw it (here 40 ms, as a slow blur would): the
+    frame callback comes when the pass begins, and the presentation time is
+    of then where no hardware says it. Also for a surface shown for the
+    first time; and one that is uncovered gets its callback soon after."""
+    rt = os.path.join(work, renderer + "-callback-times")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-callback-times", {"ROUGE_COMPOSITOR_TEST_DRAW_MS": "40"},
+                                 ("--shell", f"{probe} --connect {sock}"))
+    sh, probes = None, []
+    try:
+        sh = ShellProbe(listener)
+        sh("layer bar top 0 30 202020 anchor=tlr first")
+        got = sh("layer-first 1000 1 1")
+        m = re.search(r"after (-?\d+) (-?\d+)$", got)
+        check(m and 0 <= int(m[1]) <= int(m[2]) - 30,
+              f"{renderer}: a new surface's callback comes when its first pass begins, at least 30 ms before the frame's end: {got} (T609)")
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 200 150 3355aa")
+        rows = []
+        for _ in range(5):
+            time.sleep(0.1)
+            rows.append([float(x) for x in a("timed").split()[1::2]])
+        # (The least of five: a loaded machine makes one late, never early.)
+        callback, shown = (min(r[i] for r in rows) for i in (0, 1))
+        check(0 <= callback <= 15 and 0 <= shown <= 15,
+              f"{renderer}: a frame that takes 40 ms to draw: its callback {callback} ms after the commit, presented at {shown} (T609)")
+        # Covered, it is told once a second; uncovered, at once again.
+        top = Probe(target, cenv)
+        probes.append(top)
+        top("toplevel 300 200 aa3355 fullscreen")
+        time.sleep(0.2)
+        a("frame 1500")
+        a.p.stdin.write("frame 1500\n")
+        a.p.stdin.flush()
+        time.sleep(0.2)
+        early = select.select([a.p.stdout], [], [], 0)[0] != []
+        t = time.monotonic()
+        top.close()
+        r = a.p.stdout.readline().strip()
+        took = (time.monotonic() - t) * 1000
+        check(not early and r == "done 1" and took < 400,
+              f"{renderer}: a covered window's callback waits (came early: {early}), and comes {took:.0f} ms after it is uncovered: {r} (T609)")
+    finally:
+        for p in (sh, *probes):
+            if p:
+                p.close()
+        stop(comp, log)
+        listener.close()
 
 
 def cascade(renderer, target, work):
@@ -12617,6 +12678,7 @@ STEP_SECONDS = {
     "connections": (7, 7),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3),
+    "callback_times": (4, 4),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
@@ -12728,7 +12790,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed]
+    steps = [run, protocol, popup_grabs, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

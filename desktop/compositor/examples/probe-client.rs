@@ -198,6 +198,8 @@
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
 //!                                                asking presentation feedback: "done D presented P ms T"
+//!   timed                                        one frame: "callback C presented P", in ms from its commit: when
+//!                                                its callback arrived, and the time its feedback says
 //!   pace MS WORK                                 for MS, a frame at each callback, WORK ms in the drawing:
 //!                                                {"seen": the button events come before each was begun,
 //!                                                "shown": when each was presented (monotonic, ms), "held":
@@ -562,6 +564,14 @@ struct Ctx {
     wm: XdgWmBase,
     shm: WlShm,
     state: State,
+}
+
+/// The clock of wp_presentation (CLOCK_MONOTONIC here), in ms.
+fn monotonic_ms() -> f64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: writes one timespec of ours.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) };
+    t.tv_sec as f64 * 1000.0 + t.tv_nsec as f64 / 1e6
 }
 
 fn main() {
@@ -1732,6 +1742,21 @@ fn main() {
                 let took = start.elapsed().as_millis();
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("done {} presented {} ms {took}", cx.state.done - d0, cx.state.presented - p0)
+            }
+            ["timed"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let d0 = cx.state.done;
+                cx.state.shown.clear();
+                let wn = win.as_mut().unwrap();
+                cx.draw(wn);
+                wn.surface.frame(&cx.qh, ());
+                p.feedback(&wn.surface, &cx.qh, ());
+                wn.surface.commit();
+                let (at, mono) = (Instant::now(), monotonic_ms());
+                cx.dispatch_until(at + Duration::from_secs(2), |st| st.done > d0 && !st.shown.is_empty());
+                let callback = cx.state.done_at.map_or(-1.0, |d| (d - at).as_secs_f64() * 1000.0);
+                format!("callback {callback:.1} presented {:.1}", cx.state.shown.first().map_or(-1.0, |s| s - mono))
             }
             ["pace", ms, work] => {
                 let (ms, work): (u64, u64) = (ms.parse().unwrap(), work.parse().unwrap());
