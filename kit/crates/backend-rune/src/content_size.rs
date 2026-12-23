@@ -15,48 +15,59 @@ use kit_core::backend::{ContentSize, window_size_for};
 use kit_core::tree::Node;
 use rune::{El, Tx};
 
-use crate::view::Host;
+use crate::host::{Host, Slot};
+use crate::windows::PerWindow;
 
 thread_local! {
-    /// The marked elements' sizes as last laid out, in points.
-    static SIZES: RefCell<HashMap<NodeId, (f32, f32)>> = RefCell::new(HashMap::new());
+    /// In each window, the marked elements' sizes as last laid out, in points.
+    static SIZES: PerWindow<RefCell<HashMap<NodeId, (f32, f32)>>> = const { PerWindow::new() };
+}
+
+fn of(slot: Slot) -> std::rc::Rc<RefCell<HashMap<NodeId, (f32, f32)>>> {
+    SIZES.with(|all| all.of(slot))
+}
+
+/// A further window's go with it.
+pub(crate) fn forget(slot: Slot) {
+    SIZES.with(|all| all.forget(slot));
 }
 
 /// A node as it is built: when it is the window's content, its laid-out size kept.
-pub(crate) fn element(e: El, n: &Node, id: NodeId) -> El {
+pub(crate) fn element(e: El, n: &Node, id: NodeId, slot: Slot) -> El {
     if !n.props.is_window_content || !crate::shape::on_window_thread() {
         return e;
     }
     e.on_layout_any_exact(move |[_, _, width, height], tx: &mut Tx| {
-        laid_out(id, (width, height));
+        laid_out(slot, id, (width, height));
         tx.live_only();
     })
 }
 
-/// The marked element `id` was laid out, on the window's thread.
-pub(crate) fn laid_out(id: NodeId, size: (f32, f32)) {
-    SIZES.with(|m| m.borrow_mut().insert(id, size));
+/// The marked element `id` was laid out in the window `slot`, on its thread.
+pub(crate) fn laid_out(slot: Slot, id: NodeId, size: (f32, f32)) {
+    of(slot).borrow_mut().insert(id, size);
 }
 
 /// After the window's tree is built: forget the nodes that left it.
 pub(crate) fn after_build(h: &Host) {
     let tree = h.tree();
-    SIZES.with(|m| m.borrow_mut().retain(|id, _| tree.nodes.get(id).is_some_and(|n| n.props.is_window_content)));
+    let is_in_it = |id: &NodeId| tree.nodes.get(id).is_some_and(|n| n.props.is_window_content) && tree.root_of(*id).is_some_and(|root| h.draws(root));
+    of(h.slot).borrow_mut().retain(|id, _| is_in_it(id));
 }
 
 /// The size the window takes to show `content`, laid out at `window` now, on a screen that gives
 /// it `room`. With no element marked, the content is the whole window. On the window's thread.
-pub(crate) fn window_size(content: ContentSize, window: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
+pub(crate) fn window_size(slot: Slot, content: ContentSize, window: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
     // Of one inside another (a frame's body and the card in it), the inner is the smaller.
     let area = |(width, height): &(f32, f32)| width * height;
-    let laid_out = SIZES.with(|m| m.borrow().values().copied().min_by(|a, b| area(a).total_cmp(&area(b)))).unwrap_or(window);
+    let laid_out = of(slot).borrow().values().copied().min_by(|a, b| area(a).total_cmp(&area(b))).unwrap_or(window);
     let around = ((window.0 - laid_out.0).max(0.0), (window.1 - laid_out.1).max(0.0));
-    window_size_for(content, around, crate::min_size::current(), room)
+    window_size_for(content, around, crate::min_size::current(slot), room)
 }
 
 /// The size a window is shown at that is to have `size`, on a screen that gives it `room`: within
 /// that, and never under its minimum.
-pub(crate) fn held_size(size: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
+pub(crate) fn held_size(slot: Slot, size: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
     let size = ContentSize { width: size.0, height: size.1, is_proportional: false };
-    window_size_for(size, (0.0, 0.0), crate::min_size::current(), room)
+    window_size_for(size, (0.0, 0.0), crate::min_size::current(slot), room)
 }

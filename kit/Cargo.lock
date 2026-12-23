@@ -916,6 +916,7 @@ dependencies = [
  "rune-render-fx",
  "rune-text",
  "rune-transfer",
+ "rune-window",
  "serde_json",
  "wayland-backend",
  "wayland-client",

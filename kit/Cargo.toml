@@ -100,6 +100,9 @@ rune-render-core = { git = "https://github.com/rougeos/rune", rev = "24870d5b491
 rune-render-fx = { git = "https://github.com/rougeos/rune", rev = "24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb" }
 rune-text = { git = "https://github.com/rougeos/rune", rev = "24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb" }
 rune-transfer = { git = "https://github.com/rougeos/rune", rev = "24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb" }
+# The display server's own objects of a window, which our compositor is told its shape and material by
+# (crates/backend-rune/src/windows.rs, Linux).
+rune-window = { git = "https://github.com/rougeos/rune", rev = "24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb" }
 # Its scroll bar component (the overlay scroll bar, set to our theme's tokens); none of the rest.
 rune-kit-core = { git = "https://github.com/rougeos/rune", rev = "24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb", default-features = false }
 

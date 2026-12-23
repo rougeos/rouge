@@ -21,14 +21,17 @@ impl Drawer {
             Drawer::Window(w) => w.update_if(f),
         }
     }
+}
 
-    /// One more frame, drawn even with nothing changed (present.rs).
-    pub fn draw_anyway(&self) {
-        self.update_if(|_h: &mut Host, tx: &mut Tx| {
-            tx.after_presented(|_h: &mut Host, _o, _tx: &mut Tx| {});
-            true
-        });
-    }
+/// One more frame of the surface or window `slot`, drawn even with nothing changed (present.rs):
+/// something told to the compositor goes with its commit.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn draw_anyway(slot: Slot) {
+    let Some(d) = of_slot(slot) else { return };
+    d.update_if(|_h: &mut Host, tx: &mut Tx| {
+        tx.after_presented(|_h: &mut Host, _o, _tx: &mut Tx| {});
+        true
+    });
 }
 
 /// The surface or window that draws `root`. None: the app's own state does, or nothing.
@@ -44,6 +47,14 @@ pub(crate) fn of_slot(slot: Slot) -> Option<Drawer> {
 /// Every surface, or every open window but the app's own, whose state is the app's (host.rs).
 pub(crate) fn others() -> Vec<Drawer> {
     if shell::active() { shell::all().into_iter().map(Drawer::Surface).collect() } else { windows::others().into_iter().map(Drawer::Window).collect() }
+}
+
+/// Every surface, or every open window, but `slot` is drawn again.
+pub(crate) fn redraw_others(slot: Slot) {
+    let slots = if shell::active() { shell::slots() } else { windows::open() };
+    for d in slots.into_iter().filter(|s| *s != slot).filter_map(of_slot) {
+        d.update_if(|_, _| true);
+    }
 }
 
 /// Each takes what the batches left it. Asked right after a batch is queued: the app's state then

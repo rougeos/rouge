@@ -25,6 +25,7 @@ use kit_core::shell::{EdgeAlign, Keyboard, Level, Pointer, ScreenEdge, ShellSurf
 use kit_core::tree::Place;
 use rune::{Availability, ContentSizing, DisplayTarget, ExclusiveZone, KeyPolicy, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, Tx, WaylandLayer, WaylandSurface};
 
+use crate::drawers::{self, Drawer};
 use crate::emit;
 use crate::host::{Left, OWN_WINDOW, Program, Share, Slot, unanswered};
 use crate::view::Host;
@@ -209,34 +210,9 @@ pub(crate) fn is_at_bottom(slot: Slot) -> bool {
     table().of_slot(slot).is_some_and(|s| s.asked.edge == Some(ScreenEdge::Bottom))
 }
 
-/// The surfaces other than `slot` run their views again.
-#[cfg(feature = "overlay-surfaces")]
-pub(crate) fn redraw_others(slot: Slot) {
-    let others: Vec<_> = table().surfaces.iter().filter(|s| s.slot != slot).map(|s| s.handle.clone()).collect();
-    for o in others {
-        o.update_if(|_, _| true);
-    }
-}
-
-/// Every surface is drawn again.
-pub(crate) fn redraw() {
-    for o in all() {
-        o.update_if(|_, _| true);
-    }
-}
-
-/// Each surface takes what the batches left it. Asked right after a batch is queued: the app's
-/// state then applies it and the surfaces take their shares in one turn of the loop. Asked only
-/// once it is applied ([`after_batch`]), they would wait for the next turn, a frame later while
-/// something moves.
-pub(crate) fn take_shares() {
-    for o in all() {
-        take_share(&o);
-    }
-}
-
-fn take_share(o: &OverlayHandle<Host>) {
-    o.update_if(|h: &mut Host, tx: &mut Tx| h.take_share(tx));
+/// Those of all the surfaces, as [`all`].
+pub(crate) fn slots() -> Vec<Slot> {
+    table().surfaces.iter().map(|s| s.slot).collect()
 }
 
 /// Notes the element the person used, when an event says so: a press, a key or text it took.
@@ -615,7 +591,7 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
             }
         }
         for s in &closing {
-            shares.entry(s.slot).or_default().closes = Some(s.handle.clone());
+            shares.entry(s.slot).or_default().closes = Some(Drawer::Surface(s.handle.clone()));
         }
 
         let drawing = |root: &NodeId| after.get(root).or_else(|| before.get(root)).copied();
@@ -650,7 +626,7 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
                 is_shown_by_one = true;
             }
             kept.entry(slot).or_default().add(share);
-            take_share(&s.handle);
+            drawers::take_share(&Drawer::Surface(s.handle.clone()));
         }
         waits_for_one = !is_shown_by_one && !table.surfaces.iter().any(Surface::is_requested);
     }

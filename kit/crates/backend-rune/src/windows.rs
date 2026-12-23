@@ -12,11 +12,13 @@
 //! others draw no frame for it ([`after_batch`]).
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use kit_core::tree::Place;
+use kit_core::props::WindowProps;
+use kit_core::protocol::WindowControls;
+use kit_core::tree::{Effect, Place};
 use kit_core::{NOWHERE, NodeId, ROOT};
 use rune::{AppHandle, Tx, WindowHandle};
 
@@ -114,6 +116,13 @@ pub(crate) fn open() -> Vec<Slot> {
     table().windows.iter().filter(|w| w.is_open).map(|w| w.slot).collect()
 }
 
+/// Those of them that show something, or are about to; every one when none does. What the inspect
+/// interface waits for.
+pub(crate) fn on_screen() -> Vec<Slot> {
+    let (empty, shown): (Vec<_>, Vec<_>) = open().into_iter().partition(|slot| crate::first_content::is_empty(*slot));
+    if shown.is_empty() { empty } else { shown }
+}
+
 /// The window used last, while one is open: the one a launch brings forward.
 pub(crate) fn used_last() -> Option<(Slot, AppHandle<Host>)> {
     table().last_used().map(|w| (w.slot, w.handle.clone()))
@@ -153,7 +162,7 @@ pub(crate) fn slot_with(node: NodeId) -> Option<Slot> {
     table().windows.iter().find(|w| w.is_open && w.node == Some(node)).map(|w| w.slot)
 }
 
-/// The open windows, each with its `id`, for the inspect interface.
+/// The windows open now, each with its `id`, for the inspect interface.
 pub(crate) fn named() -> Vec<(Slot, Option<String>)> {
     table().windows.iter().filter(|w| w.is_open).map(|w| (w.slot, w.id.clone())).collect()
 }
@@ -188,14 +197,10 @@ pub(crate) fn closed_by_person(slot: Slot) -> Option<NodeId> {
     node
 }
 
-/// The window that no node is in is open, or closed (`Request::Window`). Whether that changed it.
-pub(crate) fn set_own_open(is_open: bool) -> bool {
-    table().get(OWN_WINDOW).is_some_and(|w| std::mem::replace(&mut w.is_open, is_open) != is_open)
-}
-
-/// Whether the tree has a node for a window, in one or not.
-pub(crate) fn has_nodes(h: &Host) -> bool {
-    h.tree().windows().next().is_some()
+/// Whether the close of a window only hides it: the app's own, whose state is the program's and would
+/// end with it, in an app that ends with its last window.
+pub(crate) fn is_kept(slot: Slot) -> bool {
+    slot == OWN_WINDOW && !crate::closing::runs_without_window()
 }
 
 // ------------------------------------------------------------------ which window draws what
@@ -285,7 +290,7 @@ fn place(windows: &[Has], asked: &[(NodeId, Option<&str>)], goes_on: bool) -> Pl
 /// After a batch has been applied to the tree, by the app's own state `h`: opens the windows of the
 /// nodes that came, closes those of the nodes that went, and leaves each its share of what the batch
 /// asks. The app's own window's is for `h` to take next.
-pub(crate) fn after_batch(h: &mut Host, batch: Left) {
+pub(crate) fn after_batch(h: &mut Host, mut batch: Left) {
     let program = h.program.clone();
     let asked: Vec<(NodeId, Option<String>)> = program.tree().windows().map(|(node, id)| (node, id.map(str::to_string))).collect();
     let (before, after, changed);
@@ -352,31 +357,14 @@ pub(crate) fn after_batch(h: &mut Host, batch: Left) {
         opens(h, slot);
     }
 
-    let mut shares: HashMap<Slot, Share> = HashMap::new();
-    for slot in changed {
-        let share = shares.entry(slot).or_default();
-        share.root = after.iter().find(|(_, s)| **s == slot).map(|(root, _)| *root).or(Some(NOWHERE));
-        share.is_changed = true;
-    }
-    // What was in a node that went is still its window's: an editor to forget, say.
-    let drawing = |root: &NodeId| after.get(root).or_else(|| before.get(root)).copied();
-    for slot in batch.touched.iter().filter_map(drawing) {
-        shares.entry(slot).or_default().is_changed = true;
-    }
-    let mut undrawn = Vec::new();
-    for (place, effect) in batch.effects {
-        match place {
-            Place::Root(root) => match drawing(&root) {
-                Some(slot) => shares.entry(slot).or_default().effects.push(effect),
-                None => undrawn.push(effect),
-            },
-            Place::EveryRoot => after.values().for_each(|slot| shares.entry(*slot).or_default().effects.push(effect.clone())),
-            Place::Program => {}
-        }
-    }
+    let (effects, touched) = (std::mem::take(&mut batch.effects), std::mem::take(&mut batch.touched));
+    let (mut shares, undrawn) = share_out(effects, touched, changed, &before, &after);
     for slot in &closes {
         shares.entry(*slot).or_default().closes = of_slot(*slot).map(Drawer::Window);
     }
+    // The app's own takes a share of every batch: an interface built before a window's element said
+    // what the app says of it sends that beside the tree (`heed`).
+    shares.entry(OWN_WINDOW).or_default();
     let open = open();
     let is_shown_by_one = shares.iter().any(|(slot, share)| share.is_changed && open.contains(slot));
     if !is_shown_by_one {
@@ -404,6 +392,132 @@ pub(crate) fn after_batch(h: &mut Host, batch: Left) {
     }
 }
 
+/// What the app says of the window that `h` draws, heard after its share of a batch: its name, what
+/// the person may do with it, its sizes, and with its content whether it is shown. Whether it is to be
+/// drawn again for that.
+pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
+    let slot = h.slot;
+    let (has_content, said) = {
+        let tree = h.tree();
+        (tree.has_content(h.root), tree.window_props(h.root).cloned().unwrap_or_default())
+    };
+    let said = match h.program.said.borrow().clone().filter(|_| slot == OWN_WINDOW) {
+        Some(beside) => WindowProps { id: said.id, title: said.title, ..beside },
+        None => said,
+    };
+    crate::window::call(h, said.title, tx);
+    // Its first content, and the frame that shows it (KIT_TRACE_LAUNCH).
+    crate::launches::first_content(slot, has_content, tx);
+    let may = WindowControls { closable: said.closable, minimizable: said.minimizable };
+    if crate::window::set_controls(slot, may) {
+        crate::shape::controls_said(may, tx);
+    }
+    let size = |size: &(f32, f32)| size.0 > 0.0 && size.1 > 0.0;
+    let is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), tx);
+    // Its first present waits for content (first_content.rs, T590).
+    let says = crate::first_content::Says {
+        loading: said.loading,
+        first_size: said.first_size.filter(size),
+        content_size: said.content_size.filter(|c| size(&(c.width, c.height))),
+        tells_late: said.tells_late_size,
+    };
+    if crate::first_content::applied(slot, has_content, says) && h.follows_a_size() {
+        crate::first_content::lay_out_held(slot);
+    }
+    is_drawn_again
+}
+
+/// What a batch leaves each window to do, from the roots its effects are about and those it `touched`:
+/// `before` and `after` say which window drew each root, `changed` those that draw another from here
+/// on. And the effects of roots that no window draws.
+fn share_out(
+    effects: Vec<(Place, Effect)>,
+    touched: Vec<NodeId>,
+    changed: Vec<Slot>,
+    before: &HashMap<NodeId, Slot>,
+    after: &HashMap<NodeId, Slot>,
+) -> (HashMap<Slot, Share>, Vec<Effect>) {
+    let mut shares: HashMap<Slot, Share> = HashMap::new();
+    for slot in changed {
+        let share = shares.entry(slot).or_default();
+        share.root = after.iter().find(|(_, s)| **s == slot).map(|(root, _)| *root).or(Some(NOWHERE));
+        share.is_changed = true;
+    }
+    // Everything at the top is one window's when the tree has no node for one ([`ROOT`]). What was in
+    // a node that went is still its window's: an editor to forget, say.
+    let drawing = |root: &NodeId| after.get(root).or_else(|| after.get(&ROOT)).or_else(|| before.get(root)).copied();
+    for slot in touched.iter().filter_map(drawing) {
+        shares.entry(slot).or_default().is_changed = true;
+    }
+    let mut undrawn = Vec::new();
+    for (place, effect) in effects {
+        match place {
+            Place::Root(root) => match drawing(&root) {
+                Some(slot) => shares.entry(slot).or_default().effects.push(effect),
+                None => undrawn.push(effect),
+            },
+            Place::EveryRoot => after.values().for_each(|slot| shares.entry(*slot).or_default().effects.push(effect.clone())),
+            Place::Program => {}
+        }
+    }
+    (shares, undrawn)
+}
+
+/// The app opens or closes the window that no node is in (`Request::Window`), after the batches sent
+/// before it. One with a node opens and closes with that. Whether it is to be drawn again.
+pub(crate) fn ask_open(h: &mut Host, is_open: bool, tx: &mut Tx) -> bool {
+    if h.tree().windows().next().is_some() {
+        return false;
+    }
+    // The answer to a held close: the window goes on, with what the app has put in it, or goes.
+    if end_hold(OWN_WINDOW, None) {
+        crate::trace_window("close-answered", &format!(r#""open":{is_open}"#));
+    }
+    let is_changed = {
+        let t = &mut *table();
+        t.uses += 1;
+        let uses = t.uses;
+        t.get(OWN_WINDOW).is_some_and(|w| {
+            w.used = uses;
+            std::mem::replace(&mut w.is_open, is_open) != is_open
+        })
+    };
+    if !is_changed {
+        return false;
+    }
+    if is_open {
+        opens(h, OWN_WINDOW);
+        return heed(h, tx);
+    }
+    close(OWN_WINDOW);
+    if !is_any_open() {
+        crate::busy::window_gone();
+    }
+    false
+}
+
+/// The app's Close Window command (`Request::CloseWindow`): the window with the node `root`, or
+/// without one that the person used last, closes as if they had asked for it.
+pub(crate) fn ask_close(root: Option<NodeId>) {
+    let slot = match root {
+        Some(root) => slot_with(root),
+        None => used_last().map(|(slot, _)| slot),
+    };
+    let Some((slot, handle)) = slot.and_then(|slot| Some((slot, of_slot(slot)?))) else { return };
+    handle.update_if(move |h: &mut Host, tx: &mut Tx| {
+        if is_open(slot) && matches!(crate::closing::close_requested(h, tx), rune::CloseResponse::Close) {
+            close(slot);
+        }
+        false
+    });
+}
+
+/// An app's thread connects: what the one before said of its window beside the tree is not this one's.
+pub(crate) fn connected(h: &mut Host, tx: &mut Tx) -> bool {
+    let said = h.program.said.take();
+    said.is_some() && heed(h, tx)
+}
+
 /// A further window, with a state of its own that draws nothing until it takes its share.
 fn make(program: &Rc<Program>, slot: Slot) -> AppHandle<Host> {
     let app = crate::app_for(slot).with_state(Host::of_window(program, slot)).on_close(|h: &mut Host, _tx| gone(h)).on_open_failed(failed);
@@ -423,19 +537,20 @@ fn make(program: &Rc<Program>, slot: Slot) -> AppHandle<Host> {
 /// answers. The renderer does both after this turn.
 pub(crate) fn opens(h: &mut Host, slot: Slot) {
     crate::first_content::window_made(slot);
+    crate::launches::forget_first_content(slot);
     let Some(handle) = of_slot(slot) else { return };
     if slot == OWN_WINDOW {
         crate::activation::opened(h);
         crate::launches::show(&handle);
     } else {
-        crate::launches::start_window(&handle);
+        crate::launches::made(&handle);
     }
 }
 
-/// The window closes: the person asked for it, or the app took its node away. The app's own is hidden
-/// where a close would end its state, the program's, with it: in an app that ends with its last window.
-pub(crate) fn close(slot: Slot, handle: &AppHandle<Host>) {
-    if slot == OWN_WINDOW && !crate::closing::runs_without_window() {
+/// The window closes: the person asked for it, or the app took its node away.
+pub(crate) fn close(slot: Slot) {
+    let Some(handle) = of_slot(slot) else { return };
+    if is_kept(slot) {
         // The renderer calls no hook of a close for it.
         #[cfg(feature = "overlay-surfaces")]
         crate::popups::parent_closed(slot);
@@ -453,51 +568,61 @@ fn gone(h: &mut Host) {
     let share = h.program.shares.borrow_mut().remove(&slot);
     unanswered(share.map(|s| s.effects).unwrap_or_default());
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::window_gone(slot);
+    crate::popups::forget(slot);
     crate::shape::forget(slot);
     crate::material::forget(slot);
     crate::window::forget(slot);
     crate::content_size::forget(slot);
     crate::resized::forget(slot);
     crate::first_content::forget(slot);
+    crate::launches::forget_first_content(slot);
     crate::min_size::forget(slot);
 }
 
 /// A further window could not be made: the app is told that it closed, and the others stay. With none
 /// left, an app that ends with its last window ends.
-fn failed(h: &mut Host, why: &str, tx: &mut Tx) {
+fn failed(h: &mut Host, why: &str, _tx: &mut Tx) {
     eprintln!("kit: a window could not be opened: {why}");
-    crate::closing::could_not_open(h.slot, tx);
+    crate::closing::could_not_open(h.slot);
 }
 
 // ------------------------------------------------------------------ what a module keeps of each
 
-/// What a module keeps of each window, on the drawing thread.
-pub(crate) struct PerWindow<T>(RefCell<BTreeMap<Slot, Rc<T>>>);
+/// What a module keeps of each window, on the drawing thread. A list: it is read for elements as they
+/// are built, and an app has a few windows.
+pub(crate) struct PerWindow<T>(RefCell<Vec<(Slot, Rc<T>)>>);
 
 impl<T: Default> PerWindow<T> {
     pub(crate) const fn new() -> Self {
-        PerWindow(RefCell::new(BTreeMap::new()))
+        PerWindow(RefCell::new(Vec::new()))
     }
 
     pub(crate) fn of(&self, slot: Slot) -> Rc<T> {
-        self.0.borrow_mut().entry(slot).or_default().clone()
+        let mut all = self.0.borrow_mut();
+        if let Some((_, kept)) = all.iter().find(|(s, _)| *s == slot) {
+            return kept.clone();
+        }
+        let new = Rc::new(T::default());
+        all.push((slot, new.clone()));
+        new
     }
 
     pub(crate) fn forget(&self, slot: Slot) {
-        let gone = self.0.borrow_mut().remove(&slot);
+        let mut all = self.0.borrow_mut();
+        let gone = all.iter().position(|(s, _)| *s == slot).map(|i| all.remove(i));
+        drop(all);
         drop(gone);
     }
 }
 
 thread_local! {
     /// The renderer's own window for each of ours, from its making to its release.
-    static MADE: RefCell<BTreeMap<Slot, WindowHandle>> = const { RefCell::new(BTreeMap::new()) };
+    static MADE: RefCell<Vec<(Slot, WindowHandle)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// A window was made, before its first frame (the renderer's hook, on the drawing thread).
 pub(crate) fn made(slot: Slot, window: &WindowHandle) {
-    MADE.with(|m| m.borrow_mut().insert(slot, window.clone()));
+    MADE.with(|m| m.borrow_mut().push((slot, window.clone())));
     crate::shape::window_opened(slot);
     crate::resized::window_opened(slot);
 }
@@ -512,15 +637,16 @@ pub(crate) fn made(slot: Slot, window: &WindowHandle) {
 /// compositor ended the app ("the toplevel is gone"); or it wrote to a surface already freed (T668,
 /// T766).
 pub(crate) fn released(slot: Slot) {
-    MADE.with(|m| m.borrow_mut().remove(&slot));
+    MADE.with(|m| m.borrow_mut().retain(|(s, _)| *s != slot));
     crate::shape::window_released(slot);
     crate::material::window_released(slot);
 }
 
 /// The renderer's own window, while it is there: not once it is released, though the renderer may hold
 /// it for a moment more (its painter's thread does).
+#[cfg(target_os = "linux")]
 pub(crate) fn native(slot: Slot) -> Option<std::sync::Arc<rune_window::window::Window>> {
-    MADE.with(|m| m.borrow().get(&slot).and_then(WindowHandle::native_window))
+    MADE.with(|m| m.borrow().iter().find(|(s, _)| *s == slot).and_then(|(_, w)| w.native_window()))
 }
 
 #[cfg(test)]
@@ -576,6 +702,30 @@ mod tests {
         let one = [open(0, Some(5), BROWSER)];
         assert_eq!(place(&one, &[(9, BROWSER), (5, BROWSER)], false), Placed { to: vec![(5, To::Window(0))], closes: vec![], seconds: vec![9] });
         assert_eq!(place(&[open(0, None, None)], &[(5, None), (9, None)], false), Placed { to: vec![(5, To::Window(0))], closes: vec![], seconds: vec![9] });
+    }
+
+    #[test]
+    fn a_batch_is_each_windows_own() {
+        let drawn = |by: &[(NodeId, Slot)]| by.iter().copied().collect::<HashMap<_, _>>();
+        let share = |effects: Vec<(Place, Effect)>, touched: &[NodeId], changed: &[Slot], before: &[(NodeId, Slot)], after: &[(NodeId, Slot)]| {
+            let (shares, undrawn) = share_out(effects, touched.to_vec(), changed.to_vec(), &drawn(before), &drawn(after));
+            let mut shares: Vec<_> = shares.into_iter().map(|(slot, s)| (slot, s.root, s.is_changed, s.effects)).collect();
+            shares.sort_by_key(|s| s.0);
+            (shares, undrawn)
+        };
+        let two = [(5, 0), (9, 1)];
+        // What changed in one asks nothing of the other.
+        assert_eq!(share(vec![(Place::Root(9), Effect::InputCreated(10))], &[9], &[], &two, &two), (vec![(1, None, true, vec![Effect::InputCreated(10)])], vec![]));
+        // With no node for a window, all that is at the top is the one's, whatever it is.
+        assert_eq!(share(vec![(Place::Root(2), Effect::Blur)], &[ROOT, 2], &[], &[(ROOT, 0)], &[(ROOT, 0)]).0, vec![(0, None, true, vec![Effect::Blur])]);
+        // One closes, its node gone: what went with it is its own to forget.
+        let (shares, _) = share(vec![(Place::Root(9), Effect::InputRemoved(10))], &[9], &[1], &two, &[(5, 0)]);
+        assert_eq!(shares, vec![(1, Some(NOWHERE), true, vec![Effect::InputRemoved(10)])]);
+        // Another node takes its place in the window.
+        let (shares, _) = share(vec![(Place::Root(5), Effect::InputRemoved(6)), (Place::Root(12), Effect::InputCreated(13))], &[5, 12], &[0], &two, &[(12, 0), (9, 1)]);
+        assert_eq!(shares, vec![(0, Some(12), true, vec![Effect::InputRemoved(6), Effect::InputCreated(13)])]);
+        // Asked of a second one of the same `id`, which is not drawn.
+        assert_eq!(share(vec![(Place::Root(20), Effect::FocusFirst(21, 1))], &[20], &[], &two, &two), (vec![], vec![Effect::FocusFirst(21, 1)]));
     }
 
     #[test]

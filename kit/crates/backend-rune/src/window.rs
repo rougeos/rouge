@@ -16,7 +16,7 @@
 //! Elsewhere the request changes nothing for now: the window keeps its frame, nothing moves it
 //! from the content, and the controls' element takes no room.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -25,25 +25,41 @@ use kit_core::backend::TitleBar;
 use kit_core::protocol::WindowControls;
 use rune::{App, Chrome, Cx, El, Titlebar, Tx, WindowOptions};
 
-use crate::view::Host;
+use crate::host::{Host, Slot};
+use crate::windows::PerWindow;
 
-/// The window was opened without its title bar on a platform where that means something.
+/// The windows are opened without their title bar on a platform where that means something.
 static FRAMELESS: AtomicBool = AtomicBool::new(false);
-/// The app asked for the window without its title bar, wherever it runs.
+/// The app asked for its windows without their title bar, wherever it runs.
 static ASKED_HIDDEN: AtomicBool = AtomicBool::new(false);
-/// What the person may do with the window, as the app's open `<Window>` last said it
-/// ([`set_controls`]).
-static CLOSABLE: AtomicBool = AtomicBool::new(true);
-static MINIMIZABLE: AtomicBool = AtomicBool::new(true);
 /// The app's name, for a window that the app gives no title.
 static APP_NAME: OnceLock<&'static str> = OnceLock::new();
 
+/// A window's own controls.
+#[derive(Default)]
+struct Controls {
+    /// Where they end, from its start edge, in the last view run: the renderer's titlebar inset (0
+    /// when none are over the content).
+    inset: Cell<f32>,
+    /// The element that asked for them, as last built.
+    asked: Cell<Option<NodeId>>,
+    /// What the person may not do with it, as the app last said ([`set_controls`]).
+    is_close_off: Cell<bool>,
+    is_minimize_off: Cell<bool>,
+    drawn_on: RefCell<Option<DrawnOn>>,
+}
+
 thread_local! {
-    /// Where the window's controls end, from its start edge, in the last view run: the
-    /// renderer's titlebar inset (0 when none are over the content).
-    static INSET: Cell<f32> = const { Cell::new(0.0) };
-    /// The element that asked for the controls, as last built.
-    static ASKED: Cell<Option<NodeId>> = const { Cell::new(None) };
+    static CONTROLS: PerWindow<Controls> = const { PerWindow::new() };
+}
+
+fn of(slot: Slot) -> std::rc::Rc<Controls> {
+    CONTROLS.with(|all| all.of(slot))
+}
+
+/// A further window's go with it.
+pub(crate) fn forget(slot: Slot) {
+    CONTROLS.with(|all| all.forget(slot));
 }
 
 /// The bar's height the window opens with, until the app's element places the controls: the
@@ -55,29 +71,41 @@ const OPENING_BAR: f32 = 44.0;
 /// apart (windowFrame.tsx). The compositor draws its own buttons centered in it.
 const SHAPED_CONTROLS: f32 = 52.0;
 
-/// The app's own name, by which its window opens.
+/// The app's own name, by which its windows open.
 pub(crate) fn app_is_called(name: &'static str) {
     let _ = APP_NAME.set(name);
 }
 
-/// The window is called as its element says, or else as the app is: where the desktop lists windows,
-/// in the platform's title bar, and by a screen reader.
-pub(crate) fn call_by_its_name(h: &mut Host, tx: &mut Tx) {
-    let title = h.tree().window_name(h.root).and_then(|n| n.title.clone());
+pub(crate) fn app_name() -> &'static str {
+    APP_NAME.get().copied().unwrap_or_default()
+}
+
+/// The window is called `title`, or else as the app is: where the desktop lists windows, in the
+/// platform's title bar, and by a screen reader.
+pub(crate) fn call(h: &mut Host, title: Option<String>, tx: &mut Tx) {
     if h.title != title {
-        tx.set_title(title.as_deref().or(APP_NAME.get().copied()).unwrap_or_default());
+        tx.set_title(title.as_deref().unwrap_or(app_name()));
         h.title = title;
     }
 }
 
-/// The window's frame for `title_bar`; `shell`: the app opens no window.
-pub(crate) fn apply(app: App<Host>, title_bar: TitleBar, shell: bool) -> App<Host> {
-    ASKED_HIDDEN.store(title_bar == TitleBar::Hidden, Ordering::Relaxed);
-    if cfg!(target_os = "macos") && title_bar == TitleBar::Hidden {
-        FRAMELESS.store(true, Ordering::Relaxed);
+/// At the app's start, before its window: how its windows' frames are asked for, and whether our
+/// compositor is there to draw their shape. `shell`: the app opens no window.
+pub(crate) fn start(title_bar: TitleBar, shell: bool) {
+    let is_hidden = title_bar == TitleBar::Hidden;
+    ASKED_HIDDEN.store(is_hidden, Ordering::Relaxed);
+    FRAMELESS.store(cfg!(target_os = "macos") && is_hidden, Ordering::Relaxed);
+    if cfg!(target_os = "linux") && is_hidden {
+        crate::shape::probe(shell);
+    }
+}
+
+/// The frame of one of the app's windows, once [`start`] has said which.
+pub(crate) fn apply(app: App<Host>) -> App<Host> {
+    if frameless() {
         return app.chrome(Chrome { full_size_content: true, drag_regions: true, traffic_lights: None }).titlebar(Titlebar::new(OPENING_BAR));
     }
-    if cfg!(target_os = "linux") && title_bar == TitleBar::Hidden && crate::shape::probe(shell) {
+    if crate::shape::active() {
         // Bare: no decorations (the compositor is asked for none of its own), no frame of the
         // renderer's, and `.window_drag()` moving the window while we answer. Transparent: a
         // frame whose chrome is the material (material.rs) is drawn translucent over the
@@ -96,35 +124,25 @@ pub(crate) fn frameless() -> bool {
     FRAMELESS.load(Ordering::Relaxed)
 }
 
-/// The app's word on the person's close and minimize, from the batch that carries it.
-pub(crate) fn set_controls(c: WindowControls) {
-    CLOSABLE.store(c.closable, Ordering::Relaxed);
-    MINIMIZABLE.store(c.minimizable, Ordering::Relaxed);
+/// The app's word on the person's close and minimize of the window. Whether it is another.
+pub(crate) fn set_controls(slot: Slot, c: WindowControls) -> bool {
+    let w = of(slot);
+    let was = (w.is_close_off.replace(!c.closable), w.is_minimize_off.replace(!c.minimizable));
     #[cfg(target_os = "macos")]
-    macos::set_buttons(controls());
+    macos::set_buttons(controls(slot));
+    was != (!c.closable, !c.minimizable)
 }
 
-/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it, which sends its
-/// word only when it is another. Nothing is told or drawn for it here, as nothing changes: the one
-/// before has ended, so both held already ([`controls`]) and were told with the busy frame.
-pub(crate) fn connected() {
-    CLOSABLE.store(true, Ordering::Relaxed);
-    MINIMIZABLE.store(true, Ordering::Relaxed);
-}
-
-/// What the person may do with the window now: what the app said, while it answers. Once its window
-/// is drawn busy, or its thread has ended, it could not take its word back: both then.
-pub(crate) fn controls() -> WindowControls {
-    let has_word = !crate::busy::shown();
-    WindowControls {
-        closable: CLOSABLE.load(Ordering::Relaxed) || !has_word,
-        minimizable: MINIMIZABLE.load(Ordering::Relaxed) || !has_word,
-    }
+/// What the person may do with the window now: what the app said, while it answers. Once it is drawn
+/// busy, or its thread has ended, it could not take its word back: both then.
+pub(crate) fn controls(slot: Slot) -> WindowControls {
+    let (w, has_word) = (of(slot), !crate::busy::shown());
+    WindowControls { closable: !w.is_close_off.get() || !has_word, minimizable: !w.is_minimize_off.get() || !has_word }
 }
 
 /// Whether a close the person asks for does nothing.
-pub(crate) fn refuses_close() -> bool {
-    !controls().closable
+pub(crate) fn refuses_close(slot: Slot) -> bool {
+    !controls(slot).closable
 }
 
 /// What draws the window, as the inspect's `window` request reports it and the log says when it
@@ -139,11 +157,9 @@ struct DrawnOn {
     why: Option<&'static str>,
 }
 
-static DRAWN_ON: std::sync::Mutex<Option<DrawnOn>> = std::sync::Mutex::new(None);
-
 /// Reads what draws the window, at each build: the renderer settles it per window and says why it
 /// gave the GPU up. One line on the log when it changes.
-fn read_drawn_on(cx: &Cx<Host>) {
+fn read_drawn_on(w: &Controls, cx: &Cx<Host>) {
     let on = match cx.render_tier() {
         None => "pending",
         Some(rune::RenderTier::HardwareGpu) => "gpu",
@@ -154,7 +170,7 @@ fn read_drawn_on(cx: &Cx<Host>) {
     let notes = rune::marks::notes();
     let note = |key: &str| notes.iter().find(|(k, _)| *k == key).map(|(_, v)| *v);
     let now = DrawnOn { on, gpu: note("adapter"), why: note("gpu.window.why") };
-    let mut last = DRAWN_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut last = w.drawn_on.borrow_mut();
     if last.as_ref() != Some(&now) {
         let gpu = now.gpu.map(|g| format!(" (GPU: {g})")).unwrap_or_default();
         let why = now.why.map(|w| format!("; the GPU was given up: {w}")).unwrap_or_default();
@@ -164,8 +180,9 @@ fn read_drawn_on(cx: &Cx<Host>) {
 }
 
 /// Before the tree is built: what the window's controls take, for the elements that hold them.
-pub(crate) fn before_build(cx: &Cx<Host>) {
-    read_drawn_on(cx);
+pub(crate) fn before_build(slot: Slot, cx: &Cx<Host>) {
+    let w = of(slot);
+    read_drawn_on(&w, cx);
     crate::shape::window_view();
     // On our compositor, the controls are over the content except in full screen (none there).
     let inset = if frameless() {
@@ -175,21 +192,22 @@ pub(crate) fn before_build(cx: &Cx<Host>) {
     } else {
         0.0
     };
-    INSET.with(|i| i.set(inset));
+    w.inset.set(inset);
 }
 
 /// A value that changes when what the controls take does, for the built subtrees' versions:
 /// an element that holds them is built again when it changes (entering full screen).
-pub(crate) fn version() -> u64 {
-    INSET.with(|i| i.get().to_bits() as u64)
+pub(crate) fn version(slot: Slot) -> u64 {
+    of(slot).inset.get().to_bits() as u64
 }
 
 /// The element that holds the controls, asking for them at `start` from the window's start
 /// edge: as wide as they are, from `start` to their end edge, or taking no room when the window
 /// has none over its content.
-pub(crate) fn holder(e: El, id: NodeId, start: f32) -> El {
-    ASKED.with(|a| a.set(Some(id)));
-    let inset = INSET.with(Cell::get);
+pub(crate) fn holder(e: El, slot: Slot, id: NodeId, start: f32) -> El {
+    let w = of(slot);
+    w.asked.set(Some(id));
+    let inset = w.inset.get();
     if crate::shape::active() {
         // The controls' own width, wherever the element is (the compositor puts them on it).
         return if inset > 0.0 { e.w(inset).min_w(inset) } else { e.hidden(true) };
@@ -210,14 +228,14 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     crate::material::after_build(h);
     // A window just opened has all its buttons, and one drawn busy gets them back.
     #[cfg(target_os = "macos")]
-    macos::set_buttons(controls());
+    macos::set_buttons(controls(h.slot));
     crate::content_size::after_build(h);
     if !frameless() {
         return;
     }
-    let asked = ASKED.with(Cell::get).and_then(|id| h.tree().nodes.get(&id)?.props.window_controls);
-    let Some(c) = asked else {
-        ASKED.with(|a| a.set(None));
+    let w = of(h.slot);
+    let Some(c) = w.asked.get().and_then(|id| h.tree().nodes.get(&id)?.props.window_controls) else {
+        w.asked.set(None);
         return;
     };
     // The renderer places the buttons by their frame's top: the frame's own height, read from
@@ -235,7 +253,7 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
 /// (null where nothing is asked), the frames of its own controls over the content, whether the
 /// person may close and minimize it (`closable`, `minimizable`; `buttons`: which of macOS's close,
 /// minimize and zoom buttons take a press), and what draws it (`drawnOn`, as of the last build).
-pub(crate) fn report() -> serde_json::Value {
+pub(crate) fn report(slot: Slot) -> serde_json::Value {
     #[cfg(target_os = "macos")]
     let (controls, full_screen) = macos::controls();
     #[cfg(not(target_os = "macos"))]
@@ -244,14 +262,14 @@ pub(crate) fn report() -> serde_json::Value {
     let buttons = macos::enabled_buttons();
     #[cfg(not(target_os = "macos"))]
     let buttons: Option<[bool; 3]> = None;
-    let may = self::controls();
-    let drawn = DRAWN_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or_default();
+    let may = self::controls(slot);
+    let drawn = of(slot).drawn_on.borrow().clone().unwrap_or_default();
     serde_json::json!({
         "titleBar": if ASKED_HIDDEN.load(Ordering::Relaxed) { "hidden" } else { "shown" },
         "frameless": frameless(),
         "shaped": crate::shape::active(),
-        "shape": crate::shape::report(),
-        "material": crate::material::report(),
+        "shape": crate::shape::report(slot),
+        "material": crate::material::report(slot),
         "controls": controls,
         "closable": may.closable,
         "minimizable": may.minimizable,
