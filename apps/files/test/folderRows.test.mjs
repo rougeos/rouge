@@ -59,11 +59,13 @@ test("an evicted folder returns a fresh index for a replacement under the same n
   await cache.preload("Photos");
   const previous = folderRows(cache.get("Photos"), "ascending", "");
   assert.equal(previous.byName.get(key).kind, "file");
-  for (let i = 0; i < 20 && cache.get("Photos"); i++) {
+  // A refresh hides the snapshot from a new reader. A current reader
+  // still sees the previous listing until the cache actually drops it.
+  for (let i = 0; i < 20 && cache.get("Photos", true); i++) {
     await mkdir(join(home, String(i)));
     await cache.preload(String(i));
   }
-  assert.equal(cache.get("Photos"), undefined);
+  assert.equal(cache.get("Photos", true), undefined);
   await rm(join(home, "Photos", key));
   await mkdir(join(home, "Photos", key));
   await cache.preload("Photos");
