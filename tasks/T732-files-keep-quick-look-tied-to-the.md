@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:57Z
-blocked: Verified the mount regression, interrupted render and early dismissal in both local logs for 2b8d7ef98. Waiting for hosted checks with Kit T102.
+updated: 2026-12-23T11:18Z
+blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
 parent: T709
 ---
 
@@ -52,3 +52,4 @@ The other views must keep their own selections and a Save draft when a caller le
 - 2026-12-23T10:57Z Combined 2b8d7ef98 Linux arm64 was submitted and started in the same second, 10:57:06 UTC. The full Files run took 6.93 seconds, passing 88 of 92. No failures. All selection, lifetime and remount checks passed.
   - Four cases require native Kit. Three exercise rename, preservation and a concurrent create. One opens exact byte names without following links. These remain for hosted checks.
 - 2026-12-23T10:57Z blocked: Verified the mount regression, interrupted render and early dismissal in both local logs for 2b8d7ef98. Waiting for hosted checks with Kit T102.
+- 2026-12-23T11:18Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.

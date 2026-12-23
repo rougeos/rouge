@@ -1,11 +1,11 @@
 ---
 id: T681
 title: Pictures: one call to the picture helper for every app
-status: queued
+status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:44Z
+updated: 2026-12-23T11:41Z
 ---
 
 ## Goal
@@ -94,3 +94,31 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
   - One picture being looked at means one for each panel shown. Panels do not know of each other, and the library keeps no shared place for them.
   - A panel ends its earlier read when its item changes or it closes. Files does no canceling of its own for the panel; it says which item each view shows.
   - The check is for one panel: twenty quick changes, never two helpers that both go on, and the last item is shown.
+- 2026-12-23T11:15Z Asked by the Preview side for a later thumbnail cache (T758): the checked pixels themselves, to save them
+  - Proposed: a second function, readPixels, with the same request and the same answers, giving width, height and rgba in place of a DecodedImage.
+  - readPicture stays as settled. Not needed now; the kit coordinator says whether and when.
+- 2026-12-23T11:16Z The written interface is with the kit coordinator to read; no code
+  - It has the settled call, how the helper is started and its answer checked, canceling, the panel's step, the Flatpak step, the checks and what is measured.
+  - Found: an app cannot read its window's scale, and the call asks for display pixels. Proposed that useDisplayScale (T668) is built whatever the answer on T685 is.
+  - Asked: the package's name, where the checks with the real helper run, whether the panel shows a PDF's first page.
+  - In a Flatpak the call is a step of its own; until then it answers unsupported there.
+- 2026-12-23T11:24Z started
+- 2026-12-23T11:24Z Step 1 is written: readPicture in a package of its own, @rouge-kit/pictures, on kit/t681-pictures at 35738c8dd
+  - 36 checks pass on macOS against a stand-in for the helper: each broken answer is refused for its own reason, and a canceled call answers only once the program has gone. The same checks are in line on Linux.
+  - Added to the interface: noRoom, for an app that already holds too many decoded pictures. It is no fault of the file.
+  - A failure is logged without the file's name or path.
+  - Not checked: the real helper. Nothing uses the call yet.
+  - Ruled: useDisplayScale is built whatever the answer on T685 is, as a task of its own; the checks with the real helper are a script run by the base's image tests.
+- 2026-12-23T11:27Z A script for the checks with the real helper is written, for the base's image tests: packages/pictures/test/realHelper.mjs, at 086279893
+  - It runs the code that apps run, with Node alone. It has not met the real helper, nor run on Linux yet.
+  - The build machine takes no new job for now (13 GB free, a run needs 15); told to the coordinator. The first Linux job of the 36 checks is still in line.
+- 2026-12-23T11:30Z The 36 checks of readPicture pass on Linux too, three times of three (job 20261223-112441-e91d at 35738c8dd)
+  - The same at the new head 086279893, and a trial of the real-helper script with a correct stand-in, are in job 20261223-113020-a3c0.
+  - The OS side runs the script against the real helper in its next set on the x86_64 test machine.
+- 2026-12-23T11:41Z The call gives up a helper that hangs: 15 s, at a5ce1c0ba on kit/t681-pictures.
+  - The helper's own limit is 10 s and is kept by the helper itself; nothing outside ends one that sleeps.
+  - Answer: failed, with the reason in the log. The interface is the same.
+  - Five new checks; four of them fail with the limit taken out, the fifth looks for a timer left behind.
+  - 41 of 41 pass on the Mac, three times. Not yet run on Linux at this commit.
+  - The script for the base's image tests ran on Linux (arm64) at the commit before, with a stand-in helper: 15 of 15 lines pass, and it fails when there is no helper.
+  - Still open: the real helper.

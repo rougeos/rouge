@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:35Z
+updated: 2026-12-23T12:17Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page Mac menus: three ways
@@ -21,26 +21,27 @@ A trial, behind a switch: on macOS, a menu, a context menu and a select's list a
 
 ## Choice
 
-Should our apps use the Mac's own menus when they run on a Mac?
+You were right: the Mac's menus do have icons and red items. Our first trial had left them out, and what we told you was wrong. They work now, with our icons, red for Delete, and the width and gap of our own menus. Open Preview shows the new pictures.
 
-You suggested it on 2026-12-22. It now works behind a switch, and Open Preview shows our menus and the Mac's side by side.
+When our apps run on a Mac, whose menus should they use?
 
-Better with the Mac's own:
-(a) Command-W works while a menu is open, and a press on the desktop no longer moves your windows aside. These are the two faults ours have there.
-(b) Menus leave the window at its edges, and keys and typing to find an item are the Mac's own.
+The Mac's own are better in three things. Command-W works while a menu is open. A press on the desktop no longer moves your windows aside. Keys and typing are exactly the Mac's.
 
-Lost with them:
-(c) Icons in menu items, red for a destructive one, and our own design of the menu.
+What you give up is our look there: the rows, the text and the blue highlight are the Mac's.
 
-The width and the gap under the button also differ in the pictures. A small fix brings both back, and I would make it before turning this on.
+On our own desktop nothing changes: menus stay ours.
 
-Our own desktop keeps our menus either way, and so does the canvas, where you judge their design.
-
-1. Yes: the Mac's own menus on a Mac, once the width and the gap are fixed (my pick)
-2. No: keep our design on the Mac, in a surface of its own, and go on with its two faults
-3. Not now: leave the Mac's menus inside the window as they are today
+1. The Mac's own menus, on a Mac
+2. Ours, able to leave the window
+3. Ours, inside the window, as today
 
 Lean: 1
+
+## Thread
+
+- 2026-12-23T11:10Z agent: You are right, and the question was wrong. Mac menus do support icons, and an item's text can be red.
+  - Our trial lost both because the layer that opens the Mac's menus for us does not pass them on yet. I had taken a limit of our trial for a limit of the Mac.
+  - We are adding icons, red, the right width and the gap under the button. Then you get new pictures and a corrected question. What you would really give up is only our own design of the menu: its rows, text and spacing.
 
 ## Done when
 
@@ -136,3 +137,44 @@ Lean: 1
 - 2026-12-23T09:33Z preview: page Mac menus: three ways
 - 2026-12-23T09:33Z asked: Should our apps use the Mac's own menus when they run on a Mac? You suggested it on 2026-12-22. It now works behind a switch, and Open Preview shows our menus and the Mac's side by side. Better with the Mac's own: (a) Command-W works while a menu is open, and a press on the desktop no longer moves your windows aside. These are the two faults ours have there. (b) Menus leave the window at its edges, and keys and typing to find an item are the Mac's own. Lost with them: (c) Icons in menu items, red for a destructive one, and our own design of the menu. The width and the gap under the button also differ in the pictures. A small fix brings both back, and I would make it before turning this on. Our own desktop keeps our menus either way, and so does the canvas, where you judge their design. (1: Yes: the Mac's own menus on a Mac, once the width and the gap are fixed (my pick); 2: No: keep our design on the Mac, in a surface of its own, and go on with its two faults; 3: Not now: leave the Mac's menus inside the window as they are today)
 - 2026-12-23T09:35Z Run 51294537311 (98df0b32b) passed whole: every arm64 job and macOS. The note's update is pushed, 2b9d35cfd, [skip ci]. The branch waits for the owner's answer.
+- 2026-12-23T11:07Z answered: Are you SURE that mac menus don't support icons and red? Because I definitely see that in mac apps.
+- 2026-12-23T11:09Z The owner is right, and the question put to them was wrong on this point: Mac menus do support icons and red. The mistake is the agent's, from its own note.
+  - Read in AppKit's public header (NSMenuItem.h): an item takes an image, and its title can carry a color. From macOS 27 the system typically hides these images unless the app asks for them to be shown.
+  - What is missing is in our trial. The renderer passes only the system's own symbols by name, so our icons were dropped, and it ignores the destructive mark on macOS.
+  - Estimates from reading, nothing written: our icons about 100 to 150 lines in the renderer, red about 20, and a field for each in the protocol.
+  - Not seen yet: how either looks in an open menu, and the red on the highlighted row.
+  - The note is corrected on kit/t624-system-menus (a3d6b9717, [skip ci]). The question needs new words; sent to the coordinator.
+- 2026-12-23T11:10Z blocked: the renderer's patch for icons, red, width and gap in the Mac's own menus, then new pictures; after that the question goes back to the owner
+- 2026-12-23T11:10Z The coordinator lifted the ruling of no patch before the owner's answer (#5084). One patch of the renderer, for the owner's new pictures: our icons as template images, red for a destructive item, the menu's width, the gap under the button.
+  - Then one compile on the owner's Mac behind the module's lock, and one hosted macOS job, both on the coordinator's word.
+- 2026-12-23T11:15Z Looked at on the macOS test VM (macOS 27.0.1), with a small system menu made by a script, light and dark. No code of ours was in it.
+  - A menu item takes an image, and the system colors a template image itself: white on the highlighted row, gray when disabled.
+  - A red title keeps its red on the highlighted row, where it is hard to read on the blue. AppKit tells the menu's delegate before it highlights a row. Turning the title and the icon white there works, light and dark.
+  - A disabled item with a red title turns pale red, not gray. So a disabled destructive item stays plain.
+  - A colored title loses the menu's font unless the font is given with it.
+  - An empty menu is 10 points tall, twice the 5 points that covered the button in the hosted run. So the gap can be worked out from the system's own number.
+- 2026-12-23T11:23Z The patch and our side of it are written and pushed on kit/t624-system-menus (12c4b05cd, [skip ci]); nothing is compiled yet.
+  - The patch, kit/patches/rune/proposed/popup-menu-items.patch, on the pin 0a1cf38f6: icons as template images, red that turns white on the highlighted row, a least width, a gap. It applies before and after T593's, checked both ways.
+  - The protocol says what an item is (its drawing, that it is destructive) and the menu's width, gap and icon size. No name of the system's is in it.
+  - The macOS check has a new line, os.system.place (the gap and the width), and pictures of the destructive row highlighted.
+  - The branch needs the patch: it does not compile against main's pin.
+  - Remote job 20261223-112344-7330 queued: the tests, a Linux build with the patch, and the parts beside it.
+- 2026-12-23T11:31Z Remote job 20261223-112344-7330 on 12c4b05cd, built with the patch.
+  - PASS: the packages' tests, the core's, the backend's of the menu's build, 91 check lines of the parts.
+  - The patch's macOS code type checks, from the Linux machine: cargo check of the renderer's shell crate for the Mac. So the one compile on the Mac should not be spent on errors of spelling.
+  - FAIL os.window.wider, my test app's fault: the icons made the context menu wider, so our in-window submenu had no room beside it to grow. The icons and the destructive items are now behind a button that only the macOS pictures press. To be run again.
+  - The type check failed on the build machine only: it sees one file of main's under two paths. It passes in the worktree.
+- 2026-12-23T12:01Z The branch is ready for the Mac: 9f453a865, with main merged in, [skip ci].
+  - Remote job 20261223-114529-4f90 on 8aabfa8ed, with the patch built in: the parts menus and overlay-surfaces give 92 PASS and no failure. os.window.wider passes again.
+  - The merge with main is not run yet (conflicts in changes.md and the macOS check, both sides kept).
+  - Proposed to the coordinator: skip the compile on the owner's Mac, since the macOS code type checks from Linux, and go to the hosted macOS job for the pictures. It needs a pinned branch, and the coordinator's word.
+- 2026-12-23T12:02Z The coordinator agreed: no compile on the owner's Mac (#5454). The patch is on the fork's work branch popup-menu-items (5156ecd77), and kit/t624-pinned is 9f453a865 with that pin. Its hosted run with the macOS job is started: 51327238859. The pictures go to the coordinator first, light and dark.
+- 2026-12-23T12:15Z Hosted run 51327238859 (kit/t624-pinned, the patch pinned): the macOS job passes. The menus' check has no FAIL and no UNJUDGED line, and one KNOWN (os.surface.closing, T621).
+  - Measured: the system's menu opens 2 points under its button and is 160 points wide, as ours.
+  - Seen in the pictures, light: our icons, Delete in red, white on the highlighted row, a disabled Delete All in gray.
+  - In the dark pictures the system's menu is light, since the app's look is not given to the system (the coordinator's ruling).
+  - Not seen: our app on macOS 27, whose menus look different. The hosted machine runs macOS 15.
+  - The pictures and new words for the question are with the coordinator. The run's Linux tests are still going.
+- 2026-12-23T12:17Z unblocked
+- 2026-12-23T12:17Z asked: You were right: the Mac's menus do have icons and red items. Our first trial had left them out, and what we told you was wrong. They work now, with our icons, red for Delete, and the width and gap of our own menus. Open Preview shows the new pictures. When our apps run on a Mac, whose menus should they use? The Mac's own are better in three things. Command-W works while a menu is open. A press on the desktop no longer moves your windows aside. Keys and typing are exactly the Mac's. What you give up is our look there: the rows, the text and the blue highlight are the Mac's. On our own desktop nothing changes: menus stay ours. (1: The Mac's own menus, on a Mac; 2: Ours, able to leave the window; 3: Ours, inside the window, as today)
+- 2026-12-23T12:17Z The coordinator looked at every picture, updated the page and asked the owner again: the Mac's own menus, ours able to leave the window, or ours inside it (#5585). Nothing more is done here until the answer. The patch goes into the renderer's pin only if the answer is the Mac's own.

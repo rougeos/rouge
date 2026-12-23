@@ -211,6 +211,23 @@ Placed on 2026-12-21, in this order after what is already in work:
 - Two React tests that failed by chance (T731): with T733, by the same agent; one of them was a fault of the framework, a closed window that could open again.
 - A table prepares its rows more often than it has to (T734): measured by the apps side on a folder of 12,000 files; the time between the table and the first picture is the larger part and is explained first.
 - The compositor, each a fault seen or a check that does not judge, on hosted runs: an app's windows have square corners when drawn by the processor at any scale but 1 (T563); a window looks inactive while a menu of its own holds the keyboard (T593); the frame time line that was not judged in half of the runs (T586).
+- An entrance with a delay on the renderer's clock (T744): small; the notification column's fade needs it, and the owner has chosen its motion (T203).
+- One key shows every shortcut, and the quick launcher finds an app's menu items (T741): the owner, 2026-12-23: "nice to add to the framework" and "let's try it!". With the quick launcher (T143), after the app's commands reach the desktop; the interface first, then a design round for each of the two.
+- **Touchpad, stage 3 (T755), the owner's yes of 2026-12-23 on T479 (D222):** one glide and one scroll distance in every app of every toolkit. The first stage of the touchpad a person feels. By the scroll agent, right after the sandbox work (T609) lands.
+- Rows name their icon by number (T753): a folder of 12,000 files opens about 40 ms sooner and holds about 75 MB less (measured, T734). It serves the instant opening of Files (D91), so it goes ahead of work that only makes a brick better.
+- The app's own folders (T757; D513): one call gives an app its data, cache and temporary folders, and says when there is no cache. Files' kept thumbnails wait for it; the base's half is T756.
+- A name edited in its row of a table (T754): Files needs it for renaming (the owner, on T634: "Could we do inline rename rather than a dialog?"). A design round first, after T726.
+- The motion set in the places the owner chose (T291), then menus and dropdowns that leave with the standard exit (T760): the owner, 2026-12-23, D229. By the motion agent, after T744.
+- A window that lets the desktop show through opens as fast as a solid one (T766): Files' first frame in the image, found by the base system on 2026-12-23. With the renderer's next pin, beside T668, T593 and T684.
+- A person who has gone away: the compositor tells the session, and an app can keep the screen on where the owner allows it (T764). The laptop's dimming (T601) and the lock screen wait for it.
+- Rouge System, the interface font (D232, T251): the cut Thai and Korean files, the order in our apps, then the same name for other toolkits' apps through the base system.
+- Three views in Files (the owner, 2026-12-23): a grid that reflows (T777), a child of a scroll area brought into view sideways for the columns (T779), and a row for something that is not there now (T772). Design round first, led by Apps.
+- The list of installed apps, and starting one by its id (T773), for the launcher and Files' apps folder. After T625.
+- **The dock (T780), after the menu bar and T773:** decided in D80 and without a task until 2026-12-23, though minimize (D202), an app that is starting (T662) and the launcher (D99) all wait for it. A design round first. With it, a pinned folder, Downloads first (T774; the owner, 2026-12-23: "Idea for the dock: ability to pin a folder like macOS. Important for quick access to downloads.").
+- An app can read its window's display scale (T762): small, and every app that shows pictures needs it (T681). After T668, by the same agent.
+- The first arrow key in a list whose selection the app has set (T763): a fault of the product, small.
+- GTK apps at three quarters of their size (T761; D235): the trial in the compositor first; then knowing which apps are GTK, with T755; then the raised font (T482).
+- The session is told when nobody uses the machine (T764): the automatic brightness (T601) waits for it, and the automatic lock and sleep will. After the sandbox work (T609), whose table says who is offered what.
 - The test input tool drops a press now and then (T596): small, to an idle agent, reproduction first; it is what made one hosted check flaky on 2026-12-22, and a flaky check costs every landing a second run.
 - A panel's camera housing and the kernel's own capture indicator (T606): after the menu bar's first version runs on the laptop; the compositor reads the standard properties and a machine without them is unchanged; how the bar sits with the housing is a design round with the owner.
 - Review of Omarchy (T607), asked by the owner on 2026-12-22: research only, public sources, no code; its result is a question in the owner's inbox with the list of things we could bring.
@@ -241,6 +258,14 @@ Owed to the base system when its scheduler tuning starts (D182, the base system'
 
 Later, not placed (owner, 2026-12-23, in the autocorrect round: "Ideally we would have an AI model so that we can understand context and correct with the sentence and not at the word level."): correction from the sentence by a model on the machine (T648). A study with measurements first, when it is taken up.
 
+Later, not placed (owner, 2026-12-23, answering the review of Omarchy, T607):
+
+- one key into the agent mode and the skydive mode, and maybe a new terminal (T742, with T116 and the apps' T507);
+- a clipboard history with pictures and without secrets (T743): "Yes eventually, not in the critical path for launch. Make a note of it.";
+- "look" packages, one choice that sets the accent, light or dark, the wallpaper and other toolkits' colors together: "We might have some "look" packages like this, but not a requirement for launch." No task until it is taken up;
+- shell plugins: "not for now".
+
+- A menu in a surface of its own fades as it closes (T769), after T760.
 Later, not placed (owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad gestures."): several desktops in the compositor, and gestures of three and four fingers that it answers itself (T629). It builds on the touchpad library's gestures stage (D222, stage 6) and on the motion standard (D229); the layout of the desktops and what each gesture does are the owner's to choose when it starts.
 
 Later, not placed (owner, 2026-12-22): features that carry work between a person's devices, as Continuity does between Apple's (T628). The owner named a public project as a possible reference "for when we'll implement continuity like features outside of the Apple ecosystem"; it states no license, so it is read for ideas only. Nothing starts before the session, the accounts and the first apps exist.

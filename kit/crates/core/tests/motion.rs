@@ -89,6 +89,21 @@ fn enters_and_exits_play_only_when_asked() {
 }
 
 #[test]
+fn an_entrance_waits_for_its_delay_and_nothing_else_does() {
+    let delay = |v| plan(&Props::default(), &style(v), None).enter_delay;
+    assert_eq!(delay(json!({"enter": "scale", "enter_delay": 0.04})), 0.04);
+    assert_eq!(delay(json!({"enter": "scale"})), 0.0);
+    // No entrance to hold: the exit and the element's own changes are not delayed.
+    assert_eq!(delay(json!({"exit": "fade", "motion": {"d": 0.25, "b": 0}, "enter_delay": 0.04})), 0.0);
+    assert_eq!(delay(json!({"enter": "wobble", "enter_delay": 0.04})), 0.0);
+    assert_eq!(delay(json!({"enter": "fade", "enter_delay": -1})), 0.0);
+    // The later class wins.
+    let mut s = style(json!({"enter": "fade", "enter_delay": 0.04}));
+    s.merge(&style(json!({"enter_delay": 0.08})));
+    assert_eq!(plan(&Props::default(), &s, None).enter_delay, 0.08);
+}
+
+#[test]
 fn an_element_with_its_own_motion_enters_and_leaves_on_it() {
     let s = style(json!({"enter": "scale", "exit": "fade", "motion": {"d": 0.2, "b": 0.1}}));
     let p = plan(&Props::default(), &s, None);

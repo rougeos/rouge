@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:59Z
-blocked: The current name-only record selected a different item under the old name, including a folder replacing a file. No document opened and no file changed. T739 asks how to handle this. Kept the affected check open.
+updated: 2026-12-23T12:07Z
+blocked: T739 is settled. T785 must prevent selecting a replacement at the same path before we repeat the affected restore check.
 parent: T495
 ---
 
@@ -37,3 +37,4 @@ Start with an isolated trial. Keep the app’s current behavior for ordinary lau
   - T423 and T426 still own trusted key delivery, explicit restore versus fresh activation and stale-key recovery. Reported to Kit in #5032. Owner choice needed before changing what a saved selection means on replacement. No change to expiry or on-disk data. Scripts and outputs under build/worktrees/apps-t735-session/build/t737.
 - 2026-12-23T10:59Z checked: Count the retained keys in repeated ordinary launches and contrast a supplied key. Report the gaps in desktop support to Kit and identify concrete follow-ups. Make no new policy choice.
 - 2026-12-23T10:59Z blocked: The current name-only record selected a different item under the old name, including a folder replacing a file. No document opened and no file changed. T739 asks how to handle this. Kept the affected check open.
+- 2026-12-23T12:07Z blocked: T739 is settled. T785 must prevent selecting a replacement at the same path before we repeat the affected restore check.

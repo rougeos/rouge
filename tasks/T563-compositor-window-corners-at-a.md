@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T10:45Z
+updated: 2026-12-23T12:16Z
 ---
 
 ## Goal
@@ -43,3 +43,26 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
 - 2026-12-23T10:45Z Design sent to the coordinator before code: the exact cut on the cpu painter too, as the gpu painter and the material have it (render.rs, RoundDraw for pixman), in place of the mask path.
   - Each corner's square is drawn at the output's pixels, multiplied by the design curve's coverage, and put in place: any buffer, any scale.
   - Not in frames.rs and the painter alone: also render.rs and one line of backend.rs; none of clients.rs, state.rs, globals.rs, activation.rs.
+- 2026-12-23T10:58Z The cut is written and builds; unit tests 172 of 172, three of them new or for it (the cpu painter's corner is the design's curve at the radii of scales 1 to 2, partly off the output, too small for its radius, darkened; and a partly redrawn corner is the same picture).
+  - The coordinator agreed the design and asked for more: one cut for both painters. Done that way: the gpu painter without its program cuts as the cpu painter does, and the old mask path, with its raw copy of the client's memory, is out.
+- 2026-12-23T11:23Z The cut now covers only what is redrawn in a corner, so many small surfaces over one cost what they cover.
+  - 172 of 172 unit tests. The check's corner steps are rewritten to judge both painters against the design's curve at 1, 1.25, 1.5, 1.75 and 2: pixman passes both; OpenGL ES passes the corners.
+  - Found by the new step, and the same on the unchanged build, so not from this change: on OpenGL ES a translucent window shown through a viewport shows its bare tint, as if nothing were behind it. Being narrowed down.
+  - Cost, side by side, on a busy machine (load about 37, so only a first figure): on pixman at 2 a repaint of a window that was square before is 0.13 ms more, 0.20 ms more with a material. To be measured again when it is quiet.
+- 2026-12-23T11:31Z Narrowed down: the translucent window drawn opaque on OpenGL ES is a flaw of the compositor library at our pin, not of the material nor of this change. When a surface's new shared-memory buffer has the size of the one before, the texture is reused with its old mark of having no alpha. So a window that goes from an opaque buffer to a translucent one of the same size is drawn opaque. A window drawn by the graphics card itself is not concerned by this code.
+  - It is left as it is and goes to the coordinator; the check avoids it, and now judges the material's own color too.
+  - The code, the checks and the documents are written. Waiting for a slot of the shared build lock (all three held by other agents' runs) for the corner and material steps.
+- 2026-12-23T11:39Z The corner and material steps pass on both painters: 238 checks, 0 failed, on the arm64 Linux machine (corners_any, corners_review, materials; at 1, 1.25, 1.5, 1.75 and 2, and OpenGL ES without its rounding program at 1.5 and 2).
+  - Not a pass: the bound on 6,000 small surfaces stacked over a corner is UNJUDGED on OpenGL ES, the machine being loaded. To be measured again.
+  - Pictures looked at on the cpu painter: a window half off the output, an opaque corner over a material, a material's own corner, each at the five scales, and the scale set from 2 to 1.5, 1.25 and 2 while shown. The corners are clean in all of them.
+  - Found while looking, there before this change and not touched by it: on the cpu painter at 1.25, 1.5 and 1.75 the shadow has a straight step where its corner piece meets its edge piece, 8 to 10 of 255. None at 1 and 2, none on OpenGL ES.
+  - Now running: clippy, the unit tests, the other steps the change touches, and the new step on the unchanged build, where it must fail.
+- 2026-12-23T12:12Z The new corner step fails 26 times on the unchanged build, as it must, and passes on the new one. Clippy is clean and the unit tests pass (172).
+  - Cost on the cpu painter, the two builds in turn on a quiet machine, 2,000 frames a case, one 300 x 200 window at 2:
+  - a whole frame where the window was square before: 0.21 ms more (0.21 to 0.30 by the statistic taken); with a material 0.15 to 0.18 ms more;
+  - a repaint of the window by its app: 0.04 ms more where both are round, 0.15 to 0.17 where it was square.
+  - At 1, within the noise (under 0.1 ms).
+  - It is at the limit the coordinator set (0.3 ms), so a saving is being tried: the pixels wholly inside the curve are no longer multiplied.
+  - Of the 17 other steps, nine checks failed on a busy machine: six bounds on frame time, and three without a clock (scale_ways on both painters, scale_follow on OpenGL ES). They are now run on the unchanged and the new build in turn, to know whether the change has a part in them.
+- 2026-12-23T12:15Z Waiting for a slot of the shared build lock since 12:10 UTC, for the last comparison of both builds. The coordinator has the state, the cost and the two older faults.
+- 2026-12-23T12:16Z The coordinator's rulings: the shadow's step and the library's texture mark are tasks of their own, not part of this one. The cost at the limit is accepted if the saving does not help. The three failures that are not times are to be explained on both builds before the head is sent.

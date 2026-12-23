@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:27Z
+updated: 2026-12-23T12:05Z
 ---
 
 ## Goal
@@ -46,3 +46,28 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - Now step 2: the first launch answered once the app's code has loaded.
 - 2026-12-23T10:27Z Step 2 is written (cd2eef28b), not compiled yet: a launch that had the app started is answered once the app's code has loaded, with DidNotStart if it fails to, as taken after 10 s; if the process dies the bus ends the call.
   - The checks are launches not-started and loading. The job also measures how long a first launch waits, with and without this, for a small app and for Files.
+- 2026-12-23T11:13Z Both steps pass on the build machine at 0de05d0ae: the cli's 54 tests, kit-core's 31 of launch, the whole launches part 124 PASS, 0 FAIL, 4 UNJUDGED (the container makes no other root).
+  - The unit's program takes 17 ms, Node included. A failed load is told to its callers 1 ms after it.
+  - With three of the rules taken out, 8 of the 9 new checks fail; the ninth is about none of them.
+  - The time a first launch waits, before and after, was not measured: the session had been stopped before it, a fault of the job's script. It runs again as a job of its own.
+- 2026-12-23T11:13Z The build machine refused the measurement: 14 GB free, 15 needed. Asked again every 15 minutes, for two hours.
+- 2026-12-23T11:24Z The build machine has room again: the measurement is submitted (20261223-112410-ce31), at 100ce3683.
+- 2026-12-23T11:25Z How long a first launch waits, on the build machine (12 rounds each, medians), answered at once and once the app's code has loaded:
+  - the first frame: Files 65 and 64 ms, a small app 34 and 34 ms: the window comes as soon as before;
+  - the call's answer: Files 22 and 55 ms, the small app 22 and 46 ms.
+  - 'At once' is the same build with the wait's bound at 0. Sent to the coordinator, with the head 100ce3683 for its reading.
+- 2026-12-23T11:40Z The coordinator's reading at 100ce3683: accepted, with two questions. Both are answered in the branch.
+  - A start that is told to end while its app's code still loads (a sign-out, a quit) now takes back the launches the app was not handed, and answers them Ending: the sender sends its own again, to the next process. It answered them as taken before, and nothing opened.
+  - Launches the app was handed (its thread has connected, though its code has not loaded to its end) stay answered as taken: the app may have acted on them, and sent again they would open twice.
+  - What bounds the answers that wait: the rate every launch passes, 50 a second from all callers, so some 550 in the 10 s, of under 100 bytes each. Written beside the code and in opens.md.
+  - Two checks more in the part loading (ended, given). main is merged (T693 and T712 are on it). A job is in line on the build machine: the whole launches and lifetime parts, then the two rules taken out in turn.
+- 2026-12-23T11:42Z Refined before the check ran, at 747e8567f: the launches are taken back and answered Ending only when a stop signal ends the start.
+  - When the person closes or quits the app while it loads, they stay answered as taken: sent again, they would open what the person just closed. A third new check says so (closed.unheld).
+  - The check on the build machine is in line at that head. The review's prompt is written, masked, 169 KB; it is made again from the head that passes.
+- 2026-12-23T12:03Z Checked on the build machine at 747e8567f (20261223-114232-2aa5): the cli's 54 tests, kit-core's 31 of launches, the parts launches and lifetime 162 PASS, 0 FAIL, 5 UNJUDGED.
+  - Four of those are what the container refuses (another root, a user namespace). The fifth is lifetime on our compositor, which was not built there.
+  - The three new checks fail when their rule is taken out: ended without the taking back; given and closed.unheld when Ending is said to all.
+  - The head and one masked prompt for both outside readers are with the coordinator, and two checks for the image. No workflow run at this head yet.
+- 2026-12-23T12:05Z main moved under the head (T661 changed the same functions of bus.rs): merged, e7a77f7ee.
+  - Found while reading the two together, and corrected: the launches that wait as a process ends were settled by the closing's thread, while the serving thread closes the connection. In a narrow order the close came first and answered 'taken' for a launch nobody had. The serving thread settles them now, before it lets the name go.
+  - The check is in line again at that head, with the part loading ten times more. The coordinator holds the readers until it passes.

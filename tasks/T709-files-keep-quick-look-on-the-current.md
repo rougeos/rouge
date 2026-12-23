@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:57Z
-blocked: Waiting for the shared reader T706 and the Kit T102 panel interface on one workflow. T711 continues with the selected item in an isolated checkout.
+updated: 2026-12-23T11:59Z
+blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
 parent: T650
 ---
 
@@ -39,3 +39,8 @@ Reuse the shared reader in T706. Keep the design in T650 and the panel in Kit T1
 - 2026-12-23T10:21Z Checked the newer T102 revision c2c317997 against the panel Files used. Its Quick Look sample name changed, with no interface change. Notified Kit about an existing documentation conflict when combining that branch with main.
 - 2026-12-23T10:34Z Prepared local joint branch kit/t709-files-navigation at 485a8794c. Verified the Quick Look source and test match 5e880820e and all other Files paths match 1c6cc68d1. The branch merges cleanly with main and with 8b601d791. Keep it local until Kit requests the T102 check.
 - 2026-12-23T10:57Z Joint Files branch 2b8d7ef98 contains T709, T720, T730, T732 and T735. Checked the combined tree against both inputs. All 88 applicable arm64 Linux checks passed, with four native skips. On macOS, 79 passed and 13 were skipped. No push until T706 and T707 land.
+- 2026-12-23T11:11Z Pushed kit/t709-files-views at 24736d86695671159f304a32dd65e39ec22c4f92 including main with T706 and T707. All fourteen Files paths match the prior review. Kit has the head for the combined T102 checks.
+- 2026-12-23T11:17Z Verified kit/joint-train-1223k workflow 51318282845 on 7dd7e526d includes T102 b68b1d7c6 and T709/T720/T730/T732/T735 at 24736d866. The Files tree matches. Both Linux architectures were requested. Check at 11:59 UTC if no result.
+- 2026-12-23T11:18Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+- 2026-12-23T11:37Z Confirmed the 92 Files cases passed on arm64 at 7dd7e526d. The last arm64 behaviour shard was still running at 11:36 UTC. Waiting for x86_64 and Kit T102.
+- 2026-12-23T11:59Z At 11:59 UTC both builds had passed on 7dd7e526d. Six x86_64 jobs remained in progress. Requested the T102 handoff from Kit.

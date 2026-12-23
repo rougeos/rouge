@@ -18,10 +18,17 @@
 //! corner, never scaled. While the producer catches up with a new size, a frame smaller than
 //! the element leaves the element's background showing at the right and bottom, and a larger
 //! one is cropped: the page never stretches and then jumps.
+//!
+//! The renderer tells a listener its box by the listener's key, and again only when the box moves.
+//! A surface that takes the key and the box of another (an element's new source, or a new element
+//! under the same test id) would be told nothing, so what listens is a child of its own over the
+//! whole box, whose key names the element and the source: a new surface is told by its own first
+//! layout, once, as the box is then (T688).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use kit_core::NodeId;
 use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format};
 use rune::{Align, El, NativeSurface, SurfaceFit, Tx, el};
@@ -513,8 +520,9 @@ fn key(k: &rune::KeyEvent) -> Option<(ks::Key, Option<String>)> {
 }
 
 /// The element for a `surface` node: the main picture, the popup above it, and input to the
-/// producer. Called from the view; `e`'s styles are applied by the caller.
-pub fn element(source: &str) -> El {
+/// producer. Called from the view, with the node's key and its border's widths (top, right, bottom,
+/// left); `e`'s styles are applied by the caller.
+pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4]) -> El {
     let s = get(source);
     let st = s.state.lock().unwrap();
     let (popup, cur, caret) = (st.popup, st.cursor, st.caret);
@@ -527,7 +535,13 @@ pub fn element(source: &str) -> El {
         .cursor(cursor(cur))
         .pointer_buttons([rune::PointerButton::Secondary]);
     let s1 = s.clone();
-    e = e.on_layout_any(move |r: [f32; 4], tx: &mut Tx| s1.laid_out(r[2], r[3], tx.scale()));
+    e = e.child(
+        el().key(format!("{node_key}-box-{id}-{source}"))
+            // From inside the border, out to the element's own box, which a frame covers whole.
+            .pin(Some(-left), Some(-top), Some(-right), Some(-bottom))
+            .inert()
+            .on_layout_any(move |r: [f32; 4], tx: &mut Tx| s1.laid_out(r[2], r[3], tx.scale())),
+    );
     let s2 = s.clone();
     e = e.on_pointer_move_any(move |p: rune::PointerEvent, tx: &mut Tx| {
         if !p.pressing {

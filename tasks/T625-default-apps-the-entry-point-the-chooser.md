@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:46Z
+updated: 2026-12-23T12:01Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -149,3 +149,22 @@ Lean: 1
   - One check fails, the one made stricter today. A program started from a process that closed its own input and output has a pipe as its output, where /dev/null was expected. What holds that number is not known yet: an experiment is queued (20261223-104528-537e). The head is not sent until it is.
   - Two weaknesses of the tests were found and fixed (91332f66b): a failed one left its image entry for the next, and signals 32 and 33, the C library's own, are ignored in anything started by timeout.
   - The type check complains on the build machine about main's DecodedImage, read there under two paths. On the Mac the same head has no type error.
+- 2026-12-23T11:15Z The pipe is found, and it was a real fault in the code, not in the check.
+  - The first of the two forks was the ordinary one, which runs the handlers of every library in the new process. Node's event loop has one that makes a pipe there, with the first numbers that are free.
+  - In a process that had closed its own output, the started program had that pipe as its output, read by nobody: it would have ended by a signal as it printed. An app that keeps its input and output open was never concerned.
+  - Both forks are now the one that runs no handler. The same check now also holds the second reader's finding on the second fork, which had none.
+- 2026-12-23T11:15Z The proof of the fix (8988c0ef7) waits: the build machine refuses new runs, 14 GB free where a run needs 15. It is asked again every 3 minutes for an hour at most; the coordinator is told.
+- 2026-12-23T11:23Z The owner's choice of folders of its own for each app (T682, T756, T757) touches the entry point: an app opened from Files would inherit Files' data and cache folders.
+  - Flatpak also works out some permissions from those variables: the opened app would get Files' private folder where the person's was meant. So the base sets them for Files only once this is handled here.
+  - Written, not committed and not run: an opened app gets the session's own values, which the base gives beside the app's (HOST_XDG_DATA_HOME and the others). The person's list of defaults and entries are read from the session's folders too. The coordinator is asked whether it goes into this round.
+  - The proof of 8988c0ef7 still waits for room on the build machine.
+- 2026-12-23T11:30Z The change for an app's own folders is in this round, on the coordinator's word (#5181): 47c5fcae3, with a unit test and an end-to-end one. One remote job runs on that head: 20261223-112452-cc88.
+  - The OS coordinator read on the image what a private /tmp does to a program started from Files: a sandboxed app starts with no permission at all. No app of the image gets a private /tmp until opened apps are started through the user manager, which open-file.md names as the next step.
+- 2026-12-23T11:55Z The head for the second reader is sent to the coordinator: df2106785, main merged.
+  - Run on arm64: the core's tests and all 18 package tests pass (20261223-114048-af9e). At 47c5fcae3 each fix in the native module, and the change for an app's own folders, was taken out alone: only its own check failed each time (20261223-112452-cc88).
+  - In the merge the opener took main's rule for starting a unit again (T693): less and less often, not every 200 ms.
+  - Not run: x86_64, the kit workflow, a real user manager, a real Flatpak, Files' own unit as the caller. Formatting is unchecked.
+  - Next: main's T630 is merged while the reader reads.
+- 2026-12-23T12:01Z main merged into the branch: the check of who holds an app's name now follows main's rule for sandboxed copies (T661).
+  - Then the coordinator's four points: `notInHome` is a reason of its own; T661's NotACopy stays 'refused by the app', held by a check; the README says that 39 of 449 real entries have no place for a file; an entry whose shell would run the file's name (`sh -c %f`) is left out.
+  - Next: one remote job, with the count of the shell forms over the real entries.

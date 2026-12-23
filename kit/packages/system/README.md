@@ -79,6 +79,7 @@ interface, MPRIS), which `useSystemWrite` also presses:
 | --- | --- |
 | `isPresent` | false with no player. Not `noService` |
 | `player` | a number for the player shown; a write names it |
+| `track` | a number for its song; `player.artwork` names the song by it |
 | `name` | the player's own ("Music") |
 | `title`, `artist` | the item playing; the artists joined with ", " |
 | `state` | `playing`, `paused`, `stopped` |
@@ -115,6 +116,24 @@ passed on.
 
 A sandboxed app sees what its own bus shows it: its own player only, unless its manifest may talk
 to the others'.
+
+### `player.artwork`
+
+The picture of the song that `player.current` shows (`MediaArtwork`):
+
+| Field | |
+| --- | --- |
+| `player`, `track` | the player and the song it is of, by their numbers in `player.current` |
+| `pixels` | `{ width, height, rgba }`, 128 by 128, as `decodedImage` takes them; `undefined` for none |
+
+- **Show it only when its `track` is the song's.** The song comes first and its picture after:
+  usually well within a second, but a browser may name one 2 seconds into the song.
+- **None is not told apart** from one that has not come yet. An app shows its own stand-in for both.
+- While the song is the same, its picture stays until another has come.
+- It is asked for only while this source is watched, since each picture starts a program. So watch
+  it where it is drawn, and nowhere else.
+- What gives a picture: a player that sends it inside its message, and a sandboxed app that names
+  a file of its own. A web address, or a file elsewhere, gives none for now.
 
 ### `folders.standard`
 
@@ -291,8 +310,10 @@ values as unknown, and is started again after a pause.
 
 `folders.standard` starts no process: it is files alone, read in the app's own, one operation at
 a time, with watches on the directories on the way and nothing running between changes. Measured on
-the build machine (2026-12-23, x86_64): the first value 0.6 to 2.8 ms after the watch, which itself
-returns at once, and one wakeup in 2 seconds at rest.
+the build machine (2026-12-23, aarch64): the first value 0.6 to 2.8 ms after the watch, which itself
+returns at once, and one wakeup in 2 seconds at rest. A change by any program directly inside a
+folder on the way (Home itself, the settings folder) wakes the app; one that is not of a name it
+follows is passed over with nothing read.
 
 The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module
 (`KIT_ADDON`), else, in a checkout, in `kit/system/target/release`. Not found, the values stay unknown, and the app's

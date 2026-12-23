@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T08:59Z
+updated: 2026-12-23T11:29Z
 parent: T636
 ---
 
@@ -55,3 +55,19 @@ Please check what existing apps see, whether a system API for creating a tempora
 - 2026-12-23T08:59Z OS coordinator: what is done and what is left.
   - Done and on main: a folder of its own for each app of the image, named in TMPDIR. Sandboxed apps already had a private /tmp.
   - Left: a literal /tmp in an app of the image is still the system's. It becomes private with PrivateTmp, which is tried once the desktop's change from T661 is in an image
+- 2026-12-23T10:05Z OS coordinator: one cost of a private /tmp to keep in mind (tried on a build machine by T704's agent): inside such an app sudo fails, and Podman gets one user number instead of the person's range. No app of the image does either today. A terminal or an editor that is part of the image would start its commands through the service manager, or be an exception by name
+- 2026-12-23T10:14Z OS coordinator: seen on the lab PC with main's published image c972fac7a: a program run as an app's unit has a TMPDIR of its own, 0700, mktemp makes its file there, and the folder is gone when it ends. What is left is the private /tmp (T704)
+- 2026-12-23T10:48Z Read, for the private /tmp (T704, part D): why Podman broke on the build machine, and what its code says of the image. Podman's source at the image's pinned release (6.2.1), pkg/rootless; not yet seen on the image.
+  - Podman's commands share one set of namespaces per session. The first command makes it, maps the person's ids into it, and only then keeps it for the others.
+  - The build machine's user has no range of ids of their own. There Podman goes on with a single id, and keeps what it made: inside the private /tmp, so every later command got that.
+  - On the image every account has a range (D198). With one, Podman must map it through newuidmap. In an app with a private /tmp that should fail, as the range does not exist there. Podman then stops with an error before it keeps anything.
+  - So on the image such an app's own call should fail, and Podman outside should stay whole. G11 checks both: the app's call first in the session, and one after the person's own (the second case is committed, for the next run).
+- 2026-12-23T11:28Z A private /tmp for every app of the image was tried on the image (base run 51312656938) and is left out.
+  - What breaks: a Flatpak app started from such an app is granted nothing. Flatpak says 'Nothing is granted to com.rougeos.test.Wayland: /usr/share/rouge/flatpak/ceiling: is not owned by root'. In the app's user namespace root's files look like nobody's, and our permission ceiling is read only from files that are root's. It fails to the safe side, but the app is started with no window and no network.
+  - What works with it: Files takes launches; a literal /tmp path is the app's own and gone after the stop; what is mounted later is seen; our own services know the app for the person's program; a file in TMPDIR is handed to a Flatpak app and read; a caller through a filtered bus is refused.
+  - Podman: the image does differ from the build machine, as read. In such an app it stops with 'cannot set up namespace using newuidmap: exit status 1', before it keeps anything, and Podman outside still has the person's whole range. It does not work inside the app.
+  - sudo and pkexec do not work inside either.
+  - Files alone, in a list: Files starts nothing at this pin, so nothing breaks today. But it is the app that will open files in other apps, and from that day it would start them with no permission. Nothing in it writes a literal /tmp path either. So it is not on a list; the coordinator can still choose it.
+  - What would lift it: apps started through the person's service manager and not as children, or a ceiling that can be read from such a namespace, which is a change to a security check.
+  - Kept: G11, now for apps as they are (a Flatpak app with its permission, a handed file, the example service, Podman from an app and outside).
+- 2026-12-23T11:29Z OS coordinator's ruling: no private /tmp for any app of the image, Files included. A program started from such an app sees root's files as nobody's, so our Flatpak grants it nothing. It comes back when the desktop's opener starts apps through the person's service manager. Written in os/docs/apps.md, where the drop-in is described, and in the drop-in's own comment.

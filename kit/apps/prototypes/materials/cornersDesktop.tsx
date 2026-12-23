@@ -9,14 +9,6 @@ import { MaterialsDesktop } from "./materialsDesktop.tsx";
 import { CORNER_SCENES, MATERIALS_BAR, scenePlaces, type CornerScene } from "./corners.ts";
 
 //
-// Constants.
-//
-
-/** How the windows move (T135, docs/drags.md): following the pointer on the interface thread (the
- *  default), or only through the app's answer. */
-const DRAGGING: { value: "follows" | "app"; label: string }[] = [{ value: "follows", label: "Follows the pointer" }, { value: "app", label: "Through the app" }];
-
-//
 // Props.
 //
 
@@ -91,11 +83,6 @@ export const CornersDesktop: FC<CornersDesktopProps> = props => {
         <Control>
           <Label>Case</Label>
           <SegmentedControl options={CORNER_SCENES} value={scene} onChange={onScene} label="Case" size="small" testID="corners-case" />
-        </Control>
-        <Control>
-          <Label>Dragging</Label>
-          <SegmentedControl options={DRAGGING} value={switches.follow ? "follows" : "app"} onChange={(v) => switches.setFollow(v === "follows")}
-            label="Dragging" size="small" testID="desk-dragging" />
         </Control>
       </Controls>
     </Layout>

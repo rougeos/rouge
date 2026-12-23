@@ -1,12 +1,11 @@
 ---
 id: T710
 title: Preview — Load an image or PDF page and cancel superseded work
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:54Z
-blocked: Kit is running kit/joint-train-1223f at 5ef3e5bdf. Verified that it contains the reviewed Preview workspace and lockfile unchanged. Awaiting the Linux results on both architectures. Follow up at 11:03 UTC.
+updated: 2026-12-23T11:12Z
 parent: T103
 ---
 
@@ -20,7 +19,7 @@ A late load must never put the previous page under a new title. Never modify an 
 
 - [x] Request the selected page at the requested display size. Keep the original size and page count with the matching result.
 - [x] Exercise changing documents, turning pages rapidly and closing during a request. Handle unsupported, locked or damaged files and release unneeded resources.
-- [ ] Review with the Kit interface and verify that the app workspace still builds offline. Land the checked nonvisual change separately from layout decisions.
+- [x] Review with the Kit interface and verify that the app workspace still builds offline. Land the checked nonvisual change separately from layout decisions.
 
 ## Log
 
@@ -43,3 +42,11 @@ A late load must never put the previous page under a new title. Never modify an 
 - 2026-12-23T10:16Z Kit accepted the change for its next joint run. Pushed the signed branch kit/t710-preview-document at 092de9429. The root test command discovers Preview through apps/* and Kit’s type check includes its source. Verify the nine results in both Linux logs.
 - 2026-12-23T10:18Z blocked: Kit is running kit/joint-train-1223f at 5ef3e5bdf. Verified that it contains the reviewed Preview workspace and lockfile unchanged. Awaiting the Linux results on both architectures. Follow up at 11:03 UTC.
 - 2026-12-23T10:54Z I checked 51307499335 at 5ef3e5bdf. All required arm64 jobs and macOS passed. The x86_64 build was running at 10:53 UTC.
+- 2026-12-23T11:03Z The 11:03 UTC check found the x86_64 build passed and six jobs still running on 5ef3e5bdf. Asked Kit for the nine Preview cases on both architectures when finished.
+- 2026-12-23T11:12Z unblocked: Checked workflow 51307499335 on 5ef3e5bdf. All 19 executed jobs passed. Both unit logs show nine Preview checks with no skips. The landed Preview tree and workspace lock match.
+- 2026-12-23T11:12Z checked: Review with the Kit interface and verify that the app workspace still builds offline. Land the checked nonvisual change separately from layout decisions.
+- 2026-12-23T11:12Z done
+
+## Result
+
+On main in 810fae12e. Preview can discard obsolete document and page loads. Both Linux targets passed against a controlled decoder. Live reading, the shared decoder, window and packaging remain separate.
