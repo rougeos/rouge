@@ -1,11 +1,11 @@
 ---
 id: T264
 title: Reproducibility check: it no longer finishes within a job's time limit
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:15Z
+updated: 2026-12-23T17:42Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 
 ## Done when
 
-- [ ] Where the 312 minutes go is measured per element (kernel, Node, the module, the rest), and why two builds of the same thing differ by two hours
+- [x] Where the 312 minutes go is measured per element (kernel, Node, the module, the rest), and why two builds of the same thing differ by two hours
 - [ ] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
   - a run on main is green with Node and the module in it
 - [ ] os/docs/ci.md says how long it takes and when it runs
@@ -30,3 +30,28 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 ## Log
 
 - 2026-12-21T10:15Z Coordinator: the run of the reproducibility check that a push started on 2026-12-21 at 06:14Z (50741342081, the services merge touched one of its tools) cancelled by me after four hours: it could only end at its 330-minute limit, as the one of 2026-12-19 did, and held two runners meanwhile
+- 2026-12-23T16:17Z OS coordinator: taken up now, after T877 by the same agent. Nobody has measured whether two builds are the same since 2026-12-19.
+  - First where the time goes, from the logs that exist; then a proposal of one page before anything is built.
+- 2026-12-23T16:18Z started
+- 2026-12-23T16:21Z checked: Where the 312 minutes go is measured per element (kernel, Node, the module, the rest), and why two builds of the same thing differ by two hours
+- 2026-12-23T16:21Z Where the time goes, from the logs of 50221684510 (2026-12-18) and 50492051212 (2026-12-19):
+  - Two builds of the same thing differ by two hours because of the runner's processor: every one of the 30 elements of a minute or more was slower on an AMD EPYC 7763 than on an Intel Xeon 6975P-C, 1.36 to 1.87 times.
+  - Minutes on the faster one: Node 94, the kernel 49, bootc 20, the framework's module 15, freedesktop-sdk's 185 unserved elements 103, the rest 21. On the slower one the whole list would take about 480 (worked out), and a job may have 360.
+  - A proposal of one page is written for the coordinator: one more build of each group, compared with what main ships, and only when its key has no verdict yet.
+  - Nothing is built or pushed before it is read.
+- 2026-12-23T16:22Z OS coordinator: the proposal is accepted. Each heavy piece is built once more and compared with what main ships, only when that exact piece has no verdict yet; the images after each green run of main that changed them.
+  - Why it stopped ending: the processor a job happens to get makes it 1.4 to 1.9 times slower, and Node and the framework's module were added since.
+  - First a trial with the kernel alone, which must also turn red on a planted difference.
+- 2026-12-23T16:22Z The proposal is taken: one more build of each group, compared with main's own artifact. The trial first, on base/repro-split: the kernel alone, and the mechanism on a small element.
+- 2026-12-23T16:27Z A tool, os/tools/build-again: it keeps main's artifact, deletes it, builds again and compares everything the artifact holds. Pushed to base/repro-split with a workflow of that branch only.
+  - Read in BuildStream's source: an artifact keeps no date and no file mode but the executable bit, so only an archive (an image's layers) can differ in those; there the entries are compared one by one.
+  - First run: two small elements, then one made to differ each time, which must turn the job red.
+- 2026-12-23T16:37Z The mechanism is proven on hosted runners, run 51381706005 (7 minutes, red on purpose at its last step):
+  - rouge/layerkeep.bst and rouge/accounts.bst were deleted, built again (21 s and 1 min 54 s) and are identical to what main ships.
+  - The planted element was called DIFFERENT, the job red. Named: a file's contents, a link's target, a file more and one less, seven executable bits, and inside an archive one entry's contents and another's date. The files that never change were not named.
+  - Now the kernel, its relink kit and NVIDIA's modules, once, on one runner.
+- 2026-12-23T17:42Z The kernel, once, run 51383867390 (green, 63 minutes on an Intel Xeon 6975P-C, the fastest processor seen):
+  - kernel/linux.bst (3371 files), kernel/relink-kit.bst (1188) and nvidia/kernel-modules.bst (5) were deleted and built again, and are identical to what main ships.
+  - The kernel's second build took 50 min 54 s and NVIDIA's modules 4 min 16 s. Restoring and importing the caches took 2 minutes, fetching sources 5.
+  - On the slowest processor the same job is worked out at 100 to 110 minutes; its limit is 200.
+  - The trial is over. The other jobs are not started: the coordinator reads this first.

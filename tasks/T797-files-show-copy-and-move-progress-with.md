@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:03Z
+updated: 2026-12-23T23:06Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -72,3 +72,12 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T14:25Z With six example operations at 980 × 600, conflict actions go below the window. T856 must keep all choices reachable while the list scrolls.
 - 2026-12-23T14:43Z Reviewed e4f621713 and the compact and long-name drawings in both appearances. At 680 × 360, Trip itinerary 2.pdf and both conflict actions are visible. Details shows the full alternative for a long name. Posted iteration 2 in the existing preview.
 - 2026-12-23T15:03Z One shared queue and the speed calculation landed in 201994363. The window design still awaits feedback. The producer and continuity when closing the last browser have separate checks.
+- 2026-12-23T16:06Z Kit T847 is testing a progress counter that follows bytes reaching the destination disk. Finalizing can still take time on some volumes. Keep that wait separate from active copy speeds and never show an ETA based on a finished byte count.
+- 2026-12-23T19:03Z Kit T847 reached main with progress tied to writes reaching disk. T962 replayed the T914 timings in Files. On the revised slow-disk traces a rate appeared after 1.1 to 1.2 seconds. A simulated pause showed zero. A same-disk rename shows no speed.
+  - The adaptive write interval is still in Kit review. These are queue measurements. The live dialogs and physical removable drive remain unverified.
+- 2026-12-23T19:45Z T997 confirmed the design still uses the T804 progress bar candidate. Keep the exact source and destination details in conflict rows when shortening ordinary filenames.
+- 2026-12-23T20:18Z T1018 found two calculations in the design branch that must stay out of production. Keep the T962 meter on main. Use the queue total across all jobs and combinedRate for just the rows shown together, excluding separate windows. A zero-byte copy must neither hide another job’s speed nor show Measuring on its own. The canvas still uses sample jobs.
+- 2026-12-23T20:30Z The T1024 trial exercised the real copy and move operations. When the proposed alternative was already taken, the queue returned a fresh conflict. Keep the source name separate from targetName when showing the attempted and completed destination. The sample changes the original name.
+- 2026-12-23T20:33Z In T1024 the exact byte name and the escaped text both named legal, different files. The same question could also offer two names before a queue retry. T1027 will share one current proposal across windows and ignore answers withdrawn before a retry.
+- 2026-12-23T23:06Z T1096 verified the shared meter in four runs. Use the all-job reading for the total. For a group, exclude the jobs in separate windows. Each separate window reads only its own job.
+  - Closing the browser preserved the displayed group rates in the headless trial. Slow writes were paced. Real window handoff and a slow device remain open.

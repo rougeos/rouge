@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:23Z
+updated: 2026-12-23T23:01Z
 ---
 
 ## Goal
@@ -135,3 +135,80 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - Files' first frame: 785 ms against 751 for main's, on a very loaded Mac. It is measured again.
   - The compositor's and the helper's digests stand, vendored again. The renderer's new one is being computed.
   - Not in this commit: kit-artwork (T677). It needs a socket, a unit and both outside reviews.
+- 2026-12-23T15:33Z The fetch that gives the renderer's new digest runs outside the locks now, at low priority, as the coordinator asked: it only downloads.
+  - N1 and G7 to G12 run again in the local VM with the pin's desktop laid over the image. The pin is committed once G8's corrected check has passed there. Nothing is pushed.
+- 2026-12-23T15:36Z Two slips of mine, found and put right.
+  - The first fetch of the renderer's crates passed with the old digest, and that pass proved nothing. The cargo-vendor source keeps vendored trees by digest, so with the old digest in the element it took the old tree and never looked at the new lock file. All three digests (renderer, kit/system, compositor) are now being computed for real, with an impossible digest set for the trial.
+  - My first VM run left its holder of a shared build slot behind: one of the three slots was kept for about 12 minutes with nothing running. It is ended and the slot went to the next agent.
+  - Cause: os/tools/mac-vm watches one file name per folder, so a second run within two seconds of the first keeps the first holder alive. A name of its own for each run would cure it; not changed here, for the coordinator to decide.
+- 2026-12-23T15:44Z The next pin is committed locally, on Kit's a870cf48; nothing is pushed.
+  - The renderer's crates have a new digest, 05419290, vendored fresh and compared. The digests of kit/system and the compositor were computed again for real and stand.
+  - In the local VM, with the pin's desktop laid over the image: N1, G7, G8, G9, G10 and G12 pass. G8's corrected check read Files' refusal of /usr, exit code 2. G11 fails as expected: that image is older than the picture helper.
+  - That run took no first-frame figure. Two trace lines had cut into each other in the journal, which ended the comparison, and G8 passed without it because the figure is only recorded. The reading passes over a cut line now, with unit tests; the group runs once more in the VM to see it measure.
+- 2026-12-23T15:48Z Each mac-vm run's slot holder watches a file of its own now, as the coordinator asked, on the branch and not pushed.
+  - A harness test starts a second run right after a first and expects the first's holder to end. It fails on the old single name and passes now; all 47 harness tests pass.
+- 2026-12-23T16:03Z The first-frame comparison measures in the VM now, and its first figure is not good: the pin's median is 466 ms against main's 209, 2.23 times, over five starts each. Every start of the pin was slower than all of main's.
+  - It is not settled. The pin's starts ranged from 257 to 1,074 ms on a loaded Mac, and its own cold start just before took 239 ms. The earlier trial gave 1.05 times.
+  - The same group runs once more with 20 starts a side, and the sides now take turns at going first. G7, G8, G9, G10 and G12 passed again.
+- 2026-12-23T16:08Z OS coordinator: the pin goes to a full hosted run now, at Kit's a870cf48c, without waiting for Kit's next commit.
+  - On the owner's loaded Mac, Files' first frame came out at 466 ms against 209 for main's (five starts a side, limit 1.10 times). It may be the load. The hosted run measures it on a quiet machine.
+  - Kit names its next commit at about 17:45Z if its run is green. If not by 19:00Z, this pin lands and Kit's work is the one after it.
+- 2026-12-23T16:10Z The full run of the next pin is on: 51377918332, on 2fde57690, pushed once with no job words. It has main merged in and a870cf48 in the eight refs. My measurement on the Mac is out of the queue.
+  - G8 compares Files' first frame with main's over two minutes of starts now, five a side at least and forty at most. It reports each side's values, median and worst, the median of each traced step, and the processor time of a start. Over 1.10 times is written as a finding and does not fail the check.
+  - Files' script, from main's 96c357391 to the pin's a870cf48, by the bundler's own list: 335 to 382 thousand bytes.
+  - Files itself: 24.6 thousand bytes more, of which folderCache.ts 10.3, the new transfer queue 3.4 and windowState.ts 2.6.
+  - The component library: 9.2 more, with Quick Look, the table and the editable cell.
+  - The React renderer: 6.3 more, of which reconciler.ts 4.5.
+  - The file package: 5.0 more, with copying, moving and renaming without replacing.
+- 2026-12-23T16:17Z The full run 51377918332 was lost to a check of ours, found by the coordinator. The licence step of kit/system.bst expected one package of our own, and since the pin kit-system links the library half of kit-artwork.
+  - It expects the two by name now, so a third still fails (2202f1837). The new full run is 51379389958, again with no job words.
+  - The licence steps of all three crate elements were run for real against the pin, without a compile, and pass:
+  - kit-system: 58 crates compiled of 81 vendored, and our two packages.
+  - The renderer: 118 compiled of 274 vendored.
+  - The compositor: 143 vendored, 143 in its lock file.
+  - My VM trial had not gone through these steps. The steps of the five elements that build JavaScript are next.
+- 2026-12-23T16:17Z OS coordinator: Kit's renderer pin is on main at 46d500b7d. The commit with the rest of the day's desktop work comes by 17:45Z, or Kit says that it will not.
+  - Kit knows of nothing between main's pin and this one that adds work before Files' first frame. One change in it takes work away: 177 to 135 ms with 12,000 files, on a runner. So the quiet run's figure decides whether something is wrong.
+- 2026-12-23T16:18Z The other elements at this pin were checked for the same kind of count, by running their own steps on the pinned sources.
+  - Launcher, painter, play set, Files and the delivery test app: every build and install step passes, with only the npm packages the image's build has.
+  - The renderer's and the compositor's licence steps pass, and so do the renderer's four word lists. The module and kit-system link only libraries the extension's list has.
+  - Not checked this way: the compiles themselves, and the framework extension's own steps, since those need the image's Node. The full run does both.
+- 2026-12-23T16:22Z For the compositor's coming change (T511): the play set's test closes the session's demo together with Tasks, before the tall window, so neither that window nor the spelling step opens beside a window that has the keyboard.
+  - No other start in the tests types or judges the active window. It is committed on desktop-pin4-next, not pushed while run 51379389958 is going, and is tried in the local VM with today's compositor.
+- 2026-12-23T16:22Z OS coordinator: the image test's change for the coming window rule (T511) is ready at 0596ccfb9, not pushed. It goes with Kit's next commit, or with the next pin.
+- 2026-12-23T16:36Z The demo's earlier close was tried in the local VM with today's compositor: the tall window's shadow (0.916, at most 0.96 asked), the spelling and Japanese steps, the corners and the cursors all pass.
+  - G7 as a whole failed on one other check, that the person cannot make a virtual keyboard: that VM's image is older than T838. G11 fails for the same reason as before. G8, G9, G10 and G12 pass.
+  - The first-frame script ran for real for the first time: 40 starts a side in 71 s, the pin's median 98.1 ms against main's 93.0, 1.05 times. The hosted run decides.
+  - Correction on the shared slots: my explanation of a slot kept with nothing running was incomplete, and a file name for each run does not cure it.
+  - OrbStack goes on answering that a removed file is there, from its cache, while a loop asks for it: still held after 70 s in 3 trials of 3. A folder's listing shows it gone within 2 s, and mac-vm's holder uses that now (523f494e3, local). The coordinator is told.
+- 2026-12-23T16:37Z Main is merged into desktop-pin4-next, locally: its os/tools/mac-vm is taken whole (0be86cf82) and my own repair is dropped. The harness test follows the new holder, and passes.
+  - Not pushed while run 51379389958 is going.
+- 2026-12-23T16:38Z OS coordinator: a correction. My fallback was to land the pin at a870cf48c at 19:00Z if Kit's commit did not come. That is withdrawn: a870cf48c is on Kit's joint branch and not on main, and an image on main is only built from commits that are on main, as every pin until now.
+  - So the present run judges our side (the elements, the tests, Files' first frame). The pin that lands is Kit's commit of about 17:45Z; if it does not come, the newest commit of Kit's on main, with one more full run.
+  - I had also written to the owner that a870cf48c was part of 46d500b7d on main. It is not.
+- 2026-12-23T16:39Z If Kit's commit does not come, the eight refs can move to main's newest Kit commit (fe00de765 now) with no change to any element. Compared with a870cf48, without a build:
+  - The three Cargo lock files are identical, so all three digests and the crate counts stand, with the same two packages in kit/system.
+  - The npm lock differs only by @rouge-kit/apps, which main lacks. Files there does not use it.
+  - The steps of the five elements that build JavaScript pass on main's sources. Files' script is 371 thousand bytes there, 382 at a870cf48.
+  - What our tests read is on main too: the wallpaper, Files' refusal outside Home, the start limits, the trace lines and the compositor's journal lines.
+  - What the image would lack: opening a file from Files (T625) and the copy, move and transfer work that is only in the pin (T800, T848). What it would gain: main's newer compositor changes, with the painter's fixes (T812).
+  - A green run at a870cf48 does not cover that compositor, and main has no kit or desktop run on these commits.
+- 2026-12-23T16:54Z The desktop's commit is on main: 829a6291. The pin moves to it now, with the desktop's one program (T809) in the same push.
+  - Run 51379389958 is given up for it. Of its jobs, the aarch64 image and its lint had ended, both green; the x86_64 images were still building, so there is no G3, G7, N1 or first-frame figure from it.
+- 2026-12-23T16:58Z Pushed: 32f4563fc on base/desktop-pin4, a full run with no job words, 51388144426. It cancelled 51379389958, whose x86_64 images were still building: no integrity job of it ever ran.
+  - The eight references are at main's 829a6291, in one commit; the desktop's one program (T809) is the commit before it; main is merged.
+  - Lock files: the renderer's and the compositor's did not change. kit/system's has one line more, inside a package of ours. Its digest was computed again and is the same; the counts stay 58 built and 23 not built.
+  - Run without a build, at the new commit: the own steps of the five script elements and the licence steps of the three crate elements, all pass. The harness tests: 50 pass.
+  - Tests that read a color: one reads the bare wallpaper (G3's corners), and the wallpaper's colors did not change. None reads a plain color behind a window, so no --wallpaper none.
+  - New to the image and only judged by this run: the tint of a window's chrome (T815), which keeps the lightness that G7 reads.
+- 2026-12-23T18:00Z Run 51388144426 (32f4563fc): graphics and memory are green: G1 to G12, N1, M1, D1, D3, F1, DL1 to DL4. The rest is still going.
+  - FINDING, no red check: Files' first frame is 1.26 times main's, over the limit of 1.10. 40 starts a side, taking turns on one runner: median 197.7 ms at 829a6291, 157.2 ms at main's 96c35739.
+  - Where: up to the first commit 127.6 against 123.2 ms. From there to the first frame 70.1 against 34.0 ms. Processor time 580.0 against 566.6 ms, so mostly waiting.
+  - Which change does it is not known. a870cf48 had 1.05 in a VM on the Mac, which is another machine and architecture, so that does not prove it came after a870cf48.
+- 2026-12-23T18:10Z Run 51388144426 (32f4563fc) has ended: every job is green. No test failed or is unjudged; those marked recorded (O27, F8, T10, G4, D2, V1) never are judged.
+  - What is open is the first frame, 1.26 times main's. The image was slower in 38 of the 40 turns, so it is steady.
+  - Main is 50 commits ahead and merges with no conflict. The branch has one commit more, Markdown only: the comparison takes 84 s on a runner.
+- 2026-12-23T22:59Z Apps T1093 found a median paired slowdown of 35.25 ms, with 19 of 20 slower in each order. Both clients use the same compositor. Only the newer unified window requests material.
+  - T1061 is a lead. On the existing test image, compare the same candidate for 12 alternating pairs with material on and off. Keep per-start commit, release, frame and blur counts. Preserve the official comparison and first useful rows.
+- 2026-12-23T23:01Z Kit confirmed the material comparison in T1061 already covers this question. Next compare G8 on the sixth Kit pin with faster blur. Skip the suggested extra toggle trial.
+  - A 17 ms reduction in a different environment would still leave the measured 197.7 ms near 180 ms, above 172.92 ms. Only the image comparison can settle this.

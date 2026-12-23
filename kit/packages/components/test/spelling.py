@@ -25,7 +25,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find  # noqa: E402
-from behaviour import check, failures, walk  # noqa: E402
+from checks import check, failures  # noqa: E402
+from reading import walk  # noqa: E402
 
 WRONG = ["wrnog"]
 MARKED = ["area", "area-check", "input", "input-correct"]

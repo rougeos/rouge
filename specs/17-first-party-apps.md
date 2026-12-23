@@ -48,11 +48,32 @@ The second document and initial PDF window remain open in Q512. A restored windo
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build. T516 plans read-only catalog access for the signed Store. The sandboxed launch still needs verification.
 
-In the offline trial on 2026-12-23, searching for “pictures PDF” found Preview by its packaged description among 5,407 listings. Browsing needed no calls for individual apps. After a refresh, reopening the catalog rather than relying on its path or timestamp caught a replacement at the same path within the same second. A late reply for the old selection could no longer replace the new page.
+In the offline trial on 2026-12-23, searching for “pictures PDF” found Preview by its packaged description among 5,407 listings. The trial included Preview’s package declaration before Flatpak had added its bundle. Finding the published build in a real catalog still needs verification. Browsing needed no calls for individual apps. After a refresh, reopening the catalog caught a replacement at the same path within the same second. A late reply for the old selection could no longer replace the new page.
 
 Across 12 starts, results from both sources took a median 862 ms. The temporary reader accounted for most of the delay. Preparing search text once reduced the median query from 3.02 ms to 0.94 ms. All 612 comparisons returned the same entries in the same order. These timings cover generated listings mixed with package samples on a shared machine. They exclude rendering and network access. The production reader and catalog still need measurement.
 
+When one source offers more than one branch of the same app, use the listings for this computer’s architecture. Pick the source’s default branch if available, then `stable`, then the first by name. Keep one entry per source and ID. On the app page, use the branch and commit reported by the service (T807, T817). Check the catalog again after a reported change, even if the path and time appear unchanged.
+
+Within that source, take a build’s description and artwork only from an entry whose Flatpak bundle matches `app/ID/ARCH/BRANCH` exactly (T508, T807). A component ID can name a desktop file and says nothing about the build. If no bundle matches, leave those details unavailable.
+
+T979 tried this with the Store controllers and two generated sources. A search returned 5,404 results with one inventory call. The selected offer could change branches while the installed copy kept its own access report. Replacing the catalog twice at the same path and service timestamp discarded the older read. An automatic reread requested the inventory and installed access only. Looking up the offer again required an explicit action. The trial used local artwork names and a simulated service.
+
 Two questions remain open. Should the Store keep a searchable index in its own cache between launches (Q522, T892)? When may it fetch screenshots from another server (Q523, T893)? The sample uses local artwork.
+
+T989 measured the first 24 results after parsing and matching each of two public AppStream samples. On the same arm64 Mac, the x86_64 catalog yielded 3,425 matches in a median 210 ms and the aarch64 catalog yielded 2,991 in 197 ms. These medians cover three fresh processes per sample, from worker creation through delivery of the rows. They exclude app startup and drawing. The reader used under 4 MB, while the Node process including its worker grew by about 52 MB and 48 MB respectively.
+
+T989 let an obsolete read finish. In the follow-up trial (T993), replacing an active source while two readers ran and two more waited could cancel the old read and lose its replacement. Reserving one pending request per admitted source kept the latest version of all four catalogs through six changes each. Both shutdown and normal completion released every reader and catalog file. The limits in that trial are experimental. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
+
+**Open in Q527 (T1003).** The Store could run the reader in a WebAssembly worker or ship a native helper for each architecture. The worker ends with the Store. The helper needs its own shutdown and memory limits. Both still need a packaging test with licenses, catalog access and measurements on the installed Linux app. Q522 covers keeping an index between launches separately.
+
+T1000 compared the same reader over three rounds per catalog on one arm64 Mac. Linux built the WebAssembly module. The labels below identify the catalogs. The times are medians from worker creation through receiving the first 24 matches, excluding the Store window.
+
+| Catalog | Matches | Native helper | Fresh WebAssembly module | Reused module |
+| --- | ---: | ---: | ---: | ---: |
+| x86_64 | 3,425 | 227 ms | 307 ms | 275 ms |
+| aarch64 | 2,991 | 206 ms | 299 ms | 258 ms |
+
+The reader output and both the first page and complete listings matched. Six worker stops during parsing took at most 0.89 ms. Truncated input never published a partial listing. The module used 1.25 MiB of a 32 MiB limit on its linear memory. That limit excludes the worker’s input, output and JavaScript heap. In separate runs the Node process peaked at 144–150 MB with a fresh module and 127–131 MB with the native helper, whose own peak was under 4 MB.
 
 ## Installing and updating apps
 

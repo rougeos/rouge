@@ -35,8 +35,9 @@ function tsNames(src) {
   const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
   for (const m of code.matchAll(/export\s+(?:declare\s+)?(?:async\s+)?(?:const|let|function|class|type|interface|enum)\s+(\w+)/g)) names.push(m[1]);
   for (const m of code.matchAll(/export\s*\{([^}]*)\}/g)) for (const n of m[1].split(",")) names.push(n.trim().split(/\s+as\s+/).pop().replace(/^type\s+/, ""));
-  // Members and union strings inside exported interfaces and types.
-  for (const m of code.matchAll(/export\s+(?:interface\s+\w+[^{]*\{([\s\S]*?)\n\}|type\s+\w+\s*=\s*([^;]+);)/g)) {
+  // Members and union strings inside exported interfaces and types; a type ends at the `;` before a
+  // line that is not indented, for its members have some of their own.
+  for (const m of code.matchAll(/export\s+(?:interface\s+\w+[^{]*\{([\s\S]*?)\n\}|type\s+\w+[^=\n]*=\s*([\s\S]*?);[ \t]*(?:\n(?![ \t])|$))/g)) {
     const body = m[1] ?? m[2] ?? "";
     for (const k of body.matchAll(/^\s*["']?([\w-]+)["']?\??\s*:/gm)) names.push(k[1]);
     for (const k of body.matchAll(/"([\w-]+)"/g)) names.push(k[1]);
@@ -56,7 +57,7 @@ function rustNames(src) {
 
 test("American spelling in the names developers write", () => {
   const found = [];
-  for (const pkg of ["react", "components", "style", "canvas", "icons"]) {
+  for (const pkg of ["react", "components", "style", "canvas", "icons", "apps"]) {
     const dir = join(kit, "packages", pkg, "src");
     for (const f of walk(dir, [".ts", ".tsx", ".mjs"])) for (const n of tsNames(readFileSync(f, "utf8"))) if (bad(n)) found.push(`${relative(kit, f)}: ${n}`);
   }

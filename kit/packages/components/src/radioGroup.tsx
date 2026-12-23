@@ -10,7 +10,7 @@
 import { tiwi } from "@rouge-kit/style";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced } from "./preview.tsx";
-import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, wrappingLabelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
 import type { Text } from "@rouge-kit/intl";
 
@@ -141,9 +141,6 @@ function RadioRow<V extends string>(props: RadioRowProps<V>) {
   const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
   const dot = Math.round((m.box * 3) / 7 * 2) / 2;
-  // One line sits where a control's label does (centred in the row's height, moved by `lower`);
-  // more lines grow the row downwards.
-  const pad = (m.height - m.line) / 2;
 
   return (
     <OptionRow style={{ min_h: m.height, radius: m.radius, size: m.text, lh: m.line, gap: m.gap }} {...host} forceState={undefined} aria-checked={isChecked}>
@@ -152,7 +149,7 @@ function RadioRow<V extends string>(props: RadioRowProps<V>) {
           {isChecked ? <RadioDot style={{ w: dot, h: dot }} /> : undefined}
         </RadioCircle>
       </CircleLine>
-      <Label style={{ pt: pad + m.lower, pb: pad - m.lower }}>{option.label}</Label>
+      <Label style={wrappingLabelStyle(m)}>{option.label}</Label>
     </OptionRow>
   );
 }

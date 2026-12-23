@@ -231,6 +231,12 @@ truncate-fade-[20px]
 truncate truncate-fade
 truncate-fade text-ellipsis
 truncate-fade line-clamp-2
+truncate-middle
+truncate truncate-middle
+truncate-middle truncate
+truncate-middle truncate-fade
+truncate-middle text-clip
+truncate-middle line-clamp-2
 edge-fade-4
 edge-fade-e-6
 edge-fade-s-[12px]
@@ -300,6 +306,12 @@ exit-scale
 exit-blur
 exit-push
 exit-slide-down
+enter-scale-95
+exit-scale-105 blur-fade-8
+enter-zoom-90
+enter-zoom-110 blur-fade-8
+exit-scale-49
+enter-scale-75
 enter-roll-up
 enter-roll-down
 exit-roll-up
@@ -425,3 +437,46 @@ transition duration-120 ease-in exit-fade
 transition ease-linear enter-fade
 transition duration-150 ease-in enter-scale exit-fade
 transition ease-in hover:bg-red-500
+# --- classes that make one thing together, under different variants (T679, T700, T614)
+ring-2 ring-red-500 dark:ring-blue-500
+focus-visible:ring-2 ring-red-500 dark:ring-blue-500
+ring-2 ring-red-500 dark:ring-blue-500 focus:ring-4
+ring-red-500 dark:ring-blue-500 dark:focus:ring-2
+ring-2 ring-red-500 dark:ring-inset
+ring-2 ring-red-500 dark:ring-0
+ring-2 ring-red-500 ring-0
+ring-2 ring-red-500 dark:ring-1 dark:ring-blue-500
+ring-2 ring-red-500 inactive:ring-green-500 dark:ring-blue-500 invalid:ring-white
+ring-2 ring-red-500 hover:ring-blue-500
+ring-red-500 open:ring-2 selected:ring-blue-500
+ring-red-500 focus:ring-2 focus-visible:ring-blue-500
+open:selected:bg-black
+selected:open:bg-black dark:open:selected:bg-white
+bg-white open:checked:bg-black disabled:invalid:opacity-40
+bg-linear-to-b from-red-500 open:from-10% selected:to-black highlighted:via-white
+shadow-sm shadow-black/20 dark:shadow-red-500 md:shadow-lg
+shadow-sm ring-2 ring-red-500 dark:shadow-none dark:ring-blue-500
+bg-linear-to-b from-red-500 via-green-500 to-blue-500 dark:from-10%
+bg-linear-to-b from-red-500 via-green-500 to-blue-500 dark:via-45%
+bg-linear-to-b from-red-500 via-green-500 to-blue-500 dark:to-90%
+bg-linear-to-b from-red-500 to-blue-500 dark:bg-linear-to-t md:from-10%
+bg-linear-to-br from-red-500 to-blue-500 dark:bg-linear-to-b
+bg-linear-to-b from-red-500 to-blue-500 dark:from-white selected:to-black
+bg-linear-to-b from-red-500 to-blue-500 bg-none
+bg-linear-to-b from-red-500 to-blue-500 dark:bg-none md:from-10%
+from-50% dark:bg-linear-to-b dark:from-red-500 dark:to-blue-500
+translate-x-2 dark:translate-x-4 active:translate-y-1
+inactive:dark:bg-black dark:bg-white
+transition spring-smooth
+spring-smooth transition-all
+transition motion-move
+spring-smooth transition-none
+transition-none spring-smooth
+spring-smooth dark:transition
+transition dark:spring-smooth
+spring-smooth duration-300
+spring-smooth ease-out
+spring-smooth md:duration-300
+spring-smooth enter-fade exit-fade duration-200 ease-in
+transition ease-overshoot md:duration-300
+transition duration-300 md:ease-overshoot

@@ -9,9 +9,10 @@
 //!
 //! ```json
 //! {"kind": "view", "props": {"tw": {...}, "role": "listitem"},
-//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E},
+//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E, "disabled": E,
+//!           "actionsDisabled": [E, null]},
 //!  "styles": [{"by": E, "cases": {"true": {...}, "false": {...}}}],
-//!  "on": {"press": 3},
+//!  "on": {"press": 3, "longPress": 4, "actions": [5]},
 //!  "children": [ ... ]}
 //! ```
 //!
@@ -19,6 +20,9 @@
 //! (text joined), `{"fmt": "bytes"|"date"|"time"|"datetime"|"number"|"relative", "of": E}`,
 //! `{"plural": E, "one": "# file", "other": "# files"}`, `{"not": E}`,
 //! `{"eq": [E, E]}`, `{"case": E, "cases": {"value": E}, "else": E}`. A string is text as is.
+//!
+//! `actionsDisabled` holds one entry for each of the node's named actions, in their order: true for a
+//! record that does not have the action, `null` for an action that every record has.
 //!
 //! A template node is a `view`, a `text`, an `icon` or an `image`. An icon's glyph (`{"v", "o", "f"}`, as the
 //! element's prop) may be bound, to a field that holds one or names it by number
@@ -38,6 +42,7 @@ use crate::props::Props;
 use crate::protocol::Kind;
 use crate::style::{Length, Style};
 use crate::styles::{Drawing, drawing_named};
+use crate::unread::{Unread, without_unread};
 
 /// A value computed from a record.
 #[derive(Clone, Debug, PartialEq)]
@@ -274,10 +279,27 @@ pub struct TNode {
     pub bind_filled: Option<Expr>,
     /// An image's decoded pixels: a field that names them, `{"pixels": N}`; null for none.
     pub bind_pixels: Option<Expr>,
+    /// Whether the node is disabled: it takes no press, and assistive technology hears so.
+    pub bind_disabled: Option<Expr>,
+    /// Whether a record is without each of the named actions, in the order of `props.actions`.
+    pub bind_actions_disabled: Vec<Option<Expr>>,
     pub styles: Vec<StyleCase>,
     /// Action number to report when the node is pressed.
     pub on_press: Option<u32>,
+    /// Action number to report when a press is held still on the node.
+    pub on_long_press: Option<u32>,
+    /// Action numbers to report for the node's named actions, in the order of their names in
+    /// `props.actions`.
+    pub on_actions: Vec<u32>,
     pub children: Vec<TNode>,
+}
+
+impl TNode {
+    /// Whether a row holds something that takes the keyboard's focus, the row included.
+    pub fn takes_focus(&self) -> bool {
+        !self.props.disabled
+            && (self.props.focusable.unwrap_or(self.on_press.is_some() || self.kind == Kind::Input) || self.children.iter().any(TNode::takes_focus))
+    }
 }
 
 #[derive(Deserialize)]
@@ -302,43 +324,99 @@ struct WireCase {
 }
 
 impl TNode {
+    /// Decodes a template, all of it or nothing.
     pub fn decode(v: &Value) -> Result<TNode, String> {
-        let w: Wire = serde_json::from_value(v.clone()).map_err(|e| format!("bad template node: {e}"))?;
+        let mut unread = Vec::new();
+        let node = TNode::read(v, &mut unread)?;
+        match unread.first() {
+            Some(u) => Err(format!("{}: {}", u.at, u.why)),
+            None => Ok(node),
+        }
+    }
+
+    /// Decodes a template without the props, bindings and style cases that cannot be read, which go
+    /// to `unread`. A part whose `shown` cannot be read is not shown: drawn in every row, it would
+    /// say of each what is true of a few.
+    pub fn read(v: &Value, unread: &mut Vec<Unread>) -> Result<TNode, String> {
+        let mut w: Wire = serde_json::from_value(v.clone()).map_err(|e| format!("bad template node: {e}"))?;
         let kind = match Kind::parse(&w.kind) {
             Some(k @ (Kind::View | Kind::Text | Kind::Icon | Kind::Image)) => k,
             _ => return Err(format!("a template row may hold views, texts, icons and images, not {:?}", w.kind)),
         };
-        let props = Props::decode(&w.props)?;
+        let within = |mut u: Unread, part: &str| {
+            u.at = format!("template.{}.{part}{}", kind.name(), u.at);
+            u
+        };
+        let props = Props::decode(&w.props).unwrap_or_else(|_| {
+            let (props, left) = without_unread(&mut w.props);
+            unread.extend(left.into_iter().map(|u| within(u, "")));
+            props
+        });
         // A file or bytes would be read and decoded after the row is drawn: a row is whole in its
         // first frame.
         if props.image.as_ref().is_some_and(|i| !matches!(i.source, Source::Pixels(_))) {
             return Err("an image in a template row draws decoded pixels, not a file or bytes".into());
         }
-        let b = |k: &str| w.bind.get(k).map(Expr::decode).transpose();
+        let mut b = |k: &str| {
+            w.bind.get(k).and_then(|v| {
+                Expr::decode(v).map_err(|why| unread.push(within(Unread { at: k.into(), why }, "bind."))).ok()
+            })
+        };
+        let (bind_id, bind_label, bind_text) = (b("id"), b("label"), b("text"));
+        let (bind_checked, bind_selected, bind_expanded) = (b("checked"), b("selected"), b("expanded"));
+        let (bind_glyph, bind_filled, bind_pixels) = (b("glyph"), b("filled"), b("pixels"));
+        let bind_disabled = b("disabled");
+        let bind_shown = b("shown").or_else(|| w.bind.contains_key("shown").then_some(Expr::Lit(Value::Bool(false))));
+        let bind_actions_disabled = w.bind.get("actionsDisabled").and_then(Value::as_array).into_iter().flatten().enumerate()
+            .map(|(i, e)| {
+                if e.is_null() { return None; }
+                Expr::decode(e).map_err(|why| unread.push(within(Unread { at: format!("actionsDisabled.{i}"), why }, "bind."))).ok()
+            })
+            .collect();
         let mut styles = Vec::new();
-        for c in &w.styles {
+        for c in w.styles {
+            let by = match Expr::decode(&c.by) {
+                Ok(by) => by,
+                Err(why) => {
+                    unread.push(within(Unread { at: "by".into(), why }, "styles."));
+                    continue;
+                }
+            };
             let mut cases = HashMap::new();
-            for (k, s) in &c.cases {
-                cases.insert(k.clone(), serde_json::from_value::<Style>(s.clone()).map_err(|e| format!("bad style case {k}: {e}"))?);
+            for (k, s) in c.cases {
+                let style = serde_json::from_value::<Style>(s.clone()).unwrap_or_else(|e| {
+                    let (style, left) = match s {
+                        Value::Object(mut s) => without_unread(&mut s),
+                        _ => (Style::default(), vec![Unread { at: "case".into(), why: e.to_string() }]),
+                    };
+                    unread.extend(left.into_iter().map(|u| within(u, "styles.")));
+                    style
+                });
+                cases.insert(k, style);
             }
-            styles.push(StyleCase { by: Expr::decode(&c.by)?, cases });
+            styles.push(StyleCase { by, cases });
         }
+        let action = |name: &str| w.on.get(name).and_then(Value::as_u64).map(|n| n as u32);
         Ok(TNode {
             kind,
             props,
-            bind_id: b("id")?,
-            bind_label: b("label")?,
-            bind_text: b("text")?,
-            bind_checked: b("checked")?,
-            bind_selected: b("selected")?,
-            bind_expanded: b("expanded")?,
-            bind_shown: b("shown")?,
-            bind_glyph: b("glyph")?,
-            bind_filled: b("filled")?,
-            bind_pixels: b("pixels")?,
+            bind_id,
+            bind_label,
+            bind_text,
+            bind_checked,
+            bind_selected,
+            bind_expanded,
+            bind_shown,
+            bind_glyph,
+            bind_filled,
+            bind_pixels,
+            bind_disabled,
+            bind_actions_disabled,
             styles,
-            on_press: w.on.get("press").and_then(Value::as_u64).map(|n| n as u32),
-            children: w.children.iter().map(TNode::decode).collect::<Result<_, _>>()?,
+            on_press: action("press"),
+            on_long_press: action("longPress"),
+            on_actions: w.on.get("actions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).map(|n| n as u32).collect(),
+            children: w.children.iter().map(|c| TNode::read(c, unread)).collect::<Result<_, _>>()?,
         })
     }
 
@@ -370,6 +448,14 @@ impl TNode {
         }
         if let Some(e) = &self.bind_selected {
             p.selected = truthy(&e.eval(rec, now_ms));
+        }
+        if let Some(e) = &self.bind_disabled {
+            p.disabled = truthy(&e.eval(rec, now_ms));
+        }
+        for (action, e) in p.actions.iter_mut().zip(&self.bind_actions_disabled) {
+            if e.as_ref().is_some_and(|e| truthy(&e.eval(rec, now_ms))) {
+                *action = None;
+            }
         }
         if let Some(e) = &self.bind_expanded {
             // A field that is null or missing: the row does not expand (a leaf).
@@ -404,6 +490,9 @@ impl TNode {
         }
         if self.on_press.is_some() {
             p.ev |= crate::protocol::listen::PRESS;
+        }
+        if self.on_long_press.is_some() {
+            p.ev |= crate::protocol::listen::LONG_PRESS;
         }
         Some(p)
     }

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t496
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:58Z
+updated: 2026-12-23T19:45Z
 blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
 waiting: the owner
 parent: T118
@@ -69,3 +69,22 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T14:53Z Reviewed the proposed DocumentTitle and DocumentText in T791. Keep the two fields under a single Page keyed by library and note. Test the save warning below the editable page in a narrow window. Focus the title only on creation. Arrow navigation in the list must keep its focus.
 - 2026-12-23T14:58Z T791 has a TypeScript candidate at 2a5cbb519. Trying it in isolation with the current Notes samples. Leave iteration 2 unchanged while the Kit design and live input checks are pending.
 - 2026-12-23T14:58Z Trying T791 at 2a5cbb519 under build on a copy of Notes 8874f63db. Keep the registered preview unchanged. Compare the blank writing area, long notes, empty library and save warning at both sizes and in both themes. No input or persistence checks during this round.
+- 2026-12-23T15:01Z Reviewed the 16 T791 trial drawings. The short note body now fills 445 points at 860 × 550 and 285 at 600 × 390. Both fields share a left edge. The empty library and Retry remain clear in both themes.
+  - Compact long text and the compact save warning cut through the last visible line. Sent Kit the examples for its separate scrolling and caret work. Native focus and persistence remain unverified.
+- 2026-12-23T15:01Z The isolated trial keys WindowContent by library and note. A successful New Note returns the new ID for one title focus request. Return in the title requests body focus. The title keeps spelling checks only.
+  - The SQLite schema, write path and Retry logic are unchanged. The registered preview stays at 8874f63db for review.
+- 2026-12-23T15:56Z Kit reported 27 successful headless Linux design checks with 8db80e46e on T791. Return from the title now opens the text at the start. A save warning can still hide the caret until the next key.
+  - Requested Tab insertion in the note body only if keyboard users can also leave the editor in either direction. Keep focus navigation in the title. The existing preview is unchanged.
+- 2026-12-23T16:56Z T923 measured a median 5.86 ms to commit an edit outside the summary in a 3,000-note library. The two readers reused the same result but every edit still fetched all summaries. No change to the design preview. Asked Kit about refreshing only the data currently visible.
+- 2026-12-23T17:02Z T923 and T924 measured the list cost while typing. With 3,000 notes, ten edits took 31.75 ms when all summaries were read and 1.52 ms with a 64-note range. Kit T926 covers keyboard navigation and revealing a note outside the loaded range. The design and storage format are unchanged.
+- 2026-12-23T17:12Z Read the T926 proposal and confirmed the Notes item mapping. The Kit trial found that one changed title sent 3,000 records, 1.27 MB. Comparing fields sent one record and reduced the median from about 9.5 to 4 ms before native drawing. Recommended that change first and a real window measurement before choosing a range. A failed save must keep the draft selected.
+- 2026-12-23T18:15Z Kit T926 measured a title edit in an actual arm64 window. Sending only changed rows took the median for 3,000 notes from 26.2 to 11.7 ms. At 20,000 notes it still took 60.8 ms.
+  - Use the changed-row improvement first. Hold range loading until the larger library needs it. The measurements used the Kit trial. The full Notes editor and draft still need their own check.
+- 2026-12-23T18:40Z T969 found a recovery failure with two mounted readers sharing one library. A write was rejected in one reader, then the other selected a different note. The first reader still showed the draft but could no longer save it.
+  - Testing a separate SQLite connection and the single-reader case. The current design preview opens only one reader.
+- 2026-12-23T18:43Z A single Notes reader kept editing after a real SQLite lock cleared. With two readers sharing a connection, a selection change could leave the first draft stuck. A separate connection reached Save a Copy as intended. T970 covers recovery while the preview stays unchanged.
+- 2026-12-23T18:48Z T970 is reviewed and signed separately as 6dd77e8ca on 8874f63db. Include it when integrating Notes after the design round. The preview still points to the original branch.
+  - Both readers retained their text after recovery into a copy. The controller ignores repeated recovery and events from a closed editor. Unsaved text is lost on quit if the database still rejects writes.
+- 2026-12-23T19:00Z I reviewed and verified the T978 controller at a07196991 on top of T970. Keep one reporter and the dirty reader mounted while asking. In the nine controlled cases Kit received counts only. A failed registration can still leave a gap, and a non-last window needs separate Close handling.
+  - The preview stays unchanged. T977 asks about a separate recovery copy after a failed save.
+- 2026-12-23T19:45Z T997 follow-up for empty and failed saves. Use the title as the accessible name and keep the explanation in the description as in T544.

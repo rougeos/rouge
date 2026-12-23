@@ -7,6 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, image, music, video, type Icon as IconData } from "@rouge-kit/icons";
 import { Table, type PictureLook, type TableColumn, type TableSort } from "./table.tsx";
 import type { ForcedState } from "./preview.tsx";
+import { Button } from "./button.tsx";
 import { List, type ListItem } from "./list.tsx";
 import { Preview } from "./preview.tsx";
 import { WindowContent } from "./windowContent.tsx";
@@ -165,6 +166,7 @@ const sampleColumns = (pictures: ReadonlyMap<string, DecodedImage>, pictureLook?
   { id: "kind", title: "Kind", value: (f) => f.kind, width: 110 },
   { id: "size", title: "Size", value: (f) => f.size, width: 70, isNumeric: true },
 ];
+const EMPTY_COLUMNS = sampleColumns(new Map());
 const PICTURE_LOOKS = [
   { look: "plain", caption: "Plain: Fitted, No Decoration (the Default)" },
   { look: "rounded", caption: "Rounded: a 3 pt Corner" },
@@ -205,6 +207,12 @@ interface IconTableProps {
   readonly hasTones: boolean;
   readonly look: "fill" | "accent" | "tint";
   readonly isFocused: boolean;
+  readonly testID: string;
+}
+
+interface EmptyTableProps {
+  readonly message: string;
+  readonly action?: string;
   readonly testID: string;
 }
 
@@ -435,6 +443,17 @@ const PictureBox = tiwi.view`
   h-[354px]
 `;
 
+const EmptyMessage = tiwi.view`
+  flex
+  flex-col
+  items-center
+  gap-3
+`;
+
+const EmptyWords = tiwi.text`
+  text-secondary
+`;
+
 const PictureNote = tiwi(Note)`
   w-[1172px]
 `;
@@ -499,6 +518,16 @@ function usePictures(): ReadonlyMap<string, DecodedImage> {
     return pictures;
   }, []);
 }
+
+/** A table with no rows that says why, and what can be done. */
+const EmptyTable: FC<EmptyTableProps> = props => {
+  const { message, action, testID } = props;
+  return (
+    <Table label="Files" rows={[] as Sample[]} rowKey={(f) => f.id} columns={EMPTY_COLUMNS} isFramed testID={testID}
+      emptyContent={action ? <EmptyMessage><EmptyWords>{message}</EmptyWords><Button testID={`${testID}-action`}>{action}</Button></EmptyMessage> : undefined}
+      emptyText={message} />
+  );
+};
 
 /** The samples in a table, those with a picture showing it in their icon's place. */
 const PictureTable: FC<PictureTableProps> = props => {
@@ -710,4 +739,12 @@ export const TablePictureLooks = entry("Table: pictures in rows, their edge (com
       ))}
     </Stack3>
   </Preview>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const TableEmptyContent = entry("Table: no rows, with something to do", () => (
+  <Row4>
+    <Labeled><Caption>A Text Alone</Caption><PictureBox><EmptyTable message="This folder is empty" testID="tec-text" /></PictureBox></Labeled>
+    <Labeled><Caption>A Folder That Could Not Be Read</Caption><PictureBox><EmptyTable message="This folder could not be read" action="Try Again" testID="tec-fault" /></PictureBox></Labeled>
+    <Labeled><Caption>A Search With No Matches</Caption><PictureBox><EmptyTable message="No matches" action="Clear Search" testID="tec-search" /></PictureBox></Labeled>
+  </Row4>
 ), { group: "Components/List and Table", size: "content", padding: 24 });

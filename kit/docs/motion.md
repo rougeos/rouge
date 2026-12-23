@@ -76,6 +76,10 @@ Something that only appears and leaves needs no class: with `enter-scale exit-sc
 Appear both ways, 0.25 s in and 0.2 s out, the core's default. A class on it gives one spring to
 both ways ("One spring per element", below).
 
+The class alone is all the element needs to move. A `transition` beside it says nothing more: the
+spring wins, whatever the order (T614). A `duration-*` or an `ease-*` beside it is an error, as the
+spring has a time and a curve of its own.
+
 The class sets the element's spring for the changes of an animated batch. A change that takes the
 thing away while it stays mounted (a panel slid shut by an offset) uses the `-out` class for that
 change.
@@ -123,11 +127,6 @@ These limit how fully a purpose can be written today; none changes the values.
 - **No delay but an entrance's** (`enter-delay-*`, above): not on an exit, nor on a change of
   something that stays (`delay-*` is an error). A list whose rows enter one after another gives
   each row its own `enter-delay-*`; there is no class that counts them.
-- **Known fault (T614): `transition` beside a spring class wins over it**, in both resolvers and
-  whatever the order: `transition motion-move` moves on `transition`'s own 0.15 s, not on Move
-  (found 2026-12-23; the same for `transition spring-smooth`, which the notch's title pill writes).
-  A developer used to CSS would naturally write `transition` with a purpose's class; until T614
-  is fixed, write the purpose's class alone (it is all the element needs to move).
 
 ## Checks
 
@@ -136,6 +135,10 @@ These limit how fully a purpose can be written today; none changes the values.
 - `packages/style/test/resolve.test.mjs`, "the standard motion": every class resolves to its
   token's spring with no bounce, the tokens hold the values the owner chose, and the switch's
   values are unchanged.
+- `packages/components/test/motion-one-offs.test.mjs`: no curve and no duration of its own is left in
+  the framework's product code, the shell, the prototypes and the apps, but for the places it lists
+  one by one, each with its reason. A new one fails, and so does a listed one that is gone. It reads
+  sources: a motion computed frame by frame, or timed by a timer alone, it does not see.
 - `apps/canvas/test/motion-set.test.mjs`: the canvas's set A is the tokens, and the standard never
   passes its target.
 - `tests/conformance/run.py --only enter-delay`: an entrance's delay, read from every frame drawn.
@@ -207,7 +210,7 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | The overlay pill in the shell's bar; its content | `apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
 | The now-playing panel ("Current") | `apps/prototypes/desktop/nowPlaying.ts` | spring 0.3 s / 0.15; fades 200 ms | settled: left |
 | Now playing in the notch | `nowPlaying.ts`, `nowPlayingMover.tsx` | 0.3 s ease-in-out (0.8, −0.001, 0.2, 1), played exactly | Move (the owner: "pretty good for now") |
-| The notch's title pill | `nowPlayingNotch.tsx`, `barFillet.tsx` | `transition spring-smooth`, so 0.15 s (see "`transition` beside a spring class") | Resize, Appear |
+| The notch's title pill | `nowPlayingNotch.tsx`, `barFillet.tsx` | `transition`, 0.15 s with no bounce (it was written on `spring-smooth`, 0.5 s, which T614 found overridden) | Resize, Appear |
 | The bar item's title width; the item appearing and leaving | `nowPlayingIndicator.tsx`, `nowPlayingTitle.tsx` | 0.3 s, no bounce (was `spring-settle`); the core's default entrance and exit, with blur | on the set: Resize; Appear |
 | The album art's flip | `nowPlayingArtwork.tsx` | 2 × 160 ms, each a 0.15 s ease-in-out run as a spring | State |
 | The level bars | `nowPlayingLevel.tsx` | a spring of one sample's time, following data | none: driven by data |

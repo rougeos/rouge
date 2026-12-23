@@ -1,6 +1,7 @@
 # An app that outlives its last window, and a launch that reaches it (T486)
 
-**Status: accepted by the owner, 2026-12-22 (D225); nothing of it is built yet.** The owner said
+**Status: accepted by the owner, 2026-12-22 (D225), and built since: how it works is in
+[app-structure.md](../app-structure.md), "An app that runs without a window" and "Launches".** The owner said
 yes to the six leans of section 10, adding that an app ends when its last window closes unless it
 shows a status icon (D173). The decision is in `decisions/D225-an-app-may-outlive-its-last-window.md`;
 this document stays as the design, with its measurements and the steps of the build.
@@ -225,6 +226,10 @@ collection of its own.
 
 ## 3. Several windows in one process
 
+The design is now [several-windows.md](several-windows.md) (T820). It differs from what is written
+here in two things: each window has a state of its own over the one tree, not `open_shared_window`,
+which draws every window again at each change; and an app gives a window an `id`, not a `key`.
+
 ### What it takes
 
 The renderer has it: `Tx::open_shared_window` opens a second native window on the same app
@@ -335,7 +340,7 @@ onLaunch((launch: Launch) => { … }): () => void;
 
 type Launch =
   | { readonly kind: "activate" }
-  | { readonly kind: "open"; readonly paths: readonly string[] }
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
 
@@ -391,7 +396,7 @@ through the portal, whose backend is ours and is unsandboxed.
 | Call | What a caller can cause | Bounds |
 | --- | --- | --- |
 | `Activate` | The app's window shown or raised. It takes the keyboard only with a valid activation token (section 5) | Requests collapse to the latest (the renderer's window requests already do **(R)** `rune-host/src/app/handle.rs`); at most one window opened per call |
-| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | Local `file:` URIs only (`file:///path`, `file://localhost/path`; other schemes and hosts refused, unless the app declares them); at most 64 URIs; each names an absolute path of at most 4,096 bytes once its escapes are decoded (a URI as sent at most 16 + 3 × 4,096 bytes); refused: a bad escape (anything but `%` and two hexadecimal digits), an escaped slash or NUL, a raw character a URI must escape (a blank, a control character, `"`, `<`, `>`, `\`, `^`, a backtick, `{`, `|`, `}`), a query or a fragment, bytes that are not UTF-8. Raw characters beyond ASCII are taken (an IRI's). The path is passed on **as given**: `.`, `..` and repeated slashes are the file system's to resolve, on the app's thread (`/a/link/../x` is not `/a/x` when `link` is a link); never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
+| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | Local `file:` URIs only (`file:///path`, `file://localhost/path`; other schemes and hosts refused, unless the app declares them); at most 64 URIs; each names an absolute path of at most 4,096 bytes once its escapes are decoded (a URI as sent at most 16 + 3 × 4,096 bytes); refused: a bad escape (anything but `%` and two hexadecimal digits), an escaped slash or NUL, a raw character a URI must escape (a blank, a control character, `"`, `<`, `>`, `\`, `^`, a backtick, `{`, `|`, `}`), a query or a fragment. Bytes that are not UTF-8 are given to the app as bytes (T663). Raw characters beyond ASCII are taken (an IRI's). The path is passed on **as given**: `.`, `..` and repeated slashes are the file system's to resolve, on the app's thread (`/a/link/../x` is not `/a/x` when `link` is a link); never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
 | `ActivateAction` | One action the app's declaration exports, with an input of the declared type | An action not exported is refused; the input is checked against its declared type; no action that deletes, sends, writes or changes a setting may be exported (a review rule for the declaration, like the destructive button's mark, D213) |
 
 **What a caller can never reach this way:** the app's data or database, any command that is not
@@ -500,7 +505,7 @@ sandbox (Q170, T276) is what narrows it.
    send (dbus-daemon's session default is the same, dbus-broker's 16 MiB). What the framework
    bounds is what it decodes: no part of a body is decoded before its size is checked against its
    method's bound (`Activate`, its platform data of 16 KiB; `ActivateAction`, a name, one text and
-   the platform data; `Open`, 64 URIs at their bound and the platform data); an action's name is
+   the platform data; `Open`, 256 URIs at their bound and the platform data); an action's name is
    looked up before its parameter is decoded; and the platform data is decoded only for a call
    that passed every other check, its bound allowing the up to 3 bytes of padding that may come
    before it. A lower bound on reading would be a fork patch of the
@@ -573,8 +578,9 @@ name under `com.rougeos.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `To
 **What the rules need of the system.** Control groups v2: a group is read from the unified line of
 `/proc/<pid>/cgroup` (`0::`), as written, and a process with none (a system of v1 only) is
 `UnknownCaller`. A bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or dbus-daemon
-1.16): without it the app owns no name and says so in one line at its start. Paths in UTF-8: the
-app's interface is text, so a name that is not UTF-8 is refused (`NotText`, T558).
+1.16): without it the app owns no name and says so in one line at its start, or does not start when
+that start is its unit's (T714). A path that is
+not UTF-8 is given to the app as its bytes (T663).
 
 **On the image, said exactly.** The forwarding start compares the owner with the unit only when the
 image ships the app's unit: when `/usr/lib/systemd/user/app-<id>.service` exists. That folder is
@@ -612,9 +618,14 @@ Restart=on-failure
 RestartSec=1
 RestartSteps=5
 RestartMaxDelaySec=30s
+# Each time it stops: tells the launches that wait for a start that failed (T714).
+ExecStopPost=-/usr/bin/kit-react did-not-start com.rougeos.Files
 TimeoutStopSec=5
 [Unit]
 StartLimitIntervalSec=0
+# Only for an app that runs without a window: follows the graphical session (T574).
+After=graphical-session.target
+PartOf=graphical-session.target
 ```
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
@@ -654,7 +665,48 @@ StartLimitIntervalSec=0
   - an app that is not restarted is started only by a call or by hand, so nothing repeats by itself.
     How often a client whose calls are refused can have it started is bounded by the time a refused
     start stays (`QUIET_FOR`, [opens.md](opens.md)).
-  A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
+- A start that ends before the app owns its name is told to those who wait for it (T714,
+  2026-12-23). The bus does not learn of such an end from the user manager, and held the call for
+  its 120 s. So the unit runs `kit-react did-not-start` each time it stops (`ExecStopPost=`): it
+  takes the name, answers what the bus held with `com.rougeos.Launch.DidNotStart` and the app's id,
+  and ends, the name with it. Tried by the base system on the lab machine, with a stand-in that
+  only took the name and left: the caller had its answer 44 ms after a start that failed at once,
+  43 ms with the program missing, 406 ms after a crash at 0.3 s.
+  - It is a try, and no promise. It asks its questions within 2 s, the manager ends it after the
+    unit's 5 s (`TimeoutStopSec=`), and a call that reaches it after its last question is told
+    `NoReply` by the bus as it ends: not known.
+  - It answers only for a run that the manager did not see start, by the times it keeps of the unit.
+    After a close or a later crash, a launch that waits is for the start queued behind that stop.
+    After an exit with status 0 that the manager calls a success it ends before Node is started: that
+    is what an ordinary quit pays.
+  - Seen to start is seen to own the name, which is not quite owning it: the manager reads that a
+    process ended before it reads that a name changed hands (read in systemd 261's source, not
+    measured). An app that dies within moments of owning its name was not seen to start. What waits
+    then has asked for the start that failed, like the rest, and is told so.
+  - **Open:** whether those times can be read wrongly for such an app is not known until it is
+    measured on the image. If they can, the answer in the doubtful case becomes "not known".
+  - The manager starts the unit again only once it has ended, so it cannot hold the name against the
+    app's next start. That is why it is not a unit of its own (`OnFailure=`), which could. The bus
+    may drop the name a moment after the process has ended: a start that finds the name held for a
+    process that has ended waits for it, 1 s at most.
+  - The app's own unit does not start without its name. It would show its window and be ended by the
+    manager, whose start waits for that name, once its time to start was over. It fails at once, and
+    those who wait are told. A start that cannot tell whether it is that unit's fails too.
+  - A start asked for while it runs is given the failure of the one before (the same trial): right
+    for a double click, and why it waits for nothing.
+  - A start from a terminal reads the same times and the unit's state, and says at once that the app
+    did not start, also when its program could not even begin. It waits 10 s for the name to be
+    owned, not counting the time a launch it sent waited for its answer. With no launch of its own
+    (`--windowless`), it is a success only when the manager says that the app has started.
+- A start whose app fails while its code loads is told too (T714). The app has its name by then, and
+  its launch was answered before any of its code had run: the caller was told that all was well,
+  and nothing opened. A start by the bus now answers the launches it takes once the app's code has
+  loaded, `DidNotStart` if it fails to, and as taken after 10 s; if the process dies, the bus ends
+  the call. A start from a terminal waits 12 s for it where it waited 2, and 22 for an open where it
+  waited 12, so it also takes that long to say that a stopped app does not answer.
+  - The window does not wait for the answer. What it costs, and what is answered when the process
+    ends meanwhile, is in [opens.md](opens.md), "When its launches are answered".
+- A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
   manager (the end of the session, an update) runs `closing` with its reason (section 6).
 - The unit has no `@instance`: one process per app. Whether spec 32's naming takes a unit without
   one (`app-<id>.service`) is for the OS coordinator (A: the freedesktop naming allows it for an
@@ -908,7 +960,7 @@ launcher's new start costs about 14 ms of every cold start of such an app; a uni
 - Checks, a part `launches`: a second `kit-react start` exits 0 and the first shows its window; a
   bus `Activate` and `Open` with a folder reach `onLaunch`; two launches at once give one process;
   a launch during a quit gives a new process after it; a caller in a scope named as a Flatpak's is
-  refused; more than 64 URIs, a scheme other than `file`, an action not exported are refused;
+  refused; more than 256 URIs, a scheme other than `file`, an action not exported are refused;
   an app without the field owns no name.
 - Measured: launch to the first frame with content, warm (`Activate` to a kept app) against cold
   (the same call, the app not running): the figure T485 asks for. In the container first; on the

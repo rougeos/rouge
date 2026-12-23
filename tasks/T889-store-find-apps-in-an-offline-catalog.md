@@ -1,11 +1,11 @@
 ---
 id: T889
 title: Store — Find apps in an offline catalog and follow a refresh
-status: in-progress
+status: done
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:38Z
+updated: 2026-12-23T15:39Z
 parent: T508
 ---
 
@@ -41,3 +41,10 @@ Use the published sample metadata, generated listings and T817’s source replie
 - 2026-12-23T15:37Z blocked: Waiting for Apps review of the isolated measurements and reader requirements.
 - 2026-12-23T15:38Z unblocked
 - 2026-12-23T15:38Z Reviewed the source trace for Preview, the controlled replacement cases and both groups of timings. T516 will give the signed Store the read-only catalog parent in a later stage. Open the current files again even when the refreshed folder has the same path and timestamp. Q522 and Q523 ask about index reuse and screenshot loading.
+- 2026-12-23T15:39Z done
+
+## Result
+
+The offline trial and timings landed in 9e1b4eacb. Preview was found using its packaged text in a sample of 5,407 listings. All 612 queries had matching results before and after preparing the search text.
+
+This covers local fixtures. A production reader, multiple branches per ID, the sandbox grant and verification on a real catalog are still open. See T508, T892 and T893.

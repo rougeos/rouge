@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:24Z
-blocked: The design is in T775 for review. T779 covers moving focus between columns. T789 is advancing the shared folder cache and history independently.
+updated: 2026-12-23T16:40Z
+blocked: The combined T775 design awaits owner approval. Keyboard and focus behavior, navigation through changed folders, rendering and both Linux checks remain open.
 parent: T775
 ---
 
@@ -36,3 +36,20 @@ Keep every column tied to the same directory and navigation model as list and ic
   - The shared T775 design keeps its existing host and fixed-width reveal until the Kit build supports these calls. No live keyboard run or implementation checks.
 - 2026-12-23T12:13Z blocked: The design is in T775 for review. T779 covers moving focus between columns. T789 is advancing the shared folder cache and history independently.
 - 2026-12-23T13:24Z T789 landed in e109d8483. Use useFolderColumn for neighbors and the browser rows for the active folder. All views share the same exact keys and history. The visible integration still awaits the design and focus work.
+- 2026-12-23T16:18Z Kit T779 landed on main at 46d500b7d. Use native.reveal for ordinary selection and native.focusFirst for Right into the next list. Where navigation awaited a folder, request focus in the layout effect after it mounts. T775 still awaits design review.
+- 2026-12-23T16:25Z unblocked
+- 2026-12-23T16:25Z The Kit focus and reveal calls are now on main. Refresh the separate keyboard draft against the published interface. The displayed T775 sample stays as reviewed so far. Live navigation checks wait for agreement on the design.
+- 2026-12-23T16:28Z The saved draft requests focus before knowing which visit committed. T789 also checks the real cache snapshot, which the old useFolder design fake does not supply.
+  - Rehearsing the small columns change separately against the signed sample and current Kit definitions. No change to the review target.
+- 2026-12-23T16:30Z The isolated column components typecheck against main a671dbeed. Neighbor presses and ancestor navigation use T789. The active pane uses the browser’s existing rows and title.
+  - The signed T775 sample keeps private navigation and a generated useFolder. It needs the current get and stable snapshot identities. The old T777 overlay also conflicts with current Kit in index.ts and selectable.ts. Keeping these separate from the columns patch.
+- 2026-12-23T16:32Z Prepared separate private diffs for the three column components and the generated sample caller. Both apply to 0b666cabb in scratch. The columns and imports pass the focused TypeScript check against main. No new Kit interface is needed for the columns.
+  - The full sample check reports just the missing IconGrid export and its callback type. Kit needs a current T777 candidate preserving controlled selection and Space. No drawing or live checks. Recheck focus through role changes, rejected visits, missing or replaced folders and rapid navigation after design approval.
+- 2026-12-23T16:32Z blocked: The combined T775 design awaits owner review. Live checks and integration need that agreement and a compatible Kit T777 grid.
+- 2026-12-23T16:32Z Reviewed the column draft and asked Kit for a current IconGrid that keeps Space available for Quick Look and preserves the shared cursor behavior. The current sample remains unchanged.
+- 2026-12-23T16:35Z Kit supplied 985fe5e3f on kit/t777-grid-main, against 107c9540d. Its changes are confined to the components package. The independent sample can now try all three modes with the current cursor and Space handling. Keep the accent selection across views.
+- 2026-12-23T16:39Z unblocked
+- 2026-12-23T16:39Z Resuming only the isolated sample typecheck against T777 at 985fe5e3f. Keeping the signed sample and its registration intact.
+- 2026-12-23T16:40Z The current T777 candidate 985fe5e3f on 107c9540d resolved both type errors. The complete generated canvas and its imports passed strict TypeScript with the existing two scratch diffs applied unchanged.
+  - IconGrid, Table and List explicitly request accent selection. Grid arrows and neighboring column keys live in separate view branches. No rendering or behavior checks, no changes to the registered sample.
+- 2026-12-23T16:40Z blocked: The combined T775 design awaits owner approval. Keyboard and focus behavior, navigation through changed folders, rendering and both Linux checks remain open.

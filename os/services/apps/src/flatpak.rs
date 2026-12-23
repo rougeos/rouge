@@ -1,0 +1,618 @@
+//! The calls of Flatpak's library that the service makes, and nothing else
+//! of it. Declared here by hand: the published bindings (`libflatpak`, MIT)
+//! bring some forty crates for these fifty functions, and know none that
+//! our own patches add (`flatpak_get_permissions_here`, patch 0006). Every `unsafe` of the service but the kernel's is in
+//! this file. No call is given a cancellable: see worker.rs.
+//! The declarations are Flatpak 1.18.6's (`common/flatpak-*.h`).
+
+use std::cell::RefCell;
+use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
+use std::path::{Path, PathBuf};
+use std::ptr::{null, null_mut, NonNull};
+use std::sync::Once;
+
+mod ffi {
+    use super::*;
+
+    #[repr(C)]
+    pub struct GError {
+        pub domain: u32,
+        pub code: c_int,
+        pub message: *mut c_char,
+    }
+
+    #[repr(C)]
+    pub struct GPtrArray {
+        pub pdata: *mut *mut c_void,
+        pub len: c_uint,
+    }
+
+    pub type Progress = extern "C" fn(*const c_char, c_uint, c_int, *mut c_void);
+    type Object = *mut c_void;
+    type Text = *const c_char;
+    type Failure = *mut *mut GError;
+    type File = *mut c_void;
+    /// A list of texts that is ours, with a null one at its end.
+    pub type Texts = *mut *mut c_char;
+    pub type Print = extern "C" fn(Text);
+
+    #[link(name = "glib-2.0")]
+    extern "C" {
+        pub fn g_error_free(e: *mut GError);
+        pub fn g_free(p: *mut c_void);
+        pub fn g_quark_to_string(q: u32) -> Text;
+        pub fn g_ptr_array_unref(a: *mut GPtrArray);
+        pub fn g_bytes_get_data(b: *mut c_void, size: *mut usize) -> *const c_void;
+        pub fn g_bytes_unref(b: *mut c_void);
+        pub fn g_strfreev(texts: Texts);
+        pub fn g_set_printerr_handler(f: Option<Print>) -> Option<Print>;
+        pub fn g_key_file_new() -> File;
+        pub fn g_key_file_unref(f: File);
+        pub fn g_key_file_load_from_data(f: File, data: Text, size: usize, flags: c_int, e: Failure) -> c_int;
+        pub fn g_key_file_get_groups(f: File, n: *mut usize) -> Texts;
+        pub fn g_key_file_get_keys(f: File, group: Text, n: *mut usize, e: Failure) -> Texts;
+        pub fn g_key_file_get_value(f: File, group: Text, key: Text, e: Failure) -> *mut c_char;
+        pub fn g_key_file_get_string_list(f: File, group: Text, key: Text, n: *mut usize, e: Failure) -> Texts;
+        pub fn g_key_file_set_value(f: File, group: Text, key: Text, value: Text);
+        pub fn g_key_file_set_string_list(f: File, group: Text, key: Text, values: *const Text, n: usize);
+    }
+    #[link(name = "gobject-2.0")]
+    extern "C" {
+        pub fn g_object_ref(o: Object) -> Object;
+        pub fn g_object_unref(o: Object);
+    }
+    #[link(name = "gio-2.0")]
+    extern "C" {
+        pub fn g_file_new_for_path(path: Text) -> Object;
+        pub fn g_file_get_path(f: Object) -> *mut c_char;
+    }
+    #[link(name = "flatpak")]
+    extern "C" {
+        pub fn flatpak_get_default_arch() -> Text;
+        pub fn flatpak_get_system_installations(c: Object, e: Failure) -> *mut GPtrArray;
+        pub fn flatpak_installation_new_for_path(path: Object, is_user: c_int, c: Object, e: Failure) -> Object;
+        pub fn flatpak_installation_list_installed_refs(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
+        pub fn flatpak_installation_list_remotes(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
+        pub fn flatpak_installation_list_remote_refs_sync_full(i: Object, remote: Text, flags: c_int, c: Object, e: Failure) -> *mut GPtrArray;
+        pub fn flatpak_installation_list_remote_related_refs_sync(i: Object, remote: Text, r: Text, c: Object, e: Failure) -> *mut GPtrArray;
+        pub fn flatpak_installation_update_appstream_full_sync(
+            i: Object,
+            remote: Text,
+            arch: Text,
+            progress: Option<Progress>,
+            data: *mut c_void,
+            changed: *mut c_int,
+            c: Object,
+            e: Failure,
+        ) -> c_int;
+        pub fn flatpak_remote_get_name(r: Object) -> Text;
+        pub fn flatpak_remote_get_disabled(r: Object) -> c_int;
+        pub fn flatpak_remote_get_default_branch(r: Object) -> *mut c_char;
+        pub fn flatpak_remote_get_appstream_dir(r: Object, arch: Text) -> Object;
+        pub fn flatpak_remote_get_appstream_timestamp(r: Object, arch: Text) -> Object;
+        pub fn flatpak_ref_get_kind(r: Object) -> c_int;
+        pub fn flatpak_ref_get_name(r: Object) -> Text;
+        pub fn flatpak_ref_get_arch(r: Object) -> Text;
+        pub fn flatpak_ref_get_branch(r: Object) -> Text;
+        pub fn flatpak_ref_get_commit(r: Object) -> Text;
+        pub fn flatpak_installed_ref_get_origin(r: Object) -> Text;
+        pub fn flatpak_installed_ref_get_installed_size(r: Object) -> u64;
+        pub fn flatpak_installed_ref_get_is_current(r: Object) -> c_int;
+        pub fn flatpak_installed_ref_get_appdata_name(r: Object) -> Text;
+        pub fn flatpak_installed_ref_get_appdata_version(r: Object) -> Text;
+        pub fn flatpak_installed_ref_load_metadata(r: Object, c: Object, e: Failure) -> *mut c_void;
+        pub fn flatpak_remote_ref_get_installed_size(r: Object) -> u64;
+        pub fn flatpak_remote_ref_get_download_size(r: Object) -> u64;
+        pub fn flatpak_remote_ref_get_metadata(r: Object) -> *mut c_void;
+        pub fn flatpak_related_ref_should_download(r: Object) -> c_int;
+        pub fn flatpak_related_ref_get_subpaths(r: Object) -> *const Text;
+        pub fn flatpak_instance_get_all() -> *mut GPtrArray;
+        pub fn flatpak_instance_get_app(i: Object) -> Text;
+        pub fn flatpak_instance_is_running(i: Object) -> c_int;
+        pub fn flatpak_get_permissions_here(app: Text, metadata: File, gets: *mut File, refused: *mut File, e: Failure) -> c_int;
+    }
+}
+
+/// `FLATPAK_QUERY_FLAGS_ONLY_CACHED`.
+const ONLY_CACHED: c_int = 1;
+
+/// A GError: whose, which, and its words, for the journal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error {
+    pub domain: String,
+    pub code: i32,
+    pub message: String,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({} {})", self.message, self.domain, self.code)
+    }
+}
+
+/// A text of the library's that stays its own; None for a null one.
+///
+/// # Safety
+/// `p` is null or a NUL-ended text that lives through the call.
+unsafe fn text(p: *const c_char) -> Option<String> {
+    (!p.is_null()).then(|| CStr::from_ptr(p).to_string_lossy().into_owned())
+}
+
+/// The same for a text we were given, freed here.
+///
+/// # Safety
+/// `p` is null or a NUL-ended text made by GLib's allocator, now ours.
+unsafe fn taken(p: *mut c_char) -> Option<String> {
+    let t = text(p);
+    ffi::g_free(p.cast());
+    t
+}
+
+/// A name for the library. A NUL cannot come this far (ids and sources are
+/// checked before), and would only shorten the name.
+fn name(s: &str) -> CString {
+    CString::new(s.split('\0').next().unwrap_or("")).unwrap_or_default()
+}
+
+/// A call that gives null and an error, or something and none.
+fn call<T>(f: impl FnOnce(*mut *mut ffi::GError) -> *mut T) -> Result<NonNull<T>, Error> {
+    let mut e: *mut ffi::GError = null_mut();
+    let r = f(&mut e);
+    let failed = NonNull::new(e).map(|e| {
+        // SAFETY: a GError the library made and gave us; read, then freed once.
+        unsafe {
+            let e = e.as_ptr();
+            let error = Error {
+                domain: text(ffi::g_quark_to_string((*e).domain)).unwrap_or_default(),
+                code: (*e).code,
+                message: text((*e).message).unwrap_or_default(),
+            };
+            ffi::g_error_free(e);
+            error
+        }
+    });
+    match (NonNull::new(r), failed) {
+        (Some(r), None) => Ok(r),
+        (_, Some(e)) => Err(e),
+        (None, None) => Err(Error { domain: String::new(), code: 0, message: "the library gave nothing and no error".into() }),
+    }
+}
+
+/// The same for a call that says yes or no.
+fn did(f: impl FnOnce(*mut *mut ffi::GError) -> c_int) -> Result<(), Error> {
+    let mut yes = 0u8;
+    call(|e| if f(e) != 0 { &mut yes as *mut u8 } else { null_mut() }).map(drop)
+}
+
+/// A copy of what a GBytes holds, which stays its own.
+///
+/// # Safety
+/// `b` is null or a GBytes that lives through the call.
+unsafe fn bytes(b: *mut c_void) -> Vec<u8> {
+    if b.is_null() {
+        return Vec::new();
+    }
+    let mut size = 0usize;
+    let data = ffi::g_bytes_get_data(b, &mut size);
+    if data.is_null() || size == 0 {
+        return Vec::new();
+    }
+    std::slice::from_raw_parts(data.cast::<u8>(), size).to_vec()
+}
+
+/// The texts of a list that is ours, which is freed.
+///
+/// # Safety
+/// `list` is null or a list of texts made by GLib's allocator, now ours.
+unsafe fn texts(list: ffi::Texts) -> Vec<String> {
+    if list.is_null() {
+        return Vec::new();
+    }
+    let all = (0..).map_while(|i| text(*list.add(i))).collect();
+    ffi::g_strfreev(list);
+    all
+}
+
+/// A GObject we hold one reference to.
+struct Object(NonNull<c_void>);
+
+impl Object {
+    fn ptr(&self) -> *mut c_void {
+        self.0.as_ptr()
+    }
+}
+
+impl Drop for Object {
+    fn drop(&mut self) {
+        // SAFETY: the reference is ours, given back once.
+        unsafe { ffi::g_object_unref(self.ptr()) }
+    }
+}
+
+/// The objects of a GPtrArray that is ours, each with a reference of its own.
+fn objects(a: NonNull<ffi::GPtrArray>) -> Vec<Object> {
+    // SAFETY: the array holds `len` GObjects and is freed once, after each
+    // got a reference of ours.
+    unsafe {
+        let (data, len) = ((*a.as_ptr()).pdata, (*a.as_ptr()).len as usize);
+        let v = (0..len).filter_map(|i| NonNull::new(*data.add(i))).map(|o| {
+            ffi::g_object_ref(o.as_ptr());
+            Object(o)
+        });
+        let v = v.collect();
+        ffi::g_ptr_array_unref(a.as_ptr());
+        v
+    }
+}
+
+/// The path of a GFile that is ours, which is freed.
+fn path_of(file: *mut c_void) -> Option<PathBuf> {
+    let file = Object(NonNull::new(file)?);
+    // SAFETY: a GFile; the text it gives is ours to free.
+    unsafe { taken(ffi::g_file_get_path(file.ptr())) }.map(PathBuf::from)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    App,
+    Runtime,
+}
+
+/// A piece's name: `app/org.example.Editor/x86_64/stable`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Piece {
+    pub kind: Kind,
+    pub id: String,
+    pub arch: String,
+    pub branch: String,
+}
+
+impl Piece {
+    /// A runtime as an app names it: `id/arch/branch`. Flatpak takes no
+    /// other form there, so `app/id/arch/branch` is none.
+    pub fn runtime(named: &str) -> Option<Piece> {
+        let parts: [&str; 3] = named.split('/').collect::<Vec<_>>().try_into().ok()?;
+        let [id, arch, branch] = parts.map(String::from);
+        (!parts.contains(&"")).then_some(Piece { kind: Kind::Runtime, id, arch, branch })
+    }
+
+    fn of(o: &Object) -> Piece {
+        // SAFETY: a live FlatpakRef; its texts are its own.
+        unsafe {
+            let get = |f: unsafe extern "C" fn(*mut c_void) -> *const c_char| text(f(o.ptr())).unwrap_or_default();
+            Piece {
+                kind: if ffi::flatpak_ref_get_kind(o.ptr()) == 0 { Kind::App } else { Kind::Runtime },
+                id: get(ffi::flatpak_ref_get_name),
+                arch: get(ffi::flatpak_ref_get_arch),
+                branch: get(ffi::flatpak_ref_get_branch),
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for Piece {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kind = if self.kind == Kind::App { "app" } else { "runtime" };
+        write!(f, "{kind}/{}/{}/{}", self.id, self.arch, self.branch)
+    }
+}
+
+/// An installed app or runtime.
+pub struct Installed {
+    pub piece: Piece,
+    pub commit: String,
+    pub source: String,
+    /// The sizes of its files, added up when it was installed.
+    pub disk: u64,
+    /// Of an app's installed branches, the one that runs.
+    pub is_current: bool,
+    pub name: Option<String>,
+    pub version: Option<String>,
+    object: Object,
+}
+
+impl Installed {
+    /// The app's own file of what it is and asks for, of this very build.
+    pub fn metadata(&self) -> Result<Vec<u8>, Error> {
+        // SAFETY: a live FlatpakInstalledRef; the GBytes is ours, freed once.
+        unsafe {
+            let b = call(|e| ffi::flatpak_installed_ref_load_metadata(self.object.ptr(), null_mut(), e))?;
+            let metadata = bytes(b.as_ptr());
+            ffi::g_bytes_unref(b.as_ptr());
+            Ok(metadata)
+        }
+    }
+}
+
+/// The largest size that is given on. A source says what it likes, and the
+/// interface's numbers have a sign: one above this would make a whole answer
+/// unreadable.
+pub const SIZE_MAX: u64 = i64::MAX as u64;
+
+/// An app or runtime that a source offers.
+pub struct Offered {
+    pub piece: Piece,
+    pub commit: String,
+    object: Object,
+}
+
+impl Offered {
+    pub fn download(&self) -> u64 {
+        // SAFETY: a live FlatpakRemoteRef, here and below.
+        unsafe { ffi::flatpak_remote_ref_get_download_size(self.object.ptr()) }.min(SIZE_MAX)
+    }
+
+    pub fn disk(&self) -> u64 {
+        unsafe { ffi::flatpak_remote_ref_get_installed_size(self.object.ptr()) }.min(SIZE_MAX)
+    }
+
+    /// The app's own file of what it is and asks for; empty when the source
+    /// does not say.
+    pub fn metadata(&self) -> Vec<u8> {
+        // SAFETY: the GBytes belongs to the ref, which outlives this read.
+        unsafe { bytes(ffi::flatpak_remote_ref_get_metadata(self.object.ptr())) }
+    }
+}
+
+/// A source as the account has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Remote {
+    pub name: String,
+    pub is_disabled: bool,
+    pub default_branch: Option<String>,
+    /// Its catalogue's folder, and the file whose date is the last time it
+    /// was asked. Neither need exist.
+    pub catalogue: PathBuf,
+    pub asked: PathBuf,
+}
+
+/// Something that comes with a piece.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Related {
+    pub piece: Piece,
+    pub is_wanted: bool,
+    pub is_partial: bool,
+}
+
+/// This machine's kind, in Flatpak's words.
+pub fn arch() -> String {
+    // SAFETY: a text that lives as long as the process.
+    unsafe { text(ffi::flatpak_get_default_arch()) }.unwrap_or_default()
+}
+
+/// The ids of the apps that are open.
+pub fn running() -> Vec<String> {
+    // SAFETY: an array of FlatpakInstance that is ours; their texts are
+    // their own.
+    let Some(all) = NonNull::new(unsafe { ffi::flatpak_instance_get_all() }) else { return Vec::new() };
+    let is_open = |i: &Object| unsafe { ffi::flatpak_instance_is_running(i.ptr()) != 0 };
+    objects(all).iter().filter(|i| is_open(i)).filter_map(|i| unsafe { text(ffi::flatpak_instance_get_app(i.ptr())) }).collect()
+}
+
+/// One place where apps are installed.
+pub struct Installation(Object);
+
+impl Installation {
+    /// The one at a path, as a person's own. Made anew for each call: it
+    /// keeps what it read of its sources.
+    pub fn at(path: &Path) -> Result<Installation, Error> {
+        let path = name(&path.to_string_lossy());
+        // SAFETY: never null; the reference is ours.
+        let file = Object(NonNull::new(unsafe { ffi::g_file_new_for_path(path.as_ptr()) }).expect("a file"));
+        call(|e| unsafe { ffi::flatpak_installation_new_for_path(file.ptr(), 1, null_mut(), e) }).map(|i| Installation(Object(i)))
+    }
+
+    /// The image's.
+    pub fn of_image() -> Result<Vec<Installation>, Error> {
+        let all = call(|e| unsafe { ffi::flatpak_get_system_installations(null_mut(), e) })?;
+        Ok(objects(all).into_iter().map(Installation).collect())
+    }
+
+    pub fn installed(&self) -> Result<Vec<Installed>, Error> {
+        let all = call(|e| unsafe { ffi::flatpak_installation_list_installed_refs(self.0.ptr(), null_mut(), e) })?;
+        Ok(objects(all)
+            .into_iter()
+            .map(|o| {
+                // SAFETY: a live FlatpakInstalledRef; its texts are its own.
+                unsafe {
+                    Installed {
+                        piece: Piece::of(&o),
+                        commit: text(ffi::flatpak_ref_get_commit(o.ptr())).unwrap_or_default(),
+                        source: text(ffi::flatpak_installed_ref_get_origin(o.ptr())).unwrap_or_default(),
+                        disk: ffi::flatpak_installed_ref_get_installed_size(o.ptr()).min(SIZE_MAX),
+                        is_current: ffi::flatpak_installed_ref_get_is_current(o.ptr()) != 0,
+                        name: text(ffi::flatpak_installed_ref_get_appdata_name(o.ptr())),
+                        version: text(ffi::flatpak_installed_ref_get_appdata_version(o.ptr())),
+                        object: o,
+                    }
+                }
+            })
+            .collect())
+    }
+
+    pub fn remotes(&self) -> Result<Vec<Remote>, Error> {
+        let all = call(|e| unsafe { ffi::flatpak_installation_list_remotes(self.0.ptr(), null_mut(), e) })?;
+        Ok(objects(all)
+            .iter()
+            .map(|o| {
+                // SAFETY: a live FlatpakRemote; the branch's text and the two
+                // GFiles are ours. A null arch is this machine's.
+                unsafe {
+                    Remote {
+                        name: text(ffi::flatpak_remote_get_name(o.ptr())).unwrap_or_default(),
+                        is_disabled: ffi::flatpak_remote_get_disabled(o.ptr()) != 0,
+                        default_branch: taken(ffi::flatpak_remote_get_default_branch(o.ptr())).filter(|b| !b.is_empty()),
+                        catalogue: path_of(ffi::flatpak_remote_get_appstream_dir(o.ptr(), null())).unwrap_or_default(),
+                        asked: path_of(ffi::flatpak_remote_get_appstream_timestamp(o.ptr(), null())).unwrap_or_default(),
+                    }
+                }
+            })
+            .collect())
+    }
+
+    /// What a source offers: asked now, or as it answered the last time.
+    pub fn offered(&self, source: &str, is_asked_now: bool) -> Result<Vec<Offered>, Error> {
+        let (source, flags) = (name(source), if is_asked_now { 0 } else { ONLY_CACHED });
+        let all = call(|e| unsafe {
+            ffi::flatpak_installation_list_remote_refs_sync_full(self.0.ptr(), source.as_ptr(), flags, null_mut(), e)
+        })?;
+        Ok(objects(all)
+            .into_iter()
+            .map(|object| Offered {
+                piece: Piece::of(&object),
+                // SAFETY: a live FlatpakRef; the text is its own.
+                commit: unsafe { text(ffi::flatpak_ref_get_commit(object.ptr())) }.unwrap_or_default(),
+                object,
+            })
+            .collect())
+    }
+
+    /// What comes with a piece of a source.
+    pub fn related(&self, source: &str, piece: &Piece) -> Result<Vec<Related>, Error> {
+        let (source, piece) = (name(source), name(&piece.to_string()));
+        let all = call(|e| unsafe {
+            ffi::flatpak_installation_list_remote_related_refs_sync(self.0.ptr(), source.as_ptr(), piece.as_ptr(), null_mut(), e)
+        })?;
+        Ok(objects(all)
+            .iter()
+            .map(|o| Related {
+                piece: Piece::of(o),
+                // SAFETY: a live FlatpakRelatedRef; the list of paths is its
+                // own, null when it is fetched whole.
+                is_wanted: unsafe { ffi::flatpak_related_ref_should_download(o.ptr()) != 0 },
+                is_partial: unsafe {
+                    let paths = ffi::flatpak_related_ref_get_subpaths(o.ptr());
+                    !paths.is_null() && !(*paths).is_null()
+                },
+            })
+            .collect())
+    }
+
+    /// Fetches a source's catalogue, and says whether it is another one.
+    /// `on_progress` is called on this thread, with the percent and the
+    /// library's own words, which change with every byte that comes.
+    pub fn refresh<F: FnMut(u32, &str)>(&self, source: &str, mut on_progress: F) -> Result<bool, Error> {
+        extern "C" fn progress<F: FnMut(u32, &str)>(words: *const c_char, percent: c_uint, _: c_int, data: *mut c_void) {
+            // SAFETY: `data` is the `on_progress` below, alive and lent to no
+            // one else while the library's call runs; the words are its own.
+            unsafe { (*data.cast::<F>())(percent, &text(words).unwrap_or_default()) }
+        }
+        let (source, mut changed) = (name(source), 0);
+        did(|e| unsafe {
+            ffi::flatpak_installation_update_appstream_full_sync(
+                self.0.ptr(),
+                source.as_ptr(),
+                null(),
+                Some(progress::<F>),
+                (&mut on_progress as *mut F).cast(),
+                &mut changed,
+                null_mut(),
+                e,
+            )
+        })?;
+        Ok(changed != 0)
+    }
+}
+
+/// A GLib key file: what an app says of itself, or the library of what it
+/// may do. Its texts are copied out; what is written into it is copied in.
+pub struct KeyFile(NonNull<c_void>);
+
+impl Drop for KeyFile {
+    fn drop(&mut self) {
+        // SAFETY: the reference is ours, given back once.
+        unsafe { ffi::g_key_file_unref(self.0.as_ptr()) }
+    }
+}
+
+impl KeyFile {
+    /// One with nothing in it.
+    pub fn new() -> KeyFile {
+        // SAFETY: never null, and ours.
+        KeyFile(NonNull::new(unsafe { ffi::g_key_file_new() }).expect("a key file"))
+    }
+
+    pub fn read(data: &[u8]) -> Result<KeyFile, Error> {
+        let file = KeyFile::new();
+        // SAFETY: the bytes live through the call, which reads `len` of them.
+        did(|e| unsafe { ffi::g_key_file_load_from_data(file.0.as_ptr(), data.as_ptr().cast(), data.len(), 0, e) })?;
+        Ok(file)
+    }
+
+    /// Every key with its group, in the file's order. A group whose name is
+    /// no text cannot be asked for by it: an error, not a group left out.
+    pub fn keys(&self) -> Result<Vec<(String, String)>, Error> {
+        // SAFETY: this file, here and below; the lists given are ours.
+        let groups = unsafe { texts(ffi::g_key_file_get_groups(self.0.as_ptr(), null_mut())) };
+        let keys = |group: &str| {
+            let group = name(group);
+            call(|e| unsafe { ffi::g_key_file_get_keys(self.0.as_ptr(), group.as_ptr(), null_mut(), e) }).map(|k| unsafe { texts(k.as_ptr()) })
+        };
+        let mut all = Vec::new();
+        for g in groups {
+            all.extend(keys(&g)?.into_iter().map(|k| (g.clone(), k)));
+        }
+        Ok(all)
+    }
+
+    /// A key's value as it is written.
+    pub fn value(&self, group: &str, key: &str) -> Result<String, Error> {
+        let (group, key) = (name(group), name(key));
+        let value = call(|e| unsafe { ffi::g_key_file_get_value(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), e) })?;
+        Ok(unsafe { taken(value.as_ptr()) }.unwrap_or_default())
+    }
+
+    /// A key's value as the list it is.
+    pub fn list(&self, group: &str, key: &str) -> Result<Vec<String>, Error> {
+        let (group, key) = (name(group), name(key));
+        let list = call(|e| unsafe { ffi::g_key_file_get_string_list(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), null_mut(), e) })?;
+        Ok(unsafe { texts(list.as_ptr()) })
+    }
+
+    pub fn set_value(&self, group: &str, key: &str, value: &str) {
+        let (group, key, value) = (name(group), name(key), name(value));
+        unsafe { ffi::g_key_file_set_value(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), value.as_ptr()) }
+    }
+
+    pub fn set_list(&self, group: &str, key: &str, values: &[String]) {
+        let (group, key) = (name(group), name(key));
+        let values: Vec<CString> = values.iter().map(|v| name(v)).collect();
+        let list: Vec<*const c_char> = values.iter().map(|v| v.as_ptr()).collect();
+        unsafe { ffi::g_key_file_set_string_list(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), list.as_ptr(), list.len()) }
+    }
+}
+
+/// What an app gets on this computer and what it asks for and does not get,
+/// from its metadata, as a start works it out. Reads files only.
+pub fn permissions_here(id: &str, metadata: &KeyFile) -> Result<(KeyFile, KeyFile), Error> {
+    // When this computer's rules cannot be read the library gives the app
+    // nothing, says so on the standard error, and calls that a success. Here
+    // it is a failure: whatever it prints during this call, the answer is not
+    // one to pass on as what the app is refused.
+    thread_local!(static HEARD: RefCell<Option<String>> = const { RefCell::new(None) });
+    extern "C" fn hear(words: *const c_char) {
+        // SAFETY: a text of the library's, through this call.
+        let words = unsafe { text(words) }.unwrap_or_default();
+        if !HEARD.with_borrow_mut(|heard| heard.as_mut().map(|h| h.push_str(&words)).is_some()) {
+            eprint!("{words}");
+        }
+    }
+    static LISTEN: Once = Once::new();
+    // SAFETY: a function of the kind GLib calls, on the thread that prints.
+    LISTEN.call_once(|| {
+        let _ = unsafe { ffi::g_set_printerr_handler(Some(hear)) };
+    });
+
+    let id = name(id);
+    let (mut gets, mut refused) = (null_mut(), null_mut());
+    HEARD.set(Some(String::new()));
+    // SAFETY: the metadata is only read; the two files it makes are ours.
+    let done = did(|e| unsafe { ffi::flatpak_get_permissions_here(id.as_ptr(), metadata.0.as_ptr(), &mut gets, &mut refused, e) });
+    let heard = HEARD.take().unwrap_or_default();
+    let made = (NonNull::new(gets).map(KeyFile), NonNull::new(refused).map(KeyFile));
+    done?;
+    match made {
+        (Some(gets), Some(refused)) if heard.is_empty() => Ok((gets, refused)),
+        _ => Err(Error { domain: "printed".into(), code: 0, message: heard.trim().into() }),
+    }
+}

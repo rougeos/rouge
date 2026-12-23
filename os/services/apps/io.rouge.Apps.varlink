@@ -1,0 +1,236 @@
+# What is installed in an account, what an app of a source is, and a source's
+# catalogue. This file is the truth for names and types; os/docs/apps-service.md
+# explains them. The service's tests hold its code to this file.
+#
+# A field with `?` can be left out. If it has a `<field>_missing` beside it,
+# exactly one of the two is there, and the second says why, in one of the words
+# given here. If it has none, its comment says when it is there.
+# New fields, and new words, may come.
+#
+# Sizes are bytes. Dates are seconds since 1970.
+interface io.rouge.Apps
+
+# The copy that runs: the account's, or the one that comes with the system.
+type Place (account, image)
+
+type App (
+  id: string,
+  # As the app's own files say.
+  name: ?string,
+  # not-given
+  name_missing: ?string,
+  version: ?string,
+  # not-given
+  version_missing: ?string,
+  # The source's name. It may be one that `sources` does not have.
+  source: string,
+  commit: string,
+  # Without what it shares with others (shared_disk).
+  disk: int,
+  place: Place,
+  # The system carries a copy, whichever copy runs.
+  in_image: bool,
+  running: bool,
+  # The source has another build, as of the last time it was asked; for an
+  # app with in_image, a newer one.
+  update: ?bool,
+  # never-asked, not-offered, unknown-source, source-off, not-known
+  update_missing: ?string
+)
+
+type Catalogue (
+  # AppStream's folder: appstream.xml.gz and icons/.
+  path: string,
+  # When the source last answered.
+  asked: int
+)
+
+type Source (
+  # What Look and Refresh take.
+  name: string,
+  title: string,
+  ours: bool,
+  state: (on, off),
+  # Its default branch. A source can offer an app in more than one: Look then
+  # takes this one, else `stable`, else the first by name. In the source's
+  # catalogue, the entry of an app's branch is the one whose flatpak bundle is
+  # app/ID/ARCH/BRANCH.
+  branch: ?string,
+  # not-given
+  branch_missing: ?string,
+  catalogue: ?Catalogue,
+  # never-fetched
+  catalogue_missing: ?string
+)
+
+# Something an app brings because the machine lacks it.
+type Brought (
+  id: string,
+  branch: string,
+  download: int,
+  disk: int,
+  # There when only a part of it is fetched, far less than the sizes say, and
+  # then true.
+  partial: ?bool
+)
+
+# One thing outside its sandbox that an app may use. Names and conditions are
+# Flatpak's words; a new one is given as it is.
+type Permission (
+  # share: network, ipc. socket: wayland, pulseaudio, session-bus (the whole
+  # bus) and the like. device: dri, all and the like. feature: bluetooth and
+  # the like. folder: ~/user, host, xdg-download/x and the like. The three
+  # names: a name on that bus. policy: SUBSYSTEM.KEY. usb: which devices.
+  # unknown: a kind this service does not know, with GROUP/KEY as the name.
+  kind: (share, socket, device, feature, folder, session_name, system_name, accessibility_name, policy, usb, unknown),
+  name: string,
+  # folder: read, write (and read), create (and write). The three names: see,
+  # talk, own, each with the ones before it. policy: its value. unknown: its
+  # value as written. Not there for the others.
+  level: ?string,
+  # There when it holds only while one of these is true: has-wayland,
+  # !has-wayland and the like.
+  only_if: ?[]string
+)
+
+type Given (
+  what: Permission,
+  # app: because it asks for it. image: the system gives it to every app,
+  # asked or not. account: a setting of this account gives it, asked or not.
+  from: (app, image, account),
+  # The app asks for it, or for less of it, whoever gives it. Always true
+  # with `app`.
+  asked: bool
+)
+
+type Refused (
+  # As the app asks for it.
+  what: Permission,
+  # What it gets of it because it asked, all of it also in `gets`. Empty:
+  # nothing of it.
+  part: []Permission
+)
+
+# What an app has without the person being asked. It is not all that the app
+# can ever reach: what it must ask for through the system, while it runs (a
+# file, the camera, a notification), is not in here. So an empty `gets` means
+# "nothing without asking", never "nothing at all".
+#
+# Left out, because none of them lets an app do more: environment variables,
+# folders kept inside the app's own data, and USB devices taken out of `usb`.
+#
+# The app asks for nothing when `refused` is empty and nothing in `gets` is
+# asked. The order means nothing. The lists are whole, or not given at all.
+type Permissions (
+  gets: []Given,
+  # Empty: nothing it asks for is refused.
+  refused: []Refused
+)
+
+# Why there are no Permissions:
+#   not-given: the source does not say what the app asks for
+#   not-readable: what the app says of itself cannot be read
+#   too-many: it asks for far more than any real app does
+#   rules-not-readable: this computer's own rules are missing or broken, a
+#     fault of the computer and not of the app. An app then gets nothing, or
+#     does not start
+
+# Reads the machine only.
+method List() -> (
+  apps: []App,
+  # What the runtimes and extensions of the account take, together.
+  shared_disk: ?int,
+  # not-measured
+  shared_disk_missing: ?string,
+  sources: []Source
+)
+
+# Asks the source.
+method Look(id: string, source: string) -> (
+  id: string,
+  source: string,
+  # The one that all of this is about, and that an install would take.
+  branch: string,
+  name: ?string,
+  # no-catalogue, not-listed
+  name_missing: ?string,
+  developer: ?string,
+  # no-catalogue, not-listed
+  developer_missing: ?string,
+  # The newest one in the source's catalogue as last fetched, which can be
+  # older than the commit. To be shown, not compared.
+  version: ?string,
+  # no-catalogue, not-listed, not-given
+  version_missing: ?string,
+  # The build the source offers now. All below is of this one.
+  commit: string,
+  download: int,
+  disk: int,
+  brings: []Brought,
+  # Whether an install would be taken, or why not.
+  can: (yes, AlreadyInstalled, OtherSource, Reserved, NoRuntime),
+  # What the app would get here. What its id was granted earlier counts.
+  permissions: ?Permissions,
+  # not-given, not-readable, too-many, rules-not-readable
+  permissions_missing: ?string
+)
+
+# What an installed app gets now, with what was granted to it. Reads the
+# machine only.
+method Access(id: string) -> (
+  id: string,
+  place: Place,
+  # The installed build, and where it came from. All below is of this one.
+  source: string,
+  branch: string,
+  commit: string,
+  access: ?Permissions,
+  # not-readable, too-many, rules-not-readable
+  access_missing: ?string
+)
+
+# Fetches the source's catalogue. With `more`, an answer for each step, at
+# least every 10 seconds; without it, the last one only.
+method Refresh(source: string) -> (
+  step: (waiting, asking, fetching, done),
+  # 0 to 100. There with `fetching`, and only then.
+  percent: ?int,
+  # There with `done`, and only then: the catalogue is another one.
+  changed: ?bool
+)
+
+# Not the person's own program.
+error NotAllowed ()
+
+# Not a call as above, or an id or a source's name that cannot be one.
+error BadRequest ()
+
+# The machine has no network.
+error Offline ()
+
+# There is a network, and the source does not answer as it should.
+error SourceDown ()
+
+# The source is not signed as it must be. Nothing was taken.
+error BadSignature ()
+
+# Not one of List's sources.
+error UnknownSource ()
+
+# Turned off or removed in this account.
+error SourceOff ()
+
+# Look: the source has no such app for this machine. Access: not installed.
+error UnknownApp ()
+
+# Look: the system carries the app, whichever copy runs.
+error InImage ()
+
+# Refresh: the source publishes no catalogue.
+error NoCatalogue ()
+
+# The disk is full.
+error NoRoom ()
+
+# Anything else. The journal says what.
+error Failed ()
