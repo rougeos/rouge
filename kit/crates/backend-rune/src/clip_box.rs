@@ -39,7 +39,7 @@ pub(crate) fn split(st: &mut Style) -> Option<Style> {
         curve: st.curve,
         corner_smoothing: st.corner_smoothing,
         clip: Some(true),
-        // All of the element's inside, and no more of it than there is.
+        // All of the element's inside, and no more of it than there is (with the basis in `holder`).
         grow: Some(1.0),
         shrink: Some(1.0),
         min_w: Some(Length::Points(0.0)),
@@ -53,5 +53,9 @@ pub(crate) fn split(st: &mut Style) -> Option<Style> {
 pub(crate) fn holder(key: &str, st: &Style, flow: Option<Curve>, dark: bool) -> El {
     let e = if st.dir == Some(Direction::Row) { row() } else { col() };
     let e = paint::apply(e.key([key, "/clip"].concat()), st, dark);
+    // From the whole of the inside, which is the content's own size where the element has none
+    // (CSS `flex: 1 1 100%`). `grow` alone starts from nothing, and an element placed by an edge
+    // and sized by its content then came out empty.
+    let e = e.flex_basis_frac(1.0);
     motion::apply(e, &Plan { layout: flow, ..Default::default() }, false)
 }
