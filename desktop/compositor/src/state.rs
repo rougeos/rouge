@@ -760,6 +760,19 @@ impl Comp {
         self.window_for_surface(had?).filter(|w| self.space.element_location(w).is_some()).or_else(|| self.next_window())
     }
 
+    /// **The one way to give the keyboard back:** to the window that `had` it,
+    /// where it stands, else forward to the next one (`window_back`). That need
+    /// not be the one on top: a window's dialogs are over it, also while it has
+    /// the keyboard. False: nobody had it, or no window is left.
+    pub fn give_back(&mut self, had: Option<&WlSurface>) -> bool {
+        match self.window_back(had) {
+            Some(w) if w.toplevel().map(|t| t.wl_surface()) == had => self.focus_in_place(&w),
+            Some(w) => self.focus_window(&w),
+            None => return false,
+        }
+        true
+    }
+
     /// After a layer surface changed (committed, or went): the windows'
     /// usable area, and who has the keyboard.
     pub fn layers_changed(&mut self) {
@@ -815,9 +828,8 @@ impl Comp {
             && self.popups.find_popup(&f).is_none()
         {
             let had = self.focus_return.take();
-            match self.window_back(had.as_ref()) {
-                Some(w) => self.focus_window(&w),
-                None => self.keyboard_to_nobody(),
+            if !self.give_back(had.as_ref()) {
+                self.keyboard_to_nobody();
             }
         }
         self.pointer_recheck = true;
@@ -2537,11 +2549,11 @@ impl Comp {
     /// layer surface the menu hangs from; `had`: `ClientGrab::had`.
     /// While an app opens, to nobody, whatever the menu was of (opening.rs).
     /// Else to the root, if it is a window on screen or a layer surface that
-    /// takes the keyboard. A bar never takes it: back to the window on top,
-    /// which stayed active while the menu had the keyboard; or to nobody, if
-    /// nobody had it as the menu opened and no window is active now, so that a
-    /// menu opened and closed activates nothing (T879). With the root gone, on
-    /// to the top (T441).
+    /// takes the keyboard. A bar never takes it: back to the window that had it
+    /// (`give_back`), which stayed active while the menu had the keyboard; or to
+    /// nobody, if nobody had it as the menu opened and no window is active now,
+    /// so that a menu opened and closed activates nothing (T879). With the root
+    /// gone, back too, or on to the top (T441).
     pub fn keyboard_after_menu(&mut self, root: Option<WlSurface>, had: Option<WlSurface>) {
         let is_exclusive = self.exclusive_layer().is_some();
         if self.is_opening() && !is_exclusive {
@@ -2558,12 +2570,17 @@ impl Comp {
                 }
             }
             Some(r) if had.is_none() && !self.top_is_active() && self.layer_of(&r).is_some() && !is_exclusive => self.keyboard_to_nobody(),
-            _ => {
-                // To the surface that takes it from the menu, and back after.
-                if is_exclusive && had.is_some() {
+            // To the surface that takes it from the menu, and back after.
+            _ if is_exclusive => {
+                if had.is_some() {
                     self.focus_return = had;
                 }
                 self.keyboard_to_top();
+            }
+            _ => {
+                if !self.give_back(had.as_ref()) {
+                    self.keyboard_to_top();
+                }
             }
         }
     }
