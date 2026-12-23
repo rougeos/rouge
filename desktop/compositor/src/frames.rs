@@ -37,6 +37,7 @@ use smithay::{
         },
     },
     desktop::Window,
+    output::Output,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     backend::renderer::element::solid::SolidColorBuffer,
     utils::{Logical, Physical, Point, Rectangle, Size, Transform},
@@ -289,12 +290,11 @@ impl WinFrame {
 }
 
 impl Comp {
-    /// Build each framed window's frame for the next picture (before each
-    /// frame; asks the painter for what is missing).
-    pub fn frames_prepare(&mut self) {
+    /// Build each framed window's frame for the next picture of `screen`, at
+    /// `scale` (before each frame; asks the painter for what is missing).
+    pub fn frames_prepare(&mut self, screen: &Output, scale: f64) {
         self.leaving_prepare();
         self.frame_draws.clear();
-        let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
         // Front to back, and the pointer before them: past the number of
         // pieces the painter is asked for (painter.rs, `WANTED_MAX`), those
@@ -352,7 +352,7 @@ impl Comp {
             frame.backdrop = self.mode_backdrop_draw(w);
             frame.offset = self.mode_offset(w);
             if stuck {
-                spinning |= self.stuck_prepare(w, data, scale, s120, &mut frame);
+                spinning |= self.stuck_prepare(w, data, screen, scale, s120, &mut frame);
             } else if data.borrow().frame.dim.is_some() || data.borrow().frame.dim_px.is_some() {
                 data.borrow_mut().frame.stuck_ended();
             }
@@ -385,8 +385,8 @@ impl Comp {
     /// frame whatever the number of windows; the still ring drawn in code
     /// when there is no sheet. Nothing here waits on the painter, and
     /// nothing looks at other windows (S5). True if this window's spinner
-    /// turns: a sheet, motion not reduced, and the spinner on the output.
-    fn stuck_prepare(&mut self, w: &Window, data: &RefCell<WinData>, scale: f64, s120: u32, frame: &mut Frame) -> bool {
+    /// turns: a sheet, motion not reduced, and the spinner on `screen`.
+    fn stuck_prepare(&mut self, w: &Window, data: &RefCell<WinData>, screen: &Output, scale: f64, s120: u32, frame: &mut Frame) -> bool {
         let Some(loc) = self.space.element_location(w) else { return false };
         let content = Rectangle::new(loc + frame.offset, crate::shape::geometry(w).size);
         let content = match frame.clip {
@@ -424,7 +424,7 @@ impl Comp {
         );
         let Some(shown) = at.intersection(content) else { return false };
         let side = ((SPINNER_SIDE as f64 * scale).round() as u32).clamp(1, SPINNER_CELL_MAX);
-        let turning = !self.reduced_motion && self.output_rect().overlaps(shown);
+        let turning = !self.reduced_motion && self.space.output_geometry(screen).is_some_and(|area| area.overlaps(shown));
         let Some((buf, sheet)) = self.spinner_cell(false, side, s120) else { return false };
         // The part of the cell shown, in its pixels.
         let k = side as f64 / SPINNER_SIDE as f64;
