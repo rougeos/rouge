@@ -5,7 +5,7 @@ status: in-progress
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:05Z
+updated: 2026-12-23T04:06Z
 ---
 
 ## Goal
@@ -68,3 +68,10 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - In the same job: the unreadable step passed again on both painters (pixman 100 of 100 rounds drawn again, none lost); clippy clean; unit cases 133 of 133.
   - fbb973622: the figures in the README, and the step's time (43, 24 s, from the remote machine; the hosted run refreshes it).
 - 2026-12-23T04:05Z checked: The cost of the cure on a frame with nothing wrong: none measurable, with the figures
+- 2026-12-23T04:06Z The coordinator (#3569) read Watched and draw_sparing and started the hosted desktop run on fbb973622 (51243681119); no outside reading needed. Nothing is pushed while it runs.
+  - A docs-only follow-up waits for the run: the step's hosted time in the check's table, and a README line that the screen paths are compiled but drawn by no check until a real screen runs them (written, not committed).
+- 2026-12-23T04:06Z The coordinator, 2026-12-23: the fix at fbb97362 read (each element of a frame drawn through a wrapper that notes which one is being drawn; a frame whose draw fails on one element is drawn again at once, once, without it).
+  - The agent's remote jobs: on the CPU painter 100 rounds of a client whose buffer is cut lost 0 frames, where main's code lost all 100; nothing changes on the GPU painter; the cost on a frame with nothing wrong is not measurable (0.094 against 0.093 ms, and 1.208 against 1.206 ms).
+  - No outside reading: nothing new that a client can ask or learn, the client is ended as before, and the extra work is one pass, once.
+  - Not checked by anything: the two real-screen paths, compiled only. Added to the laptop trial's list.
+  - Compositor run 51243681119 started on that head; the landing waits for it.
