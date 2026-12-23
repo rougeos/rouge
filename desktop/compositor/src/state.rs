@@ -2400,7 +2400,7 @@ impl XdgShellHandler for Comp {
     }
 
     fn popup_destroyed(&mut self, surface: PopupSurface) {
-        // First, while its parents are known and its surfaces are as shown.
+        // First, while its parent is known and its surfaces are as shown.
         self.popup_leaves(&surface);
         self.popup_gone();
         // What was under it may be under the pointer now.

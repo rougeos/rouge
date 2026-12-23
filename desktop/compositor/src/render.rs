@@ -2043,6 +2043,7 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
+        self.popups_shown();
     }
 
     /// After a frame: frame callbacks. When nothing was drawn, they wait

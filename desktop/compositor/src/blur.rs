@@ -1065,16 +1065,21 @@ impl<T> Cache<T> {
     }
 
     /// A surface's material given the picture the last frame drew it with (leaving.rs); false when
-    /// it was drawn without. `m` is as `MaterialElement::new` makes it, `out` the pass's pixels.
+    /// it was drawn without, or has another shape since. `m` is as `MaterialElement::new` makes it,
+    /// `out` the pass's pixels.
     pub(crate) fn as_drawn(&self, m: &mut MaterialElement<T>, scale: f64, out: Size<i32, Physical>) -> bool
     where
         T: Clone,
     {
-        let Some((tex, at)) = self.entries.get(&m.key).filter(|e| e.made.scale == scale).and_then(|e| Some((e.tex.clone()?, e.made.at))) else { return false };
         m.enter(guard_of(out, scale));
+        let (Some((seen, at)), Some(e)) = (place(m, Rectangle::from_size(out)), self.entries.get(&m.key)) else { return false };
+        let mask = e.made.mask.as_ref().map(|_| Mask::of(at, &m.parts, m.outline.as_ref(), &seen));
+        if !e.made.fits(&Made { scale, at, region: at, mask }) {
+            return false;
+        }
         (m.inside, m.edges) = pieces(&m.parts, m.outline.as_ref());
-        m.tex = Some((tex, at));
-        true
+        m.tex = e.tex.clone().map(|tex| (tex, at));
+        m.tex.is_some()
     }
 
     /// Whether another frame is wanted since last asked: the caller draws again shortly.

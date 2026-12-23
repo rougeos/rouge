@@ -5,25 +5,27 @@
 //!   client cannot keep one for the time of a fade: the press after a menu closes would be lost.
 //!   It destroys the popup at once, and what is still seen of it is a picture of ours. The picture
 //!   is no surface: nothing finds it under the pointer, and no key goes to it.
-//! - **Who.** A popup whose client asked for it on its surface (`asked`), and whose window is on
-//!   the screen. What was asked last holds when the popup goes, since the compositor may dismiss
-//!   one at any time (a press outside).
-//! - **The picture** is made once, as the popup is destroyed (`Comp::popup_leaves`): its surfaces as
-//!   last committed, its fill, and its material with the blur the last frame had, into a texture of
-//!   our own (`keep_gles`, `keep_pixman`). So parts that overlap fade as one, and no buffer of the client's is held.
+//! - **Who.** A popup of a window that the last frame showed (`Comp::popups_shown`), and whose
+//!   client asked for it on its surface (`asked`). What was asked last holds when it goes, since the
+//!   compositor may dismiss one at any time.
+//! - **When.** As it is destroyed (`popup_leaves`); or, dismissed by a press outside, before the
+//!   next frame (`popups_dismissed`), its client having yet to destroy it.
+//! - **The picture** is made once, then: its surfaces as last committed, its fill, and its material
+//!   with the blur the last frame had, into a texture of our own (`keep_gles`, `keep_pixman`). So parts that overlap fade as one, and no buffer of the client's is held.
 //! - **The motion** is the standard exit (D229, kit/design/motion.md): a spring with no bounce of
 //!   `DURATION`, down to `SIZE` of the popup's size about its middle; with reduced motion, a fade
 //!   in place. The numbers are the desktop's: a client names none.
 //! - **Its place** is the popup's own from its window's surface, so it moves with the window. It
 //!   is drawn over the popup it opened from while that one is open, else over the window and under
-//!   the window's open popups (render.rs, `window_framed`).
+//!   the window's open popups (render.rs, `window_framed`; `hand_on` for the order).
 //! - **Frames.** While one is leaving, each frame asks for the next (`Comp::after_frame`); the
 //!   frame that finds it ended draws without it, and asks for none.
-//! - **Bounds.** At most `PICTURES_MAX` pictures, together at most one output's pixels; a popup
-//!   that would go past either goes at once. A picture is held for a quarter of a second at most,
-//!   so the same bound is on the work of making them.
+//! - **Bounds.** In any quarter of a second, at most `PICTURES_MAX` pictures are made, together of at
+//!   most one output's pixels (`Spent`); a popup that would go past either goes at once. None is
+//!   held longer, so the memory has the same bound.
 
 use std::{
+    collections::HashSet,
     f64::consts::TAU,
     sync::atomic::{AtomicU32, Ordering},
     time::{Duration, Instant},
@@ -44,10 +46,13 @@ use smithay::{
             utils::{CommitCounter, DamageSet, OpaqueRegions},
         },
     },
-    desktop::{PopupKind, find_popup_root_surface, get_popup_toplevel_coords, utils::surface_primary_scanout_output},
+    desktop::{
+        PopupKind, PopupManager,
+        utils::{bbox_from_surface_tree, surface_primary_scanout_output},
+    },
     reexports::{
         pixman,
-        wayland_server::{Client, DataInit, DisplayHandle, New, Resource, WEnum, backend::GlobalId, protocol::wl_surface::WlSurface},
+        wayland_server::{Client, DataInit, DisplayHandle, New, Resource, WEnum, backend::{GlobalId, ObjectId}, protocol::wl_surface::WlSurface},
     },
     utils::{Buffer as BufferCoords, IsAlive, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
     wayland::{Dispatch2, GlobalDispatch2, compositor::with_states, shell::xdg::PopupSurface},
@@ -86,7 +91,9 @@ const SIZE: f64 = 0.96;
 const REDUCED: f64 = 0.18;
 /// Less than this of its strength is less than one step of a screen's 255: it has ended.
 const ENDED: f64 = 1.0 / 255.0;
-/// The most pictures held at a time.
+/// Every exit has ended by then.
+const KEPT: Duration = Duration::from_millis(250);
+/// The most pictures made in that time, and so the most held.
 const PICTURES_MAX: usize = 16;
 
 /// How a popup leaves.
@@ -149,6 +156,8 @@ pub struct Last<'a> {
     /// The pass's pixels.
     pub out: Size<i32, Physical>,
     pub tint: Tint,
+    /// Whether materials are drawn.
+    pub material: bool,
     /// The most pixels its picture may have, and the largest side.
     pub room: u64,
     pub max_side: i32,
@@ -200,11 +209,52 @@ fn placed(at: Rect, middle: (f64, f64), size: f64, by: f64, o: Point<i32, Physic
     Rectangle::new((x0, y0).into(), (x1.saturating_sub(x0).max(0), y1.saturating_sub(y0).max(0)).into())
 }
 
+/// A popup the last frame showed, and where: its window's surface, the surface it opened from, its
+/// surface's place from its window's (points), and in that frame's pixels, at its scale.
+struct Shown {
+    popup: PopupSurface,
+    root: WlSurface,
+    parent: WlSurface,
+    from: Point<i32, Logical>,
+    at: Point<i32, Physical>,
+    scale: f64,
+}
+
+/// The surface `gone` goes: what had opened from it is taken as opened from `to`, where it had
+/// opened itself. `parents`: the popups leaving, front to back, each one's. Returns its own place
+/// among them: right behind those, or in front of all, being the last to go.
+fn hand_on<'a, S: PartialEq + Clone + 'a>(parents: impl Iterator<Item = &'a mut S>, gone: &S, to: &S) -> usize {
+    let mut at = 0;
+    for (i, p) in parents.enumerate() {
+        if p == gone {
+            *p = to.clone();
+            at = i + 1;
+        }
+    }
+    at
+}
+
+/// The pictures asked of us in the last `KEPT`: when, and the pixels of each one made. They count
+/// for that long whatever becomes of the popup's window, so that closing it gives no room back.
+#[derive(Default)]
+struct Spent(Vec<(Instant, u64)>);
+
+impl Spent {
+    /// The pixels left of `all`; None: there were `PICTURES_MAX` already.
+    fn room(&mut self, now: Instant, all: u64) -> Option<u64> {
+        self.0.retain(|(at, _)| now.saturating_duration_since(*at) < KEPT);
+        (self.0.len() < PICTURES_MAX).then(|| all.saturating_sub(self.0.iter().map(|(_, n)| n).sum()))
+    }
+}
+
 /// The popups leaving, and the protocol's global.
 pub struct Leaving {
     _global: GlobalId,
-    /// In the order they went, so a submenu before its menu: the earlier is in front.
+    /// Front to back: what opened from a popup before it, and else the last to go first.
     pub gone: Vec<Gone>,
+    /// Each window's front to back, so a submenu before its menu.
+    shown: Vec<Shown>,
+    spent: Spent,
     /// The check's: each is drawn as it is this long after it went, and stays so.
     held: Option<Duration>,
     pub stats: Stats,
@@ -222,12 +272,25 @@ pub struct Stats {
 
 impl Leaving {
     pub fn new(dh: &DisplayHandle) -> Leaving {
-        Leaving { _global: dh.create_global::<Comp, RougePopupExitManagerV1, _>(1, ExitGlobal), gone: Vec::new(), held: None, stats: Stats::default() }
+        Leaving { _global: dh.create_global::<Comp, RougePopupExitManagerV1, _>(1, ExitGlobal), gone: Vec::new(), shown: Vec::new(), spent: Spent::default(), held: None, stats: Stats::default() }
     }
 
     /// Whether the next frame differs from this one for a popup leaving.
     pub fn runs(&self) -> bool {
         !self.gone.is_empty() && self.held.is_none()
+    }
+
+    /// Each as it is now, and those that have ended let go.
+    fn look_now(&mut self) {
+        let (now, held) = (Instant::now(), self.held);
+        self.gone.retain_mut(|g| {
+            let look = g.exit.look(held.unwrap_or_else(|| now.saturating_duration_since(g.since)));
+            if look != g.look {
+                g.look = look;
+                g.commit.increment();
+            }
+            look.strength >= ENDED && g.root.alive()
+        });
     }
 
     pub fn report(&self) -> serde_json::Value {
@@ -240,13 +303,72 @@ impl Leaving {
 }
 
 impl Comp {
-    /// A popup is being destroyed: kept as a picture that leaves, when its client asked for it.
+    /// After each frame: the popups it showed, and where. Only these can leave.
+    pub fn popups_shown(&mut self) {
+        let (screen, scale) = (self.output_rect(), self.draw_scale());
+        self.leaving.shown.clear();
+        for w in self.space.elements() {
+            let Some(root) = w.toplevel().map(|t| t.wl_surface()) else { continue };
+            let popups: Vec<_> = PopupManager::popups_for_surface(root).collect();
+            let Some(loc) = self.space.element_location(w).filter(|_| !popups.is_empty()) else { continue };
+            // Its window's surface in the scene (render.rs, `content` and `window_framed`).
+            let offset = self.frame_draws.get(&win_id(w)).map(|f| f.offset).unwrap_or_default();
+            let base: Point<i32, Physical> = (loc - crate::shape::geometry(w).loc + offset - screen.loc).to_physical_precise_round(scale);
+            for (kind, offset) in popups {
+                let from = popup_from(w, &kind, offset);
+                let PopupKind::Xdg(popup) = kind else { continue };
+                let surface = popup.wl_surface();
+                let seen = with_states(surface, |s| surface_primary_scanout_output(surface, s)).is_some();
+                if let Some(parent) = popup.get_parent_surface().filter(|_| seen) {
+                    self.leaving.shown.push(Shown { popup, root: root.clone(), parent, from, at: popup_px(base, from, scale), scale });
+                }
+            }
+        }
+    }
+
+    /// A popup is being destroyed. If the last frame showed it, it leaves.
     pub fn popup_leaves(&mut self, popup: &PopupSurface) {
-        let Some(exit) = asked(popup.wl_surface()) else { return };
+        let id = popup.xdg_popup().id();
+        match self.leaving.shown.iter().position(|s| s.popup.xdg_popup().id() == id) {
+            Some(i) => {
+                let s = self.leaving.shown.remove(i);
+                self.leave(s);
+            }
+            None => {
+                if let Some(parent) = popup.get_parent_surface() {
+                    hand_on(self.leaving.gone.iter_mut().map(|g| &mut g.parent), popup.wl_surface(), &parent);
+                }
+            }
+        }
+    }
+
+    /// The popups the last frame showed and this one will not, their clients having yet to destroy
+    /// them: dismissed (a press outside, a change of scale or of the window's mode). They leave
+    /// now, so that no frame is without them.
+    fn popups_dismissed(&mut self) {
+        let mut listed: Option<(WlSurface, HashSet<ObjectId>)> = None;
+        let (still, off): (Vec<Shown>, Vec<Shown>) = std::mem::take(&mut self.leaving.shown).into_iter().partition(|s| {
+            if listed.as_ref().is_none_or(|(root, _)| *root != s.root) {
+                let ids = PopupManager::popups_for_surface(&s.root).filter_map(|(k, _)| if let PopupKind::Xdg(p) = k { Some(p.xdg_popup().id()) } else { None });
+                listed = Some((s.root.clone(), ids.collect()));
+            }
+            listed.as_ref().is_some_and(|(_, ids)| ids.contains(&s.popup.xdg_popup().id()))
+        });
+        self.leaving.shown = still;
+        for s in off {
+            self.leave(s);
+        }
+    }
+
+    /// `s` goes: kept as a picture that leaves, when its client asked for it.
+    fn leave(&mut self, s: Shown) {
         let t0 = Instant::now();
-        match self.keep(popup, if self.reduced_motion { Exit::Fade } else { exit }) {
+        self.leaving.look_now();
+        let front = hand_on(self.leaving.gone.iter_mut().map(|g| &mut g.parent), s.popup.wl_surface(), &s.parent);
+        let Some(exit) = asked(s.popup.wl_surface()) else { return };
+        match self.keep(s, if self.reduced_motion { Exit::Fade } else { exit }) {
             Ok(gone) => {
-                self.leaving.gone.push(gone);
+                self.leaving.gone.insert(front, gone);
                 self.leaving.stats.made += 1;
                 self.leaving.stats.last_ms = t0.elapsed().as_secs_f64() * 1000.0;
             }
@@ -258,56 +380,52 @@ impl Comp {
         }
     }
 
-    fn keep(&mut self, popup: &PopupSurface, exit: Exit) -> Result<Gone, String> {
+    fn keep(&mut self, s: Shown, exit: Exit) -> Result<Gone, String> {
+        let Shown { popup, root, parent, from, at, scale } = s;
         let surface = popup.wl_surface();
-        if !self.backend.is_active() || with_states(surface, |s| surface_primary_scanout_output(surface, s)).is_none() {
-            return Err("it was not on the screen".into());
+        if !surface.alive() || !root.alive() {
+            return Err("its surface or its window's is gone".into());
         }
-        if self.leaving.gone.len() >= PICTURES_MAX {
-            return Err(format!("{PICTURES_MAX} are leaving"));
+        if !self.backend.is_active() || scale != self.draw_scale() {
+            return Err("the screen is not as it was".into());
         }
-        let kind = PopupKind::Xdg(popup.clone());
-        let parent = popup.get_parent_surface().ok_or("it has no parent")?;
-        let root = find_popup_root_surface(&kind).map_err(|_| "its window is gone")?;
-        let window = self.space.elements().find(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == root)).ok_or("its window is not on the screen")?;
-        let loc = self.space.element_location(window).ok_or("its window has no place")?;
-        // Its place as the last frame had it (render.rs, `content` and `window_framed`).
-        let screen = self.output_rect();
-        let scale = self.draw_scale();
-        let offset = self.frame_draws.get(&win_id(window)).map(|f| f.offset).unwrap_or_default();
-        let base: Point<i32, Physical> = (loc - crate::shape::geometry(window).loc + offset - screen.loc).to_physical_precise_round(scale);
-        let own = popup.with_committed_state(|s| s.map(|s| s.geometry.loc).unwrap_or_default());
-        let from = popup_from(window, &kind, get_popup_toplevel_coords(&kind) + own);
-        let at = popup_px(base, from, scale);
-        let out: Size<i32, Physical> = screen.size.to_physical_precise_round(scale);
-        let held: u64 = self.leaving.gone.iter().map(Gone::pixels).sum();
-        let room = pixels(Rectangle::from_size(out)).saturating_sub(held);
-        let last = Last { surface, at, scale, out, tint: self.tint, room, max_side: self.max_texture };
+        let out: Size<i32, Physical> = self.output_rect().size.to_physical_precise_round(scale);
+        let now = Instant::now();
+        let Some(room) = self.leaving.spent.room(now, pixels(Rectangle::from_size(out))) else {
+            return Err(format!("{PICTURES_MAX} were made just now"));
+        };
+        // Counted before anything is done, so that one that fails is too.
+        self.leaving.spent.0.push((now, 0));
+        // Its size before its buffers are read.
+        let bbox = bbox_from_surface_tree(surface, (0, 0)).size;
+        let (w, h) = ((f64::from(bbox.w) * scale).floor(), (f64::from(bbox.h) * scale).floor());
+        if w.max(h) > f64::from(self.max_texture) || w * h > room as f64 {
+            return Err(format!("its picture of {w} by {h} pixels is past the bounds"));
+        }
+        let material = self.material_global.drawn || self.material_global.off_for_failure;
+        let last = Last { surface, at, scale, out, tint: self.tint, material, room, max_side: self.max_texture };
         let (picture, place) = self.backend.keep_popup(&last)?;
+        if let Some(s) = self.leaving.spent.0.last_mut() {
+            s.1 = pixels(place);
+        }
         let place = Rectangle::new((place.loc.x.saturating_sub(at.x), place.loc.y.saturating_sub(at.y)).into(), place.size);
         // The middle of the popup's window geometry, so without the room of a shadow; kept inside
         // the picture, since the geometry is the client's to name.
-        let geo = crate::shape::sane_rect(kind.geometry());
+        let geo = crate::shape::sane_rect(PopupKind::Xdg(popup).geometry());
         let mid = |g: i32, gs: i32, p: i32, ps: i32| {
             let (p, end) = (f64::from(p), f64::from(p) + f64::from(ps));
             if geo.is_empty() { (p + end) / 2.0 } else { ((f64::from(g) + f64::from(gs) / 2.0) * scale).clamp(p, end) }
         };
         let middle = (mid(geo.loc.x, geo.size.w, place.loc.x, place.size.w), mid(geo.loc.y, geo.size.h, place.loc.y, place.size.h));
-        let since = Instant::now();
-        Ok(Gone { root, parent, from, scale, at: place, middle, picture, exit, since, look: exit.look(Duration::ZERO), id: Id::new(), commit: CommitCounter::default() })
+        let look = exit.look(Duration::ZERO);
+        Ok(Gone { root, parent, from, scale, at: place, middle, picture, exit, since: now, look, id: Id::new(), commit: CommitCounter::default() })
     }
 
-    /// Before each frame: each leaving popup as it is now, and those that have ended let go.
+    /// Before each frame: the popups dismissed since the last leave, and each leaving is as it is
+    /// now.
     pub fn leaving_prepare(&mut self) {
-        let (now, held) = (Instant::now(), self.leaving.held);
-        self.leaving.gone.retain_mut(|g| {
-            let look = g.exit.look(held.unwrap_or_else(|| now.saturating_duration_since(g.since)));
-            if look != g.look {
-                g.look = look;
-                g.commit.increment();
-            }
-            look.strength >= ENDED && g.root.alive()
-        });
+        self.popups_dismissed();
+        self.leaving.look_now();
     }
 
     /// The check's: every fade held at `t`, or let run.
@@ -420,7 +538,8 @@ where
     }
     let rects = parts_px(last.surface, last.at, last.scale);
     out.extend(FillElement::new(last.surface, rects.clone(), None, last.tint).map(OutElems::Fill));
-    if let Some(mut m) = MaterialElement::new(last.surface, rects, None)
+    if last.material
+        && let Some(mut m) = MaterialElement::new(last.surface, rects, None)
         && blur.as_drawn(&mut m, last.scale, last.out)
     {
         out.push(OutElems::Material(m));
@@ -501,6 +620,38 @@ mod tests {
         // The renderer's spring of the same numbers: half way in 53 ms, nine tenths in 124.
         assert!((Exit::Standard.look(Duration::from_millis(53)).strength - 0.5).abs() < 0.01);
         assert!((Exit::Standard.look(Duration::from_millis(124)).strength - 0.1).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_last_to_go_is_in_front_but_behind_what_opened_from_it() {
+        let mut parents: Vec<char> = Vec::new();
+        let mut goes = |gone: char, to: char| {
+            let at = hand_on(parents.iter_mut(), &gone, &to);
+            parents.insert(at, to);
+            (at, parents.iter().collect::<String>())
+        };
+        // Of the window w: a, then b; then c opened from b goes before b, and d from c before c.
+        assert_eq!(goes('a', 'w'), (0, "w".into()));
+        assert_eq!(goes('d', 'c'), (0, "cw".into()));
+        assert_eq!(goes('c', 'b'), (1, "bbw".into()));
+        assert_eq!(goes('b', 'w'), (2, "wwww".into()));
+        assert_eq!(goes('e', 'w'), (0, "wwwww".into()));
+    }
+
+    #[test]
+    fn what_was_made_counts_for_a_quarter_of_a_second() {
+        let t = Instant::now();
+        let mut s = Spent::default();
+        assert_eq!(s.room(t, 100), Some(100));
+        s.0.extend([(t, 60), (t + Duration::from_millis(200), 30)]);
+        assert_eq!(s.room(t + Duration::from_millis(249), 100), Some(10));
+        assert_eq!(s.room(t + Duration::from_millis(250), 100), Some(70));
+        s.0.extend((0..PICTURES_MAX).map(|_| (t + Duration::from_millis(250), 0)));
+        assert_eq!(s.room(t + Duration::from_millis(251), 100), None);
+        assert_eq!(s.room(t + Duration::from_millis(500), 100), Some(100));
+        for exit in [Exit::Standard, Exit::Fade] {
+            assert!(exit.look(KEPT).strength < ENDED);
+        }
     }
 
     #[test]
