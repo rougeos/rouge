@@ -113,7 +113,11 @@ pub async fn run() {
     }
 
     let mut model = Model::default();
+    // The players being read, and those of them that said something meanwhile: a read's answer and
+    // a change can reach this loop in another order than the player sent them, so such a player is
+    // read once more after, which no change can then be older than.
     let mut reading: HashSet<String> = HashSet::new();
+    let mut stale: HashSet<String> = HashSet::new();
     // The players there at the start: the first line waits until each is read or its bound ends.
     let mut is_starting = true;
     for (name, owner) in players_now(&conn).await {
@@ -161,26 +165,29 @@ pub async fn run() {
                     spawn_read(&conn, &tx, new);
                 }
             }
-            Event::Changed(owner, interface, values, invalidated) => match model.apply(&owner, &interface, &values) {
+            Event::Changed(owner, interface, values, invalidated) => {
+                let applied = model.apply(&owner, &interface, &values);
                 // A player not read yet (it did not answer), or one that names what changed
-                // without its value: read whole again.
-                Applied::ReadAgain => {
-                    if reading.insert(owner.clone()) {
-                        spawn_read(&conn, &tx, owner);
+                // without its value: read whole again; and once more after a read in flight.
+                let needs_read = matches!(applied, Applied::ReadAgain) || (matches!(applied, Applied::Done) && !invalidated.is_empty());
+                if reading.contains(&owner) {
+                    if !matches!(applied, Applied::Ignored) {
+                        stale.insert(owner);
                     }
+                } else if needs_read {
+                    reading.insert(owner.clone());
+                    spawn_read(&conn, &tx, owner);
                 }
-                Applied::Done if !invalidated.is_empty() => {
-                    if reading.insert(owner.clone()) {
-                        spawn_read(&conn, &tx, owner);
-                    }
-                }
-                _ => {}
-            },
+            }
             Event::Read(owner, props) => {
                 reading.remove(&owner);
                 match props {
                     Some((root, player)) => model.read(&owner, &root, &player, !is_starting),
                     None => eprintln!("kit-system: player: a player did not answer in {} s; left out until it changes", CALL_LIMIT.as_secs()),
+                }
+                if stale.remove(&owner) && model.is_kept(&owner) {
+                    reading.insert(owner.clone());
+                    spawn_read(&conn, &tx, owner);
                 }
             }
             Event::Called(id, result) => writes.called(id, result),
@@ -678,6 +685,10 @@ impl Model {
             }
         }
         read().min_by_key(|(_, p)| first_name(p)).map(|(o, p)| (o.as_str(), p))
+    }
+
+    fn is_kept(&self, owner: &str) -> bool {
+        self.players.contains_key(owner)
     }
 
     fn shown_id(&self) -> Option<u64> {
