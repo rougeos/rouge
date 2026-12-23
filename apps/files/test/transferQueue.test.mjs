@@ -217,7 +217,7 @@ test("a move never starts a copy, and a shared copy and a rename have no speed",
   assert.equal(row(refused).result.kind, "otherVolume");
   assert.equal(row(refused).phase, "failed");
   assert.equal(calls.length, 2);
-  await calls[1].finish({ kind: "moved" });
+  await calls[1].finish({ kind: "moved", destinationStatus: "confirmed" });
   const shared = start("c");
   await calls[2].finish({ kind: "copied", completedBytes: 0, isShared: true });
   assert.equal(row(shared).result.isShared, true);

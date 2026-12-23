@@ -8,7 +8,7 @@ import {
 import { byteNames, isNameKey, isTextName, nameBytes } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
 
-import { copyProducer } from "./copyProducer.ts";
+import { transferProducer } from "./transferProducer.ts";
 import { TransferQueue } from "./transferQueue.ts";
 
 export interface FolderEntry {
@@ -70,15 +70,12 @@ export class FolderCache {
   private reads = 0;
   private closed = false;
 
-  // Do not create a listing or revive a watcher just for a copy.
+  // Do not create a listing or revive a watcher just for a transfer.
   readonly transfers = new TransferQueue(process.platform === "linux"
-    ? copyProducer(path => {
+    ? transferProducer(path => {
       if (this.closed) throw staleEntry();
       return this.openDirectory(path);
-    }, path => {
-      const folder = this.folders.get(path);
-      if (folder) void this.invalidate(folder);
-    })
+    }, this.refreshEdit.bind(this))
     : async () => ({ kind: "unsupported" }));
 
   constructor(
