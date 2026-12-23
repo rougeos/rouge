@@ -1,0 +1,274 @@
+//! `org.freedesktop.impl.portal.Settings`: what an app may read of the desktop's settings. The
+//! portal's front end calls it, once as it starts and once for each read by an app, and waits for
+//! the answer; so an answer is made from memory and waits for nothing.
+//!
+//! It answers everyone the same and holds nothing private. No method changes anything.
+use std::collections::HashMap;
+use std::fmt;
+
+use serde::de::{Deserialize, Deserializer, Error as _, SeqAccess, Visitor};
+use tokio::sync::watch;
+use zbus::object_server::SignalEmitter;
+use zbus::zvariant::{self, Signature};
+use zbus::interface;
+
+use crate::appearance::{Appearance, NAMESPACES, Setting, Value};
+
+/// An app's list of namespaces comes through the front end uncut. Past these it is refused.
+const MAX_NAMES: usize = 64;
+const MAX_NAME: usize = 255;
+
+/// Why the program ends when the file's thread is gone.
+pub const UNREAD: &str = "the file is no longer read";
+
+pub struct Settings {
+    /// What apps are told: the state `announce` has begun to signal, never a newer one of the file.
+    pub shown: watch::Receiver<Appearance>,
+}
+
+#[derive(Debug, zbus::DBusError)]
+#[zbus(prefix = "org.freedesktop.portal.Error")]
+pub enum Error {
+    #[zbus(error)]
+    ZBus(zbus::Error),
+    NotFound(String),
+}
+
+#[interface(name = "org.freedesktop.impl.portal.Settings")]
+impl Settings {
+    async fn read_all(&self, namespaces: Wanted) -> HashMap<&'static str, HashMap<&'static str, zvariant::Value<'static>>> {
+        let mut all: HashMap<_, HashMap<_, _>> = HashMap::new();
+        for setting in self.current().settings().filter(|setting| namespaces.has(setting.namespace)) {
+            all.entry(setting.namespace).or_default().insert(setting.key, setting.value.into());
+        }
+        all
+    }
+
+    async fn read(&self, namespace: &str, key: &str) -> Result<zvariant::Value<'static>, Error> {
+        let found = self.current().settings().find(|setting| setting.namespace == namespace && setting.key == key);
+        // The caller's words are not sent back.
+        found.map(|setting| setting.value.into()).ok_or_else(|| Error::NotFound("Requested setting not found".into()))
+    }
+
+    #[zbus(signal)]
+    async fn setting_changed(emitter: &SignalEmitter<'_>, namespace: &str, key: &str, value: zvariant::Value<'_>) -> zbus::Result<()>;
+
+    #[zbus(property, name = "version")]
+    async fn version(&self) -> u32 {
+        1
+    }
+}
+
+impl Settings {
+    fn current(&self) -> Appearance {
+        *self.shown.borrow()
+    }
+}
+
+/// Signals each value that changes. The first time, every value: this program may have been started
+/// again, and missed a change meanwhile. It returns only when no change would be told any more, and
+/// says why.
+pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>) -> String {
+    let signal = async |setting: Setting| Settings::setting_changed(emitter, setting.namespace, setting.key, setting.value.into()).await;
+    announce_by(signal, file, show).await
+}
+
+/// A state is shown to readers as its signals begin, and the next one waits for them. So an app that
+/// reads is told of every later change to what it read, even when the file changes there and back
+/// while the signals are held up.
+async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>) -> String {
+    let mut sent: Vec<Setting> = Vec::new();
+    loop {
+        let next = file.borrow_and_update().unwrap_or_default();
+        show.send_replace(next);
+        let now: Vec<Setting> = next.settings().collect();
+        for setting in now.iter().filter(|setting| !sent.contains(setting)) {
+            if let Err(error) = signal(*setting).await {
+                return format!("changes can no longer be signaled: {error}");
+            }
+        }
+        sent = now;
+        if file.changed().await.is_err() {
+            return UNREAD.into();
+        }
+    }
+}
+
+impl From<Value> for zvariant::Value<'static> {
+    fn from(value: Value) -> Self {
+        match value {
+            Value::Number(number) => number.into(),
+            Value::Fraction(fraction) => fraction.into(),
+            Value::Switch(is_on) => is_on.into(),
+            Value::Text(text) => text.into(),
+            Value::Color(red, green, blue) => (red, green, blue).into(),
+        }
+    }
+}
+
+/// Which of our namespaces a list of names asks for. It is worked out while the list is read:
+/// nothing the caller sent is kept, and the reading stops at the limits above.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Wanted {
+    is_all: bool,
+    /// One for each of `NAMESPACES`.
+    is_named: [bool; NAMESPACES.len()],
+}
+
+impl Wanted {
+    fn has(&self, namespace: &str) -> bool {
+        self.is_all || NAMESPACES.iter().zip(self.is_named).any(|(known, is_named)| is_named && *known == namespace)
+    }
+
+    fn add(&mut self, name: &str) {
+        self.is_all |= name.is_empty();
+        for (known, is_named) in NAMESPACES.iter().zip(&mut self.is_named) {
+            *is_named |= is_match(name, known);
+        }
+    }
+}
+
+/// A name is itself, and `org.example.*` is everything under it. The interface's text says no more;
+/// a star after anything else, or alone, is taken as another desktop's backend answers it.
+fn is_match(name: &str, namespace: &str) -> bool {
+    match name.strip_suffix('*') {
+        Some(start) => namespace.starts_with(start),
+        None => name == namespace,
+    }
+}
+
+impl zvariant::Type for Wanted {
+    const SIGNATURE: &'static Signature = <Vec<String> as zvariant::Type>::SIGNATURE;
+}
+
+impl<'de> Deserialize<'de> for Wanted {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Names;
+        impl<'de> Visitor<'de> for Names {
+            type Value = Wanted;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a list of namespaces")
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut names: A) -> Result<Wanted, A::Error> {
+                let mut wanted = Wanted::default();
+                for count in 0..=MAX_NAMES {
+                    let Some(name) = names.next_element::<&str>()? else {
+                        // No names at all is everything.
+                        wanted.is_all |= count == 0;
+                        return Ok(wanted);
+                    };
+                    if name.len() > MAX_NAME {
+                        return Err(A::Error::custom("a namespace is too long"));
+                    }
+                    wanted.add(name);
+                }
+                Err(A::Error::custom("too many namespaces"))
+            }
+        }
+        deserializer.deserialize_seq(Names)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::appearance::Scheme;
+    use std::cell::RefCell;
+    use zbus::zvariant::{LE, serialized::Context, to_bytes};
+
+    fn run<T>(future: impl Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread().build().expect("a runtime").block_on(future)
+    }
+
+    #[test]
+    fn a_reader_sees_only_what_is_told() {
+        let [dark, light] = [Scheme::Dark, Scheme::Light].map(|scheme| Appearance { scheme, ..Appearance::default() });
+        let (write, file) = watch::channel(Some(dark));
+        let (show, shown) = watch::channel(Appearance::default());
+        let (write, told) = (RefCell::new(Some(write)), RefCell::new(Vec::new()));
+        // While dark is being told, the file turns light and dark again. Then its thread is gone.
+        let ended = run(announce_by(
+            async |setting| {
+                told.borrow_mut().push(setting.key);
+                let count = told.borrow().len();
+                match count {
+                    1 => write.borrow().as_ref().expect("the file's side").send(Some(light)).expect("a listener"),
+                    2 => write.borrow().as_ref().expect("the file's side").send(Some(dark)).expect("a listener"),
+                    _ => drop(write.take()),
+                }
+                assert_eq!(*shown.borrow(), dark, "signal {count}");
+                Ok(())
+            },
+            file,
+            show,
+        ));
+        assert_eq!(*told.borrow(), dark.settings().map(|setting| setting.key).collect::<Vec<_>>());
+        assert_eq!(ended, UNREAD);
+    }
+
+    #[test]
+    fn a_change_is_shown_and_told_once() {
+        let light = Appearance { scheme: Scheme::Light, ..Appearance::default() };
+        let (write, file) = watch::channel(None);
+        let (show, shown) = watch::channel(Appearance::default());
+        let (write, told) = (RefCell::new(Some(write)), RefCell::new(Vec::new()));
+        let all = Appearance::default().settings().count();
+        run(announce_by(
+            async |setting| {
+                told.borrow_mut().push((setting.key, shown.borrow().scheme));
+                if told.borrow().len() == all {
+                    write.take().expect("the file's side").send(Some(light)).expect("a listener");
+                }
+                Ok(())
+            },
+            file,
+            show,
+        ));
+        assert_eq!(told.borrow().len(), all + 1);
+        assert_eq!(told.borrow().last(), Some(&("color-scheme", Scheme::Light)));
+    }
+
+    #[test]
+    fn it_ends_when_a_signal_cannot_be_sent() {
+        let (_write, file) = watch::channel(None);
+        let (show, _shown) = watch::channel(Appearance::default());
+        let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show));
+        assert_eq!(ended, "changes can no longer be signaled: no bus");
+    }
+
+    fn wanted(names: &[&str]) -> Result<Wanted, zvariant::Error> {
+        let sent = to_bytes(Context::new_dbus(LE, 0), names).expect("a list of names");
+        sent.deserialize().map(|(wanted, _)| wanted)
+    }
+
+    fn asked(names: &[&str]) -> [bool; 3] {
+        let wanted = wanted(names).expect("a list within the limits");
+        NAMESPACES.map(|namespace| wanted.has(namespace))
+    }
+
+    #[test]
+    fn which_namespaces_a_list_asks_for() {
+        // The last is GTK 4's own question.
+        for all in [&[][..], &[""], &["org.other", ""], &["*"], &["org.*"], &NAMESPACES, &["org.gnome.*", "org.freedesktop.appearance"]] {
+            assert_eq!(asked(all), [true; 3], "{all:?}");
+        }
+        for first in [&["org.freedesktop.appearance"][..], &["org.freedesktop.*"], &["org.freedesktop.app*"], &["x", "org.freedesktop.appearance", "y"]] {
+            assert_eq!(asked(first), [true, false, false], "{first:?}");
+        }
+        assert_eq!(asked(&["org.gnome.desktop.*"]), [false, true, true]);
+        assert_eq!(asked(&["org.gnome.desktop.wm.*"]), [false, false, true]);
+        for none in ["org.freedesktop", "org.freedesktop.appearanc", "org.freedesktop.appearance.", "org.freedesktop.appearance.*", "org.free.*", "*.appearance", ".*", " "] {
+            assert_eq!(asked(&[none]), [false; 3], "{none}");
+        }
+    }
+
+    #[test]
+    fn a_list_is_refused_past_the_limits() {
+        let long = "a".repeat(MAX_NAME);
+        assert!(wanted(&vec![long.as_str(); MAX_NAMES]).is_ok());
+        assert!(wanted(&vec!["a"; MAX_NAMES + 1]).is_err());
+        assert!(wanted(&[&"a".repeat(MAX_NAME + 1)]).is_err());
+    }
+}
