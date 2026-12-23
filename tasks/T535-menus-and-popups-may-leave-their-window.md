@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:54Z
+updated: 2026-12-23T09:11Z
 ---
 
 ## Goal
@@ -504,3 +504,5 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Remote run 20261223-084652-c8a3 is queued: the part with a module without the fix, then three times with it, then the other menu parts.
   - Also kit/t535-mac-desktop, from main, 335c94a34: in the macOS check the press on the desktop comes last, each path's in an app of its own; what one part could not judge no longer stops the others; the sockets' paths stay short. It compiles; its proof is a hosted macOS run. T624's run 51289986829 in progress has the same arrangement.
 - 2026-12-23T08:54Z The coordinator put the macOS check's commit (335c94a34) in a joint tree, kit/joint-train-1223b at 49e70324d; its full run, on all three platforms, is also this commit's macOS run. Nothing is pushed to kit/t535-mac-desktop until the coordinator has read it.
+- 2026-12-23T09:11Z The reworked macOS check of a press on the desktop fails in two joint runs, 2026-12-23: with the menu drawn inside its window, the press leaves it open. In the popup mode it closes.
+  - The check does not land until it is known whether the menu or the check is at fault. Nothing else of those runs fails on macOS.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:03Z
+updated: 2026-12-23T09:10Z
 ---
 
 ## Goal
@@ -98,3 +98,5 @@ A trial, behind a switch: on macOS, a menu, a context menu and a select's list a
 - 2026-12-23T09:03Z 98df0b32b, not pushed yet: the note begins with the verdict so far (the two T621 faults gone first; what one patch of about 30 lines would fix; what stays lost). The check takes every picture even when one submenu is missing.
   - Corrected: a light menu on a dark app is met by nobody today. Only our tests and the canvas can give an app a look of its own; an app and the system's menu both follow the system.
   - Waiting for behaviour-2 of run 51289986829, then the one macOS job.
+- 2026-12-23T09:10Z Run 51289986829 has ended: every job passed but the macOS one, whose one FAIL (os.system.submenu) is the check's own fault, fixed in 615a164e1.
+  - 98df0b32b is pushed and its one macOS run started: 51294537311. It should prove a pick from a submenu and give the submenu and dark pictures.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:59Z
+updated: 2026-12-23T09:08Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -131,3 +131,6 @@ Lean: 1
   - Its one job (form, tests, module, package, and real desktop entries through the stricter reader) waits on the build machine.
 - 2026-12-23T08:59Z Found while reading what landed for T657: a program started from Files would have inherited Files' own temporary folder, which is removed when Files stops
   - TMPDIR is now kept back, like the other folders a unit gives its app. It goes with the fixes of the job that is waiting.
+- 2026-12-23T09:08Z The fix round compiles and its checks pass: all core and hostile tests, and the package's 17 with real programs and a real bus (arm64)
+  - The stricter reader was run over 2,117 real desktop entries: of 449 that declare a kind, 7 are refused, none of them a loss for files.
+  - A second job, on the head with the coordinator's three rulings (whose choice the default is, choices that cannot be read, the text kinds), waits on the build machine.
