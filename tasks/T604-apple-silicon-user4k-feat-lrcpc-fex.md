@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T16:05Z
+updated: 2026-12-23T17:47Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ Coordinate with os-coordinator on container/Flatpak execution boundaries (D400, 
 - 2026-12-23T16:05Z Prepared local SSH-signed kernel commit 8b174cf9ae74 on rouge-apple-7.4-rev3 (unpushed) and enabled CONFIG_ARM64_MEMORY_MODEL_CONTROL=y on mac/t840-kernel-rev3 (keeping CONFIG_ARM64_USER4K_EXPERIMENTAL disabled):
   - Fixed arch_prctl_mem_model_get/set ACTLR_EL1 preemption safety, added ISB barriers in has_apple_tso(), and cleared ACTLR_APPLE_TSO in KVM reset_actlr()
   - Verified all three C files compile cleanly with 0 warnings under the arm64 16 KiB + TSO config; sent to os-coordinator for pre-push review
+- 2026-12-23T17:47Z rouge-apple-7.4.0-rev3 (8b174cf9ae74 TSO concurrency/barrier/KVM fix + CONFIG_ARM64_MEMORY_MODEL_CONTROL=y, CONFIG_ARM64_USER4K_EXPERIMENTAL off) passed cold variant=apple CI run 51381760279 GREEN in 62m 16s; handed to os-coordinator for merge onto main.

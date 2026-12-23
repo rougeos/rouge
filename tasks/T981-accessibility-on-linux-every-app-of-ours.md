@@ -1,11 +1,11 @@
 ---
 id: T981
 title: Accessibility: on Linux every app of ours is an application named node
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:30Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ The name is given inside the renderer, so this is a patch for our fork, handed o
 - [x] On Linux the application object above an app's window has the name the app declares, read over AT-SPI in two apps
 - [x] The patch is in kit/patches/rune/proposed/ with its note, made from the fork's current head, and checked in a build with it
 - [x] The stored accessibility trees have the new name
-- [ ] What macOS gives as the application's name is read and written down
+- [x] What macOS gives as the application's name is read and written down
 
 ## Log
 
@@ -47,3 +47,11 @@ The name is given inside the renderer, so this is a patch for our fork, handed o
 - 2026-12-23T20:10Z On the main of tree D (8297f3d5e) with the two tasks beside it, as `kit/t996-on-d` at dcd3b4fa9: T984's commit met two changes there, and is settled by hand (an act on a popup now names its surface, T808; and the list of changes). T981's and T996's own changes are the same. A hosted job runs all three (gh-51427374754).
 - 2026-12-23T20:30Z On the new main with all three together (kit/t996-on-d, dcd3b4fa9, both renderer patches; hosted run gh-51427374754, arm64): description twice, assistive twice (stored trees 114 and 312 match), lock-screen (39 and the 2 about the dots), prototypes (288), shell, shell-inspect and several-surfaces pass; no FAIL.
   - Not judged there for want of our compositor: overlay-surfaces and several-surfaces' half in ours. The joint tree's run judges them.
+- 2026-12-23T22:10Z Read in the fifth tree's run (51443097444, kit/joint-e1 at 0658efee2): on Linux arm64 both apps' application object has the name the app declares, and the stored trees match (114 and 312 objects).
+  - What macOS gives as the application's name: "node", for both test apps, while their windows have their own names (description.window-name). Those apps are started with Node and have no application bundle; that this is where the name comes from is my reading, not something the check shows.
+- 2026-12-23T22:10Z checked: What macOS gives as the application's name is read and written down
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 3bc3dea71: every app of ours has its own name for assistive programs on Linux; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

@@ -1,12 +1,11 @@
 ---
 id: T1019
 title: Files — Accept a launched folder by its exact bytes
-status: in-progress
+status: done
 owner: Files launches agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:54Z
-blocked: Waiting for Kit T663 integration and joint verification on both Linux targets.
+updated: 2026-12-23T23:18Z
 parent: T118
 ---
 
@@ -19,7 +18,7 @@ A path names the actual folder. Keep its display label separate. A real replacem
 ## Done when
 
 - [x] Exercise Files launch and navigation with a real Linux folder whose name is not text, a literal replacement character and a name that looks like an escape. Keep zero, multiple, outside, parent, link, missing and malformed requests refused.
-- [ ] Check delayed and canceled launches and the exact restored folder. Verify both Linux targets with Kit T663 before closing. Keep Preview presentation and the native launch encoding with their own tasks.
+- [x] Check delayed and canceled launches and the exact restored folder. Verify both Linux targets with Kit T663 before closing. Keep Preview presentation and the native launch encoding with their own tasks.
 
 ## Log
 
@@ -40,3 +39,12 @@ A path names the actual folder. Keep its display label separate. A real replacem
 - 2026-12-23T20:49Z Checked kit/t663-names at 93401dd0a. The exact four-file patch from c8942f55f is in 136d0040a. The one-line change in startFiles accepts text or Buffer. The merged launch tests keep both the byte-name restore and T1015 resize cases.
   - Sent the review to Kit. The joint checks and landing remain open.
 - 2026-12-23T20:54Z Compared b54c1edc3 with 93401dd0a and the combined 561377b63. The five launch files and four T1027 transfer files match their respective inputs. Kit reports the earlier x86_64 run passed 196 launch checks. The merged arm64 check and combined verification remain open.
+- 2026-12-23T22:49Z Checked Kit T663 on main in e4faa8c72. Files receives the byte path. Preview’s existing source and the T910 trial accept strings and byte arrays. The arm64 unit log keeps a non-text parent and filename distinct from lookalikes. Installed Preview registration remains separate.
+- 2026-12-23T23:18Z On main in e4faa8c72. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Check delayed and canceled launches and the exact restored folder. Verify both Linux targets with Kit T663 before closing. Keep Preview presentation and the native launch encoding with their own tasks.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Files accepts Kit’s Linux folder path as exact bytes and reopens the same folder even beside a literal lookalike. The checks covered delayed launches and shutdown.

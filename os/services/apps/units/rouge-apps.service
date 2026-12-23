@@ -1,0 +1,68 @@
+# The App Store's service, as the person, started by its socket. From the
+# skeleton of a per-user service (os/services/example,
+# rouge-example-user.service). Where it differs, a comment says why.
+[Unit]
+Description=Apps and their sources
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+Requires=rouge-apps.socket
+# Not required: without it every other answer is still there.
+Wants=rouge-apps-rules.socket
+After=rouge-apps.socket rouge-apps-rules.socket
+ConditionEnvironment=FLATPAK_USER_DIR
+# With systemd's own limit, five starts in ten seconds, a service that died
+# more often would take its socket with it until the next sign-in. The pause
+# before each new start (RestartSec=) is the bound. The socket's PollLimit
+# is none here: it counts anew each time the service has died.
+StartLimitIntervalSec=0
+
+[Service]
+# Not oneshot: it stays, and serves the next calls.
+ExecStart=/usr/libexec/rouge-apps/rouge-apps
+UMask=0077
+NoNewPrivileges=yes
+# The user manager runs these in a user namespace of their own.
+ProtectSystem=strict
+# It speaks to the network, so it sees little of the person's: Flatpak's
+# folder, where a source's list and its catalogue are written, the one where
+# Flatpak notes the apps that are open, and the one with the socket of
+# rouge-apps-rules. Not their files, and not their session's sockets (the bus,
+# the display). It has no state of its own.
+ProtectHome=tmpfs
+BindPaths=%h/config/flatpak
+BindReadOnlyPaths=%t/.flatpak %t/rouge-apps
+PrivateTmp=yes
+PrivateDevices=yes
+# No PrivateNetwork=: it asks the sources, over IPv4 and IPv6. Netlink is how
+# the C library lists the machine's addresses to look up a name.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# Nothing here starts an app or a sandbox of Flatpak's.
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# The person's shared memory, message queues and keys. Pipes are of that group
+# too: each call's process, and gpg, are spoken to through them.
+SystemCallFilter=~@ipc @keyring
+SystemCallFilter=pipe pipe2
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# GLib's own file and settings code, not a desktop's modules in this process.
+# One heap for all threads. Without it the service at rest held 35 MB, in 17
+# pages of 2 MB, one for each thread's heap; with it, 1 MB (measured on
+# aarch64 with glibc 2.43, 2026-12-23).
+Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
+# Measured with Flathub (2026-12-23, aarch64), each call's process and the
+# kernel's file cache included: 181 MB in a Refresh, 1 MB at rest; 81 tasks
+# with eight Looks at once. About twice that.
+MemoryMax=384M
+# Past it the kernel ends one process, a call's: not the service with it.
+OOMPolicy=continue
+TasksMax=160
+Restart=on-failure
+RestartSec=1
