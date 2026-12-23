@@ -1,11 +1,11 @@
 ---
 id: T739
 title: Files — What should stay selected when a file is replaced while Files is closed?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:07Z
+updated: 2026-12-23T12:10Z
 parent: T737
 ---
 
@@ -35,8 +35,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the choice in the Files spec. Distinguish an unavailable folder, an edit and a replacement without assuming every filesystem offers a permanent identifier.
-- [ ] Give the implementation a check for large selections and restoring an older database, preserving unrelated work.
+- [x] Record the choice in the Files spec. Distinguish an unavailable folder, an edit and a replacement without assuming every filesystem offers a permanent identifier.
+- [x] Give the implementation a check for large selections and restoring an older database, preserving unrelated work.
 
 ## Log
 
@@ -47,3 +47,10 @@ Lean: 1
 - 2026-12-23T12:01Z answered: option 1 (Highlight only the same item at that location. Clear the highlight if unsure.)
 - 2026-12-23T12:07Z The owner, 2026-12-23 — “Highlight only the same item at that location. Clear the highlight if unsure.”
   - T785 covers the upgrade, interrupted and unavailable cases, and measurements at 1, 100 and 12,000 selections. T737 will recheck the reported replacement.
+- 2026-12-23T12:10Z checked: Record the choice in the Files spec. Distinguish an unavailable folder, an edit and a replacement without assuming every filesystem offers a permanent identifier.
+- 2026-12-23T12:10Z checked: Give the implementation a check for large selections and restoring an older database, preserving unrelated work.
+- 2026-12-23T12:10Z done
+
+## Result
+
+D517 landed in c0cf39cd7. T785 covers implementation and older windows. T737 will repeat the replacement case.

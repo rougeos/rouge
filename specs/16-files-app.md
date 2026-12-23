@@ -22,7 +22,7 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 - **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
 - **Columns.** Try adjacent lists along the current folder path. Selecting a folder shows its contents to the right. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
 
-Restore the window’s working view with its other saved state ([D501](../decisions/D501-restoring-work-in-apps.md)). Whether to remember a choice for one folder in other windows remains open. [Folder sort options](#folder-sort-options) covers the separate question of sort order.
+Restore the window’s working view with its other saved state ([D501](../decisions/D501-restoring-work-in-apps.md)). T786 asks whether to remember a view for one folder in this window or across windows (Q517). [Folder sort options](#folder-sort-options) covers the separate question of sort order.
 
 ## Standard folders
 
