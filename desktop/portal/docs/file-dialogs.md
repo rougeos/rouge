@@ -170,7 +170,7 @@ If one of these fails, the whole request ends with an error. An answer is never 
 
 - **A link to a file** cannot be chosen in the first version. Its row is there and disabled, in an Open and in a Save, and its name cannot be replaced by a save.
 - **A link to a folder** can be walked through. The dialog is then in the real folder and shows that folder's name and place, and what is chosen there is an ordinary item of it.
-- That the list can do this today is Apps' to confirm. `pinChoice` and the look refuse a link in any case.
+- **Agreed by Apps, and still to build:** today the list knows only that a row is a link, not what it leads to, so it cannot walk through a folder link. Until it can, no link is chosen or walked through. `pinChoice` and the look refuse a link in any case.
 
 **How the look is made:**
 
