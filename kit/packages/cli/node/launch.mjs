@@ -242,10 +242,13 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
 }
 
-/** The environment the app's worker starts with: the process's, without the variables that name
- *  the shell's descriptors, so that a child the app starts names none of them. */
+/** What is this start's alone, and no child's of the app: the variables that name the shell's
+ *  descriptors, and the token its own first window comes forward with (T511). */
+const START_ONLY = ["WAYLAND_SOCKET", "ROUGE_SHELL_FEED", "XDG_ACTIVATION_TOKEN"];
+
+/** The environment the app's worker starts with: the process's, without those. */
 function workerEnv() {
-  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED"));
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => !START_ONLY.includes(k)));
 }
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch).

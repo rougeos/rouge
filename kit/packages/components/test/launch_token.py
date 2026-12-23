@@ -12,6 +12,8 @@ launch to the running app and ends.
   for attention no more. ROUNDS times, the person clicking the other window between.
 - `launch-token.late`: with it, but the person clicks the other window while the start is on its
   way (held LATE_S): as `bare`.
+- `launch-token.start-only`: the token the app itself was started with is not in the environment
+  its code sees, so nothing it starts is handed one that is spent.
 - `launch-token.log`: the compositor's log and the apps' hold no line with a token in it (the
   variable's name, or the text a second start was given).
 
@@ -90,7 +92,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             ask(ctl, {"cmd": "test_click", "x": x, "y": y})
 
         # The app first, then the other window over it, larger: a corner of it is always in reach.
-        app = Early(work, "app", APP, {**ours, "LIFETIME_HOLD_MS": "0"}, by_bus=False)
+        app = Early(work, "app", APP, {**ours, "LIFETIME_HOLD_MS": "0", "XDG_ACTIVATION_TOKEN": "of-the-first-start"}, by_bus=False)
         mine = wait_for(lambda: next((w for w in windows() if w.get("app_id") == APP["id"]), None), 30)
         other = App(bundle=SHELL, size="600x500", n=0, painter="cpu", cwd=KIT, env={**ours, "SHELL_TEST_MODE": "window"})
         other.wait_first_frame(30)
@@ -126,6 +128,9 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             arrived = wait_for(lambda: len(app.events("launch")) > before, 30, 0.02)
             time.sleep(STILL_S)
             return bool(arrived), state()
+
+        rendered = app.events("render")
+        check("launch-token.start-only", [e.get("hasStartToken") for e in rendered] == [False], rendered)
 
         kept = {"keyboard": ["other"], "front": "other", "attention": True}
         came = {"keyboard": ["app"], "front": "app", "attention": False}
