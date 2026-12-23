@@ -143,7 +143,13 @@ wakeup:
 | --- | --- | --- | --- | --- |
 | `power` | 2 | 5.4 MB | 2.4 MB | nothing |
 | `sound`, a server of 122 objects (17 outputs and inputs) | 3 | 9.1 MB | 6.4 MB | its monitor, `pw-dump`: 6.9 MB, 2.6 MB anonymous |
-| `player`, two players on the bus (stand-ins) | 2 | 5.6 MB | 2.4 MB | nothing |
+| `player`, two players on the bus (stand-ins) | 2 | 4.5 to 7.6 MB | 0.3 to 4.4 MB | nothing |
+
+The player's figures are a helper started with two players there, one second after its first
+line: 5.6 MB and 2.4 MB on the remote build machine (aarch64), 7.6 MB and 4.4 MB in the workflow's
+arm64 unit job, and 4.5 MB and 0.3 MB in its x86_64 one (run 51225879831). The helper that ran all
+of `tests/player.py`'s cases, with more than thirty players come and gone, measured 5.6 MB and
+2.5 MB on the arm64 runner and 4.6 MB and 0.4 MB on the x86_64 one.
 
 The sound helper's memory does not grow with the server: with the stand-ins, 400 clients of
 100 KB and 300 more nodes (40 MB of objects) left its anonymous memory at 3.5 MB, as before them.
