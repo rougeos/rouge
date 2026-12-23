@@ -52,10 +52,13 @@ pub(crate) fn drawn(rt: &rune::Runtime<Host>) {
         return;
     }
     // A text the app inserts waits for the end of a composition, which this frame may have drawn.
+    // The input method ends it and gives its text as two inputs, and the second may still be held
+    // behind the first (busy.rs): then the text waits for one more frame, which is asked for.
     if h.waiting_inserts.iter().any(|(id, _)| !h.editors.get(id).is_some_and(|e| e.is_composing()))
         && let Some(handle) = crate::HANDLE.get()
     {
-        handle.update_if(|h, _| h.insert_waiting());
+        let is_held = crate::busy::input_waiting();
+        handle.update_if(move |h, _| is_held || h.insert_waiting());
     }
     let rects: Vec<_> = h
         .editors
