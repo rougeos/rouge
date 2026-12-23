@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A key event says whether the key is repeating** (T102). `repeat` is on the window's keys
+  and on `onKeyDown`, and a stroke's `doesRepeat` now counts.
+  - **A held chord acts once.** That was the documented default for a stroke with Mod, Ctrl or Meta,
+    and could not be honored: until now a held `Mod+Z` undid again at each repetition. A command
+    that should go on while its chord is held says so in the shortcut table:
+    `{ key: "Z", modifiers: ["mod"], doesRepeat: true }`.
+  - Arrows and other keys without such a modifier go on repeating. Space for Quick Look does not.
+
 - **New. `QuickLook`: a file shown over the window it is chosen in** (T102;
   [proposals/quick-look.md](proposals/quick-look.md)). Render it while shown, with the item, and
   `onStep`, `onOpen` and `onClose`; the app keeps the selection, and the list keeps the keys.

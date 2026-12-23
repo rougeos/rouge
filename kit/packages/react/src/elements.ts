@@ -299,6 +299,8 @@ export interface KeyDownEvent {
   cmd: boolean;
   alt: boolean;
   ctrl: boolean;
+  /** The key was held down and came again by itself. */
+  repeat: boolean;
   target: HostNode;
 }
 

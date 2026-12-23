@@ -417,13 +417,13 @@ pub enum Event {
     /// typed (lower case when a command modifier is held), or a named key: `ArrowUp`,
     /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
     /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
-    /// on macOS, Control elsewhere).
+    /// on macOS, Control elsewhere). `repeat`: the key was held down and came again by itself.
     #[serde(rename = "key")]
-    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
-    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,

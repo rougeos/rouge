@@ -51,7 +51,7 @@ test("a character typed with Shift matches its stroke with or without Shift writ
   assert.ok(matches(parseStroke("Mod+N"), ev("N", { cmd: true }), "mac"));
 });
 
-test("what our key events do not carry yet: key up never matches; repetition is honored when known", () => {
+test("key up never matches, which our key events do not carry yet; a repetition acts again only where the stroke says so", () => {
   assert.ok(!matches({ key: "n", modifiers: [], on: "up" }, ev("n"), "mac"));
   assert.ok(!matches(parseStroke("Mod+N"), { ...ev("n", { cmd: true }), repeat: true }, "mac"), "a chord does not repeat by default");
   assert.ok(matches(parseStroke("Down"), { ...ev("ArrowDown"), repeat: true }, "mac"), "an arrow repeats by default");
@@ -89,6 +89,9 @@ test("the standard commands follow each platform", () => {
   assert.equal(km.shortcut("app.settings", "mac"), "Mod+,");
   assert.equal(km.shortcut("file.quickLook", "mac"), "Space");
   assert.equal(km.shortcut("file.quickLook", "other"), "Space");
+  const [space] = km.strokes("file.quickLook", "other");
+  assert.ok(matches(space, { ...ev(" "), repeat: false }, "other"));
+  assert.ok(!matches(space, { ...ev(" "), repeat: true }, "other"), "Space held shows the panel once");
   assert.equal(km.shortcut("file.closeQuickLook", "other"), "Escape");
 });
 

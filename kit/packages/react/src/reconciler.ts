@@ -666,6 +666,8 @@ export interface KeyPress {
   cmd: boolean;
   alt: boolean;
   ctrl: boolean;
+  /** The key was held down and came again by itself. */
+  repeat: boolean;
 }
 const keyListeners = new Set<(e: KeyPress) => void>();
 
@@ -778,7 +780,7 @@ function handle(m: any, traced = false) {
     currentPriority = DiscreteEventPriority;
     const at = wall();
     try {
-      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
+      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
       passKey(e);
       if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
@@ -861,7 +863,7 @@ function handle(m: any, traced = false) {
         break;
       }
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
-      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, target: node }); break;
+      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
   } catch (e) {
     log("[react] handler error", (e as Error)?.stack ?? e);

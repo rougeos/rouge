@@ -44,7 +44,8 @@ export const STANDARD_SHORTCUTS = {
   "window.close": "Mod+W",
   "window.minimize": { mac: "Mod+M", default: "none" },
   "window.zoom": "none",
-  "file.quickLook": "Space",
+  // Once a press: held, it would show and dismiss the panel at each repetition.
+  "file.quickLook": { key: "Space", modifiers: [], doesRepeat: false },
   "file.closeQuickLook": "Escape",
 } as const;
 

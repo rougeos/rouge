@@ -10,6 +10,7 @@ quickLook.test.mjs; here is what only a window shows:
   - the late first picture is not drawn over the item stepped to, and its file is closed;
   - a press on the panel does not reach the row under it, and the list keeps the keys after a press
     on the picture and after one on a control; a row beside the panel still takes its press;
+  - Space held down shows the panel once, however often the key repeats;
   - the picture drawn is the file's (its color, from the window's pixels).
 
 Linux, in the headless session (tests/lib/session.sh).
@@ -94,6 +95,17 @@ def run(a, work):
     wait_for(shown)
     click(a, "ql-close")
     check("quick-look.close-button", wait_for(lambda: not shown()), out(a, "said"))
+    # The key Space (evdev 57) of the session's keyboard with a desktop's keymap, whose keys repeat
+    # (after 600 ms, 25 a second); wtype's never do.
+    runs = int(out(a, "runs"))
+    pointer("key", 57, "down")
+    time.sleep(1.4)
+    pointer("key", 57, "up")
+    time.sleep(0.3)
+    held = {"runs": int(out(a, "runs")) - runs, "repeats": int(out(a, "repeats")), "shown": shown()}
+    check("quick-look.held-space-shows-once", held["runs"] == 1 and held["repeats"] >= 5 and held["shown"], held)
+    key("Escape")
+    wait_for(lambda: not shown())
     key("Down")
     moved = out(a, "selected")
     check("quick-look.keys-after-close", moved != beside, {"before": beside, "after": moved})

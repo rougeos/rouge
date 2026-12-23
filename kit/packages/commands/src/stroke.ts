@@ -40,11 +40,10 @@ export function doesRepeat(s: Stroke): boolean {
  * Whether a key event is this stroke, on this platform. The event's `cmd` is the platform's
  * shortcut modifier (Command on macOS, Control elsewhere, where `ctrl` is set too). What our key
  * events do not carry yet decides nothing (docs/commands.md, "Gaps"): a key-up stroke never
- * matches, a physical stroke is matched by the key reported (with Mod or Ctrl held the renderer
- * reports the US key in that place, whatever the layout), and repetition counts only when an
- * event says so.
+ * matches, and a physical stroke is matched by the key reported (with Mod or Ctrl held the renderer
+ * reports the US key in that place, whatever the layout).
  */
-export function matches(s: Stroke, e: KeyPress & { readonly repeat?: boolean }, platform: Platform): boolean {
+export function matches(s: Stroke, e: KeyPress, platform: Platform): boolean {
   if (s.on === "up") {
     return false;
   }

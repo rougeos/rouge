@@ -1,13 +1,13 @@
 // Quick Look over a list that lies under it, on real files (test/quick_look.py, T102): twenty
 // pictures written to QL_DIR at the start, each opened after its own delay: the first after 1.5 s,
-// the others after 0.1 s. The readouts: the row selected, what the panel asked for, and how many
-// files are open. The keys arrive as an app's do: Space at the list's scope, Escape at the panel.
+// the others after 0.1 s. The readouts: the row selected, what the panel asked for, how many
+// files are open, how often Space ran the command, and how often a held Space came again. The keys arrive as an app's do: Space at the list's scope, Escape at the panel.
 import { writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
-import { useState, type FC } from "react";
+import { useEffect, useState, type FC } from "react";
 import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
-import { render } from "@rouge-kit/react";
+import { addKeyListener, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { List, QuickLook, type QuickLookItem } from "../../src/index.ts";
 
@@ -97,7 +97,17 @@ const Files: FC = () => {
   const [opened, setOpened] = useState(0);
   useState(() => handles.listeners.add(() => setOpened(handles.open)));
   const at = ITEMS.findIndex(({ id }) => id === selected);
-  useCommandHandler(ShowQuickLook, () => setIsLooking(!isLooking));
+  const [runs, setRuns] = useState(0);
+  const [repeats, setRepeats] = useState(0);
+  useEffect(() => addKeyListener(e => {
+    if (e.key === " " && e.repeat) {
+      setRepeats(n => n + 1);
+    }
+  }), []);
+  useCommandHandler(ShowQuickLook, () => {
+    setRuns(runs + 1);
+    setIsLooking(!isLooking);
+  });
 
   return (
     <>
@@ -107,6 +117,8 @@ const Files: FC = () => {
       <Out id="out-selected" v={selected} />
       <Out id="out-said" v={said.join(",")} />
       <Out id="out-open" v={opened} />
+      <Out id="out-runs" v={runs} />
+      <Out id="out-repeats" v={repeats} />
       {isLooking ? (
         <QuickLook
           item={ITEMS[at]!}

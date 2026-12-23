@@ -123,7 +123,7 @@ when the window loses the focus (`overlay.rs:48`). Gaps 1, 2 and 10 are all the 
 | | Gap | Where | Smallest fix |
 | --- | --- | --- | --- |
 | 1 | An `Image` takes a path or a file's bytes, not decoded pixels | `react/src/image.tsx:15` | T642, being built |
-| 2 | Holding Space shows and hides the panel at each repeat | The `key` event has no repeat bit (`keys.rs:13`; `commands.md`, "Gaps"); the match already honors one (`stroke.ts:51`) | The bit in the event. The renderer's own key event may lack it too, which would be a patch on the fork |
+| 2 | Holding Space shows and hides the panel at each repeat | The `key` event had no repeat bit (`keys.rs:13`); the match already honors one (`stroke.ts:51`) | Done (T102, step c): the renderer tells a key handler (`key_repeat`), so the event carries it and no patch was needed |
 | 3 | A panel that leaves its window takes the keyboard | A window's popup always asks for a grab (`popups.rs:458`) | A field on `overlay` that asks for none. Not `modal: false`: a menu held open is that too |
 | 4 | It cannot be centered over the window | An overlay with no anchor stays inside (`popups.rs:237`), and no side means "over" (`popups.rs:399`) | A centered placement; the renderer has one |
 | 5 | Overlays in their own surface are off, and not in the image | `overlays.md`, T535 | T535's own list |

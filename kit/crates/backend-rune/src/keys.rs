@@ -10,7 +10,7 @@ use crate::host::Host;
 /// The key is not consumed, so the renderer's own default (scrolling on Page Down) still runs.
 pub fn on_key(_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
     let Some(key) = key_name(&k.key) else { return false };
-    emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
+    emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat() });
     tx.live_only();
     false
 }
