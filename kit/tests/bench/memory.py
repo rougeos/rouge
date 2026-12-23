@@ -3,7 +3,7 @@
 own program, started in the headless session and read once at rest.
 
     python3 tests/bench/memory.py [--apps demo,tasks,shell] [--painter shipped,cpu] [--rounds 3] [--heap] [--stacks N]
-                                  [--node PROGRAM --cli FILE] [--out FOLDER]
+                                  [--node PROGRAM --cli FILE --installed FOLDER] [--out FOLDER]
 
 Two readings, each its own start:
 
@@ -16,7 +16,8 @@ Two readings, each its own start:
       cargo rustc --release -p kit-node-host -- -C strip=none
   The sampler adds about 1 MB of its own to the pools, so the totals are the first reading's.
 
---node and --cli measure another build, as the image's: its Node, and its launcher.
+--node, --cli and --installed measure another build, as the image's: its Node, its launcher and the
+folder of its apps, each in NAME/dist/app.mjs (KIT_ADDON and the fonts' variables name the rest).
 A bench, not a check: it fails only when it cannot measure. Linux, in tests/lib/session.sh's session."""
 import argparse, bisect, collections, json, os, re, shutil, statistics, struct, subprocess, sys, tempfile, time
 
@@ -224,7 +225,7 @@ def by_holder(pid, path, stacks):
     return {f"{w}: {h}": kb for (w, h), kb in told.items()}
 
 
-def start(name, painter, args, work, heap):
+def start(name, painter, work, heap):
     folder, _, _, _ = APPS[name]
     env = {"KIT_SYSTEM_HELPER": "/nonexistent"} if name == "shell" else {}
     if name == "tasks":
@@ -256,10 +257,14 @@ def main():
     ap.add_argument("--stacks", default="0,8", help="with --heap: how many of the largest call stacks to print, and how deep")
     ap.add_argument("--node", default=kitapp.NODE)
     ap.add_argument("--cli", default=kitapp.CLI)
+    ap.add_argument("--installed")
     ap.add_argument("--out", default=os.environ.get("KIT_JOB_FILES") or RESULTS)
     args = ap.parse_args()
     names, painters = args.apps.split(","), args.painter.split(",")
     for name in names:
+        if args.installed:
+            APPS[name] = (os.path.join(args.installed, name), None, None, APPS[name][3] if name in APPS else True)
+            continue
         folder, entry, css, _ = APPS[name]
         subprocess.run([kitapp.NODE, kitapp.CLI, "build", "--entry", entry, "--css", css, "--out", "dist/app.mjs"], cwd=folder, check=True, stdout=subprocess.DEVNULL, timeout=120)
     kitapp.NODE, kitapp.CLI = args.node, args.cli
@@ -275,7 +280,7 @@ def main():
         for r in range(args.rounds):
             for name in names:
                 for painter in painters:
-                    a = start(name, painter, args, work, heap)
+                    a = start(name, painter, work, heap)
                     try:
                         one = {"app": name, "painter": painter, "threads": len(os.listdir(f"/proc/{a.p.pid}/task")), "maps": by_mapping(smaps(a.p.pid)),
                                "kit": a.inspect.call("memory")}
