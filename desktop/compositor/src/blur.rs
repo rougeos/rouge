@@ -2054,7 +2054,7 @@ pub mod cpu {
                 sums.fill([0; 3]);
                 for y in y0..y1 {
                     for (s, cell) in sums.iter_mut().zip(src[y * w * 4..(y + 1) * w * 4].chunks(d * 4)) {
-                        for p in cell.chunks_exact(4) {
+                        for p in cell.as_chunks::<4>().0 {
                             s[0] += p[0] as u32;
                             s[1] += p[1] as u32;
                             s[2] += p[2] as u32;
@@ -2124,11 +2124,11 @@ pub mod cpu {
                 }
                 let i = ((y - at.loc.y) as usize * aw + (x0 - at.loc.x) as usize) * 4;
                 let [red, green, blue] = &mix;
-                let line = out[i..i + n * 4].chunks_exact_mut(4);
-                for ((((o, &r), &g), &b), &s) in line.zip(red).zip(green).zip(blue).zip(&share) {
+                let line = out[i..i + n * 4].as_chunks_mut::<4>().0;
+                for ((((o, &r), &g), &b), &s) in line.iter_mut().zip(red).zip(green).zip(blue).zip(&share) {
                     let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
                     let one = |c: f32| ((l + (c - l) * sat).clamp(0.0, 1.0) * s * 255.0 + 0.5) as u8;
-                    o.copy_from_slice(&[one(r), one(g), one(b), (s * 255.0 + 0.5) as u8]);
+                    *o = [one(r), one(g), one(b), (s * 255.0 + 0.5) as u8];
                 }
             }
         }
@@ -2281,7 +2281,7 @@ pub mod cpu {
         fn by_rows_it_is_the_same_picture() {
             for (w, h, sigma) in [(301usize, 203usize, 30.0), (256, 128, 30.0), (333, 190, 60.0), (97, 61, 8.0), (7, 90, 30.0), (90, 5, 60.0)] {
                 // Blocks of 23x17 pixels, each of a color of its own.
-                let block = |x: usize, y: usize, k: usize| ((x / 23 * 31 + y / 17 * 57 + k * 13) * 2_654_435_761 >> 13) as u8;
+                let block = |x: usize, y: usize, k: usize| (((x / 23 * 31 + y / 17 * 57 + k * 13) * 2_654_435_761) >> 13) as u8;
                 let src: Vec<u8> = (0..w * h * 4).map(|i| block(i / 4 % w, i / 4 / w, i % 4)).collect();
                 let (w1, h1) = (w as i32, h as i32);
                 let at = rect(w1 / 9, h1 / 9, w1 - w1 / 5, h1 - h1 / 5);
