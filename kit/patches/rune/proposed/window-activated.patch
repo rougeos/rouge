@@ -12,10 +12,10 @@ it: held keys, the caret, hover.
 
 A window maps before it is activated, so its first configure never has the state. Until a frame of
 the window has been shown (its first `wl_surface.frame` callback) nothing is sent for that. The
-callback alone does not settle it: a compositor may show the frame before it sends the configure
-that the map made it owe (sway did, once in a run). So a `wl_display.sync` is sent at the callback,
-and its answer comes after that configure. A window that opens in front hears `true` and never
-`false` before it; one that opens behind hears `false` at that answer, once.
+callback alone does not settle it: a compositor may send it before the configure that the map made
+it owe. sway does, in 80 openings of 80. So a `wl_display.sync` is sent at the callback, and its
+answer comes after that configure. A window that opens in front hears `true` and never `false`
+before it; one that opens behind hears `false` at that answer, once.
 
 Other platforms and layer surfaces never send it. `docs/api-index.md` is not regenerated here: it
 was already out of date, and the diff would be mostly that.

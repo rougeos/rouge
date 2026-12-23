@@ -498,8 +498,8 @@ its switch off but for this part's popup path; a module built without it makes b
 UNJUDGED.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
-app's window, on sway and under our compositor) has not been timed yet; it needs the compositor and
-is in shard 2.
+app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
+the compositor and is in shard 2.
 
 `canvas-zoom` (T674: a zoomed page of each kind swiped to its four edges, and swiped while the zoom
 still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s before it looked only
