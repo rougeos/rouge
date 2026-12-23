@@ -5,8 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:27Z
-blocked: Waiting for Kit T1055 implementation and Apps review before the joint Linux checks.
+updated: 2026-12-23T21:35Z
 parent: T856
 ---
 
@@ -18,8 +17,8 @@ Keep one queue for Files. Register the work with the host before a producer star
 
 ## Done when
 
-- [ ] With the public Kit answer, test the first job, a group, a retry and a conflict. If Quit already won, dispatch none of the new work. Preserve completed jobs and avoid stale summaries or hidden pending work.
-- [ ] Verify browser closure, a later Quit request, Cancel, Finish, Stop, a committed operation and a late answer. Include jobs arriving while a question is open. Keep filenames out of the public summary.
+- [x] With the public Kit answer, test the first job, a group, a retry and a conflict. If Quit already won, dispatch none of the new work. Preserve completed jobs and avoid stale summaries or hidden pending work.
+- [x] Verify browser closure, a later Quit request, Cancel, Finish, Stop, a committed operation and a late answer. Include jobs arriving while a question is open. Keep filenames out of the public summary.
 - [ ] Check the app and Kit together on both Linux targets. Distinguish controlled queue checks from the installed window and Quit interaction in T856.
 
 ## Log
@@ -35,3 +34,20 @@ Keep one queue for Files. Register the work with the host before a producer star
   - All 27 prior queue tests passed in each variant. The existing first-notification exception test still permits dispatch. Separate this from an update exception when integrating. No public Kit implementation, window or real transfer was exercised.
 - 2026-12-23T21:26Z blocked: Waiting for Kit T1055 implementation and Apps review before the joint Linux checks.
 - 2026-12-23T21:27Z started
+- 2026-12-23T21:27Z unblocked: Kit fc1197de3 is available for the controlled joint check.
+- 2026-12-23T21:28Z Kit fc1197de3 requires an answer per producer, even at an unchanged count. The queue now checks inside its drain loop and suppresses reentrant starts. Testing a failed new announcement separately from an update or clear failure.
+- 2026-12-23T21:30Z Focused Linux arm64 check passed 53 queue, progress and reader tests plus Files types. Kit fc1197de3 TypeScript over controlled transport handled 7 starts and 3 Quits. No names appeared in announcements.
+  - A first refusal dispatched none. A later refusal preserved existing IDs and late commits. A thrown start failed waiting rows for manual retry. A lost clear retries once. An ongoing outage may retain old host text, but a retained Quit callback can still end the empty queue.
+  - The last browser was modeled by dropping the subscription and checking the queue visibility predicate. Installed behavior remains with T856. The two-file patch is ready for Apps review.
+- 2026-12-23T21:30Z checked: With the public Kit answer, test the first job, a group, a retry and a conflict. If Quit already won, dispatch none of the new work. Preserve completed jobs and avoid stale summaries or hidden pending work.
+- 2026-12-23T21:30Z checked: Verify browser closure, a later Quit request, Cancel, Finish, Stop, a committed operation and a late answer. Include jobs arriving while a question is open. Keep filenames out of the public summary.
+- 2026-12-23T21:30Z blocked: Waiting for Apps review and the combined Kit checks on both Linux targets.
+- 2026-12-23T21:31Z started
+- 2026-12-23T21:31Z unblocked: Apps approved the reviewed two-file patch for a signed local commit.
+- 2026-12-23T21:31Z Signed local commit 2d0b6dd76 on parent 18a04cf11. Verified the SSH signature against the configured signing key, exact approved two-file diff and clean worktree. No push.
+- 2026-12-23T21:31Z blocked: Waiting for the combined checks on Linux arm64 and x86_64 and landing.
+- 2026-12-23T21:31Z Reviewed the signed diff at 2d0b6dd76 on 18a04cf11. Repeated the 53 focused tests and Files types on Linux arm64. Kit’s public code at fc1197de3 with a controlled transport handled seven starts and three Quits. Sent to Kit to check together with T1055.
+- 2026-12-23T21:33Z Kit accepted 2d0b6dd76 for the combined branch after T1055. The actual host connection and the Quit prompt are still separate in T856.
+- 2026-12-23T21:35Z started: Independent replay of the delayed identity check against the signed queue and public Kit API. Using real generated copy and move operations with controlled Quit decisions.
+- 2026-12-23T21:35Z unblocked: Replaying delayed source identity with generated files while Kit prepares the combined run.
+- 2026-12-23T21:35Z The replay copy pins Files at 2d0b6dd76 and overlays only Kit’s public unfinishedWork.ts at fc1197de3. Startup still constructs the queue without a host. Comparing that route with a test binding while the actual selected-entry identity reply is held.

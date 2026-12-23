@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:21Z
+updated: 2026-12-23T21:31Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -99,3 +99,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - T1038 follows the queue while there are no browsers. Keep this independent of the visual round.
 - 2026-12-23T21:02Z T1038 uses the process queue to tell whether a dedicated window is needed. A single session reader caught late admissions and ignored progress without running an idle clock. Mount it across both empty render paths and pass only live browsers and visible individual transfers. The native display and Quit prompt still need the reviewed design.
 - 2026-12-23T21:21Z In the T1053 trial, the first transfer could start after a controlled host accepted explicit Quit. Throwing on the first work announcement still allowed dispatch. A refusal before dispatch prevented it. Kit T1055 covers the missing answer. The actual host timing and installed interaction remain open.
+- 2026-12-23T21:31Z T1056 asks before each start, including a retry and Keep Both. An unavailable answer leaves the waiting rows available for manual retry. An explicit refusal prevents new work. A completed move keeps its result. The trial used Kit’s public code with a controlled transport. The real process still needs the T856 connection.
