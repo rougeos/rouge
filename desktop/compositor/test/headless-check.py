@@ -9761,7 +9761,8 @@ def popup_keyboard(renderer, target, work):
     grabs look only at their next event, so the window stayed without the
     keyboard until then (an app showed itself inactive), and a pointer that
     had been over the menu lost its next click. Then the app gone with its
-    menu open: the keyboard is on no dead surface."""
+    menu open: the keyboard is on no dead surface. T683: a menu hidden as
+    Chromium and GTK 4 hide theirs, and shown again on the same surface."""
     rt = os.path.join(work, renderer + "-popup-keyboard")
     os.mkdir(rt, 0o700)
     sock = os.path.join(rt, "shell.sock")
@@ -9990,10 +9991,59 @@ def popup_keyboard(renderer, target, work):
               f"(grabs {g}) (T583)")
         ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
 
-        # 6. The app gone with its menu open (no destroy request: the
-        # connection closed): no input needed for the keyboard to leave its
-        # dead surfaces for the window left on top.
+        # 5b. T683: a menu hidden as Chromium and GTK 4 do (its xdg_popup
+        # destroyed, then a commit of the bare surface with no buffer), then
+        # shown again on the same surface. The compositor holds nothing of
+        # the hidden one: no picture, no grab. The one shown again is a menu
+        # like any other: drawn, and dismissed by a press outside. Shown
+        # again both after the hide was answered and in one batch with it.
+        green, menu_px = (0x22, 0xaa, 0x22), (wa["x"] + 30, wa["y"] + 20)
+        seen = lambda: close(pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], *menu_px), green)  # noqa: E731
+        log.flush()
+        log_at = os.path.getsize(log.name)
         r = opened()
+        drawn = wait_for(seen, 3)
+        h = a("popup-hide")
+        kf, g = a("kfocus"), grabs()
+        left = wait_for(lambda: not seen(), 3)
+        check(r == "ok done 0" and drawn and h == "ok" and kf == "kfocus main" and g == free and left,
+              f"{renderer}: a menu hidden by its app, its bare surface committed after: the app goes on ({h}), the keyboard on the window "
+              f"({kf}), grabs {g}, drawn before {bool(drawn)}, gone after {bool(left)} (T683)")
+        for how in ("after the hide", "in one batch with the hide"):
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            r = a("popup-over 100 60 22aa22 grab last")
+            kf0, g0, drawn = a("kfocus"), grabs(), wait_for(seen, 3)
+            check(r == "ok done 0" and kf0 == "kfocus popup" and g0 == {"pointer": True, "keyboard": True} and drawn,
+                  f"{renderer}: the menu shown again on the same surface, {how}: {r}, {kf0}, grabs {g0}, drawn {bool(drawn)} (T683)")
+            if how == "after the hide":
+                continue
+            d0 = int(a("popup-done").split()[1])
+            for st in ("press", "release"):
+                ask(ctl, {"cmd": "test_button", "x": on_nothing[0], "y": on_nothing[1], "state": st})
+            d1, kf1, g1 = int(a("popup-done").split()[1]), a("kfocus"), grabs()
+            left = wait_for(lambda: not seen(), 3)
+            check(d1 - d0 == 1 and kf1 == "kfocus main" and g1 == free and left,
+                  f"{renderer}: a press outside that menu dismisses it ({d1 - d0} of 1): {kf1}, grabs {g1}, gone {bool(left)} (T683)")
+        a("popup-hide")
+        # What the compositor logged meanwhile: nothing above information
+        # but the library's own line for such a commit (docs/upstream.md).
+        log.flush()
+        with open(log.name, errors="replace") as f:
+            f.seek(log_at)
+            loud = [ln.strip() for ln in f if " ERROR " in ln or " WARN " in ln]
+        known = [ln for ln in loud if ln.endswith("surface missing from known popups")]
+        check(len(known) == len(loud), f"{renderer}: nothing else is logged as an error or a warning by it: {[ln for ln in loud if ln not in known]} (T683)")
+        print(f"    NOTE {renderer}: the library logged a hidden popup's bare commit {len(known)} times"
+              + ("" if known else ": no longer, so its row in docs/upstream.md can go") + " (T683)", flush=True)
+
+        # 6. The app gone with its menu open (no destroy request: the
+        # connection closed), a menu shown again on a hidden one's surface
+        # (T683): no input needed for the keyboard to leave its dead
+        # surfaces for the window left on top.
+        opened()
+        a("popup-hide")
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+        r = a("popup-over 100 60 22aa22 grab last")
         a.p.kill()
         a.p.wait()
         probes.remove(a)
@@ -11826,9 +11876,9 @@ STEP_SECONDS = {
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
-    # T583: 17.7 s pixman, 17.8 s gles on the remote build machine, the
-    # same at 2 and at 4 CPUs; not yet measured on a runner.
-    "popup_keyboard": (19, 19),
+    # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
+    # the same at 2 CPUs; not yet measured on a runner.
+    "popup_keyboard": (22, 22),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
     # T451: 22.3 s pixman on run 51265318314; the rule draws nothing, so it
