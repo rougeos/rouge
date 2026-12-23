@@ -16,6 +16,7 @@ trap 'for v in btrfs ext4 exfat vfat; do unmount $v || true; done; rm -rf "$dir"
 check() { # check NAME yes|no SEEN
   if [ "$2" = yes ]; then echo "PASS fs-volumes.$1: $3"; else echo "FAIL fs-volumes.$1: $3"; failed=$((failed + 1)); fi
 }
+identified() { grep -cE ': [0-9a-f]{36,}$' <<<"$1" || true; } # of ANSWER: how many have an identity
 same() { if [ "$1" = "$2" ]; then echo yes; else echo no; fi; }
 differ() { if [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ]; then echo yes; else echo no; fi; }
 # A container for each look: one started earlier does not see a volume mounted since.
@@ -35,10 +36,10 @@ for fs in btrfs ext4; do
   mount_ "$fs"; sudo chown "$(id -u):$(id -g)" "$dir/$fs"
   echo one >"$dir/$fs/a"; mkdir "$dir/$fs/folder"; echo one >"$dir/$fs/last"
   first=$(identify "$fs" a folder last)
-  check "$fs.identified" "$(same "$(grep -cE ': [0-9a-f]{36,}$' <<<"$first")" 4)" "$(tr '\n' ' ' <<<"$first")"
+  check "$fs.identified" "$(same "$(identified "$first")" 4)" "$(tr '\n' ' ' <<<"$first")"
   unmount "$fs"; mount_ "$fs"
   again=$(identify "$fs" a folder last)
-  check "$fs.mounted-again.the-same" "$(same "$first" "$again")" "$(tr '\n' ' ' <<<"$again")"
+  check "$fs.mounted-again.the-same" "$(same "4 $first" "$(identified "$again") $again")" "$(tr '\n' ' ' <<<"$again")"
   # The last one made, gone, and the volume mounted again: btrfs then gives its number again.
   number=$(stat -c %i "$dir/$fs/last"); rm "$dir/$fs/last"
   unmount "$fs"; mount_ "$fs"

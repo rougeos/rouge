@@ -124,13 +124,16 @@ mod sys {
     use std::ffi::CStr;
     use std::io;
 
+    /// btrfs, by its type in `<linux/magic.h>`.
+    const BTRFS: u32 = 0x9123_683E;
+
     /// The file systems whose handle proves an item, by their types in `<linux/magic.h>`; read in
     /// the kernel's sources (each one's `encode_fh`).
     const PROVING: [u32; 4] = [
-        // btrfs: the subvolume, the number, and the transaction the item was made in. A number is
-        // given again only after the highest ones are gone and the volume is mounted again, and
-        // then in a later transaction.
-        0x9123_683E,
+        // The subvolume, the number, and the transaction the item was made in. A number is given
+        // again only after the highest ones are gone and the volume is mounted again, and then in a
+        // later transaction.
+        BTRFS,
         // ext4 (ext2 and ext3 with it): the number, given again at once, and a random generation.
         0xEF53,
         // XFS: the same.
@@ -153,6 +156,10 @@ mod sys {
         uuid: [u8; 16],
     }
 
+    /// `BTRFS_IOC_FS_INFO`, from `<linux/btrfs.h>`: `_IOR(0x94, 31, struct btrfs_ioctl_fs_info_args)`,
+    /// 1024 bytes with the UUID after two numbers of 64 bits; not in the libc crate either.
+    const BTRFS_INFO: u32 = 0x8400_941F;
+
     /// `struct file_handle` with room for the longest.
     #[repr(C)]
     struct Handle {
@@ -171,10 +178,11 @@ mod sys {
     impl Volume {
         /// The volume the directory `fd` is on, through the mount it was opened by.
         pub fn of(fd: libc::c_int) -> Result<Volume, IdentityError> {
-            if !PROVING.contains(&super::super::sys::file_system(fd).map_err(IdentityError::Other)?) {
+            let file_system = super::super::sys::file_system(fd).map_err(IdentityError::Other)?;
+            if !PROVING.contains(&file_system) {
                 return Err(IdentityError::Unavailable(Unavailable::FileSystem));
             }
-            let uuid = uuid(fd)?;
+            let uuid = uuid(fd, file_system)?;
             let (handle, mount) = handle(fd, c"", libc::AT_EMPTY_PATH).map_err(classify)?;
             Ok(Volume { directory: identity(&uuid, &handle), fd, uuid, mount })
         }
@@ -197,17 +205,30 @@ mod sys {
 
     /// The volume's own UUID. Without the call (a kernel before 6.9) or without a UUID there is no
     /// identity, never a handle that does not say whose it is.
-    fn uuid(fd: libc::c_int) -> Result<[u8; 16], IdentityError> {
-        let mut uuid = FsUuid { len: 0, uuid: [0; 16] };
-        // SAFETY: the call writes one `struct fsuuid2` to the pointer, or fails.
-        if unsafe { libc::ioctl(fd, GET_UUID as _, &raw mut uuid) } != 0 {
-            let e = io::Error::last_os_error();
-            return Err(if e.raw_os_error() == Some(libc::ENOTTY) { IdentityError::Unavailable(Unavailable::FileSystem) } else { classify(e) });
+    fn uuid(fd: libc::c_int, file_system: u32) -> Result<[u8; 16], IdentityError> {
+        let uuid: [u8; 16] = if file_system == BTRFS {
+            // btrfs has a UUID and does not answer the call for every file system: it leaves out
+            // the UUID's length (Linux 6.9 to 7.4 at least). It says it by a call of its own.
+            let mut info = [0_u8; 1024];
+            ask(fd, BTRFS_INFO, &mut info)?;
+            info[16..32].try_into().expect("16 bytes")
+        } else {
+            let mut answer = FsUuid { len: 0, uuid: [0; 16] };
+            ask(fd, GET_UUID, &mut answer)?;
+            if answer.len == 16 { answer.uuid } else { [0; 16] }
+        };
+        if uuid == [0; 16] { Err(IdentityError::Unavailable(Unavailable::FileSystem)) } else { Ok(uuid) }
+    }
+
+    /// One `ioctl` that fills `answer`, whose size its number says.
+    fn ask<T>(fd: libc::c_int, request: u32, answer: &mut T) -> Result<(), IdentityError> {
+        assert_eq!(size_of::<T>(), ((request >> 16) & 0x3FFF) as usize);
+        // SAFETY: the call reads and writes at most the size in its number, which is the answer's.
+        if unsafe { libc::ioctl(fd, request as _, std::ptr::from_mut(answer)) } == 0 {
+            return Ok(());
         }
-        if uuid.len != 16 || uuid.uuid == [0; 16] {
-            return Err(IdentityError::Unavailable(Unavailable::FileSystem));
-        }
-        Ok(uuid.uuid)
+        let e = io::Error::last_os_error();
+        Err(if e.raw_os_error() == Some(libc::ENOTTY) { IdentityError::Unavailable(Unavailable::FileSystem) } else { classify(e) })
     }
 
     /// The handle of what `path` from `directory` leads to, a link at its end not followed, and the
