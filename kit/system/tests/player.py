@@ -195,7 +195,7 @@ try:
         f.write(f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig><type>session</type><listen>unix:path={state}/deaf</listen><policy context="default">
-<allow send_destination="*"/><allow own="*"/>
+<allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/>
 <deny send_destination="org.freedesktop.DBus" send_interface="org.freedesktop.DBus" send_member="AddMatch"/>
 </policy></busconfig>""")
     deaf = subprocess.run(["dbus-daemon", f"--config-file={config}", "--fork", "--print-address=1", "--print-pid=1"],

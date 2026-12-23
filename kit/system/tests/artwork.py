@@ -22,10 +22,11 @@ nothing is printed.
 
 Then `kit-system player` with that program behind its socket, a run a connection as the service
 manager starts them: a player that says one song and answers with another, or goes on between the
-two, whose picture is never shown or kept with the first; nothing asked while the artwork is not watched; the song's picture after the
-song's own line, with its number; a file its player writes late; a newer song canceling the run of
-the last; a song with none; the limits on starts under a player that changes its address or its song
-all the time; answers that are not whole; no socket at all; and the helper at rest.
+two, whose picture is never shown or kept with the first; nothing asked while the artwork is not
+watched; the song's picture after the song's own line, with its number; a file its player writes
+late; a newer song canceling the run of the last; a song with none; the limits on starts under a
+player that changes its address or its song all the time; answers that are not whole; no socket at
+all; and the helper at rest.
 """
 import base64, json, os, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
