@@ -7061,7 +7061,8 @@ def app_scaled(renderer, target, work):
     bounds; a change of scale at run time; its keys. A client the option
     does not name is as it was. Then the frame's time, scaled and not
     (MEASURE)."""
-    from math import ceil
+    from math import ceil, floor
+    near = lambda v: floor(v + 0.5)  # as the compositor rounds (round() takes a half to the even side)
     rt = os.path.join(work, renderer + "-app-scaled")
     os.mkdir(rt, 0o700)
     name = renderer
@@ -7084,11 +7085,12 @@ def app_scaled(renderer, target, work):
         comp, ctl, cenv, log = comp_at("--scale", str(scale), *SMALL)
         pr = Probe(target, cenv)
         try:
-            told = round(scale * 90)
+            told = near(scale * 90)
             k = told / 120 / scale
-            out = (round(SIZE[0] / scale), round(SIZE[1] / scale))
+            out = (near(SIZE[0] / scale), near(SIZE[1] / scale))
+            whole = (ceil(SIZE[0] / scale - 1e-6), ceil(SIZE[1] / scale - 1e-6))
             pts = lambda v: ceil(v * k - 0.5)
-            own = lambda v: round(v / k)
+            own = lambda v: near(v / k)
             fill = lambda v: ceil(v / k - 1e-6)
             buf = lambda v: int(v * told / 120 + 0.5)
             pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
@@ -7099,7 +7101,7 @@ def app_scaled(renderer, target, work):
                 """Its buffer on the screen, one for one, from its place."""
                 corner()
                 bw, bh = buf(w["own"][0]), buf(w["own"][1])
-                place = round(w["x"] * scale), round(w["y"] * scale)
+                place = near(w["x"] * scale), near(w["y"] * scale)
                 left = lambda: misses(pic(), *place, bw, bh)
                 wait_for(lambda: left() == 0, 3)
                 check(left() == 0, f"{at}: {what}: its {bw}x{bh} buffer is shown one for one: {left()} pixels differ (one for one)")
@@ -7107,7 +7109,8 @@ def app_scaled(renderer, target, work):
             pr("toplevel 240 160 33aa55 fractional")
             w = win()
             got = pr("scale-told")
-            check(got == f"buffer {ceil(told / 120)} fractional {told}", f"{at}: the app is told {told} in 120ths: {got} (told)")
+            # (A buffer scale of 1 need not be told: it is the protocol's default.)
+            check(got == f"buffer {ceil(told / 120)} fractional {told}" or (told <= 120 and got == f"buffer 0 fractional {told}"), f"{at}: the app is told {told} in 120ths: {got} (told)")
             check(w.get("own") == [240, 160] and [w["width"], w["height"]] == [pts(240), pts(160)],
                   f"{at}: its 240x160 are {pts(240)}x{pts(160)} of our points: {w.get('own')}, {w['width']}x{w['height']} (size)")
             shown(w, "as it opens")
@@ -7140,7 +7143,7 @@ def app_scaled(renderer, target, work):
             r = pr("popup-up 60 40 ff0000")
             corner()
             px, py = (int(v) for v in r.split()[1:3])
-            box = [round(w["x"] * scale) + round(px * told / 120), round(w["y"] * scale) + round(py * told / 120), buf(60), buf(40)]
+            box = [near(w["x"] * scale) + near(px * told / 120), near(w["y"] * scale) + near(py * told / 120), buf(60), buf(40)]
             rows = pic()
             inside = [pixel(rows, box[0] + 2, box[1] + 2), pixel(rows, box[0] + box[2] - 3, box[1] + box[3] - 3)]
             outside = [pixel(rows, box[0] - 3, box[1] + 5), pixel(rows, box[0] + box[2] + 2, box[1] + 5), pixel(rows, box[0] + 5, box[1] - 3)]
@@ -7154,7 +7157,7 @@ def app_scaled(renderer, target, work):
             r = pr(f"popup-up 60 {tall} ff0000")
             corner()
             px, py = (int(v) for v in r.split()[1:3])
-            top = pixel(pic(), round(w["x"] * scale) + round((px + 30) * told / 120), 2)
+            top = pixel(pic(), near(w["x"] * scale) + near((px + 30) * told / 120), 2)
             check(-w["y"] / k <= py < -w["y"] / k + 1 and close(top, RED),
                   f"{at}: a popup too tall for the room above is kept on the screen from its top: told {py}, the top {-w['y'] / k:.1f} away, the pixel there {top} (popup kept)")
             pr("popup-destroy")
@@ -7173,7 +7176,7 @@ def app_scaled(renderer, target, work):
                 v = win()
                 want = w["width"] + 30
                 stays = (v["x"] == w["x"]) if edge == 8 else (v["x"] + v["width"] == w["x"] + w["width"])
-                check(v["width"] == want and v["own"][0] == own(want) and v["height"] == w["height"] and stays,
+                check(v["width"] == want and v["own"] == [own(want), w["own"][1]] and v["height"] == w["height"] and stays,
                       f"{at}: its {what} edge dragged 30 points: {w['width']} to {v['width']} wide ({v['own']} of its own), at {w['x']} then {v['x']}, the other edge staying: {stays} (resize)")
                 shown(v, f"resized by its {what} edge")
 
@@ -7186,9 +7189,10 @@ def app_scaled(renderer, target, work):
                 corner()
                 rows = pic()
                 edges = [misses(rows, 0, 0, buf(v["own"][0]), buf(v["own"][1])), pixel(rows, 4, SIZE[1] - 1), pixel(rows, SIZE[0] - 1, 4)]
+                full = whole if what == "fullscreen" else out
                 ok = edges[1] == (4, (SIZE[1] - 1) & 255, 0x33) and edges[2] == ((SIZE[0] - 1) & 255, 4, 0x33)
-                check([v["width"], v["height"]] == list(out) and v["own"] == [fill(out[0]), fill(out[1])] and edges[0] == 0 and ok,
-                      f"{at}: {what}, it is asked for {fill(out[0])}x{fill(out[1])} of its points and covers the screen: {v['own']}, {v['width']}x{v['height']} of {out}, {edges} ({what})")
+                check(0 <= v["width"] - full[0] <= 1 and 0 <= v["height"] - full[1] <= 1 and v["own"] == [fill(full[0]), fill(full[1])] and edges[0] == 0 and ok,
+                      f"{at}: {what}, it is asked for {fill(full[0])}x{fill(full[1])} of its points and covers the screen: {v['own']}, {v['width']}x{v['height']} of {full}, {edges} ({what})")
                 if what == "fullscreen":
                     pr(off)
                 else:
@@ -7216,10 +7220,10 @@ def app_scaled(renderer, target, work):
             pr("redraw")
             pr("frame 500")
             v, got = win(), pr("scale-told")
-            check(got.endswith(f"fractional {round(to * 90)}") and abs(v["width"] - before["width"]) <= 1,
-                  f"{at}: the screen's scale made {to}: it is told {round(to * 90)} and stays {before['width']} points wide: {got}, {v['width']} (new scale)")
-            scale, told = to, round(to * 90)
-            k, out = told / 120 / to, (round(SIZE[0] / to), round(SIZE[1] / to))
+            check(got.endswith(f"fractional {near(to * 90)}") and abs(v["width"] - before["width"]) <= 1,
+                  f"{at}: the screen's scale made {to}: it is told {near(to * 90)} and stays {before['width']} points wide: {got}, {v['width']} (new scale)")
+            scale, told = to, near(to * 90)
+            k, out = told / 120 / to, (near(SIZE[0] / to), near(SIZE[1] / to))
             shown(v, "after it")
         finally:
             pr.close()
@@ -7239,6 +7243,20 @@ def app_scaled(renderer, target, work):
     for bad in ("a", "a=0.4", "a=1.5", "=0.75"):
         r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", "--trial-app-scale", bad], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         check(r.returncode == 2, f"{name}: --trial-app-scale {bad} is refused: exit {r.returncode} (option)")
+
+    # One that knows whole scales only draws at 1 and is shrunk: smoothed, in
+    # both renderers (pixman has one filter for both ways; T761).
+    comp, ctl, cenv, log = comp_at("--scale", "1", *SMALL)
+    pr = Probe(target, cenv)
+    try:
+        pr("toplevel 240 160 33aa55 whole")
+        w = window(ctl) or {}
+        got = wait_for(lambda: (f := ask(ctl, {"cmd": "frames"}).get("frames", {}).get("sharp")) == [renderer != "pixman", None] and f, 3) or ask(ctl, {"cmd": "frames"}).get("frames", {}).get("sharp")
+        check([w.get("width"), w.get("height")] == [180, 120] and got == [renderer != "pixman", None],
+              f"{name}: an app that draws at 1 is shown at three quarters, {w.get('width')}x{w.get('height')}, the filter it is shrunk with smoothed: {got} (whole scales)")
+    finally:
+        pr.close()
+        stop(comp, log)
 
     # The frame's time: the same pixels, from an app scaled and one that is not.
     for args, size, what in (((), "900 600", "not scaled"), (SMALL, "1200 800", "at three quarters")):

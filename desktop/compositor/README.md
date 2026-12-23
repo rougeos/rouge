@@ -1359,6 +1359,7 @@ session: `rouge-compositor`. Options:
 --no-shell-folders                read no folder of shell pieces
 --shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
+--trial-app-scale APPID=F         a trial (T761): the app with this id drawn at F of its size (0.5 to 1; repeatable)
 ```
 
 Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default

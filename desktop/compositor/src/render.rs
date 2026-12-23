@@ -284,8 +284,8 @@ fn filters<R: Renderer>(r: &mut R, sharp: bool) -> bool {
 /// frame, a filter the renderer refused). The caller then draws with no
 /// damage history (`Filters`). A pass that is not the screen's (a picture,
 /// the check's timing) sets the filter and leaves the record alone.
-fn outer_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, cursor: bool, screen: bool) -> bool {
-    let sh = sharp(s, scale, cursor);
+fn outer_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, cursor: bool, screen: bool) -> bool {
+    let sh = sharp(s, scale, cursor, R::ONE_FILTER);
     let ok = filters(r, sh);
     if !screen {
         return false;
@@ -297,9 +297,9 @@ fn outer_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCa
 
 /// The shrink way's picture's filter set, drawn whole when it is not the
 /// one the picture was last drawn with (or that is not known).
-fn inner_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
+fn inner_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
     // The client's cursor is drawn in the output's pass, never here.
-    let sh = sharp(s, s.scale, false);
+    let sh = sharp(s, s.scale, false, R::ONE_FILTER);
     let ok = filters(r, sh);
     if cache.filters.inner != Some(sh) {
         cache.age = 0;
@@ -310,8 +310,8 @@ fn inner_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCa
 /// Whether a pass drawn at `scale` is enlarged sharp: a whole scale, and
 /// every surface of the pass enlarged by a whole number
 /// (`whole_enlargements`; `cursor`: the pass draws the pointer).
-fn sharp(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
-    scale.fract() == 0.0 && whole_enlargements(s, scale, cursor)
+fn sharp(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: bool) -> bool {
+    scale.fract() == 0.0 && whole_enlargements(s, scale, cursor, one_filter)
 }
 
 /// The client's cursor surface, when the pointer shows it (as `cursor`
@@ -338,7 +338,10 @@ fn client_cursor<'a>(s: &SceneInput<'a>) -> Option<&'a WlSurface> {
 /// another (the safe side: a frame smoothed for nothing, never a surface
 /// enlarged by a fraction left sharp); the client's cursor only when the
 /// pass draws it and the pointer shows it (`client_cursor`).
-fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
+/// With a renderer that shrinks with this filter too (`one_filter`), an app
+/// drawn smaller (app_scale.rs) that knows whole scales only is not shrunk
+/// sharp: every fourth of its pixels would be dropped.
+fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: bool) -> bool {
     let mut whole = true;
     let mut look = |s: &WlSurface, d: &SurfaceData| {
         if !whole {
@@ -348,7 +351,8 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
         let Ok(st) = st.lock() else { return };
         let (Some(size), Some(view)) = (st.buffer_size(), st.view()) else { return };
         let bs = st.buffer_scale().max(1) as f64;
-        let scale = scale * crate::app_scale::of(s);
+        let factor = crate::app_scale::of(s);
+        let scale = scale * factor;
         let all = view.src.loc == Point::from((0.0, 0.0)) && view.src.size == size.to_f64();
         let (sw, sh) = (view.src.size.w * bs, view.src.size.h * bs);
         let (dw, dh) = (view.dst.w as f64 * scale, view.dst.h as f64 * scale);
@@ -363,6 +367,10 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
         } else {
             kx <= 1.0 && ky <= 1.0
         };
+        // Less than a pixel over is rounding: drawn one for one.
+        if one_filter && factor < 1.0 && (sw - dw >= 1.0 || sh - dh >= 1.0) {
+            whole = false;
+        }
     };
     for w in s.space.elements() {
         w.with_surfaces(&mut look);
@@ -844,6 +852,10 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
 
 /// How a renderer draws an element cut to a rounded rectangle.
 pub trait RoundDraw: Renderer + Sized {
+    /// Whether it shrinks with the filter set for enlarging: Smithay's pixman
+    /// renderer at our pin never reads the other one.
+    const ONE_FILTER: bool;
+
     #[allow(clippy::too_many_arguments)]
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
@@ -862,6 +874,8 @@ pub trait RoundDraw: Renderer + Sized {
 /// mask path (frames.rs), and never given a `Rounded` element; one is drawn
 /// as it is.
 impl RoundDraw for PixmanRenderer {
+    const ONE_FILTER: bool = true;
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,
@@ -1038,6 +1052,8 @@ pub(crate) fn fragment_to_pixels(frame: &mut smithay::backend::renderer::gles::G
 /// own, no copy). An element that is not a texture (none is given) would
 /// be drawn uncut.
 impl RoundDraw for GlesRenderer {
+    const ONE_FILTER: bool = false;
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,

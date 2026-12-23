@@ -387,7 +387,7 @@ impl PointerGrab<Comp> for ResizeGrab {
         let (min, max) = crate::app_scale::limits(min, max, crate::app_scale::of(tl.wl_surface()));
         let clamp = |v: i32, lo: i32, hi: i32| v.max(lo.max(1)).min(if hi == 0 { i32::MAX } else { hi });
         self.last_size = (clamp(w, min.w, max.w), clamp(h, min.h, max.h)).into();
-        let own = crate::app_scale::ask(tl, self.last_size);
+        let own = crate::app_scale::ask_resized(&self.window, tl, self.last_size);
         tl.with_pending_state(|s| {
             s.states.set(xdg_toplevel::State::Resizing);
             s.size = Some(own);
@@ -427,7 +427,7 @@ impl PointerGrab<Comp> for ResizeGrab {
             with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Idle);
             return;
         }
-        let own = crate::app_scale::ask(tl, self.last_size);
+        let own = crate::app_scale::ask_resized(&self.window, tl, self.last_size);
         tl.with_pending_state(|s| {
             s.states.unset(xdg_toplevel::State::Resizing);
             s.size = Some(own);

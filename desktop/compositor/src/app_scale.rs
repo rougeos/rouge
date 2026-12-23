@@ -143,6 +143,19 @@ pub fn ask(tl: &ToplevelSurface, size: Size<i32, Logical>) -> Size<i32, Logical>
     own_size(size, of(tl.wl_surface()))
 }
 
+/// The same in a resize: a side that is as long as it was keeps the app's own
+/// number. (Several of its lengths are one of ours: 160 and 161 are both 121
+/// at 1.25, and an app whose right edge is dragged would grow in height.)
+pub fn ask_resized(w: &Window, tl: &ToplevelSurface, size: Size<i32, Logical>) -> Size<i32, Logical> {
+    keeping(size, w.geometry().size, of(tl.wl_surface()))
+}
+
+fn keeping(size: Size<i32, Logical>, now: Size<i32, Logical>, k: f64) -> Size<i32, Logical> {
+    let own = own_size(size, k);
+    let side = |size: i32, now: i32, own: i32| if now > 0 && points(now, k) == size { now } else { own };
+    if k == 1.0 { size } else { (side(size.w, now.w, own.w), side(size.h, now.h, own.h)).into() }
+}
+
 /// The same for one that fills an area (maximized, fullscreen): rounded up,
 /// so that no line of what is behind it is left at its far edges. What is
 /// over (less than a point) is cut there (mode.rs, `mode_clip`).
@@ -498,6 +511,15 @@ mod tests {
     use super::*;
 
     const KS: [f64; 6] = [0.5, 0.6, 0.75, 113.0 / 150.0, 0.9, 1.0];
+
+    #[test]
+    fn a_side_not_dragged_keeps_the_apps_number() {
+        let k = fitted(0.75, 1.25);
+        assert_eq!(points(160, k), 121);
+        assert_eq!(own_size((211, 121).into(), k), (280, 161).into());
+        assert_eq!(keeping((211, 121).into(), (240, 160).into(), k), (280, 160).into());
+        assert_eq!(keeping((211, 121).into(), (240, 160).into(), 1.0), (211, 121).into());
+    }
 
     #[test]
     fn a_size_asked_comes_back() {
