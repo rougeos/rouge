@@ -387,6 +387,7 @@ use wayland_protocols::{
     wp::idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1},
     wp::pointer_gestures::zv1::client::{
         zwp_pointer_gesture_hold_v1::{self, ZwpPointerGestureHoldV1},
+        zwp_pointer_gesture_pinch_v1::{self, ZwpPointerGesturePinchV1},
         zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
     },
     wp::cursor_shape::v1::client::{

@@ -33,23 +33,22 @@
 //! compositor, whose own gestures they are (T629).
 //!
 //! Two fingers that spread, close or turn are a pinch (T1025): its begin, its
-//! moves (the scale since the begin, the turn and the travel since the last
-//! move) and its end, sent the same way, as the input library gives them. An
-//! app zooms by it. A pinch of three fingers or more is the compositor's too,
-//! and so is every swipe.
+//! changes (the scale since the begin, the turn and the travel since the last
+//! change) and its end, sent the same way, as the input library gives them.
+//! An app zooms by it. A pinch of three fingers or more is the compositor's
+//! too, and so is every swipe.
 //!
 //! One gesture at a time is sent, a hold or a pinch (`Holds`): a client gets
-//! a begin, then exactly one end for it.
-//! Smithay keeps each client's gesture objects paired as the focus moves (a
-//! cancel when the pointer leaves the surface, no move and no end with no
-//! begin), so a pinch never goes on in another window; we
-//! keep which touchpad's gesture is in progress. The latest begin wins: any
-//! begin ends the gesture in progress (cancelled) and starts its own, so that
-//! nothing waits on an end that never comes; a move and an end are sent only
-//! from the touchpad whose gesture is in progress. We also end it ourselves
-//! (cancelled) when a grab starts, the touchpad goes away or the session is
-//! paused. A begin is not sent while a client's menu holds the pointer and
-//! the pointer's focus is another client's surface.
+//! a begin, then exactly one end for it. Smithay keeps each client's gesture
+//! objects paired as the focus moves (a cancel when the pointer leaves the
+//! surface, no change and no end with no begin), so a pinch never goes on in
+//! another window; we keep which touchpad's gesture is in progress. The
+//! latest begin wins: any begin ends the gesture in progress (cancelled) and
+//! starts its own, so that nothing waits on an end that never comes; a change
+//! and an end are sent only from the touchpad whose gesture is in progress.
+//! We also end it ourselves (cancelled) when a grab starts, the touchpad goes
+//! away or the session is paused. A begin is not sent while a client's menu
+//! holds the pointer and the pointer's focus is another client's surface.
 
 use std::collections::VecDeque;
 
@@ -72,7 +71,7 @@ pub enum Kind {
     Pinch,
 }
 
-/// How far a gesture is: it began (`fingers` of them), they moved (a pinch's
+/// How far a gesture is: it began (`fingers` of them), they moved (a pinch
 /// only), or they lifted or began a gesture of another kind (`cancelled`).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Step {
@@ -94,8 +93,8 @@ pub struct Holds {
 impl Holds {
     /// What to send for a touchpad's gesture, in order. A begin ends the one
     /// in progress, from any touchpad, and is itself sent if `may_begin` and
-    /// it is a hold of one or two fingers or a pinch of two; a move or an end
-    /// is sent if it is of the gesture in progress.
+    /// it is a hold of one or two fingers or a pinch of two; a change or an
+    /// end is sent if it is of the gesture in progress.
     pub fn on(&mut self, device: &str, kind: Kind, step: Step, may_begin: bool) -> [Option<(Kind, Step)>; 2] {
         if let Step::Begin { fingers } = step {
             let ended = self.cancel();
@@ -479,7 +478,7 @@ mod tests {
             ("b", end(false)),
         ]);
         assert_eq!(got, ["pinch begin 2", "pinch end true", "begin 1", "end false"]);
-        // A move is of the touchpad's whose pinch it is.
+        // A change is sent only from the touchpad whose pinch it is.
         let got = run(&mut h, &[("a", pinch(Step::Begin { fingers: 2 })), ("b", spread(3.0))]);
         assert_eq!(got, ["pinch begin 2"]);
         assert_eq!(sent(h.removed("a")), "pinch end true", "its touchpad gone");
