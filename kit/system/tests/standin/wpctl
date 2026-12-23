@@ -5,13 +5,16 @@ it refuses as the real one does for an object it does not know (its stderr recor
 lines a client writes in a container); otherwise it tells the monitor stand-in to write the
 recorded change (volume 0.400 and mute 1 have one). With $FAKE_SOUND/slow present it takes half a
 second, so that writes queue behind it; with $FAKE_SOUND/hang present it does not end for a minute
-(it writes its pid to $FAKE_SOUND/hung first)."""
+(it writes its pid to $FAKE_SOUND/hung first), and with $FAKE_SOUND/hang-closed it closes its error
+output first, as a tool could, so that only its process says it has not ended."""
 import os, sys, time
 
 state = os.environ["FAKE_SOUND"]
 with open(os.path.join(state, "wpctl.log"), "a") as f:
     f.write(" ".join(sys.argv[1:]) + "\n")
-if os.path.exists(os.path.join(state, "hang")):
+if os.path.exists(os.path.join(state, "hang")) or os.path.exists(os.path.join(state, "hang-closed")):
+    if os.path.exists(os.path.join(state, "hang-closed")):
+        os.close(2)
     with open(os.path.join(state, "hung"), "w") as f:
         f.write(str(os.getpid()))
     time.sleep(60)

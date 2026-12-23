@@ -180,29 +180,35 @@ try:
     while out.next(0.3) is not None:
         pass
 
-    # A tool that does not answer: ended past its bound, answered unavailable in those words, and
-    # the write behind it goes on.
-    flag("hang", True)
-    t = time.monotonic()
-    send(helper, {"write": "sound.output", "id": 50, "value": {"volume": 0.6}})
-    end = time.monotonic() + 3
-    while not os.path.exists(os.path.join(state, "hung")) and time.monotonic() < end:
-        time.sleep(0.01)
-    flag("hang", False)
-    send(helper, {"write": "sound.output", "id": 51, "value": {"isMuted": False}})
-    results, end = {}, time.monotonic() + 6
-    while len(results) < 2 and (line := out.next(max(0.0, end - time.monotonic()))) is not None:
-        if "write" in line:
-            results[line["write"]] = (line, round(time.monotonic() - t, 1))
-    hung = int(open(os.path.join(state, "hung")).read()) if os.path.exists(os.path.join(state, "hung")) else None
-    time.sleep(0.2)
-    is_ended = hung is not None and (not os.path.exists(f"/proc/{hung}") or open(f"/proc/{hung}/stat").read().split()[2] == "Z")
-    first = results.get(50, ({}, None))
-    report(first[0].get("result") == "unavailable" and "did not answer" in first[0].get("detail", "")
-           and 1.9 <= (first[1] or 0) <= 3.0 and results.get(51, ({},))[0].get("result") == "done" and is_ended,
-           "a-tool-that-does-not-answer", f"{results}, the hung tool ended: {is_ended}")
-    while out.next(0.3) is not None:
-        pass
+    # A tool that does not answer: ended and reaped past its bound, answered unavailable in those
+    # words, and the write behind it goes on. Twice: a tool that keeps its error output open, and
+    # one that has closed it (only its process then says it has not ended).
+    for kind, first_id in (("hang", 50), ("hang-closed", 52)):
+        hung_file = os.path.join(state, "hung")
+        if os.path.exists(hung_file):
+            os.remove(hung_file)
+        flag(kind, True)
+        t = time.monotonic()
+        send(helper, {"write": "sound.output", "id": first_id, "value": {"volume": 0.6}})
+        end = time.monotonic() + 3
+        while not os.path.exists(hung_file) and time.monotonic() < end:
+            time.sleep(0.01)
+        flag(kind, False)
+        send(helper, {"write": "sound.output", "id": first_id + 1, "value": {"isMuted": False}})
+        results, end = {}, time.monotonic() + 6
+        while len(results) < 2 and (line := out.next(max(0.0, end - time.monotonic()))) is not None:
+            if "write" in line:
+                results[line["write"]] = (line, round(time.monotonic() - t, 1))
+        hung = int(open(hung_file).read()) if os.path.exists(hung_file) else None
+        # Ended and reaped: no such process left, not even a zombie.
+        is_gone = hung is not None and not os.path.exists(f"/proc/{hung}")
+        first = results.get(first_id, ({}, None))
+        report(first[0].get("result") == "unavailable" and "did not answer" in first[0].get("detail", "")
+               and 1.9 <= (first[1] or 0) <= 3.0 and results.get(first_id + 1, ({},))[0].get("result") == "done" and is_gone,
+               f"a-tool-that-does-not-answer{'-with-its-output-closed' if kind == 'hang-closed' else ''}",
+               f"{results}, the hung tool gone: {is_gone}")
+        while out.next(0.3) is not None:
+            pass
 
     # A malformed object and an oversized one: skipped, and the helper reads on.
     control("garbage")

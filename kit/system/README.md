@@ -79,9 +79,9 @@ vector and never through a shell, and links no library of theirs:
   checked before the tool is run. One write runs at a time; those that wait run in the order they
   came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
   the tool's first line that is not the server's own log line. A tool that has not ended after
-  2 seconds is ended, its write answered `unavailable` ("the session manager's tool did not
-  answer in 2 s"), and the next write goes on; against a server that answers it takes 4 to 6 ms
-  (20 runs, PipeWire 1.6.12 on aarch64).
+  2 seconds is ended and reaped, whether or not it has closed its output, its write answered
+  `unavailable` ("the session manager's tool did not answer in 2 s"), and the next write goes on;
+  against a server that answers it takes 4 to 6 ms (20 runs, PipeWire 1.6.12 on aarch64).
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
 nothing says which output is the default.

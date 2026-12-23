@@ -52,15 +52,51 @@ enum Event {
     Malformed,
     End,
     MonitorEnded,
-    Wrote(u64, Json),
+    /// A write's tool closed its error output; its words, bounded.
+    ToolSaid(u64, Vec<u8>),
 }
 
-/// A write whose tool is running.
+/// A write whose tool is running. The loop holds the tool's process, ends it past its bound and
+/// reaps it; a thread of its own only reads its error output.
 struct Running {
     id: u64,
-    child: Arc<Mutex<Child>>,
+    child: Child,
     deadline: Instant,
+    /// Its words, once its error output is closed; then the loop looks for its end.
+    words: Option<Vec<u8>>,
+    /// When the loop looks again for the end of a tool that has closed its error output, and the
+    /// wait before the look after it.
+    recheck: Option<Instant>,
+    step: Duration,
 }
+
+impl Running {
+    /// The write's result, once the tool has ended.
+    fn result(&mut self) -> Option<Json> {
+        let status = match self.child.try_wait() {
+            Ok(Some(status)) => status,
+            Ok(None) => return None,
+            Err(_) => return Some(json!({ "result": "unavailable" })),
+        };
+        Some(if status.success() {
+            json!({ "result": "done" })
+        } else {
+            let detail = refusal_words(&String::from_utf8_lossy(self.words.as_deref().unwrap_or_default()));
+            json!({ "result": "refused", "detail": detail.unwrap_or_else(|| format!("{status}")) })
+        })
+    }
+
+    /// Ends the tool and reaps it.
+    fn end(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// After a tool closes its error output, how soon the loop looks for its end: it is ending then,
+/// so the first look nearly always finds it; the looks space out up to the bound.
+const FIRST_RECHECK: Duration = Duration::from_millis(5);
+const LAST_RECHECK: Duration = Duration::from_millis(200);
 
 /// Where the tools are: /usr/bin, or the folder KIT_SYSTEM_TOOLS names (stand-ins, for the checks).
 /// The variable stays in the helper that ships: the helper runs as the app, with the app's own
@@ -101,24 +137,36 @@ pub fn run() {
     let mut queued: Vec<(u64, Vec<String>)> = Vec::new();
 
     loop {
-        // Nothing is polled: the loop sleeps on its channel until an event, or until the monitor's
-        // pause or a running tool's bound ends.
-        let next = [restart_at, writing.as_ref().map(|w| w.deadline)].into_iter().flatten().min();
+        // Nothing is polled at rest: the loop sleeps on its channel until an event, or until the
+        // monitor's pause or a running tool's bound ends (or, for a tool that has closed its
+        // error output, until the next look for its end).
+        let next = [restart_at, writing.as_ref().map(|w| w.deadline), writing.as_ref().and_then(|w| w.recheck)]
+            .into_iter().flatten().min();
         let event = match next {
             Some(at) => match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
                 Ok(e) => e,
                 Err(RecvTimeoutError::Timeout) => {
                     let now = Instant::now();
-                    if let Some(w) = writing.take_if(|w| w.deadline <= now) {
-                        // A tool that does not answer is ended (unless it has closed its error
-                        // output and is being waited for, which is not held for), and the next
-                        // write goes on.
-                        if let Ok(mut c) = w.child.try_lock() {
-                            let _ = c.kill();
+                    if let Some(w) = writing.as_mut().filter(|w| w.recheck.is_some_and(|at| at <= now)) {
+                        match w.result() {
+                            Some(result) => {
+                                lines::send(&answer(Some(w.id), result));
+                                writing = next_write(&tx, &mut queued);
+                            }
+                            None => {
+                                w.step = (w.step * 2).min(LAST_RECHECK);
+                                w.recheck = Some(now + w.step);
+                            }
                         }
+                    }
+                    if let Some(w) = writing.take_if(|w| w.deadline <= now) {
+                        // A tool that does not answer is ended and reaped, whatever it has
+                        // closed, and the next write goes on.
+                        let id = w.id;
+                        w.end();
                         eprintln!("kit-system: sound: the session manager's tool did not answer in {} s; ended", TOOL_LIMIT.as_secs());
                         let detail = format!("the session manager's tool did not answer in {} s", TOOL_LIMIT.as_secs());
-                        lines::send(&answer(Some(w.id), json!({ "result": "unavailable", "detail": detail })));
+                        lines::send(&answer(Some(id), json!({ "result": "unavailable", "detail": detail })));
                         writing = next_write(&tx, &mut queued);
                     }
                     if restart_at.is_some_and(|at| at <= now) {
@@ -177,11 +225,17 @@ pub fn run() {
                     writing = next_write(&tx, &mut queued);
                 }
             }
-            Event::Wrote(id, result) => {
-                // A tool ended past its bound answers late: it was answered already.
-                if writing.as_ref().is_some_and(|w| w.id == id) {
-                    lines::send(&answer(Some(id), result));
-                    writing = next_write(&tx, &mut queued);
+            Event::ToolSaid(id, words) => {
+                // A tool ended past its bound says so late: it was answered already.
+                let Some(w) = writing.as_mut().filter(|w| w.id == id) else { continue };
+                w.words = Some(words);
+                match w.result() {
+                    Some(result) => {
+                        lines::send(&answer(Some(id), result));
+                        writing = next_write(&tx, &mut queued);
+                    }
+                    // Its output is closed but it has not ended yet: look again shortly.
+                    None => w.recheck = Some(Instant::now() + w.step),
                 }
             }
         }
@@ -190,10 +244,8 @@ pub fn run() {
         let _ = c.kill();
         let _ = c.wait();
     }
-    if let Some(w) = writing
-        && let Ok(mut c) = w.child.try_lock()
-    {
-        let _ = c.kill();
+    if let Some(w) = writing {
+        w.end();
     }
     std::process::exit(0);
 }
@@ -305,7 +357,7 @@ fn next_write(tx: &Sender<Event>, queued: &mut Vec<(u64, Vec<String>)>) -> Optio
     None
 }
 
-/// Starts the tool; a thread of its own reads its words, waits for it and hands its result back.
+/// Starts the tool; a thread of its own reads its error output and hands its words back.
 fn start_write(tx: &Sender<Event>, id: u64, args: Vec<String>) -> Result<Running, Json> {
     let path = tool("wpctl");
     let spawned = Command::new(&path).args(&args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
@@ -314,26 +366,15 @@ fn start_write(tx: &Sender<Event>, id: u64, args: Vec<String>) -> Result<Running
         json!({ "result": "unavailable" })
     })?;
     let mut stderr = child.stderr.take().expect("a piped error output");
-    let child = Arc::new(Mutex::new(child));
-    let waiter = Arc::clone(&child);
     let tx = tx.clone();
     std::thread::spawn(move || {
         // Its words, bounded; the rest is read and dropped, so that the tool never waits on a full pipe.
         let mut words = Vec::new();
         let _ = (&mut stderr).take(64 * 1024).read_to_end(&mut words);
         let _ = std::io::copy(&mut stderr, &mut std::io::sink());
-        let status = waiter.lock().unwrap().wait();
-        let result = match status {
-            Ok(s) if s.success() => json!({ "result": "done" }),
-            Ok(s) => {
-                let detail = refusal_words(&String::from_utf8_lossy(&words));
-                json!({ "result": "refused", "detail": detail.unwrap_or_else(|| format!("{s}")) })
-            }
-            Err(_) => json!({ "result": "unavailable" }),
-        };
-        let _ = tx.send(Event::Wrote(id, result));
+        let _ = tx.send(Event::ToolSaid(id, words));
     });
-    Ok(Running { id, child, deadline: Instant::now() + TOOL_LIMIT })
+    Ok(Running { id, child, deadline: Instant::now() + TOOL_LIMIT, words: None, recheck: None, step: FIRST_RECHECK })
 }
 
 /// The tool's own words for a refusal: its first line that is not one of the sound server's log
