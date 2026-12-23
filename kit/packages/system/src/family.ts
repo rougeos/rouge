@@ -215,12 +215,16 @@ function start(family: Family): void {
       family.isRefused = true;
       child.stdin.end();
     },
-    onLine: (line) => onLine(family, line),
+    onLine: (line) => {
+      if (family.helper === helper) onLine(family, line);
+    },
   }));
   const over = (why: string) => {
     if (isOver) return;
     isOver = true;
-    if (family.helper === helper) family.helper = undefined;
+    // Ended with the family's last watch: a helper that runs by now is a later watch's, and goes on.
+    if (family.helper !== helper) return;
+    family.helper = undefined;
     answerAll(family, UNAVAILABLE);
     setAll(family, UNKNOWN);
     notifyAll(family);

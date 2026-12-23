@@ -10,6 +10,8 @@ const plan = JSON.parse(readFileSync(process.env.FAKE_HELPER_PLAN, "utf8"))[fami
 appendFileSync(process.env.FAKE_HELPER_LOG, `${family} started\n`);
 for (const line of plan.lines) process.stdout.write(`${typeof line === "string" ? line : JSON.stringify(line)}\n`);
 if (plan.then === "exit") process.exit(3);
+// One that the package has lost hold of is never told to end, and would keep its test from ending.
+setTimeout(() => process.exit(4), 120_000).unref();
 // A write: answered with `plan.answer` (default {"result":"done"}), then, for a done one, the value
 // it asked for as the source's new value (as a helper reads it back).
 let rest = "";

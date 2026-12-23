@@ -3,7 +3,7 @@
 // values unknown, then started again), a helper of another protocol (refused, not started again),
 // and the last watch's end (the helper's input closed, nothing started again). Run with Node's
 // type stripping.
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,6 +25,7 @@ writeFileSync(planFile, JSON.stringify({
   steady: { lines: [first("steady"), value("steady", "value", { n: 1 }), value("other", "value", { n: 9 })], then: "wait" },
   gone: { lines: [first("gone"), value("gone", "noService")], then: "wait" },
   crash: { lines: [first("crash"), value("crash", "value", { n: 2 })], then: "exit" },
+  again: { lines: [first("again"), value("again", "value", { n: 1 })], then: "wait" },
   old: { lines: [first("old", 0), value("old", "value", { n: 3 })], then: "wait" },
   junk: { lines: ["not json", first("junk"), value("junk", "value", { n: 4 })], then: "wait" },
   writable: { lines: [first("writable"), value("writable", "value", { n: 5 })], then: "wait" },
@@ -37,12 +38,25 @@ writeFileSync(planFile, JSON.stringify({
     value: { isPresent: true, player: 1, state: "playing", length: 200, position: { seconds: 30, rate: 1 } } }], then: "wait" },
 }));
 
-const { watch, current, write, player } = await import("../src/index.ts");
+const { watch: watchSource, current, write, player } = await import("../src/index.ts");
+// Every watch ends with its test, a failed one too: a helper left running would keep this file from
+// ending.
+const stops = new Set();
+const watch = (...of) => {
+  const stop = watchSource(...of);
+  stops.add(stop);
+  return stop;
+};
+afterEach(() => {
+  for (const stop of stops) stop();
+  stops.clear();
+});
 const source = (family) => ({ family, name: `${family}.thing`, read: (json) => ({ n: json?.n }), write: (v) => v });
 const starts = (family) => readFileSync(logFile, "utf8").split("\n").filter((l) => l === `${family} started`).length;
 const ended = (family) => readFileSync(logFile, "utf8").split("\n").includes(`${family} ended`);
 
-async function until(predicate, what, ms = 5000) {
+/** The limit is for what never comes: starting a process alone can take seconds on a busy machine. */
+async function until(predicate, what, ms = 60_000) {
   const end = Date.now() + ms;
   while (!predicate()) {
     if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
@@ -92,10 +106,25 @@ test("a helper that ends: its values unknown, then it starts again after a pause
   const s = source("crash");
   const seen = [];
   const stop = watch(s, () => seen.push(current(s).kind));
-  await until(() => starts("crash") >= 2, "a second start", 4000);
+  await until(() => starts("crash") >= 2, "a second start");
   await until(() => seen.filter((k) => k === "value").length >= 2, "the value again");
   assert.deepEqual(seen.slice(0, 3), ["value", "unknown", "value"]);
   stop();
+});
+
+test("a watch that comes as the last one ends: one new helper, and the old one's end is not its", async () => {
+  const s = source("again");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind === "value", "a value");
+  stop();
+  const seen = [];
+  const stopAgain = watch(s, () => seen.push(current(s).kind));
+  await until(() => ended("again") && current(s).kind === "value", "the old helper's end and the new one's value");
+  // Longer than the pause after which a helper that ended by itself is started again.
+  await sleep(1500);
+  assert.equal(starts("again"), 2);
+  assert.deepEqual(seen, ["value"]);
+  stopAgain();
 });
 
 test("a helper of another protocol is refused and not started again", async () => {

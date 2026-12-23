@@ -403,7 +403,8 @@ at the first watch and ended after the last. The kernel now and then takes sever
 unit (14 at the longest seen), and the app's own thread should not wait for that. Measured with 40 units on
 a busy Linux machine (2026-12-23, aarch64, load 7 to 17): 7 to 9 ms of processor time a second for the whole
 process, and 6 to 16 MB while it is watched. The app's own thread gets one finished value a reading, 0.02 ms
-at the median. The first watch costs it 8 ms once, to start the thread, and 38 at the highest load.
+at the median. The first watch costs it 8 ms once (38 at the highest load), to start the thread: not at
+each reading.
 
 The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module
 (`KIT_ADDON`), else, in a checkout, in `kit/system/target/release`. Not found, the values stay unknown, and the app's

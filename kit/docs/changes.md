@@ -40,6 +40,10 @@ Each entry says what changed, and one of:
 - **Note. A source read in the app's own process can say `noService`** (T788): `OwnSource.observe` takes a
   second function for it. A fake of one that ignores it keeps working.
 
+- **Note. A system value read again just after its last reader went starts one helper, not two** (T788). When a
+  component that read a value (the battery, the sound output, the player) went and another came at
+  once, a second helper could start a second later, and the first ran on until the app ended.
+
 - **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
   `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,
   `Activity`, and a `Suspense` boundary whose data comes late.
