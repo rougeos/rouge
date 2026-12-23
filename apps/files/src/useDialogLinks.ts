@@ -6,7 +6,7 @@ import type { FolderCache } from "./folderCache.ts";
 import { folderRows } from "./folderRows.ts";
 import type { NavigationController } from "./useNavigation.ts";
 
-type Request = Pick<ReturnType<typeof dialogRequest>, "get" | "subscribe" | "update" | "confirm">;
+type Request = Pick<ReturnType<typeof dialogRequest>, "allowsSeveral" | "get" | "subscribe" | "update" | "confirm">;
 
 export interface DialogLinksController {
   readonly listing: ReturnType<typeof folderRows>;
@@ -169,6 +169,9 @@ export const useDialogLinks = controller(function useDialogLinks(
     // Only navigation can wait for the selection to commit.
     if (state === shown) return request.confirm(shown, replace);
   }
-  const selectAll = () => select(rows.rows.map(row => row.name).filter(key => !isDisabled(key)));
+  // In Attach, navigation rows are enabled but cannot be part of the answer.
+  const selectAll = () => select(rows.rows
+    .filter(row => request.allowsSeveral ? row.kind === "file" : !isDisabled(row.name))
+    .map(row => row.name));
   return { listing: rows, isDisabled, isOpenable, show, select, selectAll, focusName, open, confirm };
 });

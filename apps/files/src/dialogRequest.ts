@@ -81,7 +81,7 @@ export function dialogRequest(
   cache: FolderCache, dialog: Dialog, caller: AbortSignal, match = matchFilters, observer?: ChoiceCheck,
 ) {
   const isSaving = dialog.kind === "save";
-  const allowsSeveral = !isSaving && dialog.allowsSeveral;
+  const allowsSeveral = !isSaving && dialog.allowsSeveral === true;
   const expected = !isSaving && dialog.picks === "folders" ? "directory" : "file";
   const listeners = new Set<() => void>();
   let resolve!: (outcome: DialogResult) => void;
@@ -345,6 +345,7 @@ export function dialogRequest(
   }
 
   return {
+    allowsSeveral,
     result,
     cancel,
     dispose,
