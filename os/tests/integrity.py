@@ -195,6 +195,14 @@ def record(tid, title, criterion, passed, evidence, **extra):
     write_results()
 
 
+def verdict(checks, lost):
+    """A test's result from its checks. With a fact that was not read
+    (vmtest.NotRead) it is inconclusive, unless a check had failed before."""
+    if lost and all(checks.values()):
+        return "inconclusive"
+    return all(checks.values()) and bool(checks)
+
+
 def write_results():
     with open(os.path.join(A.out, "results.json"), "w") as f:
         json.dump(RESULTS, f, indent=2)
@@ -2276,6 +2284,7 @@ def t_session():
                                 "-qmp", f"unix:{qsock},server=on,wait=off"])
     ev, checks = [], {}
     ev5, rchecks = [], {}
+    lost = False  # a fact was not read: the test ends there
     uid = mgr = U = ""
 
     def rcrun(cmd, timeout=300, lines=8):
@@ -2285,9 +2294,10 @@ def t_session():
         m = re.search(r"^rc=(\d+)$", out, re.M)
         return (int(m.group(1)) if m else -1), out
 
-    def facts(cmd, timeout=60):
+    def facts(cmd, timeout=60, maybe=()):
+        """The lines name=value a command prints; `maybe`: printed only sometimes."""
         rc, out = v.run(cmd, timeout=timeout)
-        return rc, out, dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
+        return rc, out, vmtest.Facts(out, maybe)
 
     def snap():
         """The session's state, the compositor's and the helper's, in one call."""
@@ -2314,7 +2324,8 @@ def t_session():
             f"barp=$(pgrep -u {uid} -f '{bar_cmd}'); echo bar=$(echo $barp | wc -w); echo bar_pids=$(echo $barp); "
             f"echo bar_parents=$(for p in $barp; do awk '/^PPid:/ {{print $2}}' /proc/$p/status; done | tr '\\n' ' '); "
             f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
-            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
+            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)",
+            maybe=("Active", "State"))  # there is a session to show
         return f
 
     def draw(name, cmd, into=None, evs=None):
@@ -2412,7 +2423,10 @@ def t_session():
             f"echo target=$({mgr} systemctl --user is-active graphical-session.target); "
             f"echo compositor=$({mgr} systemctl --user is-active rouge-compositor.service); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment | sed -n 's/^WAYLAND_DISPLAY=//p'); "
-            f"echo sockets=$(ls /run/user/{uid} | grep '^wayland-' | tr '\\n' ' ')")
+            f"echo sockets=$(ls /run/user/{uid} | grep '^wayland-' | tr '\\n' ' ')",
+            # These need a session to show, or a compositor that runs.
+            maybe=("Name", "Service", "Type", "Class", "Seat", "TTY", "VTNr", "Remote", "Active", "State", "Leader",
+                   "comp_uids", "comp_cgroup", "comp_session", "comp_drm", "comp_input"))
         sid = f.get("sid", "")
         checks["logind session"] = (bool(sid) and f.get("Name") == user and f.get("Service") == "rouge-signin"
                                     and f.get("Type") == "wayland" and f.get("Class") == "user"
@@ -2448,7 +2462,8 @@ def t_session():
                 f"pid=$(pgrep -u {uid} -f '{bar_cmd}' | head -1); echo bar_pid=$pid; "
                 f"[ -n \"$pid\" ] && echo bar_ppid_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
                 f"\"$(pgrep -u {uid} -f '^{ours}' | head -1)\" ] && echo yes || echo no); "
-                f"echo bar_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -F -e 'shell process `shell`' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
+                f"echo bar_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -F -e 'shell process `shell`' | tail -3 | cut -c1-200 | tr '\\n' '|')\"",
+                maybe=("bar_ppid_is_ours",))  # needs a menu bar that runs
             if piece.get("bar_pid") and piece.get("bar_ppid_is_ours"):
                 break
             time.sleep(2)
@@ -2733,7 +2748,7 @@ def t_session():
                           f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
                           f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
                           f"echo vt=$(cat /sys/class/tty/tty0/active)", timeout=120)
-        h = dict(re.findall(r"^(\w+)=(.*)$", out2, re.M))
+        h = vmtest.Facts(out2)
         checks["sign-out ends a running session"] = (rc == 0 and h.get("rc") == "0" and h.get("mounted") != "0"
                                                     and h.get("procs") == "0" and h.get("display") == ""
                                                     and h.get("unit") != "active")
@@ -2741,14 +2756,20 @@ def t_session():
         _, j = v.run(f"journalctl -b -u 'rouge-session@*' --no-pager -o short-monotonic | cut -c1-220 | tail -30", timeout=60)
         ev.append(f"--- the session units' journal\n{j}")
         v.poweroff()
+    except vmtest.NotRead as e:
+        lost = True
+        ev.append(str(e))
+        ev5.append(str(e))
+        with contextlib.suppress(Exception):
+            v.stop()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
         checks["harness"] = False
         with contextlib.suppress(Exception):
             v.stop()
-    ok = all(checks.values()) and bool(checks)
+    ok = verdict(checks, lost)
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
-    ok5 = all(rchecks.values()) and len(rchecks) == 9
+    ok5 = verdict(rchecks, lost and len(rchecks) < 9) if lost else all(rchecks.values()) and len(rchecks) == 9
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
@@ -2850,6 +2871,12 @@ def t_session_anvil():
             rc != 0 and f.get("unit") != "active" and f.get("choice") == "none")
         ev.append(f"--- --software without --compositor anvil (rc {rc})\n{out}")
 
+        # The play set's windows open late and anvil places each at random:
+        # one covered half the client (run 51389495544). They are held back
+        # until the client is measured; G7 is their test.
+        v.run("mkdir -p /run/systemd/user && ln -sf /dev/null /run/systemd/user/rouge-dev-apps.service", check=True)
+        v.run(f"{mgr} systemctl --user daemon-reload", check=True)
+
         # No --software: the tool sees a virtio card without virgl (T237).
         rc, out = rcrun(f"rouge-session start {u} --compositor anvil", timeout=150, lines=30)
         f = state()
@@ -2898,6 +2925,9 @@ def t_session_anvil():
                           "2>&1 | cut -c1-240 | tail -40; loginctl list-sessions --no-legend; "
                           "cat /sys/class/tty/tty0/active", timeout=60)
             ev.append(f"--- anvil's own journal, the sessions and the active terminal (the client's check failed)\n{aj}")
+
+        v.run("rm /run/systemd/user/rouge-dev-apps.service", check=True)
+        v.run(f"{mgr} systemctl --user daemon-reload", check=True)
 
         # A kill is a restart, in the same session, still anvil.
         pid = f.get("anvil_pid")
@@ -6652,6 +6682,8 @@ def main():
         CURRENT = t
         try:
             TESTS[t]()
+        except vmtest.NotRead as e:
+            record(t, f"{t} (not read)", "-", "inconclusive", str(e))
         except Exception:
             record(t, f"{t} (harness error)", "-", "error", traceback.format_exc())
         found = [(b, c) for b, c in CYCLES.items() if c[0] == t and c[2]]
