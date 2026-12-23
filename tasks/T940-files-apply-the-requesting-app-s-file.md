@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:44Z
+updated: 2026-12-23T17:51Z
 parent: T659
 ---
 
@@ -43,3 +43,11 @@ Use the shared chooser work in T935 and T936. Keep display filtering separate fr
 - 2026-12-23T17:35Z checked: Exercise common requests in a generated Home. Keep folder navigation and the Save draft when switching types. Verify file choices, byte names, cancellation and the filter sent back without a real grant.
 - 2026-12-23T17:44Z Kit supplied a concrete matcher in 797d04033. Advancing nonvisual Files logic on top of T936 while the framework checks that change. The desktop service and window design remain separate.
 - 2026-12-23T17:44Z Started the nonvisual implementation on b05d6263c with the Kit 797d04033 API in a separate test tree. The matcher accepts original byte arrays. It uses replacement characters internally for invalid UTF-8, so Files must not substitute a label or the collision marker.
+- 2026-12-23T17:46Z The internal chooser now keeps the cache snapshot intact for confirmation and derives visible rows using the public T942 batch interface. Non-text names go to Kit as their original bytes.
+  - Type checking and the two existing chooser and launch test files on the development Mac passed with the T942 source overlay. 38 passed, two Linux-only cases skipped. Adding switch and cancellation coverage.
+- 2026-12-23T17:49Z Ready for Apps review against T935 and Kit T942 aa1ecccba. One batch per listing up to MAX_NAMES, reused on menu changes. The full snapshot still governs Save conflicts. A refresh cannot silently confirm a subset.
+  - Files type checking passed in the overlay. On macOS, 45 chooser and launch tests passed and two Linux cases skipped. On Linux arm64, all 19 chooser tests passed.
+  - Generated Home also ran the public JS operation and Kit Rust matcher through a scratch subprocess in place of the addon. Nine filters used one call. The question mark pattern matched an invalid byte and literal U+FFFD, while a literal escape matched separately. The original byte keys survived confirmation.
+  - The tracked tests supply controlled matching answers. Native addon integration and both Linux workflow checks remain for the combined tree. No UI, service registration, grants or portal requests.
+- 2026-12-23T17:51Z Review found a pending filter switch could use an empty result while a folder refresh was matching, dropping still-compatible selections. Requested a check that keeps their order until the actual result. Hidden Save conflicts must still use the full listing.
+- 2026-12-23T17:51Z Reproduced both review cases with failing tests. A filter switch during refresh discarded compatible names before matching finished. Open also accepted a hidden name if supplied by an outdated selection update.
