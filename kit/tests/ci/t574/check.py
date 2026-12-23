@@ -16,6 +16,11 @@ ENV = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=f"unix:path={RT}/bus")
 TIMES = 4
 LOG = f"{RT}/units.log"
 failed = []
+ORDERED, ENDED = "after the session's target and part of it", "stops with the session"
+STOPPED, LAUNCHED = f"killed {TIMES} times in a minute, the app stopped and came back each time", "then a launch opens its window"
+# The cases that show the check can see a fault, with the lines that have to fail in each. A launch of
+# the unit without its two lines meets an app that is between two crashes: it may get through.
+MUST_FAIL = {"without its two lines": ({ORDERED, STOPPED, ENDED}, {LAUNCHED}), "with the old start limit": ({STOPPED, LAUNCHED, ENDED}, set())}
 
 
 def run(*argv, timeout=30, cwd=None):
@@ -101,7 +106,7 @@ def case(name, change=None, drop_in=None):
         check(f"{name}: started with the session, no window", code == 0 and app and windows() == [], {"start": [code, said[-300:]], "app": app, "windows": windows(), "result": p.get("Result")})
         if not app:
             return
-        check(f"{name}: after the session's target and part of it", all("graphical-session.target" in p.get(k, "").split() for k in ("After", "PartOf")), {"PartOf": p.get("PartOf")})
+        check(f"{name}: {ORDERED}", all("graphical-session.target" in p.get(k, "").split() for k in ("After", "PartOf")), {"PartOf": p.get("PartOf")})
         t0, rounds = time.monotonic(), []
         for _ in range(TIMES):
             pid, old = active(COMP), active(APP)
@@ -113,19 +118,25 @@ def case(name, change=None, drop_in=None):
             again = wait_for(lambda: active(APP) not in (0, old), 15)
             rounds.append({"stopped_s": round(stop_s, 2) if stopped else None, "compositor": bool(back), "app": bool(again), "s": round(time.monotonic() - t, 2)})
         took = time.monotonic() - t0
-        check(f"{name}: killed {TIMES} times in a minute, the app stopped and came back each time", took < 60 and all(r["compositor"] and r["app"] and r["stopped_s"] is not None for r in rounds),
-              {"took_s": round(took, 1), "rounds": rounds, "app": props(APP, "ActiveState", "SubState", "Result", "NRestarts")})
+        # By the session's target and not as after a crash: the manager counts no restart of its own.
+        now = props(APP, "ActiveState", "SubState", "Result", "NRestarts")
+        check(f"{name}: {STOPPED}", took < 60 and now.get("NRestarts") == "0" and all(r["compositor"] and r["app"] and r["stopped_s"] is not None for r in rounds),
+              {"took_s": round(took, 1), "rounds": rounds, "app": now})
         t = time.monotonic()
         call = run("gdbus", "call", "--session", "--timeout", "25", "--dest", ID, "--object-path", "/" + ID.replace(".", "/"),
                    "--method", "org.freedesktop.Application.Activate", "@a{sv} {}", timeout=40)
         answered = time.monotonic() - t
         shown = wait_for(windows, 15)
-        check(f"{name}: then a launch opens its window", call[0] == 0 and shown and shown[0]["app_id"] == ID,
+        check(f"{name}: {LAUNCHED}", call[0] == 0 and shown and shown[0]["app_id"] == ID,
               {"answer": [call[0], call[1][-300:]], "answered_s": round(answered, 2), "window_s": round(time.monotonic() - t, 2) if shown else None, "since_first_kill_s": round(time.monotonic() - t0, 1),
                "window": shown and {k: shown[0].get(k) for k in ("app_id", "title", "width", "height")}})
         ctl("stop", COMP)
-        gone = wait_for(lambda: not active(APP), 10)
-        check(f"{name}: stops with the session", bool(gone), props(APP, "ActiveState", "SubState", "Result"))
+        # At rest, and still so once a start after a crash (1 s) would have come: a unit that waits to
+        # be started again is not stopped.
+        rest = lambda: props(APP, "ActiveState").get("ActiveState") == "inactive"
+        gone = wait_for(rest, 10)
+        time.sleep(2.5)
+        check(f"{name}: {ENDED}", bool(gone) and rest(), props(APP, "ActiveState", "SubState", "Result"))
     except Exception as e:
         check(f"{name}: ran to its end", False, repr(e))
     finally:
@@ -167,5 +178,12 @@ CASES = {
 for n, how in CASES.items():
     if not only or n in only:
         case(n, **how)
-print(f"{len(failed)} failed", failed, flush=True)
-sys.exit(1 if failed else 0)
+bad = []
+for n in CASES:
+    if not only or n in only:
+        got = {f[len(n) + 2:] for f in failed if f.startswith(n + ": ")}
+        must, may = MUST_FAIL.get(n, (set(), set()))
+        if not must <= got <= must | may:
+            bad.append(f"{n}: failed {sorted(got)}, had to fail {sorted(must)}")
+print("BAD " + "; ".join(bad) if bad else "OK: the unit as written passes, and each case that must fail does", flush=True)
+sys.exit(1 if bad else 0)
