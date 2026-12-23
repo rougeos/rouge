@@ -5,7 +5,7 @@ AppKit moves among a window's views with Control-Tab, so the text hears it only 
 hands it on (T991; without that it did nothing there, run 51412095684). With the app of
 test/app/documentTab.tsx and input posted through the system (mac_input.py):
 
-- `os.mac.document-tab.described`: the description says Escape and Tab.
+- `os.mac.document-tab.described`: the description says Control-Tab.
 - `os.mac.document-tab.typed`: Tab types a tab.
 - `os.mac.document-tab.control-tab`: Control-Tab leaves the text for the next control.
 - `os.mac.document-tab.shift-control-tab` and `.shift-tab`: each goes back to the title.
@@ -28,7 +28,7 @@ from mac_input import ESCAPE, TAB, Stopped, main  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "documentTab.mjs")
 NAMES = ("described", "typed", "control-tab", "shift-control-tab", "shift-tab", "escape-then-tab")
-WAY_OUT = "Press Escape, then Tab, to leave the text."
+WAY_OUT = "Press Control-Tab to leave the text."
 # The stops Tab has besides the text: the title, and the button with "Keyboard navigation" on.
 OTHERS = (["after"], ["title"])
 

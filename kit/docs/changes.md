@@ -29,14 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in
+  a table of shortcuts works there, for the next tab for example. The system kept them for itself.
 - **New. Tab can type a tab in a text: `insertsTab`** (T791).
   - `<input multiline insertsTab>`: Tab types a tab at the caret. Control-Tab goes on to the next
     control, Shift-Tab or Shift-Control-Tab to the one before. Without it Tab moves the focus, as
     before. It is for the text of a document (`DocumentText` has it); a `TextArea` in a form keeps Tab
     for the focus.
-  - On macOS Control-Tab does not reach the field. The way on is Escape, then Tab, there.
   - Say the way out in the field's `aria-description`, since nobody can guess it: "Press Control-Tab to
-    leave the text.", and on macOS "Press Escape, then Tab, to leave the text." `DocumentText` does.
+    leave the text."
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
