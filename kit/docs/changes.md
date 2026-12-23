@@ -71,8 +71,6 @@ Each entry says what changed, and one of:
   - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
     element that has the focus: the `testID` of the active row.
 
-
-
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
