@@ -35,6 +35,10 @@ For apps we ship, use `com.rougeos` as the namespace and confirm it with the own
 7. **Propose the shared data design (Q209)** before starting a second app that needs libraries and adapters. The [first proposal](19-adapters.md) covers Mail and the Apple and Google packages (T405, D500). Shared protocol adapters ship as signed Flatpaks with an offline copy in the image ([D503](../decisions/D503-offline-protocol-adapters.md)). Trace how a configured account selects protocol adapters (T406) and how a local edit reaches one without delaying [reactive queries](10-reactive-data.md) (T407). Check that the same lifecycle works for other apps, including cloud storage in Files and separate Photos libraries (T408). Allow future first-party services to reuse the signed-in system account (T409).
 8. **Terminal belongs with the developer experience (T458).** The system terminal is exclusive to development images. The [candidate review](../decisions/D502-terminal-and-development-images.md) keeps the emulator and multiplexing choices open (T459, Q150).
 
+## Weekly reviews
+
+Alongside delivery, measure how long Files takes to show a folder and how much of a build is spent waiting (T717). Review the organization of Files and Preview as the shared features take shape (T718). Rank follow-ups by their impact on the running apps and the work they unblock.
+
 ## Data and implementation language
 
 Use JavaScript and TSX when they shorten iteration. Most apps will derive the UI from live SQLite queries in controllers. T391 and T392 cover [what Kit supports and a proposal for migrations](10-reactive-data.md). Kit is following up on dependency tracking (T393), transaction failures (T394) and the first render after a click (T396).
