@@ -9854,30 +9854,6 @@ def popup_keyboard(renderer, target, work):
                   f"{renderer}: ({where}) then the first click on A's window: A's keyboard {kfa}, focused {f2}, A told since the menus went "
                   f"{o0}, at the click {o} (T583)")
 
-        # After the consumed press the pointer is simply over the other
-        # app's window; the next press there is any first press on it: the
-        # press goes to it, and its window comes forward at the release
-        # (D213).
-        r, ev = opened("hover")
-        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press"})
-        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release"})
-        a("popup-destroy")
-        p0 = b("pointer").split()
-        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press", "still": True})
-        p1, f1 = b("pointer").split(), focused()
-        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release", "still": True})
-        p2, f2, t2, kb = b("pointer").split(), focused(), top(), b("kfocus")
-        n1 = int(p1[3]) - int(p0[3]) if len(p0) > 3 and len(p1) > 3 else None
-        n2 = int(p2[3]) - int(p0[3]) if len(p0) > 3 and len(p2) > 3 else None
-        check(n1 == 1 and f1 == [wa["id"]] and n2 == 2 and f2 == [wb["id"]] and t2 == wb["id"] and kb == "kfocus main",
-              f"{renderer}: the next press on the other app's window, after the consumed one, is a first press: the press to it ({n1} of 1) "
-              f"with A still focused ({f1}), then at the release {n2} of 2, focused {f2}, on top {t2}, its keyboard {kb} (B is {wb['id']}) (T583)")
-        wa, wb = by_id(wa["id"]), by_id(wb["id"])
-        on_a = next(((x, y) for y in range(wa["y"] + 5, wa["y"] + wa["height"], 10) for x in range(wa["x"] + 5, wa["x"] + wa["width"], 10)
-                     if not inside(wb, x, y, 4)), None)
-        ask(ctl, {"cmd": "test_click", "x": on_a[0], "y": on_a[1]})
-        pt = on_a
-
         # A press on the menus' own app, on its window outside the menus,
         # goes through the grab as before: to the window, and the menus stay
         # (the app decides).
@@ -9925,6 +9901,34 @@ def popup_keyboard(renderer, target, work):
         ask(ctl, {"cmd": "test_key", "code": 30})
         k = b("keys-on")
         check(k == "keys-on main", f"{renderer}: then a letter reaches that window: {k} (T583)")
+
+        # 7. After a consumed press the pointer is simply over the other
+        # app's window; the next press there is any first press on it: the
+        # press goes to it, and its window comes forward at the release
+        # (D213). A new app on top, with a menu open; B under it.
+        a2 = Probe(target, cenv)
+        probes.append(a2)
+        a2("toplevel 300 200 3355aa")
+        w2, wb = mapped()[-1], by_id(wb["id"])
+        on_b = next(((x, y) for y in range(wb["y"] + 5, wb["y"] + wb["height"], 10) for x in range(wb["x"] + 5, wb["x"] + wb["width"], 10)
+                     if not inside(w2, x, y, 24)), None)
+        ask(ctl, {"cmd": "test_click", "x": w2["x"] + 250, "y": w2["y"] + 150})
+        r = a2("popup 100 60 22aa22 grab last")
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press"})
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release"})
+        a2("popup-destroy")
+        f0, p0 = focused(), b("pointer").split()
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press", "still": True})
+        p1, f1 = b("pointer").split(), focused()
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release", "still": True})
+        p2, f2, t2, kb = b("pointer").split(), focused(), top(), b("kfocus")
+        n1 = int(p1[3]) - int(p0[3]) if len(p0) > 3 and len(p1) > 3 else None
+        n2 = int(p2[3]) - int(p0[3]) if len(p0) > 3 and len(p2) > 3 else None
+        check(r == "ok done 0" and f0 == [w2["id"]] and n1 == 1 and f1 == [w2["id"]] and n2 == 2 and f2 == [wb["id"]] and t2 == wb["id"]
+              and kb == "kfocus main",
+              f"{renderer}: the next press on the other app's window, after the consumed one ({r}; focused {f0}), is a first press: the press "
+              f"to it ({n1} of 1) with the menu's app still focused ({f1}), then at the release {n2} of 2, focused {f2}, on top {t2}, "
+              f"its keyboard {kb} (B is {wb['id']}) (T583)")
     finally:
         for pr in probes:
             pr.close()
