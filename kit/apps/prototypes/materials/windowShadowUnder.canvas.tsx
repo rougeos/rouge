@@ -8,6 +8,7 @@ import { entry } from "@rouge-kit/canvas";
 import { Column, Row, Text, WindowChromeContext } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { Files } from "../files/files.tsx";
+import { FIXTURE, NOW } from "../files/fixture.ts";
 import { MATERIAL } from "./material.ts";
 import { Poster } from "./poster.tsx";
 
@@ -96,4 +97,4 @@ export const WindowShadowUnder = entry("Materials: a window's shadow under its o
       <WindowSide caption="Without it" hasShadowUnder={false} testID="under-without" />
     </Pair>
   </Page>
-), { group: "Lab/Materials", size: [2 * (W + 2 * PAD) + 24 + 64, H + 2 * PAD + 100] });
+), { group: "Lab/Materials", size: [2 * (W + 2 * PAD) + 24 + 48, H + 2 * PAD + 80], padding: 24, db: FIXTURE, now: NOW });
