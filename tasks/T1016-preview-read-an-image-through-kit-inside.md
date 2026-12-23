@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:15Z
+updated: 2026-12-23T20:35Z
 parent: T681
 ---
 
@@ -25,3 +25,18 @@ Use the confined route from T675 with the shared framework extension and one ope
 - 2026-12-23T20:15Z assigned: t102-quick-look
 - 2026-12-23T20:15Z Scheduled, beside T522. Pictures first (size and pixels of one read-only document); PDF waits for its programs in the extension. The path of the helper in the extension is agreed with the OS side on T1017.
 - 2026-12-23T20:15Z started
+- 2026-12-23T20:30Z A picture is read inside a real Flatpak: stock platform 26.08.6, an app with only a window and the graphics card, the helper of today's dev image in a throwaway extension (x86_64, hosted run 51430325337, kernel 7.0).
+  - The real helper's checks: 15 of 15. By the public calls JPEG, PNG, WebP, GIF, TIFF, BMP and SVG are read; AVIF and JPEG XL were not tried. A PDF is unsupported, as decided.
+  - A file that the app only has through the document portal is read.
+  - Without the helper, and without Flatpak's portal on the system: unsupported, said once in the log.
+  - The right to talk to the portal: an app cannot be without it. Told not to talk to it, the app still read the picture.
+  - Times there: a sandbox 48 ms, of which flatpak-spawn itself is 2. A small PNG 55, a JPEG of 12 megapixels 83, of 24 megapixels 101. The size alone comes after 58.
+  - One start in place of two for onFacts would gain 2 to 3 ms, and the size would come no sooner. The two starts stay.
+  - Found: a cancel took up to 296 ms. The likely cause: one that came while the portal was still starting the helper let it decode to its end. Changed on the branch; both architectures run now to see if that was it.
+- 2026-12-23T20:30Z A picture is read inside a real Flatpak (hosted run 51430325337): seven kinds through the public calls, a file from the document portal, and an app told not to talk to the portal. A sandbox costs 48 ms there.
+- 2026-12-23T20:35Z The cause given for the slow cancel was wrong, and the change made for it was worse (hosted run 51431169818, x86_64).
+  - With SIGTERM through flatpak-spawn, cancels of a helper that was already decoding took 274 to 300 ms: the signal does not end it, and it decodes to its end.
+  - One of 60 cancels never ended. It was given up after 15 s and left a process behind.
+  - Now a cancel sends no signal in a Flatpak. It closes the helper's output, and the helper ends itself then, as its page says. 63 package tests pass with a stand-in; the real trial runs on both architectures.
+  - The same trial kills flatpak-spawn 200 times, to see whether --watch-bus can leave a process behind too.
+  - arm64 (hosted run 51431179748, before this change): the real helper's 15 checks pass there too, and the public calls read the same kinds. A sandbox takes 79 ms on that runner, a JPEG of 24 megapixels 127.

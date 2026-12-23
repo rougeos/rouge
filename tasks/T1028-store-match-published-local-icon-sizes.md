@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:40Z
+updated: 2026-12-23T20:43Z
 blocked: Waiting for the combined Linux run on both architectures and landing.
 parent: T508
 ---
@@ -34,3 +34,4 @@ Build on T987 and T1023. Keep the work independent of XML transport, caching, sc
 - 2026-12-23T20:37Z blocked: Waiting for the combined Linux run on both architectures and landing.
 - 2026-12-23T20:38Z Checked the collision rules, the 31 arm64 results, and the sample counts against OS T807. The signature and two-file diff e1fd90ea1bf4 match the reviewed files. Sent 48fa8cec6 to Kit for joint verification.
 - 2026-12-23T20:40Z Kit accepted 48fa8cec6 for the fifth combined branch. Review the integrated source and both Linux results when available.
+- 2026-12-23T20:43Z Verified that the two files in Kit’s combined branch at ed937edfb match the tested version at 48fa8cec6. Both Linux results are still needed.

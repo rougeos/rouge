@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T20:38Z
+updated: 2026-12-23T20:43Z
 blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
 ---
 
@@ -106,3 +106,5 @@ Lean: 1
   - Still needed together are the actual installed grant from T844, real sandbox cancellation in T1016 and the extension from T1017. Keep PDF and additional documents separate.
 - 2026-12-23T20:35Z For clarity, the Flatpak simulation included its presence marker, the extension, the helper process and its replies. The direct JPEG check used a real helper. Neither check drew a window.
 - 2026-12-23T20:38Z Kit found one helper out of 60 still alive after a 15 second timeout in the earlier sandbox trial. T1026 verified Preview behavior against that earlier version with a controlled launcher. T1029 follows the new method at 13b60dc54. Kit T1016 is checking real processes.
+- 2026-12-23T20:43Z Reviewed T1029 against the revised Kit reader. The generated Preview trial closed 96 documents and released all 36 registered pictures with a controlled launcher. For future repeat launches, wait for the previous view to unmount or use a separate window lifetime.
+  - Kit reports 180 real cancellations per architecture in 78671ab77. The longest took 57 ms on x86_64 and 79 ms on arm64. T844 and T1017 still cover installed access and delivery.

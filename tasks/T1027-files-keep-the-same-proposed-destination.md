@@ -5,7 +5,7 @@ status: in-progress
 owner: t1027-shared-proposal
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:40Z
+updated: 2026-12-23T20:43Z
 blocked: Waiting for joint Linux checks and Apps review of both architectures before landing.
 parent: T797
 ---
@@ -40,3 +40,4 @@ Use the shared queue and transfer readings. Leave the choice of how to suggest a
 - 2026-12-23T20:38Z blocked: Waiting for joint Linux checks and Apps review of both architectures before landing.
 - 2026-12-23T20:38Z Reviewed the four-file diff 8ee823fa6595 and verified the signature and tested sources. The competing writer kept the literal name while the confirmed byte name went to the correct operation. Sent 1879c6ef7 to Kit for joint verification after T1020.
 - 2026-12-23T20:40Z Kit accepted 1879c6ef7 for the fifth combined branch. Review the integrated source and the two Linux results when available.
+- 2026-12-23T20:43Z Verified that the four files in Kit’s combined branch at 73bbad63d match the tested version at 1879c6ef7. Both Linux results are still needed.

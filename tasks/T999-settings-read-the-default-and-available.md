@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T20:31Z
 parent: T645
 ---
 
@@ -33,3 +33,7 @@ Identify or provide the public read interface for the kinds Settings can list an
 - 2026-12-23T19:59Z The first compile and the checks run as hosted job gh-51425262913, arm64, on kit/t999-kinds at 41db2ce46.
 - 2026-12-23T20:09Z Compiled and checked on Linux arm64 at 41db2ce46 (hosted job gh-51425262913): core 295 of 295, the apps package 55 with 1 skipped, three times over.
   - Next: its faults put back one at a time. Not checked: x86_64, the names of kinds on the image.
+- 2026-12-23T20:23Z x86_64 at 83464e32b (gh-51427259469): core 295 of 295, the apps package 55 with 1 skipped, three times over.
+  - 15 of the 16 faults were caught. The missed one is a gap in a check: a kind whose chosen app was removed completely. The case is added in d25b270ed.
+  - The branch holds the joint tree now, with the native function in the interface's list. The merged tree's checks run as gh-51429720390, the faults again on d25b270ed.
+- 2026-12-23T20:31Z Merged with the joint tree at 57991db97: head 56799a5ce on kit/t999-kinds. The merged checks run as gh-51431152255, the 16 faults as gh-51429953249.
