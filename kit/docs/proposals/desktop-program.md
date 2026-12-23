@@ -152,7 +152,7 @@ drawing thread, so slow work in one delays the others' answers. No part does suc
 
 | Work | Today | Where it goes |
 |---|---|---|
-| **Bar:** the battery's files, once a minute | blocking reads on the shared thread; the kernel's driver may ask the battery itself, which can be slow | reads that do not block (Node's own threads). First measured on the laptop |
+| **Bar:** the battery's files, once a minute | blocking reads on the shared thread: 3.3 ms on the laptop, 3.6 ms at worst of 100 (2026-12-23, by the Mac work's coordinator) | stays there: well inside a frame, once a minute |
 | **Bar:** the sound | in the system helper, a process of its own | stays there |
 | **Overlays:** the first blur of a session | 70 ms on the drawing thread, about 0.7 s with an empty shader cache (the bar's README) | warmed at the program's start (T577); every surface waits for that thread, so it matters more here |
 | **Overlays:** the picture of what is playing | found, fetched and decoded in other processes (T677, T675) | stays there |
@@ -226,8 +226,8 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
 0. **The thread's end ends the process, and the compositor's limit goes.** A fault on `main` today,
    so it lands by itself (`kit/t809-exit`: written, its checks running).
 1. **The program, with the menu bar as its only part.** `Part`, the handler for timers and promises,
-   the battery's reads, the bar's checks moved, the new ones. It has one surface, so it needs
-   nothing of T808. The image changes its one file.
+   the bar's checks moved, the new ones (`kit/apps/shell/test/program.py`). It has one surface, so
+   it needs nothing of T808. The image changes its one file.
 2. **A second part**, once T808 lands: the first that is ready among the notifications (T203) and
    the overlays. It shows whether adding a part is one line.
 3. **The memory** before and after on the test PC, by the base system's coordinator. With only the

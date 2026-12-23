@@ -21,6 +21,7 @@
     "kit/apps/canvas",
     "kit/apps/prototypes",
     "kit/apps/dev-strip",
+    "kit/apps/shell",
     "kit/apps/shell-background",
     "kit/apps/shell-menubar",
     "kit/apps/shell-painter",

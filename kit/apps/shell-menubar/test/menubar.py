@@ -1,5 +1,5 @@
-"""The menu bar (T430), started as it ships, from its own declaration (apps/shell-menubar), under the
-headless session's compositor (sway), with an ordinary window beside it (the shell part's test
+"""The menu bar (T430), started as it ships, in the desktop's one program (apps/shell, T809) and from
+its declaration, under the headless session's compositor (sway), with an ordinary window beside it (the shell part's test
 window, test/app/shell.tsx in the components' tests):
 
 - it is shown along the top of the display, as wide as the display and 28 high, drawn black,
@@ -38,8 +38,8 @@ window, test/app/shell.tsx in the components' tests):
 The words are read from the inspect interface's tree, which holds a shell surface's content
 (docs/backend.md, "The inspect interface").
 
-The bar's bundle is apps/shell-menubar/dist/app.mjs, the sound helper the build job's (beside the
-native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of the bar with
+The program's bundle is apps/shell/dist/app.mjs, the sound helper the build job's (beside the
+native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of it with
 another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
 headless session:
 
@@ -57,7 +57,7 @@ from kitapp import App, centre, find, pointer  # noqa: E402
 from behaviour import check, failures, typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
-BAR = os.path.join(KIT, "apps", "shell-menubar")
+PROGRAM = os.path.join(KIT, "apps", "shell")
 # The apps the image ships with a window (os/elements/apps/files.bst, os/elements/kit/play.bst),
 # by their folder, and the name the bar shows for each (T613). Their ids are read from their
 # declarations, so that an id changed in an app and not in the bar's table fails here.
@@ -68,7 +68,7 @@ SHIPPED = [
     (os.path.join(KIT, "apps", "demo"), "Demo"),
     (os.path.join(KIT, "apps", "prototypes", "messages"), "Messages"),
 ]
-BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(BAR, "dist", "app.mjs")
+BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(PROGRAM, "dist", "app.mjs")
 HEIGHT = 28
 # The surface: the bar and, under it, the room for what grows out of its middle (src/overlay.ts).
 SURFACE = HEIGHT + 8 + 90
@@ -119,14 +119,14 @@ def power_supply(root, supplies):
 
 
 def start_bar(feed, zone, n, power, sound):
-    """The bar from its own folder, in `zone`, reading its battery from `power` and its sound from
+    """The program from its own folder, in `zone`, reading its battery from `power` and its sound from
     the stand-in server whose state is `sound`, handed `feed` (one end of a socket pair, or None)
     inheritable, as the compositor hands it."""
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound}
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)
-    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=BAR, pass_fds=(feed,) if feed is not None else (), env=env,
+    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=PROGRAM, pass_fds=(feed,) if feed is not None else (), env=env,
                args=("--power-supply", power))
 
 
