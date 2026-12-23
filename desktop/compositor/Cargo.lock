@@ -675,6 +675,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "png",
+ "rouge-touchpad-glide",
  "serde",
  "serde_json",
  "smithay",
@@ -686,6 +687,10 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-scanner",
 ]
+
+[[package]]
+name = "rouge-touchpad-glide"
+version = "0.1.0"
 
 [[package]]
 name = "rustix"

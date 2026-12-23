@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:58Z
+updated: 2026-12-23T17:15Z
 blocked: Waits for the entry point for files to land (T625): the same agent builds it next, on that code. The owner has answered; nothing is asked of them.
 parent: T572
 ---
@@ -73,3 +73,11 @@ Lean: 1
   - In short: a standard command exists, it changes the default without asking, and sandboxed apps cannot use it. The portals have no such request; one was proposed in 2017 and closed.
 - 2026-12-23T07:18Z The owner's answer is written in kit/docs/proposals/settings-links.md: every installed app may invite, with no question first, only on a press. The link is the way it is done, and what Linux offers today is written beside it.
 - 2026-12-23T08:58Z blocked: Waits for the entry point for files to land (T625): the same agent builds it next, on that code. The owner has answered; nothing is asked of them.
+- 2026-12-23T17:12Z started
+- 2026-12-23T17:12Z Built the link's code on top of T850's branch, not compiled yet.
+  - openSettings({ page, kind? }) in @rouge-kit/apps, answering delivered or notDelivered.
+  - Launch serving takes a link of a scheme the app declares (kit.links), one alone, at most 512 bytes of visible ASCII. Only Settings may declare one, and only rouge-settings.
+  - The entry point sends it to the image's own Settings and to no other app.
+  - What needs no native module is tested: 49 tests pass, and the types check.
+  - Not built: the rule that Settings opens only for a press. An ordinary window's press gives no token yet.
+- 2026-12-23T17:15Z First compile, tests, the launches check and 11 faults put back go to two hosted jobs at 9b06f13fd (gh-51391721179, gh-51391743931).

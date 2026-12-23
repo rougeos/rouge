@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:26Z
+updated: 2026-12-23T17:16Z
 ---
 
 ## Goal
@@ -132,3 +132,14 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - The hosted run on the head before it is green on arm64; its x86_64 half is still going.
 - 2026-12-23T12:46Z The helper and the source are on main. The next step waits: the player helper's start (T719) and the late end (T793) go first, on the same files, and both are in line for the build machine.
 - 2026-12-23T14:26Z The real artwork is on main. What is left: its later steps, which wait for T825 (the app behind a player), whose hosted run 51351906819 is going.
+- 2026-12-23T16:06Z Nothing runs here: the later steps wait for T825 (the player reader's rewrite), whose short job is running.
+- 2026-12-23T16:48Z Asked by the OS coordinator for the image's side (T882), on kit/t677-folders at 545f9b1c3, not compiled yet:
+  - A picture is also taken from the app's cache and temporary folders in its own folder in Home, by the rules of its data folder.
+  - The helper asks at the socket's name in the base, rouge-now-playing/artwork.
+  - The design has the base's measures: 768 MB and 128 tasks for a run; the largest picture took 553 MB and 35 tasks.
+- 2026-12-23T16:54Z The two folders and the socket's name are checked: 127 artwork checks and the unit tests pass on a hosted runner (gh-51386097809, arm64), and with the folders taken out exactly their three checks fail.
+  - Main's batch is merged in and the head is with the coordinator for the next joint tree.
+- 2026-12-23T17:07Z The picture program's repairs after the base's two readings are on a branch of their own, kit/t677-program, on T825's head and the two folders. They are compiled and checked on a hosted runner now.
+  - What changes for others: a song is told from another by its album and address too, so the digest is another. The base holds a copy of it and is told with the head.
+- 2026-12-23T17:16Z The first hosted run of the picture program's repairs (gh-51390228665): the 95 unit tests and 127 artwork checks pass, one artwork check failed. That check counted three floods in one helper's minute, so the new share of twenty for one player held its last picture back. It now gives each flood its own helper.
+  - Beside it is a new check: with one player at its share, another's picture comes at once. The next run has both.

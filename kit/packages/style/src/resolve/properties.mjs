@@ -5,6 +5,12 @@ import { evalLinear, evalNum, parseColor, round3, splitSpace, splitTop, substitu
 
 const r = (o) => ({ ok: o });
 const no = (why) => ({ no: why });
+/** An appearance or an exit by name; with a number (enter-scale-94), a size in percent. */
+const presence = (key, v) => {
+  const [name, size] = splitSpace(v);
+  if (size === undefined) return r({ [key]: name });
+  return size >= 50 && size <= 110 ? r({ [key]: `${name}-${size}` }) : no(`a size of ${size} percent (50 to 110)`);
+};
 const IGNORE = { ok: {} };
 
 /**
@@ -378,13 +384,13 @@ export const PROPS = {
   fill: () => no("SVG fill"), stroke: () => no("SVG stroke"), "stroke-width": () => no("SVG stroke"),
   // Our own utilities (utilities.css): what Tailwind lacks.
   "--ui-spring": (v) => { const [d, b] = splitSpace(v).map(parseFloat); return r({ motion: { d, b } }); },
-  "--ui-enter": (v) => r({ enter: v.trim() }),
+  "--ui-enter": (v) => presence("enter", v),
   // A time of no less than nothing (enter-delay-40, enter-delay-[40ms]), in seconds.
   "--ui-enter-delay": (v) => {
     const t = evalNum(v);
     return t && (t.unit === "s" || t.n === 0) && t.n >= 0 ? r({ enter_delay: t.n }) : no(`an entrance's delay of ${v.trim()} (milliseconds, enter-delay-40, or a time, enter-delay-[40ms])`);
   },
-  "--ui-exit": (v) => r({ exit: v.trim() }),
+  "--ui-exit": (v) => presence("exit", v),
   "--ui-child-exit": (v) => r({ child_exit: v.trim() }),
   "--ui-blur-fade": (v) => { const a = v.trim(); return r({ blur_fade: a === "auto" || a === "none" || a === "text" ? a : parseFloat(a) }); },
   "--ui-blur-trail": (v) => r({ blur_trail: parseFloat(v) }),
@@ -413,8 +419,9 @@ export const PROPS = {
   "--ui-edge-fade-inset-s": spacing("edge_fade_inset_s"), "--ui-edge-fade-inset-e": spacing("edge_fade_inset_e"), "--ui-edge-fade-inset-t": spacing("edge_fade_inset_t"), "--ui-edge-fade-inset-b": spacing("edge_fade_inset_b"),
   "--ui-edge-fade-band-s": spacing("edge_fade_band_s"), "--ui-edge-fade-band-e": spacing("edge_fade_band_e"), "--ui-edge-fade-band-t": spacing("edge_fade_band_t"), "--ui-edge-fade-band-b": spacing("edge_fade_band_b"),
   "--ui-edge-fade-band-from-s": (v) => r({ edge_fade_band_from_s: v.trim() }), "--ui-edge-fade-band-from-e": (v) => r({ edge_fade_band_from_e: v.trim() }), "--ui-edge-fade-band-from-t": (v) => r({ edge_fade_band_from_t: v.trim() }), "--ui-edge-fade-band-from-b": (v) => r({ edge_fade_band_from_b: v.trim() }),
-  // A text cut to one line that fades at its end (utilities.css, truncate-fade).
-  "--ui-truncate": (v) => (v.trim() === "fade" ? r({ truncate: "fade" }) : no(`truncate ${v.trim()}`)),
+  // A text cut to one line that fades at its end, or whose middle is left out (utilities.css,
+  // truncate-fade and truncate-middle).
+  "--ui-truncate": (v) => (v.trim() === "fade" || v.trim() === "middle" ? r({ truncate: v.trim() }) : no(`truncate ${v.trim()}`)),
   "--ui-truncate-fade": spacing("truncate_fade"),
   // The edge fade of a scrolling element (utilities.css, scroll-fade-*).
   "--ui-fade": (v) => r({ fade: v.trim() !== "none" }),

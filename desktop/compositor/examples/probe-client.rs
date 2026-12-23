@@ -117,6 +117,8 @@
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
 //!   leaves                                       "leaves L": pointer leaves seen so far
+//!   first-configure                              how many ms the last window mapped waited for its first
+//!                                                configure
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
@@ -155,7 +157,8 @@
 //!   feed                                         the focused window's feed (ROUGE_SHELL_FEED), read now:
 //!                                                {"lines":[...],"partial":N,"eof":B}, every line so far;
 //!                                                "feed none" without the variable
-//!   feed-write                                   a write to the feed: "wrote" or "refused KIND"
+//!   feed-write [HEX]                             a write to the feed, of these bytes (a line with an x if
+//!                                                not said): "wrote" or "refused KIND"
 //!   title TEXT                                   the window's title set
 //!   title-flood N LEN                            N titles of LEN characters set in a row
 //!   title-hex HEX                                the title set to these UTF-8 bytes (any character)
@@ -174,6 +177,8 @@
 //!   idle-drop NAME                               the notice destroyed
 //!   keep-awake on|off                            zwp_idle_inhibit_manager_v1 on the window's surface: one
 //!                                                more object; every one destroyed
+//!   keep-awake many N                            N more surfaces that ask, never shown
+//!   keep-awake drop N                            the Nth object of those there are, from 0, destroyed
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
@@ -197,6 +202,8 @@
 //!                                                same pattern, at 1).
 //!   scale-told                                   "buffer B fractional F": the last preferred buffer scale
 //!                                                and fractional scale (in 120ths) told, 0 when none came
+//!   scale-heard                                  the same without asking the compositor anything: what has come by
+//!                                                itself, also while the compositor's loop is held (T830)
 //!   redraw                                       draw the window again at its size and the scale told now
 //!   layer-size                                   "size W H": the last layer surface configure's size
 //!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
@@ -245,11 +252,16 @@
 //!                                                every STEP; FRAMES times, each at the last one's callback: "ok ms T"
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
 //!                                                separate rectangles of SIDE pixels, one every STEP: "ok ms T"
+//!   crowd N SIDE STEP                            N more children of SIDE in each of its windows, one every STEP
+//!   crowd-frame D O RRGGBB FRAMES                all of them drawn again FRAMES times, each with 1 or 64 damages (D)
+//!                                                and an opaque region of O rectangles (0: none): "ok ms T"
 //!   damages-kept COMMITS N SIDE STEP              COMMITS with N of them each and no buffer, then its picture
 //!   token last|release|enter|none|N              xdg-activation-v1: a token asked with the serial of the last
 //!                                                press, the last release or the last pointer enter, with none,
 //!                                                or with N, and the window's surface if there is one:
 //!                                                "token TEXT"
+//!   start PATH [left|apart]                      another of these, driven through the socket at PATH, as a
+//!                                                terminal starts a program: "started PID"
 //!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
@@ -389,6 +401,9 @@ struct State {
     /// Configure events of the toplevel's xdg_surface, and the last size.
     configures: u32,
     configured: bool,
+    /// How long the last window mapped waited for its first configure.
+    first_configure: Duration,
+    configured_at: Option<Instant>,
     size: (i32, i32),
     popup_configured: bool,
     popup_pending: bool,
@@ -651,6 +666,19 @@ struct Ctx {
     state: State,
 }
 
+/// Maps the files named in `PROBE_MAPS` (a colon between two) for as long as
+/// the probe lives, as a program has its toolkit's library (T755).
+fn map_files() {
+    use std::os::fd::AsRawFd;
+    let Ok(files) = std::env::var("PROBE_MAPS") else { return };
+    for name in files.split(':') {
+        let f = std::fs::File::open(name).expect(name);
+        // SAFETY: a new private mapping of a file, never read or unmapped.
+        let at = unsafe { libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ, libc::MAP_PRIVATE, f.as_raw_fd(), 0) };
+        assert!(at != libc::MAP_FAILED, "{name}: {}", std::io::Error::last_os_error());
+    }
+}
+
 /// The clock of wp_presentation (CLOCK_MONOTONIC here), in ms.
 fn monotonic_ms() -> f64 {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -660,6 +688,7 @@ fn monotonic_ms() -> f64 {
 }
 
 fn main() {
+    map_files();
     let conn = Connection::connect_to_env().expect("connect to the compositor");
     let (globals, queue) = registry_queue_init::<State>(&conn).expect("registry");
     let qh = queue.handle();
@@ -1155,6 +1184,68 @@ fn main() {
                     Ok(_) => format!("ok {}", wn.many.len()),
                     Err(e) => format!("dead {e}"),
                 }
+            }
+            ["crowd", n, side, step] => {
+                // N synchronized children in each of its windows, in rows.
+                let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                for wn in win.iter_mut().chain(&mut extras) {
+                    let across = ((wn.w - side) / step + 1).max(1);
+                    let down = ((wn.h - side) / step + 1).max(1);
+                    for k in 0..n {
+                        let s = cx.compositor.create_surface(&cx.qh, ());
+                        let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
+                        ss.set_position(k % across * step, k / across % down * step);
+                        wn.many.push((s, ss));
+                    }
+                    wn.surface.commit();
+                    cx.roundtrip();
+                }
+                format!("ok {}", win.iter().chain(&extras).map(|wn| wn.many.len()).sum::<usize>())
+            }
+            ["crowd-frame", damages, opaque, rgb, frames] => {
+                // Each child of each window drawn again, opaque in every
+                // pixel though its buffer has alpha: all of it damaged, in
+                // one piece or in 64, and a region of up to 64 that says less
+                // than is so; then their parents' commits, and the first
+                // window's callback.
+                let (d, o): (i32, i32) = (damages.parse().unwrap(), opaque.parse().unwrap());
+                let rgb = 0xff00_0000 | u32::from_str_radix(rgb, 16).unwrap();
+                let bufs = [cx.buffer(128, 128, rgb), cx.buffer(128, 128, rgb)];
+                let at = |k: i32| (k % 8 * 16, k / 8 % 8 * 16);
+                let region = cx.compositor.create_region(&cx.qh, ());
+                for (x, y) in (0..o).map(at) {
+                    region.add(x, y, 8, 8);
+                }
+                let start = Instant::now();
+                for f in 0..frames.parse::<usize>().unwrap() {
+                    let before = cx.state.done;
+                    for wn in win.iter().chain(&extras) {
+                        for (k, (s, _)) in wn.many.iter().enumerate() {
+                            s.attach(Some(&bufs[f % 2]), 0, 0);
+                            let side = if d == 1 { 128 } else { 16 };
+                            for (x, y) in (0..d).map(at) {
+                                s.damage_buffer(x, y, side, side);
+                            }
+                            s.set_opaque_region((o > 0).then_some(&region));
+                            s.commit();
+                            // (Before the socket is full.)
+                            if k % 16 == 15 {
+                                cx.roundtrip();
+                            }
+                        }
+                    }
+                    win.as_ref().unwrap().surface.frame(&cx.qh, ());
+                    for wn in win.iter().chain(&extras) {
+                        wn.surface.commit();
+                    }
+                    let end = Instant::now() + Duration::from_secs(20);
+                    while cx.state.done == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(2));
+                    }
+                }
+                region.destroy();
+                format!("ok ms {}", start.elapsed().as_millis())
             }
             ["child-frames", k, ms] => {
                 // The K-th of `subsurfaces` asks a frame callback, and again
@@ -1854,6 +1945,7 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("leaves {}", cx.state.leaves)
             }
+            ["first-configure"] => format!("{:.3}", cx.state.first_configure.as_secs_f64() * 1000.0),
             ["scrolled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &cx.state;
@@ -1886,6 +1978,10 @@ fn main() {
                 cx.state.axis_discrete = [0; 2];
                 cx.state.axis_sources.clear();
                 "ok".into()
+            }
+            ["scale-heard"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                format!("buffer {} fractional {}", cx.state.told_buffer, cx.state.told_fractional)
             }
             ["scale-told"] => {
                 cx.told();
@@ -2218,6 +2314,21 @@ fn main() {
                 act.destroy();
                 format!("token {}", cx.state.tokens.pop().unwrap_or_else(|| "(none)".into()))
             }
+            // Another of these, driven through the socket at `path`, as a
+            // terminal starts a program: this process's child, or left behind
+            // by a shell that is the leader of its session (`left`), or in a
+            // session of its own (`apart`).
+            ["start", path, how @ ..] => {
+                let me = std::env::current_exe().unwrap();
+                let script = match how {
+                    ["left"] => "(\"$0\" --connect \"$1\" &); sleep 3",
+                    ["apart"] => "setsid -f \"$0\" --connect \"$1\"",
+                    _ => "exec \"$0\" --connect \"$1\"",
+                };
+                let mut c = std::process::Command::new("setsid");
+                c.args(["sh", "-c", script]).arg(me).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+                format!("started {}", c.spawn().unwrap().id())
+            }
             ["tokens", n] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
                 cx.state.tokens.clear();
@@ -2277,6 +2388,21 @@ fn main() {
                 let m: ZwpIdleInhibitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zwp_idle_inhibit_manager_v1");
                 keepers.push(m.create_inhibitor(&win.as_ref().unwrap().surface, &cx.qh, ()));
                 m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "many", n] => {
+                let m: ZwpIdleInhibitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zwp_idle_inhibit_manager_v1");
+                for _ in 0..n.parse().unwrap() {
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    keepers.push(m.create_inhibitor(&surface, &cx.qh, ()));
+                }
+                m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "drop", n] => {
+                keepers.remove(n.parse().unwrap()).destroy();
                 cx.roundtrip();
                 "ok".into()
             }
@@ -2586,11 +2712,14 @@ fn main() {
                     "closed".into()
                 }
             },
-            ["feed-write"] => match &feed {
+            ["feed-write", hex @ ..] => match &feed {
                 None => "feed none".into(),
                 Some(f) => {
                     let mut f: &std::fs::File = f;
-                    match f.write_all(b"x\n") {
+                    let hex = hex.first().copied().unwrap_or("780a").as_bytes();
+                    let digit = |b: u8| (b as char).to_digit(16).unwrap() as u8;
+                    let bytes: Vec<u8> = hex.chunks(2).map(|b| digit(b[0]) << 4 | digit(b[1])).collect();
+                    match f.write_all(&bytes) {
                         Ok(_) => "wrote".into(),
                         Err(e) => format!("refused {}", e.kind()),
                     }
@@ -2902,10 +3031,13 @@ impl Ctx {
     /// size (or the window's own).
     fn map(&mut self, wn: &mut Win, feedback: bool) {
         self.state.configured = false;
+        self.state.configured_at = None;
         wn.surface.commit();
+        let asked = Instant::now();
         while !self.state.configured {
             self.dispatch_for(Duration::from_millis(50));
         }
+        self.state.first_configure = self.state.configured_at.map_or(Duration::ZERO, |at| at.saturating_duration_since(asked));
         let (cw, ch) = self.state.size;
         if cw > 0 && ch > 0 {
             (wn.w, wn.h) = (cw, ch);
@@ -3220,6 +3352,7 @@ impl Dispatch<XdgSurface, ()> for State {
                 st.popup_configures += 1;
             } else {
                 st.configured = true;
+                st.configured_at.get_or_insert_with(Instant::now);
                 st.configures += 1;
                 st.events.push("configure");
             }

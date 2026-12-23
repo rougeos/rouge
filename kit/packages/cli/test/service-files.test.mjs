@@ -1,7 +1,11 @@
 // The session's files for an app (node/service-files.mjs): what kit-react service-files writes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { serviceFiles, systemdEscape, unitName } from "../node/service-files.mjs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { opensReadOnly, serviceFiles, systemdEscape, unitName, writeServiceFiles } from "../node/service-files.mjs";
+import { endedWell } from "../node/did-not-start.mjs";
 
 const keys = (text) => text.split("\n").filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => l.slice(0, l.indexOf("=")));
 
@@ -21,7 +25,7 @@ test("an app that runs without a window starts with none, with two pools, and co
   // The unit follows the app's name (T579): stopped as the name goes, started once it is owned.
   assert.match(unit, /^Type=dbus$/m);
   assert.match(unit, /^BusName=com\.rougeos\.Files$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
   const bus = f["dbus-1/services/com.rougeos.Files.service"];
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
@@ -33,8 +37,26 @@ test("an app without the field starts with its window, without the pools, and is
   const unit = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" })["systemd/user/app-com.rougeos.Tasks.service"];
   assert.doesNotMatch(unit, /--windowless|MALLOC_ARENA_MAX|Restart=/);
   assert.match(unit, /^ExecStart=.* --from-bus$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "TimeoutStopSec"]);
   assert.match(unit, /^Type=dbus$/m);
+});
+
+test("each stop of any app's unit answers for a start that never had its name, whatever becomes of that answer", () => {
+  for (const runsWithoutWindow of [true, false]) {
+    const unit = serviceFiles({ id: "com.rougeos.my-app", name: "A", runsWithoutWindow }, { installed: "/usr/lib/rouge/apps/a" })["systemd/user/app-com.rougeos.my\\x2dapp.service"];
+    assert.match(unit, /^ExecStopPost=-\/usr\/bin\/kit-react did-not-start com\.rougeos\.my-app$/m);
+  }
+});
+
+test("a unit that ended with status 0 needs no answer; one that was killed or failed may", () => {
+  assert.ok(endedWell({ SERVICE_RESULT: "success", EXIT_CODE: "exited", EXIT_STATUS: "0" }));
+  assert.ok(!endedWell({ SERVICE_RESULT: "success", EXIT_CODE: "killed", EXIT_STATUS: "TERM" }));
+  assert.ok(!endedWell({ SERVICE_RESULT: "exit-code", EXIT_CODE: "exited", EXIT_STATUS: "1" }));
+  // Ended by the manager for taking too long to start, its own closing exiting with 0; and one whose
+  // program could not begin, with a status left in the manager's own environment.
+  assert.ok(!endedWell({ SERVICE_RESULT: "timeout", EXIT_CODE: "exited", EXIT_STATUS: "0" }));
+  assert.ok(!endedWell({ SERVICE_RESULT: "resources", EXIT_CODE: "exited", EXIT_STATUS: "0" }));
+  assert.ok(!endedWell({}));
 });
 
 test("refused: no id, no window, a path that is not absolute or holds a blank, a name on two lines", () => {
@@ -79,6 +101,40 @@ test("the kinds the app opens are its desktop entry's MimeType, with %F in its E
   const none = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" });
   assert.doesNotMatch(none["applications/com.rougeos.Tasks.desktop"], /MimeType/);
   assert.match(none["applications/com.rougeos.Tasks.desktop"], /^Exec=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/tasks --bundle \/usr\/lib\/rouge\/apps\/tasks\/dist\/app\.mjs$/m);
+});
+
+test("an app that only shows files says so in its desktop entry, and changes nothing else (D239, T920)", () => {
+  const made = (extra) => serviceFiles({ id: "com.rougeos.Preview", name: "Preview", opens: ["image/png"], ...extra }, { installed: "/usr/lib/rouge/apps/preview" });
+  const [viewer, editor] = [made({ opensReadOnly: true }), made({})];
+  const entry = "applications/com.rougeos.Preview.desktop";
+  assert.match(viewer[entry], /^MimeType=image\/png;\nX-Rouge-OpensReadOnly=true$/m);
+  assert.doesNotMatch(editor[entry], /X-Rouge/);
+  assert.deepEqual({ ...viewer, [entry]: viewer[entry].replace("X-Rouge-OpensReadOnly=true\n", "") }, editor);
+});
+
+test("the line is the one the base system's check of the image's entries knows", () => {
+  const check = readFileSync(new URL("../../../../os/tools/desktop-entries-check", import.meta.url), "utf8");
+  const [key, value] = opensReadOnly({ opensReadOnly: true })[0].split("=");
+  assert.match(check, new RegExp(`^OWN_KEYS = \\{.*"${key}": \\([^)]*"${value}"`, "m"));
+});
+
+test("a field that is none of the declaration's is refused, as a package refuses it, and nothing is written (T920)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kit-files-"));
+  const out = join(dir, "out");
+  const made = (extra) => {
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "preview", kit: { id: "com.rougeos.Preview", name: "Preview", opens: ["image/png"], ...extra } }));
+    return writeServiceFiles(dir, out, { installed: "/usr/lib/rouge/apps/preview" });
+  };
+  try {
+    for (const wrong of ["opensReadonly", "OpensReadOnly", "permissions"]) {
+      assert.throws(() => made({ [wrong]: true }), new RegExp(`package\\.json: kit\\.${wrong} is not a field of the declaration \\(id, name, .*opensReadOnly\\)$`));
+      assert.ok(!existsSync(out), wrong);
+    }
+    made({ opensReadOnly: true });
+    assert.match(readFileSync(join(out, "applications/com.rougeos.Preview.desktop"), "utf8"), /^X-Rouge-OpensReadOnly=true$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("no app's unit has a start limit, and only a kept app's is started again, more and more slowly (T693)", () => {

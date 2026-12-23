@@ -50,8 +50,9 @@ frame that draws it draws it in place.
 - `side`, `align`, `gap`: where it goes. It flips to the opposite side when the chosen side has
   no room, and shifts along the side to stay `margin` points inside the window.
 - `fit`: at most as long as the room on its side.
-- `modal`: focus moves to its first focusable node and stays inside (Tab cycles); what is below
-  cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
+- `modal`: focus moves to its first focusable node and stays inside (Tab cycles). With no
+  anchor (a dialog), a field that asks for the focus is brought into view in the area that scrolls
+  around it. What is below cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
   outside it. A dialog answers `dismiss` as its Cancel button.
 - `restore`: when it closes, focus goes back to the anchor (or, for a modal one, to the node
   that had it when it opened).
@@ -170,7 +171,8 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
 - Tooltip: `{anchor, side: top, align: center, gap: 2, passive}`, opened by the component after
   700 ms of rest (at once within 400 ms of another closing). A regular control's height, corner,
   text and side padding (24 pt for one line, radius 9, 13 / 18, 8 pt); a shortcut's key caps keep
-  their 16 pt.
+  their 16 pt. The whole of a text drawn cut (`CutTextTooltip`) is `{at: the text's bottom start,
+  side: bottom, align: start, gap: 2, passive}`, after the same rest.
 - Dialog: no anchor; a full-window scrim with `{modal, outside: false}`; Return presses the
   default button (`default_action`); Escape sends `dismiss`, which the dialog answers as Cancel.
 - Menu items track the pointer and the arrow keys in React: each change is a round trip (an

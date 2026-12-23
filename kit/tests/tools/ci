@@ -19,31 +19,50 @@
                                                 same Rust as OLD, main before the landing (its first
                                                 parent if not given), or when the module is kept already
 
-BRANCH defaults to the current branch. Polls no faster than every two minutes (the API's rate
-limit is shared by every agent). x86_64 jobs are reported but do not fail the run. A kit/
+BRANCH defaults to the current branch. The runs' states are read from one answer that every agent
+shares and that is at most a minute old (github_runs.py, T918), so `status` straight after a push
+may still show the run before it; `wait` takes only an answer asked for after it began. x86_64 jobs are reported but do not fail the run. A kit/
 branch's run has the x86_64 jobs only when asked or when the branch changes what differs between
 architectures, and then only after its arm64 tests have passed, unless the head commit holds
 [x86_64-now] (T417); and the macOS job only when asked or when it changes Rust or its build
 (kit/docs/ci.md, "What runs where").
 """
-import json, os, re, subprocess, sys, time
+import os, re, subprocess, sys, time
+from datetime import datetime
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import github_runs
 
 WORKFLOW = "kit.yml"
-# GitHub allows 5,000 API calls an hour for the whole account, shared by every agent (AGENTS.md):
-# a wait asks once per pass, no more often than every two minutes.
-POLL = 120
+WAIT_END = 6 * 3600  # a wait ends after this many seconds, longer than any run
+# The jobs that count can have ended before the x86_64 ones, never sooner than this many seconds after
+# the run's start (18 minutes when all goes well): until then a wait does not ask for the jobs.
+COUNTED_FROM = 12 * 60
 UNKNOWN = 3  # exit status when GitHub could not be asked: the run's state is not known
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 LINE = re.compile(r"^(?:\S+Z )?(FAIL\b.*)$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
+RUNS = github_runs.Runs()
+
+
+def not_known(why):
+    # A call that failed says nothing about the run: not finished, not failed.
+    print(f"ci: not known: {why}", file=sys.stderr)
+    sys.exit(UNKNOWN)
+
+
 def gh(*args, check=True):
+    until, why = RUNS.held()
+    if until:  # nobody asks before then
+        if check:
+            not_known(f"{why}: nobody asks before {github_runs.clock(until)}")
+        return ""
     p = subprocess.run(["gh", *args], capture_output=True, text=True, cwd=ROOT or None)
     if check and p.returncode != 0:
-        # A call that failed says nothing about the run: not finished, not failed.
-        print(f"ci: not known: gh {' '.join(args)}: {p.stderr.strip()}", file=sys.stderr)
-        sys.exit(UNKNOWN)
+        not_known(f"gh {' '.join(args)}: {p.stderr.strip()}")
     return p.stdout
 
 
@@ -53,13 +72,21 @@ def branch_of(args):
     return subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
 
 
-def newest(branch, completed=False):
-    extra = ["--status", "completed"] if completed else []
-    runs = json.loads(gh("run", "list", "--workflow", WORKFLOW, "--branch", branch, "--limit", "1", *extra,
-                         "--json", "databaseId,status,conclusion,headSha,createdAt,url,event"))
-    if not runs:
+def newest(branch, after=None):
+    """The branch's newest run and when that was asked for; for a wait, asked for since AFTER."""
+    look = lambda: RUNS.newest(WORKFLOW, branch)
+    try:
+        if after is None:
+            run, asked, why = look()
+            return (run, asked) if run else not_known(why)
+        run = RUNS.wait(look, WAIT_END, ended=lambda run: True, after=after)
+        return (run, time.time()) if run else not_known("no answer")
+    except github_runs.NoRun:
         sys.exit(f"ci: no {WORKFLOW} run for branch {branch}")
-    return runs[0]
+
+
+def seconds(at):
+    return datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp()
 
 
 def state(run):
@@ -93,10 +120,16 @@ def plan_x86(job_id):
     return None
 
 
-def report(run):
+def report(run, asked=None, patient=False):
     st = state(run)
-    print(f"{st}: run {run['databaseId']} on {run['headSha'][:10]} ({run['event']}, {run['createdAt']})\n  {run['url']}")
-    jobs = json.loads(gh("run", "view", str(run["databaseId"]), "--json", "jobs"))["jobs"]
+    print(f"{st}: run {run['id']} on {run['head_sha'][:10]} ({run['event']}, {run['created_at']})"
+          + (f", as of {github_runs.clock(asked)}" if asked else "") + f"\n  {run['html_url']}", flush=True)
+    jobs = RUNS.jobs(run)
+    while jobs is None and patient:  # a wait does not end on a call that failed
+        time.sleep(github_runs.PASS)
+        jobs = RUNS.jobs(run)
+    if jobs is None:
+        not_known(f"its jobs: {RUNS.why({'error': 'GitHub gave no answer'})}")
     # Two x86_64 builds exist (T417): at once (main, or [x86_64-now]) and after the arm64 tests (a
     # branch). At most one runs, so a skipped x86_64 job says nothing and is not listed.
     x86_builds = [j for j in jobs if j["name"].startswith("build (x86_64")]
@@ -106,15 +139,12 @@ def report(run):
             continue
         res = j["conclusion"] or j["status"]
         took = ""
-        if j.get("startedAt") and j.get("completedAt"):
-            from datetime import datetime
-            a = datetime.fromisoformat(j["startedAt"].replace("Z", "+00:00"))
-            b = datetime.fromisoformat(j["completedAt"].replace("Z", "+00:00"))
-            s = int((b - a).total_seconds())
+        if j["started_at"] and j["completed_at"]:
+            s = int(seconds(j["completed_at"]) - seconds(j["started_at"]))
             took = f" {s // 60}m{s % 60:02d}s" if s >= 0 else ""
         print(f"  {res:12} {j['name']}{took}")
         if j["conclusion"] == "failure":
-            for l in fail_lines(j["databaseId"])[:60]:
+            for l in fail_lines(j["id"])[:60]:
                 print(f"      {l}")
     if any(j["name"] == "build (arm64)" and j["conclusion"] == "skipped" for j in jobs):
         print("  nothing built: the branch changes nothing of kit's paths against main (the plan job says so; T375)")
@@ -126,7 +156,7 @@ def report(run):
         planned = None
         if run["status"] != "completed" and not after_listed and not arm_red:
             plan = next((j for j in jobs if j["name"] == "plan" and j["conclusion"] == "success"), None)
-            planned = plan_x86(plan["databaseId"]) if plan else None
+            planned = plan_x86(plan["id"]) if plan else None
         if planned and planned[0] == "yes":
             print(f"  x86_64 after arm64: the plan has it ({planned[1]}); it starts once the arm64 tests have passed (T417)")
         elif planned is None and run["status"] != "completed" and not after_listed and not arm_red:
@@ -193,33 +223,21 @@ def main():
         print(__doc__); return 0
     cmd, rest = a[0], a[1:]
     if cmd == "status":
-        st, jobs = report(newest(branch_of(rest)))
+        st, jobs = report(*newest(branch_of(rest)))
         return 1 if st in ("failed",) and failed(jobs) else 0
     if cmd == "wait":
         whole = "--all" in rest
         rest = [x for x in rest if x != "--all"]
         br = branch_of(rest)
-        run = newest(br)
-        early = False
-        while run["status"] != "completed":
-            time.sleep(POLL)
-            # One call per pass. A pass whose call fails (the hourly budget spent, the network)
-            # is skipped: the wait goes on with what it last knew.
-            p = subprocess.run(["gh", "run", "view", str(run["databaseId"]), "--json",
-                                "databaseId,status,conclusion,headSha,createdAt,url,event,jobs"],
-                               capture_output=True, text=True, cwd=ROOT or None)
-            if p.returncode != 0:
-                continue
-            try:
-                run = json.loads(p.stdout)
-            except ValueError:
-                continue
-            # The x86_64 jobs do not decide a run and can end many minutes after the arm64 ones:
-            # nobody waits for them unless asked to.
-            if not whole and run["status"] != "completed" and counted_done(run.get("jobs", [])):
-                early = True
-                break
-        st, jobs = report(run)
+        run, _ = newest(br, after=time.time())
+        # The x86_64 jobs do not decide a run and can end many minutes after the arm64 ones: nobody
+        # waits for them unless asked to.
+        def counted(run):
+            return (not whole and run["status"] == "in_progress" and time.time() - seconds(run["run_started_at"]) > COUNTED_FROM
+                    and counted_done(RUNS.jobs(run) or []))
+        run = RUNS.wait(run["id"], WAIT_END, ended=counted) or not_known(f"run {run['id']} has not ended after {WAIT_END // 3600} hours of waiting")
+        early = run["status"] != "completed"
+        st, jobs = report(run, patient=True)
         if early:
             print("  the jobs that count have ended: " + ("FAILED" if failed(jobs) else "passed")
                   + "; x86_64 is still running and does not decide the run (`wait --all` waits for it)")
@@ -235,10 +253,11 @@ def main():
         dest = os.path.join(ROOT, "build", d.removeprefix("build/"))
         if not os.path.realpath(dest).startswith(os.path.realpath(os.path.join(ROOT, "build")) + os.sep):
             sys.exit("ci: DIR must be inside the project's build/ folder")
-        run = newest(br, completed=True)
+        run_id, sha = gh("run", "list", "--workflow", WORKFLOW, "--branch", br, "--limit", "1", "--status", "completed",
+                         "--json", "databaseId,headSha", "--jq", '.[] | "\\(.databaseId) \\(.headSha)"').split() or sys.exit(f"ci: no ended {WORKFLOW} run for branch {br}")
         os.makedirs(dest, exist_ok=True)
-        gh("run", "download", str(run["databaseId"]), "--name", "kit-pictures-ARM64", "--dir", dest)
-        print(f"pictures of run {run['databaseId']} ({run['headSha'][:10]}) in {dest}")
+        gh("run", "download", run_id, "--name", "kit-pictures-ARM64", "--dir", dest)
+        print(f"pictures of run {run_id} ({sha[:10]}) in {dest}")
         return 0
     if cmd == "painter":
         sys.exit("ci: every run of kit's jobs builds our compositor now (T437); `ci painter` is gone")
@@ -252,7 +271,7 @@ def main():
         ask = [x for k in kinds[cmd] for x in ("-f", f"{k}=true")]
         gh("workflow", "run", WORKFLOW, "--ref", br, *ask)
         print(f"started a run of {br} with the {' and '.join(kinds[cmd])} jobs; it replaces the run in "
-              "progress, if any (`ci status` shows it in a few seconds)")
+              "progress, if any (`ci status` shows it within a minute)")
         return 0
     sys.exit(f"ci: unknown command {cmd}\n{__doc__}")
 

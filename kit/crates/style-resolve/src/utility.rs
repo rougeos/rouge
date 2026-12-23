@@ -215,7 +215,7 @@ impl Resolver {
                     "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
                     "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
                     "--ui-edge-fade" => out.push(Set("edge_fade", json!(v != "none"))),
-                    "--ui-truncate" if v == "fade" => out.push(Set("truncate", json!("fade"))),
+                    "--ui-truncate" if v == "fade" || v == "middle" => out.push(Set("truncate", json!(v))),
                     // The material's backdrop (design/theme.css, `backdrop-material`): a blur in
                     // px and a saturation, as the CSS property writes them.
                     "backdrop-filter" => {
@@ -353,6 +353,13 @@ impl Resolver {
             if let Some(v) = after(p) {
                 let px = self.spacing(v).ok_or_else(bad)?;
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
+            }
+        }
+        // From or to a size in percent (utilities.css): enter-scale-94, in the renderer's range.
+        for (p, key, kind) in [("enter-scale-", "enter", "scale"), ("exit-scale-", "exit", "scale"), ("enter-zoom-", "enter", "zoom")] {
+            if let Some(v) = after(p) {
+                let size = v.parse::<u16>().ok().filter(|s| (50..=110).contains(s)).ok_or_else(bad)?;
+                return Ok(vec![Set(key, json!(format!("{kind}-{size}")))]);
             }
         }
         // How long after it mounts an element's entrance starts (utilities.css): whole
