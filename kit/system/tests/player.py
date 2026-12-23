@@ -602,7 +602,7 @@ try:
     report(value(line) and value(line)["isPresent"] and took <= 2.0, "one-that-starts-among-them-too", f"{json.dumps(value(line) and value(line)['title'])} in {took:.2f} s")
     close(other)
     # Three of them as fast as the bus takes it: figures only, since what is measured is the bus too.
-    fast, n = many[:3], 60_000
+    fast, n = many[:3], 120_000
     for f in fast:
         f.proc.kill()
         f.proc.wait()
@@ -611,10 +611,17 @@ try:
     for f in fast:
         f.begin({"flood": n, "isPaced": False})
     times = shown_after("among the fast")
-    are_fast = [f for f in fast if not select.select([f.out.fd], [], [], 0)[0]]
-    said = [f.out.next(60.0) for f in fast]
-    print(f"INFO player.one-among-three-at-full-speed: after {', '.join(f'{t * 1000:.0f}' for t in times)} ms, {len(are_fast)} of 3 speaking still; "
-          f"{3 * n / (time.monotonic() - t):.0f} changes a second in all, {said}; {anonymous(helper.pid) - was} kB more", flush=True)
+
+    def has_flooded(f, timeout):
+        """Whether it says within that time that it is at the end of them."""
+        while (line := f.out.next(timeout)) is not None:
+            if line == "fake-player: flooded":
+                return True
+        return False
+    ended = [f for f in fast if has_flooded(f, 0.01)]
+    are_over = all(f in ended or has_flooded(f, 60.0) for f in fast)
+    print(f"INFO player.one-among-three-at-full-speed: after {', '.join(f'{t * 1000:.0f}' for t in times)} ms, {3 - len(ended)} of 3 speaking still; "
+          f"{f'{3 * n / (time.monotonic() - t):.0f} changes a second in all' if are_over else 'not over in 60 s'}; {anonymous(helper.pid) - was} kB more", flush=True)
     for f in many[3:] + fast:
         f.proc.kill()
         f.proc.wait()
