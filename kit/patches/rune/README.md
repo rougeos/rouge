@@ -6,6 +6,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 We make no requests to Rune's maintainers for now (D67).
 
 This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and a Wayland window's own activated state (`window-activated.patch`, T593, on `pin-2026-12-23c`): `App::on_activated`, which kit's module does not build without.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), a gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, T684, on `pin-2026-12-23b`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -1929,6 +1930,29 @@ once more, for content whose surroundings depend on the size.
   for when it floats.
 - Its proof: the behaviour part `content-size`, whose `big-*` cases fail where the room is not
   given. No unit case of the renderer's is written, as its suite is never run here.
+### Gradients: each part over its own stretch
+
+- **What**: `proposed/gradient-segment-quads.patch`, written on `c1ac1d45` (`pin-2026-12-23b`;
+  T684). The GPU painter draws a linear gradient as one part for each pair of stops, and each part
+  was a quad over the whole box: a gradient of four stops shaded and blended every pixel three
+  times, two of them for nothing. In the vertex shader (`base_vs`, and a new `stretch_corner`),
+  a part's quad now covers the stretch between its two stops, with a pixel more at each stop
+  inside the box; for a slanted gradient the quad's two edges slant with it. The fragment shader
+  is untouched: it alone decides which part a pixel at a stop belongs to, so the pixels are the
+  same. No change in Rust, no new data for the GPU. Radial and conic gradients are as before.
+- **Why**: T684, found in T310: a veil of three stops over the whole lock screen.
+- **Used by**: every linear gradient of three stops or more. One of two stops is drawn as before.
+- **Shaders left stale**: the uber shader's generated copies, as for the pill ends above; they
+  were stale on the pin already, so there is no new miss.
+- **Tests**: none in the renderer (its suite is never compiled). In the framework, behaviour
+  `gpu-pictures.gradients` (test/app/gradients.tsx): the GPU painter against the CPU painter over
+  ramps of three, four and eight stops in four directions, two stops at the same place, rounded,
+  clipped, scrolled, half-turned, shrunk and half-opaque boxes, and boxes thinner than a stretch.
+- **To drop it**: nothing else changes; gradients of several stops cost more again.
+- **Upstream**: general, no change in pixels or interfaces: worth offering.
+- **Rebase**: `base_vs` in `shader.wgsl`, in its two copies (`rune-render-core` and
+  `rune-paint`), which must stay the same.
+- **In the pin**: not yet.
 
 ## Open
 
