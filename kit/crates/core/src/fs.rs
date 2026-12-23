@@ -282,9 +282,11 @@ mod tests {
     fn a_missing_source() {
         let s = Scratch::new("missing");
         s.write(b"b", "b");
-        assert!(matches!(rename(&s, b"a", b"c"), Err(RenameError::Missing)));
         // Missing also when the new name is taken.
-        assert!(matches!(rename(&s, b"a", b"b"), Err(RenameError::Missing)));
+        for to in [b"c", b"b"] {
+            let result = rename(&s, b"a", to);
+            assert!(matches!(result, Err(RenameError::Missing)), "{result:?}");
+        }
         assert_eq!(s.names(), vec![b"b".to_vec()]);
     }
 
@@ -358,7 +360,13 @@ mod tests {
                 std::thread::yield_now();
             }
         };
-        let hold_back = |steps: usize| (0..steps).for_each(|_| std::hint::spin_loop());
+        // The yield lets the other side come first on a machine with one processor.
+        let hold_back = |steps: usize| {
+            if steps > 0 {
+                std::thread::yield_now();
+            }
+            (0..steps).for_each(|_| std::hint::spin_loop());
+        };
         // Which side is held back, and how long, changes from round to round.
         let steps = |round: usize, side: usize| if round % 2 == side { (round / 2 % 100) * 20 } else { 0 };
         let (mut renamed, mut kept) = (0, 0);
