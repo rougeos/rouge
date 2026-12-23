@@ -137,12 +137,39 @@ position does not matter, and two calls may use one open file, in turn or at the
 
 ## 5. In a Flatpak
 
-There the call asks Flatpak's portal to start the helper that our framework extension carries
-(`--in-flatpak`, with no network, which must be asked for). The app writes the same code. It is a step
-of its own: the extension must carry the helper, and nothing in `kit/` calls that portal today or
-hands an open file to the bus from JavaScript. Until then an app in a Flatpak gets `unsupported`,
-never a decode without a sandbox. Files is not a Flatpak; **Preview will be one (D402), so it needs
-this step before it is installed that way.** A PDF there also waits for Poppler in the extension.
+The app writes the same code (T1016). Flatpak's portal starts the helper that our framework extension
+carries, for one file at a time, in a new sandbox with nothing of the app's files and no network. Pictures
+only: a PDF is `unsupported` until the extension has Poppler (T701). **The extension does not carry the
+helper yet (T1017); until it does, the answer is `unsupported`.**
+
+- **Where.** `/app/lib/kit/libexec/rouge/picture-helper`, with its decoders beside it as on the image.
+- **How.** The platform's own `flatpak-spawn --sandbox --no-network --watch-bus --directory=/` makes the
+  call to the portal, with the open file and the output handed on. Kit speaks to no bus for it. The
+  helper gets `--in-flatpak`, and refuses to decode in any other kind of sandbox.
+- **What an app must declare: nothing.** Flatpak lets every app call its portals. An app that was told
+  not to talk to this one (`--no-talk-name`) still read its pictures.
+- **No helper in the extension, or no portal on the system:** `unsupported`, and one line in the log
+  for the whole run of the app. Nothing is decoded another way.
+- **A file from the document portal** is read as any other: only the open file is passed on.
+- **Canceled:** SIGTERM to `flatpak-spawn`, which hands it on. It does so also when the signal comes
+  while the portal is still starting the helper.
+- **The size first** (`onFacts`) takes two sandboxes. One that sent the size and then the picture would
+  save the picture 2 to 3 ms, and the size would come no sooner: nearly all of its time is the start.
+
+Times on a hosted x86_64 runner, on the stock platform (medians of 15):
+
+| | ms |
+| --- | --- |
+| A new sandbox that does nothing | 48, of which `flatpak-spawn` itself is 2 |
+| A small PNG | 55 |
+| A JPEG of 12 megapixels at 1040 × 650 | 83 |
+| A JPEG of 24 megapixels at 1040 × 650 | 101 |
+| The size of any of them, with `onFacts` | 58 |
+
+The two JPEGs were made for the test and are lighter files than a camera's.
+
+Read there: JPEG, PNG, WebP, GIF, TIFF, BMP and SVG. AVIF and JPEG XL were not tried on the stock
+platform.
 
 ## 6. The checks
 
@@ -178,7 +205,7 @@ the base's image tests (agreed with the OS coordinator).
 1. `readPicture` with the stand-in's checks (done). Preview and Files can write against it.
 2. `useDisplayScale` (section 2).
 3. The panel on it (done), the real helper's checks (done), the bar measured on the image.
-4. In a Flatpak (section 5), with the base's side.
+4. In a Flatpak (section 5): kit's side is written; the extension carries the helper with T1017.
 
 ## 9. Open
 

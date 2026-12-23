@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. `readPicture` and `readPixels` are ready for an app in a Flatpak** (T1016;
+  [proposals/pictures.md](proposals/pictures.md), section 5). The calls are the same, and nothing is
+  declared for them.
+  - The answer there is still `unsupported` until the framework's Flatpak extension carries the picture
+    helper (T1017), and for a PDF also after that.
+  - A picture then takes 20 to 50 ms longer than on the image, for the start of its sandbox.
+
 - **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
   "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
   - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,

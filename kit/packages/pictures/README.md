@@ -46,8 +46,9 @@ It is called from a controller, so that a canvas entry and a test put pictures o
     12 and 48 megapixels, whose pictures take 41 to 325 ms, and 1 to 3 ms more for the picture
     (measured on the lab's machine, idle, the files in memory). Leave it out where nothing waits for
     the size.
-  - Those times are the helper's own, started directly. They are not those of an app installed as a
-    Flatpak: there the call has no decoder yet, and a start through the portal adds 20 to 37 ms.
+  - Those times are the helper's own, started directly. In an app installed as a Flatpak each start
+    goes through Flatpak's portal, which adds 20 to 50 ms: the size of a photo came after 58 ms there
+    ([pictures.md](../../docs/proposals/pictures.md), section 5).
   - Its size is a hint for the window. It can be a second read of the file, so where the picture's own
     size differs, the picture's is right. A window that is already shown keeps its size.
 - **How many at once** is the caller's to keep, for each process: one for each picture being looked
@@ -56,7 +57,7 @@ It is called from a controller, so that a canvas entry and a test put pictures o
 | `kind` | What it means | To the person |
 | --- | --- | --- |
 | `picture` | `image`, `format`, the file's own size (`original`; a PDF page's in points), `page` and `pages` | |
-| `unsupported` | Not one of `formats`; or there is no decoder here (macOS, the canvas, a Flatpak for now) | No preview for this file |
+| `unsupported` | Not one of `formats`; or there is no decoder here (macOS, the canvas, a Flatpak whose framework extension has no helper, and any PDF in a Flatpak) | No preview for this file |
 | `damaged` | A format we read, broken or cut short | The file is damaged |
 | `locked` | A PDF that needs a password | |
 | `noSuchPage` | `pages` says how many there are | |
@@ -100,4 +101,5 @@ and macOS.
 
 The real helper is only on the base's image, so it is checked there, by a script the image's tests
 run: `node test/realHelper.mjs HELPER WORK`, with the helper's path and an empty folder. It needs
-itself and `src/helper.ts`, in their places in this package, and Node alone.
+itself and `src/helper.ts`, in their places in this package, and Node alone. With `--in-flatpak` after
+the folder it runs inside a Flatpak, with the helper of the framework's extension.
