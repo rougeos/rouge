@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T00:16Z
+updated: 2026-12-23T00:32Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ Not part of this: who opens a kind by default (a design note of the desktop's, t
 - 2026-12-22T19:58Z Coordinator: tried on the lab PC for the desktop's default-apps design (kit T558 part 2): gio mime KIND APP sets a person's default (two lines in mimeapps.list, the default and an added association), refuses an app that is not installed (exit 1, nothing written), and the lines stay when the app is later removed. The tool has no reset. xdg-mime is not in the image. To read again on an image with this task's cache: what GIO answers when the chosen app is gone and another declares the kind
 - 2026-12-22T20:16Z Coordinator: reviewed the desktop's default-apps proposal (kit T558 part 2, 8d5f3a7f) for the base's side. Asked of me once the design is accepted: the portal frontend's configuration naming the desktop's chooser; an image-wide defaults list with two lint lines when two apps declare one kind; a lint line refusing executables, shared libraries and desktop entries as kinds an image app opens (narrowed from my first proposal: an editor may open a script, a store a Flatpak reference). To try on the next image and send: what GIO answers for a kind with two capable apps and with a chosen app removed; what OpenURI does with no portal backend; that Flatpak exports only files named after the app's id
 - 2026-12-23T00:16Z Coordinator, 00:16Z: still waiting on the combined run 51143501673 for its x86_64 half (the image and accounts F10); the aarch64 image and its lint, with this task's new check, passed there. That run's x86_64 build step has run since 19:21Z and the job is cut at 01:02Z
+- 2026-12-23T00:32Z Coordinator: the combined run's x86_64 image is built (00:31Z); its saves and then the tests follow

@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T00:27Z
+updated: 2026-12-23T01:04Z
 ---
 
 ## Goal
@@ -62,3 +62,7 @@ What it does at run time:
   - Files' unit at a26397bb (its generator run by hand with Node on the Mac): Type=dbus, BusName=com.rougeos.Files, ExecStart ends --windowless --from-bus; no After=/PartOf= from the generator, so the drop-in neither duplicates nor contradicts it.
   - By the code (bus.rs first_call, node-host claim_instance): a --from-bus start with no call waits 250 ms, then goes on with no launch (windowless): Files stays at sign-in; QUIET_FOR 60 s only follows a refused call. No app of the image declares kit.opens, and no check of ours sends an open
 - 2026-12-23T00:27Z Coordinator: read 8b88b015 (the seven elements pinned to a26397bb, the desktop's launch serving; signed, local). The branch's head for its run. By the agent's reading of the code, not seen on an image: a start by the session at sign-in with --from-bus owns the name, waits 250 ms for a call, and with none goes on as a plain start with no window, so Files stays running and G8's timings hold; the generator still writes no After= or PartOf=, so our drop-in stays; no app in the image declares what it opens yet; the helper and its lock did not change in the range
+- 2026-12-23T00:53Z Delegated agent: next step started from 8b88b015: the seven elements a26397bb -> 0b640296 (apps T557: Files declares kit.opens inode/directory). In the range only apps/files and kit/docs/ci.md changed under kit, desktop and apps; no Cargo or npm lock changed
+- 2026-12-23T00:56Z Commit f6f15ff13 on base/desktop-next (signed, not pushed): the seven elements at 0b640296; digests unchanged by track; files.bst checks the entry's MimeType (inode/directory alone) and Exec (ending --files %F) by parts. The step run by hand over the generator's output at 0b640296 passes, and fails on an Exec with a word after %F and on a second kind. bst show on both arches; local checks pass. Next: G8's gio checks (T576)
+- 2026-12-23T01:04Z G8 gains Files' opens for T576 on base/desktop-next; local checks next, then the commit.
+- 2026-12-23T01:04Z Commit e1b7157f on base/desktop-next: G8 opens folders in Files (T576). Local checks pass; scratch removed.
