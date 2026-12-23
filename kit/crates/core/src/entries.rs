@@ -286,7 +286,7 @@ pub enum BadCommand {
     /// more than [`MAX_ARG_BYTES`].
     Malformed,
     /// A field code that is not one, or a percent sign or a code's letter inside quotes. Or a place
-    /// for the file inside another word, but for the end of an option (`--file=%f`): `sh -c 'view
+    /// for the file inside another word, but for the end of an option (`--file=%f`, never `%F`): `sh -c 'view
     /// '%f` would have the shell read the file's name as a command, as `sh -c %f` would. Or a code in
     /// the program's own word, where the file itself could be what is run.
     BadCode,
@@ -337,7 +337,8 @@ impl Entry {
                 }
                 had_code = true;
                 if matches!(code, b'f' | b'F' | b'u' | b'U') {
-                    if word.len() != 2 && !(is_option && at == word.len()) {
+                    // The two that stand for several files are arguments of their own, always.
+                    if word.len() != 2 && !(is_option && at == word.len() && matches!(code, b'f' | b'u')) {
                         return Err(BadCommand::BadCode);
                     }
                     (places, place) = (places + 1, out.0.len());
@@ -370,6 +371,20 @@ impl Entry {
             1 => Ok(out.0),
             _ => Err(BadCommand::NoPlace),
         }
+    }
+
+    /// The program its command line runs, as the line names it, also when the line has no place for a
+    /// file. None with no line, or one whose program cannot be read.
+    pub fn program(&self) -> Option<String> {
+        let mut word = words(self.exec.as_deref()?).ok()?.into_iter().next()?.into_iter();
+        let mut program = Vec::new();
+        while let Some((b, is_quoted)) = word.next() {
+            if b == b'%' && (is_quoted || word.next() != Some((b'%', false))) {
+                return None;
+            }
+            program.push(b);
+        }
+        String::from_utf8(program).ok().filter(|p| !p.is_empty())
     }
 
     /// Whether the entry can be handed a file at all: on the bus, or by a command line with a place
@@ -696,6 +711,17 @@ mod tests {
     }
 
     #[test]
+    fn a_program_is_known_also_when_its_line_takes_no_file() {
+        let program = |exec: &str| app(&format!("Exec={exec}")).program();
+        for (exec, name) in [("view", "view"), ("view \"%f\"", "view"), ("'/opt/My App/view' %x", "/opt/My App/view"), ("100%% %f", "100%")] {
+            assert_eq!(program(exec).as_deref(), Some(name), "{exec}");
+        }
+        for exec in ["", "%f", "a%f", "'%'% %f", "'' %f", "view 'a"] {
+            assert_eq!(program(exec), None, "{exec}");
+        }
+    }
+
+    #[test]
     fn a_command_line_that_cannot_be_trusted_with_a_file_is_refused() {
         for (exec, why) in [
             (r#"sh -c "view %f""#, BadCommand::BadCode),
@@ -719,6 +745,8 @@ mod tests {
             ("view %f%c", BadCommand::BadCode),
             ("view file:%f", BadCommand::BadCode),
             ("view --file=%f.bak", BadCommand::BadCode),
+            ("view --files=%F", BadCommand::BadCode),
+            ("view -o%U", BadCommand::BadCode),
             ("view --file='a b'%f", BadCommand::BadCode),
             ("view '-e a='%f", BadCommand::BadCode),
             // Half in quotes, or wholly: `%%` as any other.

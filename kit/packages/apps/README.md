@@ -46,7 +46,8 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
   second, but it can take about 35 seconds: 10 for a disk that does not answer, 10 for the app to
   start and 12 for its answer. Do not send the same open twice meanwhile.
 - **`options.signal`** gives the request up, and the promise settles at once: `canceled` if nothing
-  was handed over, which then never is, else `noAnswer`.
+  was handed over, which then never is, else `noAnswer`. An app that was being started for the file may
+  open all the same, without it.
 - **A promise rejects only for a mistake in the code**: a path that is not absolute, or a native
   module older than the package.
 
@@ -58,14 +59,14 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or was started with it. Never say "opened": the app may still decline it. |
 | `canceled` | | Given up through the `signal` before anything was handed over. |
-| `needsChoice` | `fileKind`, `apps`, `reason` | `noDefault`: several apps could, and nobody chose. `savedAppUnavailable`: the app the person chose is gone, or no longer opens this kind. `choicesUnreadable`: the list of their choices cannot be read, so none can be saved; a file can still be opened once. In both, `apps` may hold only one. |
+| `needsChoice` | `fileKind`, `apps`, `reason` | `noDefault`: several apps could, and nobody chose. `savedAppUnavailable`: the app the person chose is gone, or no longer opens this kind. `choicesUnreadable`: the list of their choices cannot be read, so none can be saved; a file can still be opened once. In all three, `apps` may hold only one. |
 | `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed (`ETIMEDOUT` when it did not answer). No `code`: the app could not read it. |
 | `appMissing` | | `openFileWith`: that app is not installed any more, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | The app does not open this kind. |
 | `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which few apps can be given yet, or it is too long. |
-| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. `sandboxed` (no `app`): this app runs in a sandbox, where files are not opened this way yet. |
+| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. The next two have no `app`, and `appsForFile` gives them too. `temporaryFolder`: the file is in `/tmp` or `/var/tmp`, or reached through one: no app is given it from there (below). `sandboxed`: this app runs in a sandbox, where files are not opened this way yet. |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
 | `startFailed` | `app` | The app could not be started, or needs a terminal. |
 
@@ -78,6 +79,11 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 - **An app is offered only when its entry has a place for a file.** Of 449 real entries that declare a
   kind, 39 have none and are left out. Some systems add the file at the end of such a line; here the app
   is not offered, since nothing says that it would read it.
+- **A file in `/tmp` or `/var/tmp` is given to no app.** An app can have a private folder under those
+  names, and the same path is then another file for it. Say so, and that a copy in another folder opens.
+  A link that leads through one of them counts too.
+- **A name that is not text goes only where bytes can**, whether the app takes a path or an address: today
+  to an app that is started where there is no user manager. Everywhere else it is `nameNotCarried`.
 - **An entry that would have a shell run the file's name is left out** (`sh -c %f`, `sh -c 'view '%f`): a
   name can hold a command. `sh -c 'view "$1"' sh %f` is taken.
 

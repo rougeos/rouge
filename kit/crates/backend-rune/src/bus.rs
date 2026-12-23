@@ -306,8 +306,8 @@ const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
 const MANAGER: &str = "org.freedesktop.systemd1";
 const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
 const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
-/// How long the user manager may take to begin a program, which it reads from a disk that may have
-/// to wake.
+/// How long the user manager may take to be on the bus again when it is not for a moment, and then to
+/// begin a program, which it reads from a disk that may have to wake.
 const BEGUN_WITHIN: Duration = Duration::from_secs(10);
 
 /// What the serving thread and the rest of the process share, while the process owns its name.
@@ -1292,8 +1292,9 @@ impl Deliver for Apps {
 
     /// By the person's service manager, as a service of its own: a process of the manager's, with the
     /// session's variables and in the session's namespaces, whatever this app has of its own (a
-    /// private `/tmp`), and one that goes on when this app ends. In a session with no manager (a
-    /// test's, a system of another kind) this process starts it ([`crate::start`]).
+    /// private `/tmp`), and one that goes on when this app ends. On a system that has no user managers (a
+    /// test's, one of another kind) this process starts it ([`crate::start`]); on one that has them, a
+    /// manager that is not on the bus is waited for, and nothing is started without it.
     fn start(&self, id: &str, command: &Command, handing: &Handing) -> Handed {
         let at = BusAt::for_request(handing);
         let not_started = |why: &str| {
@@ -1302,12 +1303,27 @@ impl Deliver for Apps {
         };
         let bus_error = |e: rune_dbus::Error| format!("the session bus did not answer ({})", launch::printable(&e.to_string()));
         match at.connect(SETUP_WITHIN) {
-            Ok(conn) => match conn.call::<_, String>(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(MANAGER,), CREDENTIALS_WITHIN) {
-                Ok(manager) => return start_as_service(&conn, &manager, id, command, handing).unwrap_or_else(|why| not_started(&why)),
-                Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => {}
-                Err(e) => return not_started(&bus_error(e)),
-            },
-            Err(_) if at.is_nothing_there() => {}
+            Ok(conn) => {
+                let deadline = Instant::now() + BEGUN_WITHIN;
+                loop {
+                    match conn.call::<_, String>(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(MANAGER,), CREDENTIALS_WITHIN) {
+                        Ok(manager) => return start_as_service(&conn, &manager, id, command, handing).unwrap_or_else(|why| not_started(&why)),
+                        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => {}
+                        Err(e) => return not_started(&bus_error(e)),
+                    }
+                    if !handing.has_manager() {
+                        break;
+                    }
+                    if handing.is_given_up() {
+                        return Handed::NotHanded;
+                    }
+                    if Instant::now() >= deadline {
+                        return not_started(&format!("the user manager was not on the session bus for {} s", BEGUN_WITHIN.as_secs()));
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+            Err(_) if !handing.has_manager() && at.is_nothing_there() => {}
             Err(e) => return not_started(&bus_error(e)),
         }
         static SAID: std::sync::Once = std::sync::Once::new();
@@ -1327,28 +1343,37 @@ impl Deliver for Apps {
 }
 
 /// The program as a transient service of the user manager, `manager` by its own name on the bus.
-/// The error is why it was not started.
+/// The error is why it was not started, and only for what proves that: after any other failure the
+/// manager may have the program, and start it yet.
 ///
 /// - `Type=exec`: the manager's job ends once the program runs, or could not be, and says which.
 /// - `ExitType=cgroup`: a program that hands over to another of its own and ends (a wrapper script)
 ///   keeps its unit until the last one has. As the manager's own services for apps at sign-in.
+/// - `Restart=no`: a program that fails is not run again with the same file. It is what a unit has, sent
+///   to say so; the image's check holds that no file of its own changes it (os/).
 /// - `no-env-expand`: without it the manager would put its variables in the arguments, in a file
 ///   named `$HOME` too.
 /// - Its environment and its two outputs are the manager's: nothing of this process goes with it.
 fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Command, handing: &Handing) -> Result<Handed, String> {
-    // The bus carries text alone, and only a file's name can be anything else.
-    let Ok(args) = command.args.iter().map(|a| String::from_utf8(a.clone())).collect::<Result<Vec<_>, _>>() else { return Ok(Handed::NotText) };
-    let (Some(program), Some(dir)) = (command.program.to_str(), command.dir.to_str()) else { return Err("its program or its folder has a name that is not text".into()) };
+    // The bus carries text alone.
+    if !command.is_name_text {
+        return Ok(Handed::NotText);
+    }
+    let args = command.args.iter().map(|a| std::str::from_utf8(a)).collect::<Result<Vec<_>, _>>();
+    let (Ok(args), Some(program), Some(dir)) = (args, command.program.to_str(), command.dir.to_str()) else {
+        return Err("its program, its folder or its own entry has a name that is not text".into());
+    };
     let failed = |e: rune_dbus::Error| launch::printable(&e.to_string());
     let array = |of: &str, values: Vec<Value>| Ok::<_, String>(Value::Array(Signature::new(of).map_err(|e| e.to_string())?, values));
     let text = |s: &str| Value::Str(s.to_string());
-    let line = vec![text(program), array("s", args.iter().map(|a| text(a)).collect())?, array("s", vec![text("no-env-expand")])?];
+    let line = vec![text(program), array("s", args.into_iter().map(text).collect())?, array("s", vec![text("no-env-expand")])?];
     let properties: Vec<(String, Value)> = vec![
         ("Type".into(), text("exec")),
         ("ExitType".into(), text("cgroup")),
         ("ExecStartEx".into(), array("(sasas)", vec![Value::Struct(line)])?),
         ("WorkingDirectory".into(), text(dir)),
         ("Slice".into(), text("app.slice")),
+        ("Restart".into(), text("no")),
         // Gone with its last process, however that one ended.
         ("CollectMode".into(), text("inactive-or-failed")),
     ];
@@ -1360,19 +1385,30 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
     if !handing.may_go() {
         return Ok(Handed::NotHanded);
     }
+    let unknown = |why: &str| {
+        eprintln!("kit: {} may have started, or not ({unit}): {why}", launch::printable(id));
+        Ok(Handed::NoAnswer)
+    };
     let deadline = Instant::now() + BEGUN_WITHIN;
     let job: ObjectPath = match conn.call(Some(manager), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartTransientUnit", &(unit.as_str(), "fail", properties, auxiliary), BEGUN_WITHIN) {
         Ok(job) => job,
-        // The manager may have it, and start it yet.
-        Err(e) if launch::after_call(call_error(&e).as_deref()) == AfterCall::Unknown => return Ok(Handed::NoAnswer),
-        Err(e) => return Err(format!("the user manager would not start it ({})", failed(e))),
+        Err(e) if launch::proves_no_start(call_error(&e).as_deref()) => return Err(format!("the user manager would not start it ({})", failed(e))),
+        Err(e) => return unknown(&format!("the user manager answered {}", failed(e))),
     };
     loop {
+        // Asked here and not only of the wait, which gives what has already come, the time past or not:
+        // the ends of other jobs, one after another, would go on for ever.
         let left = deadline.saturating_duration_since(Instant::now());
-        let Ok(signal) = conn.wait_signal(ended, Some(left), None) else { return Ok(Handed::NoAnswer) };
+        let signal = if left.is_zero() { None } else { conn.wait_signal(ended, Some(left), None).ok() };
+        let Some(signal) = signal else { return unknown("the user manager did not say in time") };
         match signal.decode_body::<(u32, ObjectPath, String, String)>() {
             Ok((_, which, _, how)) if which == job => {
-                return if how == "done" { Ok(Handed::Taken) } else { Err(format!("its unit {unit} did not start ({}): the journal has why", launch::printable(&how))) };
+                let how = how.as_str();
+                return match how {
+                    "done" => Ok(Handed::Taken),
+                    _ if launch::never_ran(how) => Err(format!("its unit {unit} did not start ({how}): the journal has why")),
+                    _ => unknown(&format!("its job ended as {}", launch::printable(how))),
+                };
             }
             _ => {}
         }

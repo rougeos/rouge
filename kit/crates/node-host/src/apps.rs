@@ -96,6 +96,7 @@ impl From<Outcome> for AppsAnswer {
             Outcome::NameNotCarried(app) => of_app("nameNotCarried", app),
             Outcome::Refused(RefusedBy::App(app)) => AppsAnswer { reason: Some("byApp".into()), ..of_app("refused", app) },
             Outcome::Refused(RefusedBy::NotInHome(app)) => AppsAnswer { reason: Some("notInHome".into()), ..of_app("refused", app) },
+            Outcome::Refused(RefusedBy::TemporaryFolder) => AppsAnswer { reason: Some("temporaryFolder".into()), ..answer("refused") },
             Outcome::Refused(RefusedBy::Sandbox) => AppsAnswer { reason: Some("sandboxed".into()), ..answer("refused") },
             Outcome::NoAnswer(app) => of_app("noAnswer", app),
             Outcome::StartFailed(app) => of_app("startFailed", app),

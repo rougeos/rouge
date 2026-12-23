@@ -92,6 +92,7 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
         libc::sigfillset(&mut all);
         libc::pthread_sigmask(libc::SIG_SETMASK, &all, &mut before);
     }
+    let held_by = Instant::now() + HELD_WITHIN;
     // SAFETY: the child calls `child` alone, which keeps to calls that are safe there and never
     // returns; every pointer it is given lives in this frame, which the child has a copy of.
     let first = unsafe { _Fork() };
@@ -103,9 +104,10 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
     unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, &before, ptr::null_mut()) };
     forked.map_err(NotStarted::Process)?;
     drop(theirs);
-    reap(first);
+    let said = hear(ours.as_raw_fd(), held_by);
+    reap(first, held_by);
 
-    let pid = match hear(ours.as_raw_fd(), HELD_WITHIN) {
+    let pid = match said {
         Ok(Some((HELD, pid))) => pid as u32,
         Ok(Some((_, errno))) => return Err(NotStarted::Process(io::Error::from_raw_os_error(errno))),
         Ok(None) => return Err(NotStarted::Process(io::Error::other("the new process ended before it was ready"))),
@@ -120,8 +122,9 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
             return Err(NotStarted::Program(e));
         }
     }
-    match hear(ours.as_raw_fd(), BEGUN_WITHIN) {
-        // Closed as the program began.
+    match hear(ours.as_raw_fd(), Instant::now() + BEGUN_WITHIN) {
+        // Closed as the program began. Closed too if the held process was killed in the moment between
+        // the word and the program, which nothing here can tell apart.
         Ok(None) => Ok(pid),
         Ok(Some((_, errno))) => Err(NotStarted::Program(io::Error::from_raw_os_error(errno))),
         Err(_) => Err(NotStarted::Late),
@@ -199,16 +202,16 @@ unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *co
 /// One message to the caller, from the new process.
 ///
 /// # Safety
-/// As [`child`]: it makes one system call and allocates nothing.
+/// As [`child`]: it makes system calls alone and allocates nothing.
 unsafe fn say(link: RawFd, what: u8, number: c_int) {
     let n = number.to_ne_bytes();
     let message = [what, n[0], n[1], n[2], n[3]];
-    unsafe { libc::send(link, message.as_ptr().cast(), message.len(), libc::MSG_NOSIGNAL) };
+    // Again when a signal came in between: a failure that is not said looks like a program that began.
+    unsafe { while libc::send(link, message.as_ptr().cast(), message.len(), libc::MSG_NOSIGNAL) < 0 && *libc::__errno_location() == libc::EINTR {} }
 }
 
 /// The new process's next message: what it is and its number; None once it has closed its end.
-fn hear(link: RawFd, within: Duration) -> io::Result<Option<(u8, c_int)>> {
-    let deadline = Instant::now() + within;
+fn hear(link: RawFd, deadline: Instant) -> io::Result<Option<(u8, c_int)>> {
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         let mut poll = libc::pollfd { fd: link, events: libc::POLLIN, revents: 0 };
@@ -251,10 +254,26 @@ fn pair() -> io::Result<(OwnedFd, OwnedFd)> {
     Ok((above(&ours)?, above(&theirs)?))
 }
 
-/// Waits for the first process, which ends as soon as it has made the second.
-fn reap(first: libc::pid_t) {
-    // SAFETY: a child of ours that nothing else waits for (Node waits for its own by number).
-    while unsafe { libc::waitpid(first, ptr::null_mut(), 0) } < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {}
+/// Takes the end of the first process, which comes as soon as it has made the second. One that something
+/// holds back is ended at `deadline`, and its end then taken on a thread of its own.
+fn reap(first: libc::pid_t, deadline: Instant) {
+    let wait = move |options| loop {
+        // SAFETY: a child of ours that nothing else waits for (Node waits for its own by number).
+        let ended = unsafe { libc::waitpid(first, ptr::null_mut(), options) };
+        if ended >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return ended != 0;
+        }
+    };
+    while !wait(libc::WNOHANG) {
+        if Instant::now() >= deadline {
+            // SAFETY: still a child of ours, for its end has not been taken: the number is its own.
+            unsafe { libc::kill(first, libc::SIGKILL) };
+            // With no thread to be had it stays on the system's list until this process ends.
+            let _ = std::thread::Builder::new().name("kit-start-reap".into()).spawn(move || wait(0));
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// The strings' addresses, ended by a null, as the system's call takes them.

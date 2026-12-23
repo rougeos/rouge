@@ -934,6 +934,21 @@ pub fn after_call(error: Option<&str>) -> AfterCall {
     }
 }
 
+/// Whether an error of the user manager's answer to `StartTransientUnit` proves that it starts nothing:
+/// it did not get the call, or refused it before there was a job. An error with no name of its own (no
+/// memory) can come after that, with the job in place, so any other is no proof. `error` as for
+/// [`after_call`].
+pub fn proves_no_start(error: Option<&str>) -> bool {
+    const DBUS: [&str; 8] = ["ServiceUnknown", "NameHasNoOwner", "AccessDenied", "InvalidArgs", "PropertyReadOnly", "UnknownMethod", "UnknownInterface", "UnknownObject"];
+    error.is_some_and(|e| e.starts_with("org.freedesktop.systemd1.") || e.strip_prefix("org.freedesktop.DBus.Error.").is_some_and(|e| DBUS.contains(&e)))
+}
+
+/// Whether a start job of the user manager's that ended as `result` proves that its program never ran
+/// and will not. A job that was canceled or ran out of time does not: its unit may go on starting.
+pub fn never_ran(result: &str) -> bool {
+    matches!(result, "failed" | "dependency" | "skipped" | "assert" | "unsupported")
+}
+
 /// When a refusal is written to the app's log: once a second for each reason, the next line
 /// saying how many were not written, so that no caller can write to the log without bound.
 #[derive(Default)]
@@ -1221,6 +1236,18 @@ mod tests {
         for bad in ["new-window,,go-to:text", "new-window,", ",new-window", ",", "go,go:text", "go,go"] {
             assert!(parse_actions(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_what_proves_it_is_taken_for_a_program_that_never_ran() {
+        for name in ["org.freedesktop.systemd1.UnitExists", "org.freedesktop.DBus.Error.InvalidArgs", "org.freedesktop.DBus.Error.NameHasNoOwner"] {
+            assert!(proves_no_start(Some(name)), "{name}");
+        }
+        for name in [None, Some("org.freedesktop.DBus.Error.NoMemory"), Some("org.freedesktop.DBus.Error.NoReply"), Some("org.freedesktop.DBus.Error.Disconnected"), Some("System.Error.EIO"), Some("InvalidArgs")] {
+            assert!(!proves_no_start(name), "{name:?}");
+        }
+        assert!(["failed", "dependency", "skipped"].into_iter().all(never_ran));
+        assert!(!["done", "canceled", "timeout", "collected", "", "a new one"].into_iter().any(never_ran));
     }
 
     #[test]

@@ -10,7 +10,7 @@ import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -42,6 +42,9 @@ Object.assign(process.env, {
   XDG_DATA_DIRS: at("installed"),
   KIT_TEST_IMAGE_SHARE: at("image"),
   KIT_TEST_MIME_DIR: at("image/mime"),
+  // In place of /tmp, where all of this is; and no user manager, unless a test says there is one.
+  KIT_TEST_OWN_FOLDER: at("temporary"),
+  KIT_TEST_USER_MANAGER: "0",
   KIT_PROBE: "ours",
   SESSION_PROBE: "the session's",
 });
@@ -255,6 +258,7 @@ test("with a user manager, a program is a service of the manager's and has nothi
       ExecStartEx: [[at("bin/service"), [at("bin/service"), "--one", "two words", path], ["no-env-expand"]]],
       WorkingDirectory: at("bin"),
       Slice: "app.slice",
+      Restart: "no",
       CollectMode: "inactive-or-failed",
     });
     const [, , , surroundings] = await report("service");
@@ -263,7 +267,10 @@ test("with a user manager, a program is a service of the manager's and has nothi
     assert.equal(Number(readFileSync(at("bin/service.parent"), "utf8")), manager.pid);
     // The bus carries text alone: nothing is asked of the manager.
     rmSync(at("asked.json"));
-    assert.deepEqual(await openFile(file(Buffer.from([0xff, ...Buffer.from(".kit")]))), { kind: "nameNotCarried", app: { id, name: id } });
+    const notText = file(Buffer.from([0xff, ...Buffer.from(".kit")]));
+    assert.deepEqual(await openFile(notText), { kind: "nameNotCarried", app: { id, name: id } });
+    entry(id, `Exec=${at("bin/service")} %u`);
+    assert.deepEqual(await openFile(notText), { kind: "nameNotCarried", app: { id, name: id } }, "its address is text, it is not");
     assert.ok(!existsSync(at("asked.json")));
     entry(id, `Exec=${put(at("bin/bad"), "no program", 0o755)} %f`);
     assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } });
@@ -318,6 +325,69 @@ test("a user manager that does not answer may have started the program: it is no
   }
 });
 
+test("a start is said to have failed only when the manager's answer proves it", { skip }, async () => {
+  const id = "org.example.Exec";
+  const app = { id, name: id };
+  entry(id, `Exec=${program("unsure")} %f`);
+  const answers = [
+    ["job:canceled", "noAnswer"],
+    ["job:timeout", "noAnswer"],
+    ["error:org.freedesktop.DBus.Error.NoMemory", "noAnswer"],
+    ["job:dependency", "startFailed"],
+    ["error:org.freedesktop.systemd1.UnitExists", "startFailed"],
+    ["job", "noAnswer"],
+  ];
+  const manager = await standIn("manager", at("unsure.json"), ...answers.map(([answer]) => answer));
+  try {
+    for (const [answer, kind] of answers) assert.deepEqual(await openFile(file("unsure.kit")), { kind, app }, answer);
+    assert.ok(!existsSync(at("bin/unsure.report")));
+  } finally {
+    manager.kill("SIGKILL");
+  }
+});
+
+test("a user manager that is not there for a moment is waited for, and this app never takes its place", { skip }, async () => {
+  const id = "org.example.Exec";
+  const app = { id, name: id };
+  entry(id, `Exec=${program("waited", 'echo $PPID >"$0.part"; mv "$0.part" "$0.parent"')} %f`);
+  const path = file("waited.kit");
+  process.env.KIT_TEST_USER_MANAGER = "1";
+  let manager;
+  try {
+    const stop = new AbortController();
+    const givenUp = openFile(path, { signal: stop.signal });
+    await sleep(300);
+    stop.abort();
+    assert.deepEqual(await givenUp, { kind: "canceled" });
+    assert.deepEqual(await openFile(path), { kind: "startFailed", app });
+    assert.ok(!existsSync(at("bin/waited.report")));
+    const asked = openFile(path);
+    await sleep(500);
+    manager = await standIn("manager", at("waited.json"));
+    assert.deepEqual(await asked, { kind: "delivered", app });
+    await until(() => existsSync(at("bin/waited.parent")), "report of its parent");
+    assert.equal(Number(readFileSync(at("bin/waited.parent"), "utf8")), manager.pid);
+  } finally {
+    process.env.KIT_TEST_USER_MANAGER = "0";
+    manager?.kill("SIGKILL");
+  }
+});
+
+test("a file in a temporary folder is given to no app, started or on the bus", { skip }, async () => {
+  const refused = { kind: "refused", reason: "temporaryFolder" };
+  const path = put(at("temporary/a.kit"), "");
+  symlinkSync(path, at("files/leads-there.kit"));
+  entry("org.example.Exec", `Exec=${program("temporary")} %f`);
+  entry("org.example.OnBus", "DBusActivatable=true");
+  service("org.example.OnBus", `echo >${at("temporary.started")}; exit 1`);
+  for (const one of [path, at("files/leads-there.kit")]) {
+    for (const id of ["org.example.Exec", "org.example.OnBus"]) assert.deepEqual(await openFileWith(one, id), refused);
+    assert.deepEqual(await openFile(one), refused);
+    assert.deepEqual(await appsForFile(one), refused);
+  }
+  assert.ok(!existsSync(at("bin/temporary.report")) && !existsSync(at("temporary.started")));
+});
+
 test("no app, several, a choice that is gone, and no file", { skip }, async () => {
   const path = file("c.kit");
   assert.deepEqual(await openFile(path), { kind: "noApp", fileKind: KIND, reason: "noDefault" });
@@ -333,6 +403,10 @@ test("no app, several, a choice that is gone, and no file", { skip }, async () =
   forget(a.id);
   assert.deepEqual(await openFile(path), { kind: "needsChoice", fileKind: KIND, apps: [b], reason: "savedAppUnavailable" });
   assert.deepEqual(await openFileWith(path, a.id), { kind: "appMissing" });
+  // Its entry is there, its program is not, and its line takes no file.
+  entry(a.id, `Exec=${at("bin/gone")}`);
+  assert.deepEqual(await openFileWith(path, a.id), { kind: "appMissing" });
+  forget(a.id);
   assert.equal((await appsForFile(path)).reason, "savedAppUnavailable");
   rmSync(at("config/mimeapps.list"));
   assert.equal((await appsForFile(path)).defaultFrom, "onlyApp");

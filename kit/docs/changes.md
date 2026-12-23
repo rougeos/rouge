@@ -46,6 +46,8 @@ Each entry says what changed, and one of:
   - An app opened this way is a service of its own: it goes on when yours ends, and has none of your
     app's folders or variables.
   - An app that opens only what is in Home says so: `refused`, with the reason `notInHome`.
+  - A file in `/tmp` or `/var/tmp` is given to no app, which may have a folder of its own there: `refused`,
+    with the reason `temporaryFolder` and no `app`, from `appsForFile` too. Say that a copy elsewhere opens.
   - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
     root, and build the native module again.
 

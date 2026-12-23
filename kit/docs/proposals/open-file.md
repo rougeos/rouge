@@ -53,7 +53,7 @@ export type AppsResult =
     }
   | { readonly kind: "fileMissing" }
   | { readonly kind: "fileUnreadable"; readonly code: string | undefined }
-  | { readonly kind: "refused"; readonly reason: "sandboxed" };
+  | { readonly kind: "refused"; readonly reason: "temporaryFolder" | "sandboxed" };
 ```
 
 - **A name that is not text** is passed as bytes: Files already builds that `Buffer` from its row's
@@ -75,14 +75,14 @@ export type AppsResult =
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or the app was started with it. Never "opened": the app may still decline it. |
 | `canceled` | | The caller gave the request up before anything was handed over; from step 2, also the person who dismissed the chooser. |
-| `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`; `savedAppUnavailable`, the app the person chose is gone or no longer opens this kind; or `choicesUnreadable`, the list of their choices cannot be read. In the last two `apps` may hold only one. |
+| `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`; `savedAppUnavailable`, the app the person chose is gone or no longer opens this kind; or `choicesUnreadable`, the list of their choices cannot be read. In all three `apps` may hold only one. |
 | `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed or did not answer. Found before any app starts. |
 | `appMissing` | | `openFileWith` only: that app is no longer installed, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | `openFileWith`: the app does not declare this kind. Either call: the running app refused it for that. |
 | `nameNotCarried` | `app` | This app cannot be given this name, because it is not text or is too long. |
-| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not (T630). `byApp`: the app refused for another reason, such as too many calls. `sandboxed`, with no `app`: the caller runs in a sandbox. |
+| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not (T630). `byApp`: the app refused for another reason, such as too many calls. With no `app`, from `appsForFile` too: `temporaryFolder`, the file is in `/tmp` or `/var/tmp`; `sandboxed`, the caller runs in a sandbox. |
 | `noAnswer` | `app` | The app was asked and did not answer in time. It may have the file: nothing is sent again. |
 | `startFailed` | `app` | The app could not be started, or needs a terminal. |
 
@@ -101,7 +101,13 @@ export type AppsResult =
 - **A call can take about 35 seconds**: 10 for a disk that wakes slowly, 10 for the app's unit to
   start and 12 for the app's answer. The caller shows that it waits, and does not send the same open
   twice. Its `signal` gives the request up: `canceled` when nothing was handed over, which then never
-  is, and `noAnswer` when the file was already on its way.
+  is, and `noAnswer` when the file was already on its way. An app that was being started for it may still
+  open, without the file.
+- **A file in a temporary folder is given to no app.** A unit can have a `/tmp` and a `/var/tmp` of its own,
+  so the same path can be another file for the app that opens it, on the bus or started. Whether the two
+  have the same folder cannot be asked: from a private one the system does not let us look at another
+  process's. So every file there is refused, before anything starts, and one that a link leads to through
+  such a folder. Files says so, and that a copy elsewhere opens.
 - **A sandboxed caller gets `refused`** until the way through the portal is ruled on. Nothing is read
   or started for it: what it could read is its sandbox's, not the system's.
 - **`fileKind` is a MIME type, for code and never to show.** A few names match two kinds equally:
@@ -141,12 +147,16 @@ one we have, and GIO is not linked or run: this step writes no default.
   - It begins with the session's variables, as an app that the launcher starts, and with none of the
     caller's. What it prints goes to the journal under its own unit.
   - The manager says when the program has begun, or that it could not. The unit stays until its last
-    process ends, so a program that hands over to another of its own is not cut short.
+    process ends, so a program that hands over to another of its own is not cut short, and it is never
+    run a second time (`Restart=no`).
+  - `startFailed` is said only for an answer that proves that the program never ran. A job that was
+    canceled or ran out of time, and an error that can come once there is a job, are `noAnswer`.
   - Its arguments go as they are: the manager is told not to put variables in them.
-- **In a session with no user manager** (a test's, a system of another kind) the caller starts the program
+- **On a system that has no user managers** (a test's, one that systemd did not start) the caller starts the program
   itself, out of its own session and with none of its open files, of the framework's variables or of what
   the caller's unit gave it alone (`TMPDIR` among them). A bus that is there and does not answer is a
-  failure, and nothing starts.
+  failure, and nothing starts. On a system that has them, a manager that is not on the bus for a moment is
+  waited for, 10 seconds at most, and the caller never starts the program in its place.
 - **The person's folders, when the caller has its own.** An app with a data and a cache folder of its own
   (T756) has the session's beside them, as `HOST_XDG_DATA_HOME` and the like. The person's entries and
   choices are read there, and a program that the caller starts itself gets those.
@@ -172,8 +182,9 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
   opened, and the refusing entry is never offered or started. An editor of plain text is offered for the
   kinds of the image's list, and for no other.
 - Whose choice the default is, and an open once in a chosen app while the choices cannot be read.
-- A name that is not text gives `nameNotCarried`; without a user manager it reaches an `Exec` app byte
-  for byte.
+- A name that is not text gives `nameNotCarried`, also where its address would be text; without a user
+  manager it reaches an `Exec` app byte for byte.
+- A file in a temporary folder, or reached through one by a link, is refused and starts nothing.
 - Every result in the table but `canceled`, each by a case that causes it.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
@@ -208,22 +219,30 @@ holds that now.
   the app would get a path that its sandbox cannot see.
 - The image's own three entries are all taken or have no kind (read by the OS coordinator).
 
-**Not run yet:** a real user manager, since the build machine's container has none, so an app's own scope
-was tried only in part (a held process, on the image, by the OS coordinator); a real Flatpak; Files' own
-unit as the caller.
+**Read on the image** (x86_64, 2026-12-23, by the OS coordinator, in a person's session): a caller with
+`PrivateTmp=yes` asked the user manager for exactly what our code asks. The started program had the mount
+and user namespaces of an ordinary service, not the caller's; it saw nothing of the caller's `/tmp` and had
+none of its variables. It ran as `app-<id>@<number>.service` in `app.slice`, and left no unit behind.
+
+**Not run yet:** our own code against a real user manager. The build machine and the hosted runner have none
+and let no process make a namespace, so there a stand-in takes the manager's part, and the check of the
+namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are read once this is in an image.
 
 ## What the reader decides beyond the specification
 
 - An entry with no place for a file in its `Exec` line, or one that needs a terminal, is not offered:
   the file would be lost, and there is no terminal of ours to open.
 - **A place for a file stands alone, or ends an option** that has no quotes in it (`%f`, `--file=%f`,
-  `-o%f`). Anywhere else, or with a percent sign inside quotes, the line is unusable: in `sh -c 'view
+  `-o%f`; `%F` and `%U`, which stand for several files, only alone). Anywhere else, or with a percent sign inside quotes, the line is unusable: in `sh -c 'view
   '%f` a shell would read the file's name as a command.
 - **Nor may the name be the very thing that a shell runs:** in a line that names a shell, what follows a
   `-c` (`sh -c %f`, also behind `env` or as a Flatpak's `--command=sh`). A name that a shell only passes on
   is an argument as any other: `sh -c 'view "$1"' sh %f` is taken.
 - **The person's choice is the first app of its line.** If that one is gone, the person is asked and the
-  next is not taken. A file whose name gives it two kinds with two different choices asks too.
+  next is not taken.
+- **A file whose name gives it two kinds:** each kind is answered by itself, by the person's line for it or
+  else the image's, and two answers that differ ask. An app that is not there is an answer still, and a kind
+  that the image refuses asks. A kind that no line names has no answer, and leaves the other's.
 - **`text/plain` counts for the image's text kinds,** and for no other: scripts, JSON and the like, 37 today,
   in `/usr/share/rouge/default-apps/text-kinds.list` (T576). An editor that declares only `text/plain` is
   offered for them, as the image's own tools do. Without the list, only a kind declared by name counts.
@@ -241,9 +260,10 @@ unit as the caller.
   coordinator, T701). Reading alone is possible: this code would give the document itself, with that right
   only, and start the app with the path it got. Which apps get which right is the owner's question on T625,
   the same as for an Open dialog. Until it is answered, no app may say that it cannot change the file.
-- **An app started by its `Exec` line cannot get a name that is not text** in `%f`: the bus to the service
-  manager carries only text. The answer is `nameNotCarried`, and nothing starts. A line with `%u` is not
-  concerned, since a link is always plain letters.
+- **A name that is not text goes to no app where there is a user manager:** the bus carries only text. The
+  answer is `nameNotCarried`, and nothing starts. An app that takes an address (`%u`) could be given one,
+  since an address is always plain letters; it is held to the same rule, so that the answer for a file does
+  not hang on how an app's entry is written.
 - **A display that the service manager does not know** is not passed on: in a session run inside another
   one, in development, an app started by its `Exec` line shows in the outer one.
 - **An app that answers with the bus's own errors** is asked again until the 10 seconds end. The errors

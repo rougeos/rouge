@@ -1,12 +1,13 @@
 """Stand-ins on the session bus of openFile.test.mjs, for what no test container has.
 
-    python3 standIn.py manager FILE [silent]
+    python3 standIn.py manager FILE [ANSWER ...]
     python3 standIn.py ending ID MS
 
 - `manager`: the person's service manager, for the one call that starts a program: it writes what it
   was asked to FILE, as JSON, starts the program as it was told, and says how that went once its
-  answer is sent, after the same for a job that is not ours. `silent`: it starts nothing and never
-  answers.
+  answer is sent, after the same for a job that is not ours. Each ANSWER is for one call, in order, and
+  then it starts nothing: `silent` never answers, `error:NAME` answers with that error, `job:RESULT` with
+  a job that ends so, and `job` with one whose end is never told.
 - `ending`: an app that is asked to open a file as it ends. It answers so after MS milliseconds, and
   its name is free again.
 
@@ -86,7 +87,7 @@ def serve(name, path, xml, interface, on_call):
         iterate(None, 1)
 
 
-def manager(file, is_silent):
+def manager(file, answers):
     path = "/org/freedesktop/systemd1"
     interface = "org.freedesktop.systemd1.Manager"
 
@@ -95,15 +96,23 @@ def manager(file, is_silent):
         asked = dict(properties)
         with open(file, "w") as f:
             json.dump({"unit": unit, "mode": mode, "properties": asked}, f)
-        if is_silent:
+        kind, _, how = answers.pop(0).partition(":") if answers else ("start", "", "")
+        if kind == "silent":
             return
-        program, args, _flags = asked["ExecStartEx"][0]
-        try:
-            subprocess.Popen(args, executable=program, cwd=asked["WorkingDirectory"], stdin=subprocess.DEVNULL)
-            how = "done"
-        except OSError:
-            how = "failed"
+        if kind == "error":
+            refuse(invocation, how.encode(), b"as the test asks")
+            return
+        if kind == "start":
+            program, args, _flags = asked["ExecStartEx"][0]
+            try:
+                subprocess.Popen(args, executable=program, cwd=asked["WorkingDirectory"], stdin=subprocess.DEVNULL)
+                how = "done"
+            except OSError:
+                how = "failed"
         answer(invocation, variant("(objectpath '%s/job/7',)" % path))
+        if not how:
+            flush(conn, None, None)
+            return
         for job, result in ((6, "failed" if how == "done" else "done"), (7, how)):
             text = "(uint32 %d, objectpath '%s/job/%d', '%s', '%s')" % (job, path, job, unit.replace("\\", "\\\\"), result)
             emit(conn, None, path.encode(), interface.encode(), b"JobRemoved", variant(text), None)
@@ -123,6 +132,6 @@ def ending(name, ms):
 
 
 if sys.argv[1] == "manager":
-    manager(sys.argv[2], sys.argv[3:] == ["silent"])
+    manager(sys.argv[2], sys.argv[3:])
 else:
     ending(sys.argv[2], int(sys.argv[3]))
