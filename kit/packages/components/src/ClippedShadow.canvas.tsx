@@ -37,20 +37,21 @@ const Pair = tiwi.view`
   gap-4
 `;
 
-// Wide enough for the shadow, and cut there: no plate has any of the next one's.
+// Room for the shadow, cut at the plate's edge: no plate has any of the next one's. All of them fit
+// in one snapshot, which is 1096 pt high at most.
 const Plate = tiwi.view`
   flex
   flex-col
   items-start
-  p-[60px]
-  w-[340px]
+  p-[40px]
+  w-[300px]
   overflow-hidden
   bg-[#808080]
 
   ${{
     layout: {
-      floating: "h-[220px]",
-      squeezed: "h-[180px]",
+      floating: "h-[150px]",
+      squeezed: "h-[140px]",
     },
   }}
 `;
@@ -120,8 +121,8 @@ const Box = tiwi.view`
       `,
       floating: `
         absolute
-        start-[60px]
-        top-[60px]
+        start-[40px]
+        top-[40px]
         flex
         flex-col
         w-[180px]
@@ -208,7 +209,7 @@ export const ClippedShadow = entry("Shadows: on boxes that clip their content", 
     <ClippedPair name="bordered" layout="bordered">{id => <><Red $size="whole" testID={`${id}-1`} /><EndCorner testID={`${id}-2`} /></>}</ClippedPair>
     <ClippedPair name="wrapped" layout="wrapped">{id => [1, 2, 3].map(i => <Red key={i} $size="small" testID={`${id}-${i}`} />)}</ClippedPair>
     <ClippedPair name="shaped" layout="shaped">{id => <Red $size="half" testID={`${id}-1`} />}</ClippedPair>
-    <ClippedPair name="floating" layout="floating">{id => <><Red $size="small" testID={`${id}-1`} /><Text testID={`${id}-2`}>As high as these lines, which wrap at its width</Text></>}</ClippedPair>
+    <ClippedPair name="floating" layout="floating">{id => <><Red $size="small" testID={`${id}-1`} /><Text testID={`${id}-2`}>As high as this line</Text></>}</ClippedPair>
     <ClippedPair name="squeezed" layout="squeezed">{id => [1, 2, 3].map(i => <Red key={i} $size="small" testID={`${id}-${i}`} />)}</ClippedPair>
   </Pairs>
 ), { group: "Lab/Fixtures", size: "content" });

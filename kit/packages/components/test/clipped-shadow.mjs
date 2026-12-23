@@ -43,6 +43,7 @@ for (const name of NAMES) {
   for (const look of ["light", "dark"]) {
     const pic = readPng(join(dir, `${slug}.${look}.png`), scale);
     const plate = box(`${name}-plain-plate`);
+    if ((plate[1] + plate[3]) * scale > pic.h) { check(`clipped-shadow.${name}.${look}`, false, `its plate ends at ${plate[1] + plate[3]} pt, below the picture's ${pic.h / scale}`); continue; }
     const ground = at(pic, Math.round((plate[0] + 2) * scale), Math.round((plate[1] + 2) * scale));
     const below = ([x, y, w, h]) => ground[0] - at(pic, Math.round((x + w / 2) * scale), Math.round((y + h + 4) * scale))[0];
     check(`clipped-shadow.${name}.${look}.shadow`, below(cast) >= 10 && Math.abs(below(plain)) <= 1, `4 pt below, ${below(cast)} levels darker than the plate; without a shadow ${below(plain)}`);
