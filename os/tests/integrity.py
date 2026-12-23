@@ -3391,7 +3391,7 @@ def t_play():
              "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, read-only with "
              "Node's SQLite as the user) holds exactly one row it did not hold before, whose path is g8-open-<hex>. "
              "The window's title is recorded, not judged. Temporary folders (T657), in the first session before the "
-             "launches: the main process of every active app-*.service of the user (Files', Tasks', the demo's, a "
+             "launches: the main process of every active app-*.service of the user (Files', the demo's, a "
              "transient one whose name holds an escaped '-', and one that this one starts with systemd-run) has TMPDIR "
              "$XDG_RUNTIME_DIR/app-tmp/<its own unit's name without .service>, a directory of the user's, mode 700, and "
              "PrivateTmp=no; the two transient ones stopped, their folders are gone; and in the next session Files' is "
@@ -4325,8 +4325,9 @@ def t_play():
         _, o_t = v.run(f"chmod 644 /run/g7/app-tmp.sh; {mgr} bash /run/g7/app-tmp.sh 2>&1", timeout=90)
         tmp_units = {x[1]: x[2:] for x in (line.split("|") for line in o_t.splitlines()) if x[0] == "unit" and len(x) == 5}
         checks8["every app has a temporary folder of its own, named in TMPDIR, gone when it stops"] = (
+            # Not Tasks: G7 has closed it by now.
             {files_unit, "app-org.example.t\\x2dmp@1.service", "app-org.example.kid@1.service"} <= set(tmp_units)
-            and all(any(n.startswith(f"app-{a}@") for n in tmp_units) for a in ("com.rougeos.Tasks", "com.rougeos.Demo"))
+            and any(n.startswith("app-com.rougeos.Demo@") for n in tmp_units)
             and all(x == ["no", f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
                     for n, x in tmp_units.items())
             and re.search(r"^left=0$", o_t, re.M) is not None)
