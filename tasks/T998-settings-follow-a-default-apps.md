@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:48Z
+updated: 2026-12-23T20:22Z
 blocked: Awaiting the Kit train on both Linux targets and coordinator landing.
 parent: T645
 ---
@@ -46,3 +46,4 @@ Prepare the smallest reusable nonvisual logic in the Settings app with controlle
 - 2026-12-23T19:44Z blocked: Awaiting the Kit train on both Linux targets and coordinator landing.
 - 2026-12-23T19:44Z Verified the signed commit b5791ba6a matches the reviewed diff and sent it to Kit for a joint Linux run. T645 will connect the actual lookup when T999 is available.
 - 2026-12-23T19:48Z Kit confirmed b5791ba6a is on the list for the fifth joint run.
+- 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in ff936768e matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.

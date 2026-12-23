@@ -208,6 +208,8 @@ pub struct Comp {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Comp>,
     pub data_device_state: DataDeviceState,
+    /// How much of each copy's list of types is kept (copied.rs).
+    pub copied: crate::copied::Lists,
     pub fractional_scale_state: FractionalScaleManagerState,
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
@@ -495,6 +497,7 @@ impl Comp {
             output_manager_state,
             seat_state,
             data_device_state,
+            copied: Default::default(),
             fractional_scale_state,
             viewporter_state,
             presentation_state,
@@ -3062,11 +3065,17 @@ impl OutputHandler for Comp {}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
 // As Smithay's `delegate_dispatch2!` writes them, with `after_request`.
-impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp {
+impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp
+where
+    I::Request: 'static,
+{
     fn request(
         state: &mut Self, client: &Client, resource: &I, request: I::Request, data: &U, dh: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
+        if crate::copied::announces(&request).is_some_and(|bytes| !state.copied.add(resource.id(), bytes)) {
+            return;
+        }
         data.request(state, client, resource, request, dh, init);
         if crate::clients::leaves_descriptors(I::interface().name) {
             crate::clients::after_request(state);
@@ -3074,6 +3083,9 @@ impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp {
     }
 
     fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &U) {
+        if crate::copied::counted(I::interface().name) {
+            state.copied.gone(&resource.id());
+        }
         data.destroyed(state, client, resource);
     }
 }
