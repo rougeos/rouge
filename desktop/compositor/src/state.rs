@@ -60,6 +60,7 @@ use smithay::{
         selection::{
             SelectionHandler,
             data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
+            ext_data_control::{DataControlHandler, DataControlState},
         },
         shell::{
             wlr_layer::{
@@ -205,6 +206,8 @@ pub struct Comp {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Comp>,
     pub data_device_state: DataDeviceState,
+    /// The clipboard with no window, for programs in no sandbox (T1008).
+    pub data_control_state: DataControlState,
     pub fractional_scale_state: FractionalScaleManagerState,
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
@@ -424,6 +427,9 @@ impl Comp {
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let data_device_state = DataDeviceState::new::<Self>(&dh);
+        // Without the part for text that is only selected (None: D240). Who is
+        // offered it is globals.rs's to say, as of every global.
+        let data_control_state = DataControlState::new::<Self, _>(&dh, None, |_| true);
         let fractional_scale_state = FractionalScaleManagerState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         // No `wp_single_pixel_buffer`: Smithay draws its buffers as solid
@@ -492,6 +498,7 @@ impl Comp {
             output_manager_state,
             seat_state,
             data_device_state,
+            data_control_state,
             fractional_scale_state,
             viewporter_state,
             presentation_state,
@@ -2964,6 +2971,12 @@ impl SelectionHandler for Comp {
 impl DataDeviceHandler for Comp {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
         &mut self.data_device_state
+    }
+}
+
+impl DataControlHandler for Comp {
+    fn data_control_state(&mut self) -> &mut DataControlState {
+        &mut self.data_control_state
     }
 }
 

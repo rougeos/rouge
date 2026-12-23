@@ -297,8 +297,11 @@ shares no build with the renderer.
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
   shell's processes only (below, and "Security notes").
   - There is no primary selection (the owner, T609): text that is only selected is given to no
-    app, so a middle click does not paste it. Nor is there a data-control protocol, which would
-    give a client what is copied without its window having the keyboard.
+    app, so a middle click does not paste it.
+  - `ext-data-control` reads and sets what is copied with no window (T1008). It is offered to
+    programs in no sandbox only, and without its part for selected text. wl-copy and wl-paste use it
+    by themselves, for editors, tmux and scripts. Their other way is a window of one point that needs
+    the keyboard, which a window nobody asked for never gets (T511).
   - xdg-decoration answers client-side unless a client asks for server side: then it gets our
     frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
     own. Smithay at our pin sends the decoration's configure only
@@ -1379,6 +1382,13 @@ What a client can and cannot do today:
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once
   it has the focus).
+- A program in no sandbox reads what is copied, is told of each copy and sets it, at any time and with
+  nothing on the screen (`ext-data-control`, T1008). Such a program is the person (D183). An app in a
+  sandbox is not offered it, and is refused if it binds it by its number.
+  - The bridge for X11 apps (xwayland-satellite 0.8.3) does not use it: tried where it is offered, it
+    took the data device alone, so X11 apps get what is copied only while a window of theirs has the
+    keyboard. Nothing here starts the bridge yet (D118). Whoever does starts it in a security context,
+    so that a later version is not offered this for every X11 app, those in a sandbox included.
 - A client's cursor surface is drawn only up to 256 logical pixels a side and 32 surfaces; a
   cursor's or a drag icon's tree is never walked past 32 surfaces (to tell them a scale).
 - A cursor that is a picture from our theme (T106, D218; docs/cursors.md, "Pictures from our
@@ -1621,6 +1631,13 @@ moves the window under the pointer, or resizes it from an edge within 8 points (
 was `Normal`. It exists only because the rule that an app can never trap the person needs a way
 out; when the reserved key comes, it calls `take_out` and this gesture is removed. The checks use
 it (`mod_drag`), and docs/window-frames.md describes it as interim.
+
+Then copying and pasting with no window (task T1008, step `copy_tools`): a program in no sandbox reads
+what an app copied and sets what it pastes, after two letters typed quickly and long after a key; it
+makes no window and no mark, and the app keeps the keyboard all along; each is told of every copy and
+of none that is only selected; what is copied goes with the program that held it; and an app in a
+sandbox is not offered it and pastes with the keyboard only. The real tools (wl-copy, wl-paste, Neovim,
+tmux, an X11 app) are tried by hand with `test/toolkits/copy_tools.py`.
 
 ## Not in it yet
 

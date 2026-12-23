@@ -1227,7 +1227,7 @@ EVERYONE = {
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
     "zwp_idle_inhibit_manager_v1"}
-NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1"}
+NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1", "ext_data_control_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
 
 
@@ -1295,8 +1295,8 @@ def sandboxed(renderer, target, work):
 
         # Copy and paste, both ways between a program of the person's and an
         # app: what is copied. What is only selected is nobody's (no global
-        # of it in the table above), and nor is a way around the keyboard's
-        # focus (a data-control one).
+        # of it in the table above), and an app has no way around the
+        # keyboard's focus (a program of the person's has: `copy_tools`).
         for i, (who, a, b) in enumerate((("a program of the person's to an app", person, app), ("an app to a program of the person's", app, person))):
             for pr in (a, b):
                 pr("clipboard")
@@ -13112,6 +13112,101 @@ def desktop_press(renderer, target, work):
         stop(comp, log)
 
 
+def copy_tools(renderer, target, work):
+    """T1008: a program in no sandbox copies and pastes with no window
+    (ext-data-control), as wl-copy and wl-paste do for editors, tmux and
+    scripts. A window nobody asked for never gets the keyboard (T511), so that
+    way in is closed to them once the person has typed on. Here nothing of the
+    person's is touched: no window, no mark, and the keyboard stays."""
+    rt = os.path.join(work, renderer + "-copy-tools")
+    os.mkdir(rt, 0o700)
+    name = "wayland-copy-tools"
+    comp, ctl, cenv, log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PRESS_MS": "300"})
+    bare = {k: v for k, v in cenv.items() if k != "PROBE_CONTROL"}
+    probes, box = [], None
+
+    def started(env=bare):
+        probes.append(Probe(target, env))
+        return probes[-1]
+
+    def pasted(by, owner, ask_with="paste"):
+        """What `by` gets when it pastes from `owner`."""
+        asked = by(ask_with)
+        owner("control-told")  # (it reads its events)
+        return by("pasted") if asked == "asked" else asked
+
+    def typed():
+        """Two letters, one right after the other."""
+        for code in (21, 21):
+            ask(ctl, {"cmd": "test_key", "code": code})
+
+    def windows():
+        return [(w["width"], w["focused"], w["attention"]) for w in ask(ctl, {"cmd": "windows"})["windows"]]
+
+    try:
+        app = started(cenv)
+        app("toplevel 300 200 3355aa")
+        app("clipboard")
+        app("kevents")
+        app("copy one")
+        typed()
+        reads = started()
+        r = pasted(reads, app, "control-paste")
+        check(r == "text one", f"{renderer}: two letters after a copy, a program with no window reads it: {r!r} (T1008)")
+
+        typed()
+        first = started()
+        first("control-copy two")
+        r = pasted(app, first)
+        check(r == "text two", f"{renderer}: two letters typed, and a program with no window copies: the app pastes {r!r} (T1008)")
+
+        ask(ctl, {"cmd": "test_key", "code": 28})
+        time.sleep(0.6)
+        late = started()
+        late("control-copy three")
+        r = pasted(app, late)
+        check(r == "text three", f"{renderer}: so does one that starts long after the key: {r!r} (T1008)")
+        r = (windows(), app("kevents"))
+        check(r == ([(300, True, False)], "kevents -"),
+              f"{renderer}: none of it made a window or a mark, and the app kept the keyboard all along: {r} (T1008)")
+        r = (reads("control-told"), first("control-told"), late("control-told"))
+        check(r == ("told 3 something selected 0 cancelled 0", "told 3 something selected 0 cancelled 1", "told 2 something selected 0 cancelled 0"),
+              f"{renderer}: each is told of every copy, and the one whose copy was replaced of that: {r} (T1008)")
+
+        # Text that is only selected is nobody's, here too (D240).
+        late("control-selected chosen")
+        r = reads("control-told")
+        check(r == "told 3 something selected 0 cancelled 0", f"{renderer}: nobody is told of text that is only selected: {r} (T1008)")
+
+        # What is copied goes with the program that holds it, and at its word.
+        late.close()
+        r = (reads("control-told"), pasted(app, first))
+        check(r == ("told 4 nothing selected 0 cancelled 0", "nothing"), f"{renderer}: once that program ends nothing is copied: {r} (T1008)")
+        app("copy four")
+        first("control-clear")
+        r = (reads("control-told"), pasted(app, app))
+        check(r == ("told 6 nothing selected 0 cancelled 0", "nothing"), f"{renderer}: a program with no window takes a copy away: {r} (T1008)")
+
+        # An app in a sandbox has none of it: it pastes with the keyboard.
+        box = Sandbox(rt, "box", os.path.join(rt, name), engine="org.example.Sandbox", app="org.example.App")
+        inside = started(dict(cenv, WAYLAND_DISPLAY=box.path))
+        inside("clipboard")
+        first("control-copy five")
+        r = [inside("has ext_data_control_manager_v1"), inside("paste")]
+        inside("toplevel 200 100 aa3355")
+        r.append(pasted(inside, first))
+        check(r == ["no", "nothing", "text five"], f"{renderer}: an app in a sandbox is not offered this, and gets the copy once it has the keyboard: {r} (T1008)")
+        inside("copy six")
+        r = pasted(reads, inside, "control-paste")
+        check(r == "text six", f"{renderer}: what it copies a program with no window reads: {r!r} (T1008)")
+    finally:
+        for p in probes:
+            p.close()
+        if box:
+            box.close()
+        stop(comp, log)
+
+
 def activation(renderer, target, work):
     """T511: activation tokens (xdg-activation-v1; docs/activation.md). A
     token stands for the person's last press, and is good while that press is
@@ -16572,7 +16667,7 @@ STEP_SECONDS = {
     # arm64 build machine.
     "connections": (7, 7),
     "buffers_held": (8, 8),
-    "sandboxed": (3, 3),
+    "sandboxed": (3, 3), "copy_tools": (3, 3),
     "callback_times": (4, 4),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
@@ -16695,7 +16790,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copy_tools, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

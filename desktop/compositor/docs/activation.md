@@ -103,6 +103,11 @@ It is not put on top without the keyboard, for two reasons:
 
 An open window that asks to come forward without a good token stays where it is and is marked.
 
+**A program that copies or pastes through a window of its own cannot count on the keyboard.** wl-copy and wl-paste
+open one of a single point where they have no other way. After two letters typed quickly, long after the key, in tmux
+or after `setsid`, that window stays behind and they wait for good **(M)**. An editor that waits for wl-paste waits with
+it: Neovim no longer answered. So programs in no sandbox are offered `ext-data-control`, which needs no window (T1008).
+
 **A window is marked only when nothing is left that could still say the person asked for it.** Several things may:
 its own program started for the press, and each token used for it, whose maker may not be judged yet. Any one that
 says yes brings it forward, and the mark waits for the last to say no.

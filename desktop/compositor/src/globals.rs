@@ -35,6 +35,10 @@ const TABLE: &[(&str, Rule)] = &[
     // Asked back by the owner (T609): what is copied is to be given at a
     // paste only, a task of its own.
     ("wl_data_device_manager", All),
+    // What is copied, read and set with no window: wl-copy and wl-paste, for
+    // editors, tmux and scripts (T1008). A program in no sandbox is the person
+    // (D183). An app in one copies and pastes in its window only.
+    ("ext_data_control_manager_v1", NotApps),
     // The owner, T609. (What is only selected is given to nobody: there is
     // no primary selection here.)
     ("rouge_material_manager_v1", All),

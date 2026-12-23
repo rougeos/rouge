@@ -246,6 +246,14 @@
 //!   paste / pasted                               asks for what is copied: "asked", or "nothing" (none offered);
 //!                                                then what came: "text TEXT". The client that copied has to
 //!                                                read its events in between (any command with a wait)
+//!   control                                      the clipboard with no window (T1008): ext_data_control_manager_v1
+//!                                                and the seat's device of it
+//!   control-copy TEXT / control-clear            what is copied set with it, or taken away; the client needs no window
+//!   control-selected TEXT                        the same for text that is only selected
+//!   control-paste                                as `paste`, through it; `pasted` reads what came
+//!   control-told                                 "told N something|nothing selected M cancelled K": how often it was
+//!                                                told of what is copied, whether anything is now, the same for text
+//!                                                that is only selected, and its own copies that were replaced
 //!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
@@ -371,6 +379,12 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    ext::data_control::v1::client::{
+        ext_data_control_device_v1::{self, ExtDataControlDeviceV1},
+        ext_data_control_manager_v1::ExtDataControlManagerV1,
+        ext_data_control_offer_v1::ExtDataControlOfferV1,
+        ext_data_control_source_v1::{self, ExtDataControlSourceV1},
+    },
     ext::idle_notify::v1::client::{
         ext_idle_notification_v1::{self, ExtIdleNotificationV1},
         ext_idle_notifier_v1::ExtIdleNotifierV1,
@@ -496,6 +510,12 @@ struct State {
     copied: String,
     selection: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
     pasting: Option<std::io::PipeReader>,
+    /// The same with no window: its device, what is copied, and how often it
+    /// was told (of what is copied; of text only selected; that its own was
+    /// replaced).
+    control: Option<(ExtDataControlManagerV1, ExtDataControlDeviceV1)>,
+    control_offer: Option<ExtDataControlOfferV1>,
+    control_told: [u32; 3],
     release_serial: u32,
     keys: u32,
     kb_enters: u32,
@@ -2703,6 +2723,43 @@ fn main() {
                     format!("text {text}")
                 }
             },
+            ["control"] => {
+                cx.control();
+                "ok".into()
+            }
+            [what @ ("control-copy" | "control-selected"), words @ ..] => {
+                let (mgr, dev) = cx.control();
+                let source = mgr.create_data_source(&cx.qh, ());
+                source.offer("text/plain".into());
+                cx.state.copied = words.join(" ");
+                if *what == "control-copy" { dev.set_selection(Some(&source)) } else { dev.set_primary_selection(Some(&source)) }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["control-clear"] => {
+                cx.control().1.set_selection(None);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["control-paste"] => {
+                cx.control();
+                cx.roundtrip();
+                match &cx.state.control_offer {
+                    None => "nothing".into(),
+                    Some(offer) => {
+                        let (read, write) = std::io::pipe().expect("a pipe");
+                        offer.receive("text/plain".into(), write.as_fd());
+                        cx.state.pasting = Some(read);
+                        cx.roundtrip();
+                        "asked".into()
+                    }
+                }
+            }
+            ["control-told"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let [told, selected, cancelled] = cx.state.control_told;
+                format!("told {told} {} selected {selected} cancelled {cancelled}", if cx.state.control_offer.is_some() { "something" } else { "nothing" })
+            }
             ["drag-cancelled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("cancelled {}", cx.state.drag_cancelled)
@@ -2908,6 +2965,17 @@ impl Ctx {
             self.roundtrip();
         }
         self.state.clipboard.clone().unwrap()
+    }
+
+    /// The same with no window (T1008).
+    fn control(&mut self) -> (ExtDataControlManagerV1, ExtDataControlDeviceV1) {
+        if self.state.control.is_none() {
+            let mgr: ExtDataControlManagerV1 = self.globals.bind(&self.qh, 1..=1, ()).expect("ext_data_control_manager_v1");
+            let dev = mgr.get_data_device(self.state.seat.as_ref().unwrap(), &self.qh, ());
+            self.state.control = Some((mgr, dev));
+            self.roundtrip();
+        }
+        self.state.control.clone().unwrap()
     }
 
     fn roundtrip(&mut self) {
@@ -3252,6 +3320,37 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
         match ev {
             wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
             wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
+                std::io::Write::write_all(&mut std::fs::File::from(fd), st.copied.as_bytes()).expect("what is copied");
+            }
+            _ => {}
+        }
+    }
+}
+delegate_noop!(State: ExtDataControlManagerV1);
+delegate_noop!(State: ignore ExtDataControlOfferV1);
+
+impl Dispatch<ExtDataControlDeviceV1, ()> for State {
+    fn event(st: &mut Self, _: &ExtDataControlDeviceV1, ev: ext_data_control_device_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            ext_data_control_device_v1::Event::Selection { id } => {
+                st.control_offer = id;
+                st.control_told[0] += 1;
+            }
+            ext_data_control_device_v1::Event::PrimarySelection { .. } => st.control_told[1] += 1,
+            _ => {}
+        }
+    }
+
+    wayland_client::event_created_child!(State, ExtDataControlDeviceV1, [
+        ext_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ExtDataControlOfferV1, ()),
+    ]);
+}
+
+impl Dispatch<ExtDataControlSourceV1, ()> for State {
+    fn event(st: &mut Self, _: &ExtDataControlSourceV1, ev: ext_data_control_source_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            ext_data_control_source_v1::Event::Cancelled => st.control_told[2] += 1,
+            ext_data_control_source_v1::Event::Send { fd, .. } => {
                 std::io::Write::write_all(&mut std::fs::File::from(fd), st.copied.as_bytes()).expect("what is copied");
             }
             _ => {}

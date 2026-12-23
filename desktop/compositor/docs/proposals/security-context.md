@@ -47,6 +47,7 @@ filter for.
 | `xdg_activation_v1` | to all | the owner, T511: every app may ask, under the rule of the person's last press (`docs/activation.md`) |
 | `zwlr_layer_shell_v1`, `rouge_painter_manager_v1` | to the shell | the coordinator: never to apps |
 | `wl_data_device_manager` (clipboard, drag and drop) | to all | asked back by the owner: a task of its own (1) |
+| `ext_data_control_manager_v1` (what is copied, with no window) | to all but apps | nobody: not offered to them (T1008) |
 | `zwp_primary_selection_device_manager_v1` | not made | the owner, T609: "No." (2) |
 | `zwp_pointer_gestures_v1` | to all | the owner, T609 (3) |
 | `wp_presentation` | to all | the owner, T609 (4) |
