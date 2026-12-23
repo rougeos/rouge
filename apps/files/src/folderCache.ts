@@ -1,5 +1,5 @@
 import { constants, watch, type FSWatcher } from "node:fs";
-import { lstat, open, readdir, type FileHandle } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { byteNames, nameBytes } from "./byteNames.ts";
 
@@ -25,12 +25,20 @@ class Folder {
   snapshot?: FolderSnapshot;
   watcher?: FSWatcher;
   retry?: NodeJS.Timeout;
+  identity?: string;
   stamp?: string;
   pending?: { promise: Promise<void>; resolve: () => void };
   reading = false;
   dirty = false;
   isStale = false;
   hasWaitingReader = false;
+}
+
+// A typed name is one literal path component. Never interpret an internal
+// byte key here, or let UTF-8 conversion replace an unmatched surrogate.
+function isTextName(name: string): boolean {
+  return name.length > 0 && name !== "." && name !== ".."
+    && !name.includes("/") && !name.includes("\0") && !/[\ud800-\udfff]/u.test(name);
 }
 
 // One cache per Files process. Home is a trusted absolute directory. Only canonical
@@ -81,6 +89,38 @@ export class FolderCache {
       return Promise.resolve();
     }
     return this.request(folder);
+  }
+
+  // Work only from a current listing. The open directory pins the destination
+  // through mkdir, which refuses any existing entry in the same operation.
+  async createFolder(path: string, name: string): Promise<void> {
+    if (!isTextName(name)) {
+      throw Object.assign(new TypeError(), { code: "EINVAL" });
+    }
+    if (process.platform !== "linux") {
+      throw Object.assign(new Error(), { code: "ENOTSUP" });
+    }
+    const folder = this.folders.get(path);
+    const identity = folder?.identity;
+    if (!folder || !identity || folder.isStale) {
+      throw Object.assign(new Error(), { code: "ESTALE" });
+    }
+    const handle = await this.openDirectory(path);
+    try {
+      const { dev, ino } = await handle.stat({ bigint: true });
+      if (identity !== `${dev}:${ino}` || identity !== folder.identity || this.folders.get(path) !== folder) {
+        throw Object.assign(new Error(), { code: "ESTALE" });
+      }
+      await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
+    } finally {
+      await handle.close();
+    }
+
+    // Supersede an in-flight read even when watches are unavailable.
+    const current = this.folders.get(path);
+    if (current) {
+      await this.invalidate(current);
+    }
   }
 
   // A window may open in the same turn as a rename, before the watch fires.
@@ -141,16 +181,12 @@ export class FolderCache {
     if (this.closed) {
       throw new Error("Folder cache closed");
     }
-    const invalid = path && path.split("/").some(part => !part || part === "." || part === "..");
-    if (path.includes("\0")) {
-      for (const part of path.split("/")) {
-        if (part.includes("\0")) {
-          nameBytes(part);
-        }
+    for (const part of path ? path.split("/") : []) {
+      if (part.startsWith("\0")) {
+        nameBytes(part);
+      } else if (!isTextName(part)) {
+        throw new TypeError("Expected a Home-relative path");
       }
-    }
-    if (invalid) {
-      throw new TypeError("Expected a Home-relative path");
     }
     const folder = this.folders.get(path) ?? new Folder();
     this.folders.delete(path);
@@ -180,6 +216,12 @@ export class FolderCache {
       entries -= folder.snapshot?.entries.length ?? 0;
       this.drop(path, folder);
     }
+  }
+
+  private invalidate(folder: Folder): Promise<void> {
+    folder.isStale = true;
+    folder.dirty = true;
+    return this.request(folder);
   }
 
   private request(folder: Folder): Promise<void> {
@@ -214,25 +256,29 @@ export class FolderCache {
     }
   }
 
-  // On Linux keep a directory descriptor through watch setup and enumeration.
-  // A rename between path checks must not redirect speculation through a link.
+  // Pin each component so a rename cannot redirect the next open through a link.
+  private async openDirectory(path: string): Promise<FileHandle> {
+    const flags = constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY;
+    let handle = await open(this.home, flags);
+    try {
+      for (const part of path ? path.split("/") : []) {
+        const parent = handle;
+        const prefix = `/proc/self/fd/${parent.fd}/`;
+        const target = part.startsWith("\0") ? Buffer.concat([Buffer.from(prefix), nameBytes(part)]) : prefix + part;
+        handle = await open(target, flags);
+        await parent.close();
+      }
+      return handle;
+    } catch (error) {
+      await handle.close();
+      throw error;
+    }
+  }
+
   private async directory(path: string): Promise<{ name: string; handle?: FileHandle }> {
     if (process.platform === "linux") {
-      const flags = constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY;
-      let handle = await open(this.home, flags);
-      try {
-        for (const part of path ? path.split("/") : []) {
-          const parent = handle;
-          const prefix = `/proc/self/fd/${parent.fd}/`;
-          const target = part.startsWith("\0") ? Buffer.concat([Buffer.from(prefix), nameBytes(part)]) : prefix + part;
-          handle = await open(target, flags);
-          await parent.close();
-        }
-        return { name: `/proc/self/fd/${handle.fd}`, handle };
-      } catch (error) {
-        await handle.close();
-        throw error;
-      }
+      const handle = await this.openDirectory(path);
+      return { name: `/proc/self/fd/${handle.fd}`, handle };
     }
     let current = this.home;
     for (const part of path ? path.split("/") : []) {
@@ -251,9 +297,7 @@ export class FolderCache {
       if (!present()) {
         return;
       }
-      folder.isStale = true;
-      folder.dirty = true;
-      this.request(folder);
+      void this.invalidate(folder);
       // Moving a parent need not send events to watches on its descendants.
       // A self-rename can arrive as "change" on macOS or name the watch
       // descriptor on Linux. In either case recheck the subtree.
@@ -264,9 +308,7 @@ export class FolderCache {
         this.folders.forEach((item, key) => {
           const affected = self ? key.startsWith(prefix) : key === child || key.startsWith(child + "/");
           if (key !== path && affected) {
-            item.isStale = true;
-            item.dirty = true;
-            this.request(item);
+            void this.invalidate(item);
           }
         });
       }
@@ -279,6 +321,7 @@ export class FolderCache {
     const checkStamp = !folder.dirty && folder.watcher;
     folder.dirty = false;
     let snapshot: FolderSnapshot;
+    let identity: string | undefined;
     let handle: FileHandle | undefined;
     try {
       const directory = await this.directory(path);
@@ -292,7 +335,8 @@ export class FolderCache {
       if (!present() || folder.dirty) {
         return;
       }
-      const stamp = `${dev}:${ino}:${mtimeNs}:${ctimeNs}`;
+      identity = `${dev}:${ino}`;
+      const stamp = `${identity}:${mtimeNs}:${ctimeNs}`;
       if (checkStamp && !folder.isStale && stamp === folder.stamp) {
         folder.pending?.resolve();
         folder.pending = undefined;
@@ -372,6 +416,7 @@ export class FolderCache {
     folder.isStale = false;
     folder.hasWaitingReader = false;
     folder.snapshot = snapshot;
+    folder.identity = snapshot.error ? undefined : identity;
     folder.pending?.resolve();
     folder.pending = undefined;
     if (!folder.watcher || verifyPath) {

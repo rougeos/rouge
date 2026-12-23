@@ -5,12 +5,13 @@ import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { FolderCache } from "../src/folderCache.ts";
 
 async function fixture(t) {
-  const build = new URL("../../../build/", import.meta.url);
+  const build = process.env.FILES_TEST_ROOT ?? fileURLToPath(new URL("../../../build/", import.meta.url));
   await mkdir(build, { recursive: true });
-  const root = await mkdtemp(new URL("files-test-", build));
+  const root = await mkdtemp(join(build, "files-test-"));
   const cache = new FolderCache(root);
   t.after(async () => {
     cache.close();
@@ -56,7 +57,7 @@ test("Home and a likely child stay warm with no readers, including dot names", a
 
 test("rejects absolute, noncanonical and link paths, including intermediate links", async t => {
   const { root, cache } = await fixture(t);
-  for (const key of [root, "..", "a/../b", "a/./b", "a//b", "a/", "a\0b"]) {
+  for (const key of [root, "..", "a/../b", "a/./b", "a//b", "a/", "a\0b", "\ud800"]) {
     assert.throws(() => cache.preload(key));
   }
   await mkdir(join(root, "target"));
@@ -398,4 +399,104 @@ test("an unreadable request is refused even when the directory exists", async t 
   const pin = new AbortController();
   assert.equal(await cache.prepareRequest([join(root, "unreadable")], pin.signal), undefined);
   assert.equal(cache.get("unreadable").error, "EACCES");
+});
+
+const linux = { skip: process.platform !== "linux" };
+
+test("creation requires one literal name and a current listing", async t => {
+  const { root, cache } = await fixture(t);
+  await mkdir(join(root, "current"));
+  await cache.preload("current");
+  const listing = cache.get("current");
+  for (const name of ["", ".", "..", "../escape", "nested/child", "/absolute", "a\0b", "\0ff", "\ud800"]) {
+    await assert.rejects(cache.createFolder("current", name), { code: "EINVAL" });
+  }
+  if (process.platform === "linux") {
+    for (const path of ["", root, "..", "current/..", "current/.", "current/", "\0ff2f"]) {
+      await assert.rejects(cache.createFolder(path, "new"), { code: "ESTALE" });
+    }
+  } else {
+    await assert.rejects(cache.createFolder("current", "new"), { code: "ENOTSUP" });
+  }
+  assert.equal(cache.get("current"), listing);
+  assert.deepEqual(await fs.readdir(join(root, "current")), []);
+  assert.deepEqual(await fs.readdir(root), ["current"]);
+});
+
+test("creation refreshes a byte-named parent without a watch and preserves exact text", linux, async t => {
+  const { root, cache } = await fixture(t);
+  const raw = Buffer.concat([Buffer.from(root + "/"), Buffer.from([0xff])]);
+  await mkdir(raw);
+  await mkdir(join(root, "\\xFF"));
+  await mkdir(join(root, "�"));
+  t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const seen = [];
+  const key = "\0ff";
+  cache.subscribe(key, () => seen.push(cache.get(key).entries));
+  await cache.preload(key);
+  const name = ".🗃️ draft ";
+  await cache.createFolder(key, name);
+  assert.deepEqual(seen, [[], [{ name, kind: "directory" }]]);
+  assert.deepEqual(await fs.readdir(raw), [name]);
+  assert.deepEqual(await fs.readdir(join(root, "\\xFF")), []);
+  assert.deepEqual(await fs.readdir(join(root, "�")), []);
+});
+
+test("creation never replaces a file, directory, dangling link or a late arrival", linux, async t => {
+  const { root, cache } = await fixture(t);
+  await mkdir(join(root, "directory"));
+  await writeFile(join(root, "file"), "keep");
+  await symlink("missing", join(root, "link"));
+  await cache.preload("");
+  const before = cache.get("");
+  for (const name of ["file", "directory", "link"]) {
+    await assert.rejects(cache.createFolder("", name), { code: "EEXIST" });
+    assert.equal(cache.get(""), before);
+  }
+  assert.equal(await fs.readFile(join(root, "file"), "utf8"), "keep");
+  assert.equal(await fs.readlink(join(root, "link")), "missing");
+  assert.deepEqual(await fs.readdir(root), ["directory", "file", "link"]);
+
+  const create = fs.mkdir;
+  t.mock.method(fs, "mkdir", async (...args) => {
+    await writeFile(join(root, "late"), "won", { flag: "wx" });
+    return create(...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await assert.rejects(cache.createFolder("", "late"), { code: "EEXIST" });
+  assert.equal(await fs.readFile(join(root, "late"), "utf8"), "won");
+});
+
+test("a missing parent, a replacement and an intermediate link cannot receive a write", linux, async t => {
+  const { root, cache } = await fixture(t);
+  await mkdir(join(root, "parent/current"), { recursive: true });
+  const watch = native.watch;
+  t.mock.method(native, "watch", (path, options) => watch(path, options, () => {}));
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const path = "parent/current";
+  await cache.preload(path);
+  const before = cache.get(path);
+  await rename(join(root, "parent"), join(root, "moved"));
+  await assert.rejects(cache.createFolder(path, "new"), { code: "ENOENT" });
+  await symlink("moved", join(root, "parent"));
+  await assert.rejects(cache.createFolder(path, "new"), { code: /^(ELOOP|ENOTDIR)$/ });
+  await fs.unlink(join(root, "parent"));
+  await mkdir(join(root, path), { recursive: true });
+  await assert.rejects(cache.createFolder(path, "new"), { code: "ESTALE" });
+  assert.deepEqual(await fs.readdir(join(root, path)), []);
+  assert.deepEqual(await fs.readdir(join(root, "moved/current")), []);
+  assert.equal(cache.get(path), before);
 });
