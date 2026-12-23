@@ -1,7 +1,8 @@
 # An app's name in the menu bar, from what it installed (T613, step 2)
 
-**Status: a design note for the kit coordinator, 2026-12-23. Nothing of it is built, and it
-decides nothing.** Step 1 of T613 named every app the image ships in the bar's own table
+**Status: a design note, accepted by the kit coordinator as the direction on 2026-12-23, with the
+rulings of section 8. Nothing of it is built; the build waits for the coordinator's word and the
+two conditions of section 9.** Step 1 of T613 named every app the image ships in the bar's own table
 (`apps/shell-menubar/src/focusedAppName.tsx`). This note is how the table goes.
 
 **How claims are marked.**
@@ -129,10 +130,9 @@ and at rest nothing runs.
 | The map has a name for the id | the name |
 | An app installed while its window is in front | the id, then the name when the map changes, in place with no animation |
 
-Recommended: **the id when there is no name.** The alternative is to show its last part
-(`Files` for `org.example.Files`). It is prettier, but it would make any client's
-`com.anything.Files` read exactly like ours, and an id is at least true. This is the coordinator's
-call (section 8).
+**The whole id when there is no name** (the coordinator's ruling, section 8). The alternative was
+to show its last part (`Files` for `org.example.Files`). It is prettier, but it would make any
+client's `x.y.Files` read exactly like our Files, and an id is at least true.
 
 ## 5. What a client that lies about its app id can make the bar show
 
@@ -174,6 +174,9 @@ With it, the feed could carry the sandbox's own id beside the window's claim. Th
 show the name of the app the window really belongs to, and a sandboxed window could no longer
 borrow another app's name. A process outside a sandbox runs as the person and could do anything
 the person can, so for those the name stays a hint.
+
+When the compositor does learn a sandboxed client's id, the bar takes that id over the one the
+window claims (the coordinator's ruling, section 8). Until then the rule of section 5.2 stands.
 
 ### 5.4 The text itself
 
@@ -228,14 +231,30 @@ Cost:
 - one more family in the helper and in `@rouge-kit/system`, with its type and its README section;
 - the bar's table goes.
 
-## 8. Open, for the coordinator
+## 8. The coordinator's rulings (2026-12-23)
 
-1. **Localized names for our apps.** The declaration has one `name`. Should it gain names by
-   language, from the app's own catalog (D95, D217), written into the entry as `Name[ll]=` by
-   `service-files`? That is the apps' coordinator's area as much as ours.
-2. **No entry:** the id as given (recommended), or its last part.
-3. **The sandbox's own id** through `wp_security_context_v1` (section 5.3): a compositor task, to
-   place in the plan when Flatpak apps reach the desktop.
-4. **One family for names and icons.** Settings, the opener and Files will want icons after
-   names. This design leaves room for `apps.names` to become `apps.installed`, with more per app
-   later.
+1. **No entry:** the whole id, as recommended. The last part alone would let `x.y.Files` read as
+   our Files.
+2. **Localized names for our apps** belong to the declaration, through the intl package's
+   catalogs (D217), not as `Name[ll]` lines written by hand. The apps coordinator and the kit
+   coordinator agree the form. Until then, `kit.name` in every language.
+3. **A sandboxed app's real id** waits for the compositor's security-context work (T609, and the
+   base system's half at an app's start). Until then an id the image names keeps the image's
+   name (section 5.2). When the compositor does learn a sandboxed client's id, the bar takes that
+   id over the one the window claims.
+4. **Icons:** later, in the same family; nothing now.
+
+## 9. Conditions for the build
+
+The build (step 2 of T613) starts only on the coordinator's word, after the now-playing round and
+step 1. Two conditions, set by the coordinator:
+
+- **Hostile files.** The reader parses files that any process of the person can write. So:
+  - it goes to both outside readers before it merges (`agents/outside-reviews.md`);
+  - its parser gets a property test over hostile entries, each with a bound on time and memory,
+    stated here as numbers once measured: very long lines, a file with no newline, NULs, invalid
+    UTF-8, a million keys, a symlink loop in a folder, a FIFO named `x.desktop`, and a file that
+    grows while it is read.
+- **inotify.** The crate and its licence are named here before it is added, or the calls are
+  bound by hand. The first scan is measured on the build machine with 500 entries, and the time
+  written here.
