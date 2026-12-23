@@ -47,6 +47,15 @@ Each entry says what changed, and one of:
   inside Home, links followed, never guessed by its name.
   - It is `undefined` for an account whose settings have no line for it (`XDG_PROJECTS_DIR`), as
     those written before the line existed: the app decides what to do then.
+- **Note. A wrapping text breaks a word longer than its line** (T687). A file's name with no space
+  ran on past its text's box and over the button beside it. It takes more lines now, in every text
+  with `whitespace-normal` or `line-clamp-*`.
+  - A line still breaks between words where it can. Only a word that does not fit a line by itself
+    breaks, between whole characters: an accent stays on its letter, a joined emoji in one piece.
+  - Give the text the whole string: nothing is cut or added, and a screen reader gets it whole.
+    A title on one line keeps `truncate`.
+  - The text needs a width to wrap at. Beside a button that is a `Column` with `flex-1`. The canvas
+    shows it under Components, Text, "Text: long names".
 
 - **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
   D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
