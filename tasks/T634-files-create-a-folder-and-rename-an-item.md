@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:42Z
+updated: 2026-12-23T09:42Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t634-files-actions: New folder and rename
@@ -69,3 +69,4 @@ The design preview must work with sample items only. The actual operations are a
   - Only the first field took focus in the combined render. Separate focused renders confirmed the behavior. Cleared the next sample for the design thread. This is a visual check without typing or changing any file.
 - 2026-12-23T07:42Z The preview was idle. Fast-forwarded its existing branch to 1d35177c5, verified all prior edits were preserved, and copied only the reviewed name field change. The focused entry’s draw reused the matching module and typecheck passed.
   - Iteration 3 retains the single interactive entry. The isolated focus draws confirm the highlighted text, while the interactive keyboard path still awaits owner feedback.
+- 2026-12-23T09:42Z The local operations are now on main in 2eda27a39. Both Linux architectures passed the 50 Files checks, including the late collision and competing create cases. Keep the current interaction on generated data until the design is approved.

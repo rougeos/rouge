@@ -91,7 +91,8 @@ flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNU
 # The app: one script, which runs what it is given in the sandbox, and a
 # desktop entry that declares one kind of file, so that the install's
 # trigger builds the cache of the user's exported entries and GIO finds the
-# app for that kind (accounts.py F10, task T564).
+# app for that kind (accounts.py F10, task T564). It declares programs too,
+# which the image's list of defaults must keep from it (F10, task T576).
 app="$dir/app"
 mkdir -p "$app/files/bin" "$app/export/share/applications"
 printf '#!/bin/sh\necho hello from org.rouge.Test\n' > "$app/files/bin/hello"
@@ -101,7 +102,7 @@ cat > "$app/export/share/applications/org.rouge.Test.desktop" <<EOF
 Type=Application
 Name=Rouge test app
 Exec=hello %f
-MimeType=application/x-rouge-test;
+MimeType=application/x-rouge-test;application/x-executable;
 EOF
 cat > "$app/metadata" <<EOF
 [Application]

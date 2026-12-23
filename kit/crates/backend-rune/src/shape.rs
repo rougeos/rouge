@@ -288,13 +288,13 @@ pub(crate) fn report() -> serde_json::Value {
 }
 
 /// Objects of ours on the renderer's display, kept by the window's thread (this file's and
-/// material.rs's): dropped only by their `declare`, while the display is live (the renderer asks
-/// for them on the window's thread, after a frame). What is left when the thread's destructors run
-/// is forgotten, not destroyed (T623): when the compositor goes away, the renderer's loop ends on
-/// the lost connection, closes its display and exits (status 1) on this thread, and the C
-/// library's `exit` runs this thread's destructors after that. A destroy, or the queue's, on the
-/// closed display wrote into freed memory: every app with our shape ended with SIGSEGV there. The
-/// process is ending; the objects go with the connection.
+/// material.rs's): dropped only while the display is live, on the window's thread (by their
+/// `declare`, after a frame, and by material.rs as a frame is built). What is left when the
+/// thread's destructors run is forgotten, not destroyed (T623): when the compositor goes away, the
+/// renderer's loop ends on the lost connection, closes its display and exits (status 1) on this
+/// thread, and the C library's `exit` runs this thread's destructors after that. A destroy, or the
+/// queue's, on the closed display wrote into freed memory: every app with our shape ended with
+/// SIGSEGV there. The process is ending; the objects go with the connection.
 #[cfg(target_os = "linux")]
 pub(crate) struct Held<T>(RefCell<Option<T>>);
 
@@ -557,8 +557,9 @@ mod wl {
         };
         SHAPED.with(|s| {
             let mut s = s.borrow_mut();
-            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel) {
-                // Another toplevel: the old one's shape went with it (only destroy is allowed).
+            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel || !s.toplevel.is_alive()) {
+                // Another toplevel, maybe at the same address (a window opened again): the old
+                // one's shape went with it (only destroy is allowed).
                 *s = None;
             }
             if s.is_none() {

@@ -17,7 +17,7 @@ specs:
 
 Our apps, their shared framework and the platform they run on are published as a repository in Flatpak's native format (ostree): plain files in Cloudflare storage, with no server code. The public keys that a machine trusts for it are part of the OS image and are never copied into a person's account.
 
-**Status:** decided on 2026-12-23 by the owner, completing task T245 (its point B, left open by [D402](D402-first-party-apps-shared-framework-own-platform.md)). Not built. No real key exists and nothing is published.
+**Status:** decided on 2026-12-23 by the owner, completing task T245 (its point B, left open by [D402](D402-first-party-apps-shared-framework-own-platform.md)). Built and tested with TEST keys on 2026-12-23 (task T245, stage 2). No real key exists and nothing is published.
 
 ## The decision, in the owner's words
 

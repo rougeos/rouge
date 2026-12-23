@@ -2,6 +2,9 @@
 // (CGEvent, HID tap), for mac_window.py. macOS only; screen points from the main display's
 // top-left.
 //   macpointer win PID              the process's first on-screen window: X Y WIDTH HEIGHT
+//   macpointer watch PID MS         waits up to MS for the process's first on-screen window, looking
+//                                   every 2 ms, and prints when it was seen (wall-clock ms) and
+//                                   its frame: MS X Y WIDTH HEIGHT (first_content_mac.py)
 //   macpointer top X Y              the pid owning the frontmost window at X Y
 //   macpointer windows [PID]        the windows on screen, front to back, a line each: PID LAYER X Y
 //                                   WIDTH HEIGHT ALPHA OWNER; with PID, also that process's windows
@@ -42,6 +45,20 @@ case "win":
             print("\(b["X"]!) \(b["Y"]!) \(b["Width"]!) \(b["Height"]!)")
             exit(0)
         }
+    }
+    exit(1)
+case "watch":
+    let pid = Int32(a[1])!
+    let until = Date().addingTimeInterval(num(2) / 1000)
+    while Date() < until {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+        for w in list where (w[kCGWindowOwnerPID as String] as? Int32) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
+            if let b = w[kCGWindowBounds as String] as? [String: Any] {
+                print("\(Date().timeIntervalSince1970 * 1000) \(b["X"]!) \(b["Y"]!) \(b["Width"]!) \(b["Height"]!)")
+                exit(0)
+            }
+        }
+        usleep(2000)
     }
     exit(1)
 case "top":
@@ -155,6 +172,6 @@ case "cmdkey":
         usleep(30_000)
     }
 default:
-    print("usage: macpointer win PID | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | activate PID | key CODE | cmdkey CODE")
+    print("usage: macpointer win PID | watch PID MS | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | activate PID | key CODE | cmdkey CODE")
     exit(2)
 }

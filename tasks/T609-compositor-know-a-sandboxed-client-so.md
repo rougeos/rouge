@@ -1,11 +1,13 @@
 ---
 id: T609
 title: Compositor: know a sandboxed client, so that a protocol can be kept from it
-status: queued
-owner: coordinator
+status: in-progress
+owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:55Z
+updated: 2026-12-23T10:15Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -20,27 +22,29 @@ Both outside readers read it before it lands: it is the line between what an app
 
 ## Choice
 
-May a sandboxed app that is not one of ours use the blur behind its window (the material)?
+What may every app have by default, sandboxed or not? Six small things it gets today that nobody has ruled on.
 
-The compositor's half of the blur landed on main today (T530). A window asks for the material on a region of its own surface; the compositor blurs what is behind it and tells the app one thing only: whether the blur is offered. The app never gets the pixels.
+Your answer on the blur is settled and being built. While writing down everything the desktop offers an app, the agent found six more that every app already gets and that you have not ruled on (D184: one permission at a time).
 
-One thing leaks all the same, and both outside readers named it: the compositor blurs again only when what is behind the material changes, so an app with a translucent window can tell from the timing of its frames when something behind its own window changes, and roughly where. Not what. For example, typing in a window that sits behind it shows as a change at each key press: the rhythm of the typing, not the keys.
+(a) Read what was last copied, while its own window has the keyboard. This is how paste works. It also means an app can look at the clipboard without a paste, for example a password you just copied.
 
-For our own apps the coordinator accepted this: you asked for the blur on their chrome first of all. Our core apps are sandboxed too (D191), so the line is not sandboxed or not, it is ours or someone else's. For someone else's app it is something every app would get by default, and what an app gets by default is yours to rule, one permission at a time (D184). The OS coordinator raised it.
+(b) Read text that is only selected in another app, never copied. It is what makes a middle click paste, an old Linux habit that the Mac does not have.
 
-Today the compositor cannot tell which app a client is (this task), no app but ours will use the material, and the image is not in anyone's hands, so nothing is exposed while you decide.
+(c) Know that fingers rest on the touchpad while the pointer is over its window. It is what lets a finger stop a glide.
 
-A correction, 2026-12-23: the first wording of this question said 'sandboxed apps' and missed that our own apps are sandboxed as well. Whatever you answer, our own apps keep the blur.
+(d) Know exactly when its picture reached the screen. Video players use it to keep sound and picture together.
 
-1. Not for other people's apps for now: they are told the blur is not offered and draw their chrome opaque, once the compositor can tell apps apart (this task, built next)
-2. Yes, every app may use it; the timing limit is accepted
-3. Only on the person's yes: a permission an app asks for, like sound recording
+(e) Know the screen's size, resolution and scale. The maker and model are not told.
+
+(f) Choose its own window's cursor, frame and corners.
+
+My pick is to keep all but (b) for every app. With (b), any app can read what you select in another one, and nobody coming from a Mac expects it. For (a), a small notice when an app reads the clipboard and you did not paste could come later, as a task of its own.
+
+1. All but (b): no reading of text that is only selected. A clipboard notice comes later
+2. All six, as they are today
+3. All but (b), and design the clipboard notice first
 
 Lean: 1
-
-## Answer
-
-- 2026-12-23T06:48Z option 2: Yes, every app may use it; the timing limit is accepted; I want every app to be able to support blurring. How do other OSes handle this risk?
 
 ## Thread
 
@@ -82,3 +86,37 @@ Lean: 1
   - So the material needs no rule of its own in the table, and this task no longer holds anything back for it. The task stays for the other globals.
   - Added to the design: the time a blur takes must not show in the frame times an app is told (the lesson of Android's Pixnapping, CVE-2025-48561, where a limit on the number of blurs was got around).
   - Sources: thehackernews.com and theregister.com, October 2025; Microsoft's pages on Mica and on system backdrops.
+- 2026-12-23T09:03Z assigned: t369-scroll
+- 2026-12-23T09:03Z started
+- 2026-12-23T09:03Z Started with its design, 2026-12-23. No code before the coordinator has read a page.
+  - The owner has answered: every app may use the blur. So the table's first use is another one: what the session's own pieces may ask that an app may not.
+  - One condition from the owner's question on other systems: the time a blur takes must not show in the frame times an app is told.
+- 2026-12-23T09:08Z The design is written, for the coordinator to read: desktop/compositor/docs/proposals/security-context.md on kit/t609-security-context. No code, nothing run.
+  - Three kinds of client: the shell's pieces, apps that came through a sandbox, and everything else, which counts as the person (D183). A context only takes rights away.
+  - The table lists every global of today with its rule, who ruled and whether the library takes a filter. Six points have no ruling of the owner's; they are listed as questions, with no answer proposed.
+  - Frame times: today the frame callback goes out after the draw, so with the CPU painter it tells the whole length of a blur. The design sends it before the draw.
+  - Flatpak 1.18.6 passes the app's id by itself when the protocol is offered. Without it, it silently gives the app the ordinary socket. Read in its public source, not seen in the image; the task's text for area os is in the page.
+- 2026-12-23T09:10Z asked: What may every app have by default, sandboxed or not? Six small things it gets today that nobody has ruled on. Your answer on the blur is settled and being built. While writing down everything the desktop offers an app, the agent found six more that every app already gets and that you have not ruled on (D184: one permission at a time). (a) Read what was last copied, while its own window has the keyboard. This is how paste works. It also means an app can look at the clipboard without a paste, for example a password you just copied. (b) Read text that is only selected in another app, never copied. It is what makes a middle click paste, an old Linux habit that the Mac does not have. (c) Know that fingers rest on the touchpad while the pointer is over its window. It is what lets a finger stop a glide. (d) Know exactly when its picture reached the screen. Video players use it to keep sound and picture together. (e) Know the screen's size, resolution and scale. The maker and model are not told. (f) Choose its own window's cursor, frame and corners. My pick is to keep all but (b) for every app. With (b), any app can read what you select in another one, and nobody coming from a Mac expects it. For (a), a small notice when an app reads the clipboard and you did not paste could come later, as a task of its own. (1: All but (b): no reading of text that is only selected. A clipboard notice comes later; 2: All six, as they are today; 3: All but (b), and design the clipboard notice first)
+- 2026-12-23T09:15Z The coordinator has read the design. Its rulings on the frame times are written into the page (branch kit/t609-security-context).
+  - Now, on a branch of its own (kit/t609-listener): the compositor's own source for its Wayland socket, with a limit on descriptors, a reserve for the desktop's pieces and a share of connections for each process. The security contexts' sockets will use the same source.
+  - Then the protocol, then the table of globals.
+- 2026-12-23T09:47Z Branch kit/t609-listener, three commits (head 686c9bb11), waits for its job on the build machine:
+  - the compositor takes connections with its own source; its limit on descriptors is raised, a few are kept for the desktop's own pieces, and a process has 128 connections at most;
+  - when descriptors run short, the process whose buffers hold the most is disconnected and told why.
+  - Two new steps of the headless check, connections and buffers_held: both renderers, five runs at 2 processors and five at 4 on the arm64 build machine, all pass. Buffers from the graphics card are not offered headless, so their count is read and not run.
+- 2026-12-23T09:58Z The listener's job passed at 686c9bb11: the two new steps at 2 and at 4 processors, three runs each, and the 14 steps that connect clients or start pieces, both renderers. Unit tests 162 of 162.
+  - Written since, on kit/t609-security-context at f7e723f1f:
+  - a client that comes through a sandbox's socket is known as that app for the whole connection, whatever its window claims (src/sandbox.rs);
+  - one list says who is offered each global (src/globals.rs). Nothing offered today is taken from anyone until the owner has answered; only the security context's own global is kept from apps, as the protocol demands;
+  - a new step of the check, sandboxed, with a stand-in for the sandbox.
+  - Not checked yet: Flatpak itself, in the image. Both outside readers read it before it merges.
+- 2026-12-23T10:06Z On kit/t609-security-context at 0d88b7552, after the coordinator's reading:
+  - an app's share of connections, and what its buffers hold, count by the sandbox's name and the app's id, over all its sandboxes; with no id, each sandbox is one of its own;
+  - one app has at most 256 sandboxes listened to, of 1,024 in all.
+  - Checked on the arm64 build machine: the steps connections, buffers_held and sandboxed, three runs at 2 processors and three at 4, both renderers, 0 failed; unit tests 166 of 166.
+  - The outside readers' prompt is written and with the coordinator. The remote job on the earlier commit is still waiting for its place.
+- 2026-12-23T10:10Z Pushed 0ba70eb91 on kit/t609-security-context: main merged in, and one function (clients::key_of) that says what a client is counted as, for T511 to use as well. The three steps pass on both renderers on the arm64 build machine; unit tests 174 of 174.
+  - The remote job that was waiting is stopped, by the coordinator's word: the hosted desktop workflow runs on this head instead. Both outside readers are at work.
+- 2026-12-23T10:15Z Both outside readers have read the part that knows a sandboxed app. Two findings matter for people: two instances of one app were told apart wrongly, and a sandbox's socket could be left behind.
+  - Both are being fixed, with a check each. The rest is small and listed for the agent.
+  - The first part (connections and descriptors) is on main; main's own compositor run on it is green.
