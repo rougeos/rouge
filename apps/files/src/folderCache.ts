@@ -3,12 +3,14 @@ import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
-  moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type FileFacts, type MoveResult, type OpenFile, type OpenResult,
-  type PutBackResult, type TrashResult,
+  moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type DirectoryIdentities, type FileFacts,
+  type identifyEntries, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
+import { folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
+import type { WindowState } from "./windowState.ts";
 
 export interface FolderEntry {
   readonly label?: string;
@@ -119,6 +121,59 @@ export class FolderCache {
       return Promise.resolve();
     }
     return this.request(folder);
+  }
+
+  // Never let a delayed watch turn the replacement at a selected name
+  // into the proof for the original. Check the accepted listing before
+  // the batch and reopen its path after it, including every ancestor.
+  async observeSelection(
+    { path, selected }: WindowState, signal: AbortSignal, identify: typeof identifyEntries,
+  ) {
+    const folder = this.folders.get(path);
+    const listing = folder?.snapshot;
+    const stamp = folder?.stamp;
+    if (!folder || !listing || !stamp || listing.error || !selected.length) return;
+    // Mounting the first view resubscribes after prepareForOpen. Without a
+    // watch that triggers another read, even for an unchanged directory.
+    // Wait at most once for that read. Never accept a new listing or stamp.
+    let waited = false;
+    const current = async () => {
+      if (!waited && !signal.aborted && !folder.watcher && folder.isStale && folder.pending) {
+        waited = true;
+        await folder.pending.promise;
+      }
+      return !signal.aborted && this.folders.get(path) === folder
+        && !folder.isStale && folder.snapshot === listing && folder.stamp === stamp;
+    };
+    if (!await current()) return;
+
+    const parent = await this.pinFolder(path);
+    let result: DirectoryIdentities;
+    let listed: ReturnType<typeof folderIndex>;
+    try {
+      const { dev, ino, mtimeNs, ctimeNs } = await parent.stat({ bigint: true });
+      if (stamp !== `${dev}:${ino}:${mtimeNs}:${ctimeNs}` || !await current()) return;
+      // Let the opening view prepare its index during the directory read.
+      listed = folderIndex(listing);
+      const names = selected.filter(name => listed.has(name));
+      if (!names.length) return;
+      result = await identify(parent, names.map(name => name.startsWith("\0") ? nameBytes(name) : name));
+      if (result.directory.kind !== "identified" || !result.directory.identity.length
+        || result.entries.length !== names.length) return;
+      if (!await current() || await this.currentStamp(path, parent) !== stamp) return;
+    } finally {
+      await parent.close();
+    }
+    if (!await current()) return;
+    let index = 0;
+    // Only requested names consume answers. Keep the original positions
+    // even if one name disappeared or another points to the same item.
+    const items = selected.map(name => {
+      if (!listed.has(name)) return;
+      const entry = result.entries[index++];
+      return entry?.kind === "identified" ? entry.identity : undefined;
+    });
+    return { parent: result.directory.identity, items };
   }
 
   createFolder(path: string, name: string): Promise<void> {

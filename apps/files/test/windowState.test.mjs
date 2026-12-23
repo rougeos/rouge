@@ -168,7 +168,8 @@ test("saved names keep exact text and byte keys and reject an unpaired surrogate
     assert.throws(() => windows.open(bad), /Invalid Files window state/);
     assert.deepEqual(row(), saved);
     const restored = windows.open(key);
-    assert.deepEqual(restored.get(), state);
+    assert.deepEqual(windows.get(key), state);
+    assert.deepEqual(restored.get(), { ...state, selected: [] });
     restored.finish("ended");
   }
 });
@@ -184,9 +185,9 @@ test("an interrupted migration rolls back and a newer version is left intact", a
   const windows = new FilesWindows(db);
   const key = windows.create();
   windows.save(key, left);
-  db.raw.exec("PRAGMA user_version = 2");
+  db.raw.exec("PRAGMA user_version = 3");
   assert.throws(() => new FilesWindows(db), /Unsupported/);
-  assert.equal(db.get("PRAGMA user_version").user_version, 2);
+  assert.equal(db.get("PRAGMA user_version").user_version, 3);
   assert.equal(db.get("SELECT path FROM open_windows").path, left.path);
 });
 
@@ -266,8 +267,10 @@ test("a fresh launch never claims another key, including after quit or session e
   const restored = new FilesWindows(db);
   const b = restored.open(second.key);
   const a = restored.open(first.key);
-  assert.deepEqual(b.get(), right);
-  assert.deepEqual(a.get(), left);
+  assert.deepEqual(restored.get(b.key), right);
+  assert.deepEqual(restored.get(a.key), left);
+  assert.deepEqual(b.get(), { ...right, selected: [] });
+  assert.deepEqual(a.get(), { ...left, selected: [] });
   a.finish("closed");
   b.finish("quit");
   db.raw.close();
@@ -374,14 +377,19 @@ test("only the requesting window follows an edit, preserving its latest sort acr
   let db = await LiveDb.open(database);
   t.after(() => db.raw.close());
   let windows = new FilesWindows(db);
-  const first = windows.open();
-  const other = windows.open();
   const source = "\0ff";
+  const name = " Report.📚 ";
+  let at = source;
+  const observe = async ({ selected }) => ({
+    parent: token(1), items: selected.map(key => key === at ? token(2) : undefined),
+  });
+  const first = windows.open(undefined, observe);
+  const other = windows.open(undefined, observe);
   const original = { path: "work", selected: [source], direction: "ascending" };
   first.update(original);
   other.update(original);
-  const rename = t.mock.fn(async () => {});
-  const name = " Report.📚 ";
+  await settled();
+  const rename = t.mock.fn(async () => { at = name; });
   const pending = first.edit({ rename }, { kind: "rename", key: source, name });
   first.update({ direction: "descending" });
   assert.equal(await pending, "selected");
@@ -391,13 +399,60 @@ test("only the requesting window follows an edit, preserving its latest sort acr
   assert.deepEqual(other.get(), original);
   await assert.rejects(first.edit({ rename }, { kind: "rename", key: source, name }), { code: "ESTALE" });
   assert.equal(rename.mock.callCount(), 1);
+  await settled();
+  assert.deepEqual(JSON.parse(proof(db, first.key)).names, [name]);
+  assert.deepEqual(JSON.parse(proof(db, other.key)).names, [source]);
   first.finish("quit");
   other.finish("quit");
   db.raw.close();
   db = await LiveDb.open(database);
   windows = new FilesWindows(db);
-  assert.deepEqual(windows.open(first.key).get(), expected);
-  assert.deepEqual(windows.open(other.key).get(), original);
+  const restored = windows.open(first.key, observe);
+  const untouched = windows.open(other.key, observe);
+  await Promise.all([restored.restored, untouched.restored]);
+  assert.deepEqual(restored.get(), expected);
+  assert.deepEqual(windows.get(other.key), original);
+  assert.deepEqual(untouched.get(), { ...original, selected: [] });
+  restored.finish("quit");
+  untouched.finish("quit");
+});
+
+test("a superseded edit and its late evidence cannot replace a newer proven choice", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const delayed = Promise.withResolvers();
+  const calls = [];
+  const observe = async ({ selected: [name] }, signal) => {
+    calls.push({ name, signal });
+    if (name === "New") return delayed.promise;
+    return { parent: token(1), items: [token(2)] };
+  };
+  const view = windows.open(undefined, observe);
+  const cache = { createFolder: async () => {} };
+  assert.equal(await view.edit(cache, { kind: "createFolder", name: "New" }), "selected");
+  const late = view.edit(cache, { kind: "createFolder", name: "Older" });
+  view.update({ selected: ["chosen"] });
+  assert.equal(await late, "superseded");
+  assert.equal(calls[0].signal.aborted, true);
+  await settled();
+  const kept = proof(db, view.key);
+  assert.deepEqual(JSON.parse(kept).names, ["chosen"]);
+  delayed.resolve({ parent: token(1), items: [token(9)] });
+  await settled();
+  assert.equal(proof(db, view.key), kept);
+  assert.deepEqual(calls.map(call => call.name), ["New", "chosen"]);
+  view.finish("quit");
+
+  const restored = windows.open(view.key, observe);
+  await restored.restored;
+  assert.deepEqual(restored.get().selected, ["chosen"]);
+  const stale = Object.assign(new Error(), { code: "ESTALE" });
+  const edit = { kind: "rename", key: "chosen", name: "lost" };
+  await assert.rejects(restored.edit({ rename: async () => { throw stale; } }, edit), { code: "ESTALE" });
+  assert.equal(proof(db, view.key), kept);
+  assert.deepEqual(restored.get().selected, ["chosen"]);
+  restored.finish("quit");
 });
 
 test("a later selection or visit wins even after returning to the same folder and selection", async t => {
@@ -480,7 +535,8 @@ test("a failed selection write after creating a folder is separate from a collis
   db.raw.exec("DROP TRIGGER reject_selection");
   assert.equal(await view.edit(cache, { kind: "createFolder", name: "Newest" }), "selected");
   view.finish("quit");
-  assert.deepEqual(windows.open(view.key).get().selected, ["Newest"]);
+  assert.deepEqual(windows.get(view.key).selected, ["Newest"]);
+  assert.deepEqual(windows.open(view.key).get().selected, []);
 });
 
 let nativeEdit = { skip: process.platform !== "linux" };
@@ -516,7 +572,8 @@ test("a native rename follows the byte key and preserves the literal escape besi
   assert.equal(await readFile(join(home, name), "utf8"), "byte");
   assert.equal(await readFile(join(home, literal), "utf8"), "literal");
   view.finish("quit");
-  assert.deepEqual(windows.open(view.key).get().selected, [name]);
+  assert.deepEqual(windows.get(view.key).selected, [name]);
+  assert.deepEqual(windows.open(view.key).get().selected, []);
 });
 
 test("Linux byte names retain selection and open their own directory after restore", {
@@ -568,6 +625,10 @@ test("Linux byte names retain selection and open their own directory after resto
   ]);
   assert.equal(targets.size, 5);
   const saved = [];
+  const observe = async ({ path, selected }) => ({
+    parent: token([...targets.keys()].indexOf(path)),
+    items: selected.map(name => name === targets.get(path) ? token(10) : undefined),
+  });
   for (const [path, marker] of targets) {
     const pin = new AbortController();
     const request = await cache.prepareRequest([home + "/" + path], pin.signal);
@@ -575,9 +636,11 @@ test("Linux byte names retain selection and open their own directory after resto
     pin.abort();
     await cache.preload(path);
     assert.deepEqual(cache.get(path).entries.map(label), [marker]);
-    const key = windows.create();
-    windows.save(key, { ...left, path, selected: [marker] });
-    saved.push({ key, path, marker });
+    const window = windows.open(undefined, observe);
+    window.update({ ...left, path, selected: [marker] });
+    await settled();
+    window.finish("quit");
+    saved.push({ key: window.key, path, marker });
   }
   db.raw.close();
   db = await LiveDb.open(database);
@@ -587,7 +650,10 @@ test("Linux byte names retain selection and open their own directory after resto
   const fresh = new FolderCache(home);
   t.after(() => fresh.close());
   for (const { key, path, marker } of saved) {
-    const state = windows.open(key).get();
+    const window = windows.open(key, observe);
+    await window.restored;
+    const state = window.get();
+    window.finish("ended");
     assert.equal(state.path, path);
     await fresh.preload(state.path);
     const entries = fresh.get(state.path).entries;
@@ -683,7 +749,8 @@ test("a rolled-back view and retirement cannot replace a reopened window", async
   assert.deepEqual(windows.keys(), [saved.key]);
   assert.throws(() => current.update(left), /no longer open/);
   const restored = windows.open(saved.key);
-  assert.deepEqual(restored.get(), left);
+  assert.deepEqual(windows.get(saved.key), left);
+  assert.deepEqual(restored.get(), { ...left, selected: [] });
   restored.finish("ended");
   assert.deepEqual(windows.keys(), [saved.key]);
 });
@@ -768,4 +835,202 @@ test("Open and Save leave the browser subscribed with its original selection and
   assert.deepEqual(windows.keys(), [browser.key]);
   stop();
   browser.finish("closed");
+});
+
+const token = n => Uint8Array.of(1, n);
+const proof = (db, key) => db.get("SELECT selection_proof FROM open_windows WHERE window_key = ?", [key]).selection_proof;
+const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test("a v1 upgrade preserves names, other windows and unrelated tables but restores no unproven highlight", async t => {
+  const db = await LiveDb.open(join(dir, "upgrade.db"));
+  t.after(() => db.raw.close());
+  db.raw.exec(`
+    CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL, selected TEXT NOT NULL,
+      direction TEXT NOT NULL CHECK(direction IN ('ascending', 'descending'))) STRICT;
+    INSERT INTO open_windows VALUES ('a', 'office', '["draft"]', 'descending'), ('b', 'art', '["print"]', 'ascending');
+    CREATE TABLE workspace(value TEXT);
+    INSERT INTO workspace VALUES ('other work');
+    PRAGMA user_version = 1;
+  `);
+  assert.throws(() => db.transaction(() => {
+    new FilesWindows(db);
+    throw new Error("interrupt");
+  }), /interrupt/);
+  assert.equal(db.get("PRAGMA user_version").user_version, 1);
+  const windows = new FilesWindows(db);
+  assert.equal(db.get("PRAGMA user_version").user_version, 2);
+  assert.deepEqual(windows.keys(), ["a", "b"]);
+  const observe = t.mock.fn();
+  const window = windows.open("a", observe);
+  await window.restored;
+  assert.deepEqual(window.get(), { path: "office", direction: "descending", selected: [] });
+  assert.deepEqual(windows.get("a").selected, ["draft"]);
+  assert.deepEqual(windows.get("b"), { path: "art", direction: "ascending", selected: ["print"] });
+  assert.equal(db.get("SELECT value FROM workspace").value, "other work");
+  assert.equal(observe.mock.callCount(), 0);
+  window.finish("quit");
+});
+
+test("restart checks the exact parent and each opaque identity independently, including byte keys", async () => {
+  const database = join(dir, "selection.db");
+  const selected = [".draft", "\0ff", "\\xFF", "gone", "unknown"];
+  const initial = { ...left, selected };
+  const ids = { parent: token(1), items: [token(2), token(3), token(4), token(5), undefined] };
+  let db = await LiveDb.open(database);
+  const first = new FilesWindows(db).open(undefined, async () => ids);
+  first.update(initial);
+  await settled();
+  const encoded = proof(db, first.key);
+  assert.ok(encoded);
+  first.update({ direction: "ascending" });
+  assert.equal(proof(db, first.key), encoded);
+  first.finish("ended");
+  db.raw.close();
+
+  const child = spawnSync(process.execPath, ["--input-type=module"], {
+    input: `
+      import assert from "node:assert/strict";
+      import { LiveDb } from ${JSON.stringify(liveUrl)};
+      import { FilesWindows } from ${JSON.stringify(new URL("../src/windowState.ts", import.meta.url).href)};
+      const db = await LiveDb.open(${JSON.stringify(database)});
+      const token = n => Uint8Array.of(1, n);
+      const window = new FilesWindows(db).open(${JSON.stringify(first.key)}, async () => ({
+        parent: token(1), items: [token(2), token(3), token(9), undefined, token(5)]
+      }));
+      await window.restored;
+      assert.deepEqual(window.get().selected, ${JSON.stringify(selected.slice(0, 2))});
+      window.finish("quit");
+      db.raw.close();
+    `,
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  assert.equal(child.status, 0, child.stderr);
+
+  db = await LiveDb.open(database);
+  try {
+    const windows = new FilesWindows(db);
+    for (const [actual, expected] of [
+      [undefined, []], // Temporarily unavailable.
+      [{ ...ids, parent: token(9) }, []], // A different folder with the same hard-linked items.
+      [{ parent: token(1), items: [token(2), token(3), token(9), undefined, token(5)] }, [".draft", "\0ff"]],
+      [{ ...ids, items: ids.items.slice(1) }, []],
+      [ids, selected.slice(0, 4)], // The original folder returns. In-place edits keep their tokens.
+    ]) {
+      const window = windows.open(first.key, async state => {
+        assert.deepEqual(state.selected, selected);
+        return actual;
+      });
+      assert.deepEqual(window.get().selected, []);
+      await window.restored;
+      assert.deepEqual(window.get(), { ...initial, selected: expected, direction: "ascending" });
+      assert.equal(window.get(), window.get());
+      window.finish("ended");
+      assert.equal(proof(db, first.key), encoded);
+    }
+    const data = JSON.parse(encoded);
+    for (const invalid of ["{", null, { version: 2 }, { path: "other" }, { names: [...selected].reverse() },
+      { names: selected.slice(1) }, { items: [] }, { parent: null }]) {
+      const value = invalid && typeof invalid === "object" ? JSON.stringify({ ...data, ...invalid }) : invalid;
+      db.run("UPDATE open_windows SET selection_proof = ? WHERE window_key = ?", [value, first.key], ["open_windows"]);
+      const window = windows.open(first.key, async () => ids);
+      await window.restored;
+      assert.deepEqual(window.get().selected, []);
+      window.finish("quit");
+    }
+  } finally {
+    db.raw.close();
+  }
+});
+
+test("late selection observations cannot survive A to B to A, a new choice, or a close", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const pending = [];
+  const observe = (state, signal) => new Promise(resolve => pending.push({ signal, resolve }));
+  const ids = { parent: token(1), items: [token(2)] };
+  const windows = new FilesWindows(db);
+  const a = windows.open(undefined, observe);
+  a.update(right);
+  a.update({ selected: ["elsewhere"] });
+  a.update(right);
+  assert.deepEqual(pending.map(call => call.signal.aborted), [true, true, false]);
+  const marker = proof(db, a.key);
+  pending[0].resolve(ids);
+  pending[1].resolve(ids);
+  await settled();
+  assert.equal(proof(db, a.key), marker);
+  pending[2].resolve(ids);
+  await settled();
+  assert.ok(proof(db, a.key));
+  a.finish("quit");
+
+  const b = windows.open(a.key, observe);
+  assert.deepEqual(b.get().selected, []);
+  b.update({ selected: ["new"] });
+  const closedMarker = proof(db, a.key);
+  pending[3].resolve(ids);
+  await b.restored;
+  assert.deepEqual(b.get().selected, ["new"]);
+  b.finish("ended");
+  pending[4].resolve(ids);
+  await settled();
+  assert.equal(proof(db, a.key), closedMarker);
+
+  const c = windows.open(a.key, observe);
+  c.update(right);
+  c.finish("closed");
+  pending[5].resolve(ids);
+  await settled();
+  assert.equal(windows.get(a.key), undefined);
+});
+
+test("a legacy connection cannot carry proof through A to B to A or attach a late capture", async t => {
+  const file = join(dir, "legacy.db");
+  const old = await LiveDb.open(file);
+  t.after(() => old.raw.close());
+  old.raw.exec(`
+    CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL, selected TEXT NOT NULL,
+      direction TEXT NOT NULL CHECK(direction IN ('ascending', 'descending'))) STRICT;
+    INSERT INTO open_windows VALUES ('a', 'work', '["second"]', 'ascending');
+    PRAGMA user_version = 1;
+  `);
+  const db = await LiveDb.open(file);
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const legacy = (selected, direction = "ascending") => old.run(
+    "UPDATE open_windows SET path = ?, selected = ?, direction = ? WHERE window_key = ?",
+    ["work", JSON.stringify(selected), direction, "a"], ["open_windows"]);
+  const ids = { parent: token(1), items: [token(2)] };
+  const pending = [];
+  const view = windows.open("a", async () => new Promise(resolve => pending.push(resolve)));
+  view.update(right);
+  pending.shift()(ids);
+  await settled();
+  const encoded = proof(db, "a");
+  assert.equal(JSON.parse(encoded).version, 1);
+  legacy(["second"], "descending");
+  assert.equal(proof(db, "a"), encoded);
+  legacy(["gone"]);
+  legacy(["second"]);
+  assert.equal(proof(db, "a"), null);
+  view.update(right);
+  legacy(["gone"]);
+  legacy(["second"]);
+  pending.shift()(ids);
+  await settled();
+  assert.equal(proof(db, "a"), null);
+  assert.throws(() => old.raw.exec("INSERT INTO open_windows VALUES ('b', '', '[]', 'ascending')"));
+  view.update(right);
+  const before = proof(db, "a");
+  old.raw.exec("PRAGMA user_version = 3");
+  pending.shift()(ids);
+  await settled();
+  assert.equal(proof(db, "a"), before);
+  assert.throws(() => view.update(left), /Unsupported/);
+  assert.throws(() => view.update({ direction: "ascending" }), /Unsupported/);
+  assert.throws(() => windows.create(), /Unsupported/);
+  assert.throws(() => windows.retire("a"), /Unsupported/);
+  assert.deepEqual(windows.get("a"), right);
+  view.finish("ended");
 });
