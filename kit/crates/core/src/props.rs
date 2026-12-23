@@ -283,6 +283,15 @@ pub enum Reveal {
     Rest,
 }
 
+/// PROTOTYPE (T973): which ways a sideways stroke over an element is told to it.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Swipe {
+    Back,
+    Forward,
+    Both,
+}
+
 /// How a trackpad gesture moves a scroll area that scrolls both ways.
 #[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -427,6 +436,9 @@ pub struct Props {
     pub vertical: bool,
     /// How a trackpad gesture moves a scroll area that scrolls both ways ([`Panning`]).
     pub panning: Panning,
+    /// PROTOTYPE (T973): tell the client of a sideways stroke over this node that nothing under
+    /// the pointer can scroll ([`crate::protocol::Event::Swipe`]).
+    pub swipe: Option<Swipe>,
     /// Draw no scroll bar on this scroll area or list (`scrollBar={false}`); every scrolling
     /// element draws one by default ([`crate::theme::scroll_bar`]).
     pub no_scroll_bar: bool,

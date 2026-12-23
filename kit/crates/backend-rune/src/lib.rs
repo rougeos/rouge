@@ -62,6 +62,7 @@ mod system_menus;
 mod rows;
 mod scene;
 mod shape;
+mod swipe;
 mod shell;
 #[cfg(target_os = "linux")]
 mod start;

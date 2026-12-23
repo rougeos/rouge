@@ -185,7 +185,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 (true, false) => row().scroll_x(),
                 _ => col().scroll(ScrollSpec::default()),
             };
-            reports_scroll(s.min_h(0.0), id, p)
+            let s = reports_scroll(s.min_h(0.0), id, p);
+            if p.horizontal { crate::swipe::has_room(s, id) } else { s }
         }
         Kind::VList => {
             let count = p.count.unwrap_or(0);
@@ -693,6 +694,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     e = crate::range::range_control(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
+    e = crate::swipe::swipes(e, id, p);
     // `group-active:`: this element's fill and border while a group around it is pressed
     // (group_press.rs).
     if let Some(g) = st.group_press.as_ref() {

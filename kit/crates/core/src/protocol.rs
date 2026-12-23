@@ -513,6 +513,11 @@ pub enum Event {
     /// `wheel` says it came from a wheel rather than a pinch.
     #[serde(rename = "zoom")]
     Zoom { id: NodeId, scale: f32, x: f32, y: f32, phase: &'static str, wheel: bool },
+    /// PROTOTYPE (T973): a sideways stroke over a node with the `swipe` prop. `phase` is `begin`,
+    /// `move`, `end` (the fingers lifted) or `cancel`; `x`, `y` how far it has moved, in points,
+    /// right and down; `speed` how fast it moved right at the lift, in points a second.
+    #[serde(rename = "swipe")]
+    Swipe { id: NodeId, phase: &'static str, x: f32, y: f32, speed: f32 },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
     /// change; `first <= last <= count`, empty only for an empty list (T471).
     #[serde(rename = "range")]

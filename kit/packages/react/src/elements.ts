@@ -167,6 +167,10 @@ export interface BaseProps {
   onHoverOut?: () => void;
   /** A zoom asked for over this element: a pinch, or Control with the wheel. */
   onZoom?: (e: ZoomEvent) => void;
+  /** PROTOTYPE (T973, docs/proposals/back-swipe.md): the ways a sideways stroke of two fingers over
+   *  this element is told to it (`onSwipe`), when nothing under the pointer can scroll that way. */
+  swipe?: "back" | "forward" | "both";
+  onSwipe?: (e: SwipeEvent) => void;
   /** Drawn in the window's overlay layer, above the content, placed against an anchor
    *  (docs/overlays.md). */
   overlay?: OverlaySpec;
@@ -278,6 +282,17 @@ export interface OverlaySpec {
   restore?: boolean;
   /** Pointer and keyboard pass through it (a tooltip). */
   passive?: boolean;
+}
+
+/** PROTOTYPE (T973): a sideways stroke of two fingers (protocol event `swipe`). */
+export interface SwipeEvent {
+  /** `end`: the fingers lifted. `cancel`: the system took the stroke away. */
+  phase: "begin" | "move" | "end" | "cancel";
+  /** How far it has moved, in points, right and down: right is back. */
+  x: number;
+  y: number;
+  /** How fast it moved right as the fingers lifted, in points a second. */
+  speed: number;
 }
 
 /** A zoom step (protocol event `zoom`). */
