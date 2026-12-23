@@ -29,13 +29,13 @@ submenu with the right arrow: its items are said too.
  crates/rune-a11y/src/macos/event.rs                |   7 +
  crates/rune-host/src/a11y_host/adapter.rs          |  20 ++
  crates/rune-host/src/a11y_host/macos.rs            |  88 +++++--
- crates/rune-host/src/a11y_host/macos/popup.rs      | 262 +++++++++++++++++++++
+ crates/rune-host/src/a11y_host/macos/popup.rs      | 263 +++++++++++++++++++++
  crates/rune-host/src/a11y_host/mod.rs              |  12 +
  crates/rune-shell/src/popup/host/access.rs         |  22 +-
  crates/rune-shell/src/popup/host/backend.rs        |   5 +
  crates/rune-shell/src/popup/macos/backend.rs       |   4 +
  crates/rune-shell/src/popup/macos/panel.rs         |   6 +
- 11 files changed, 445 insertions(+), 28 deletions(-)
+ 11 files changed, 446 insertions(+), 28 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-23-macos-popup-accessibility.md b/changelog/unreleased/2026-12-23-macos-popup-accessibility.md
 new file mode 100644
@@ -374,10 +374,10 @@ index cdec6e230..042fd52e5 100644
                  }
 diff --git a/crates/rune-host/src/a11y_host/macos/popup.rs b/crates/rune-host/src/a11y_host/macos/popup.rs
 new file mode 100644
-index 000000000..2e7ed0b91
+index 000000000..7a7725028
 --- /dev/null
 +++ b/crates/rune-host/src/a11y_host/macos/popup.rs
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,263 @@
 +//! A popup for assistive clients: what its view and its panel answer, and whose focus they follow.
 +//!
 +//! The panel is never the key window, so AppKit never asks it which element has the focus. It asks
@@ -516,7 +516,8 @@ index 000000000..2e7ed0b91
 +        Some((followed.view.load()?, followed.state.upgrade()?))
 +    })?;
 +    let asked = view.window()?;
-+    let mut above = parent_of(&popup.window()?)?;
++    let panel = popup.window()?;
++    let mut above = parent_of(&panel)?;
 +    while !ptr::eq(above.as_ptr(), asked.as_ptr()) {
 +        above = parent_of(&above)?;
 +    }
