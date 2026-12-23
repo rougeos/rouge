@@ -962,7 +962,7 @@ def disks(desk):
         dialog.choose(desk.folder, "one.txt")
         desk.files.end()
         desk.next = lambda: Files(desk, error="org.freedesktop.DBus.Error.UnknownInterface")
-        beside = Asked(desk)
+        beside = Asked(desk, "SaveFile")  # it reads no entry: no more than four are read at a time
         check("during that second Files ends, and the next one has no dialogs: the file is given all the same",
               desk.ended(beside) == ENDED and asked.response is None and desk.ended(asked) == DONE, (beside.result, asked.result))
         desk.files.end()
