@@ -1044,7 +1044,7 @@ What a client can and cannot do today:
   sandbox, or the shell only, which is also the rule for a global that is not in the list. It is
   asked when a client is told of the globals and when it binds one. What an app may have is the
   owner's to rule (D184, `docs/proposals/security-context.md`); until then an app gets what every client
-  got before, and only the security context's own global is kept from it. Nothing privileged is
+  got before, and only the security context's own global and a popup's exit (T769) are kept from it. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
 - **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
@@ -1461,8 +1461,9 @@ What a client can and cannot do today:
   - One output: the cache, the blur's health and what the clients are told belong to the one
     output this compositor draws (its first stage). A second output needs a rule for who owns
     all three.
-- **A popup's picture after it is gone** (T769, `src/leaving.rs`). Any client can ask for one, for
-  its own popup.
+- **A popup's picture after it is gone** (T769, `src/leaving.rs`). Any client but an app in a sandbox
+  can ask for one, for its own popup. Whether such an app may is the owner's to rule; until then its
+  popups go at once.
   - It is of a popup that was on the screen, where it was, in its window's place in the order, for
     a quarter of a second. It takes no input, and it goes with the window.
   - In any quarter of a second at most 16 are made, together of at most one output's pixels, and
