@@ -2008,7 +2008,8 @@ def call_as(prep, member="Activate", sig="a{sv}", body=b"\0" * 8, wait=6.0):
     """A call of the application interface from a child process that connects, says Hello, then
     runs `prep` (which changes what the child is: its root, its namespaces, whether it can be read)
     and makes the call: what the bus answered, and how long the answer took (ms), or why the child
-    could not (`error`)."""
+    could not (`error`). The answer is whole: it holds the callers' names on the bus, which grow, so
+    a cut one can lack the error's name. `shown` cuts it for printing."""
     r, w = os.pipe()
     pid = os.fork()
     if pid == 0:
@@ -2028,7 +2029,7 @@ def call_as(prep, member="Activate", sig="a{sv}", body=b"\0" * 8, wait=6.0):
                 if not chunk:
                     break
                 said += chunk
-            out = {"pid": os.getpid(), "said": said.decode("latin-1")[-240:], "taken": b"l\x02" in said, "ms": round((time.monotonic() - t) * 1000)}
+            out = {"pid": os.getpid(), "said": said.decode("latin-1"), "taken": b"l\x02" in said, "ms": round((time.monotonic() - t) * 1000)}
         except BaseException as e:
             out = {"error": repr(e)}
         os.write(w, json.dumps(out).encode())
@@ -2108,6 +2109,11 @@ def what_this_machine_makes():
                 os._exit(1)
         made[label] = os.waitpid(pid, 0)[1] == 0
     return made
+
+
+def shown(call):
+    """A call_as answer to print: the end of what the bus said."""
+    return {**call, "said": call["said"][-240:]} if "said" in call else call
 
 
 def refused_here(call):
@@ -2264,7 +2270,7 @@ def private_tmp(work):
             time.sleep(0.3)
             told = [(r["pid"], r["how"]) for r in traced(s, "root")[roots:]]
             check(f"{name}.proxy-refused", "com.rougeos.Launch.Sandboxed" in call.get("said", "") and len(s.launches()) == taken
-                  and told == [(call.get("pid"), "name")], {"told": told, "call": call})
+                  and told == [(call.get("pid"), "name")], {"told": told, "call": shown(call)})
         finally:
             s.stop()
         wait_for(lambda: owner_pid() is None, 10, 0.05)
@@ -2693,7 +2699,7 @@ def copies(work):
         c.close()
         front, n = latest.rsplit(".", 1)
         call = call_as(not_dumpable_and(lambda: [root.list(f"{front}.{int(n) + i}") for i in range(200)]))
-        check("launches.copies.outside", "com.rougeos.Launch.UnknownCaller" in call.get("said", "") and len(s.launches()) == 1 and traced(s, "listed") == [], call)
+        check("launches.copies.outside", "com.rougeos.Launch.UnknownCaller" in call.get("said", "") and len(s.launches()) == 1 and traced(s, "listed") == [], shown(call))
     finally:
         s.stop()
 
@@ -2745,7 +2751,7 @@ def serving(work):
         # A caller that made itself not dumpable: its links under /proc cannot be read, refused as
         # before, in words.
         r = call_as(not_dumpable)
-        check("launches.serving.not-dumpable", "com.rougeos.Launch.UnknownCaller" in r.get("said", "") and "could not be read" in r.get("said", ""), r)
+        check("launches.serving.not-dumpable", "com.rougeos.Launch.UnknownCaller" in r.get("said", "") and "could not be read" in r.get("said", ""), shown(r))
 
         # One connection that cannot be read, calling 300 times in 1.5 s: at most one question a
         # second for it, so another caller's launch is still taken meanwhile.
@@ -2795,10 +2801,10 @@ def serving(work):
             name = f"launches.serving.{label}"
             if refused_here(call):
                 not_judged(name, "this machine lets no process make that root (kit_core's unit case covers the decision)",
-                           {"call": call, "machine": what_this_machine_makes()})
+                           {"call": shown(call), "machine": what_this_machine_makes()})
                 continue
             got = call.get("taken") is True if want == "taken" else f"com.rougeos.Launch.{want}" in call.get("said", "")
-            check(name, got and roots == ["looked"], {"call": call, "roots": roots})
+            check(name, got and roots == ["looked"], {"call": shown(call), "roots": roots})
             pause()
     finally:
         s.stop()
@@ -2829,7 +2835,7 @@ def serving(work):
         code, said = gdbus("Open", f"['file://{work}']", "{}")
         check("launches.serving.stuck-cap", "com.rougeos.Launch.Stalled" in fifth.get("said", "") and fifth.get("ms", 9999) < 100
               and code != 0 and "com.rougeos.Launch.Stalled" in said and "earlier reads" in said,
-              {"fifth": fifth, "open": [code, said[-200:]], "roots": [r["how"] for r in traced(slow, "root")]})
+              {"fifth": shown(fifth), "open": [code, said[-200:]], "roots": [r["how"] for r in traced(slow, "root")]})
         time.sleep(3.5)
         before = len(slow.launches())
         code, said = gdbus("Open", f"['file://{work}']", "{}")
