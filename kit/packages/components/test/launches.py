@@ -29,11 +29,12 @@ process of the session may make them. Checked:
   that opens text refuses a text file and says why once.
 - **within** (T630): an app that opens only what is in Home (`kit.opensWithin`), its account's
   folder reached through a link (made here: `linked`, a link to `account`, given as HOME). A folder
-  outside, one that is not there, the account's own folder, a link in Home that leads out and a
-  link outside that leads in are each refused, on the bus and from the command line, in the same
-  words, with no path in them nor in the app's log; Home and a folder in it are opened by the path
-  as written and by the one it leads to. Asked of the app with no window, which stays without one,
-  and with its window open. (Not running: in from-bus.)
+  outside, one that is not there, the account's own folder, a link in Home that leads out, a
+  link outside that leads in and a path with `..` are each refused, on the bus and from the command
+  line, in the same words, with no path in them nor anywhere in the app's log; Home and a folder in
+  it are opened by the path as written and by the one it leads to. Asked of the app with no window,
+  which stays without one, and with its window open behind another, which stays in front. (Not
+  running: in from-bus.)
 - **first** (T558): each visible start delivers one first launch, by the routes the others do not
   start it by: `--open` (the open), `--new-instance` beside a running process (an activate), and
   `kit-react dev` under the `.Devel` id (an activate). A relative path from a folder that is not
@@ -1182,6 +1183,7 @@ def within(work):
     pause()
     home = {"HOME": f"{base}/linked"}
     s = Started(work, "within", {**KEPT, "opensWithin": "home"}, args=["--windowless"], extra=home)
+    other = None
     # Each outside Home: by its text, or by where it leads.
     outside = [("folder", "outside"), ("not-there", "outside/none"), ("account", "account"), ("link-out", "linked/user/out"),
                ("link-in", "outside/back"), ("dotdot", "linked/user/../../outside")]
@@ -1215,25 +1217,36 @@ def within(work):
               {"calls": [[c, t[-160:]] for c, t in said], "window": window, "launches": s.launches()})
         code, text = gdbus("Open", f"['file://{base}/linked/user/none']", "{}")
         check("launches.within.in-home-not-there", code != 0 and "com.rougeos.Launch.Unreadable" in text, {"status": code, "said": text[-200:]})
+        # Another window in front of the app's: it stays there.
+        other = Started(work, "within-other", PLAIN, extra={"KIT_NEW_INSTANCE": "test"})
+        wait_for(lambda: window_rect(other.p.pid), 20, 0.05)
+        in_front = wait_for(lambda: focused_pid() == other.p.pid, 5, 0.05)
         pause()
         refusals("window")
-        check("launches.within.window.still-open", s.alive() and window_rect(s.p.pid) is not None and len(s.launches()) == 3,
-              {"alive": s.alive(), "window": window_rect(s.p.pid), "launches": s.launches()[3:]})
-        pause()
+        check("launches.within.window.stays-behind", s.alive() and window_rect(s.p.pid) is not None and bool(in_front) and focused_pid() == other.p.pid
+              and len(s.launches()) == 3,
+              {"alive": s.alive(), "window": window_rect(s.p.pid), "app": s.p.pid, "other": other.p.pid, "other_in_front_before": bool(in_front),
+               "focused_after": focused_pid(), "launches": s.launches()[3:]})
 
-        # From the command line: refused in one line, nothing sent; a folder in Home handed over.
-        code, text = s.again("--open", f"{base}/outside", extra=home)
+        # From the command line: each refused in one line, nothing sent; a folder in Home handed over.
+        for label, path in outside:
+            code, text = s.again("--open", f"{base}/{path}", extra=home)
+            check(f"launches.within.line.{label}", code == 1 and NOT_IN_HOME in text and base not in text and len(text.splitlines()) == 1,
+                  {"status": code, "said": text[-300:]})
         time.sleep(0.3)
-        check("launches.within.line-refused", code == 1 and NOT_IN_HOME in text and base not in text and len(text.splitlines()) == 1 and len(s.launches()) == 3,
-              {"status": code, "said": text[-300:], "launches": s.launches()[3:]})
+        check("launches.within.line.none-sent", len(s.launches()) == 3 and focused_pid() == other.p.pid, {"launches": s.launches()[3:], "focused": focused_pid(), "other": other.p.pid})
+        pause()
         code, text = s.again("--open", f"{base}/linked/user/Work", extra=home)
         s.wait_launches(4)
         check("launches.within.line-opened", code == 0 and s.launches()[3:] == [{"kind": "open", "paths": [f"{base}/linked/user/Work"]}],
               {"status": code, "said": text[-300:], "launches": s.launches()[3:]})
-        # The app's log says why, and names no path.
-        lines = [l for l in s.stderr_all().splitlines() if "was refused" in l]
-        check("launches.within.log", any(NOT_IN_HOME in l for l in lines) and not any(base in l for l in lines), {"lines": [l[-200:] for l in lines][:4]})
+        # The app's log says why, and no line of it names a path.
+        lines = s.stderr_all().splitlines()
+        check("launches.within.log", any("was refused" in l and NOT_IN_HOME in l for l in lines) and not any(base in l for l in lines),
+              {"refusals": [l[-200:] for l in lines if NOT_IN_HOME in l][:3], "with_the_path": [l[-300:] for l in lines if base in l][:3]})
     finally:
+        if other:
+            other.stop()
         s.stop()
 
 
@@ -1389,19 +1402,29 @@ def from_bus(work):
                "launches": app.launches(), "starts": app.lines(app.starts), "owner": [pid, app.owner()], "first_call": fc})
         app.stop()
 
-        # An app that opens only what is in Home, not running (T630): an open outside it is refused
-        # with no window and none of the app's code run; then one in Home is its one launch.
+        # An app that opens only what is in Home, not running (T630): two opens outside it, the
+        # second a while after the first, are refused with no window and none of the app's code run,
+        # half a second after the second either; then one in Home is its one launch. The app's whole
+        # history is read at the end: nothing in it is older than that call.
         refused = in_home.call("Open", f"['file://{account}/outside']", "{}")
         pid = in_home.owner()
+        time.sleep(0.3)
+        again = in_home.call("Open", f"['file://{account}/linked/user/out']", "{}")
+        time.sleep(0.5)
         before_valid = (in_home.events(), window_rect(pid) if pid else None)
+        sent_at = time.time() * 1000
         code, ok = in_home.call("Open", f"['file://{account}/linked/user']", "{}")
         window = wait_for(lambda: pid and window_rect(pid), 10, 0.02)
         wait_for(lambda: in_home.launches(), 5, 0.02)
-        check("launches.from-bus.not-in-home", refused[0] != 0 and "com.rougeos.Launch.NotInHome" in refused[1] and account not in refused[1]
+        time.sleep(0.5)
+        history = in_home.events()
+        check("launches.from-bus.not-in-home", all(c != 0 and "com.rougeos.Launch.NotInHome" in t and account not in t for c, t in (refused, again))
               and bool(pid) and before_valid == ([], None) and code == 0 and bool(window) and in_home.owner() == pid
-              and in_home.launches() == [{"kind": "open", "paths": [f"{account}/linked/user"]}],
-              {"refused": [refused[0], refused[1][-200:]], "before_valid": before_valid, "call": [code, ok[-200:]], "window": window,
-               "launches": in_home.launches(), "owner": [pid, in_home.owner()]})
+              and in_home.launches() == [{"kind": "open", "paths": [f"{account}/linked/user"]}]
+              and [e["event"] for e in history].count("evaluated") == 1 and all(e["at"] >= sent_at for e in history) and in_home.lines(in_home.starts) == ["start"],
+              {"refused": [[c, t[-200:]] for c, t in (refused, again)], "before_valid": before_valid, "call": [code, ok[-200:]], "window": window,
+               "launches": in_home.launches(), "history": [[e["event"], round(e["at"] - sent_at)] for e in history], "starts": in_home.lines(in_home.starts),
+               "owner": [pid, in_home.owner()]})
         in_home.stop()
 
         # Two calls at once to a stopped app, one refused and one valid: the valid one is
