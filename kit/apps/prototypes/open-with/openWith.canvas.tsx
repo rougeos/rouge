@@ -19,13 +19,15 @@ import { OpenWithRadios } from "./openWithRadios.tsx";
 
 const GROUP = "Prototypes/Open With";
 
+const HEIGHTS = { answers: 264, chooser: 560, low: 360 };
+
 const nothing = () => {};
 
 //
 // Props.
 //
 
-type StageHeight = "answers" | "chooser" | "low";
+type StageHeight = keyof typeof HEIGHTS;
 
 interface CaseProps {
   readonly caption: string;
@@ -90,14 +92,6 @@ const Stage = tiwi.view`
   corner-continuous
   overflow-hidden
   bg-window-content
-
-  ${{
-    height: {
-      answers: "h-[264px]",
-      chooser: "h-[536px]",
-      low: "h-[360px]",
-    },
-  }}
 `;
 
 //
@@ -109,7 +103,7 @@ const Case: FC<CaseProps> = props => {
   return (
     <Labelled $height={height}>
       <Caption>{caption}</Caption>
-      <Preview><Stage $height={height}>{children}</Stage></Preview>
+      <Preview><Stage style={{ h: HEIGHTS[height] }}>{children}</Stage></Preview>
     </Labelled>
   );
 };
@@ -120,6 +114,7 @@ const ChooserCase: FC<ChooserCaseProps> = props => {
     <Case caption={caption} height={height}>
       <OpenWithChooser
         asked={asked}
+        windowHeight={HEIGHTS[height]}
         initialChoice={initialChoice}
         isInitiallyAlways={isInitiallyAlways}
         testID={testID}
@@ -163,7 +158,7 @@ export const Forms = entry("Open With: a list or radio buttons (compare)", () =>
       <OpenWithRadios asked={NO_DEFAULT} initialChoice="preview" testID="form-radio" onDone={nothing} />
     </Case>
   </Cases>
-), { group: GROUP, size: [936, 636], padding: 24, background: "sunken" });
+), { group: GROUP, size: [936, 660], padding: 24, background: "sunken" });
 
 export const Situations = entry("Open With: when it comes up", () => (
   <Cases>
@@ -171,7 +166,7 @@ export const Situations = entry("Open With: when it comes up", () => (
     <ChooserCase caption="From Open With > Other: the default is marked, and chosen at first." asked={OTHER} testID="other" />
     <ChooserCase caption="The default app is not installed any more." asked={DEFAULT_GONE} testID="gone" />
   </Cases>
-), { group: GROUP, size: [1392, 636], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1392, 660], padding: 24, background: "sunken" });
 
 export const Saving = entry("Open With: what Always can save", () => (
   <Cases>
@@ -179,17 +174,24 @@ export const Saving = entry("Open With: what Always can save", () => (
     <ChooserCase caption="The person’s choices cannot be read: every app opens once." asked={UNREADABLE} initialChoice="preview" testID="unreadable" />
     <ChooserCase caption="To be decided: an app that does not say it opens the file. Once only, so Always is not offered." asked={NO_DEFAULT} initialChoice="browser" testID="another" />
   </Cases>
-), { group: GROUP, size: [1392, 636], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1392, 660], padding: 24, background: "sunken" });
 
-export const Sizes = entry("Open With: long names, many apps, a low window", () => (
+export const Sizes = entry("Open With: long names, many apps", () => (
+  <Cases>
+    <ChooserCase caption="A long file name and a long app name; the system’s default is marked." asked={LONG_NAMES} initialChoice="budget" testID="long" />
+    <ChooserCase caption="Fourteen suggested apps of a hundred and fifty: the list keeps its height and scrolls." asked={MANY} testID="many" />
+  </Cases>
+), { group: GROUP, size: [936, 660], padding: 24, background: "sunken" });
+
+export const Low = entry("Open With: Files’ smallest window", () => (
   <Page>
     <Cases>
-      <ChooserCase caption="A long file name and a long app name; the system’s default is marked." asked={LONG_NAMES} initialChoice="budget" testID="long" />
-      <ChooserCase caption="Fourteen suggested apps of a hundred and fifty: the list keeps its height and scrolls." asked={MANY} testID="many" />
+      <ChooserCase caption="680 by 360: the list gives way, and Always and the buttons stay." height="low" asked={NO_DEFAULT} initialChoice="preview" testID="low" />
+      <ChooserCase caption="The default app is gone: one line more above the list." height="low" asked={DEFAULT_GONE} testID="low-gone" />
     </Cases>
-    <ChooserCase caption="Files’ smallest window, 680 by 360." height="low" asked={NO_DEFAULT} testID="low" />
+    <ChooserCase caption="No app says it opens the file." height="low" asked={NO_APP} testID="low-none" />
   </Page>
-), { group: GROUP, size: [936, 1060], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1432, 880], padding: 24, background: "sunken" });
 
 export const NoApp = entry("Open With: no app opens it", () => (
   <Cases>
@@ -197,7 +199,7 @@ export const NoApp = entry("Open With: no app opens it", () => (
     <ChooserCase caption="The same if others may not be tried." height="answers" asked={{ ...NO_APP, others: [] }} testID="none-strict" />
     <ChooserCase caption="And when the person’s own app is gone, with no other." height="answers" asked={{ ...NO_APP, others: [], isDefaultGone: true }} testID="none-gone" />
   </Cases>
-), { group: GROUP, size: [1392, 636], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1392, 660], padding: 24, background: "sunken" });
 
 export const AnswersApart = entry("Open With: the file and the choice each have an answer", () => (
   <Page>

@@ -16,11 +16,23 @@ import { AppChoiceList } from "./appChoiceList.tsx";
 import type { Asked } from "./fixture.ts";
 
 //
+// Constants.
+//
+
+/** What the dialog has beside its list, the 16 points it leaves above and below included, with a
+ *  description of one line. */
+const AROUND_LIST = 238;
+const DESCRIPTION_LINE = 20;
+
+//
 // Props.
 //
 
 interface OpenWithChooserProps {
   readonly asked: Asked;
+  /** The window it comes up in. The list gives way in a low one, so that "Always" and the buttons stay
+   *  in view. Counted here; the real window needs Dialog to give a list the height that is left. */
+  readonly windowHeight: number;
   /** Entries only: what is chosen as it comes up. */
   readonly initialChoice?: string;
   readonly isInitiallyAlways?: boolean;
@@ -75,7 +87,7 @@ const Why = tiwi.text`
 //
 
 export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
-  const { asked, initialChoice, isInitiallyAlways = false, testID, onOpen, onFindInStore, onCancel } = props;
+  const { asked, windowHeight, initialChoice, isInitiallyAlways = false, testID, onOpen, onFindInStore, onCancel } = props;
   const { fileName, fileType, suggested, others, defaultId, defaultFrom, isDefaultGone, isUnreadable } = asked;
   const [chosen, setChosen] = useState(initialChoice ?? defaultId);
   const [isAlways, setIsAlways] = useState(isInitiallyAlways);
@@ -123,6 +135,7 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
             defaultId={defaultId}
             defaultNote={defaultFrom === "onlyApp" ? t.string`Only app` : defaultFrom === "system" ? t.string`System default` : t.string`Default`}
             chosen={chosen}
+            room={windowHeight - AROUND_LIST - (isDefaultGone || !hasSuggested ? DESCRIPTION_LINE : 0)}
             testID={`${testID}-apps`}
             onChoose={choose}
             onOpen={id => onOpen(id, isAlways && canBeAlways)}

@@ -30,8 +30,10 @@ interface Rec {
 
 const ROW = 36;
 const HEADING = 28;
-/** Seven rows: the eighth, cut, says that there is more. */
+/** Its usual height: the last row, cut, says that there is more. */
 const MOST = 268;
+/** The heading and a row and a half. With less room than this the dialog scrolls. */
+const LEAST = 86;
 const TYPED_WITHIN_MS = 1000;
 const KEYS = ["ArrowDown", "ArrowUp", "*"];
 const TINTS = ["blue", "green", "red", "orange", "yellow", "purple", "pink", "teal", "indigo", "gray"] as const;
@@ -49,6 +51,8 @@ interface AppChoiceListProps {
   /** Beside the default's name: whose choice it is. */
   readonly defaultNote: string;
   readonly chosen: string | undefined;
+  /** The height there is for it, in points: less than its usual height in a low window. */
+  readonly room: number;
   readonly testID: string;
   readonly onChoose: (id: string) => void;
   /** Two presses on an app. */
@@ -153,7 +157,7 @@ const Mark = tiwi.text`
 //
 
 export const AppChoiceList: FC<AppChoiceListProps> = props => {
-  const { suggested, others, defaultId, defaultNote, chosen, testID, onChoose, onOpen } = props;
+  const { suggested, others, defaultId, defaultNote, chosen, room, testID, onChoose, onOpen } = props;
   const list = useRef<HostNode>(null);
   const typed = useRef({ text: "", at: 0 });
   const apps = useMemo(() => [...suggested, ...others], [suggested, others]);
@@ -196,7 +200,7 @@ export const AppChoiceList: FC<AppChoiceListProps> = props => {
   };
 
   return (
-    <Frame role="listbox" aria-label={t`Apps`} focusable keys={KEYS} style={{ h: Math.min(height, MOST) }} testID={testID} onKeyDown={move}>
+    <Frame role="listbox" aria-label={t`Apps`} focusable keys={KEYS} style={{ h: Math.min(height, MOST, Math.max(room, LEAST)) }} testID={testID} onKeyDown={move}>
       <Rows
         items={rows}
         keyField="key"

@@ -148,6 +148,7 @@ export const OpenWithPlay: FC = () => {
               <OpenWithChooser
                 key={situation}
                 asked={asked}
+                windowHeight={600}
                 testID="play"
                 onOpen={open}
                 onFindInStore={() => close("The Store would open, given the file type only")}
