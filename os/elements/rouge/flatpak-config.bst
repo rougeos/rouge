@@ -15,6 +15,11 @@
 #   entries one by one (`!home;!host`) would leave every other entry an app
 #   asks for. The file is written by this build's own Flatpak, so that its
 #   syntax is the one that Flatpak reads.
+# - An override of its own for each app of ours that needs no folder
+#   (no-folders.list, T701): the same reset with nothing given back.
+#   Flatpak applies a system's overrides for one app after those for all
+#   (D108's patch keeps that order), so it takes ~/user away from that app
+#   alone. Linked at boot beside the global one.
 # - The remotes the image names, with their keys: Flathub's file, as
 #   freedesktop-sdk pins it (vm/config/flathub.bst), copied under /usr so
 #   that its key is verified with the rest of /usr (/etc is writable by
@@ -59,10 +64,31 @@ config:
     fs="$(sed -n 's/^filesystems=//p' global-override)"
     case "$fs" in '!host:reset;'*) ;; *) echo "the reset is not first: $fs"; exit 1 ;; esac
     test "$(printf '%s' "$fs" | tr ';' '\n' | grep . | sort | tr '\n' ' ')" = '!host !host:reset ~/user '
+  - |
+    set -eu
+    mkdir own-overrides
+    cp rouge-flatpak.conf tmpfiles.conf
+    echo "# Our apps that need no folder of the person's (no-folders.list, T701)." >> tmpfiles.conf
+    while read -r id; do
+      case "$id" in ''|'#'*) continue ;; esac
+      t="$(mktemp -d)"
+      HOME="$t" FLATPAK_USER_DIR="$t/user" FLATPAK_SYSTEM_DIR="$t/system" FLATPAK_CONFIG_DIR="$t/etc" \
+        flatpak override --user --nofilesystem=host:reset "$id"
+      cp "$t/user/overrides/$id" "own-overrides/$id"
+      rm -rf "$t"
+      # The reset and the host entry it implies, and nothing given.
+      test "$(grep -c . "own-overrides/$id")" = 2
+      grep -qx '\[Context\]' "own-overrides/$id"
+      test "$(sed -n 's/^filesystems=//p' "own-overrides/$id" | tr ';' '\n' | grep . | sort | tr '\n' ' ')" = '!host !host:reset '
+      echo "L+ /var/lib/flatpak/overrides/$id - - - - %{datadir}/rouge/flatpak/overrides/$id" >> tmpfiles.conf
+    done < no-folders.list
+    test -n "$(ls own-overrides)"
+    cat tmpfiles.conf
 
   install-commands:
   - install -Dm644 global-override "%{install-root}%{datadir}/rouge/flatpak/overrides/global"
-  - install -Dm644 rouge-flatpak.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"
+  - install -Dm644 -t "%{install-root}%{datadir}/rouge/flatpak/overrides" own-overrides/*
+  - install -Dm644 tmpfiles.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"
   - install -Dm644 /flathub%{sysconfdir}/flatpak/remotes.d/flathub.flatpakrepo "%{install-root}%{datadir}/rouge/flatpak/remotes/flathub.flatpakrepo"
   # Our own sources, described with no key (D406): none yet, as they have no
   # address. The folder is there for the tests, which stand in for it.

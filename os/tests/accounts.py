@@ -1652,8 +1652,15 @@ def part_fp():
                and "org.rouge.Test.Greedy" in i.get("list", [1, ""])[1]
                and "/active/files" in i.get("deploy", "") and "config/flatpak/app/" in i.get("deploy", ""))
     root_ok = i.get("root_before") == ["apps", "config", "user"] and i.get("root_after") == ["apps", "config", "user"]
-    sys_ok = (i.get("system_installation") == ["/var/lib/flatpak/overrides d", "/var/lib/flatpak/overrides/global l "
-                                                "/usr/share/rouge/flatpak/overrides/global"]
+    # The overrides' folder, and in it only links to the image's files of the
+    # same name: the one for all apps, and those of our apps that need no
+    # folder (os/files/flatpak/no-folders.list, T701).
+    sys_have = i.get("system_installation") or []
+    sys_ok = ("/var/lib/flatpak/overrides d" in sys_have
+              and "/var/lib/flatpak/overrides/global l /usr/share/rouge/flatpak/overrides/global" in sys_have
+              and all(l == "/var/lib/flatpak/overrides d"
+                      or re.fullmatch(r"/var/lib/flatpak/overrides/([A-Za-z0-9._-]+) l /usr/share/rouge/flatpak/overrides/\1", l)
+                      for l in sys_have)
               and i.get("var_tmp_flatpak_cache") == [])
     lks = r.get("leaks", {})
     leak_ok = lk == [] and lks.get("inside_count", 0) > 0 and lks.get("inside_outside_home") == []
@@ -1668,7 +1675,7 @@ def part_fp():
            "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
            "directory, which is memory, and the system's own logs and state excepted; a directory in which an entry "
            "was only made and removed is listed, not judged), the system installation "
-           "holds only the link to the image's override and no /var/tmp/flatpak-cache-*; every path written since "
+           "holds only links to the image's overrides and no /var/tmp/flatpak-cache-*; every path written since "
            "the marker (install, runs, data) is inside the user's folder; the second user's own installation (in "
            "their own folder) holds and lists nothing, their remotes do not include the first user's, and they "
            "cannot read the first user's folder",

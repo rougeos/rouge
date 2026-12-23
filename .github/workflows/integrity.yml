@@ -149,7 +149,7 @@ jobs:
         path: in
         run-id: ${{ inputs.run-id }}
         github-token: ${{ github.token }}
-    # The repository of delivery/repo.bst, for DL1 to DL3 (task T245).
+    # The repository of delivery/repo.bst, for DL1 to DL4 (task T245).
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       if: contains(format(' {0} ', matrix.needs), ' apprepo ')
       with:

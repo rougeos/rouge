@@ -2,7 +2,7 @@
 # built: not signed (signing is never part of a build), with no list of
 # contents (`summary`) and no history (task T245; os/docs/app-delivery.md).
 # os/tools/app-publish signs what it holds into a published repository. In
-# no image; the tests DL1 to DL3 install from it (os/tests/integrity.py).
+# no image; the tests DL1 to DL4 install from it (os/tests/integrity.py).
 #
 #   /repo        the repository (ostree, archive mode)
 #   /refs.txt    each ref and its commit

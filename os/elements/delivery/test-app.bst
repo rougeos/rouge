@@ -2,7 +2,9 @@
 # of ours will be: the app the framework's own command makes from its
 # template (`kit-react create`, T244), unchanged, as com.rougeos.TestSample.
 # Never published, in no image (os/docs/app-delivery.md, which also says what
-# a real app's element changes).
+# a real app's element changes). One line is added to its declaration: it
+# opens text files, so that a test can give it one through its exported entry
+# (T701).
 #
 # Built offline as kit/play.bst and apps/files.bst are, from our repository
 # at the commit kit/node-host.bst is pinned to: the refs are moved together.
@@ -55,6 +57,11 @@ config:
     echo "test app and module both at commit $h"
   - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
   - node kit/packages/cli/node/cli.mjs create apps/sample --id %{appid} --name Sample
+  - |
+    node -e '
+      const fs = require("fs"), f = "apps/sample/package.json", d = JSON.parse(fs.readFileSync(f, "utf8"));
+      d.kit.opens = ["text/plain"];
+      fs.writeFileSync(f, JSON.stringify(d, null, 2) + "\n");'
   - |
     set -eu
     cd apps/sample

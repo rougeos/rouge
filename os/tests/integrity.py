@@ -5526,7 +5526,7 @@ def t_node():
 
 
 def t_delivery():
-    """DL1 to DL3 (task T245; decisions D402 and D406; os/docs/app-delivery.md):
+    """DL1 to DL4 (tasks T245 and T701; decisions D402 and D406; os/docs/app-delivery.md):
     an app of ours, built with the framework as one shared Flatpak extension
     (os/elements/delivery/), from a signed repository whose key is in the
     image's folder of trusted keys only. The machine's side is
@@ -5551,6 +5551,13 @@ def t_delivery():
                 "account) is put right by the sign-in's unit; a source the user disabled stays disabled; the script killed at "
                 "24 moments of its run leaves the source absent or checked, never unchecked; a .flatpakrepo with no key is "
                 "not added; the only key file in the account is Flathub's"),
+        "DL4": ("An app of ours that needs no folder does not get the person's, and reads the one file it is given",
+                "The image links an override of its own for the TEST app (os/files/flatpak/no-folders.list): from inside it, "
+                "~/user is not there and nothing can be written to it, and its own data folder works; an ordinary app made in "
+                "the machine, which asks for no permission, still reads and writes ~/user. A text file given to the TEST app "
+                "with `gio launch` of its exported entry starts it with a path of the document portal; the app reads that "
+                "file, and its neighbour is not there beside the document nor by its own path. Recorded: whether it can write "
+                "to the document"),
     }
     user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
     qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
@@ -5595,6 +5602,7 @@ def t_delivery():
         judge("DL1", {**checks, **c}, ev + "\n" + e)
         judge("DL2", *phase(f"update {user}", 900))
         judge("DL3", *phase(f"repair {user}", 900))
+        judge("DL4", *phase(f"folder {user}", 600))
         v.poweroff()
     finally:
         with contextlib.suppress(Exception):
@@ -6229,7 +6237,7 @@ TESTS["PC"] = t_product_credentials  # what reaches the product from outside its
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
-TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1, DL2 and DL3
+TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL4
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DL1 to DL3 (task T245), the part that runs inside the machine, as root: an
+"""DL1 to DL4 (tasks T245, T701), the part that runs inside the machine, as root: an
 app of ours, on the framework as a shared Flatpak extension, from a signed
 source whose key is in the image only (os/docs/app-delivery.md).
 
@@ -7,6 +7,7 @@ source whose key is in the image only (os/docs/app-delivery.md).
     app-delivery-guest.py install USER           DL1; leaves the app's window open
     app-delivery-guest.py update USER            DL2; closes it
     app-delivery-guest.py repair USER            DL3
+    app-delivery-guest.py folder USER            DL4
 
 REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
 os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
@@ -29,6 +30,8 @@ NAME = "rougetest"
 PORT = 8011
 URL = f"http://127.0.0.1:{PORT}/"
 APP = "com.rougeos.TestSample"
+ORDINARY = "org.example.Ordinary"  # anyone's app, made here: it asks for no permission
+OVERRIDES = "/usr/share/rouge/flatpak/overrides"
 KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
 UNIT = "rouge-flatpak-remotes.service"
@@ -174,6 +177,18 @@ def platform():
     return f"{WORK}/built-platform"
 
 
+def ordinary():
+    """An app of nobody's in particular, on the same platform, to compare with."""
+    platform, arch = json.load(open(f"{WORK}/framework.json"))["platform"], sh("flatpak --default-arch", check=True)[1]
+    d = f"{WORK}/ordinary"
+    os.makedirs(f"{d}/files")
+    with open(f"{d}/metadata", "w") as f:
+        f.write(f"[Application]\nname={ORDINARY}\nruntime=org.freedesktop.Platform/{arch}/{platform}\n"
+                f"sdk=org.freedesktop.Sdk/{arch}/{platform}\ncommand=sh\n")
+    sh(f"flatpak build-export --disable-sandbox --no-update-summary {WORK}/built-ordinary {d} stable", check=True)
+    return f"{WORK}/built-ordinary"
+
+
 # No graphics driver is copied: the framework then draws on the processor.
 PLATFORM = r"""set -eu
 rt=@RT@/files
@@ -228,7 +243,7 @@ def setup(repo, tool):
     p = platform()
     note("the stand-in platform", f"{sh(f'du -sm {WORK}/platform')[1]} MB, {time.time() - t:.0f} s")
     t = time.time()
-    note("published, signed with key A", publish(p, "a", new=True) + "\n" + publish(f"{WORK}/built", "a") + f"\n{time.time() - t:.0f} s")
+    note("published, signed with key A", publish(p, "a", new=True) + "\n" + publish(f"{WORK}/built", "a") + "\n" + publish(ordinary(), "a") + f"\n{time.time() - t:.0f} s")
     sh(f"systemd-run --quiet --unit=app-delivery-server -- python3 -m http.server -b 127.0.0.1 -d {SERVED} {PORT}", check=True)
     code, out = sh(f"for i in $(seq 20); do sleep 0.5; [ \"$(python3 -c 'import urllib.request as u; print(u.urlopen(\"{URL}summary.idx\").status)' 2>/dev/null)\" = 200 ] && exit 0; done; exit 1")
     checks["the repository is served"] = code == 0
@@ -255,6 +270,8 @@ def install(user):
     # As a launcher does: the exported desktop entry's own command.
     _, entry = u(f'sed -n "s/^Exec=//p" "$FLATPAK_USER_DIR/exports/share/applications/{APP}.desktop"')
     note("the exported command", entry)
+    # Started with no file: %F is replaced by nothing, between Flatpak's marks.
+    entry = re.sub(r" %[fFuU]", "", entry)
     u.background("app-delivery-app", f"exec {entry}")
     w = None
     for _ in range(60):
@@ -370,10 +387,92 @@ def repair(user):
     checks["the only key file in the account is Flathub's"] = [os.path.basename(f) for f in files.splitlines()] == ["flathub.trustedkeys.gpg"]
 
 
+def folder(user):
+    """What the person's folder is to an app of ours that needs none (T701,
+    os/files/flatpak/no-folders.list) and to anyone's app; then a file given
+    to ours through its exported entry, as a file manager gives one."""
+    u = User(user)
+    u(f"flatpak kill {APP}")
+    d = f"{u.home}/user/dl-folder"
+    u(f"mkdir -p {d} && echo the-chosen-one > {d}/chosen.txt && echo the-neighbour > {d}/neighbour.txt")
+    checks["the image carries an override of its own for our app"] = (
+        os.path.realpath(f"/var/lib/flatpak/overrides/{APP}") == f"{OVERRIDES}/{APP}"
+        and not os.path.exists(f"{OVERRIDES}/{ORDINARY}"))
+    rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {ORDINARY}", timeout=600)
+    checks["an ordinary app is installed beside it"] = rc == 0
+    if rc:
+        note("the ordinary app's install", out)
+    # Builtins only: the stand-in platform has a shell and little more.
+    look = (f'if [ -e {u.home}/user ]; then echo user=seen; else echo user=not-there; fi; '
+            f'if read -r l < {d}/chosen.txt; then echo "read=$l"; fi 2>/dev/null; '
+            f'if echo x > {d}/by-$FLATPAK_ID; then echo written; fi 2>/dev/null; '
+            f'if echo x > "$XDG_DATA_HOME/own"; then echo own-data; fi; echo done')
+    seen = {}
+    for app in (APP, ORDINARY):
+        _, seen[app] = u(f"flatpak run --user --command=sh {app} -c '{look}' 2>&1")
+        note(f"the person's folder, seen from {app}", seen[app])
+    here = sorted(os.listdir(d))
+    note("in the folder after both", here)
+    checks["our app does not see the person's folder, and keeps its own data"] = (
+        seen[APP].splitlines() == ["user=not-there", "own-data", "done"] and f"by-{APP}" not in here)
+    checks["an ordinary app still reads and writes it"] = (
+        seen[ORDINARY].splitlines() == ["user=seen", "read=the-chosen-one", "written", "own-data", "done"]
+        and f"by-{ORDINARY}" in here)
+
+    # A file opened with it: GIO starts the exported entry, and Flatpak hands
+    # the file over through the document portal.
+    _, entry = u(f'sed -n "s/^Exec=//p" "$FLATPAK_USER_DIR/exports/share/applications/{APP}.desktop"')
+    note("the exported command", entry)
+    u.background("app-delivery-open", f'gio launch "$FLATPAK_USER_DIR/exports/share/applications/{APP}.desktop" {d}/chosen.txt; sleep 90')
+    given = None
+    for _ in range(60):
+        given = next((m for m in map(document, processes()) if m), None)
+        w = u.windows()
+        if given and w and APP in w:
+            break
+        time.sleep(1)
+    note("the path the app was given", given)
+    note("windows", w)
+    checks["a file opened through its entry starts it, with a document's path"] = bool(given) and bool(w) and APP in w
+    if not given:
+        note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-open", "-o", "cat", "--no-pager", "-n", "30")[1])
+        return
+    beside = os.path.dirname(given)
+    # Read by the app itself: another start of the same id, a shell this time.
+    _, out = u(f"flatpak run --user --command=sh {APP} -c '"
+               f'if read -r l < {given}; then echo "read=$l"; fi; for f in {beside}/*; do echo "beside=$f"; done; '
+               f"for f in {beside}/neighbour.txt {d}/neighbour.txt {d}/chosen.txt; do if [ -e $f ]; then echo \"seen=$f\"; fi; done; echo done' 2>&1")
+    note("the document and what is beside it, from the app", out)
+    checks["the app reads that file"] = "read=the-chosen-one" in out.splitlines()
+    checks["and not its neighbour, by either path"] = out.splitlines()[1:] == [f"beside={given}", "done"]
+    # Recorded, not judged (T625 asks the owner about it): the entry's own
+    # way of handing over always gives the right to write.
+    _, out = u(f"flatpak run --user --command=sh {APP} -c 'if echo by-the-app >> {given}; then echo written; fi' 2>&1; tail -n 1 {d}/chosen.txt")
+    note("writing to the document (recorded)", out)
+    u(f"flatpak kill {APP}; rm -rf {d}")
+
+
+def processes():
+    """The command line of every process, as a list of its words."""
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                yield open(f"/proc/{p}/cmdline", "rb").read().decode(errors="replace").split("\0")
+            except OSError:
+                pass
+
+
+def document(words):
+    """The document portal's path that the framework's start was given."""
+    if "--files" in words:
+        return next((w for w in words[words.index("--files"):] if re.fullmatch(r"/run/user/\d+/doc/[^/]+/chosen\.txt", w)), None)
+    return None
+
+
 if __name__ == "__main__":
     t0 = time.time()
     try:
-        {"setup": setup, "install": install, "update": update, "repair": repair}[sys.argv[1]](*sys.argv[2:])
+        {"setup": setup, "install": install, "update": update, "repair": repair, "folder": folder}[sys.argv[1]](*sys.argv[2:])
     except Exception as e:  # noqa: BLE001
         checks[f"{sys.argv[1]} ran to its end"] = False
         note("stopped", f"{type(e).__name__}: {e}")
