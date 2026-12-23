@@ -15954,7 +15954,9 @@ def pointer_lookup(renderer, target, work):
     """T1039: what is under the pointer, found as a motion finds it (the
     windows that are not near are passed over), is what asking every window in
     full finds, at each point of a grid over the output, after each thing that
-    changes where a window is or what it has (docs/proposals/pointer-lookup.md).
+    changes where a window is or what it has (docs/proposals/pointer-lookup.md);
+    and each window's kept place is the one a search of the library's list
+    gives (placed.rs).
     Nothing of it depends on the renderer."""
     if renderer != "pixman":
         return
@@ -16026,8 +16028,8 @@ def pointer_lookup(renderer, target, work):
         def same(self, what, step=6, ok=True):
             r = self.do("test_lookup", step=step)
             passed[0] += r["passed"]
-            check(ok and r["ok"] and r["hits"] > 0 and r["differ"] == 0,
-                  f"{renderer}: {what}: the same found at {r['points']} points, {r['hits']} of them with a window: {r['differ']} differ {r['wrong']}{'' if ok else ' (it did not happen)'} (T1039)")
+            check(ok and r["ok"] and r["hits"] > 0 and r["differ"] == 0 and r["misplaced"] == [],
+                  f"{renderer}: {what}: the same found at {r['points']} points, {r['hits']} of them with a window: {r['differ']} differ {r['wrong']}, every window where the list has it {r['misplaced']}{'' if ok else ' (it did not happen)'} (T1039)")
 
         def moved(self, which, act, what):
             """An act that changes a window's place or size, and the lookup after."""

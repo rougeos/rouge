@@ -22,7 +22,7 @@ use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
     desktop::{
-        LayerSurface, PopupKind, PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface,
+        LayerSurface, PopupKind, PopupManager, Window, WindowSurfaceType, find_popup_root_surface,
         get_popup_toplevel_coords, layer_map_for_output,
     },
     input::{
@@ -206,7 +206,7 @@ pub struct Comp {
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
     pub awake: crate::awake::Awake,
 
-    pub space: Space<Window>,
+    pub space: crate::placed::PlacedWindows,
     pub popups: PopupManager,
     pub output: Output,
     /// Toplevels that have not shown anything yet: placed on their first
@@ -482,7 +482,7 @@ impl Comp {
         seat.add_pointer();
 
         let _output_global = output.create_global::<Self>(&dh);
-        let mut space = Space::default();
+        let mut space = crate::placed::PlacedWindows::default();
         space.map_output(&output, (0, 0));
 
         // linux-dmabuf, v4 with default feedback naming the render node,

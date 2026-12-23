@@ -129,6 +129,8 @@ pub struct LookupCheck {
     pub hits: usize,
     pub passed: usize,
     pub wrong: Vec<String>,
+    /// The windows whose kept place is not the list's (placed.rs).
+    pub misplaced: Vec<String>,
 }
 
 /// A press on a frame's button, held: the window, the button, and the
@@ -456,7 +458,7 @@ impl Comp {
     /// the output, `step` points apart, found as a motion finds it and with
     /// every window asked.
     pub fn lookup_check(&self, step: usize) -> LookupCheck {
-        let mut check = LookupCheck::default();
+        let mut check = LookupCheck { misplaced: self.space.misplaced(self.unmapped.iter()), ..Default::default() };
         let passed = std::cell::Cell::new(0);
         let size = self.output_rect().size;
         for y in (0..size.h).step_by(step) {
