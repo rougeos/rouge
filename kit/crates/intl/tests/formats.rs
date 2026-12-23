@@ -75,8 +75,8 @@ fn each_language_writes_them_its_own_way() {
         ("en", 3900.into(), ":kit:duration", "1 hr, 5 min"),
         ("en", 3900.into(), ":kit:duration style=long", "1 hour, 5 minutes"),
         // The short units of some languages stand in another list than the long ones.
-        ("cs", 3900.into(), ":kit:duration", "1 h, 5 min"),
-        ("cs", 3900.into(), ":kit:duration style=long", "1 hodina a 5 minut"),
+        ("cs", 3900.into(), ":kit:duration", "1\u{A0}h, 5\u{A0}min"),
+        ("cs", 3900.into(), ":kit:duration style=long", "1\u{A0}hodina a 5\u{A0}minut"),
         ("ru", 183_725.into(), ":kit:duration style=long", "2 дня 3 часа"),
         ("en", Duration::from_millis(59_900).into(), ":kit:duration", "59 sec"),
         ("en", 0.into(), ":kit:duration", "0 sec"),
