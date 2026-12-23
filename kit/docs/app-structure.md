@@ -45,6 +45,10 @@ in T287. A reviewer walks [review-checklist.md](review-checklist.md), which poin
 | | State shared by the parts of one window (a hook of its own, used by more than one component, that calls the controllers; the Tasks window's `useTasks` in `tasks-state.ts`) |
 | | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
 
+A rename of a person's file goes through `renameWithoutReplacing` of
+[`@rouge-kit/fs`](../packages/fs/README.md), never `node:fs`'s `rename`, which replaces what already
+has the new name (D505).
+
 Two lines that are easy to cross:
 
 - **Words.** A controller returns states and data, never wording. A reason that comes from

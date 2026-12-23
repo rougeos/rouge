@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:52Z
+updated: 2026-12-23T08:20Z
 ---
 
 ## Goal
@@ -76,3 +76,8 @@ A trial, behind a switch: on macOS, a menu, a context menu and a select's list a
   - Waiting for remote run 20261223-075049-0549: npm test as the workflow runs it, with no native module; the module; the Linux parts; the socket's limit reproduced on Linux. No hosted run asked for.
 - 2026-12-23T07:52Z The coordinator asked that the guard on the path's length stay general: kitapp.inspect_path now holds it, with macOS's limit on macOS, and the four macOS checks that start an app use it, as the Linux ones do (pushed, [skip ci]).
   - The remote run 20261223-075049-0549 is at the commit before this one, place 9 of 9 in the line; the change to the checks' shared file is not verified by it, only compiled.
+- 2026-12-23T08:20Z Remote run 20261223-075049-0549 on 9c9f0d75a is read: not green (exit 1).
+  - Good: tsc; cargo tests of kit-core; the backend's 2 tests; the four Linux parts 116 PASS, 0 FAIL; overlay-surfaces with the switch on 44 PASS. FIXED menubar.caps-lock-pill.on-time came again (T577, its mark stays).
+  - npm test failed, now in the Files app and no longer in components. The cause is not known: my job deleted the output. That job also used the packages left in its slot, where the workflow installs them anew.
+  - The socket's limit was not reproduced: my script was named socket.py and hid Python's own module.
+  - Main merged in, addd1abe1. Remote run 20261223-082048-60d4 is queued on it: the Files tests before and after a clean npm ci with their output kept, npm test whole, the Linux parts, the socket's limit.

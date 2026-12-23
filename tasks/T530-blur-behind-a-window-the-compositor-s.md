@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:09Z
+updated: 2026-12-23T08:28Z
 ---
 
 ## Goal
@@ -426,3 +426,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Fix: the rectangle is told before the frame is painted, from its layout, on every frame. An element that moves on a curve is still told one frame late.
   - The same commit matches our shape and material objects to a window by address and by the surface being alive, for an app whose window is closed and opened again.
   - Job 20261223-080934-74d5 runs the check three times, then twice with the backend as it was before, and measures what the extra layout read costs a resize.
+- 2026-12-23T08:28Z Job 20261223-080934-74d5 (a90f02d5a), exit 1: the resize's flash is gone; two faults left, both in the test code.
+  - With the fix, three runs: 49 pass, 1 fail each. resized-no-stale passes at both scales, and no rectangle is told late through an opening, a resize and a jump.
+  - The control, the backend before, twice: 43 pass, 7 fail, resized-no-stale among them at both scales.
+  - The one failure with the fix is the new case of a window opened again: it stopped on a folder that already existed, so it has judged nothing.
+  - The resize's cost was not measured (an inspect request that does not exist), and that stopped the two scenes of Files at scale 1 before their pictures.
+- 2026-12-23T08:28Z Both test faults fixed in 3030d1f2c (signed, [skip ci]); job 20261223-082814-af97 runs the same list again.

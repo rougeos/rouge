@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:35Z
+updated: 2026-12-23T08:31Z
 parent: T658
 ---
 
@@ -47,3 +47,5 @@ Projects has no standard entry in the current design. Files recognizes it separa
   - Not verified: aarch64, a real account with the file T493 writes, an old account on the image, and Files itself using it.
 - 2026-12-23T07:35Z The diff is read and accepted. 36 of 36 of the package's tests passed on the build machine (x86_64).
   - It is judged on the hosted machines, both processors, in one run with the canvas zoom fix (T674), and lands as its own commit with a line in D228.
+- 2026-12-23T08:29Z The standard folders are on main at 09edf4a7; run 51278129413 green, its 17 tests passed on both architectures. D228 has one more line: a value that is only files needs no helper.
+- 2026-12-23T08:31Z Correction by the coordinator: main has Documents and Downloads. Projects is T689's; the landing commit's title names it too early.
