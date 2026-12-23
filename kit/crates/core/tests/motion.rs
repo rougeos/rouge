@@ -113,10 +113,13 @@ fn an_element_with_its_own_motion_enters_and_leaves_on_it() {
 }
 
 #[test]
-fn the_default_presence_curves_are_the_design_tokens() {
-    // kit/design/tokens.md, "Motion": dialog in 150 ms ease-out, out 120 ms ease-in.
-    assert_eq!(theme::ENTER_CURVE, Curve::Ease { duration: 0.15, bezier: [0.0, 0.0, 0.2, 1.0] });
-    assert_eq!(theme::EXIT_CURVE, Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] });
+fn the_defaults_are_the_standard_motion() {
+    // D229; kit/design/theme.css, --motion-appear, --motion-appear-out, --motion-resize,
+    // --motion-follow (each token's own value: packages/style/test/resolve.test.mjs).
+    assert_eq!(theme::ENTER_CURVE, Curve::Spring { duration: 0.25, bounce: 0.0 });
+    assert_eq!(theme::EXIT_CURVE, Curve::Spring { duration: 0.2, bounce: 0.0 });
+    assert_eq!(theme::LAYOUT_SPRING, (0.3, 0.0));
+    assert_eq!(theme::DRAG_RETURN_SPRING, (0.3, 0.0));
 }
 
 #[test]

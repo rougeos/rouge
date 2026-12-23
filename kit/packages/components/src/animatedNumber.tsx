@@ -27,8 +27,7 @@
 // place's next roll counted in the app's time replaced a digit that had hardly been drawn, the
 // place reading nearly empty for a few frames (T349).
 //
-// The spring is the design's `spring-settle` (0.35 s, overshoot under 1%): a proposal for the
-// owner to judge in the canvas.
+// The spring is the standard's Resize (`motion-resize`: 0.3 s, no bounce; D229, kit/docs/motion.md).
 import { useEffect, useLayoutEffect, useReducer, useRef, type FC } from "react";
 import { notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -64,7 +63,7 @@ interface Drawn {
 //
 
 // How long a place's roll lasts, for what comes while it rolls: the spring's response.
-const ROLL_MS = 350;
+const ROLL_MS = 300;
 
 // How long a queued digit waits for the roll before it (queue): long enough for that roll's digit
 // to be seen, which then leaves from where it is (a proposal, T283).
@@ -120,7 +119,7 @@ export interface AnimatedNumberProps {
 
 const Layout = tiwi(Row)`
   shrink-0
-  spring-settle
+  motion-resize
   blur-trail-3
 
   ${{
@@ -165,7 +164,7 @@ const Layout = tiwi(Row)`
 
 const Digit = tiwi.text`
   shrink-0
-  spring-settle
+  motion-resize
   blur-trail-3
 
   ${{

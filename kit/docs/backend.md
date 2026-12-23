@@ -277,7 +277,7 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
 - No transition unless the element has an `enter` or `exit` style (presence is opt-in); then
   `Transition::asymmetric(enter or identity, exit or identity)` with
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
-  exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
+  exit curves are the standard's Appear, as springs; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
 - `enter_delay(seconds)` for an entrance that waits (the core's `Plan::enter_delay`), and again on
   the scroll bar's wrapper of a scrolling element: the wrapper takes the element's transition from
