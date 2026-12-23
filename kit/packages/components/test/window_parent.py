@@ -234,6 +234,13 @@ def dialog(work, session, painter="cpu", n=0, bundle=BUNDLE, args=(), **env):
         a.stop()
 
 
+def press(a, id):
+    """A press of a control, once the window has drawn all it was told: on a slow GPU painter the frames that
+    show it are still on their way when the compositor has it."""
+    a.inspect.idle()
+    a.action(id)
+
+
 def lines(a):
     return [l for l in said(a) if ALONE in l]
 
@@ -246,30 +253,30 @@ def over_a_window(work, session, asker, painter):
         ok, seen = becomes(session, "one", (True, True, True), 30)
         first = before_first_frame(a.err_path)
         check(name.format("first-frame"), ok and first == ["set_parent_of", "set_modal"], {**seen, "asked_before_the_first_frame": first, **({} if ok else {"stderr": said(a)})})
-        a.action("wp-modal")
+        press(a, "wp-modal")
         free = becomes(session, "one", (True, True, False))
-        a.action("wp-modal")
+        press(a, "wp-modal")
         held = becomes(session, "one", (True, True, True))
         check(name.format("modal-changes"), free[0] and held[0], {"not_modal": free[1], "modal": held[1]})
         # The app does not come to the end of this press for a while; its drawing side goes on answering.
-        a.action("wp-stuck")
+        press(a, "wp-stuck")
         at = time.monotonic()
         let_go = wait_for(lambda: not stand(session, "one")["held"], STUCK_S - 0.5, 0.05) and time.monotonic() - at
         there = stand(session, "one")
         back = wait_for(lambda: stand(session, "one")["held"], STUCK_S + 3, 0.05) and time.monotonic() - at
         check(name.format("stuck"), bool(let_go) and LETS_GO_S - 0.3 <= let_go <= LETS_GO_S + 1 and there["over"] and bool(back) and back >= STUCK_S - 0.3,
               {"let_go_after_s": let_go and round(let_go, 2), "then": there, "held_again_after_s": back and round(back, 2)})
-        a.action("wp-another")
+        press(a, "wp-another")
         moved, was = becomes(session, "two", (True, True, True)), stand(session, "one")
         check(name.format("another-parent"), moved[0] and not was["over"] and not was["held"], {"the_next": moved[1], "the_first": was})
         # Closed by its app, which goes on running; the next window belongs to nobody, and the one after to
         # the first window again.
-        a.action("wp-alone")
+        press(a, "wp-alone")
         alone = becomes(session, "two", (True, False, False))
         free = stand(session, "one")
-        a.action("wp-again")
+        press(a, "wp-again")
         again = becomes(session, "one", (True, True, True))
-        a.action("wp-close")
+        press(a, "wp-close")
         closed = becomes(session, "one", (False, False, False))
         time.sleep(0.3)
         check(name.format("next-window"), alone[0] and not free["over"] and again[0] and closed[0] and a.p.poll() is None and not lines(a),
@@ -288,7 +295,7 @@ def ends(work, session, asker):
         check("window-parent.app-killed", held[0] and gone[0], {"before": held[1], "after": gone[1]})
     with dialog(work, session, PARENT=one["handle"], PARENT_MODAL="1", PARENT_NEXT=NOBODY) as a:
         held = becomes(session, "one", (True, True, True), 30)
-        a.action("wp-another")
+        press(a, "wp-another")
         left = becomes(session, "one", (True, False, False))
         said_it = wait_for(lambda: lines(a), 3)
         check("window-parent.another-that-is-gone", held[0] and left[0] and len(said_it or []) == 1, {"before": held[1], "after": left[1], "log": said_it})
@@ -338,7 +345,7 @@ def two_at_once(work, session, asker):
 
     with dialog(work, session, n=0, PARENT=one["handle"], PARENT_MODAL="1") as a, dialog(work, session, n=1, PARENT=two["handle"], PARENT_MODAL="1"):
         both = wait_for(lambda: pairs() == [("one", True), ("two", True)], 30) and pairs()
-        a.action("wp-close")
+        press(a, "wp-close")
         left = wait_for(lambda: pairs() == [("two", True)], 5) and pairs()
         free = by_title(session, "one")["dialog"]["held_by"] is None
         check("window-parent.two-at-once", bool(both) and bool(left) and free, {"both": both or pairs(), "after_one_closed": left or pairs(), "the_first_is_free": free})
@@ -380,7 +387,7 @@ def asked_when_stuck(files, session, asker, portal):
     one = asker.window("one")
     with dialog(files, session, PARENT=one["handle"], PARENT_MODAL="1", PARENT_SERVES="1", KIT_NEW_INSTANCE=None) as a:
         held = becomes(session, "one", (True, True, True), 30)
-        a.action("wp-stuck-later")
+        press(a, "wp-stuck-later")
         time.sleep(LATER_S + 0.5)
         portal.tell({"n": 100, "member": "Alive", "args": "()"})
         at = time.monotonic()
