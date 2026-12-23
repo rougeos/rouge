@@ -119,7 +119,8 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   - the app's worker has ended (below).
 
   The layer takes every pointer event. It stays until the app answers: its next batch, or a
-  `pong`.
+  `pong`. Either one also begins the wait anew for the events that still wait: an app that
+  answers some of them is slow, not stuck, and the layer says "stuck" (T858).
 - **Input at once** (T908). On Linux, in windows and shell surfaces. A key, committed text, and a
   press or release go to the app when they arrive, not with the window's next frame. Drawing keeps
   the display's pace, and motion and scrolling still go with the frames.
