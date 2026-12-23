@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:07Z
+updated: 2026-12-23T23:14Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -189,3 +189,4 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T22:38Z T1085 reproduced an automatic visit to a different folder when the same name was reused. The smaller trial stayed in the parent and selected the current folder. Open entered it, keeping the name and filter, and Save checked the destination separately.
   - T1087 covers another dialog on the same folder whose draft could stop working after the refresh. The layout is still under review.
 - 2026-12-23T23:07Z T1095 found that selecting one file to inspect it removed the rest of the attachments. In T1098 Quick Look will have a temporary target within the selection. Keep the choice of keys and visible behavior in this design round.
+- 2026-12-23T23:14Z T1098 can inspect one selected attachment with the stable dialog, the full folder snapshot and the selected name. Clear that temporary choice on dismissal, loss or request change. Save and the original ordered attachment selection stay intact.
