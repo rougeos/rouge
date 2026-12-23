@@ -18,6 +18,17 @@ compositor's control socket (`material`: what it draws):
   and through the resize, never after it (the app's count of those told late, `late`, stays 0): a
   frame late, the new part shows what is behind the window not blurred.
 
+Who paints the chrome (T815): where the compositor takes it (version 2 of the protocol), the app
+tells it the frame's fill and leaves it unpainted, and the compositor paints it, tinted by the
+wallpaper's color:
+- the fill told is the frame's own, in the translucent form and in the opaque one, in light and in
+  dark, and the screen shows it: in the opaque form, that very color;
+- with a wallpaper's color given by the check, the screen shows the tones of the design's note
+  (kit/docs/proposals/wallpaper-tint.md), and what the app tells and is told does not change;
+- the window resized in the opaque form: the rectangle told with its frame there too, no hole;
+- a panel pushed on a curve paints its own while it moves (no fill told), and the compositor paints
+  it again once it is at rest: every frame shows the panel or what is beside it, never a hole.
+
 What the chrome shows (over a window of two flat colors, red at the start and blue at the end, in
 light and in dark): the color behind each of its ends, which nothing of ours may lie over (the
 backend's own background under the frame hid the blur from every app until this was judged: the
@@ -28,7 +39,7 @@ framework's own background is where the app paints nothing.
 
 What is opaque (the window opens with alpha on our compositor, and says what is opaque itself):
 - translucent, the whole window the material: the compositor holds no opaque region for it;
-- the opaque form (the blur off): the whole window less its corners;
+- the opaque form (the blur off): none either, as the compositor paints it (above);
 - the divided layout (no material): the whole window less its corners, and a material window
   wholly behind it costs no blur while it stays there (its picture is kept, not made again);
 - a panel of material that jumps 200 points in one frame, beside parts declared opaque: no frame
@@ -83,6 +94,22 @@ def alpha(fill):
     if not isinstance(fill, str) or not fill.startswith("#") or len(fill) not in (7, 9):
         return None
     return int(fill[7:9], 16) / 255 if len(fill) == 9 else 1.0
+
+
+def plain(fill):
+    """A fill as `#rrggbb`, or `#rrggbbaa` when it is not opaque; None if it is not one color."""
+    if alpha(fill) is None:
+        return None
+    return fill[:7].lower() if alpha(fill) == 1.0 else fill.lower()
+
+
+def told_fill(m):
+    """The background the app tells the compositor to paint."""
+    return plain(m.get("fill"))
+
+
+def rgb(fill):
+    return tuple(int(fill[i:i + 2], 16) for i in (1, 3, 5))
 
 
 def state(a):
@@ -146,6 +173,8 @@ def run(scale, work):
         check(f"{tag}.drawn", comp_side.get("drawn") is True and stats.get("materials") == 1 and stats.get("kept", 0) >= 1
               and stats.get("admitted") == 1 and stats.get("blurs", 0) >= 1,
               {"compositor": comp_side})
+        check(f"{tag}.fill-told", plain(fill) is not None and told_fill(m) == plain(fill) and (comp_side.get("fill") or {}).get("fills") == 1,
+              {"told": m.get("fill"), "frame": fill, "compositor": comp_side.get("fill")})
         win = (window(ctl) or [{}])[0]
         check(f"{tag}.opaque-none", not win.get("opaque") and m.get("opaque") == [],
               {"compositor": win.get("opaque"), "told": m.get("opaque")})
@@ -154,14 +183,10 @@ def run(scale, work):
         got = settled(False)
         m, fill = got or state(a)
         check(f"{tag}.off-opaque", got is not None and alpha(fill) == 1.0, {"fill": fill, "material": m})
-        radius = 18
-
-        def whole():
-            win = (window(ctl) or [{}])[0]
-            return win if region_area(win.get("opaque")) == w * h - 4 * radius * radius else None
-        win = wait_for(whole, 5, 0.1) or (window(ctl) or [{}])[0]
-        check(f"{tag}.off-opaque-region", region_area(win.get("opaque")) == w * h - 4 * radius * radius,
-              {"opaque": win.get("opaque"), "want_area": w * h - 4 * radius * radius})
+        # The chrome is the compositor's to paint: no pixel of the app's there is opaque.
+        win = wait_for(lambda: (lambda v: v if v and not v.get("opaque") else None)((window(ctl) or [None])[0]), 5, 0.1) or (window(ctl) or [{}])[0]
+        check(f"{tag}.off-opaque-region", not win.get("opaque") and m.get("opaque") == [],
+              {"compositor": win.get("opaque"), "told": m.get("opaque")})
         # The material's band at the top (above the controls' center, clear of them and of the
         # search), at a point of the window's width and of the width it is resized to.
         win = (window(ctl) or [{}])[0]
@@ -177,7 +202,33 @@ def run(scale, work):
             f = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
             return f, px(png_rows(ask(ctl, {"cmd": "picture"})["png"]), points[0])
         # The opaque form's pixel: the frame's fill as the app reports it while the blur is off.
-        opaque_px = tuple(int(fill[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(fill, str) and len(fill) >= 7 else None
+        opaque_px = rgb(fill) if isinstance(fill, str) and len(fill) >= 7 else None
+
+        def screen(want):
+            """The band's pixel once it is `want` (within 1), or as it stays."""
+            wait_for(lambda: (lambda c: c is not None and max(abs(p - q) for p, q in zip(c, want)) <= 1)(shown()[1]), 5, 0.05)
+            return shown()[1]
+        # In the opaque form the screen has no other color in it: the compositor paints the very
+        # fill told, and with a wallpaper's color the tone the design's note gives for it.
+        for look, tones in (("dark", ("#181818", (0x26, 0x12, 0x0C))), ("light", ("#e5e5e5", (0xFC, 0xDD, 0xD4)))):
+            a.inspect.call("appearance", dark=look == "dark")
+            m, fill = wait_for(lambda: (lambda s: s if plain(s[1]) == tones[0] == told_fill(s[0]) else None)(state(a)), 5, 0.05) or state(a)
+            bare = screen(rgb(tones[0]))
+            before = a.inspect.call("window")
+            ask(ctl, {"cmd": "set_tint", "color": "#ba6047"})
+            tinted = screen(tones[1])
+            after = a.inspect.call("window")
+            ask(ctl, {"cmd": "set_tint", "color": None})
+            back = screen(rgb(tones[0]))
+            near = all(c is not None and max(abs(p - q) for p, q in zip(c, want)) <= 1 for c, want in ((bare, rgb(tones[0])), (tinted, tones[1]), (back, rgb(tones[0]))))
+            check(f"{tag}.painted-{look}", near and told_fill(m) == tones[0] and before == after,
+                  {"told": m.get("fill"), "screen": bare, "tinted": tinted, "want": tones[1], "back": back, "app_unchanged": before == after})
+        # Wider and back, in the opaque form: told with its frame, so no frame has a hole.
+        a.inspect.call("resize", width=w + 80, height=h)
+        wide = settled(False, w + 80)
+        a.inspect.call("resize", width=w, height=h)
+        m = (settled(False) or state(a))[0]
+        check(f"{tag}.off-resized", wide is not None and m.get("late") == 0 and told_fill(m) == "#e5e5e5", {"material": m})
 
         ask(ctl, {"cmd": "set_material", "on": True})
         got = settled(True)
@@ -342,6 +393,69 @@ def run_jump(scale, work):
         if a:
             a.stop()
         stop(comp, log, log_path, f"compositor-material-jump-{scale}.log")
+
+
+def run_glide(scale, work):
+    """A panel of material pushed 200 points on a curve: it paints its own background on the way
+    and the compositor paints it at rest. No frame shows a hole where it is: every point sampled is
+    the panel, what is beside it, or a mix of the two at its edge."""
+    name = f"kit-material-glide-{scale}"
+    comp, log, log_path, rt, ctl = start(scale, work, name)
+    tag = f"material.glide.scale-{scale}"
+    a = None
+    try:
+        a = open_app(150 + scale, rt, name, {"APP_WINDOW_LAYOUT": "glide"})
+        a.inspect.idle(3)
+        win = (window(ctl) or [{}])[0]
+        x0, y0 = win.get("x", 0), win.get("y", 0)
+        box = (0, 200, 480, 40)
+
+        def shot():
+            r = [round((x0 + box[0]) * scale), round((y0 + box[1]) * scale), round(box[2] * scale), round(box[3] * scale)]
+            rows = png_rows(ask(ctl, {"cmd": "picture", "rect": r})["png"])
+            y = round(20 * scale)
+            return {x: tuple(rows[y][round(x * scale) * 4:round(x * scale) * 4 + 3]) for x in range(4, 476, 8)}
+
+        def told():
+            return a.inspect.call("window").get("material") or {}
+        m = wait_for(lambda: (lambda m: m if m.get("fill") and m.get("opaque") else None)(told()), 10, 0.05) or told()
+        # At rest as the screen shows it: the panel at (40, 195), 200 wide.
+        rest = wait_for(lambda: (lambda s: s if not close(s[140], s[340]) else None)(shot()), 3, 0.02) or shot()
+        panel, content = rest[140], rest[340]
+        check(f"{tag}.rest", bool(m.get("fill")) and m.get("rects") == [[40, 195, 200, 120, 0]] and panel != content,
+              {"material": m, "panel": panel, "content": content})
+        low, high = [min(p, c) - 4 for p, c in zip(panel, content)], [max(p, c) + 4 for p, c in zip(panel, content)]
+        fills, stopped = [], threading.Event()
+
+        def watch():
+            while not stopped.is_set():
+                fills.append(told().get("fill"))
+        watcher = threading.Thread(target=watch)
+        bad, moving, n, t_end = [], set(), 0, time.time() + 1.5
+        a.inspect.act("win-new")
+        watcher.start()
+        try:
+            while time.time() < t_end:
+                s = shot()
+                n += 1
+                bad += [{"at": x, "pixel": c} for x, c in s.items() if not all(lo <= v <= hi for v, lo, hi in zip(c, low, high))]
+                first = next((x for x, c in s.items() if close(c, panel)), None)
+                if first is not None and 48 < first < 236:
+                    moving.add(first)
+        finally:
+            stopped.set()
+            watcher.join()
+        m = wait_for(lambda: (lambda m: m if m.get("fill") and m.get("rects") == [[240, 195, 200, 120, 0]] else None)(told()), 5, 0.05) or told()
+        after = shot()
+        check(f"{tag}.no-hole", not bad and bool(moving), {"bad": bad[:8], "n_bad": len(bad), "pictures": n, "seen_on_its_way": sorted(moving), "panel": panel, "content": content})
+        check(f"{tag}.its-own-on-the-way", None in fills and bool(m.get("fill")) and close(after[340], panel) and close(after[140], content),
+              {"told_on_the_way": sorted({str(f) for f in fills}), "after": m, "screen": [after[140], after[340]]})
+    except Exception as e:  # noqa: BLE001
+        check(f"{tag}.ran", False, repr(e))
+    finally:
+        if a:
+            a.stop()
+        stop(comp, log, log_path, f"compositor-material-glide-{scale}.log")
 
 
 def run_behind(scale, work):
@@ -555,6 +669,7 @@ def main():
             run(scale, work)
             run_divided(scale, work)
             run_jump(scale, work)
+            run_glide(scale, work)
             run_behind(scale, work)
         run_kept(1, work)
         run_elsewhere()

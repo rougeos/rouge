@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. The chrome of an app's window takes the wallpaper's tint on our desktop** (T815, D238;
+  [protocol.md](protocol.md), "The window's material"). An element marked `isWindowMaterial`, as
+  `WindowFrame` marks its frame in the unified layout, has its background painted by the compositor:
+  the same color, brought toward the wallpaper's. Nothing to change in an app, and nothing tells it
+  the wallpaper's color.
+  - A picture an app makes of its own window there (the inspector's `snapshot`) has no chrome in it:
+    a check that judges the chrome reads the compositor's picture. `node` gives the same `fill` as
+    before.
+  - An app that marks an element of its own: give it one plain background and no motion of its own.
+    With a gradient, an opacity or a `transition`, it paints itself, with no tint.
+  - Content is not tinted: it is the app's own.
+
 - **Note. The compositor draws the wallpaper itself, a gradient** (T810;
   [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
   and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in

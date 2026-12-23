@@ -526,7 +526,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, width: 0.0, height: 0.0 });
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
             let _ = tx_r.send(f(CoreView { tree: &s.tree, overrides: &s.overrides, env }));
             false
         });
@@ -537,7 +537,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, width: 0.0, height: 0.0 });
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
             let r = f(CoreEdit { tree: &mut s.tree, overrides: &mut s.overrides, env });
             let _ = tx_r.send(r);
             true

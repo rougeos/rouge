@@ -5,6 +5,8 @@ program draws it.
 
 - `desktop-look.scale-N.<look>`: beside the window and under the bar, the display is the wallpaper's
   gradient (desktop/compositor/src/wallpaper.rs), to within 2 levels of 255;
+- `desktop-look.scale-N.tint-<look>`: the window's chrome is painted by the compositor, in the tone
+  the wallpaper's color gives it: the app tells its own background and paints none (T815);
 - the pictures, `desktop-look/<look>-<scale>.png`, in the CI job's log folder (`build/ci-logs` of
   the checkout, uploaded with the job's logs) when there is one, else in tests/results.
 
@@ -80,6 +82,10 @@ def run(scale, work):
             spots = [(x, y) for x in (3, w - 4) for y in range(60 * scale, h, 40)]
             off = max((max(abs(p - q) for p, q in zip(pixel(rows, x, y), gradient(x, y, w, h))), (x, y)) for x, y in spots)
             check(f"{tag}.{look}", off[0] <= 2, {"largest difference": round(off[0], 2), "at": off[1], "of": len(spots)})
+            told, comp_side = (a.inspect.call("window").get("material") or {}).get("fill"), ask(ctl, {"cmd": "material"})
+            tint, wall = comp_side.get("tint"), ask(ctl, {"cmd": "wallpaper"})["wallpaper"]["color"]
+            check(f"{tag}.tint-{look}", bool(told) and tint == wall is not None and (comp_side.get("fill") or {}).get("fills", 0) >= 1,
+                  {"told": told, "tint": tint, "wallpaper": wall, "fills": comp_side.get("fill")})
     finally:
         if a:
             a.stop()
