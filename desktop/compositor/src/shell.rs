@@ -350,7 +350,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
             return Err(std::io::Error::other(format!("could not watch the process ({e}): killed")));
         }
     };
-    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { shell: Some(i), ..ClientState::default() })) {
+    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { shell: Some(i), shell_run: generation, ..ClientState::default() })) {
         state.handle.remove(watch);
         abandon(child);
         return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
@@ -485,6 +485,8 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     let p = &mut state.shell[i];
     p.stderr = None;
     p.drew = None;
+    state.launcher_died(i);
+    let p = &mut state.shell[i];
     let ran = p.started.take().map(|t| t.elapsed());
     let how = match &end {
         Ok(s) => s.to_string(),
@@ -542,16 +544,29 @@ fn keys_given_back(state: &mut Comp, i: usize) {
     }
     if state.shell[i].launcher.is_some() {
         tracing::warn!("shell process `{}` is left stopped: the launcher's key goes to the focused window again", state.shell[i].name);
-        state.launcher_stopped();
+        state.launcher_forget();
     }
 }
 
 /// End shell process `i`, which starts again as after any end. Killed: one
-/// that hangs may not act on a request to leave.
-pub fn end(state: &mut Comp, i: usize) {
-    if let Some(Err(e)) = state.shell[i].child.as_mut().map(Child::kill) {
-        tracing::warn!("shell process `{}` could not be ended: {e}", state.shell[i].name);
+/// that hangs may not act on a request to leave. Whether it was.
+pub fn end(state: &mut Comp, i: usize) -> bool {
+    match state.shell[i].child.as_mut().map(Child::kill) {
+        Some(Ok(())) => true,
+        Some(Err(e)) => {
+            tracing::warn!("shell process `{}` could not be ended: {e}", state.shell[i].name);
+            false
+        }
+        None => false,
     }
+}
+
+/// The shell process that a client is of, if that process runs now. What is
+/// left of a connection is read after its process has ended, when another may
+/// run in its place.
+pub fn running(state: &Comp, client: &Client) -> Option<usize> {
+    let data = client.get_data::<ClientState>()?;
+    data.shell.filter(|&i| state.shell[i].is_running() && state.shell[i].generation == data.shell_run)
 }
 
 /// On the compositor's clean exit: SIGTERM to each shell process, then

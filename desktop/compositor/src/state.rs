@@ -1449,6 +1449,9 @@ impl Comp {
             if let Some(c) = to {
                 self.activation.presses.sent(c, serial.into());
             }
+            if !is_launcher {
+                self.launcher_forget();
+            }
         } else if let Some(c) = to {
             self.activation.presses.followed(&c, serial.into());
         }
@@ -1535,9 +1538,18 @@ impl Comp {
         }
     }
 
-    /// A button from the seat: a press focuses the window of the surface
-    /// hit (a click on a layer surface above a window leaves the window).
+    /// A button from the seat. The launcher's key waits for the last to be up
+    /// (launcher.rs), and for all that its release does.
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
+        self.button_does(button, state, time);
+        if state == smithay::backend::input::ButtonState::Released && self.buttons_down.is_empty() {
+            self.launcher_released();
+        }
+    }
+
+    /// A press focuses the window of the surface hit (a click on a layer
+    /// surface above a window leaves the window).
+    fn button_does(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
         let pointer = self.seat.get_pointer().unwrap();
         let pos = pointer.current_location();
         // Another button held when this one is pressed (none of the shape's
@@ -1554,6 +1566,7 @@ impl Comp {
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
             self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), false);
+            self.launcher_forget();
         } else {
             self.buttons_down.retain(|b| *b != button);
         }
@@ -2006,6 +2019,8 @@ pub struct ClientState {
     /// connection the compositor made and handed to a process it started
     /// (shell.rs).
     pub shell: Option<usize>,
+    /// Which start of it (`ShellProc::generation`).
+    pub shell_run: u64,
     /// The process or the app it is of, for a connection taken from a
     /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,
@@ -2140,6 +2155,7 @@ impl CompositorHandler for Comp {
         // focus (feed.rs).
         self.feed_gone(surface);
         self.keeper_gone(surface);
+        self.launcher_gone(|l| l.wl_surface() == surface);
         // A subsurface or popup going takes its pixels with it.
         if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();
@@ -2560,7 +2576,7 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         let zone = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).map(|l| l.cached_state().exclusive_zone);
         drop(map);
         state.layers_changed();
-        if let Some(i) = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell)) {
+        if let Some(i) = surface.client().and_then(|c| crate::shell::running(state, &c)) {
             crate::shell::layer_committed(state, i, !sent, has_buffer(surface), zone);
         }
     }
@@ -2705,7 +2721,12 @@ impl XdgShellHandler for Comp {
         }
         self.unconstrain_popup(&surface);
         let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
-        let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
+        // One with no parent is a layer surface's: tracked once it has it (its
+        // handler's `new_popup`). Tracked here too, it would be in the tree
+        // twice, and there also when that refuses it.
+        if surface.get_parent_surface().is_some() {
+            let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
+        }
         // A client not answering gets no new popup: dismissed at once.
         if stuck {
             tracing::info!("popup dismissed as it is made: its client is not answering");
@@ -2886,8 +2907,13 @@ impl WlrLayerShellHandler for Comp {
         }
     }
 
-    fn new_popup(&mut self, _parent: WlrLayerSurface, popup: PopupSurface) {
+    fn new_popup(&mut self, parent: WlrLayerSurface, popup: PopupSurface) {
         if self.popup_refused(&popup, false) {
+            return;
+        }
+        // Nobody would see it (launcher.rs).
+        if self.launcher.is_kept(&parent) {
+            popup.send_popup_done();
             return;
         }
         self.unconstrain_popup(&popup);
@@ -2896,7 +2922,7 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
-        self.launcher_gone(&surface);
+        self.launcher_gone(|l| *l.layer_surface() == surface);
         self.end_menus_of(surface.wl_surface());
         let mut map = layer_map_for_output(&self.output);
         let layer = map.layers().find(|l| l.layer_surface() == &surface).cloned();

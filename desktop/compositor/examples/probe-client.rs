@@ -158,6 +158,12 @@
 //!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-keyboard NAME none|ondemand|exclusive  which keyboard it asks for, committed
 //!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
+//!   layer-level NAME LAYER                       moved to another layer, committed
+//!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
+//!   layer-map NAME W H RRGGBB                    shown again, as a new one: "configured W H", or "none" in 2 s
+//!   popup-ask NAME                               a popup of it asked for: "done N configured B", and destroyed
+//!   output-told                                  "enter N leave N": how often its surfaces were told of an output
+//!   outlive                                      the process ends with code 1; a child of its goes on with its connections
 //!   layer-frames NAME MS                         committed again with a frame callback each time the last one is
 //!                                                done, for MS ms: "done N"
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
@@ -366,6 +372,7 @@ use wayland_client::{
         wl_data_device_manager::WlDataDeviceManager,
         wl_data_source::WlDataSource,
         wl_keyboard::{self, WlKeyboard},
+        wl_output::WlOutput,
         wl_pointer::{self, WlPointer},
         wl_registry::WlRegistry,
         wl_seat::{self, WlSeat},
@@ -515,6 +522,9 @@ struct State {
     /// The keyboard's enters (true) and leaves, with their surfaces, until
     /// `kevents` reads them.
     kb_events: Vec<(bool, Option<wayland_client::backend::ObjectId>)>,
+    /// Its surfaces told that they are on an output, and that they are not.
+    on_output: (u32, u32),
+    has_output: bool,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
     /// The last wl_surface.preferred_buffer_scale and fractional scale
@@ -2641,6 +2651,90 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            // Moved to another layer.
+            ["layer-level", name, level] => {
+                use zwlr_layer_shell_v1::Layer as L;
+                let (s, l) = &layers[*name];
+                l.set_layer(match *level {
+                    "background" => L::Background,
+                    "bottom" => L::Bottom,
+                    "top" => L::Top,
+                    _ => L::Overlay,
+                });
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            // Its picture taken away: whether a configure came for that.
+            ["layer-unmap", name] => {
+                cx.state.layer_size = None;
+                let s = &layers[*name].0;
+                s.attach(None, 0, 0);
+                s.commit();
+                cx.dispatch_for(Duration::from_millis(150));
+                if cx.state.layer_size.is_some() { "configured" } else { "none" }.into()
+            }
+            // And shown again, as a new one: the size it is told.
+            ["layer-map", name, w, h, rgb] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let (s, l) = &layers[*name];
+                l.set_size(w as u32, h as u32);
+                l.set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive);
+                cx.state.layer_size = None;
+                s.commit();
+                let end = Instant::now() + Duration::from_secs(2);
+                while cx.state.layer_size.is_none() && Instant::now() < end {
+                    cx.dispatch_for(Duration::from_millis(20));
+                }
+                let told = cx.state.layer_size;
+                if told.is_some() {
+                    let buf = cx.buffer(w, h, rgb);
+                    s.attach(Some(&buf), 0, 0);
+                    s.damage_buffer(0, 0, w, h);
+                    s.commit();
+                    cx.roundtrip();
+                }
+                told.map_or("none".into(), |(w, h)| format!("configured {w} {h}"))
+            }
+            // A popup of a layer surface that is asked for, and what comes of it.
+            ["popup-ask", name] => {
+                let before = cx.state.popup_done;
+                cx.state.popup_configured = false;
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(40, 40);
+                pos.set_anchor_rect(10, 10, 1, 1);
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                let p = xdg.get_popup(None, &pos, &cx.qh, ());
+                layers[*name].1.get_popup(&p);
+                surface.commit();
+                cx.dispatch_for(Duration::from_millis(150));
+                let answer = format!("done {} configured {}", cx.state.popup_done - before, cx.state.popup_configured);
+                p.destroy();
+                xdg.destroy();
+                surface.destroy();
+                cx.roundtrip();
+                answer
+            }
+            // How often its surfaces were told that they are on an output, and
+            // that they are not.
+            ["output-told"] => {
+                if !std::mem::replace(&mut cx.state.has_output, true) {
+                    let _: WlOutput = cx.globals.bind(&cx.qh, 1..=4, ()).expect("an output");
+                    cx.roundtrip();
+                }
+                cx.dispatch_for(Duration::from_millis(50));
+                format!("enter {} leave {}", cx.state.on_output.0, cx.state.on_output.1)
+            }
+            // The process ends, and what it holds goes on in a child of its: its
+            // connections, this one too.
+            ["outlive"] => {
+                // SAFETY: one thread; the parent ends there and then.
+                if unsafe { libc::fork() } != 0 {
+                    unsafe { libc::_exit(1) };
+                }
+                format!("pid {}", std::process::id())
+            }
             ["layer-frames", name, ms] => {
                 let s = layers[*name].0.clone();
                 let (end, start) = (Instant::now() + Duration::from_millis(ms.parse().unwrap()), cx.state.done);
@@ -3247,6 +3341,11 @@ impl Dispatch<WlSurface, ()> for State {
             st.told_each.insert(s.id(), factor);
             st.events.push("scale");
         }
+        match ev {
+            wayland_client::protocol::wl_surface::Event::Enter { .. } => st.on_output.0 += 1,
+            wayland_client::protocol::wl_surface::Event::Leave { .. } => st.on_output.1 += 1,
+            _ => {}
+        }
     }
 }
 
@@ -3263,6 +3362,7 @@ impl Dispatch<WpFractionalScaleV1, ()> for State {
     }
 }
 delegate_noop!(State: ignore WlShm);
+delegate_noop!(State: ignore WlOutput);
 delegate_noop!(State: WlShmPool);
 impl Dispatch<WlBuffer, ()> for State {
     fn event(st: &mut Self, _: &WlBuffer, ev: wayland_client::protocol::wl_buffer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {

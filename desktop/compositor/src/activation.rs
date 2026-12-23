@@ -167,11 +167,6 @@ impl<C: PartialEq> Presses<C> {
         }
     }
 
-    /// Which press was the last one, as long as it counts for anything.
-    pub fn number(&self) -> Option<u64> {
-        self.last.as_ref().map(|p| p.number)
-    }
-
     /// The person took the input back (the way out), or the screen is locked,
     /// once there is a lock: no press counts, nor a window that went.
     pub fn forget(&mut self) {
