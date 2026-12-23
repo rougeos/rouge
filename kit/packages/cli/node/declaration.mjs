@@ -174,7 +174,6 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.id !== undefined) {
     const problem = appIdProblem(kit.id);
     if (problem) throw new Error(`${file}: kit.id ${JSON.stringify(kit.id)} is not an application id: ${problem}`);
-    if (!kit.id.startsWith(`${APP_ID_NAMESPACE}.`)) process.stderr.write(`kit: ${file}: kit.id ${kit.id} is outside ${APP_ID_NAMESPACE}, our apps' namespace\n`);
   }
   if (kit.name !== undefined && typeof kit.name !== "string") throw new Error(`${file}: kit.name must be a string`);
   if (kit.summary !== undefined && typeof kit.summary !== "string") throw new Error(`${file}: kit.summary must be a string`);

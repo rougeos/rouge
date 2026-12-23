@@ -31,10 +31,12 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use crate::entries::{self, Defaults, Entry, Folder, Locale};
+use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
 use crate::opens::{self, MimeDb, PathKind};
 use crate::stuck::{Late, MAX_STUCK, Stuck};
+
+pub mod kinds;
 
 /// The image's own files: no variable moves them.
 const IMAGE_SHARE: &str = "/usr/share";
@@ -226,11 +228,12 @@ impl Places {
         #[cfg(feature = "test-hooks")]
         let has_manager = std::env::var_os("KIT_TEST_USER_MANAGER").map_or(has_manager, |v| v == "1");
         let image = share.join("applications");
-        let mut folders = vec![Folder { path: image.clone(), is_image: true }];
-        for share in [data].into_iter().chain(list("XDG_DATA_DIRS", "/usr/local/share:/usr/share")) {
+        let mut folders = vec![Folder { path: image.clone(), of: Owner::Image }];
+        let others = list("XDG_DATA_DIRS", "/usr/local/share:/usr/share").into_iter().map(|share| (share, Owner::Apps));
+        for (share, of) in [(data, Owner::Person)].into_iter().chain(others) {
             let path = share.join("applications");
             if folders.iter().all(|f| f.path != path) {
-                folders.push(Folder { path, is_image: false });
+                folders.push(Folder { path, of });
             }
         }
         Places {
@@ -292,7 +295,8 @@ pub enum Reply {
 /// apps are reached at the same time.
 pub trait Deliver: Sync {
     /// `Open` with `uris` on the app's name, or `Activate` with none, the app started if it does not
-    /// run. `is_image`: the image's entry names it. The files' names are text.
+    /// run. `is_image`: the image's entry names it. An address carries a name that is not text by its
+    /// escapes.
     fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Reply;
     /// The program started, as no part of this process.
     fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply;
@@ -612,11 +616,12 @@ impl Installed {
         Some(Command { program: self.program.clone()?, args, is_name_text: paths.iter().all(|p| p.to_str().is_some()), dir, env: places.env.clone() })
     }
 
-    /// Whether the way to it carries the name of the file at `path`: the session bus, which the user
-    /// manager is asked on too, carries text alone. Asked of the name itself: made into an address, it
-    /// would look like text.
+    /// Whether the way to it carries the name of the file at `path`. An app reached on the bus is given
+    /// addresses, whose escapes stand for any bytes (T663). The user manager is given a command line as
+    /// text: one that is not text cannot go there. Asked of the name itself: made into an address for
+    /// such a line, it would look like text.
     fn can_be_given(&self, path: &Path, places: &Places) -> bool {
-        path.to_str().is_some() || !(self.entry.is_reached_on_bus() || places.has_manager)
+        path.to_str().is_some() || self.entry.is_reached_on_bus() || !places.has_manager
     }
 }
 
@@ -657,7 +662,11 @@ impl Kinds {
             // Only the matching of globs reads the name as text.
             PathKind::File => self.mime.file_kinds(&path.file_name().unwrap_or_default().to_string_lossy()),
         };
-        names.into_iter().map(|name| Kind { is_text: self.text.contains(&name), name }).collect()
+        names.into_iter().map(|name| self.kind(name)).collect()
+    }
+
+    fn kind(&self, name: String) -> Kind {
+        Kind { is_text: self.text.contains(&name), name }
     }
 }
 
@@ -756,6 +765,16 @@ impl Apps {
             (None, DefaultFrom::Person, _) => Err(Reason::SavedAppUnavailable),
             (None, _, [only]) => Ok((only, DefaultFrom::OnlyApp)),
             _ => Err(Reason::NoDefault),
+        }
+    }
+
+    /// What is said of a file of `kinds`, the first of which is said to be its kind.
+    fn answer(&self, kinds: &[Kind]) -> Candidates {
+        let found = self.candidates(kinds);
+        Candidates {
+            kind: kinds[0].name.clone(),
+            default: self.default_for(kinds, &found).map(|(a, from)| (a.entry.id.clone(), from)),
+            apps: found.into_iter().map(|a| App::from(&a.entry)).collect(),
         }
     }
 
@@ -956,15 +975,7 @@ fn unread(late: Late) -> Outcome {
 /// one of `FileMissing`, `FileUnreadable` and `Refused` (never by an app).
 pub fn candidates(paths: &[PathBuf], places: &Places, disks: &Disks) -> Vec<Result<Candidates, Outcome>> {
     let Look { files, apps } = Look::at(paths, None, places, disks, &|| false);
-    let of = |kinds: Vec<Kind>| {
-        let found = apps.candidates(&kinds);
-        Candidates {
-            kind: kinds[0].name.clone(),
-            default: apps.default_for(&kinds, &found).map(|(a, from)| (a.entry.id.clone(), from)),
-            apps: found.into_iter().map(|a| App::from(&a.entry)).collect(),
-        }
-    };
-    files.into_iter().map(|file| file.map(of)).collect()
+    files.into_iter().map(|file| file.map(|kinds| apps.answer(&kinds))).collect()
 }
 
 /// Opens the files at `paths` (absolute), each in the app `with` or in the default for its kind: one
@@ -1118,6 +1129,14 @@ pub fn open_settings(link: &str, places: &Places, disks: &Disks, deliver: &dyn D
     outcome
 }
 
+/// How the installed app `id` is called in the session's language. None when there is none, or when that was
+/// not known within `within`.
+pub fn name_of(id: &str, within: Duration, places: &Arc<Places>, disks: &Disks) -> Option<String> {
+    let (id, places) = (id.to_string(), Arc::clone(places));
+    let named = disks.system.run("kit-open-look", within, move || Apps::entries(&[], Some(&id), &places).into_iter().next());
+    named.ok()?.map(|entry| entry.name)
+}
+
 /// Starts the app `id`, or has the one that runs come forward. `request` is for one. The answer is one of
 /// `Activated`, `Started`, `Canceled`, `AppMissing`, `Refused` (by the app, or in a sandbox), `NoAnswer`
 /// and `StartFailed`.
@@ -1140,7 +1159,7 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
         let (id, mut places) = (id.to_string(), places.clone());
         // Settings is the image's or none: an entry in a person's folder is never taken for it, and nothing
         // there can keep it from being found.
-        places.folders.retain(|f| f.is_image || link.is_none());
+        places.folders.retain(|f| f.of == Owner::Image || link.is_none());
         move || Apps::entries(&[], Some(&id), &places)
     };
     // Its name is not known, nor whether it is there.
@@ -1180,7 +1199,7 @@ fn refused(name: &str, app: App, kind: String) -> Outcome {
     let is = |r: Refusal| r.name() == name;
     if is(Refusal::OpensNothing) || is(Refusal::KindNotOpened { path: String::new(), kind: None, opens: Vec::new() }) {
         Outcome::KindNotOpened { app, kind }
-    } else if is(Refusal::NotText) || is(Refusal::TooLong) || is(Refusal::BadPath) {
+    } else if is(Refusal::TooLong) || is(Refusal::BadPath) {
         Outcome::NameNotCarried(app)
     } else if is(Refusal::Unreadable { path: String::new() }) {
         Outcome::FileUnreadable(Unreadable::ByApp)
@@ -1199,7 +1218,7 @@ mod tests {
     use std::fs;
 
     /// A person's folders, an installed app's and the image's, made for one test.
-    struct World(PathBuf);
+    pub(super) struct World(pub PathBuf);
 
     impl Drop for World {
         fn drop(&mut self) {
@@ -1210,7 +1229,7 @@ mod tests {
     const GLOBS: &str = "50:image/png:*.png\n50:text/x-python:*.py\n50:text/plain:*.txt\n50:application/x-desktop:*.desktop\n50:a/one:*.two\n50:a/two:*.two\n";
 
     impl World {
-        fn new(name: &str) -> World {
+        pub fn new(name: &str) -> World {
             let w = World(std::env::temp_dir().join(format!("kit-apps-{}-{name}", std::process::id())));
             let _ = fs::remove_dir_all(&w.0);
             w.put("image/mime/globs2", GLOBS);
@@ -1221,7 +1240,7 @@ mod tests {
             w
         }
 
-        fn put(&self, file: &str, text: &str) -> PathBuf {
+        pub fn put(&self, file: &str, text: &str) -> PathBuf {
             let p = self.0.join(file);
             fs::create_dir_all(p.parent().unwrap()).unwrap();
             fs::write(&p, text).unwrap();
@@ -1236,19 +1255,19 @@ mod tests {
         }
 
         /// An app in `folder` (image, home, flatpak) that declares `kinds`.
-        fn app(&self, folder: &str, id: &str, kinds: &str) {
+        pub fn app(&self, folder: &str, id: &str, kinds: &str) {
             self.entry(folder, id, &format!("Type=Application\nName={id}\nExec=view %f\nMimeType={kinds}\n"));
         }
 
-        fn entry(&self, folder: &str, id: &str, lines: &str) {
+        pub fn entry(&self, folder: &str, id: &str, lines: &str) {
             self.put(&format!("{folder}/applications/{id}.desktop"), &format!("[Desktop Entry]\n{lines}"));
         }
 
-        fn remove(&self, file: &str) {
+        pub fn remove(&self, file: &str) {
             fs::remove_file(self.0.join(file)).unwrap();
         }
 
-        fn saved(&self, kind: &str, id: &str) {
+        pub fn saved(&self, kind: &str, id: &str) {
             self.put("config/mimeapps.list", &format!("[Default Applications]\n{kind}={id}.desktop\n\n[Added Associations]\n{kind}={id}.desktop;\n"));
         }
 
@@ -1256,10 +1275,10 @@ mod tests {
             self.put("image/applications/mimeapps.list", &format!("[Default Applications]\n{kind}={id}.desktop\n"));
         }
 
-        fn places(&self) -> Places {
-            let folder = |f: &str, is_image| Folder { path: self.0.join(f).join("applications"), is_image };
+        pub fn places(&self) -> Places {
+            let folder = |f: &str, of| Folder { path: self.0.join(f).join("applications"), of };
             Places {
-                folders: vec![folder("image", true), folder("home", false), folder("flatpak", false)],
+                folders: vec![folder("image", Owner::Image), folder("home", Owner::Person), folder("flatpak", Owner::Apps)],
                 saved: self.0.join("config/mimeapps.list"),
                 image: self.0.join("image/applications/mimeapps.list"),
                 mime: self.0.join("image/mime"),
@@ -1612,10 +1631,10 @@ mod tests {
             let outcome = open_one(Path::new(&file), Some("org.a"), &w.places(), &sent, &Request::new(1));
             (outcome, sent.lines())
         };
-        // On the bus nothing is sent, and no app is started for it.
+        // On the bus its address goes, every byte of the name escaped.
         w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nDBusActivatable=true\nMimeType=image/png;\n");
-        assert_eq!(open(), (Outcome::NameNotCarried(app("org.a")), vec![]));
-        // Its address is text, and the delivery is told that the name is not.
+        assert_eq!(open(), (Outcome::Delivered(app("org.a")), vec![format!("bus org.a false {}", entries::file_uri(file.as_encoded_bytes()))]));
+        // On a command line its address is text, and the delivery is told that the name is not.
         w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nExec=view %u\nMimeType=image/png;\n");
         assert_eq!(open().1, [format!("start org.a {} (not text)", entries::file_uri(file.as_encoded_bytes()))]);
     }
@@ -1839,7 +1858,7 @@ mod tests {
         impl Deliver for Bytes {
             fn on_bus(&self, _: &str, _: bool, uris: &[String], _: &Handing) -> Reply {
                 *self.0.lock().unwrap() = uris[0].as_bytes().to_vec();
-                Reply::Refused(Refusal::NotText.name().into())
+                Reply::Taken
             }
             fn start(&self, _: &str, command: &Command, _: &Handing) -> Reply {
                 *self.0.lock().unwrap() = command.args[1].clone();
@@ -1852,8 +1871,8 @@ mod tests {
         assert_eq!(*sent.0.lock().unwrap(), file.as_os_str().as_bytes());
         w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nDBusActivatable=true\nMimeType=image/png;\n");
         sent.0.lock().unwrap().clear();
-        assert_eq!(go(), Outcome::NameNotCarried(app("org.a")));
-        assert!(sent.0.lock().unwrap().is_empty(), "nothing is sent on the bus, which carries text alone");
+        assert_eq!(go(), Outcome::Delivered(app("org.a")));
+        assert_eq!(*sent.0.lock().unwrap(), entries::file_uri(file.as_os_str().as_bytes()).into_bytes(), "the bus carries its address");
     }
 
     #[test]
@@ -1871,7 +1890,7 @@ mod tests {
             (Reply::NotText, Outcome::NameNotCarried(a())),
             (refusal(Refusal::OpensNothing), Outcome::KindNotOpened { app: a(), kind: kind() }),
             (refusal(Refusal::KindNotOpened { path: "/x".into(), kind: None, opens: vec![] }), Outcome::KindNotOpened { app: a(), kind: kind() }),
-            (refusal(Refusal::NotText), Outcome::NameNotCarried(a())),
+            (refusal(Refusal::BadPath), Outcome::NameNotCarried(a())),
             (refusal(Refusal::Unreadable { path: "/x".into() }), Outcome::FileUnreadable(Unreadable::ByApp)),
             (refusal(Refusal::Stalled { path: None }), Outcome::FileUnreadable(Unreadable::TimedOut)),
             (refusal(Refusal::NotInHome), Outcome::Refused(RefusedBy::NotInHome(a()))),
@@ -2124,15 +2143,16 @@ mod tests {
         let places = Places { has_manager: true, ..w.places() };
         let (a, b) = (paths[0].display(), paths[2].display());
         let uri = |path: &Path| entries::file_uri(path.as_os_str().as_encoded_bytes());
-        for (exec, lines) in [
-            ("", vec![format!("bus org.a false {} {}", uri(&paths[0]), uri(&paths[2]))]),
-            ("view %F", vec![format!("start org.a {a} {b}")]),
-            ("view %f", vec![format!("start org.a {a}"), format!("start org.a {b}")]),
+        let all = paths.iter().map(|p| uri(p)).collect::<Vec<_>>().join(" ");
+        for (exec, second, lines) in [
+            ("", "to org.a", vec![format!("bus org.a false {all}")]),
+            ("view %F", "name: org.a", vec![format!("start org.a {a} {b}")]),
+            ("view %f", "name: org.a", vec![format!("start org.a {a}"), format!("start org.a {b}")]),
         ] {
             by(&w, "org.a", exec, "image/png;");
             let text = Text(Sent::new(Reply::Taken));
             let answers: Vec<_> = open(&paths, None, &places, &Disks::default(), &text, &Request::new(3)).iter().map(short).collect();
-            assert_eq!((answers, text.0.lines()), (["to org.a", "name: org.a", "to org.a"].map(String::from).to_vec(), lines), "{exec}");
+            assert_eq!((answers, text.0.lines()), (["to org.a", second, "to org.a"].map(String::from).to_vec(), lines), "{exec}");
         }
         // It would start nothing, so it takes no start from the files that can go.
         by(&w, "org.a", "view %f", "image/png;");
@@ -2389,15 +2409,16 @@ mod tests {
     fn a_file_that_goes_to_no_app_brings_none_forward() {
         use std::os::unix::ffi::OsStrExt;
         let w = World::new("press-not-text");
-        by(&w, "org.bus", "", "image/png;");
+        // The user manager is given no name that is not text.
+        by(&w, "org.first", "view %f", "image/png;");
         by(&w, "org.line", "view %f", "text/plain;");
         let paths = [w.0.join("files").join(OsStr::from_bytes(b"\xff.png")), w.0.join("files/b.txt"), w.0.join("files/a.png")];
         paths.iter().for_each(|p| fs::write(p, "").unwrap());
         let noted = Pressed(Mutex::default());
-        open(&paths, None, &w.places(), &Disks::default(), &noted, &pressed(3, Some("abc")));
+        open(&paths, None, &Places { has_manager: true, ..w.places() }, &Disks::default(), &noted, &pressed(3, Some("abc")));
         let mut lines = noted.0.into_inner().unwrap();
         lines.sort();
-        assert_eq!(lines, ["org.bus [a.png] ", "org.line [b.txt] abc"]);
+        assert_eq!(lines, ["org.first [a.png] ", "org.line [b.txt] abc"]);
     }
 
     #[test]

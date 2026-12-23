@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T20:37Z
 ---
 
 ## Goal
@@ -599,3 +599,18 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The panel's own: "menu (1 item)", "kit, window" added after the button at closing, and in the select's list the hint calls a row a text element where the window's says list.
   - Next: which action VoiceOver sends to a menu's row, tried with a small panel of my own on the VM, with no renderer build.
 - 2026-12-23T20:09Z What a screen reader hears of a menu in a surface of its own is on main in c57e6e201, on Linux. Next: a submenu's focus with the next tree, and macOS.
+- 2026-12-23T20:16Z Why VoiceOver's press does nothing on a row of our menus: two causes, each tried with and without on the test VM with a small panel of my own that records what reaches a row.
+  - Telling that a menu opened (AXMenuOpened), which my patch added: VoiceOver then sends the row nothing. Without it the row gets its press. It comes out of the patch. Telling only the closing adds nothing that is said, so it goes too, and "menu (1 item)" with them.
+  - A group between the menu and its rows, which our menu list has: no press reaches the row either. This is why it fails inside the window too, with no popup.
+  - Next: take the announcements out of the patch, and the group out of the menu list, then hear it again.
+- 2026-12-23T20:18Z Both causes repaired, not yet heard with our own menus: 628a31b9c on kit/t535-macos-readers.
+  - The menu list: the menu, or the list of a select, is now the column that holds the rows and takes the keys, no longer the surface around it. This changes what a reader finds on Linux too, so the Linux check has a new line, os.*.reader.menu: each row is held by the menu itself.
+  - The renderer patch no longer tells that a menu opened or closed, and is about 120 lines shorter.
+  - Running: a hosted Linux job with every part that opens a menu or a list (gh-51429000548), and the macOS trial (kit/t535-mac-trial, 3181997ef).
+- 2026-12-23T20:32Z Heard with our own menus after both repairs (macOS run 51428983937, 0 FAIL, 1 KNOWN for T621): the menus are right. VoiceOver says the menu's name and its number of items, follows into the submenu, and its own press chooses the row it is on.
+  - A new fault, from my change of the menu list: in a select, one press of Down now chooses the next value and closes the list, with VoiceOver on. Before, the list stayed open. The change does not go in like this. Looking for what VoiceOver sends to the row.
+- 2026-12-23T20:37Z The change of the menu list as committed (628a31b9c) is wrong in two ways, and will be done another way.
+  - Linux (gh-51429000548): 5 FAIL in the part menus and one in os.window. The surface around the rows, now without a role, is told as a dialog. The new reader lines and the other parts pass.
+  - macOS, the select: tried with a panel of my own that records what reaches a row. When rows sit directly in a LIST, VoiceOver marks the row with the focus as selected, and the renderer answers that with a click, which chooses it. With a group between, it does not, and its press still reaches the row.
+  - So a menu must hold its rows directly, and a select's list must not.
+  - Next: the surface itself as the menu, with the keys on it, and the column inside only for layout.

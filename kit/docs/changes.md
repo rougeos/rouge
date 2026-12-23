@@ -34,6 +34,53 @@ Each entry says what changed, and one of:
   uses them. New for the desktop too ([shell-surfaces.md](shell-surfaces.md), "The launcher's panel"):
   - `launcherSurface` in the declaration: the surface that the compositor shows at Command-Space.
   - `comesBackOn` on `<Part>`: a part that failed comes back when something asks for it.
+- **Act, in an app that opens files. `launch.paths` holds strings and Buffers: a file whose name is not
+  text can be opened** (T663; [app-structure.md](app-structure.md), "Launches").
+  - A path that is text is the string it always was. Linux allows names that are not UTF-8: such a path
+    is a `Buffer` of its exact bytes. Until now the app never got it, nor the files opened with it.
+  - Opening it needs nothing: `node:fs`, `@rouge-kit/fs` and `@rouge-kit/apps` take both. Give the path a type
+    that allows both, and ask before you treat it as text:
+
+    ```ts
+    const file = await open(path);                                            // string or Buffer
+    const title = typeof path === "string" ? basename(path) : undefined;     // no title for a name that is not text
+    ```
+
+  - Never make text of the `Buffer` to open the file: that text names another one.
+  - `openFile` now gives such a file to an app reached on the bus, ours included, where it answered
+    `nameNotCarried`. An app started by its command still answers that.
+  - To use it: build the native module again.
+
+- **Note. Only `kit-react build` says that an id is outside `com.rougeos`** (T883). A trial package no longer
+  says it at each start.
+
+- **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in
+  a table of shortcuts works there, for the next tab for example. The system kept them for itself.
+- **New. Files can show other apps' Open and Save dialogs: `serveFileRequests({ serves, choose, active })`** of
+  `@rouge-kit/apps` (T935; [packages/apps/README.md](../packages/apps/README.md), "Dialogs for other apps").
+  - For Files alone. `choose` gets each request, and `turn.pinChoice` looks at the choice once more and holds it.
+  - Until the desktop's portal service is in the image, no request comes.
+  - To use it: build the native module again, and declare `runsWithoutWindow`.
+
+- **Note. `identifyEntries` says `missing` for a name that is not there on every file system** (T935;
+  [packages/fs/README.md](../packages/fs/README.md)). On one that proves no item (a USB stick, a network folder) it said
+  `unavailable` for every name, there or not.
+  - `unavailable` now means that something has the name, and nothing proves what.
+  - `moveWithoutReplacing` and `moveToTrash` with an `item` follow it: there, a name that is not there is `missing`,
+    where it was `otherItem`.
+- **New. The default app for a kind of file, with no file: `appsForKind(kind)` and `openableKinds()`** of
+  `@rouge-kit/apps` (T999; [packages/apps/README.md](../packages/apps/README.md), "Kinds of file"). For Settings'
+  Default Apps.
+  - The apps, the default and the reason are what `appsForFile` says for a file of that kind.
+  - Each kind has a name in the session's language and its endings. The web and mail are in groups of their own.
+  - They only read. Nothing saves a choice yet.
+  - Build the native module again.
+- **New. A pinch on the touchpad reaches `onZoom` on our desktop** (T1025). It did on macOS already.
+  - Nothing changes in an app that has `onZoom`: a pinch comes as `begin`, `change`s whose `scale`
+    multiplies the zoom so far, and `end`. Until now only Control with the wheel came.
+  - Two fingers only: three and more are the desktop's own gestures, and no app gets them.
+  - A pinch stays with the element it began on. It gets its `end` too when the pointer leaves the
+    window in the middle of it.
 - **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
   (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
   { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer
@@ -122,6 +169,8 @@ Each entry says what changed, and one of:
     draw nothing. Search or compare the value itself, not the message made from it.
   - A text given for a plural's number counts as a number only when it is written as one. An empty
     text counted as 0.
+  - An option that nothing follows (`minimumFractionDigits`) is an error in a message written as
+    MessageFormat 2. It was read and ignored. The build never writes one.
 - **New, for a Rust program with no window: `kit-intl`** (T171;
   [crates/intl/README.md](../crates/intl/README.md)). A system service says what happened as an id
   and values, and the program that shows it finds the text in the person's languages. The same
@@ -713,8 +762,8 @@ Each entry says what changed, and one of:
     waits. A `signal` gives the request up.
   - An app is offered only for the kinds its entry declares by name: `image/*` counts for none. An
     editor that declares `text/plain` is offered for scripts and JSON too, by the system's own list.
-  - Most apps cannot be given a name that is not text, ours included (T663): the answer is
-    `nameNotCarried`.
+  - An app started by its command cannot be given a name that is not text: the answer is
+    `nameNotCarried`. An app reached on the bus can, ours included (T663).
   - An app opened this way is a service of its own: it goes on when yours ends, and has none of your
     app's folders or variables.
   - An app that opens only what is in Home says so: `refused`, with the reason `notInHome`.

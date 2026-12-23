@@ -115,16 +115,21 @@ shares no build with the renderer.
     with its finger count and end with its cancelled flag, to the pointer's focus. That is how an
     app stops a glide when fingers come down on the pad; our apps stop one for two fingers, not
     for one (`kit/docs/scrolling.md`).
-    - Only holds of one or two fingers are forwarded. Three and more stay with the compositor
-      until its own gestures are designed. Swipes and pinches are not forwarded.
-    - One hold at a time: a client gets a begin, then exactly one end for it. Smithay keeps each
-      client's hold paired as the focus moves (a cancel when the pointer leaves the surface, and
-      no end with no begin). The compositor keeps which touchpad's hold is in progress, and the
-      latest begin wins: any begin, from that touchpad or another, ends the hold in progress
-      (cancelled) and starts its own, so nothing waits on an end that never comes. An end is
-      forwarded only from the touchpad whose hold is in progress. The hold in progress also ends
+    - Only holds of one or two fingers are forwarded. Three and more stay with the compositor,
+      whose own gestures they are (T629).
+    - Two fingers that spread, close or turn (T1025) are forwarded the same way, as the protocol's
+      pinch: its begin, its changes (the scale since the begin, the turn and the travel since the
+      last change) and its end, as libinput gives them. That is how an app zooms; our apps get it
+      as `onZoom`. A pinch of three fingers or more is not forwarded, nor is any swipe.
+    - One gesture at a time, a hold or a pinch: a client gets a begin, then exactly one end for it.
+      Smithay keeps each client's gestures paired as the focus moves (a cancel when the pointer
+      leaves the surface, and no change and no end with no begin), so a pinch never goes on in
+      another window. The compositor keeps which touchpad's gesture is in progress, and the
+      latest begin wins: any begin, from that touchpad or another, ends the gesture in progress
+      (cancelled) and starts its own, so nothing waits on an end that never comes. A change and an
+      end are forwarded only from the touchpad whose gesture is in progress. That gesture also ends
       cancelled when a grab starts (a move, a resize, a menu, a drag), when its touchpad goes
-      away and when the session is paused; the touchpad's own end after that is dropped.
+      away and when the session is paused; what the touchpad still says of it is dropped.
     - While a client's menu holds the pointer, a begin is not forwarded if the pointer's focus is
       another client's surface: a menu opened from the keyboard keeps the focus where the pointer
       rested, until it moves. Over the menu's own client, holds go on, so a long menu that glides
@@ -1088,7 +1093,7 @@ shares no build with the renderer.
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
-  `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_focus` (the keyboard on a window by its id, mapped or not) and
+  `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
   `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
@@ -1190,6 +1195,8 @@ What a client can and cannot do today:
   scroll. Delivery follows the pointer's focus, which a grab or a pointer lock can keep on a
   surface the pointer is no longer over. While the focus is elsewhere the client gets nothing,
   and no client can cause a hold. Holds of three or more fingers are not sent to any client.
+  A pinch of two fingers (T1025) is sent by the same rules, to a client that asks for a pinch
+  object: how far the fingers spread, turned and moved, and when they lifted.
 - layer-shell, with which a client can put a surface above or below every window and take the
   keyboard while it is there, is offered only on the shell's connections: those the compositor
   made itself for the processes it started (`--shell`). An ordinary client, connected through
@@ -1488,6 +1495,9 @@ What a client can and cannot do today:
   thousands of windows makes every commit slower (not measured).
   - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded
     together (`src/damage.rs`).
+  - The list of types a copy or a drag announces is bounded: the first 256, and of those as many as
+    come to 16 KiB with their names (`src/copied.rs`, T1008; step `copied_types`). It still pastes.
+    The longest lists found in real apps are 30 types and 1,076 bytes.
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused
@@ -2239,6 +2249,13 @@ default), the probe holding a pointer-gestures hold object: the global is offere
 a two-finger hold's begin and end, and a one-finger one's begin and cancel, reach the surface
 under the pointer as they came; none reaches it with the pointer elsewhere; a malformed hold is
 refused. The touchpad step checks that `test_hold` is refused without the test input.
+
+Then a pinch (T1025, `pinches`) with `test_pinch` (`{"phase":"begin","fingers":2}`, then
+`{"phase":"change","scale":1.25,"turn":2.5,"dx":1,"dy":0}` and `{"phase":"end"}`), the probe holding
+a pinch object: its scale, turns, travel and end reach the surface under the pointer as they came;
+one of three or four fingers reaches none; one whose pointer goes to another window, that a window
+mapped on top or a grab takes, or whose surface or client goes away ends there, and no other window
+gets anything of it; of two touchpads the latest wins. `glides` has a pinch ending a glide.
 
 Then one scroll distance in every app (T755, `toolkits`), with probes that map a file named as a
 toolkit's (`PROBE_MAPS`), each in a folder no system has: each is known as that toolkit, 60 points

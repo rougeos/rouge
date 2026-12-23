@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, PLACES, appIdProblem, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
@@ -27,6 +29,16 @@ function withApp(kit, f) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+test("an id outside our namespace is said by the build, never by a start or a package (T883)", () => {
+  withApp({ id: "org.example.NotesTrial" }, (dir) => {
+    const said = (...args) => spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" }).stderr;
+    const read = `import(${JSON.stringify(new URL("../node/declaration.mjs", import.meta.url).href)}).then((m) => m.readDeclaration())`;
+    assert.equal(said("-e", read), "");
+    // The folder has no entry file: the build says the id first, and then fails.
+    assert.match(said(fileURLToPath(new URL("../node/cli.mjs", import.meta.url)), "build"), /^kit-react build: kit\.id org\.example\.NotesTrial is outside com\.rougeos, our apps' namespace$/m);
+  });
+});
 
 test("the declaration is read and checked", () => {
   assert.deepEqual(withApp(undefined, readDeclaration), {});

@@ -56,11 +56,12 @@ const startFailed = (e) => {
 switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
-    const { launch } = await import("./launch.mjs");
-    const { absoluteStart, openPaths } = await import("./open-paths.mjs");
+    const { launch, takeKeptOpen } = await import("./launch.mjs");
+    const { absoluteStart, openPaths, startBytes } = await import("./open-paths.mjs");
     try {
       // Against the folder the start was made in, before --app's: the bus's paths, nothing folded.
-      const open = openPaths(own, process.cwd(), files);
+      // The start of a kept app again is handed names that are not text beside its arguments.
+      const open = takeKeptOpen() ?? openPaths(own, process.cwd(), files, () => startBytes(argv));
       // Made absolute once, here, for a start of the app again (launch.mjs, keptArenas).
       process.argv = [...process.argv.slice(0, 3), ...absoluteStart(argv, process.cwd())];
       if (opt("--app")) process.chdir(opt("--app"));
@@ -82,7 +83,11 @@ switch (cmd) {
   case "build": {
     const { bundle } = await import("./build.mjs");
     // An invalid declaration fails the build, not the start.
-    (await import("./declaration.mjs")).readDeclaration();
+    const { APP_ID_NAMESPACE, readDeclaration } = await import("./declaration.mjs");
+    const { id } = readDeclaration();
+    // Said here alone, where an app is made: a trial package's id is outside on purpose (T883),
+    // and every start of it reads the declaration again.
+    if (id && !id.startsWith(`${APP_ID_NAMESPACE}.`)) process.stderr.write(`kit-react build: kit.id ${id} is outside ${APP_ID_NAMESPACE}, our apps' namespace\n`);
     await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
     break;
   }

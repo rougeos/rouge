@@ -2017,6 +2017,63 @@ def kept_awake(renderer, target, work):
 
 
 
+def copied_types(renderer, target, work):
+    """A copy's list of types is bounded (src/copied.rs): the first ones are
+    kept, whether it is copied or dragged, and it pastes as before."""
+    rt = os.path.join(work, renderer + "-copied-types")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-copied-types", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    try:
+        a, b = (Probe(target, cenv) for _ in range(2))
+        probes += [a, b]
+        for pr in (a, b):
+            pr("toplevel 300 200 3355aa")
+            pr("clipboard")
+        windows = ask(ctl, {"cmd": "windows"})["windows"]
+
+        def told(i, types):
+            """What the second window is told of the first's copy, and what it pastes."""
+            ask(ctl, {"cmd": "test_focus", "id": windows[0]["id"]})
+            a(types)
+            a(f"copy {i}")
+            ask(ctl, {"cmd": "test_focus", "id": windows[1]["id"]})
+            r = b("told-types")
+            asked = b("paste")
+            a("told-types")  # (it reads its events)
+            return r, b("pasted") if asked == "asked" else asked
+
+        for i, (what, types, want) in enumerate((
+                ("a list of 30 types of 40 letters is told whole", "types 29 40", "30 types 1170 bytes first text/plain last x/28"),
+                ("of 256 types all are", "types 255 20", "256 types 5110 bytes first text/plain last x/254"),
+                ("of 257 the first 256", "types 256 20", "256 types 5110 bytes first text/plain last x/254"),
+                ("of 1,000 types the first 256", "types 999 20", "256 types 5110 bytes first text/plain last x/254"),
+                # (30 KB: a client's library gives up on much more than its socket takes at once.)
+                ("of 150 types with names of 200 letters, the first ones up to 16 KiB", "types 149 200", "82 types 16210 bytes first text/plain last x/80"))):
+            r = told(i, types)
+            check(r == (want, f"text {i}"), f"{renderer}: what is copied: {what}, and it pastes: {r} (T1008)")
+
+        # The same of a drag, over the other window.
+        ask(ctl, {"cmd": "test_focus", "id": windows[0]["id"]})
+        w = [next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == x["id"]) for x in windows]
+        at = (w[0]["x"] + 5, w[0]["y"] + 5)
+        n = int(a("pointer").split()[3])
+        ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": "press", "still": True})
+        wait_for(lambda: int(a("pointer").split()[3]) > n, 2)
+        a("types 999 20")
+        r = a("drag")
+        over = (w[1]["x"] + w[1]["width"] - 5, w[1]["y"] + w[1]["height"] - 5)
+        ask(ctl, {"cmd": "test_motion", "x": over[0], "y": over[1]})
+        r = (r, b("told-types"))
+        ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "state": "release", "still": True})
+        check(r == ("ok", "256 types 5110 bytes first text/plain last x/254"), f"{renderer}: what is dragged: of 1,000 types the first 256: {r} (T1008)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def nobody_there(renderer, target, work):
     """T764: a piece of the shell is told when nobody has used the machine
     for the time it asks for, and at the first input again (idle.rs); what
@@ -11548,8 +11605,8 @@ def glides(renderer, target, work):
     stop back until that is over. What the app gets is read from the probe's
     log, each event with its own time. An app of no known toolkit gets its
     stop at the lift and nothing more. Then what ends a glide: two fingers
-    put down (the stop, then the hold), a key, a button, a wheel's click, the
-    pointer leaving, the window going away; what does not, as in our own apps:
+    put down (the stop, then the hold), a pinch, a key, a button, a wheel's
+    click, the pointer leaving, the window going away; what does not, as in our own apps:
     one finger that rests and then moves the pointer over the window, three
     fingers, a mouse; fingers that scroll on; and a lift too slow to glide."""
     rt = os.path.join(work, renderer + "-glides")
@@ -11670,6 +11727,7 @@ def glides(renderer, target, work):
         p, w = app("libgtk-4.so.1")
         # What ends it with the stop held back.
         for what, req in (("a key", {"cmd": "test_key", "code": 29}), ("a wheel's click", {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120}),
+                          ("a pinch no hold came before", {"cmd": "test_pinch", "phase": "begin", "fingers": 2}),
                           ("a button", {"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "press"})):
             did = []
 
@@ -11682,6 +11740,7 @@ def glides(renderer, target, work):
             wait = stops[0] - steps[-1][0] if stops else -1.0
             check(steps[-1][0] <= did[0] and len(stops) == 1 and 0.299 <= wait < 0.45,
                   f"{name}: {what} at {did[0] * 1000:.0f} ms ends it: the last step at {steps[-1][0] * 1000:.0f} ms, one stop {wait * 1000:.0f} ms later")
+        ask(ctl, {"cmd": "test_pinch", "phase": "end"})
         ask(ctl, {"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "release"})
 
         # Over the same window it glides on: under a mouse, under one finger
@@ -12124,6 +12183,217 @@ def holds(renderer, target, work):
         g = gained(h0, held(a))
         check(r1.get("ok") and r2.get("ok") and g["begins"] == 1 and closed(g) and comp.poll() is None,
               f"{name}: a time of 2^64 - 1 microseconds is taken without harm: {r1} {r2} {g}")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def pinches(renderer, target, work):
+    """T1025: a pinch of two fingers reaches the app under the pointer, whole, and no other. With
+    `test_pinch`, probes holding a pointer-gestures pinch object, each counting what it gets
+    ("open": a begin with no end yet; "wrong": a begin while one is open, a change or an end with
+    none open). The cases: a pinch's scale, turn, travel and end, as they were given; the hold that
+    comes before it, cancelled at its begin; three and four fingers (not forwarded); a pointer that
+    goes to another window in mid-pinch and comes back; a window mapped on top; the surface
+    destroyed; its client gone; a move grab and a popup grab; two touchpads, and a hold from one in
+    the other's pinch (the latest wins); requests that are refused. What a menu opened from the
+    keyboard keeps from the other clients is `holds`' (the same rule); a pause of the session
+    cannot be made headless: both are unit-checked (scroll.rs)."""
+    rt = os.path.join(work, renderer + "-pinches")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: pinches"
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-pinches", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+
+    def probe(*lines):
+        p = Probe(target, cenv)
+        probes.append(p)
+        for l in lines:
+            p(l)
+        return p
+
+    def gone(p, left):
+        p.close()
+        probes.remove(p)
+        wait_for(lambda: len(wins()) == left, 3)
+
+    def got(p, before=None):
+        """What `p` counted since `before` (another answer of this)."""
+        r = p("pinched").split()
+        i = r.index("travel")
+        out = {r[k]: float(r[k + 1]) for k in range(0, i, 2)}
+        out |= {"travel": (float(r[i + 1]), float(r[i + 2])), "open": float(r[i + 4]), "wrong": float(r[i + 6])}
+        return out if before is None else out | {k: out[k] - before[k] for k in COUNTS}
+
+    def pinch(phase, **h):
+        return ask(ctl, dict({"cmd": "test_pinch", "phase": phase}, **h))
+
+    def at(x, y):
+        ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+    COUNTS = ("begins", "changes", "ends", "cancelled")
+    counts = lambda g: tuple(int(g[k]) for k in COUNTS + ("open", "wrong"))
+    NOTHING = (0, 0, 0, 0, 0, 0)
+    mid = lambda w: (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)
+    wins = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w.get("mapped")]
+    by_id = lambda i: next((w for w in wins() if w["id"] == i), None)
+    newest = lambda old: next((w for w in wins() if w["id"] not in old), None)
+    try:
+        a = probe("toplevel 300 200 3355aa", "hold")
+        check(a("pinch") == "ok" and a("pinch") == "ok", f"{name}: a pinch object, asked for twice, is one")
+        wa = window(ctl)
+        a_id = wa["id"]
+        at(*mid(wa))
+
+        # As the input library gives it: the fingers rest, then they spread.
+        a0, h0 = got(a), a("held")
+        ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+        ask(ctl, {"cmd": "test_hold", "phase": "end", "cancelled": True})
+        rs = [pinch("begin", fingers=2), pinch("change", scale=1.25, turn=2.5, dx=1.0, dy=-0.5),
+              pinch("change", scale=0.75, turn=-4.0), pinch("change", scale=1.5, turn=0.5, dy=2.0)]
+        g1 = got(a, a0)
+        rs.append(pinch("end"))
+        g = got(a, a0)
+        check(all(r.get("ok") for r in rs) and counts(g1) == (1, 3, 0, 0, 1, 0) and counts(g) == (1, 3, 1, 0, 0, 0)
+              and (g["fingers"], g["scale"], g["turn"], g["travel"]) == (2, 1.5, -1.0, (1.0, 1.5)),
+              f"{name}: a pinch of two fingers reaches the app under the pointer, its scale since the begin, its turns, its travel and its end: {g} {rs}")
+        held = a("held")
+        check(h0.startswith("begins 0 ") and held == "begins 1 ends 1 cancelled 1 fingers 2 open 0 wrong 0",
+              f"{name}: the hold before it had its begin and its cancelled end: {held}")
+
+        a0 = got(a)
+        pinch("change", scale=2.0)
+        pinch("end")
+        pinch("begin", fingers=2)
+        pinch("end", cancelled=True)
+        g = got(a, a0)
+        check(counts(g) == (1, 0, 1, 1, 0, 0), f"{name}: a change and an end with no pinch on are dropped; one that the library cancels ends so: {g}")
+
+        for fingers in (3, 4):
+            a0 = got(a)
+            rs = [pinch("begin", fingers=fingers), pinch("change", scale=1.5), pinch("end")]
+            g = got(a, a0)
+            check(all(r.get("ok") for r in rs) and counts(g) == NOTHING, f"{name}: a pinch of {fingers} fingers reaches no app: {g} {rs}")
+
+        # To another window and back, in mid-pinch.
+        b = probe("toplevel 200 150 aa5533", "pinch")
+        wb = newest({a_id})
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        on_a = next(((x, y) for x in range(wa["x"] + 5, wa["x"] + wa["width"], 10) for y in range(wa["y"] + 5, wa["y"] + wa["height"], 10)
+                     if not inside(wb, x, y)), None)
+        check(on_a is not None, f"{name}: a place of the first window beside the second: {on_a} ({wa}, {wb})")
+        at(*(on_a or mid(wa)))
+        a0, b0 = got(a), got(b)
+        pinch("begin", fingers=2)
+        pinch("change", scale=1.25)
+        at(*mid(wb))
+        pinch("change", scale=1.5)
+        g1, gb1 = got(a, a0), got(b, b0)
+        at(*(on_a or mid(wa)))
+        pinch("change", scale=1.75)
+        pinch("end")
+        g, gb = got(a, a0), got(b, b0)
+        check(counts(g1) == (1, 1, 1, 1, 0, 0) and counts(g) == counts(g1) and g["scale"] == 1.25 and counts(gb1) == counts(gb) == NOTHING,
+              f"{name}: the pointer goes to another window in mid-pinch and back: the first gets a cancel then and nothing more, the other nothing: "
+              f"{g1} then {g}, the other {gb}")
+        # A pinch over the second is the second's.
+        at(*mid(wb))
+        a0, b0 = got(a), got(b)
+        pinch("begin", fingers=2)
+        pinch("change", scale=1.25)
+        pinch("end")
+        g, gb = got(a, a0), got(b, b0)
+        check(counts(g) == NOTHING and counts(gb) == (1, 1, 1, 0, 0, 0), f"{name}: the next one over the other window is that one's: {gb}, the first {g}")
+        gone(b, 1)
+
+        at(*mid(wa))
+        a0 = got(a)
+        pinch("begin", fingers=2)
+        b = probe("toplevel 800 600 aa5533 maximized", "pinch")
+        pinch("change", scale=1.5)
+        pinch("end")
+        g, gb = got(a, a0), got(b)
+        check(g["begins"] == 1 and g["ends"] == 1 and g["open"] == 0 and g["wrong"] == 0 and counts(gb) == NOTHING,
+              f"{name}: a window mapped on top in mid-pinch: the first gets one end, the new one nothing: {g}, the new one {gb}")
+        gone(b, 1)
+
+        for how in ("destroyed", "gone with its client"):
+            d = probe("toplevel 200 150 33aa55", "pinch")
+            at(*mid(newest({a_id})))
+            a0, d0 = got(a), got(d)
+            pinch("begin", fingers=2)
+            pinch("change", scale=1.25)
+            on = got(d, d0)
+            if how == "destroyed":
+                d("drop-main")
+                g1 = got(d, d0)
+            else:
+                gone(d, 1)
+            pinch("change", scale=1.5)
+            pinch("end")
+            g = got(a, a0)
+            if how == "destroyed":
+                gd = got(d, d0)
+                check(counts(on) == (1, 1, 0, 0, 1, 0) and counts(g1) == counts(gd) == (1, 1, 1, 1, 0, 0) and counts(g) == NOTHING,
+                      f"{name}: its surface destroyed in mid-pinch: that client gets a cancel then and nothing more, the window under it nothing: "
+                      f"{g1} then {gd}, under it {g}")
+                gone(d, 1)
+            else:
+                check(counts(on) == (1, 1, 0, 0, 1, 0) and counts(g) == NOTHING and comp.poll() is None,
+                      f"{name}: its client gone in mid-pinch: the window under it gets nothing of it: {g}")
+
+        for grab in ("move", "popup"):
+            at(*mid(wa))
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "still": True, "state": "press"})
+            a0 = got(a)
+            pinch("begin", fingers=2)
+            pinch("change", scale=1.25)
+            if grab == "move":
+                r = a("move-serial " + a("serial").split()[1])
+                x0 = by_id(a_id)["x"]
+                at(mid(wa)[0] + 30, mid(wa)[1])
+                started = by_id(a_id)["x"] == x0 + 30
+            else:
+                r = a("popup 60 40 22aa22 grab last")
+                started = r == "ok done 0"
+            g1 = got(a, a0)
+            pinch("change", scale=1.5)
+            pinch("end")
+            g = got(a, a0)
+            if grab == "popup":
+                a("popup-destroy")
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "still": True, "state": "release"})
+            check(started and counts(g1) == counts(g) == (1, 1, 1, 1, 0, 0),
+                  f"{name}: a {grab} grab started in mid-pinch ({r}, started {started}): a cancel as it starts and nothing more: {g1} then {g}")
+            wa = by_id(a_id)
+
+        at(*mid(wa))
+        a0 = got(a)
+        pinch("begin", fingers=2, device=0)
+        pinch("begin", fingers=2, device=1)
+        pinch("change", scale=3.0, device=0)
+        pinch("end", device=0)
+        g1 = got(a, a0)
+        pinch("change", scale=1.25, device=1)
+        ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2, "device": 0})
+        pinch("end", device=1)
+        g = got(a, a0)
+        ask(ctl, {"cmd": "test_hold", "phase": "end", "device": 0})
+        held = a("held")
+        check(counts(g1) == (2, 0, 1, 1, 1, 0) and counts(g) == (2, 1, 2, 2, 0, 0) and g["scale"] == 1.25 and held.endswith("open 0 wrong 0"),
+              f"{name}: two touchpads: the second's begin ends the first's pinch, a hold from the first ends the second's: {g1} then {g}, holds {held}")
+
+        a0 = got(a)
+        for bad in ({"phase": "begin"}, {"phase": "begin", "fingers": 1}, {"phase": "begin", "fingers": 6}, {"phase": "begin", "fingers": 2, "scale": 1.0},
+                    {"phase": "change"}, {"phase": "change", "scale": 0}, {"phase": "change", "scale": -1.0}, {"phase": "change", "turn": 1e9},
+                    {"phase": "change", "scale": 1.5, "fingers": 2}, {"phase": "end", "scale": 1.0}, {"phase": "stop"}):
+            r = ask(ctl, dict({"cmd": "test_pinch"}, **bad))
+            check(r.get("ok") is False and r.get("error"), f"{name}: test_pinch {bad} is refused: {r}")
+        rs = [pinch("begin", fingers=2, time_us=2**64 - 1), pinch("change", scale=1e4, turn=-1e4, time_us=2**64 - 1), pinch("end", time_us=2**64 - 1)]
+        g = got(a, a0)
+        check(all(r.get("ok") for r in rs) and counts(g) == (1, 1, 1, 0, 0, 0) and comp.poll() is None,
+              f"{name}: the largest amounts and a time of 2^64 - 1 microseconds are taken without harm, and nothing of the refused: {g} {rs}")
     finally:
         for p in probes:
             p.close()
@@ -15511,6 +15781,18 @@ def opening(renderer, target, work):
         goes_back("and no window comes", ib, LIFE + 0.5)
         d.close()
         probes.remove(d)
+        # So does a second one of the app that had the keyboard.
+        click(on_bar)
+        token(desk)
+        n = len(windows())
+        b("asked off")
+        b("extra 1 60 40 aa22aa")
+        r = state(), len(windows()) - n
+        b("extra-gone")
+        b("asked on")
+        check(r == (([], []), 1) and state() == ([], []), f"{renderer}: and one of the app that had the keyboard: {r}, {state()} (T455)")
+        key(ESC)
+        goes_back("Escape again", ib)
 
         # An app's own token.
         key(KEY_A)
@@ -15609,6 +15891,11 @@ def opening(renderer, target, work):
         desk("layer-destroy prompt")
         check(has_it and still, f"{renderer}: a prompt that comes meanwhile has the keyboard, and keeps it: {has_it}, {still} (T455)")
         goes_back("after the prompt", ib)
+        click(on_bar)
+        token(desk)
+        desk("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
+        desk("layer-destroy prompt")
+        goes_back("after a short prompt, which ended it", ib)
         ask(ctl, {"cmd": "test_button", "x": on_bar[0], "y": on_bar[1], "state": "press"})
         ask(ctl, {"cmd": "test_button", "x": on_bar[0], "y": on_bar[1], "state": "release"})
         r = desk(f"popup-of bar {on_bar[0] - 10} 100 80 22aa22 grab last")
@@ -15654,7 +15941,8 @@ def touchpad_replay(renderer, target, work):
     two fingers resting (a hold and its end), two finger scrolls each with
     its stop (up, then down, each with the hold it cancelled), the pointer
     moved right and down by the motion's amounts, two clicks (the tap's and
-    the press's); and the pinch, left out by the replay, which counts it.
+    the press's); and a pinch from its begin to its end, which spreads
+    (T1025).
 
     Both logs start from the same state: before each replay the pointer is
     put at the window's middle, and the probe's `log` starts with a
@@ -15681,7 +15969,7 @@ def touchpad_replay(renderer, target, work):
         check(made.returncode == 0 and summary.get("ok") and summary.get("invented") and summary.get("lib", 0) > 0,
               f"{name}: the synthetic trace is made and read back, its pad invented: {summary}")
         pr("toplevel 600 400 3355aa")
-        check(pr("hold") == "ok", f"{name}: the probe holds a pointer-gestures hold object")
+        check(pr("hold") == "ok" and pr("pinch") == "ok", f"{name}: the probe holds a pointer-gestures hold object and a pinch one")
         w = window(ctl)
         centre = (w["x"] + 300, w["y"] + 200)
         runs = []
@@ -15736,10 +16024,12 @@ def touchpad_replay(renderer, target, work):
               f"{name}: the motion moved the pointer from the window's middle (300, 200) by its amounts, 200 and 50: at {last}")
         buttons = [(e["button"], e["state"]) for e in a if e["k"] == "button"]
         check(buttons == [(0x110, "press"), (0x110, "release")] * 2, f"{name}: the tap's click and the press's: {buttons}")
-        skipped = runs[0][0].get("skipped", {})
-        check(skipped.get("pinch_begin") == 1 and skipped.get("pinch_end") == 1 and skipped.get("pinch_update", 0) > 0
-              and not any(e["k"] == "pinch" for e in a),
-              f"{name}: the pinch is left out, and the replay says so: {skipped}")
+        pinch = [e for e in a if e["k"] == "pinch"]
+        scales = [e["scale"] for e in pinch if e["phase"] == "change"]
+        check([e["phase"] for e in pinch] == ["begin"] + ["change"] * len(scales) + ["end"] and len(scales) > 5
+              and scales == sorted(scales) and abs(scales[-1] - 50 / 30) < 0.01 and pinch[0]["fingers"] == 2 and pinch[-1]["cancelled"] is False,
+              f"{name}: the pinch, its fingers from 30 mm apart to 50, ends {scales[-1:]} times its begin after {len(scales)} changes")
+        check(runs[0][0].get("skipped") == {}, f"{name}: the replay left nothing out: {runs[0][0]}")
     finally:
         pr.close()
         stop(comp, log)
@@ -17707,6 +17997,8 @@ STEP_SECONDS = {
     "touchpad": (1, 1),
     # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.
     "holds": (6, 6),
+    # T1025: 5.4 s on a hosted arm64 runner (gh-51433243562), both renderers.
+    "pinches": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     # T810: 18.8 s pixman, 19.1 s gles on run 51344104038.
@@ -17718,7 +18010,7 @@ STEP_SECONDS = {
     # arm64 build machine.
     "connections": (7, 7),
     "buffers_held": (8, 8),
-    "sandboxed": (3, 3),
+    "sandboxed": (3, 3), "copied_types": (2, 2),
     "callback_times": (4, 4),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
@@ -17847,7 +18139,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, launcher, launcher_edges, opening, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, launcher, launcher_edges, opening, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
