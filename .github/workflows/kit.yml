@@ -265,11 +265,12 @@ jobs:
           esac
           return 1
         }
-        macos() { # and the macOS job's own checks (os.mac, T535; macos.fs, T641, T690)
+        macos() { # and the macOS job's own checks (os.mac, T535; macos.fs, T641, T690; T779)
           native "$1" && return 0
           case "$1" in
             kit/packages/fs/src/*|kit/packages/fs/test/*|\
             kit/packages/components/test/overlay_surfaces*.py|kit/packages/components/test/app/overlaySurfaces.tsx|\
+            kit/packages/components/test/scroll_into_view.py|kit/packages/components/test/app/scrollIntoView.tsx|\
             kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -331,8 +332,7 @@ jobs:
         persist-credentials: false
     - name: Install the development packages
       run: |
-        os/tools/ci-apt-update
-        sudo apt-get install -y -q --no-install-recommends \
+        os/tools/ci-apt-install --no-install-recommends \
           pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
           libxkbcommon-dev libpixman-1-dev libwayland-dev
     - name: Install the toolchain (desktop/compositor/rust-toolchain.toml)
@@ -919,6 +919,30 @@ jobs:
         { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.display-scale UNJUDGED::${l:0:900}"; done
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.display-scale: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: An element brought into view, and the focus given to the first thing in one (scroll-into-view, T779)
+      # The Linux part's own script and app, driven through the inspect interface (no posted input,
+      # so nothing here is UNJUDGED); the focus ring's check needs real keys and is Linux's. Uses
+      # the workspace's npm ci from the step above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry scrollIntoView.tsx --css app.css --out dist/scrollIntoView.mjs) \
+          >"$KIT_CI_LOGS/scroll-into-view-mac.log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          tail -30 "$KIT_CI_LOGS/scroll-into-view-mac.log"
+          echo "FAIL scroll-into-view: its app does not build (exit $code)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+        fi
+        # Two minutes at most (perl's alarm, as above).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/scroll_into_view.py 2>>"$KIT_CI_LOGS/scroll-into-view-mac.log") || code=$?
+        printf '%s\n' "$out"
+        if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL) '; then
+          [ "$code" != 0 ] || code=1
+          echo "FAIL scroll-into-view: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/scroll-into-view-mac.log" | tr '\n' ' ' | cut -c1-600)" | tee -a "$GITHUB_STEP_SUMMARY"
+        fi
+        { echo; echo "scroll-into-view: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.
