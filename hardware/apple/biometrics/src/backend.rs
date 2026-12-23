@@ -106,6 +106,7 @@ pub enum BackendError {
     CapacityFull,
     Lockout,
     ReadOnlyStore,
+    UnsupportedVerifyAccount,
     InvalidArg(String),
     Internal(String),
 }
@@ -119,6 +120,9 @@ impl fmt::Display for BackendError {
             BackendError::CapacityFull => write!(f, "fingerprint capacity full"),
             BackendError::Lockout => write!(f, "biometrics locked out; password required"),
             BackendError::ReadOnlyStore => write!(f, "biometric persistence store is read-only"),
+            BackendError::UnsupportedVerifyAccount => {
+                write!(f, "per-account verification is not supported by this kernel")
+            }
             BackendError::InvalidArg(s) => write!(f, "invalid argument: {s}"),
             BackendError::Internal(s) => write!(f, "backend error: {s}"),
         }
@@ -1305,9 +1309,7 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
         // so NotAllowed strictly means non-root caller everywhere.
         let verify_account_supported = (info.reserved[0] & uapi::INFO_VERIFY_ACCOUNT) != 0;
         if !verify_account_supported {
-            return Err(BackendError::Internal(
-                "per-account verification is not supported by this kernel".into(),
-            ));
+            return Err(BackendError::UnsupportedVerifyAccount);
         }
 
         // #4414 #2: check enrolled prints for `uid` BEFORE touching the sensor.
@@ -2023,9 +2025,7 @@ pub mod mock {
                     return Err(BackendError::NoSensor);
                 }
                 if st.verify_account_unsupported {
-                    return Err(BackendError::Internal(
-                        "per-account verification is not supported by this kernel".into(),
-                    ));
+                    return Err(BackendError::UnsupportedVerifyAccount);
                 }
                 if !st.enrolled.iter().any(|p| p.owner_uid == Some(uid)) {
                     return Err(BackendError::NotFound);

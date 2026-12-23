@@ -1043,10 +1043,8 @@ fn run_capture_job(
                 }
             }
             Ok(CaptureOutcome::Verify(Err(ref e))) if !started => {
-                if let BackendError::Internal(ref m) = e {
-                    if m.contains("per-account verification") {
-                        unsupported_verify_account = true;
-                    }
+                if matches!(e, BackendError::UnsupportedVerifyAccount) {
+                    unsupported_verify_account = true;
                 }
                 if matches!(e, BackendError::Lockout) {
                     FinalKind::Verify {
@@ -1346,6 +1344,7 @@ fn backend_error_to_varlink(err: &BackendError) -> String {
         BackendError::CapacityFull
         | BackendError::Lockout
         | BackendError::ReadOnlyStore
+        | BackendError::UnsupportedVerifyAccount
         | BackendError::Internal(_) => "Internal",
     };
     protocol::error_json(name)
