@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:55Z
+updated: 2026-12-23T16:53Z
 ---
 
 ## Goal
@@ -76,3 +76,12 @@ The engine takes its input from one small type, so that our own reading of the t
   - In our own apps: that one resting finger lets the glide go on is checked by the framework's run (hold.one). That it also goes on when the finger then moves the pointer is read in the renderer's source, not run.
   - The framework's run 51354142111 on 21f318ecb: every scroll, flick, hold and lift line passed. Two lines failed, both about a window's first content (first-content, gpu); the coordinator has them looked at.
   - The third and fourth items stay open until the next head's runs are read.
+- 2026-12-23T16:18Z T609 is on main, so main (46d500b7d) is merged into kit/t755-one-scroll, on this machine only so far.
+  - The branch adds the same lines over main as it did over T609. The two conflicts were the list of steps in the headless check and one renamed function.
+  - It is being built, with the unit tests and the headless steps it touches; then it is pushed for both workflow runs.
+- 2026-12-23T16:25Z Pushed: kit/t755-one-scroll at f352aa3d1, with main (46d500b7d) and the two-finger ending in it. It waits for both workflow runs, which the coordinator starts.
+  - Checked on the merged tree: clippy clean, 238 unit tests, and the 13 headless steps it touches on both renderers, 561 lines, 0 failed.
+  - Left: the runs' readings for the third and fourth items, then the laptop.
+- 2026-12-23T16:35Z Waiting for both workflow runs on f352aa3d1, which the coordinator has started. Nothing is pushed meanwhile.
+- 2026-12-23T16:53Z Desktop run 51382604386 on f352aa3d1: green, the coordinator reads it. The framework's run on the same head is still going, so nothing is pushed yet.
+  - Tonight's batch (main at 829a6291c) is merged on this machine and is being built and checked. One thing changed in it: main now keeps each client's process itself (T511), so the branch's own copy of that number is gone and the toolkit is read by main's.

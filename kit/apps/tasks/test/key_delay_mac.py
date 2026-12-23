@@ -19,7 +19,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 import key_delay as kd  # noqa: E402
-from kitapp import line_call  # noqa: E402
+from kitapp import inspect_path, line_call  # noqa: E402
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 
@@ -34,7 +34,7 @@ class MacApp:
     def __init__(self, work, folder, bundle, pointer, size="1100x760"):
         self.pointer = pointer
         # Relative: a socket's path is limited to 104 bytes on macOS.
-        self.sock = os.path.relpath(os.path.join(work, "i.sock"), KIT)
+        self.sock = inspect_path(os.path.relpath(os.path.join(work, "i.sock"), KIT))
         self.err_path = os.path.join(work, "app.err")
         env = dict(os.environ, KIT_INSPECT=self.sock, RUNE_CPU_FIRST="off", TASKS_DIR=folder, TZ="UTC",
                    TASK_TOOL=os.path.abspath(kd.TOOL), KIT_WATCH_NODES=kd.FIELD, KIT_TRACE="1", RUNE_PERF="1",

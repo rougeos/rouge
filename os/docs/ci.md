@@ -10,7 +10,7 @@ os/tools/ci-wait status RUN_ID                 # its state; once ended, one line
 os/tools/ci-wait wait RUN_ID [--max-minutes N] # waits, then prints as status does
 ```
 
-It keeps the shared API rule: one call per pass, no sooner than every two minutes, and one more call for the jobs at the end. A call that fails prints `not known` and is never read as finished or failed. Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
+It asks GitHub for nothing by itself: all agents read one answer, the hundred newest runs, kept in `build/github-runs.json` of the main checkout and asked for again when it is a minute old (`kit/tests/tools/github_runs.py`, T918). Only the jobs of an ended run cost a call, once for everyone. So any number may wait, and none needs a loop of its own; `latest` may miss a push of the last minute. A call that fails prints `not known` and is never read as finished or failed; when GitHub refuses calls, the wait says until when and goes on. Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
 
 ## Getting a run on a work branch
 
@@ -249,6 +249,36 @@ Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minu
 When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
 
 A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
+
+## Fetching an image: `os/tools/ci-get-artifact`
+
+Every image and disk that a job of the base workflows takes from a run comes through this tool (task T877). The reproducibility check (`repro.yml`) still uses the ready-made step; it changes with its next repair (T264). In a step, with the job's token, which needs `actions: read` and nothing more:
+
+```yaml
+    - name: Fetch image-x86_64
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact image-x86_64 in   # --run ID for another run's
+```
+
+It fetches the archive over eight connections, in parts of 64 MiB. A connection that is silent for 30 s, or slower than 2 MB/s over 30 s, is closed, and its part goes on from its last byte over a new one. The archive is checked against the size and the SHA-256 GitHub gives before anything is written to the folder. After 15 minutes in all it gives up with an error. The last line of the step says size, time, speed and how many parts were started again. It unpacks zip archives only, which is what `upload-artifact` makes unless told `archive: false`.
+
+Why: on 2026-12-23 one job of run 51336447614 waited 100 minutes for the 3.5 GB TEST image, until its limit ended it; another took 44 minutes for a 2 GB disk. No test had failed. The ready-made step reads over one connection. By its source it gives up on one that is silent for 30 s, but not on one that trickles, nor on a server that never begins its answer.
+
+The reports, 14 MB at most, stay on the ready-made step, with `timeout-minutes: 10`. A new download does one or the other.
+
+| Fetch, in seconds | Ready-made (runs 51292308476, 51298245085) | The tool (run 51366433931) |
+| --- | --- | --- |
+| The TEST image, x86_64, 3,512 MB, in the same 19 jobs: median | 146, 127 | 21 |
+| the same, shortest to longest | 33 to 376, 36 to 401 | 14 to 41 |
+| The TEST image, aarch64, 3,658 MB (lint; dev disk) | 209 and 67, 146 and 231 | 21 and 21 |
+| The dev disk, aarch64, 1,993 MB (release file; start) | 16 and 66, 32 and 29 | 11 and 9 |
+| All images and disks of the 24 jobs the three runs share, added up | 68 min, 59 min | 10 min |
+
+- Speed: 83 to 251 MB/s for the x86_64 TEST image, unpacking included (6 to 14 s of each fetch).
+- Parts started again: none, in 36 fetches of 101 GB. So what the tool does with a connection that stalls or trickles is shown by its self-test only, which the job `plan` runs first in every run.
+- Of a whole run: 48 to 58 minutes of runner time. The last test ends about 2 to 3 minutes sooner; that is worked out from the two earlier runs' job times, not seen, since runs differ by more than that.
+- Eight connections, measured apart on the x86_64 image (run 51363753618): over 1, 147 s; 4, 38 and 26; 8, 19 and 19; 16, 18 and 18; the ready-made step beside them, 112 and 140.
 
 ## Fetch failures
 

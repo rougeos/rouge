@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:39Z
+updated: 2026-12-23T16:54Z
 ---
 
 ## Goal
@@ -269,3 +269,30 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T15:31Z The held sign-out's test is slow on main's own code too: alone in the slot, its sign-out had not ended 66 s after its limit when the slot's 5 minutes were over (load 21). It writes 3 GiB to a partition mounted sync, and the close waits for what is already on its way to the disk. So a busy disk fails it, not this branch
   - The whole space suite runs once more, by itself, with device nodes made by the kernel. If it passes I push c4305925f
 - 2026-12-23T15:39Z Waiting for a heavy slot for the last suite since 15:31Z (all three are held)
+- 2026-12-23T15:51Z The last suite, still running: the held sign-out failed again (55.8 s, 30 allowed), so there is still no whole pass on c4305925f and it is not pushed
+  - My "a busy disk fails it, not this branch" of 15:31Z was said too early: it rested on one run of main's code that the slot cut off. Next, in one heavy job after this suite: that test on main's code and on the new code in turn, several rounds, with where the sign-out waits
+- 2026-12-23T16:02Z Coordinator: the held sign-out's test is judged on a hosted runner from now on, not on the owner's Mac, whose load was 33 to 87 all evening with its swap nearly full.
+  - It passed there at 20a871476 (run 51349447065). Next: main merged, one push with the accounts job alone. The limit of 30 s stays.
+- 2026-12-23T16:03Z The measuring on the Mac is stopped: the suite ended, its slot given back, nothing of mine left on the build machine. 27 of 33 tests had begun, one failure (the held sign-out, 55.8 s); the 6 not begun had passed in the earlier whole suite on the same source
+  - But the hosted run cannot be the judge as things are: run 51349447065 did not run the held sign-out. Its build log says "ignored, root, private mount namespace", with 120 passed and 48 ignored. rouge/accounts.bst runs plain cargo test, and nothing in os/ or .github/ runs the ignored ones; so there is no figure of 20a871476 to compare with, and a green run would say nothing of this test
+  - Going on: main merged in and the timing in the test. Not pushed until the coordinator has said how the test gets to a hosted runner
+- 2026-12-23T16:04Z OS coordinator, a correction to my entry before: the held sign-out's test did not pass in run 51349447065. It was skipped there, with the 47 other tests that need root. The agent found it.
+  - So these tests have only ever run on the owner's Mac. One push now carries a job that runs them on a hosted machine: that test on main's code and on the new code in turn, then the whole suite once.
+  - If it takes under about ten minutes the job stays, for every later change of the account service.
+- 2026-12-23T16:04Z The coordinator's answer: a hosted job in the same push (the held sign-out on main's code and mine in turn, two rounds, then the whole space suite once), written so that it can stay, with [accounts] beside it
+- 2026-12-23T16:09Z Pushed base/full-mark once: commit 50563eb95. Two runs: base 51377534304 ([accounts]) and accounts-root 51377534470, the new hosted job for the space manager's 33 root tests
+  - Commits: main merged in (d25e582fb); the held sign-out's test says where it waited (01d7b0285); the job, made to stay, with its entry on the CI page (662195aa9); the comparison with main's service, two rounds, to be taken out at the merge (50563eb95)
+  - Checked before the push: both test programs compile. The job itself has never run before, so its first fault may be its own. Not known until it runs: whether the runner's kernel has dm-crypt and btrfs
+- 2026-12-23T16:11Z OS coordinator: pushed once at 50563eb95, with a hosted job of its own for the tests that need root (33 of the 48 that ran only on the owner's Mac). Two runs answer the question of the slow held sign-out: main's program and the branch's, in turn, on the same machine.
+  - The 15 tests in folder.rs, session.rs and record.rs still run nowhere hosted. They follow once this job has proven itself.
+- 2026-12-23T16:24Z base/signout-cut, in the source, on the newer full-mark (not committed until that has landed; kept in build/t617)
+  - Found while joining the two: with a folder that refused and a partition nearly full, the 5 s pass committed the partition at every pass (12 commits in 10 passes), for the half-reserve check and for a plan it then did not carry out. Now it commits only when it will act: 0 in 10. The check was seen to fail first
+  - Unit 124 of 124; the three root tests this touches pass. The race commit compiles, its tests have not run yet
+  - My unit run took 292 s of the short slot's 300 (the machine was loaded): it goes on heavy or to the hosted job from now on
+- 2026-12-23T16:44Z The hosted job (run 51377534470, commit 50563eb95): it failed, 32 of 33, and not on the held sign-out
+  - The held sign-out passes on both, 30 s allowed: main 12.4 and 11.9 s, mine 11.8 and 11.7 s, 12.0 s in the suite. About 11 s of it are in dm_suspend, the retirement of the mapping, which waits for the writes already on their way; the flush 0.5 s, the shrink not run. So the failures on the Mac were its disk
+  - The one failure is a test of this branch, a_sign_out_taken_back_leaves_the_folder_writable, at its own guard ("the pass had a plan of its own: the test proves nothing"): the 5 s pass saw 831 MiB less free space on the partition than it should. Not explained yet; being tried on a scratch file system: whether the free space btrfs reports dips while it removes an empty chunk (819 MiB on 8 GiB)
+  - The suite takes 25.8 min there, over the ten allowed. Two tests take 18.5 of them: two_folders_share_and_hand_back (682 s) and a_full_partition_cannot_reach_an_open_folder (426 s). The other 31 take 7.3 min
+- 2026-12-23T16:50Z The hosted suite's one failure: the likely cause is a moment in which btrfs reports one chunk too little free space while it removes an empty one. Seen on a scratch 8 GiB file system: 832 MiB missing, one chunk; the failed pass had planned on 831. Not seen on the runner itself. The lines are main's; the test stopped at its guard, so it judged nothing
+  - Asked the coordinator: a second push with the test made to repeat when the pass had a plan of its own, and which tests stay in the hosted job
+- 2026-12-23T16:54Z Ready and committed, not pushed (base run 51377534304 still goes): the taken-back sign-out's test in up to three attempts, each printed; tried with a forced shortage: attempt 1 turned down, attempt 2 clean. The hosted job in three parts side by side: a new test falls into the part others by itself, a name that is no test fails the job; both tried

@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T15:28Z
+updated: 2026-12-23T16:49Z
 ---
 
 ## Goal
@@ -169,3 +169,26 @@ Lean: 1
   - The kit run of the head before (51361210177 on b82ff3550) is green: 3,751 PASS, no FAIL, 4 UNJUDGED in behaviour-2. The nine `launch-token` lines pass.
   - A second kit run, as the merge met two conflicts under `kit/` (a list of modules and the test app; both sides kept).
 - 2026-12-23T15:28Z Desktop run 51368041960 on 06442ad92: the 232 unit tests pass, and clippy refuses one line of mine. It is corrected locally, with no change of what it does. Pushed when the kit run going on this branch has ended; the same code is checked before that by T830's desktop run, whose branch stands on it.
+- 2026-12-23T15:53Z Step 2 lands together with T830, from kit/t830-scale-told (the coordinator's word): the head is 1d0dd2e39.
+  - The kit run on step 2 with the four findings mended (51368046947 on 06442ad92) is green.
+  - The compositor's code is judged by the desktop run 51368943376 on 313b32828: green in all four parts, 3,574 PASS, 232 unit tests.
+  - One more kit run goes on the joint head, for a check of `launches` repaired there.
+  - The findings and the rule's other conditions, each put back broken, run on two hosted runners. The first try of that job failed at its start by a fault of its own script and judged nothing.
+- 2026-12-23T15:56Z Each condition of step 2 put back broken, on hosted runners (gh-51372432246, gh-51372452066, on 1d0dd2e39): the four findings are all noticed, and 21 of the 23 others.
+  - Not noticed: that the answer wakes the main loop by itself. The check's line passes without it, as something else wakes the loop within its 5 s.
+  - Not noticed: that process 1 is never taken for an app.
+  - Both get a unit test in the second part's branch.
+- 2026-12-23T16:04Z The second part is begun, on a local branch that stands on the joint head: a window nobody asked for opens without the keyboard, under the window that has it, with the mark.
+  - First commit: the two tests that step 2 lacked (the answer wakes the loop by itself; process 1 is never an app). Not compiled yet.
+  - Asked of the coordinator: whether it waits for the strip to draw the mark, as such a window cannot be seen under a maximized one; and how the check's older steps are treated.
+- 2026-12-23T16:16Z Landing 2 compiles: clippy clean, 233 unit tests pass (hosted job gh-51377724744 on 98ca8dd55).
+  - The new cases pass but for one, which was the check's own fault: its client had a token where it should have had none.
+  - Two older cases of the same step changed with the rule: a window shown while a menu is open now waits under the menu's window, not on top.
+  - The development strip names the apps that ask, in plain text, and the framework's session check reads it there.
+  - 749af7463 is pushed; desktop run 51379193375 and kit run 51379201003 are going.
+- 2026-12-23T16:22Z Kit run 51374243143 on the joint head 1d0dd2e39 is green: 4,122 PASS, 0 FAIL, the 4 UNJUDGED known from before (the runner refuses namespaces). The nine launch-token lines pass, and launches.from-bus.across-the-quiet-end.
+- 2026-12-23T16:49Z Landing 2: no older step of the check fails under the rule (desktop run 51379193375 on 749af7463: 3,148 PASS, 0 FAIL).
+  - Two parts stopped early on a mistake in the new cases (one name used twice), so 22 step runs have not run yet. Mended here, not pushed.
+  - Two more windows keep the keyboard, agreed with the coordinator: one of the app that was just pressed, and one that follows a window that went with the keyboard (a splash screen).
+  - Found by reading and closed: a window nobody asked for could get the keyboard as a dialog over it closed. The keyboard now goes to a window the person has been in.
+  - Kit run 51379201003: four of six parts green, the last two not known, GitHub refuses calls for now.
