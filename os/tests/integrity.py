@@ -3270,8 +3270,10 @@ def t_play():
             "ours' journal has no 'could not paint' line. The strip's colour is light (mean of RGB at least 150) and "
             "within 40 of Tasks' sidebar (the same chrome tone) in G7-play.png. Messages started as the user with its "
             "inspect interface and 'the wrnog word' typed on the VM's keyboard, with no press or focus given first (its field "
-            "takes the focus as the window appears, T353): within 20 s its tree has one field whose "
-            "misspelled words are exactly ['wrnog'], with en_US, and whose value reads 'the wrnog word' (what draws it under "
+            "takes the focus as the window appears, T353): within 20 s its tree has a text field whose value reads "
+            "'the wrong word' with no misspelled word (a text area corrects a typing slip as its word ends, kit T343); "
+            "then ' qzxv end' is typed, and within 20 s one field's misspelled words are exactly ['qzxv'], with en_US, "
+            "and its value reads 'the wrong word qzxv end' (what draws it under "
             "the shipped painter setting is recorded). The session's demo is closed and a second demo window opened (DEMO_TAB=text, framed by ours, its inspect interface, and "
             "RUNE_CPU_FIRST=off: the GPU asked for from the first frame, as kit's drawn-on.gpu check does) is listed within "
             "60 s; within 30 s its inspect window request's drawnOn reads gpu or gpu-software with the adapter named (T042); and after a click on its field ja-field (東京 five "
@@ -3899,31 +3901,45 @@ def t_play():
                         timeout=60, lines=3)
         found, _ = wait_windows({"messages": lambda w: w.get("app_id") == "com.rougeos.prototypes.Messages"}, seconds=60)
         time.sleep(3)
+        def sp_fields(which):
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} {which} 2>&1 | tail -1", timeout=60)
+            try:
+                r = json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return [t.strip()[-300:]]
+            return r if isinstance(r, list) else [r]
+
+        # A text area corrects a typing slip since kit T343 (the pin from
+        # 3f948386 on): when the word ends, 'wrnog' becomes 'wrong', and no
+        # mark is left. Then a word with no near correction, which is marked
+        # and stays as typed.
         type_keys("the wrnog word")
+        boxes, end = [], time.time() + 20
+        while time.time() < end:
+            boxes = sp_fields("textboxes")
+            if any(isinstance(m, dict) and m.get("value") == "the wrong word" for m in boxes):
+                break
+            time.sleep(2)
+        checks["a typing slip in a text area is corrected as its word ends"] = (
+            rc == 0 and found["messages"]
+            and any(isinstance(m, dict) and m.get("value") == "the wrong word" and not m.get("misspelled") for m in boxes))
+        type_keys(" qzxv end")
         marked, end = [], time.time() + 20
         while time.time() < end:
-            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} marks 2>&1 | tail -1", timeout=60)
-            try:
-                marked = json.loads(t.strip().splitlines()[-1])
-            except (ValueError, IndexError):
-                marked = [t.strip()[-300:]]
-            if any(isinstance(m, dict) and "wrnog" in m.get("misspelled", []) for m in marked):
+            marked = sp_fields("marks")
+            if any(isinstance(m, dict) and "qzxv" in (m.get("misspelled") or []) for m in marked):
                 break
             time.sleep(2)
         checks["a misspelled word typed in a text field is marked"] = (
             rc == 0 and found["messages"]
-            and any(isinstance(m, dict) and m.get("misspelled") == ["wrnog"] for m in marked))
+            and any(isinstance(m, dict) and m.get("misspelled") == ["qzxv"] for m in marked))
         # The keys typed on the VM's keyboard are read back as the field's
         # value (the keymap through libxkbcommon, loaded by name; T042).
         checks["the keys typed are read back as the field's value"] = any(
-            isinstance(m, dict) and m.get("value") == "the wrnog word" for m in marked)
-        # Evidence only: every text field with its value, so that a failure
-        # says whether the keys reached a field (run 51143501673 printed an
-        # empty list of marked fields and nothing else).
-        _, o_tb = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} textboxes 2>&1 | tail -1", timeout=60)
-        ev.append(f"--- Messages' text fields after the typing (recorded): {o_tb.strip()[-600:]}")
+            isinstance(m, dict) and m.get("value") == "the wrong word qzxv end" for m in marked)
         ev.append(f"--- Messages with its inspect interface (rc {rc})\n{out}\n--- 'the wrnog word' typed, nothing pressed first; "
-                  f"fields with marks, and their values: {marked}")
+                  f"its text fields then: {boxes}\n--- ' qzxv end' typed after it; fields with marks, and their values: {marked}\n"
+                  f"--- every text field at the end (recorded): {sp_fields('textboxes')}")
         # What draws Messages' window under the shipped painter setting, and
         # the strip's, recorded and not judged. On a machine with no GPU the
         # shipped setting stays on the CPU painter, which is what is wanted
