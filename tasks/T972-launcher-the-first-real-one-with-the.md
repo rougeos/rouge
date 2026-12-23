@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T23:10Z
 ---
 
 ## Goal
@@ -82,3 +82,6 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - The bar's first frame is out before the panel is made; with the order turned round, that line fails.
   - It waits for the full run of the compositor's check on the head below it (T455).
 - 2026-12-23T22:44Z Step 1, the compositor's half, is on main in d54e8c869.
+- 2026-12-23T23:10Z On that head, one thing more, as the coordinator asked: a double click on an app in the launcher.
+  - The second press falls on the window behind today, since the panel has gone. It takes the keyboard there, and the app opens behind. Now it reaches nothing, by the rule that a bar's double press has: half a second, and less than 4 points away. A press farther off or later counts as always.
+  - Its checks run now.

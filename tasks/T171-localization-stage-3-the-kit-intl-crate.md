@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T22:46Z
 parent: T165
 ---
 
@@ -78,3 +78,6 @@ Three later stages of the plan (4, 5 and 7) and the base system's part (T172) bu
   - The OS coordinator is asked for the file's path in the image, its languages and who writes the element.
   - ICU4X's percent sign with Arabic and Persian digits is on the list of what could be reported (os/docs/upstream.md); nothing is reported.
 - 2026-12-23T22:44Z Step 1 is on main in 3fd9f4b67 and b7b7187ca: messages and plurals. Step 2, formats, is ready on its branch and goes in with the next tree.
+- 2026-12-23T22:46Z Step 1 is on main (the fifth tree, b93445ce6). Main is merged into kit/t171-formats, now abc57a66c, with no conflict: the branch changes only step 2's files.
+  - Its full run is started: 51456338126, with macOS and x86_64. About an hour, since x86_64 starts after arm64.
+  - Nothing is pushed to the branch until it has ended.

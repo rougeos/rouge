@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:49Z
-blocked: Waiting for joint Kit verification on both Linux targets. T659 still covers the real chooser, focused default actions and owner review.
+updated: 2026-12-23T23:18Z
+blocked: Waiting for the T659 chooser design and the real window check with T935 and T941.
 parent: T659
 ---
 
@@ -120,3 +120,5 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T21:59Z Kit included the controller at d8026bdf7. Verified the full six-file combination with T1069. Scope confirmed for the internal controller only. Keep this task open through the real chooser review.
 - 2026-12-23T22:49Z checked: Keep links to files visible and disabled. Never select one or replace it with Save. Check broken links and loops in a generated folder.
 - 2026-12-23T22:49Z On main at 1e4a7a1d2 the controller disables file links and checks the destination again on entry. Reviewed the 61-case native trials, including loops and missing files, and the navigation test in unit job 158994356154. Back and Forward preserve the draft. Keep visible location, actual Table interaction and review in T659 outstanding.
+- 2026-12-23T23:18Z The controller in 1e4a7a1d2 passed both Linux targets in 51450202634. Compared all 442 passing Files tests and 65 Home and lifetime cases on each architecture. The real window still needs to show the destination while keeping the Save draft.
+- 2026-12-23T23:18Z blocked: Waiting for the T659 chooser design and the real window check with T935 and T941.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:31Z
+updated: 2026-12-23T23:13Z
 ---
 
 ## Goal
@@ -83,3 +83,19 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - Step 2a goes on meanwhile: the table of windows and what draws a root are written, not compiled yet.
 - 2026-12-23T22:20Z Step 1, 08470b275: compiles, the core's 369 and the backend's 47 tests pass, the interface list is unchanged (gh-51450565186, arm64, 316 s). The full run of that head is started, x86_64 and macOS included.
 - 2026-12-23T22:31Z Step 1's full run (08470b275, arm64, macOS, then x86_64) is going, read when it ends. Step 2a: the backend's state is now per window throughout (first content, sizes, shape, material, controls, popups, frames), each further window has a state of its own, and requests, events and the inspect interface name their window. First compile started (f0ad37ae6). Next: the interface side (<Window> any number of times).
+- 2026-12-23T22:47Z Step 2a compiles on arm64 (gh-51455069250): the interface list, the core's tests and the native module are good; of the backend's 53 tests one failed, by a mistake in the test itself, corrected since.
+  - Written meanwhile: the behaviour check several-windows with its test app, the page for authors, the protocol's words. A first run of it with 37 window parts beside it is going (gh-51456709561).
+- 2026-12-23T22:55Z Step 1's full run (51451932846, 08470b275) has ended: every job is green but behaviour-3, with one failure. Under our compositor 1150 checks pass and none fails.
+  - The failure is Tasks' check of its window's report, which now holds the window's id and title. Both are meant; the check takes them since 8ef37f63e.
+  - That part runs once more on the same module (gh-51458052105). x86_64 did not run after the failure.
+- 2026-12-23T22:58Z Step 1: Tasks' checks pass with the correction (gh-51458052105, 118 pass, none fails), on the module of the full run. Step 1 is ready to land at 8ef37f63e.
+  - Not run: x86_64 on the merged head.
+- 2026-12-23T22:58Z Step 1 is on main at d326d0cae: one way for what a batch asks of a window, and a window says what it is called (`<Window title>`, `id`).
+  - Its full run, 51451932846, was green on arm64 and macOS but for one line of the Tasks app's own check, which compared the window's report word for word. The line is corrected and that part ran again (118 pass).
+  - x86_64 was not run on the merged head. The sixth tree's full run has it.
+- 2026-12-23T23:13Z Step 2a's first run of its behaviour checks (gh-51456709561, arm64, no compositor of ours in it): 754 pass, and the parts for one window are all green.
+  - Two failures, both in the new part, with one cause: sway opens the second window wholly over the first.
+  - A window that is covered whole is given no frame. A batch that changed both waited for both, so the app's first frame was never told. It is told now as the first of its windows shows it.
+  - The checks put each window in a place of its own.
+  - Also in 2a now: each window's commands are kept by themselves (asked for by T741). The second run is going: gh-51461068081, with our compositor.
+  - Written on top, not compiled yet: 2b (what a window tells of itself), 2c (one that makes way for another), 2d (which window a launch brings forward, and bringForward).
