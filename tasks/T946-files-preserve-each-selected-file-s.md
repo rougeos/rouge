@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:59Z
-blocked: Waiting for Kit native checks on both Linux targets before landing.
+updated: 2026-12-23T18:13Z
+blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.
 parent: T659
 ---
 
@@ -48,3 +48,4 @@ Use the existing listing checks. Reuse the same code for restoring a window wher
 - 2026-12-23T17:59Z blocked: Waiting for Kit native checks on both Linux targets before landing.
 - 2026-12-23T17:59Z Verified the signature and exact six-file change after T940. Narrowing the filter retained the original answers in selection order. A refresh followed by switching filters required a fresh selection to identify a replacement.
   - Asked Kit to include dec31e54e after T940 and T942 in the joint checks.
+- 2026-12-23T18:13Z blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.

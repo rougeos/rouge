@@ -5,7 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:06Z
+updated: 2026-12-23T18:13Z
+blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.
 parent: T659
 ---
 
@@ -17,11 +18,25 @@ Keep the full destination available from the same state a confirmation will use.
 
 ## Done when
 
-- [ ] Use the shared folder cache and exact byte keys. Check absent names, a usable file, missing or inaccessible folders, competing hints and a non-text basename. A link cannot lead the request outside the displayed folder.
-- [ ] Prove that typing, navigation, cancellation, caller loss and independent requests defeat stale results. Keep the draft when filters change. Require explicit Replace against the unfiltered listing.
+- [x] Use the shared folder cache and exact byte keys. Check absent names, a usable file, missing or inaccessible folders, competing hints and a non-text basename. A link cannot lead the request outside the displayed folder.
+- [x] Prove that typing, navigation, cancellation, caller loss and independent requests defeat stale results. Keep the draft when filters change. Require explicit Replace against the unfiltered listing.
 - [ ] Review the controller with Kit and run the relevant tests on both Linux targets before landing. No real grant, launch registration or new visual behavior.
 
 ## Log
 
 - 2026-12-23T18:05Z started
 - 2026-12-23T18:06Z Starting from dec31e54e in a separate worktree. The initial chooser can share the existing folder request checks for Home and links while preserving byte components. Holding a temporary subscription until the first visit allows cancellation or an edit to retire the hint immediately.
+- 2026-12-23T18:08Z The first integrated run passed strict Files types and all five new chooser tests. Six suites passed 160 checks on Linux arm64 and 140 on macOS with the initial Kit overlay.
+  - Repeating with Kit T942 at a3a7eb578 and checking an unreadable destination, malformed hints and delayed cancellation.
+- 2026-12-23T18:10Z Unsigned three-file patch ready for Apps review on kit/t954-files-location. The chooser resolves the initial folder before presenting a listing. A file that exists supplies the whole destination. A missing file prefers a separate name and usable suggested folder. A non-text leaf starts blank under its exact parent.
+  - Retested with Kit a3a7eb578 overlaid in scratch. Strict Files types passed. Six Linux arm64 suites passed 161 checks. The unreadable-folder test also passed with process capabilities dropped, leaving seven unrelated skips. macOS passed 142 checks with 27 skips. Eight repeats of six focused cases passed.
+  - Checked the Kit preflight for 255 and 256 byte kinds and patterns with cancellation before native work. The Linux launch suite used the isolated Kit identity module. Both full native targets, the real matcher, UI and grants were outside this local run.
+- 2026-12-23T18:10Z checked: Use the shared folder cache and exact byte keys. Check absent names, a usable file, missing or inaccessible folders, competing hints and a non-text basename. A link cannot lead the request outside the displayed folder.
+- 2026-12-23T18:10Z checked: Prove that typing, navigation, cancellation, caller loss and independent requests defeat stale results. Keep the draft when filters change. Require explicit Replace against the unfiltered listing.
+- 2026-12-23T18:10Z blocked: Waiting for Apps and Kit review and native checks on both Linux targets.
+- 2026-12-23T18:11Z Apps reviewed and approved the three Files files. Signed ea6b8ffc47f341e672d12b4c1ee1b797a4fd149e on kit/t954-files-location over dec31e54ea34419afe959b578c0f4c2d41b8084d with [skip ci].
+  - The committed diff matches the approved patch byte for byte. SHA-256 is b3b24062ecfc2a3b90e054273eda2ade23c05761bb1194585695ea49ddd175b5. The worktree is clean. No push or workflow.
+- 2026-12-23T18:11Z blocked: Waiting for Kit review and native checks on both Linux targets.
+- 2026-12-23T18:11Z Reviewed how Save keeps a file with its folder, respects typing during a slow read and asks before replacing a filtered-out item. Verified the signed change ea6b8ffc4 against the reviewed patch and sent it to Kit after T942, T936, T940 and T946.
+  - The real chooser, portal registration and grants still depend on separate work.
+- 2026-12-23T18:13Z blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.

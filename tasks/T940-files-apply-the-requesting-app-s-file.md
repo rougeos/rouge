@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:58Z
-blocked: Waiting for T942 and joint native checks on both Linux targets. Kit will include the Files change after its matcher.
+updated: 2026-12-23T18:13Z
+blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.
 parent: T659
 ---
 
@@ -59,3 +59,7 @@ Use the shared chooser work in T935 and T936. Keep display filtering separate fr
 - 2026-12-23T17:52Z Verified the signed diff and sent 888e126eb to Kit for checks after T936 and T942. Reviewed the switch while matching, byte-name batches and Save conflict check. The public matcher still needs the real native binding in the combined build.
 - 2026-12-23T17:58Z Kit confirmed it will include this change after T942. The first matcher run found three test fixture problems. Kit corrected the tests and is checking a3a7eb578, including the 255-byte filter entry limit.
 - 2026-12-23T17:58Z blocked: Waiting for T942 and joint native checks on both Linux targets. Kit will include the Files change after its matcher.
+- 2026-12-23T18:08Z Kit’s revised matcher at a3a7eb578 passed the targeted arm64 checks. Its public exports are unchanged. Each entry can use up to 255 bytes. Ordinary filters took about 10 ms for 12,000 names in Kit’s trial.
+  - Files supplies a cancellation signal and discards the batch on a new listing, visit or close. The same batch covers every filter in the request. T954 will rerun the chooser with this matcher.
+- 2026-12-23T18:08Z blocked: Waiting for the combined Kit and Files run with T942 on both Linux architectures.
+- 2026-12-23T18:13Z blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.
