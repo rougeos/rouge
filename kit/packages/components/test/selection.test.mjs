@@ -97,3 +97,51 @@ test("prune drops rows that went away; type-select finds by prefix from the curs
   assert.equal(typeSelect(r, text, "c", "cha"), "d");
   assert.equal(typeSelect(r, text, "a", "z"), null);
 });
+
+// A grid of 20 items, 6 a line: 0 to 5, 6 to 11, 12 to 17, then 18 and 19.
+const walk = (st, steps, r = rows) => {
+  for (const [k, mods, want] of steps) {
+    st = key(st, r, k, mods, M, 6) ?? st;
+    assert.deepEqual(sel(st), want, `${k} ${JSON.stringify(mods)}`);
+  }
+  return st;
+};
+
+test("a grid: left and right in reading order, up and down in the same place of the next line", () => {
+  walk(press(EMPTY, rows, "4", {}, M), [
+    ["ArrowRight", {}, [5]],
+    ["ArrowRight", {}, [6]],
+    ["ArrowLeft", {}, [5]],
+    ["ArrowDown", {}, [11]],
+    ["ArrowDown", {}, [17]],
+    ["ArrowDown", {}, [19]],
+    ["ArrowDown", {}, [19]],
+    ["ArrowUp", {}, [13]],
+    ["ArrowUp", {}, [7]],
+    ["ArrowUp", {}, [1]],
+    ["ArrowUp", {}, [1]],
+    ["ArrowLeft", {}, [0]],
+    ["ArrowLeft", {}, [0]],
+  ]);
+});
+
+test("a grid: Shift extends in reading order from the anchor, and back", () => {
+  walk(press(EMPTY, rows, "8", {}, M), [
+    ["ArrowDown", { shift: true }, span(8, 14)],
+    ["ArrowRight", { shift: true }, span(8, 15)],
+    ["ArrowUp", { shift: true }, span(8, 9)],
+    ["ArrowUp", { shift: true }, span(3, 8)],
+  ]);
+});
+
+test("a grid: a disabled item is passed over, in its line and in its column", () => {
+  const some = { ...rows, disabled: new Set(["9", "14"]) };
+  walk(press(EMPTY, some, "8", {}, M), [
+    ["ArrowRight", {}, [10]],
+    ["ArrowLeft", {}, [8]],
+    ["ArrowUp", {}, [2]],
+    ["ArrowDown", {}, [8]],
+    // 14 is disabled, and the last line has no third item: the last item.
+    ["ArrowDown", {}, [19]],
+  ], some);
+});

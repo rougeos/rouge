@@ -1,0 +1,566 @@
+// The icon grid: items as large icons or pictures over their names, in lines that hold as many as
+// fit and reflow with the width (Files' large icon view; the owner, 2026-12-23: "I'm thinking big
+// icons, list, and columns. But unlike macOS, we won't allow free layout in icon mode."). The
+// order is the app's; an item has no place of its own.
+//
+// Its interface is the table's, word for word where the meaning is the same, so that one selection,
+// one `reveal` and one `contentKey` can serve both views of a folder.
+//
+// Built on the template list (docs/lists.md): a line is one record with a field set for each of its
+// places, so only the lines near the view are built, and scrolling asks nothing of the app. The line
+// is written once, with MAX_COLUMNS places, and a record fills those that its width has. A change of
+// width that changes how many fit makes the lines again (FitCount says when), and what the person
+// was at stays in view: the keyboard's item if it was, else the first one shown.
+//
+// The selection is the list's and the table's (selection.ts), with lines of several items.
+//
+// Open until the owner has chosen, each with a compare entry: the icons' size (`iconSize`) and how a
+// selected item looks (`selectedLook`). A name is cut at the end of its second line; the library
+// cannot cut one in its middle yet.
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Icon as IconData } from "@rouge-kit/icons";
+import { t, useLocale, type Text } from "@rouge-kit/intl";
+import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type PressEvent } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Column } from "./column.tsx";
+import { FitCount } from "./fitCount.tsx";
+import { useForced, type ForcedState } from "./preview.tsx";
+import { Row } from "./row.tsx";
+import { useMetrics } from "./scale.ts";
+import { GRID_KEYS, useSelectable } from "./selectable.ts";
+import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type SelectionLook } from "./selection-look.ts";
+import type { SelectionMode } from "./selection.ts";
+
+//
+// Types.
+//
+
+export type IconGridSize = 48 | 64 | 96;
+
+/** `item`: one shape behind the icon and the name. `parts`: one behind the icon and one behind the
+ *  name, as the Finder's. */
+export type IconGridSelectedLook = "item" | "parts";
+
+type Tone = "primary" | "secondary" | "accent";
+type Place = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23;
+
+const SELS = ["rest", "off", "f", "a", "t"] as const;
+type Sel = (typeof SELS)[number];
+
+const INKS = ["secondary", "primary", "accent", "contrast", "tint"] as const;
+type Ink = (typeof INKS)[number];
+
+/** One item in its line. */
+interface Cell {
+  readonly key: string;
+  readonly title: string;
+  readonly icon: IconData;
+  readonly ink: Ink;
+  readonly picture: DecodedImage | null;
+  readonly sel: Sel;
+  readonly isSelected: boolean;
+  /** The keyboard's item, when it draws the focus ring. */
+  readonly isCursor: boolean;
+}
+
+// A line's record, as the template's row reads it: `p` is whether its width has the place, and the
+// others are the place's item. A place without an item, or that the width does not have, has no
+// fields at all, which the core reads as unset.
+type Line = { readonly key: string }
+  & { readonly [P in `p${Place}`]: boolean }
+  & { readonly [P in `k${Place}` | `t${Place}`]: string }
+  & { readonly [P in `g${Place}`]: IconData }
+  & { readonly [P in `i${Place}`]: Ink }
+  & { readonly [P in `m${Place}`]: DecodedImage | null }
+  & { readonly [P in `s${Place}`]: Sel }
+  & { readonly [P in `o${Place}` | `c${Place}`]: boolean };
+
+//
+// Constants.
+//
+
+const MAX_COLUMNS = 24;
+const PLACES = Array.from({ length: MAX_COLUMNS }, (_, i) => i as Place);
+/** The narrowest an item may be, by its icon's size: room for the name's words. */
+const WIDTHS: Record<IconGridSize, number> = { 48: 96, 64: 112, 96: 136 };
+// An item's padding above and below, the space between its icon and its name, and the space between two lines: the
+// classes below say the same.
+const PAD = 8;
+const NAME_GAP = 6;
+const LINE_GAP = 8;
+const NAME_LINES = 2;
+/** The grid's inset around its lines (the Scroller's `p-2`). */
+const INSET = 8;
+
+//
+// Props.
+//
+
+export interface IconGridProps<T> {
+  /** The grid's accessible name. */
+  readonly label: Text;
+  /** In reading order: the app sorts and filters. */
+  readonly items: readonly T[];
+  /** An item's key: selection and events name items by it. */
+  readonly itemKey: (item: T) => string;
+  /** The whole name; the grid cuts it. Type-select goes by it. */
+  readonly title: (item: T) => string;
+  readonly icon: (item: T) => IconData;
+  /** The icons are drawn as their filled twins, where they have one. */
+  readonly isIconFilled?: boolean;
+  /** As the table's `iconTone`. */
+  readonly iconTone?: (item: T) => Tone;
+  /** A picture in the place of an item's icon, for an item that has one, as the table's `picture`:
+   *  fitted whole in the icon's box, so twice `iconSize` pixels a side are enough for any display. */
+  readonly picture?: (item: T) => DecodedImage | undefined;
+  /** Items that cannot be selected. */
+  readonly isDisabled?: (item: T) => boolean;
+  /** The icon's box, in points. Fixed for the grid's life. */
+  readonly iconSize?: IconGridSize;
+  readonly selectionMode?: SelectionMode;
+  /** The selected items' keys (controlled). */
+  readonly selected?: readonly string[];
+  readonly defaultSelected?: readonly string[];
+  /** As the table's. */
+  readonly look?: SelectionLook;
+  /** For the canvas's compare entry only, until the owner has chosen. */
+  readonly selectedLook?: IconGridSelectedLook;
+  /** Shown when there are no items. */
+  readonly emptyText?: Text;
+  /** As the table's: the grid takes the keyboard focus as it appears. */
+  readonly shouldAutoFocus?: boolean;
+  /** Keep this item in view, as the table's. */
+  readonly reveal?: string;
+  /** What the grid shows (a folder's id), as the table's: when it changes, the grid shows its
+   *  start, or the `reveal` item, in the frame that draws the new items. */
+  readonly contentKey?: string | number;
+  /** Previews only: `focus` draws the grid as keyboard-focused. */
+  readonly forceState?: readonly ForcedState[];
+  readonly className?: string;
+  readonly testID?: string;
+  readonly onSelectionChange?: (keys: string[]) => void;
+  /** An item was pressed twice: open it. */
+  readonly onOpen?: (keys: string[]) => void;
+  /** A key the grid takes while it has the focus, before the grid acts on it; return true to say
+   *  the app used it. */
+  readonly onKeyDown?: (e: KeyDownEvent) => boolean | void;
+  /** The items in view changed: their keys, in order, for an app that does work only for them (a
+   *  thumbnail). Those of every line at least partly in view, and at most two lines more. As the
+   *  table's `onRowsInView`. */
+  readonly onItemsInView?: (keys: readonly string[]) => void;
+}
+
+//
+// Style.
+//
+
+// `group` for the keyboard's item, whose ring shows while the grid has the focus (as the table's).
+const Frame = tiwi(Column)`
+  grow
+  min-h-0
+  rounded-lg
+  corner-continuous
+
+  ${{
+    ring: {
+      item: "group",
+      quiet: `
+        group
+        outline-none
+      `,
+    },
+  }}
+`;
+
+// Where the lines are laid out across, for the count of what fits.
+const Across = tiwi.view`
+  absolute
+  top-0
+  start-2
+  end-2
+  h-0
+`;
+
+const Scroller = tiwi(TemplateList<Line>)`
+  grow
+  min-h-0
+  w-full
+  p-2
+  scroll-bar-inset-y-0
+`;
+
+const Items = tiwi(Row)`
+  w-full
+  items-start
+`;
+
+// The places of a line share its width evenly, a last line's missing items keeping theirs.
+const PlaceBox = tiwi(Column)`
+  grow
+  w-0
+  items-center
+`;
+
+const Item = tiwi(Column)`
+  items-center
+  h-full
+  px-1
+  py-2
+  gap-1.5
+  rounded-lg
+  corner-continuous
+  text-primary
+
+  ${{
+    sel: {
+      rest: "",
+      off: "text-tertiary",
+      f: `
+        bg-fill-3
+        inactive:bg-fill-2
+      `,
+      a: `
+        bg-accent
+        text-accent-ink
+        inactive:bg-fill-2
+        inactive:text-primary
+      `,
+      t: `
+        bg-accent-tint
+        inactive:bg-fill-2
+      `,
+    },
+  }}
+`;
+
+const Cursor = tiwi.view`
+  absolute
+  inset-0
+  rounded-lg
+  corner-continuous
+
+  ${{
+    cur: `
+      group-focus-visible:ring-2
+      ring-focus-ring
+      ring-inset
+    `,
+  }}
+`;
+
+const IconBox = tiwi(Column)`
+  shrink-0
+  items-center
+  justify-center
+
+  ${{
+    ink: {
+      secondary: "text-secondary",
+      primary: "text-primary",
+      accent: "text-accent",
+      contrast: `
+        text-accent-ink
+        inactive:text-secondary
+      `,
+      tint: `
+        text-primary
+        inactive:text-secondary
+      `,
+    },
+  }}
+`;
+
+// The shape behind the icon alone, a little larger than its box.
+const IconBack = tiwi.view`
+  absolute
+  -inset-1
+  rounded-lg
+  corner-continuous
+
+  ${{
+    sel: {
+      rest: "",
+      off: "",
+      f: `
+        bg-fill-3
+        inactive:bg-fill-2
+      `,
+      a: "bg-fill-2",
+      t: "bg-fill-2",
+    },
+  }}
+`;
+
+const Glyph = tiwi.icon`
+  shrink-0
+`;
+
+const Picture = tiwi(Image)`
+  shrink-0
+`;
+
+const NameBox = tiwi(Column)`
+  max-w-full
+  rounded-md
+  corner-continuous
+  px-1
+
+  ${{
+    sel: {
+      rest: "",
+      off: "",
+      f: `
+        bg-fill-3
+        inactive:bg-fill-2
+      `,
+      a: `
+        bg-accent
+        text-accent-ink
+        inactive:bg-fill-2
+        inactive:text-primary
+      `,
+      t: `
+        bg-accent-tint
+        inactive:bg-fill-2
+      `,
+    },
+  }}
+`;
+
+const Name = tiwi.text`
+  text-center
+  whitespace-normal
+  line-clamp-2
+`;
+
+const EmptyLayout = tiwi(Column)`
+  grow
+  items-center
+  justify-center
+`;
+
+const Empty = tiwi.text`
+  text-tertiary
+`;
+
+//
+// Component.
+//
+
+export function IconGrid<T>(props: IconGridProps<T>) {
+  const {
+    label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, iconSize = 64, selectionMode = "multiple",
+    selected, defaultSelected, look: ownLook = "fill", selectedLook = "item", emptyText = t`No Items`, shouldAutoFocus, reveal, contentKey,
+    forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
+  } = props;
+  const forced = useForced(forceState);
+  const { direction } = useLocale();
+  const m = useMetrics();
+  // Nothing is drawn until the width is known: a guess would move every item a frame later.
+  const [fitting, setFitting] = useState<number | undefined>(undefined);
+  const columns = Math.min(MAX_COLUMNS, fitting ?? 1);
+  const itemHeight = 2 * PAD + iconSize + NAME_GAP + NAME_LINES * m.line;
+  const lineHeight = itemHeight + LINE_GAP;
+
+  const order = useMemo(() => items.map(itemKey), [items, itemKey]);
+  const disabled = useMemo(() => new Set(isDisabled ? items.filter(isDisabled).map(itemKey) : []), [items, itemKey, isDisabled]);
+  const places = useMemo(() => new Map(order.map((k, i) => [k, i])), [order]);
+  const lineOf = (key: string) => `l${Math.floor((places.get(key) ?? 0) / columns)}`;
+  const s = useSelectable({
+    order, disabled, rowHeight: lineHeight, inset: INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    grid: { columns, rowOf: lineOf, isRtl: direction === "rtl" },
+    text: (k) => (places.has(k) ? title(items[places.get(k)!]!) : ""),
+  });
+  const isPreview = useFocusPreview();
+  const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
+  const look = useSelectionLook(ownLook, "list");
+  const family = selectionFamily(look, isFocused);
+
+  // The template's handlers are captured once: they reach the current props through this.
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  const onKey = (e: KeyDownEvent) => {
+    if (onKeyDown?.(e) === true) {
+      return;
+    }
+    s.onKey(e);
+  };
+
+  // The items in view, from the lines the list shows.
+  const range = useRef<readonly [number, number] | undefined>(undefined);
+  const report = useRef(onItemsInView);
+  report.current = onItemsInView;
+  const reported = useRef<readonly string[] | undefined>(undefined);
+  const now = useRef({ order, columns });
+  now.current = { order, columns };
+  const reportInView = useCallback(() => {
+    const { order: o, columns: n } = now.current, r = range.current;
+    if (!report.current || (o.length > 0 && !r)) {
+      return;
+    }
+    // A line earlier than the range, which leaves out the inset above the lines.
+    const keys = r ? o.slice(Math.max(0, r[0] - 1) * n, r[1] * n) : [];
+    const was = reported.current;
+    if (was && was.length === keys.length && was.every((k, i) => k === keys[i])) {
+      return;
+    }
+    reported.current = keys;
+    report.current(keys);
+  }, []);
+  const onVisibleRange = useCallback((first: number, last: number) => {
+    range.current = [first, last];
+    reportInView();
+  }, [reportInView]);
+
+  // Where the list goes with a change, in the frame that draws it: as the table's for the item to
+  // reveal and for other content, and for other lines, to what the person was at.
+  const shown = reveal !== undefined && places.has(reveal) ? reveal : undefined;
+  const sent = useRef<{ list: unknown; item: string | undefined; content: unknown; columns: number }>({ list: undefined, item: shown, content: contentKey, columns });
+  useLayoutEffect(() => {
+    const list = s.listRef.current;
+    const was = sent.current;
+    sent.current = { list, item: shown, content: contentKey, columns };
+    if (!list || was.list !== list) {
+      return;
+    }
+    const r = range.current;
+    if (was.content !== contentKey) {
+      native.show(list, shown !== undefined ? { row: lineOf(shown) } : "start");
+      range.current = r && [0, r[1] - r[0]];
+    } else if (shown !== undefined && shown !== was.item) {
+      native.show(list, { row: lineOf(shown) });
+    } else if (was.columns !== columns && r) {
+      const [from, to] = [r[0] * was.columns, r[1] * was.columns];
+      const at = s.state.cursor !== null ? places.get(s.state.cursor) : undefined;
+      const kept = at !== undefined && at >= from && at < to ? at : from;
+      native.show(list, from === 0 ? "start" : { visible: `l${Math.floor(kept / columns)}` });
+    }
+  }, [shown, contentKey, columns, items.length === 0]);
+  useLayoutEffect(() => {
+    if (order.length === 0) {
+      range.current = undefined;
+    }
+    reportInView();
+  }, [order, columns, reportInView, !onItemsInView]);
+
+  // A line keeps its record while its items, their pictures and their selection are unchanged.
+  const cache = useRef(new Map<string, { sources: readonly unknown[]; line: Line }>());
+  const lines = useMemo<Line[]>(() => {
+    const next = new Map<string, { sources: readonly unknown[]; line: Line }>();
+    const ink = rowInk(family);
+    const out = Array.from({ length: Math.ceil(items.length / columns) }, (_, l) => {
+      const key = `l${l}`;
+      const cells = items.slice(l * columns, (l + 1) * columns).map((item, i): Cell & { item: T } => {
+        const k = order[l * columns + i]!;
+        const isSelected = s.state.selected.has(k);
+        const tone = iconTone?.(item) ?? "secondary";
+        return {
+          item, key: k, title: title(item), icon: icon(item), picture: picture?.(item) ?? null, isSelected,
+          sel: disabled.has(k) ? "off" : isSelected ? family : "rest",
+          // In parts, the icon stands on a neutral shape whatever the look, so it keeps its ink.
+          ink: !isSelected || ink === "none" || selectedLook === "parts" ? tone : ink === "contrast" ? "contrast" : "tint",
+          isCursor: s.state.cursor === k && !(isSelected && selectionShowsFocus(look)),
+        };
+      });
+      const sources = [columns, ...cells.flatMap((c) => [c.item, c.picture, c.sel, c.isCursor])];
+      const old = cache.current.get(key);
+      if (old && old.sources.length === sources.length && old.sources.every((v, i) => v === sources[i])) {
+        next.set(key, old);
+        return old.line;
+      }
+      const fields: Record<string, unknown> = { key };
+      for (let i = 0; i < columns; i++) {
+        const c = cells[i];
+        fields[`p${i}`] = true;
+        if (c) {
+          Object.assign(fields, {
+            [`k${i}`]: c.key, [`t${i}`]: c.title, [`g${i}`]: c.icon, [`i${i}`]: c.ink, [`m${i}`]: c.picture,
+            [`s${i}`]: c.sel, [`o${i}`]: c.isSelected, [`c${i}`]: c.isCursor,
+          });
+        }
+      }
+      const line = fields as unknown as Line;
+      next.set(key, { sources, line });
+      return line;
+    });
+    cache.current = next;
+    return out;
+  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, selectedLook, title, icon, iconTone, picture]);
+
+  const text = { size: m.text, lh: m.line };
+  const box = { w: iconSize, h: iconSize };
+  const isInParts = selectedLook === "parts";
+
+  return (
+    <Frame
+      ref={s.wrapRef}
+      $ring={s.state.selected.size > 0 && selectionShowsFocus(look) ? "quiet" : "item"}
+      className={className}
+      role="grid"
+      aria-label={label}
+      aria-multiselectable={selectionMode === "multiple"}
+      testID={testID}
+      focusable
+      autoFocus={shouldAutoFocus}
+      forceState={forced.forceState}
+      keys={GRID_KEYS}
+      onKeyDown={onKey}
+      onFocus={() => s.setFocused(true)}
+      onBlur={() => s.setFocused(false)}
+    >
+      <Across role="none"><FitCount width={WIDTHS[iconSize]} onChange={setFitting} /></Across>
+      <Column ref={s.bodyRef} className="grow min-h-0 w-full" measure role="none">
+        {items.length === 0 ? (
+          <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
+        ) : fitting === undefined ? undefined : (
+          <Scroller
+            items={lines}
+            keyField="key"
+            rowHeight={lineHeight}
+            listRef={s.listRef}
+            initialScroll={shown !== undefined ? { row: lineOf(shown) } : undefined}
+            onVisibleRange={onVisibleRange}
+            testID={`${testID}-list`}
+            row={(r) => (
+              <Items role="row" style={{ h: lineHeight }}>
+                {PLACES.map((i) => when(r[`p${i}`], (
+                  <PlaceBox key={i} role="none" style={{ h: itemHeight }}>
+                    {when(r[`k${i}`], (
+                      <Item
+                        role="gridcell"
+                        aria-label={r[`t${i}`]}
+                        aria-selected={r[`o${i}`]}
+                        testID={`${testID}-${r[`k${i}`]}`}
+                        focusable={false}
+                        $sel={isInParts ? "rest" : r[`s${i}`].is(...SELS)}
+                        style={{ w: WIDTHS[iconSize] }}
+                        onPress={(e: PressEvent) => {
+                          const key = String(r[`k${i}`]);
+                          s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
+                          // The second press of a double press opens what the first selected.
+                          if (e.count >= 2 && !e.shift && !e.cmd) {
+                            open.current?.([key]);
+                          }
+                        }}
+                      >
+                        <Cursor role="none" $cur={r[`c${i}`]} />
+                        <IconBox role="none" $ink={r[`i${i}`].is(...INKS)} style={box}>
+                          {isInParts ? <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} /> : undefined}
+                          {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} />)}
+                          {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} style={box} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
+                        </IconBox>
+                        <NameBox role="none" $sel={isInParts ? r[`s${i}`].is(...SELS) : "rest"}>
+                          <Name style={text}>{r[`t${i}`]}</Name>
+                        </NameBox>
+                      </Item>
+                    ))}
+                  </PlaceBox>
+                )))}
+              </Items>
+            )}
+          />
+        )}
+      </Column>
+    </Frame>
+  );
+}

@@ -11,6 +11,10 @@
 // - Up and Down select the row next to the cursor, alone. Shift with them moves the cursor and
 //   selects from the anchor to it (so going back past the anchor shrinks, then grows the other
 //   way). Option with them goes to the first or last row; Shift and Option extend to it.
+// - In a grid, whose lines hold several items, Left and Right go to the item before and after in
+//   reading order, across the ends of the lines, and Up and Down a line, in the same place on it
+//   (or to the last item, where the last line is shorter). A Shift extension runs in reading
+//   order, as a list's.
 // - Cmd-A selects every row.
 // - Home, End, Page Up and Page Down scroll and leave the selection (the component scrolls).
 // - Return and Space do nothing to the selection.
@@ -78,24 +82,30 @@ export function press(st: SelectionState, rows: Rows, k: string, mods: Mods, mod
   return extend(st, rows, k);
 }
 
-export type SelectionKey = "ArrowUp" | "ArrowDown" | "SelectAll";
+/** `ArrowLeft` and `ArrowRight` as they read in a left-to-right line: before, and after. */
+export type SelectionKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "SelectAll";
 
-/** A key: the new state, or null when the key does nothing here. */
-export function key(st: SelectionState, rows: Rows, name: SelectionKey, mods: Mods, mode: SelectionMode): SelectionState | null {
+/** A key: the new state, or null when the key does nothing here. `columns`: how many items a line
+ *  holds, in a grid. */
+export function key(st: SelectionState, rows: Rows, name: SelectionKey, mods: Mods, mode: SelectionMode, columns = 1): SelectionState | null {
   const live = rows.order.filter((k) => enabled(rows, k));
   if (!live.length) return null;
   if (name === "SelectAll") {
     if (mode !== "multiple") return null;
     return { selected: new Set(live), anchor: st.anchor ?? live[0]!, cursor: st.cursor ?? live[0]! };
   }
-  const down = name === "ArrowDown";
+  const down = name === "ArrowDown" || name === "ArrowRight";
+  const step = name === "ArrowUp" || name === "ArrowDown" ? columns : 1;
   let to: string;
   if (mods.alt) to = down ? live[live.length - 1]! : live[0]!;
   else if (st.cursor == null || !rows.order.includes(st.cursor)) to = down ? live[0]! : live[live.length - 1]!;
   else {
     const at = rows.order.indexOf(st.cursor);
     const after = down ? rows.order.slice(at + 1) : rows.order.slice(0, at).reverse();
-    const next = after.find((k) => enabled(rows, k));
+    const last = rows.order.length - 1;
+    // Where the last line is shorter, nothing is under its missing places but its last item.
+    const isAboveGap = down && step > 1 && Math.floor(at / columns) < Math.floor(last / columns) && enabled(rows, rows.order[last]!);
+    const next = after.find((k, i) => (i + 1) % step === 0 && enabled(rows, k)) ?? (isAboveGap ? rows.order[last] : undefined);
     if (next == null) {
       // At the end already: a plain arrow still collapses a multiple selection to the cursor.
       return mods.shift || (st.selected.size === 1 && st.selected.has(st.cursor)) ? null : only(st.cursor);

@@ -19,6 +19,9 @@ export interface SelectableOptions {
    *  keyboard's move to the first or the last row shows the list's start or end, the inset with
    *  it, and End scrolls past the last row by it. 0 by default. */
   inset?: number;
+  /** Rows that hold several items each, in a grid: how many, the list's row that holds an item,
+   *  and whether a line reads from the right. `rowHeight` is then a line's. */
+  grid?: { readonly columns: number; readonly rowOf: (key: string) => string; readonly isRtl: boolean };
   mode: SelectionMode;
   selected?: readonly string[];
   defaultSelected?: readonly string[];
@@ -27,6 +30,8 @@ export interface SelectableOptions {
 
 /** The keys a list or a table takes while it has the focus. `Mod+a` is Select All (a chord is claimed only when named so: every other one goes on to the window's commands); `*` any character (type-select). */
 export const SELECTABLE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown", "Mod+a", "*"];
+/** The keys a grid takes. */
+export const GRID_KEYS = [...SELECTABLE_KEYS, "ArrowLeft", "ArrowRight"];
 
 /**
  * Keeps a row in view after the keyboard moved to it, in the frame that draws the move: `keep(k)`
@@ -66,8 +71,12 @@ export function useSelectable(o: SelectableOptions) {
   const wrapRef = useRef<HostNode>(null);
   const keepRow = useKeepInView(listRef);
   // With an inset, the first and last rows are kept in view with it: the list's start or end.
-  const keep = (k: string | null) =>
-    keepRow(k, !o.inset ? undefined : k === o.order[0] ? "start" : k === o.order[o.order.length - 1] ? "end" : undefined);
+  const columns = o.grid?.columns ?? 1;
+  const lines = Math.ceil(o.order.length / columns);
+  const keep = (k: string | null) => {
+    const line = k == null ? -1 : Math.floor(o.order.indexOf(k) / columns);
+    keepRow(k, o.inset && line === 0 ? "start" : o.inset && line === lines - 1 ? "end" : k != null && o.grid ? { visible: o.grid.rowOf(k) } : undefined);
+  };
 
   const commit = (next: SelectionState) => {
     setOwn(next);
@@ -86,7 +95,7 @@ export function useSelectable(o: SelectableOptions) {
   const scroll = async (to: "top" | "end" | "up" | "down") => {
     const v = await viewport();
     if (!v) return;
-    const max = Math.max(0, o.order.length * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
+    const max = Math.max(0, lines * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
     const y = to === "top" ? 0 : to === "end" ? max : Math.min(max, Math.max(0, v.y + (to === "down" ? 1 : -1) * (v.h - o.rowHeight)));
     native.scrollTo(v.list, 0, y);
   };
@@ -99,9 +108,12 @@ export function useSelectable(o: SelectableOptions) {
       case "End": return void scroll("end");
       case "PageUp": return void scroll("up");
       case "PageDown": return void scroll("down");
+      case "ArrowLeft":
+      case "ArrowRight":
       case "ArrowDown":
       case "ArrowUp": {
-        const next = key(st, rows, e.key, mods, o.mode);
+        const name = !o.grid?.isRtl ? e.key : e.key === "ArrowLeft" ? "ArrowRight" : e.key === "ArrowRight" ? "ArrowLeft" : e.key;
+        const next = key(st, rows, name, mods, o.mode, columns);
         if (next) { commit(next); keep(next.cursor); }
         return;
       }
