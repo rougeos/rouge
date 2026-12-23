@@ -8,6 +8,17 @@ export const COMPARED = [
   "trash", "search", "circle", "star", "messageCircle", "house",
 ] as const;
 
+/** The strips "as drawn": icons with a line on the center (where fitting a 1 px line puts it half
+ *  a pixel off), the chevrons, arrows and x that mixed leaves as today, controls without a center
+ *  line, and a few dense ones that 2 px lines crowd. */
+export const STRIP = [
+  "plus", "minus", "x", "check", "chevronUp", "chevronDown", "chevronLeft", "chevronRight",
+  "arrowUp", "arrowDown", "arrowLeft", "arrowRight", "circlePlus", "squarePlus", "gripVertical",
+  "gripHorizontal", "menu", "equal", "divide",
+  "folder", "calendar", "trash", "panelLeft", "circle", "search",
+  "server", "fileText", "layoutGrid", "creditCard", "archive",
+] as const;
+
 /** Device sizes (at scale 1, points are pixels) and outline strokes (grid units) in use. */
 export const SIZES: { px: number; stroke: number; use: string }[] = [
   { px: 16, stroke: 1.75, use: "list, table, sidebar rows; large controls" },

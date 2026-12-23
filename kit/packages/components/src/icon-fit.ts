@@ -1,7 +1,7 @@
 // Icons fitted to whole pixels, for the comparison at scale 1 (T041; docs/icons-at-1x.md).
 //
 // Nothing here is in use by a control: it builds the candidates the canvas compares and the
-// measurement reads. Three ways to draw an icon at a given device size:
+// measurement reads. The ways to draw an icon at a given device size:
 //
 //   today   the drawing as it is: the 24 unit grid scaled to the device size, the stroke too.
 //   width   the stroke rounded to a whole number of device pixels (at least one); nothing moves.
@@ -15,15 +15,33 @@
 //           pixel or more) and for every filled twin; today's drawing for an outline made only of
 //           curves and diagonals (a circle, a star, a check), which the whole-pixel stroke thins
 //           and fitting cannot sharpen (measured on the renderer's pixels: docs/icons-at-1x.md).
+//   centerSoft  `mixed`, but a straight run on the icon's center line (12 units, on either axis)
+//           is not moved and keeps today's stroke width: a 1 px line cannot be centered in an
+//           even number of pixels, so the fitted plus sits half a pixel off (docs, "Centered
+//           lines"). The center is a fixed point; every other stem is fitted.
+//   center2px  the same, but the run on the center line is drawn 2 px wide, so its edges fall
+//           on the pixel edges either side of the center.
+//   fitted2px  every outline stroke 2 px wide; an outline with a straight stem fitted as `fitted`
+//           but placed symmetrically, as below (an even width puts a stem's center on a whole
+//           pixel, so a line on the center line stays there), one made only of curves and
+//           diagonals not moved; filled twins as `fitted`.
+//   In centerSoft, center2px and fitted2px, a stem exactly between two places is moved away from
+//   the center, and stems are placed from the center outward, so a mirror-symmetric icon stays
+//   symmetric (`fitted` rounds such a stem up on both sides, and places stems left to right).
 //
 // It also rasterises a drawing the way the renderer does to within a few percent (area coverage,
 // supersampled), so the comparison can show the pixels of a scale-1 drawing on any display.
 import type { Icon as IconData } from "@rouge-kit/icons";
 
-export type FitMode = "today" | "width" | "fitted" | "mixed";
+export type FitMode = "today" | "width" | "fitted" | "mixed" | "centerSoft" | "center2px" | "fitted2px";
 
 type Pt = [number, number];
-export interface Subpath { pts: Pt[]; closed: boolean }
+export interface Subpath {
+  pts: Pt[];
+  closed: boolean;
+  /** This subpath's stroke width in device pixels, where it differs from the drawing's. */
+  width?: number;
+}
 
 /** A drawing in device pixels, for a square of `px` pixels. */
 export interface Drawing {
@@ -159,7 +177,7 @@ export function flatten(d: string): Subpath[] {
   return subs;
 }
 
-// ----- the three ways to draw -----
+// ----- the ways to draw -----
 
 /** Where stems run and curves turn back, along one axis (0: x, 1: y), in device pixels. */
 function stems(subs: Subpath[], axis: 0 | 1): number[] {
@@ -232,13 +250,16 @@ function warp(keys: [number, number][], v: number): number {
 }
 
 /**
- * The drawing of `icon` in a square of `px` device pixels, one of the three ways. `stroke` is the
- * outline's width in grid units (the control's: 1.75 in most).
+ * The drawing of `icon` in a square of `px` device pixels, drawn one of the ways above. `stroke`
+ * is the outline's width in grid units (the control's: 1.75 in most).
  */
 export function drawing(icon: IconData, px: number, stroke: number, filled: boolean, mode: FitMode): Drawing {
-  if (mode === "mixed") {
+  if (mode === "mixed" || mode === "centerSoft" || mode === "center2px") {
     const fit = (filled && (icon as { f?: string }).f !== undefined) || hasStraightStem(drawing(icon, px, stroke, filled, "today").subpaths);
-    return drawing(icon, px, stroke, filled, fit ? "fitted" : "today");
+    if (!fit) return drawing(icon, px, stroke, filled, "today");
+    if (mode === "mixed") return drawing(icon, px, stroke, filled, "fitted");
+    const unit = px / ((icon as { v?: number }).v ?? 24);
+    return centered(drawing(icon, px, stroke, filled, "today"), unit, mode === "center2px");
   }
   const f = filled ? (icon as { f?: string }).f : undefined;
   const grid = (icon as { v?: number }).v ?? 24;
@@ -246,8 +267,17 @@ export function drawing(icon: IconData, px: number, stroke: number, filled: bool
   const subpaths = flatten(f ?? icon.o).map((s) => ({ closed: s.closed, pts: s.pts.map(([x, y]) => [x * k, y * k] as Pt) }));
   const isFill = f !== undefined;
   const exact = isFill ? 0 : stroke * k;
-  const width = mode === "today" || isFill ? exact : Math.max(1, Math.round(exact));
-  if (mode !== "fitted") return { px, subpaths, width, filled: isFill };
+  const width = mode === "today" || isFill ? exact : mode === "fitted2px" ? 2 : Math.max(1, Math.round(exact));
+  if (mode === "fitted2px" && !isFill && !hasStraightStem(subpaths)) return { px, subpaths, width, filled: false };
+  if (mode !== "fitted" && mode !== "fitted2px") return { px, subpaths, width, filled: isFill };
+  if (mode === "fitted2px" && !isFill) {
+    // Placed symmetrically, as the centered candidates are; with an even width a stem's center
+    // goes to a whole pixel, the center line's included, so the center needs no rule of its own.
+    const c = px / 2, tol = CENTER_TOLERANCE * k, cov = raster({ px, subpaths, width, filled: false });
+    const sx = symmetricKeys(stems(subpaths, 0).map((x): [number, number] => [x, 0]), c, tol, mirrored(cov, px, 0));
+    const sy = symmetricKeys(stems(subpaths, 1).map((x): [number, number] => [x, 0]), c, tol, mirrored(cov, px, 1));
+    return { px, width, filled: false, subpaths: subpaths.map((s) => ({ closed: s.closed, pts: s.pts.map(([x, y]) => [warp(sx, x), warp(sy, y)] as Pt) })) };
+  }
   const kx = fitKeys(stems(subpaths, 0), width, isFill);
   const ky = fitKeys(stems(subpaths, 1), width, isFill);
   return {
@@ -258,10 +288,188 @@ export function drawing(icon: IconData, px: number, stroke: number, filled: bool
   };
 }
 
+/** Within this many grid units of the icon's center line, a stem is on it. */
+const CENTER_TOLERANCE = 0.1;
+
+/** Whether a subpath has a straight run along the center line `c` of `axis` (0: a vertical run
+ *  at x = c; 1: a horizontal run at y = c), half a pixel long or more. */
+function centerStem(s: Subpath, axis: 0 | 1, c: number, tol: number): boolean {
+  const o = 1 - axis, n = s.pts.length;
+  for (let k = 0; k + 1 < n || (s.closed && k < n); k++) {
+    const a = s.pts[k], b = s.pts[(k + 1) % n];
+    if (Math.abs(a[axis] - b[axis]) < 1e-4 && Math.abs(a[o] - b[o]) >= 0.5 && Math.abs(a[axis] - c) <= tol) return true;
+  }
+  return false;
+}
+
+/** The place nearest `x` that is `off` past a whole pixel; between two, the one further from `c`
+ *  (toward it, two stems either side of the center two pixels apart would merge into one). */
+function snap(x: number, off: number, c: number): number {
+  const lo = Math.floor(x - off) + off, hi = lo + 1;
+  const dl = x - lo, dh = hi - x;
+  if (Math.abs(dl - dh) < 1e-6) return Math.abs(lo - c) >= Math.abs(hi - c) ? lo : hi;
+  return dl < dh ? lo : hi;
+}
+
+/** `fitKeys` made symmetric about the center `c`: a stem within `tol` of it stays on it, and each
+ *  side is placed from the center outward with the same rule, mirrored. Each stem carries its own
+ *  offset (0.5 for a stroke of odd width, 0 for an even one or a fill). With `mirror` (the drawing
+ *  is mirror-symmetric on this axis), one side's stems and the other's mirrored are placed
+ *  together, and the other side is their mirror: Lucide draws the two halves of a symmetric icon
+ *  with different commands, so their stems are not found at exactly mirrored places. */
+function symmetricKeys(xs: [number, number][], c: number, tol: number, mirror: boolean): [number, number][] {
+  const mid = xs.some(([x]) => Math.abs(x - c) <= tol);
+  if (mirror) {
+    const right = symmetricKeys(xs.map(([x, off]): [number, number] => [x < c ? 2 * c - x : x, off]), c, tol, false).filter(([x]) => x > c);
+    const left = right.map(([x, s]): [number, number] => [2 * c - x, 2 * c - s]).reverse();
+    return [...left, ...(mid ? [[c, c] as [number, number]] : []), ...right];
+  }
+  const side = (list: [number, number][], dir: 1 | -1): [number, number][] => {
+    list.sort((p, q) => dir * (p[0] - q[0]));
+    const keys: [number, number][] = [];
+    let last: [number, number] | undefined = mid ? [c, c] : undefined;
+    for (const [x, off] of list) {
+      if (last && dir * (x - last[0]) < 0.05) continue;
+      let s = snap(x, off, c);
+      if (last && dir * (s - last[1]) <= 0) s = dir * (x - last[0]) >= 0.75 ? last[1] + dir : last[1];
+      last = [x, s];
+      keys.push(last);
+    }
+    return keys;
+  };
+  const left = side(xs.filter(([x]) => x < c - tol), -1).reverse();
+  const right = side(xs.filter(([x]) => x > c + tol), 1);
+  return [...left, ...(mid ? [[c, c] as [number, number]] : []), ...right];
+}
+
+/** A subpath cut where it enters and leaves a straight run on a center line: the runs on the
+ *  line (`center`) and the rest, as open pieces that meet end to end. A subpath with no such run
+ *  is returned whole. */
+function splitAtCenter(s: Subpath, c: number, tol: number): { sub: Subpath; center: boolean }[] {
+  const n = s.pts.length;
+  const segs = s.closed ? n : n - 1;
+  if (segs < 1) return [{ sub: s, center: false }];
+  const on = (k: number) => {
+    const a = s.pts[k], b = s.pts[(k + 1) % n];
+    for (const axis of [0, 1] as const) {
+      if (Math.abs(a[axis] - b[axis]) < 1e-4 && Math.abs(a[1 - axis] - b[1 - axis]) >= 0.5 && Math.abs(a[axis] - c) <= tol) return true;
+    }
+    return false;
+  };
+  const flags = Array.from({ length: segs }, (_, k) => on(k));
+  if (!flags.some(Boolean)) return [{ sub: s, center: false }];
+  if (flags.every(Boolean)) return [{ sub: s, center: true }];
+  // Start at a change of flag (a closed subpath wraps around), then cut at every change.
+  let start = 0;
+  if (s.closed) while (flags[start] === flags[(start + segs - 1) % segs]) start++;
+  const out: { sub: Subpath; center: boolean }[] = [];
+  for (let j = 0; j < segs; j++) {
+    const k = (start + j) % segs;
+    const last = out[out.length - 1];
+    if (!last || last.center !== flags[k]) out.push({ sub: { pts: [s.pts[k]], closed: false }, center: flags[k] });
+    out[out.length - 1].sub.pts.push(s.pts[(k + 1) % n]);
+  }
+  return out;
+}
+
+/** The two centered candidates, from today's drawing: a straight run on a center line keeps
+ *  today's width (`twoPx`: 2 px) and is not moved, every other piece takes the whole-pixel width;
+ *  then the stems are fitted symmetrically, the center held where it is. A subpath that holds both
+ *  is cut where the run starts and ends, so only the run is wider (a symmetric icon drawn as one
+ *  subpath on one side and two on the other is then treated alike on both). */
+function centered(today: Drawing, unit: number, twoPx: boolean): Drawing {
+  const { px, filled } = today;
+  const c = px / 2, tol = CENTER_TOLERANCE * unit;
+  const width = filled ? 0 : Math.max(1, Math.round(today.width));
+  const pieces = filled
+    ? today.subpaths.map((sub) => ({ sub, w: 0 }))
+    : today.subpaths.flatMap((s) => splitAtCenter(s, c, tol).map(({ sub, center }) => ({ sub, w: center ? (twoPx ? 2 : today.width) : width })));
+  const cov = raster(today);
+  const keys = (axis: 0 | 1) =>
+    symmetricKeys(
+      pieces.flatMap(({ sub, w }) => stems([sub], axis).map((x): [number, number] => [x, filled ? 0 : Math.round(w) % 2 === 1 ? 0.5 : 0])),
+      c,
+      tol,
+      mirrored(cov, px, axis),
+    );
+  const kx = keys(0), ky = keys(1);
+  return {
+    px,
+    width,
+    filled,
+    subpaths: pieces.map(({ sub, w }) => ({
+      closed: sub.closed,
+      pts: sub.pts.map(([x, y]) => [warp(kx, x), warp(ky, y)] as Pt),
+      ...(w !== width ? { width: w } : {}),
+    })),
+  };
+}
+
+/** Whether a drawing has two parallel straight stems (runs of half a pixel or more that overlap
+ *  along their length) whose strokes leave less than one clear pixel between them. */
+export function crowded(d: Drawing): boolean {
+  if (d.filled) return false;
+  const runs: [0 | 1, number, number, number, number][] = [];
+  for (const s of d.subpaths) {
+    const n = s.pts.length, w = s.width ?? d.width;
+    for (let k = 0; k + 1 < n || (s.closed && k < n); k++) {
+      const a = s.pts[k], b = s.pts[(k + 1) % n];
+      for (const axis of [0, 1] as const) {
+        const o = 1 - axis;
+        if (Math.abs(a[axis] - b[axis]) < 1e-4 && Math.abs(a[o] - b[o]) >= 0.5) runs.push([axis, a[axis], Math.min(a[o], b[o]), Math.max(a[o], b[o]), w]);
+      }
+    }
+  }
+  for (let i = 0; i < runs.length; i++) for (let j = i + 1; j < runs.length; j++) {
+    const [ax, x, lo, hi, w] = runs[i], [bx, y, lo2, hi2, w2] = runs[j];
+    if (ax !== bx || Math.abs(x - y) < 0.05) continue;
+    if (Math.min(hi, hi2) - Math.max(lo, lo2) < 0.5) continue;
+    if (Math.abs(x - y) - (w + w2) / 2 < 1 - 1e-6) return true;
+  }
+  return false;
+}
+
+/** Whether a drawing's pixels are mirror-symmetric about its vertical (`axis` 0) or horizontal
+ *  center line: every pixel's coverage within one sample (1/64) of its mirror's. */
+export function mirrored(cov: ArrayLike<number>, px: number, axis: 0 | 1, tolerance = 1 / 64): boolean {
+  for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
+    const m = axis === 0 ? y * px + (px - 1 - x) : (px - 1 - y) * px + x;
+    if (Math.abs(cov[y * px + x] - cov[m]) > tolerance + 1e-6) return false;
+  }
+  return true;
+}
+
+/** Whether a subpath of an outline icon holds a straight stem on the center line together with
+ *  another straight stem off it: there the centered candidates cut the subpath, so that only the
+ *  run on the center changes width. */
+export function sharesCenterStem(icon: IconData, px: number): boolean {
+  const d = drawing(icon, px, 1.75, false, "today");
+  const c = px / 2, tol = CENTER_TOLERANCE * (px / ((icon as { v?: number }).v ?? 24));
+  return d.subpaths.some((s) => {
+    if (!centerStem(s, 0, c, tol) && !centerStem(s, 1, c, tol)) return false;
+    const n = s.pts.length;
+    for (let k = 0; k + 1 < n || (s.closed && k < n); k++) {
+      const a = s.pts[k], b = s.pts[(k + 1) % n];
+      for (const axis of [0, 1] as const) {
+        const o = 1 - axis;
+        if (Math.abs(a[axis] - b[axis]) < 1e-4 && Math.abs(a[o] - b[o]) >= 0.5 && Math.abs(a[axis] - c) > tol) return true;
+      }
+    }
+    return false;
+  });
+}
+
 /** A drawing as path data in device pixels (a grid of `px` units), for the `icon` element. */
 export function pathData(d: Drawing): string {
   const r = (v: number) => Math.round(v * 1000) / 1000;
   return d.subpaths.map((s) => "M" + s.pts.map(([x, y]) => `${r(x)} ${r(y)}`).join("L") + (s.closed ? "Z" : "")).join(" ");
+}
+
+/** A drawing as one path per stroke width, widest last: the renderer strokes a path at one width,
+ *  so a drawing whose subpaths differ is drawn as layers in the same box. */
+export function pathLayers(d: Drawing): { width: number; data: string }[] {
+  const widths = [...new Set(d.subpaths.map((s) => s.width ?? d.width))].sort((a, b) => a - b);
+  return widths.map((w) => ({ width: w, data: pathData({ ...d, subpaths: d.subpaths.filter((s) => (s.width ?? d.width) === w) }) }));
 }
 
 // ----- rasterising -----
@@ -296,8 +504,8 @@ export function raster(d: Drawing, ss = 8): Float32Array {
     }
   } else {
     // Round caps and joins: the union of a capsule around every segment.
-    const r = d.width / 2, r2 = r * r;
     for (const s of d.subpaths) {
+      const r = (s.width ?? d.width) / 2, r2 = r * r;
       const m = s.pts.length;
       const segs = s.closed ? m : Math.max(1, m - 1);
       for (let k = 0; k < segs; k++) {
@@ -351,7 +559,7 @@ export function stemOffsets(d: Drawing): number[] {
         const o = 1 - axis;
         if (Math.abs(a[axis] - b[axis]) < 1e-4 && Math.abs(a[o] - b[o]) >= 1) {
           if (d.filled) out.push(off(a[axis]));
-          else out.push(off(a[axis] - d.width / 2), off(a[axis] + d.width / 2));
+          else out.push(off(a[axis] - (s.width ?? d.width) / 2), off(a[axis] + (s.width ?? d.width) / 2));
         }
       }
     }

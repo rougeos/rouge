@@ -18,7 +18,7 @@ const jsonAt = process.argv.indexOf("--json");
 // are left out: the icon's box itself does not land on whole pixels there).
 const scaleAt = process.argv.indexOf("--scale");
 const scale = scaleAt > 0 ? Number(process.argv[scaleAt + 1]) : 1;
-const MODES: FitMode[] = ["today", "width", "fitted", "mixed"];
+const MODES: FitMode[] = ["today", "width", "fitted", "mixed", "centerSoft", "center2px", "fitted2px"];
 
 type Any = { name: string; o: string; f?: string };
 const set: Any[] = all
@@ -55,10 +55,10 @@ for (const { px: pt, stroke, use } of SIZES) {
 
 for (const r of rows) {
   const f = (m: FitMode) => { const v = r[m] as Record<string, number>; return `${v.crisp.toFixed(2)} (${v.crispLow.toFixed(2)}–${v.crispHigh.toFixed(2)}) edges on grid ${v.stemEdgesOnGrid.toFixed(2)}, off ${v.stemEdgeOffset.toFixed(2)} px, line ${v.width}`; };
-  console.log(`${String(r.px).padStart(2)} px ${String(r.stroke).padEnd(6)} n=${String(r.icons).padEnd(4)} | today ${f("today")} | width ${f("width")} | fitted ${f("fitted")} | mixed ${f("mixed")}   [${r.use}]`);
+  console.log(`${String(r.px).padStart(2)} px ${String(r.stroke).padEnd(6)} n=${String(r.icons).padEnd(4)} | ${MODES.map((m) => `${m} ${f(m)}`).join(" | ")}   [${r.use}]`);
 }
 if (!all && scale === 1) {
-  console.log("\nper icon, crisp today → width → fitted:");
+  console.log(`\nper icon, crisp ${MODES.join(" → ")}:`);
   for (const { px, stroke } of SIZES.filter((s) => s.stroke === 1.75)) {
     for (const filled of [false, true]) {
       const parts = set.filter((i) => !filled || i.f).map((i) => `${i.name}${filled ? "·f" : ""} ${MODES.map((m) => crisp(raster(drawing(i as never, px, stroke, filled, m))).toFixed(2)).join("→")}`);
