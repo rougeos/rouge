@@ -788,12 +788,12 @@ mod tests {
         let hear = |json: &str| host.program.hear(&kit_core::protocol::decode_batch(json).unwrap());
         hear(r#"{"ops":[]}"#);
         assert_eq!(*host.program.said.borrow(), None);
-        hear(r#"{"loading":true,"min_size":{"width":300,"height":200},"controls":{"closable":false,"minimizable":true}}"#);
-        hear(r#"{"loading":false,"content_size":{"width":640,"height":480}}"#);
+        hear(r#"{"ops":[],"loading":true,"min_size":{"width":300,"height":200},"controls":{"closable":false,"minimizable":true}}"#);
+        hear(r#"{"ops":[],"loading":false,"content_size":{"width":640,"height":480}}"#);
         let said = host.program.said.borrow().clone().unwrap();
         assert_eq!((said.loading, said.closable, said.minimizable, said.min_size), (false, false, true, Some((300.0, 200.0))));
         assert_eq!(said.content_size.map(|c| (c.width, c.height)), Some((640.0, 480.0)));
-        hear(r#"{"min_size":null}"#);
+        hear(r#"{"ops":[],"min_size":null}"#);
         assert_eq!(host.program.said.borrow().as_ref().unwrap().min_size, None);
     }
 }
