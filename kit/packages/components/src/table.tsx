@@ -163,7 +163,7 @@ const GLYPH_INKS = [
   "tint-secondary", "tint-primary", "tint-accent",
 ] as const;
 type GlyphInk = (typeof GLYPH_INKS)[number];
-const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
+const SELS = ["rest", "absent", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 
 // A row's record, as the template's row reads it. Its icon is `null` when it has none: a record's
@@ -180,6 +180,8 @@ interface Rec {
   gi: GlyphInk;
   /** Its picture, which takes the icon's place. */
   p0: DecodedImage | null;
+  /** The icon or the picture of an absent row at rest. */
+  isFaded: boolean;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -222,6 +224,13 @@ export interface TableProps<T> {
   readonly columns: readonly TableColumn<T>[];
   /** Rows that cannot be selected. */
   readonly isDisabled?: (row: T) => boolean;
+  /** Rows whose item is not there now, though the row is and answers as any other (an app that was
+   *  removed and whose data was kept, a disk that is not plugged in): selected, opened and reached
+   *  with the keyboard as the rest. At rest its text is secondary and its icon or picture faded;
+   *  selected, it looks as the others do, so that it reads as well as they do. Say what it is in
+   *  words too, in one of its cells: a paler row tells a screen reader nothing. Not for a row that
+   *  cannot be used, which is `isDisabled`, its text paler still. */
+  readonly isAbsent?: (row: T) => boolean;
   readonly selectionMode?: SelectionMode;
   /** The selected rows' keys (controlled). */
   readonly selected?: readonly string[];
@@ -418,6 +427,10 @@ const Glyph = tiwi.icon`
   w-4
   h-4
   shrink-0
+
+  ${{
+    isFaded: "opacity-50",
+  }}
 `;
 
 // A number's title ends where the numbers do, 8 pt before the column's end; a text column's
@@ -450,6 +463,7 @@ const Picture = tiwi(Image)`
         border-line-2
       `,
     },
+    isFaded: "opacity-50",
   }}
 `;
 
@@ -556,6 +570,7 @@ const Line = tiwi.view`
   ${{
     sel: {
       rest: "",
+      absent: "text-secondary",
       off: "text-tertiary",
       f1: `
         rounded-md
@@ -711,7 +726,7 @@ const CellNumber = tiwi.text`
 
 export function Table<T>(props: TableProps<T>) {
   const {
-    label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
+    label, rows, rowKey, columns, isDisabled, isAbsent, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`,
     isFramed = false, shouldBounce = false, shouldAutoFocus, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
@@ -729,6 +744,7 @@ export function Table<T>(props: TableProps<T>) {
   const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
+  const absent = useMemo(() => new Set(isAbsent ? rows.filter(isAbsent).map(rowKey) : []), [rows, rowKey, isAbsent]);
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
   const first = cols[0];
   const s = useSelectable({
@@ -824,7 +840,7 @@ export function Table<T>(props: TableProps<T>) {
     const out = rows.map((row, i) => {
       const key = order[i]!;
       const isOn = s.state.selected.has(key);
-      const sel: Sel = disabled.has(key) ? "off" : !isOn ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
+      const sel: Sel = disabled.has(key) ? "off" : !isOn ? (absent.has(key) ? "absent" : "rest") : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
@@ -838,7 +854,7 @@ export function Table<T>(props: TableProps<T>) {
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
         key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
-        p0: picture,
+        p0: picture, isFaded: sel === "absent",
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -846,7 +862,7 @@ export function Table<T>(props: TableProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, absent, family, look, isAlternating, cols]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
@@ -1066,13 +1082,13 @@ export function Table<T>(props: TableProps<T>) {
                       <Cursor role="none" $cur={r.isCursor} />
                       {cols.map((c, i) => {
                         const T = c.isNumeric ? CellNumber : CellText;
-                        const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} />;
+                        const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} $isFaded={r.isFaded} />;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
                             {i === 0 && iconOf ? (
                               <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)}>
                                 {pictureOf ? when(r.p0.not(), icon) : icon}
-                                {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0 }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                                {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0 }} $look={c.pictureLook ?? "plain"} $isFaded={r.isFaded} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                               </CellIcon>
                             ) : undefined}
                             <T style={lower}>{(r as any)[CELLS[i]!]}</T>

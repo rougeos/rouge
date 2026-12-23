@@ -22,6 +22,14 @@ type File = { id: string; name: string; kind: string; size: number; modified: st
 type Item = { id: string; name: string; kind: string; size: string; icon: IconData; tone: "primary" | "secondary" | "accent" };
 /** A pixel's red, green, blue and alpha (0 to 255) at `x`, `y`, each from 0 to 1 across the picture. */
 type Paint = (x: number, y: number) => readonly [number, number, number, number];
+/** An app in a made-up apps folder. */
+interface AppRow {
+  readonly id: string;
+  readonly name: string;
+  readonly status: "Installed" | "Installing" | "Uninstalled";
+  /** Its icon's two colors, for one that has a picture. */
+  readonly colors?: readonly [readonly [number, number, number], readonly [number, number, number]];
+}
 type Sample = { id: string; name: string; kind: string; size: string; pixels?: { width: number; height: number; paint: Paint; isCut?: boolean } };
 
 //
@@ -138,6 +146,24 @@ const ICON_CASES = [
 // so it is refused, and one has not arrived: both keep their icons.
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const inDisc = (x: number, y: number, radius: number, blur: number) => Math.min(1, Math.max(0, (radius - Math.hypot(x, y)) / blur + 0.5));
+const APPS: readonly AppRow[] = [
+  { id: "calendar", name: "Calendar", status: "Installed", colors: [[250, 120, 90], [214, 48, 70]] },
+  { id: "notes", name: "Notes", status: "Installed", colors: [[255, 214, 90], [240, 160, 30]] },
+  { id: "terminal", name: "Terminal", status: "Installed" },
+  { id: "camera", name: "Camera", status: "Installing", colors: [[120, 130, 150], [60, 66, 84]] },
+  { id: "music", name: "Music", status: "Uninstalled", colors: [[240, 90, 170], [130, 60, 220]] },
+  { id: "sketchbook", name: "Sketchbook", status: "Uninstalled", colors: [[70, 200, 180], [20, 110, 190]] },
+  { id: "radio", name: "Radio", status: "Uninstalled" },
+];
+const appColumns = (pictures: ReadonlyMap<string, DecodedImage>): readonly TableColumn<AppRow>[] => [
+  { id: "name", title: "Name", value: (a) => a.name, icon: () => appWindow, iconTone: () => "primary", picture: (a) => pictures.get(a.id), flex: 2 },
+  { id: "status", title: "Status", value: (a) => (a.status === "Installed" ? "" : a.status), width: 120 },
+];
+const ABSENT_CASES = [
+  { caption: "At Rest", selected: [], isFocused: false },
+  { caption: "Selected, with the Focus", selected: ["notes", "music"], isFocused: true },
+  { caption: "Selected, without It", selected: ["notes", "music"], isFocused: false },
+] as const;
 const SAMPLES: readonly Sample[] = [
   { id: "folder", name: "Selected Work", kind: "Folder", size: "--" },
   { id: "wide", name: "Harbor at Dusk", kind: "Wide, 3 to 2", size: "2.4 MB", pixels: { width: 32, height: 21, paint: (x, y) => {
@@ -204,6 +230,12 @@ interface IconTableProps {
   readonly isIconFilled: boolean;
   readonly hasTones: boolean;
   readonly look: "fill" | "accent" | "tint";
+  readonly isFocused: boolean;
+  readonly testID: string;
+}
+
+interface AppsTableProps {
+  readonly selected: readonly string[];
   readonly isFocused: boolean;
   readonly testID: string;
 }
@@ -500,6 +532,41 @@ function usePictures(): ReadonlyMap<string, DecodedImage> {
   }, []);
 }
 
+/** An apps folder: installed apps, one being installed, whose row is disabled, and removed ones whose
+ *  data was kept, whose rows are absent. */
+const AppsTable: FC<AppsTableProps> = props => {
+  const { selected, isFocused, testID } = props;
+  const columns = useMemo(() => {
+    const pictures = new Map<string, DecodedImage>();
+    const side = 32;
+    for (const { id, colors } of APPS) {
+      if (!colors) {
+        continue;
+      }
+      const [from, to] = colors;
+      const rgba = new Uint8Array(side * side * 4);
+      for (let i = 0; i < side * side; i++) {
+        const x = ((i % side) + 0.5) / side, y = (Math.floor(i / side) + 0.5) / side;
+        // A square with round corners, and a light disc on it.
+        const cx = Math.max(0, Math.abs(x - 0.5) - 0.24), cy = Math.max(0, Math.abs(y - 0.5) - 0.24);
+        const lit = inDisc(x - 0.5, y - 0.5, 0.2, 0.05) * 0.85;
+        rgba.set([0, 1, 2].map((c) => Math.round(mix(mix(from[c]!, to[c]!, y), 255, lit))), i * 4);
+        rgba[i * 4 + 3] = Math.round(255 * inDisc(cx, cy, 0.22, 0.04));
+      }
+      const made = decodedImage({ width: side, height: side, rgba });
+      if (made.kind === "decoded") {
+        pictures.set(id, made.image);
+      }
+    }
+    return appColumns(pictures);
+  }, []);
+  return (
+    <Table label="Apps" rows={APPS} rowKey={(a) => a.id} columns={columns} defaultSelected={selected} rowHeight={26} look="accent"
+      isDisabled={(a) => a.status === "Installing"} isAbsent={(a) => a.status === "Uninstalled"}
+      isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
+  );
+};
+
 /** The samples in a table, those with a picture showing it in their icon's place. */
 const PictureTable: FC<PictureTableProps> = props => {
   const { size, look, pictureLook, testID } = props;
@@ -708,6 +775,22 @@ export const TablePictureLooks = entry("Table: pictures in rows, their edge (com
           ))}
         </Row4>
       ))}
+    </Stack3>
+  </Preview>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const TableAbsentRows = entry("Table: rows whose item is not there now", () => (
+  <Preview>
+    <Stack3>
+      <PictureNote>Music, Sketchbook and Radio were removed and their data kept: their rows are paler, and are still selected, opened and reached with the keyboard as any other. Camera is being installed: its row is disabled, and cannot be selected. A selected row keeps its full contrast, whether its app is there or not; the Status column then tells them apart.</PictureNote>
+      <Row4>
+        {ABSENT_CASES.map((c, i) => (
+          <Labeled key={c.caption}>
+            <Caption>{c.caption}</Caption>
+            <PictureBox><AppsTable selected={c.selected} isFocused={c.isFocused} testID={`tab-${i}`} /></PictureBox>
+          </Labeled>
+        ))}
+      </Row4>
     </Stack3>
   </Preview>
 ), { group: "Components/List and Table", size: "content", padding: 24 });
