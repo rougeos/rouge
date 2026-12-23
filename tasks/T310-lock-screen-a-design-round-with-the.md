@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T12:17Z
+updated: 2026-12-23T12:35Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -301,6 +301,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T11:50Z agent, state: seen
 - 2026-12-23T11:50Z agent, state: working on it: measuring a sign-in and a lock, frame by frame, to see what the blur costs
 - 2026-12-23T12:17Z agent, state: found it: the desktop is built in the first frame of the sign-in, and the zoom redraws everything each frame (the blur is the smaller half). Both are being fixed; one rebuild to come
+- 2026-12-23T12:35Z agent, state: the slow part is found: every frame of the move draws the windows behind again from nothing (the blur alone is the smaller half). Trying the renderer's own way of moving one finished drawing; the look stays
 
 ## Done when
 
@@ -436,3 +437,5 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - the desktop behind, drawn under it: about 6 ms of each
   - Next: the desktop mounted before the move, and the zoom and blur made cheaper, the look unchanged.
 - 2026-12-23T12:17Z The cures, agreed with the coordinator: the desktop stays mounted and hidden behind the lock screen; and Tailwind's own class will-change-transform, new in the library, draws a moving part once and moves the drawing. One native build for it, when the Mac's load is under 40.
+- 2026-12-23T12:18Z Correction: will-change-transform is not the cure and is taken out again, no build was run for it. The renderer never reuses a kept drawing that holds a password field, a frosted panel, an image or a bound blur. Next: the zoom through a composited layer, from TSX, with one small component stepping each frame.
+- 2026-12-23T12:25Z The new move split into its parts (off screen, six seconds each, one run): the two windows on the desktop behind cost about 12 ms of processor a frame although nothing in them changes; the lock screen alone, without a desktop, runs at 20 ms a frame. Next: where that time goes.

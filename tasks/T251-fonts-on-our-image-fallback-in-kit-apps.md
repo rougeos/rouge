@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T12:16Z
+updated: 2026-12-23T12:26Z
 preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
 
@@ -299,3 +299,8 @@ Lean: 1
   - Thai's and Hangul's files are named to the renderer as those scripts' own fallbacks, after Inter and before the system's fonts. A file is mapped when a text to draw first holds its script, before that text is laid out.
   - The font probe now takes our own files as candidates, so the face is asserted pixel for pixel; the first-frame check adds Korean.
   - One job is queued on the build machine (20261223-121554-9fb3, ninth in line): it builds, makes the cut files twice with fonttools 4.69.1 from the releases' recorded hashes, asserts the faces with the image's fonts, measures memory and start, and draws the picture of the two Thai forms.
+- 2026-12-23T12:26Z The cut files are made, on a build machine, with fonttools 4.69.1. Two runs give the same bytes for each.
+  - Korean: 11,225 characters, Hangul only; 5,641,644 bytes from 6,739,336. SHA-256 cd7dfb522b9fe9575dd6b44584f41759caca07d8dc13d3d4aa04a054d86614db. Committed with its license text on kit/t251-rouge-system.
+  - Thai: 88 characters each. With loops 61,600 bytes (df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d), without 41,668 (eeeda72ffbb5c2c2059b57277a9e75a0b32d8c85accc21d138463f7f27f168ae). Neither is committed.
+  - Checked against the releases, character by character: outlines, widths, variations and line metrics are the same. No name record holds a name of the source's; the license text does.
+  - Two jobs wait on the build machine: the faces, the memory and the picture of the two Thai forms; then the image's rules and which of our pictures change.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:13Z
+updated: 2026-12-23T12:23Z
 parent: T506
 ---
 
@@ -26,3 +26,12 @@ Check cpu.stat usage_usec over elapsed time and memory.stat anon, kernel and shm
 - 2026-12-23T12:13Z started
 - 2026-12-23T12:13Z Started with the design, no code yet.
   - Asked the apps coordinator for the OS side's list of files and for what the list must show.
+- 2026-12-23T12:19Z The design is with the two coordinators; no code yet.
+  - Proposed: one value with each running app's id, CPU and memory, read in the app's own process, only while watched.
+  - Measured with 40 units and one reading a second, on a loaded Linux arm64 machine: 2.7 ms of processor time a reading with the files kept open, 10.5 ms when opened each time.
+  - Open: where an app's name and icon come from. Nothing on main gives them from an id.
+  - A sandboxed app cannot read these files, so the answer in T787 matters here.
+- 2026-12-23T12:20Z Names and icons come from T773's list of installed apps, joined by id. No second lookup.
+  - Agreed with the apps coordinator: the source gives ids and numbers only, and a figure with no baseline is unknown.
+  - The reading takes one unit at a time with a turn of the loop between, so it never holds the app's drawing.
+- 2026-12-23T12:23Z The shape is accepted; the code starts on its own branch from main.

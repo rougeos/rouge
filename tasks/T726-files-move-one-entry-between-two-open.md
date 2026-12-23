@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename (kit agent)
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:27Z
+updated: 2026-12-23T12:31Z
 parent: T641
 ---
 
@@ -43,3 +43,4 @@ This is a reusable file operation within existing access. It does not set Trash 
   - Pushed: 1d50f40bd, with main merged and the correction to the open. That correction is not compiled yet: it is for the joint run with T727, which the kit coordinator starts.
 - 2026-12-23T11:27Z checked: Accept exact entry names including Linux bytes. Preserve the current single-directory operation. Distinguish an occupied destination, another volume, a missing source and unsupported operation. Never fall back to replacement or copy and delete.
 - 2026-12-23T11:27Z checked: Check a regular file, a folder, a concurrent collision and exact byte names with generated data on Linux. Include a cross-volume refusal where available.
+- 2026-12-23T12:31Z The joint run 51322407810 passed on both architectures, macOS with it: the last fix (a removed destination folder told apart from a missing entry) is compiled and checked there for the first time. Landing is the coordinator's.

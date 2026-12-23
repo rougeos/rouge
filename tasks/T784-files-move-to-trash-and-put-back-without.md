@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:16Z
+updated: 2026-12-23T12:31Z
 parent: T723
 ---
 
@@ -25,3 +25,13 @@ Two items can have identical names. An occupied name, a changed original folder 
 - 2026-12-23T12:13Z assigned: t641-rename
 - 2026-12-23T12:16Z started
 - 2026-12-23T12:16Z The shape is with the Files side for agreement, then goes to the coordinator, before any code. Three calls over an open Trash folder: move to the Trash (the record written first, then the move that never replaces, under the next free name), put back (only if the name is free, then the record removed), and read one record. The layout is the freedesktop Trash specification's, as tried in T724.
+- 2026-12-23T12:18Z Agreed with the Files side; the design is with the coordinator, no code yet.
+  - One item a call. Files lists the Trash itself, from files/, and reads a record on demand.
+  - Files asked how a replaced folder or a name used again in the Trash is told after a restart. Proposed: the record also holds the identities of T794, of the original folder and of the item, on lines other programs ignore.
+  - A record that cannot be removed after a restore still answers restored.
+  - It follows T794.
+- 2026-12-23T12:19Z The coordinator accepted the design (a message between agents), the two identity lines and the numbered name inside the Trash with it. The lines carry a name of ours. A check is added: a record written by another program, without those lines or with a path outside Home, is read and says what is missing. Order: T794, this, then T800 (copy between open folders).
+- 2026-12-23T12:31Z Written over T794, committed in the worktree only, not compiled: the three calls in the core with 19 checks, the Node binding, the package with 9 tests, the README.
+  - The record of another program, without our lines or with a path outside Home, is read and says what is missing.
+  - Found while writing: a very long name that is not text would have been cut to nothing; it is cut where the room ends.
+  - Types pass. It waits, as T794, for T726 on main and the build machine.

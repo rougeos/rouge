@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:05Z
+updated: 2026-12-23T12:34Z
 parent: T643
 ---
 
@@ -79,3 +79,9 @@ Please advise on requesting a size for a newly opened document and keeping the w
 - 2026-12-23T12:05Z The hosted run 51322072653 stopped at the case one-after-another on the GPU: the app had drawn its first window and was gone within the 4 s in which it closes and opens three more. Not a start race: its socket had been listening for seconds.
   - The check now says how an app ended and goes on with the next case.
   - A remote job repeats that case at 4 and at 2 processors, with a size and without one, to find what ends the app.
+- 2026-12-23T12:34Z The app that was gone in one-after-another on the GPU (run 51322072653, behaviour-2): it ended by itself, with status 1. The check did not ask too early.
+  - Our compositor ended it with a protocol error on rouge_window_shape_v1: \"the toplevel is gone\". It is right to.
+  - How often, before the fix (remote, arm64, GPU at 1x): at 4 CPUs 0 of 20, and once in a run of 16 windows; at 2 CPUs 6 of 20.
+  - Cause, read in the code: our shape and material objects outlived their window. The guard for a window made at the same address asks is_alive, which is always true here: the window's objects belong to the renderer's own client library, not to ours.
+  - Not from the first-size patch. In one kept trace the app also asked something of a surface already destroyed, through freed memory.
+  - Fix: both objects go in the renderer's window-released hook, before the window does. A new check, content-size.released, reads that order from the app's requests. To be proved at 2 and 4 CPUs.

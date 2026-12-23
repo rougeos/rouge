@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:16Z
+updated: 2026-12-23T12:26Z
 ---
 
 ## Goal
@@ -29,3 +29,6 @@ The framework gives one operation: the lasting identity of an open folder, or of
   - Linux: the kernel's file handle (the number and its generation) with the volume's UUID, on btrfs, ext4, xfs and tmpfs; every other file system answers unavailable. Read in the kernel's sources, not tried yet.
   - macOS: the 64-bit number and the volume's UUID on APFS, tried on generated files: kept through an edit, a rename and a change of permissions; 3,000 files made and removed never had a number again.
   - To be tried by others or on the hosted runner: a restart, a USB stick, a share, the portal.
+- 2026-12-23T12:18Z The coordinator accepted the design (a message between agents), with three points: without the call for the volume's UUID the answer is unavailable; the README says that on tmpfs an identity ends with the mount, and what an app sees after a snapshot is restored. A hosted step that mounts btrfs, ext4 and exFAT images is allowed in an existing job, under a minute; its lines and time go to the coordinator first. Writing starts over T726's head and is committed once T726 is on main.
+- 2026-12-23T12:23Z Written over T726's head, not committed nor compiled yet: the operation in the core with 11 checks, the Node binding, the package's identifyEntries with 8 tests, the README, and a small program that prints a folder's identities, for the remount and the lab. Types pass. It waits for T726 on main.
+- 2026-12-23T12:26Z Files (T785) asks for the commit to bind to. Told it and the apps' coordinator: not ready, the types as they stand, and that the commit comes once T726 is on main and the build machine has compiled and run it. A script for the hosted check on mounted images (btrfs, ext4, exFAT) is written, not run and not in the workflow.

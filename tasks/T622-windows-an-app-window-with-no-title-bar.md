@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:31Z
+updated: 2026-12-23T12:35Z
 waiting: the owner
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
@@ -141,3 +141,14 @@ A visual change: designed with the owner first.
   - Agreed with the window tint agent (T612): this task changes the real edge (shadow tokens, the frame's ring, the bar and shadow pieces, the compositor's shadow), theirs the fill and tint. This one lands first; they then remove their prototype's own edge.
   - Checks: types clean, the structure, style and spelling tests pass (13).
 - 2026-12-23T11:31Z The canvas fix for panning when zoomed (T674) is on this branch, at fe0325b75, for the owner's reviews. The preview was closed, so it shows at the next Open Preview.
+- 2026-12-23T12:26Z The owner on the light line, in T612's thread, 2026-12-23T12:25Z: "Yes, double line. Make sure you sync with the other agent that's working on that so that you guys don't clash. Let's go to ship the tint."
+  - That is the line shown there in light: outside 1 pt black at 22%, inside half a point white at 90%.
+  - Still open with the owner, in this task's thread: how solid dark's outer line is (90%, 60% or 22%).
+  - Read for the real build, nothing changed yet: the compositor has no way to know that a window is dark. Neither the window shape protocol nor the material protocol carries it, and every bar and shadow piece is asked for in light.
+  - So light can be built with what exists; dark's outer line on real windows needs the window to say its appearance first. Asked the coordinator how to split it.
+- 2026-12-23T12:29Z Part 1 (the light line on real windows) started, with the coordinator's word; nothing lands before the owner has settled the strength, which is kept in one token.
+  - Dark windows are a task of their own, T812, after this one. Until then a dark window has light's outer line, at light's strength.
+  - Main is merged into the branch at ff33fd271.
+  - How the inside line knows where to show: a new window state for styles, beside the one that says the blur is drawn. It is on when our compositor cuts the window's corners, and off when the window is maximized or full screen, on macOS and on other compositors.
+- 2026-12-23T12:35Z The real build is on a branch of its own, kit/t622-edge-real, cut from the design branch, so that the owner's preview of the design branch opens without a compile. The design branch stays as it is.
+  - The light line is open again (T612, 12:28Z): black at 22%, or a gray at 60% that is less dark and less see-through. It is one color in one token here, and nothing lands before the owner has chosen.

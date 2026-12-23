@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T12:00Z
+updated: 2026-12-23T12:31Z
 preview: page App icons: round 5
 ---
 
@@ -234,3 +234,12 @@ What I see in the family together: Terminal and Agents are both graphite and sit
   - Both would drop the television: 'my videos' reads today as stacked clips or a frame of film with a play triangle.
   - Being drawn from that: a stack of clips, two clips, a film frame, a player with its bar, and a wide television on two feet.
   - Renders waited about ten minutes on the shared slot for short jobs, held by another area's tests; mine now go in one turn.
+- 2026-12-23T12:31Z Round 6 is ready for the coordinator (untracked icons folder, r6/index.html): only what changed, then the full set.
+  - Calendar and Notes are one pair: bar and details in one tint, at the same contrast (1.8 and 1.7 at 64 and 32 for Calendar, 1.8 and 1.8 for Notes), three strengths, medium recommended.
+  - Correction to round 5: its Notes contrasts (2.4 for ochre, 3.0 for deep amber) were wrong. The sample ran past the short line into bare paper; measured properly they were 4.2 and 6.6, which is why the owner found them too contrasted.
+  - Messages centered. Music in black, red and green, colors of our own. Store's asterisk flat and 188 across instead of 256.
+  - Videos: a frame of film recommended, beside a stack of clips, two clips, a player and a play button; a television on two feet was dropped (it read as a desk).
+  - Browser: five versions on two tiles, a planet and its moon on an open orbit recommended; a ringed planet is not offered, since another browser uses it.
+  - White tiles: Calendar, Notes, Store and Browser drawn on white; the suggestion is four white tiles in all (Photos, Music, Calendar, Notes).
+  - Checks: centering of every icon by box and mass, which also found the chosen Files icon 14 units low (shown before and after, moved up); overlaps on all 41 drawings (one fault found and fixed); every candidate looked at from 200 down to 16 on light and dark, and the page itself.
+  - Rules 10 (centering) and 11 (pairs), white tiles and the printed mark are in the style file on kit/t224 (e0c83748b), not landed.

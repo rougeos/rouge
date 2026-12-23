@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:05Z
+updated: 2026-12-23T12:31Z
 waiting: the owner
 ---
 
@@ -34,8 +34,8 @@ Lean: 1
 ## Done when
 
 - [ ] The session's programs are told after the time they ask for, and again at the first input; input from every device counts
-- [ ] A program that keeps the screen awake is respected, and what may do so is written down
-- [ ] Not offered to apps; a check for it (T609's table)
+- [x] A program that keeps the screen awake is respected, and what may do so is written down
+- [x] Not offered to apps; a check for it (T609's table)
 - [ ] Checks, the README, a run read, both outside readers, landed; the OS coordinator told of the new global
 
 ## Log
@@ -74,3 +74,9 @@ Lean: 1
 - 2026-12-23T11:53Z Pushed 36c82bf30: the README, the upstream list's row, T586's owed line, and a fix found by reading (a lid's event was read through the wrong type and would not have built). The build machine's line has seven jobs; mine is 20261223-115340-6b10, last in it. The outside readers' prompt is ready (87 KB, masked) and is sent once the job has passed.
 - 2026-12-23T12:05Z The first job (20261223-115340-6b10) says passed and is not: the build stopped on one borrow error in src/idle.rs, and the older steps ran on a binary an earlier build had left. None of it counts.
   - Fixed in a7d9ba2f3. The job now removes the old binary, stops when the build fails, and ends with a failure if any step fails or a break made on purpose is not caught. It runs as 20261223-120536-47dc.
+- 2026-12-23T12:31Z The build machine's job 20261223-120536-47dc, at a7d9ba2f3, read whole: build, lint and 186 unit tests pass (8 are this task's); nobody_there passes with pixman and OpenGL ES, and with both at 2 processors; sandboxed and seven older steps pass with both renderers.
+  - Three breaks made on purpose were each caught: a surface that is not seen keeping awake (5 lines fail), a keep-awake that starts taken for the person (4), the notices offered to everyone (4).
+  - The second break was not quite the one meant: it sent no resumed event, so the line that says a film tells nobody that someone is back has not been seen to fail yet. The right break is in the job after the readings.
+  - Head now 89f13906e (the step's measured time only). Not checked: a real device's events, a real lid, a real sleep, a hosted run.
+- 2026-12-23T12:31Z checked: A program that keeps the screen awake is respected, and what may do so is written down
+- 2026-12-23T12:31Z checked: Not offered to apps; a check for it (T609's table)
