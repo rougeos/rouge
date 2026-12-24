@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:45Z
+updated: 2026-12-23T23:47Z
 ---
 
 ## Goal
@@ -53,3 +53,4 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
   - The three vendored digests were worked out with an empty ref, then fetched with the right ones. The system helper's is as before; the other two are new.
   - The three licence steps pass: 81 vendored and 58 compiled crates (system helper), 288 and 118 (native module), 143 (compositor). Kit's new package for texts brings no crate into the module.
   - Added at the coordinator's word: the framework's extension carries the picture helper (T1017). DL1 starts it from inside the TEST app.
+- 2026-12-23T23:47Z The coordinator read the whole branch as prepared at b93445ce6 and accepts it. T1016's commit to look for in the sixth tree is f102cc71b, in place of e9941f7a3.

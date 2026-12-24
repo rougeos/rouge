@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:11Z
+updated: 2026-12-23T23:40Z
 parent: T1022
 ---
 
@@ -37,3 +37,10 @@ The coordinator, 2026-12-23: "Only what clippy says, no other tidying. A line wh
 - 2026-12-23T23:11Z Both repairs hold (gh-51459338300): with the six waiting lines patched in, `cargo clippy --locked --workspace --all-targets -- -D warnings` ends with 0 findings.
   - The one full run on 322699a5c is started, x86_64 and macOS with it.
   - The step, measured after the debug check in one target folder: the check 65 s, clippy 330 s. Next: why it takes that long.
+- 2026-12-23T23:17Z The step is written, on its own branch: kit/t1089-clippy-step, 2e493fe4a, a second stage of the job `debug check (arm64)` in kit/tests/ci/suite.sh. kit.yml does not change.
+  - It adds 22 s after the check (gh-51460858366), not 330 s: kit-web-cef and web-probe are left out, because they download the web engine and compile a TLS library.
+  - It goes red and green as it should (gh-51461389616): exit 101 with exactly the six waiting lines, exit 0 once they are repaired.
+  - It lands after T820 and those six lines.
+- 2026-12-23T23:28Z The full run 51460821528 on 322699a5c, so far: macOS green (14m03s), and conformance, build, debug check, autocorrect floors and compositor on arm64. The four behaviour jobs and unit-pictures are running, x86_64 comes after them.
+- 2026-12-23T23:40Z The full run 51460821528 on 322699a5c has ended: every arm64 job and macOS green but one line, tm.tip.table in behaviour-3. A cut name's tooltip was still there 0.4 s after the pointer left the table. x86_64 did not run, because of it.
+  - The same check passed in main's run of the tree this branch starts from (51456108213). Whether it is chance or this change is being measured: the same sequence 220 times on each, quiet and under load (gh-51465581779 with the repairs, gh-51465594120 without).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:02Z
+updated: 2026-12-23T23:47Z
 ---
 
 ## Goal
@@ -38,3 +38,27 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
   - One proposed renderer patch: overlay-wayland-surface.patch. It applies at both pins.
   - A new check, surface-material, and the launcher's timing now measures with the blur and without it, by turns.
   - A hosted trial builds and runs it (gh-51459212056) on a branch of its own, kit/t1068-trial, with T1061's blur and T1047's shadow, as in the sixth tree. That branch is not to be merged.
+- 2026-12-23T23:17Z The first trial (hosted job gh-51459212056, arm64, no graphics card) compiles and runs.
+  - The parts material, several-surfaces, shell-menus and surface-gap pass, and the crate's 47 tests.
+  - From the key to the screen with the blur: 17.2 ms at the median and 17.7 at the most, with 40 apps; 17.3 and 17.6 with 500. With the blur off: 17.3 and 17.7; 17.2 and 17.6. So the blur does not cost a refresh there.
+  - The twelve pictures of the panel are made and looked at.
+  - Two of the checks were wrong and are repaired (dc92831ee): the new part asked the compositor before its socket was there, and the launcher's check judged the plate's edges by one color, which a blurred plate does not have. It now does that with the blur off, and judges the material in the first picture by itself.
+- 2026-12-23T23:18Z The contrast of the panel's faint text, asked for by the coordinator, from the pictures of gh-51459212056: computed from the theme's color over the background read beside the text; the strongest pixel of the text agrees within 0.1.
+  - "Search" in the empty field (the placeholder's gray, 22 points; large text needs 3 to 1):
+  - Dark, over the light wallpaper: 2.85 to 2.99, so under 3. Over a white window it would be 2.27; in the pictures no window lies under the field, so this is that gray on the color the plate has in its middle.
+  - Dark, over the dark wallpaper: 4.28 to 4.49. Dark and opaque: 5.30.
+  - Light, over the light wallpaper: 3.94 to 4.03; over the dark one: 3.13 to 3.20; over a white window: 4.5. Light and opaque: 3.60.
+  - "Apps" over the results (the second gray, 12 points; needs 4.5):
+  - Dark, over the light wallpaper: 4.59 to 4.63; over the dark one: 5.63 to 5.71. Over a white window it would be 3.81.
+  - Light: 5.10 over the light wallpaper, 4.80 over the dark one, 5.3 over a white window.
+  - No color is changed here: T862 has the question of the faint text, and is told.
+- 2026-12-23T23:31Z Two more hosted trials, both on the head before the merge.
+  - x86_64, no graphics card (gh-51461811772): from the key to the screen with the blur 17.2 ms at the median and 17.7 at the most with 40 apps, 17.2 and 17.8 with 500; with the blur off 17.1 and 17.7, 17.3 and 17.8. So no refresh is lost there either.
+  - The launcher's part is green on both, its material and its edges in the first picture included.
+  - The new part surface-material: nine of its ten lines pass at both scales. The tenth, on-a-curve, looked at a place that the moved plate had left; what was told and what was seen were right. Repaired in 4cd1bb00b: it now looks where the plate was, where it is, and past its old end.
+  - The branch stands on the launcher's new head (ee09c6e93) by a merge, 5d87daa8e.
+  - Running: the four faults (gh-51463941627), and the last job on the merged head.
+- 2026-12-23T23:47Z The merged head is green in one hosted job (gh-51464130960, arm64, the renderer at main's pin with the proposed patch): it compiles, the crate's 47 tests pass, and so do the parts surface-material (32 s), material, launcher, several-surfaces, shell-menus and desktop-program.
+  - With 500 apps, from the key to the screen: 17.2 ms at the median and 17.7 at the most with the blur, 17.1 and 17.8 with it off.
+  - The panel's pictures were made again on it and are as before.
+  - Still running: the four faults (gh-51463941627).

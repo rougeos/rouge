@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T23:20Z
+updated: 2026-12-23T23:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -239,3 +239,8 @@ Nothing stays on the laptop.
 - 2026-12-23T23:20Z Owner approved G3 speaker test in chat (2026-12-23T23:20Z):
   - "Yes, go. Run as many tests as you need as long as it's not long nor full volume."
   - Starting Step 1 (pre-play silent --check + 3 s soft tone at -30 dB via build/t600/run-g3-m1.sh --approved-by-t600 tone) on approved commit 20e1ac25e9d1.
+- 2026-12-23T23:47Z Step 1 outcome on M1 (2026-12-23T23:21Z, commit 20e1ac25e9d1, ceiling -30.00 dB):
+  - Pre-play F10 permissions PASS; mandatory silent --check PASS (profile=j313, 0 differences, 38 ms, 4 MiB peak, 0B swap).
+  - First lease grant hit -EBUSY once (route-moved after WirePlumber UCM startup write); engine waited 1 s, re-verified route, and obtained Speaker protection granted at 23:21:16Z.
+  - Streamed ~2 s of soft 440 Hz tone (-6 dBFS input, -36 dBFS output through -30.00 dB ceiling) with 0 underruns/stalls; ended cleanly at 23:21:18Z (Speaker protection withdrawn: released by the owner, exit 0).
+  - Step 2 was halted before any lease grant or audio playback (seat timer had expired so 0 sound played) to get the owner's word on how Step 1 sounded first.

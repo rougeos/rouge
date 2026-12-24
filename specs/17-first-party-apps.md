@@ -42,6 +42,8 @@ At Actual Size (100%), [one image pixel occupies one screen point](../decisions/
 
 Size a new image window around the picture where it fits. Center a small picture without stretching it at the window minimum. Fit an oversized picture in proportion within the available space. Keep the zoom command available independently of the initial fit.
 
+Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
+
 The second document and initial PDF window remain open in Q512. A restored window uses its saved placement under D501.
 
 ## Browsing the Store

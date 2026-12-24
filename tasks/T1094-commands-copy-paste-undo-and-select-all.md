@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:13Z
+updated: 2026-12-23T23:42Z
 ---
 
 ## Goal
@@ -28,3 +28,15 @@ It comes after T741's design round.
 ## Log
 
 - 2026-12-23T23:13Z started: reading first: how a menu's Copy, Paste, Undo and Select All could reach the field that has the focus
+- 2026-12-23T23:30Z The way chosen, written in the core, the backend and the TypeScript packages; not compiled yet.
+  - The backend tells the app which text field has the focus and which edits it can do now (a new event, `edits`, sent only when that changes). The app has one done with a new operation, `ed`: the field does what the key does.
+  - A menu takes the focus while it is open. The field it opened over stays the one the edits go to, and has the focus again when the menu closes. A press on what opens a menu no longer takes the focus from the field.
+  - In the registry, the field with the focus goes before every handler for the menu bar, as it does for the keys. In a menu inside the interface the part the menu is in comes first, then the field, then the window. A command button is left as it was: a press on it takes the focus.
+  - No patch of the renderer.
+  - TypeScript: types clean, the tests of the two packages pass, and each new one was seen to fail with its rule broken (9 breaks).
+  - Found on the way, from the source: with nothing selected, a field keeps the Copy key and does nothing. The page says it goes on to the window's Copy. I check it by a key, then correct the page.
+- 2026-12-23T23:42Z The first compile (hosted job gh-51464197144) is clean: the core's tests and the backend's own pass, with and without the default features. The interface list is written again by it.
+  - All 1,398 TypeScript tests of the workspace pass.
+  - The behavior check is written as one script for Linux and macOS: a new part, edit-menu, with fifteen checks, twice on Linux (menus drawn in the window, and in surfaces of their own), and a step in the macOS job.
+  - Found and repaired while writing it: an Undo from the menu in a long text scrolled away from its caret changed text out of sight. The key brings the caret into view, and now the menu does too.
+  - Its first run, with fourteen breaks that must each be caught, is hosted job gh-51465999605.

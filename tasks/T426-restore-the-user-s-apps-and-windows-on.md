@@ -1,11 +1,13 @@
 ---
 id: T426
 title: Restore the user’s apps and windows on restart
-status: queued
+status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:19Z
+updated: 2026-12-23T23:31Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -16,9 +18,32 @@ The owner, 2026-12-21
 
 The compositor and desktop session should bring back the apps that were open and match their windows to the saved arrangement. This includes the restart after an OS update. Coordinate with OS on activation after sign-in and Apps on restoring the contents. See T412, T423, T112 and T122.
 
+## Choice
+
+Your goal: after a restart, your apps and their windows come back, as on the Mac. The design is ready and nothing is built yet.
+
+How it would work: you sign in and the desktop is there at once. The app you had in front opens first, then the others, two at a time, each window in its old place. An app that quit by a fault is not opened again by itself. If bringing the apps back makes the desktop crash, it does not try again by itself: the menu bar offers it.
+
+Four choices, each with what I recommend.
+
+When does this happen? After every end: a restart, an update, a sign-out, a crash and a power cut. The other way: not after a sign-out, which would then mean that you are done.
+
+How do you choose? A setting that is on, and a box named Open these apps again wherever the desktop asks before a restart or a sign-out. Shift held as the desktop appears leaves everything closed that once.
+
+And apps we did not make? They are opened again too, though most will not show what they had open. A missing app is worse than one that starts afresh.
+
+What do you see while an app comes back? Nothing in its place until its window is ready; its icon says that it is opening. The other way: a picture of the window as it was, as the Mac does. That keeps pictures of your windows on the disk, in your locked folder. It fits better later, with updates of an open app, which need the same pictures.
+
+1. Yes to all four
+2. Yes, but not after a sign-out
+3. Yes, with the picture of the window from the start
+4. Not yet: I will say more in the thread
+
+Lean: 1
+
 ## Done when
 
-- [ ] Propose the restart lifecycle, including which apps reopen, sign-in, missing apps or displays and failure recovery.
+- [x] Propose the restart lifecycle, including which apps reopen, sign-in, missing apps or displays and failure recovery.
 - [ ] Demonstrate relaunch after restart with two apps, several windows and an unfinished draft, including reachable fallback when a display is missing.
 
 ## Log
@@ -27,3 +52,17 @@ The compositor and desktop session should bring back the apps that were open and
   - From the OS coordinator, facts the design is written against: after a restart nobody is signed in and a person's folder is locked, so nothing of theirs is started before sign-in; relaunching happens in the person's session, started by the session as any app start is. That path exists today, and it is the same after an OS update's restart or a going back.
   - Open on the base's side, to name and not assume: how many apps may be started at once at sign-in before the memory rules apply (D173, D197), and whether an app relaunched this way counts as started by the person for what its sandbox may do.
   - Open on the desktop's side: which restarts count, the person's control (restore or start clean), an app that does not restore itself, other toolkits' apps, a screen that is gone.
+- 2026-12-23T23:18Z started
+- 2026-12-23T23:18Z The design is begun (t486-app-lifetime, given by the kit coordinator). First what exists: how an app keeps its state (D501, T412), T423, T112 and Q165, and the session protocol for windows.
+- 2026-12-23T23:22Z The design is written, with T423's half in it, and waits for the kit coordinator's reading: kit/docs/proposals/restoring-apps.md on kit/t426-restore-apps, 0bc022d93. Nothing is built.
+  - The desktop remembers which apps were open and where each window was; the app remembers its windows and their content; they share the window's id.
+  - The record is kept as things change, so a power cut leaves the same one as a sign-out. A restore that brings the desktop down is offered the next time, not repeated.
+  - The id travels by the public protocol for restoring windows, so other makers' apps can use it too.
+  - Four questions for the owner are at its end, each with a recommendation.
+- 2026-12-23T23:30Z The coordinator accepted the design (T423's half with it) with four points, now settled on the page:
+  - An end on purpose (a sign-out, a restart, an update, or the compositor asked to stop) takes the mark out, so only a crash or a power cut leaves it.
+  - Coming back is no way to run unseen: an app that shows no window for `restore` ends, unless it may stay as any app may, and it leaves the list.
+  - Shift is read once, as the desktop shows its first picture, and only at a sign-in.
+  - The public protocol is at version 1, in its testing stage. A breaking change comes under a new name; the compositor then offers both.
+- 2026-12-23T23:31Z checked: Propose the restart lifecycle, including which apps reopen, sign-in, missing apps or displays and failure recovery.
+- 2026-12-23T23:31Z asked: Your goal: after a restart, your apps and their windows come back, as on the Mac. The design is ready and nothing is built yet. How it would work: you sign in and the desktop is there at once. The app you had in front opens first, then the others, two at a time, each window in its old place. An app that quit by a fault is not opened again by itself. If bringing the apps back makes the desktop crash, it does not try again by itself: the menu bar offers it. Four choices, each with what I recommend. When does this happen? After every end: a restart, an update, a sign-out, a crash and a power cut. The other way: not after a sign-out, which would then mean that you are done. How do you choose? A setting that is on, and a box named Open these apps again wherever the desktop asks before a restart or a sign-out. Shift held as the desktop appears leaves everything closed that once. And apps we did not make? They are opened again too, though most will not show what they had open. A missing app is worse than one that starts afresh. What do you see while an app comes back? Nothing in its place until its window is ready; its icon says that it is opening. The other way: a picture of the window as it was, as the Mac does. That keeps pictures of your windows on the disk, in your locked folder. It fits better later, with updates of an open app, which need the same pictures. (1: Yes to all four; 2: Yes, but not after a sign-out; 3: Yes, with the picture of the window from the start; 4: Not yet: I will say more in the thread)
