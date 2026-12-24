@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/autocorrect", "crates/intl", "crates/backend-rune", "crates/node-host", "crates/style-resolve", "crates/kit-macros", "tests/tools/vinput", "crates/web", "crates/web-cef", "tests/tools/web-probe"]
+members = ["crates/core", "crates/autocorrect", "crates/intl", "crates/intl/data", "crates/backend-rune", "crates/node-host", "crates/style-resolve", "crates/kit-macros", "tests/tools/vinput", "crates/web", "crates/web-cef", "tests/tools/web-probe"]
 default-members = ["crates/core", "crates/autocorrect", "crates/intl", "crates/style-resolve", "crates/kit-macros"]
 resolver = "3"
 

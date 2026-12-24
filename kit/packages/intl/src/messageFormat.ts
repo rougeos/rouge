@@ -222,12 +222,12 @@ export function parseMessage(source: string): Message {
       at++;
       fn = name();
       if (!FUNCTIONS.has(fn)) {
-        fail(`the function :${fn} is not supported (only :integer, :number and :string)`);
+        fail(`the function :${fn} is not supported`);
       }
       opts = options(true);
       const ignored = Object.entries(opts).find(([key, value]) => fn === "string" || key !== "select" || !SELECTS.has(value));
       if (ignored) {
-        fail(`the option ${ignored.join("=")} of :${fn} is not supported (only select, on a number: plural, ordinal or exact)`);
+        fail(`the option ${ignored.join("=")} of :${fn} is not supported (it reads ${fn === "string" ? "none" : `select=${[...SELECTS].join("|")}`})`);
       }
       spaces();
     }
