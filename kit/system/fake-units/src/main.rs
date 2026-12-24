@@ -15,7 +15,7 @@
 //! - `{"forged":{…}}`: another connection than the manager's says a change, in the same words;
 //! - `{"quietly":[…]}`: the steps in it, a unit's or `removed`, come to be and nothing is said of them;
 //! - `{"reloads":[…]}`: it reads its files anew, and says so in the real one's order (from its source,
-//!   not recorded): `Reloading` with true, that each unit has gone, that each it has again is new, and
+//!   and recorded): `Reloading` with true, that each unit has gone, that each it has again is new, and
 //!   `Reloading` with false. The steps in it come to be meanwhile, quietly;
 //! - `{"refuses":"Stop"}`: it refuses that call from now on; `{"refuses":null}` ends it;
 //! - `{"holds":true}`: it answers no call until `{"holds":false}`; `{"holds":"GetAll"}`: not that
