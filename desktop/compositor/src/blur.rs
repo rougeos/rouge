@@ -43,7 +43,11 @@
 //!   SIGGRAPH 2015): `levels` halvings of five taps, as many doublings of
 //!   eight, the last also saturating and cropping to the box; the picture
 //!   drawn opaque inside and with the cut (each part's rounded rectangle and
-//!   the outline's, the continuous corner) at the edges.
+//!   the outline's, the continuous corner) at the edges. The filter's steps
+//!   are GL calls of our own, all in one go (`filter`): a frame of the
+//!   library's ends with a fence and a flush, so a frame a step would hand
+//!   one blur to the graphics card in ten pieces. The picture is kept and
+//!   written again while its size does not change.
 //! - **pixman**: the backdrop drawn the same way and read back; shrunk by box
 //!   averages, blurred there, enlarged with bilinear sampling, saturated and
 //!   given the coverage rule on the CPU (`cpu`), then drawn as it is. Such a
@@ -84,7 +88,7 @@ use smithay::{
             Bind, Color32F, Frame, ImportMem, Offscreen, Renderer, Texture,
             damage::OutputDamageTracker,
             element::{Element, Id, Kind, RenderElement, UnderlyingStorage},
-            gles::{GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
+            gles::{Capability, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, ffi},
             pixman::{PixmanRenderer, PixmanTexture},
             utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
         },
@@ -1050,6 +1054,9 @@ pub struct Stats {
     /// Blurs of materials made since start (a blur tried again while off counts in neither this
     /// nor `failed`).
     pub blurs: u64,
+    /// How many pieces the blurs handed to the graphics card since start: frames of the
+    /// library's, each ended by a fence and a flush. pixman hands over none.
+    pub pieces: u64,
     /// The last blur's time, in ms, and the last prepass's (all of its blurs); the least blur
     /// since the check last set it to 0 (its bench).
     pub last_blur_ms: f64,
@@ -1206,6 +1213,8 @@ pub struct Job<'a> {
     pub outline: Option<&'a PxPart>,
     pub inside: Option<&'a [Rect]>,
     pub scale: f64,
+    /// The check's: fail (OpenGL ES: in the middle of the filter's steps).
+    pub fail: bool,
 }
 
 /// Where a material is: its parts within its outline, cut to the output and made disjoint
@@ -1404,7 +1413,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
     // First: a blur reads the fills of the windows behind it.
     share(elems, scale);
     crate::fill::prepass_gles(r, elems, scale, out, &mut cache.fills, made);
-    prepass(r, elems, scale, out, cache, false, |r, scratch, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain));
+    prepass(r, elems, scale, out, cache, false, |r, scratch, old, pieces, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain, old, pieces));
     share(elems, scale);
 }
 
@@ -1412,7 +1421,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
     share(elems, scale);
     crate::fill::prepass_pixman(r, elems, scale, out, &mut cache.fills);
-    prepass(r, elems, scale, out, cache, true, |r, scratch, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman));
+    prepass(r, elems, scale, out, cache, true, |r, scratch, _, _, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman));
     share(elems, scale);
 }
 
@@ -1435,7 +1444,8 @@ fn prepass<R, F>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32,
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
-    F: FnMut(&mut R, &mut Scratch, &[OutElem<R>], &Job<'_>) -> Result<R::TextureId, String>,
+    // Given the picture kept before (to be written again) and the count of pieces handed over.
+    F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut u64, &[OutElem<R>], &Job<'_>) -> Result<R::TextureId, String>,
 {
     let t0 = Instant::now();
     let out_rect = Rectangle::from_size(out);
@@ -1451,8 +1461,9 @@ where
             let at = Rectangle::from_size((out.w.clamp(1, TRY_PX), out.h.clamp(1, TRY_PX)).into());
             let parts = [PxPart::new(at, [0.0; 4])];
             let (seen, inside) = ([at], [at]);
-            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale };
-            let res = if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &[], &job).map(|_| ()) };
+            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: cache.fail };
+            // Counted with neither the blurs nor their pieces.
+            let res = blur(r, &mut cache.scratch, None, &mut 0, &[], &job).map(|_| ());
             cache.tried_again(now, res);
         }
         for &i in &idx {
@@ -1535,13 +1546,14 @@ where
         }
         let mut blurred = false;
         if dec == Decision::Blur {
-            // The stale picture goes before the new one is made: a failure draws it without.
-            entry.tex = None;
+            // The stale picture is no longer drawn, whatever happens: a failure draws it
+            // without. The blur may write the new one over it.
+            let old = entry.tex.take();
             entry.bytes = 0;
             let ins = inside(&o.parts, o.outline.as_ref());
-            let job = Job { region, at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale };
+            let job = Job { region, at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail };
             let tm = Instant::now();
-            let res = if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &elems[start(elems, i)..], &job) };
+            let res = blur(r, &mut cache.scratch, old, &mut cache.stats.pieces, &elems[start(elems, i)..], &job);
             let st = &mut cache.stats;
             match res {
                 Ok(tex) => {
@@ -1631,10 +1643,73 @@ where
 /// The programs of the blur, compiled once into the renderer's context.
 #[derive(Clone)]
 struct Programs {
-    down: GlesTexProgram,
-    up: GlesTexProgram,
-    last: GlesTexProgram,
+    down: Step,
+    up: Step,
+    last: Step,
     cut: GlesTexProgram,
+}
+
+/// A program of the filter's, drawn by `filter`, with where its inputs are (`sat`: the last one's
+/// only). Ours, not one of the library's: its programs can be used in its own frames only. It
+/// goes with the context.
+#[derive(Clone, Copy)]
+struct Step {
+    program: ffi::types::GLuint,
+    size: ffi::types::GLint,
+    matrix: ffi::types::GLint,
+    tex_matrix: ffi::types::GLint,
+    off: ffi::types::GLint,
+    sat: ffi::types::GLint,
+}
+
+/// The quad a step draws, as a strip. `VERTEX` places it over the whole target (`size` pixels,
+/// `matrix` to clip space) and `tex_matrix` takes a pixel there to the source's texture
+/// coordinates: in pixels first, as the library's own drawing does, so that the rounding, and
+/// with it the picture, is the same to the pixel.
+const QUAD: [f32; 8] = [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0];
+const VERTEX: &str = r#"#version 100
+attribute vec2 vert;
+uniform vec2 size;
+uniform mat3 matrix;
+uniform mat3 tex_matrix;
+varying vec2 v_coords;
+void main() {
+    vec3 px = vec3(vert * size, 1.0);
+    v_coords = (tex_matrix * px).xy;
+    gl_Position = vec4(matrix * px, 1.0);
+}
+"#;
+
+/// `VERTEX` and `shader(body)` linked, what never changes set.
+fn step(gl: &ffi::Gles2, body: &str) -> Result<Step, String> {
+    let fragment = shader(body);
+    // SAFETY: the context is current (`with_context`); every pointer is to memory that lives
+    // through the call, the sources with their lengths, the names ending in 0.
+    unsafe {
+        let program = gl.CreateProgram();
+        for (kind, src) in [(ffi::VERTEX_SHADER, VERTEX), (ffi::FRAGMENT_SHADER, fragment.as_str())] {
+            let one = gl.CreateShader(kind);
+            gl.ShaderSource(one, 1, &src.as_ptr().cast(), &(src.len() as i32));
+            gl.CompileShader(one);
+            gl.AttachShader(program, one);
+            // It goes with the program.
+            gl.DeleteShader(one);
+        }
+        gl.BindAttribLocation(program, 0, c"vert".as_ptr().cast());
+        gl.LinkProgram(program);
+        let mut linked = 0;
+        gl.GetProgramiv(program, ffi::LINK_STATUS, &mut linked);
+        if linked == 0 {
+            gl.DeleteProgram(program);
+            return Err("a step of the filter does not link".into());
+        }
+        let at = |name: &std::ffi::CStr| gl.GetUniformLocation(program, name.as_ptr().cast());
+        gl.UseProgram(program);
+        gl.Uniform1i(at(c"tex"), 0);
+        gl.Uniform1f(at(c"alpha"), 1.0);
+        gl.UseProgram(0);
+        Ok(Step { program, size: at(c"size"), matrix: at(c"matrix"), tex_matrix: at(c"tex_matrix"), off: at(c"off"), sat: at(c"sat") })
+    }
 }
 
 /// The texture programs' frame, as Smithay's texture shader has it (as
@@ -1800,11 +1875,8 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
     if r.egl_context().user_data().get::<Failed>().is_some() {
         return false;
     }
-    let off = || UniformName::new("off", UniformType::_2f);
     let made = (|| -> Result<Programs, String> {
-        let down = r.compile_custom_texture_shader(shader(DOWN), &[off()]).map_err(|e| e.to_string())?;
-        let up = r.compile_custom_texture_shader(shader(UP), &[off()]).map_err(|e| e.to_string())?;
-        let last = r.compile_custom_texture_shader(shader(LAST), &[off(), UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
+        let (down, up, last) = r.with_context(|gl| Ok::<_, String>((step(gl, DOWN)?, step(gl, UP)?, step(gl, LAST)?))).map_err(|e| e.to_string())??;
         let cut = r
             .compile_custom_texture_shader(
                 shader(CUT),
@@ -1845,26 +1917,115 @@ fn halved(s: Size<i32, Physical>, k: u32) -> Size<i32, Physical> {
     (w, h).into()
 }
 
-/// One pass of the filter: `src` (its part `from`, in its texels) drawn
-/// into the whole of `dst` with `program`, opaque.
-fn pass(r: &mut GlesRenderer, src: &GlesTexture, from: Rectangle<f64, BufferCoords>, dst: &mut GlesTexture, program: &GlesTexProgram, uniforms: Vec<Uniform<'static>>) -> Result<(), String> {
-    let size: Size<i32, Physical> = (dst.size().w, dst.size().h).into();
-    let mut target = r.bind(dst).map_err(|e| format!("{e:?}"))?;
-    let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
-    let all = [Rectangle::from_size(size)];
-    let res = frame.render_texture_from_to(src, from, Rectangle::from_size(size), &all, &all, Transform::Normal, 1.0, Some(program), &uniforms);
-    res.map_err(|e| format!("{e:?}"))?;
-    let _ = frame.finish().map_err(|e| format!("{e:?}"))?;
-    Ok(())
+/// One step of the filter: `src` (its part `from`, in its texels) drawn into the whole of
+/// `dst` with `step`, opaque, its taps `off` away (in the texture's coordinates).
+struct Draw<'a> {
+    src: &'a GlesTexture,
+    from: Rectangle<f64, BufferCoords>,
+    dst: &'a GlesTexture,
+    step: Step,
+    off: [f32; 2],
+}
+
+/// The filter's steps in one go: our own GL calls, with nothing handed over to the graphics
+/// card between them, no fence and no flush. The next thing that is, the compositor's frame in
+/// this same context, takes them along. `fail`: the check's, stops in the middle.
+///
+/// What the library expects back: it sets the viewport, the scissor test, blending, its program
+/// and its textures' filters anew for what it draws, and binds its target in every frame; the
+/// vertex array and the texture unit are left as it leaves them, unused and unbound.
+fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), String> {
+    let divisors = r.capabilities().contains(&Capability::Instancing);
+    r.with_context(|gl| {
+        // SAFETY: the context is current (`with_context`); the textures and programs live in it
+        // and are held through the calls; `QUAD` is static and read only while the array is on.
+        unsafe {
+            // Errors from before are not this blur's. A few turns at most: a lost context
+            // says so for ever.
+            for _ in 0..8 {
+                if gl.GetError() == ffi::NO_ERROR {
+                    break;
+                }
+            }
+            // OpenGL ES 3 has the word for "what is in there does not matter".
+            let version = gl.GetString(ffi::VERSION);
+            let discards = !version.is_null() && !std::ffi::CStr::from_ptr(version.cast()).to_bytes().starts_with(b"OpenGL ES 2");
+            let mut fbo = 0;
+            gl.GenFramebuffers(1, &mut fbo);
+            gl.BindFramebuffer(ffi::FRAMEBUFFER, fbo);
+            gl.Disable(ffi::SCISSOR_TEST);
+            gl.Disable(ffi::BLEND);
+            gl.ActiveTexture(ffi::TEXTURE0);
+            gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
+            gl.EnableVertexAttribArray(0);
+            gl.VertexAttribPointer(0, 2, ffi::FLOAT, ffi::FALSE, 0, QUAD.as_ptr().cast());
+            if divisors {
+                // The library's last draw may have left this one stepping once a rectangle.
+                gl.VertexAttribDivisor(0, 0);
+            }
+            let mut res = Ok(());
+            for (k, d) in draws.iter().enumerate() {
+                if fail && k == draws.len() / 2 {
+                    res = Err("made to fail by the check".to_string());
+                    break;
+                }
+                gl.FramebufferTexture2D(ffi::FRAMEBUFFER, ffi::COLOR_ATTACHMENT0, ffi::TEXTURE_2D, d.dst.tex_id(), 0);
+                if gl.CheckFramebufferStatus(ffi::FRAMEBUFFER) != ffi::FRAMEBUFFER_COMPLETE {
+                    res = Err("a picture of the filter cannot be drawn into".to_string());
+                    break;
+                }
+                // A card that draws in tiles loads a target's old pixels, unless it is told
+                // that they do not matter. The quad writes every one.
+                if discards {
+                    gl.InvalidateFramebuffer(ffi::FRAMEBUFFER, 1, &ffi::COLOR_ATTACHMENT0);
+                }
+                gl.Viewport(0, 0, d.dst.size().w, d.dst.size().h);
+                gl.UseProgram(d.step.program);
+                let (w, h) = (d.dst.size().w as f32, d.dst.size().h as f32);
+                // Columns: pixels to clip space, and pixels to the part of the source shown.
+                let matrix = [2.0 / w, 0.0, 0.0, 0.0, 2.0 / h, 0.0, -1.0, -1.0, 1.0];
+                let tex = d.src.size();
+                let axis = |loc: f64, size: f64, tex: i32, dst: i32| {
+                    let one = (1.0 / f64::from(tex)) as f32;
+                    (one * (size / f64::from(dst)) as f32, one * loc as f32)
+                };
+                let (sx, x) = axis(d.from.loc.x, d.from.size.w, tex.w, d.dst.size().w);
+                let (sy, y) = axis(d.from.loc.y, d.from.size.h, tex.h, d.dst.size().h);
+                let tex_matrix = [sx, 0.0, 0.0, 0.0, sy, 0.0, x, y, 1.0];
+                gl.Uniform2f(d.step.size, w, h);
+                gl.UniformMatrix3fv(d.step.matrix, 1, ffi::FALSE, matrix.as_ptr());
+                gl.UniformMatrix3fv(d.step.tex_matrix, 1, ffi::FALSE, tex_matrix.as_ptr());
+                gl.Uniform2f(d.step.off, d.off[0], d.off[1]);
+                gl.Uniform1f(d.step.sat, SATURATION);
+                gl.BindTexture(ffi::TEXTURE_2D, d.src.tex_id());
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
+                gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
+            }
+            gl.BindTexture(ffi::TEXTURE_2D, 0);
+            gl.DisableVertexAttribArray(0);
+            gl.BindFramebuffer(ffi::FRAMEBUFFER, 0);
+            gl.DeleteFramebuffers(1, &fbo);
+            let error = gl.GetError();
+            if res.is_ok() && error != ffi::NO_ERROR {
+                res = Err(format!("GL error {error:#x} in the filter"));
+            }
+            res
+        }
+    })
+    .map_err(|e| format!("{e:?}"))?
 }
 
 /// The blur of what is behind (`behind`, front to back) within `region`,
-/// cropped to `at`, saturated (OpenGL ES).
+/// cropped to `at`, saturated (OpenGL ES). Written into `old` when it is of
+/// `at`'s size and nothing else holds it. `pieces`: counts what is handed over.
 fn blur_gles(
     r: &mut GlesRenderer,
     behind: &[OutElem<GlesRenderer>],
     job: &Job<'_>,
     chain: &mut Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
+    old: Option<GlesTexture>,
+    pieces: &mut u64,
 ) -> Result<GlesTexture, String> {
     let (region, at, scale) = (job.region, job.at, job.scale);
     let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
@@ -1883,29 +2044,34 @@ fn blur_gles(
     {
         let mut target = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}"))?;
         draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale)?;
+        // One frame of the library's.
+        *pieces += 1;
     }
+    let out = match old.and_then(|mut t| (t.size() == buffer(at.size) && t.is_unique_reference()).then_some(t)) {
+        Some(t) => t,
+        None => Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(at.size)).map_err(|e| format!("{e:?}"))?,
+    };
     let whole = |t: &GlesTexture| Rectangle::<f64, BufferCoords>::from_size((t.size().w as f64, t.size().h as f64).into());
     let off = |t: &GlesTexture, o: f32| [o / t.size().w as f32, o / t.size().h as f32];
+    let mut draws = Vec::with_capacity(2 * n as usize);
     for k in 1..=n as usize {
-        let (a, b) = levels.split_at_mut(k);
-        let src = &a[k - 1];
-        pass(r, src, whole(src), &mut b[0], &p.down, vec![Uniform::new("off", off(src, o))])?;
+        let src = &levels[k - 1];
+        draws.push(Draw { src, from: whole(src), dst: &levels[k], step: p.down, off: off(src, o) });
     }
     for k in (1..n as usize).rev() {
-        let (a, b) = levels.split_at_mut(k + 1);
-        let src = &b[0];
-        pass(r, src, whole(src), &mut a[k], &p.up, vec![Uniform::new("off", off(src, o / 2.0))])?;
+        let src = &levels[k + 1];
+        draws.push(Draw { src, from: whole(src), dst: &levels[k], step: p.up, off: off(src, o / 2.0) });
     }
-    // The last doubling, from the first halving's texels of the box, into
-    // a new picture of the box (the stale one was dropped before: the prepass).
-    let mut out = Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(at.size)).map_err(|e| format!("{e:?}"))?;
+    // The last doubling, from the first halving's texels of the box, into the picture of the box.
     let src = &levels[n.min(1) as usize];
     let k = (size.w as f64 / src.size().w as f64, size.h as f64 / src.size().h as f64);
     let from = Rectangle::<f64, BufferCoords>::new(
         (at.loc.x.saturating_sub(region.loc.x) as f64 / k.0, at.loc.y.saturating_sub(region.loc.y) as f64 / k.1).into(),
         (at.size.w as f64 / k.0, at.size.h as f64 / k.1).into(),
     );
-    pass(r, src, from, &mut out, &p.last, vec![Uniform::new("off", off(src, o / 2.0)), Uniform::new("sat", SATURATION)])?;
+    draws.push(Draw { src, from, dst: &out, step: p.last, off: off(src, o / 2.0) });
+    filter(r, &draws, job.fail)?;
+    drop(draws);
     Ok(out)
 }
 
@@ -1917,6 +2083,9 @@ fn blur_pixman(
     job: &Job<'_>,
     scratch: &mut Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
 ) -> Result<PixmanTexture, String> {
+    if job.fail {
+        return Err("made to fail by the check".into());
+    }
     let (region, at) = (job.region, job.at);
     let size = region.size;
     if scratch.as_ref().is_none_or(|(s, _)| *s != size) {
