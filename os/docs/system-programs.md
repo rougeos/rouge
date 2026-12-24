@@ -53,4 +53,6 @@ The state at a start is the argument of `load` in the loader's unit.
 
 If loading fails (a kernel without `BPF_LSM` or BTF, for example one swapped in with `swap-kernel`), the start goes on, the unit is failed, and one line in the journal begins `NOT ENFORCED`.
 
+One value the rule takes from the kernel is not in those types: `FMODE_BACKING`, a macro. A kernel update could move it with no build error, and the rule would then judge the wrong file under an overlay. After a kernel update, tests SP2 and SP3 are what checks it.
+
 The kernel's types (`vmlinux.h`) are made in the build from the image's own kernel; the program is relocated at load (CO-RE).

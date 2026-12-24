@@ -28,6 +28,7 @@ extern int bpf_path_d_path(const struct path *path, char *buf, size_t size) __ks
 #define PROT_EXEC 4
 #define VM_EXEC 4
 // A file the kernel opened for itself on a lower layer of an overlay.
+// A macro, so not in BTF: SP2 and SP3 check it after a kernel update.
 #define FMODE_BACKING (1 << 24)
 #define TMPFS_MAGIC 0x01021994
 #define S_IFMT 00170000
