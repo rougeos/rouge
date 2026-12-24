@@ -1183,17 +1183,22 @@ function handle(m: any, traced = false) {
       case "input":
         node.nativeValue = m.v;
         node.seq = m.seq;
-        p.onChangeText?.(m.v);
-        p.onChange?.({ type: "change", target: { value: m.v }, nativeEvent: { text: m.v } });
-        if (p.value !== undefined) {
-          pendingInputs.add(node);
-          setTimeout(() => {
-            // A controlled field whose value did not follow the edit (the app rejected it) is
-            // reset to the app's value, as React DOM does.
-            for (const n of pendingInputs) syncInput(n, n.props.value);
-            pendingInputs.clear();
-            flush();
-          }, 0);
+        try {
+          p.onChangeText?.(m.v);
+          p.onChange?.({ type: "change", target: { value: m.v }, nativeEvent: { text: m.v } });
+        } finally {
+          // Also after a handler that threw, which refuses the edit as much as one that keeps the
+          // value does.
+          if (p.value !== undefined) {
+            pendingInputs.add(node);
+            setTimeout(() => {
+              // A controlled field whose value did not follow the edit (the app rejected it) is
+              // reset to the app's value, as React DOM does.
+              for (const n of pendingInputs) syncInput(n, n.props.value);
+              pendingInputs.clear();
+              flush();
+            }, 0);
+          }
         }
         break;
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;

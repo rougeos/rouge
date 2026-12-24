@@ -99,6 +99,11 @@ Each entry says what changed, and one of:
   - A branch that adds a part to the behavior checks merges `main` first. A part may be in any shard, also one
     that needs our compositor.
   - `kit/tests/tools/ci wait` ends at the first red job and says what still runs. `ci wait --rest` reads the others.
+- **Note. A controlled field whose change handler throws is corrected** (T1221). When `onChangeText` or
+  `onChange` of a field with a `value` threw at once, the field kept showing the refused text while the app
+  held the old one. It now shows the app's value again, as when a handler keeps the value: the caret at the
+  end of the text. The error is logged as before, and an uncontrolled field keeps the text. Nothing to
+  change; an app needs no way around it.
 
 ## 2026-12-23
 
