@@ -3246,7 +3246,7 @@ def late_pass(renderer, target, work):
         check(len(after) >= 60 and half < 25,
               f"{renderer}: beside a window that moves, an app that answers in 4 ms is on the screen at the next refresh: "
               f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
-        check(abs(middle(told)) < 5, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
+        check(abs(middle(told)) < 3, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
         check(unshown <= 1, f"{renderer}: and its frames are not drawn over before they are shown, but for one as it begins: {unshown} were not (T1390)")
         # A pass that is suddenly long, and every one after it.
         passes_wait()
