@@ -199,6 +199,23 @@ eight (T872):
 
 Checked by `long-press.*` in the behaviour suite.
 
+### A row's place, for assistive technology
+
+A list draws only the rows near its view, and only those exist for a screen reader. Each says its true
+place and how many rows there are ("row 18 of 40"), and it does so by itself: the row is the one element
+in its slot with the role `row`, `option`, `treeitem`, `listitem` or `article`, however many boxes stand
+around it.
+
+- A row that is no item, such as a heading between them, is left out of the count with `countedField`:
+  the name of a record field that is `true` for the rows that count. `Sidebar` does this for its headings.
+- Two such elements in one row, as in a grid of cards, have no place: which of them is the row is not known.
+- The places are worked out only while something reads the window.
+- On macOS a list box over a template list (`List`) is told as an outline and its options as rows, as the
+  system's own lists are (`Tree::mac_role`). VoiceOver finds a row that was not there before by the index
+  it states, and asks that only of rows. A row says its `aria-label` alone, so nothing inside it is told
+  there. The place is said as VoiceOver steps into the list, and not at each row, as in the system's own
+  table. A select's list is a menu, and a list where nothing can be chosen (`role="list"`) keeps its role.
+
 ### A row for assistive technology
 
 `Table` and `List` do this (T947); a list of your own that selects says it on the row's element:
@@ -228,6 +245,19 @@ Checked by `long-press.*` in the behaviour suite.
   Open does nothing on any row: the draft, the field and the selection stay.
 
 Checked by `table-open.*` in the behaviour suite.
+
+### Results under a field, for assistive technology
+
+Where the arrow keys choose a row while the focus stays in a field above it, as in a launcher, the field
+names the chosen row with `aria-activedescendant`: the `testID` of the row's element. The row has the role
+`option`, in a `listbox`, and `aria-selected`.
+
+- VoiceOver says the row and its place at each arrow key, and the new first result after a letter. Orca, on
+  Linux, says the row by its name. Without `aria-activedescendant` VoiceOver says nothing of it.
+- While a row is named the reader follows the row, so on macOS a letter typed is not repeated by VoiceOver.
+  Name no row while none is chosen.
+
+Checked by `assistive.chosen` and `os.mac.reader-rows.chosen` (T1122).
 
 ### Three rows in the template form
 
@@ -529,9 +559,7 @@ elements scattered in memory, and on arm64 they took about 5 percent longer to d
 - **Selection and keyboard navigation:** selection as a record field (spec 10: UI state lives in
   tables) bound to the `selected` state; arrow keys move it in the core and report it as an
   event, so moving through ten thousand rows needs no JavaScript per key.
-- **Accessibility and agents:** the list reports its row count and each mounted row its position
-  (set size and position in set) so assistive technology and agents know about rows that are not
-  mounted; the inspect interface can answer "row 7000" from the records without mounting it.
+- **Agents:** the inspect interface can answer "row 7000" from the records without mounting it.
 - **More events:** toggle, context menu and drag carry the record key the same way as press.
 - **The Rust interface** (`crates/kit`): the same template type, built by a Rust function that
   returns elements with bindings (`text(field("name"))`), or, since Rust rows are native anyway,

@@ -259,7 +259,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let c = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
             match &p.glyph {
                 Some(g) => rune::icon(icons::drawing(g, p.stroke.unwrap_or(2.0), p.filled), size).color(color(c)),
-                None => el().size(size, size),
+                // No glyph: its room alone. A reader is told nothing of it: VoiceOver reads a row by the
+                // first thing in it, and said nothing for a sidebar's row without an icon.
+                None => el().size(size, size).role(role(Role::None)),
             }
         }
         Kind::Input => {
@@ -504,11 +506,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::view_size::followed(e, n, id, h.slot);
     }
     // Semantics and events
-    // On macOS a select's list is told as a menu, its chosen option as the item with the check.
+    // On macOS a select's list is told as a menu, its chosen option as the item with the check, and
+    // any other list as an outline, whose rows say their label alone.
     let told = if cfg!(target_os = "macos") { tree.mac_role(id) } else { p.role };
     let is_menu_choice = told == Some(Role::MenuItem) && p.role == Some(Role::Option);
     if let Some(r) = told {
         e = e.role(role(r))
+    }
+    if cfg!(target_os = "macos") && tree.is_in_mac_row(id) {
+        e = e.a11y_hidden()
     }
     if let Some(l) = &p.label {
         e = e.label(l.clone())
