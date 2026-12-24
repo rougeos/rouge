@@ -234,6 +234,9 @@ dialog has done its work: the app that asked cannot use it once more, with a tok
 windows, on the bar or in the dock brings that window forward, as always. So does one in the launcher or in a menu,
 although the keyboard is given back to the dialog as those close: that ends no press.
 
+**While an app opens** (T455), a dialog takes the keyboard only if nobody had it. That ends no press either: the last one
+started that app, and its window still comes forward.
+
 **The token.** The portal's file request has none: its public description, version 4, lists no such option **(R)**. So
 the dialog of an app that asks through the portal always goes by the rule above. If Files is given a token by another
 way, there is nothing to add. Files uses it for the dialog's window before showing it, and the compositor reads it where

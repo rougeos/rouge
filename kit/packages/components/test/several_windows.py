@@ -209,13 +209,13 @@ class Ours:
 class Several:
     """The app, started on one side."""
 
-    def __init__(self, work, side, label, kit=KEPT, ids="a", args=(), env=None):
+    def __init__(self, work, side, label, kit=KEPT, ids="a", args=(), env=None, n=0):
         self.side = side
         where = folder(work, f"{side.name}-{label}", kit)
         self.out, self.sock = os.path.join(where, "events.jsonl"), os.path.join(where, "app.sock")
         extra = {"SEVERAL_OUT": self.out, "SEVERAL_SOCK": self.sock, "SEVERAL_IDS": ids, "WAYLAND_DEBUG": "client", **TRACED, **side.env, **(env or {})}
         # It owns its name on the bus, for a launch that reaches it.
-        self.a = App(bundle=BUNDLE, size=None, n=0, painter="cpu", cwd=where, args=args, env={"KIT_NEW_INSTANCE": None, **extra})
+        self.a = App(bundle=BUNDLE, size=None, n=n, painter="cpu", cwd=where, args=args, env={"KIT_NEW_INSTANCE": None, **extra})
         if ids and not args:
             self.a.wait_first_frame(30)
         if not wait_for(lambda: os.path.exists(self.sock) or self.a.p.poll() is not None, 30, 0.01) or self.a.p.poll() is not None:
@@ -240,12 +240,12 @@ class Several:
     def window(self, id):
         return self.windows().get(f"Window {id}")
 
-    def events(self, kind, **want):
+    def events(self, event, /, **want):
         try:
             all_ = [json.loads(l) for l in open(self.out).read().splitlines() if l.endswith("}")]
         except OSError:
             return []
-        return [e for e in all_ if e["event"] == kind and all(e.get(k) == v for k, v in want.items())]
+        return [e for e in all_ if e["event"] == event and all(e.get(k) == v for k, v in want.items())]
 
     def closed(self):
         return [e["id"] for e in self.events("window-closed")]
@@ -707,7 +707,7 @@ def comes_forward(work, side):
     if side.name != "ours":
         return
     at = "several.ours"
-    other = Several(work, side, "asker", kit=ASKER, ids="other")
+    other = Several(work, side, "asker", kit=ASKER, ids="other", n=1)
     # At the bottom left, where no window of the app's covers its corner.
     w = other.window("other")
     side.drag(w["x"] + 100, w["y"] + 12, (10 - w["x"], 410 - w["y"]))

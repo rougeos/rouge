@@ -10,7 +10,7 @@
 //! - **Who had it** is noted once, as the app is started (`Comp::keyboard_had`):
 //!   whether somebody had the keyboard, and which window. Somebody had it, also
 //!   if that window goes since, or went under the launcher or a menu.
-//! - **It is given back** (`Comp::window_back`) to that window if it is on the
+//! - **It is given back** (`Comp::give_back`) to that window if it is on the
 //!   screen, where it stands (its dialogs stay over it), else to the next one
 //!   (`next_window`), and to nobody if nobody had it. A dialog that holds the
 //!   window by then has it in its place (dialogs.rs).
@@ -226,13 +226,8 @@ impl Comp {
     pub fn opening_over(&mut self, by: &str) {
         let Some(w) = self.opening_end() else { return };
         tracing::debug!("an app opens no longer: {by}");
-        if !w.is_taken {
-            return;
-        }
-        match self.window_back(w.had.as_ref()) {
-            Some(b) if b.toplevel().map(|t| t.wl_surface()) == w.had.as_ref() => self.focus_in_place(&b),
-            Some(b) => self.focus_window(&b),
-            None => self.feed_sync(),
+        if w.is_taken && !self.give_back(w.had.as_ref()) {
+            self.feed_sync();
         }
     }
 }
