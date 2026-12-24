@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:53Z
+updated: 2026-12-24T06:04Z
 blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
@@ -61,3 +61,5 @@ Show when an update is installed while the earlier version is still running. Kee
   - Prefer the returned job ID for matching an action, as a personal job may have come from another caller. Keep a replacement watch separate from its predecessor. A later percentage may legitimately be lower.
 - 2026-12-24T05:45Z T1261 brings the read-only job stream from Kit into Store. Show current progress without assuming it can only rise. Check actions separately against a fresh active page and installation evidence.
 - 2026-12-24T05:53Z The Store job reader in T1261 keeps one subscription for the Store. T1264 will compare the exact offer and the latest reading before starting an installation. A lost reply needs local observation and a fresh explicit press before another write.
+- 2026-12-24T06:04Z T1264 started two independent generated downloads without blocking another app. Following a lost reply, my socket saw only one local Watch and inventory check. T1268 follows Cancel through its acknowledged job.
+  - Keep the installation controller mounted above the app pages. Other windows and real installs still need a check with the signed Store.
