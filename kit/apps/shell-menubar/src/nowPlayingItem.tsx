@@ -16,6 +16,14 @@
 // spectrum (step 4). What plays going away with the panel out: the panel goes back first, then the
 // item leaves.
 //
+// On a display with a camera housing (the prototype's NowPlayingNotch, T313; the owner, 2026-12-21: "a
+// dynamic island kind of feel, where we show the art on the left of the notch and the visualizer on the
+// right") the item goes around the housing: the artwork before it, and the same room kept after it for
+// the level. The rest is the same code: the panel, a change in its place, and the way back (the owner,
+// 2026-12-22: "The expand now playing animation is completely different in Notch mode, there's no reason
+// why. It should be the same code."). A new song's title shows under the housing for a moment
+// (NowPlayingNewSong); the artwork in the bar moves down into it and fades meanwhile.
+//
 // It takes the pointer by regions (the bar's surface): the item always, the bar above the panel and
 // the gap under it while the panel is out, and the panel itself.
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
@@ -23,17 +31,21 @@ import { tiwi } from "@rouge-kit/style";
 import { native } from "@rouge-kit/react";
 import { t, type Text } from "@rouge-kit/intl";
 import { Pressable } from "@rouge-kit/components";
+import type { BarShape } from "./barShape.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
+import { NowPlayingNewSong } from "./nowPlayingNewSong.tsx";
 import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
-import { BAR_HEIGHT } from "./topBar.tsx";
+import { useNewSong } from "./useNewSong.ts";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
 import {
   NOW_PLAYING_BLUR,
   NOW_PLAYING_GROW,
+  NOW_PLAYING_HOUSING,
   NOW_PLAYING_ITEM_GUESS,
   NOW_PLAYING_ITEM_MAX,
+  NOW_PLAYING_NEW_SONG,
   NOW_PLAYING_SPRING,
   NOW_PLAYING_START_PAD,
   nowPlayingCover,
@@ -47,6 +59,7 @@ import { overlayBoxes } from "./overlay.ts";
 //
 
 interface NowPlayingItemProps {
+  readonly shape: BarShape;
   /** What plays; undefined with nothing to show. */
   readonly nowPlaying: NowPlaying | undefined;
   /** A system change's pill holds the space under the bar. */
@@ -87,7 +100,6 @@ const Middle = tiwi.view`
   absolute
   top-0
   inset-x-0
-  h-7
   flex
   flex-row
   items-center
@@ -133,13 +145,24 @@ const Item = tiwi(Pressable)`
   flex
   flex-row
   items-center
-  gap-2
-  h-[22px]
-  px-2
-  rounded-md
-  corner-continuous
-  active:bg-white/12
+
+  ${{
+    place: {
+      bar: `
+        gap-2
+        h-[22px]
+        px-2
+        rounded-md
+        corner-continuous
+        active:bg-white/12
+      `,
+      housing: `px-2`,
+    },
+  }}
 `;
+
+// What the camera housing covers, and the level's room after it.
+const Room = tiwi.view``;
 
 //
 // Functions.
@@ -160,7 +183,7 @@ const labelOf = (n: NowPlaying): Text =>
 //
 
 export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
-  const { nowPlaying, isPanelBlocked, isPanelHeld, overlay, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
+  const { shape, nowPlaying, isPanelBlocked, isPanelHeld, overlay, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
   const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(isPanelBlocked, isPanelHeld);
   const isShown = nowPlaying !== undefined;
   const isReplaced = overlay !== undefined;
@@ -175,6 +198,10 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
     setBeenHidden(true);
   }
   const isExpanded = isShown && isOut;
+  const { height, housing } = shape;
+  const { art, gap } = NOW_PLAYING_HOUSING;
+  const hasHousing = housing !== undefined;
+  const isNewSongShown = useNewSong(nowPlaying, isPanelBlocked || isReplaced, isExpanded) && hasHousing;
 
   // What plays going away with the panel out: the item stays, as it was, until the panel has gone
   // back into it, then leaves. The pointer's places are forgotten with it, so that what plays next
@@ -238,9 +265,9 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
     onPress();
   };
   const w = width ?? 0;
-  const fromW = size[0] + 2 * NOW_PLAYING_START_PAD;
-  const from = { x: (w - fromW) / 2, y: 0, w: fromW, h: BAR_HEIGHT };
-  const to = nowPlayingPanelBox(w);
+  const fromW = size[0] + (hasHousing ? 0 : 2 * NOW_PLAYING_START_PAD);
+  const from = { x: (w - fromW) / 2, y: 0, w: fromW, h: height };
+  const to = nowPlayingPanelBox(w, height);
 
   // While a change is in the panel's place the item is where it stands in the bar, and until it has
   // faded out again after it: it fades there, and moves only with a shape that comes from it.
@@ -259,9 +286,12 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
   // the start of the way out, back in as the panel's content fades on the way back.
   const p = isGrown && isExpanded && !isStill && width !== undefined ? 1 : 0;
   const scale = 1 + (to.w / from.w - 1) * p;
-  const away = { off: [(to.x + to.w / 2 - (from.x + from.w / 2)) * p, (to.y + to.h / 2 - (from.y + from.h / 2)) * p], scale };
-  const shown = isItemShown || isReplaced ? 1 : 0;
-  const pill = overlayBoxes(w);
+  const down = isNewSongShown ? NOW_PLAYING_NEW_SONG.away : 0;
+  const away = { off: [(to.x + to.w / 2 - (from.x + from.w / 2)) * p, (to.y + to.h / 2 - (from.y + from.h / 2)) * p + down], scale };
+  const shown = (isItemShown || isReplaced) && !isNewSongShown ? 1 : 0;
+  // Around a housing no text changes the item's size, so its moves need no moment to start from.
+  const isAnimated = isMoving || hasHousing;
+  const pill = overlayBoxes(w, height);
 
   const panelOf = kept === undefined ? null : (
     <NowPlayingPanel nowPlaying={kept} footer={footer} testID={`${testID}-panel`} onPrevious={onPrevious} onPlayPause={onPlayPause} onNext={onNext} />
@@ -283,22 +313,37 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
           {panelOf}
         </NowPlayingExpanded>
       )}
+      {hasHousing && drawn !== undefined ? (
+        <NowPlayingNewSong nowPlaying={drawn} isShown={isNewSongShown} barHeight={height} housing={housing} testID={`${testID}-new-song`} />
+      ) : null}
       {isExpanded && width !== undefined ? <Gap role="none" takesPointer style={{ abs: [to.x, 0], w: to.w, h: to.y + 1 }} onHoverChange={onGapHover} /> : null}
-      <Middle role="none">
+      <Middle role="none" style={{ h: height }}>
         {drawn === undefined ? null : (
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} takesPointer testID={`${testID}-place`} onHoverChange={onPlaceHover}>
-            <Away role="none" spring={isMoving && !isStill ? NOW_PLAYING_SPRING : undefined} style={away}>
-              <AwayFade role="none" $time={isMoving ? "moving" : "still"} style={{ opacity: shown, blur: NOW_PLAYING_BLUR * (1 - shown) }}>
-                <Item label={labelOf(drawn)} popup="dialog" isOpen={isExpanded && !isReplaced} testID={`${testID}-item`} onPress={onItemPress}>
-                  <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={16} />
-                  <NowPlayingTitle
-                    title={drawn.title}
-                    artist={drawn.artist}
-                    lines="one"
-                    maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8}
-                    isDim={!drawn.isPlaying}
-                    testID={`${testID}-text`}
-                  />
+            <Away role="none" spring={isAnimated && !isStill ? NOW_PLAYING_SPRING : undefined} style={away}>
+              <AwayFade role="none" $time={isAnimated ? "moving" : "still"} style={{ opacity: shown, blur: NOW_PLAYING_BLUR * (1 - shown) }}>
+                <Item
+                  $place={hasHousing ? "housing" : "bar"}
+                  label={labelOf(drawn)}
+                  popup="dialog"
+                  isOpen={isExpanded && !isReplaced}
+                  testID={`${testID}-item`}
+                  style={hasHousing ? { h: height } : undefined}
+                  onPress={onItemPress}
+                >
+                  <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={hasHousing ? art : 16} />
+                  {hasHousing ? (
+                    <Room role="none" style={{ w: housing + 2 * gap + art }} />
+                  ) : (
+                    <NowPlayingTitle
+                      title={drawn.title}
+                      artist={drawn.artist}
+                      lines="one"
+                      maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8}
+                      isDim={!drawn.isPlaying}
+                      testID={`${testID}-text`}
+                    />
+                  )}
                 </Item>
               </AwayFade>
             </Away>

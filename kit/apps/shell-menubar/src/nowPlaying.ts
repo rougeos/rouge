@@ -3,7 +3,6 @@
 // nowPlayingExpanded.tsx and nowPlayingPanel.tsx), its values copied as the owner settled them;
 // what the real data changes is said where it is (README, "Now playing").
 import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
-import { BAR_HEIGHT } from "./topBar.tsx";
 
 //
 // Types.
@@ -81,6 +80,14 @@ export const NOW_PLAYING_START_PAD = 6;
 export const NOW_PLAYING_ITEM_MAX = 380;
 export const NOW_PLAYING_ITEM_GUESS: readonly [number, number] = [236, 22];
 
+/** Beside a camera housing (the prototype's NowPlayingNotch, T313): the artwork's side, and
+ *  the space between it and the housing. The same is kept after the housing, for the level (step 4). */
+export const NOW_PLAYING_HOUSING = { art: 18, gap: 10 } as const;
+
+/** Under it, the new song's title: how far the shape reaches below the bar, the widest the text is,
+ *  how long it stays, and how far the artwork in the bar moves down into it. */
+export const NOW_PLAYING_NEW_SONG = { drop: 26, max: 300, stayMs: 3000, away: 8 } as const;
+
 /** How far an arrow key moves the position, in seconds, for assistive technology (ten times that
  *  for Page Up and Page Down). */
 export const NOW_PLAYING_SEEK_STEP = 5;
@@ -108,10 +115,10 @@ export const nowPlayingCover = (nowPlaying: NowPlaying): NowPlayingCover => {
   return NOW_PLAYING_COVERS[((hash ^ (hash >>> 16)) >>> 0) % NOW_PLAYING_COVERS.length] ?? "ember";
 };
 
-/** Where the panel rests, on a surface of this width. */
-export const nowPlayingPanelBox = (width: number): NowPlayingBox => ({
+/** Where the panel rests, on a surface of this width with a bar of this height. */
+export const nowPlayingPanelBox = (width: number, barHeight: number): NowPlayingBox => ({
   x: Math.round((width - NOW_PLAYING_PANEL.w) / 2),
-  y: BAR_HEIGHT + NOW_PLAYING_PANEL.gap,
+  y: barHeight + NOW_PLAYING_PANEL.gap,
   w: NOW_PLAYING_PANEL.w,
   h: NOW_PLAYING_PANEL.h,
 });

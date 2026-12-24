@@ -18,6 +18,8 @@ import type { NowPlayingCover } from "./nowPlaying.ts";
 /** Each half of the flip, in milliseconds. */
 const HALF_MS = 160;
 
+const SIZES = { 16: "small", 18: "medium", 40: "large" } as const;
+
 //
 // Props.
 //
@@ -25,8 +27,8 @@ const HALF_MS = 160;
 interface NowPlayingArtworkProps {
   /** The colors of the track's gradient. */
   readonly cover: NowPlayingCover;
-  /** Its side, in points: 16 in the bar, 40 in the panel. */
-  readonly size: 16 | 40;
+  /** Its side, in points: 16 in the bar, 18 beside a camera housing and under it, 40 in the panel. */
+  readonly size: keyof typeof SIZES;
 }
 
 //
@@ -42,6 +44,10 @@ const Frame = tiwi.view`
       small: `
         w-4
         h-4
+      `,
+      medium: `
+        w-[18px]
+        h-[18px]
       `,
       large: `
         w-10
@@ -63,6 +69,7 @@ const Art = tiwi.view`
   ${{
     size: {
       small: "rounded-[3px]",
+      medium: "rounded-[4px]",
       large: "rounded-[8px]",
     },
     cover: {
@@ -88,7 +95,7 @@ const Art = tiwi.view`
 
 export const NowPlayingArtwork: FC<NowPlayingArtworkProps> = props => {
   const { cover, size } = props;
-  const $size = size === 16 ? "small" : "large";
+  const $size = SIZES[size];
 
   // Turn the old one away to its edge, swap it for the new one turned to the other edge at once,
   // then turn that one in.

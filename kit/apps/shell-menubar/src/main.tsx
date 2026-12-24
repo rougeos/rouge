@@ -14,6 +14,7 @@
 // the surface is clear.
 import { render, ShellSurface } from "@rouge-kit/react";
 import { BarCenter } from "./barCenter.tsx";
+import { PLAIN_BAR } from "./barShape.ts";
 import { BAR_SURFACE_HEIGHT } from "./overlay.ts";
 import { BAR_HEIGHT, TopBar } from "./topBar.tsx";
 
@@ -28,7 +29,7 @@ render(
     keyboard="never"
     pointer="regions"
   >
-    <TopBar />
-    <BarCenter />
+    <TopBar shape={PLAIN_BAR} />
+    <BarCenter shape={PLAIN_BAR} />
   </ShellSurface>,
 );

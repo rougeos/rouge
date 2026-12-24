@@ -17,6 +17,7 @@ import { Button, Icon, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BarCenter } from "./barCenter.tsx";
+import { PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
@@ -46,6 +47,7 @@ type Case = "tasks" | "none" | "long" | "marks" | "charging" | "full" | "low" | 
 type Wallpaper = "dark" | "light";
 type Extras = "shown" | "hidden";
 type Center = "rest" | "capsOn" | "capsOff" | "volume" | "volumeMuted" | "volumeFull" | "volumeSilent";
+type Display = "housing" | "plain";
 type Playing = "none" | "playing" | "paused" | "noArtist" | "long" | "stream" | "firstTrack";
 
 interface State {
@@ -60,6 +62,18 @@ interface State {
 
 const GROUP = "Desktop/Menu bar";
 const SCREEN: [number, number] = [1463, 915];
+
+/** A bar around a camera housing, and the housing's height: made up, as T606's. */
+const HOUSING_BAR: BarShape = { height: 36, housing: 220 };
+const HOUSING_H = 34;
+const DISPLAYS: { value: Display; label: string }[] = [
+  { value: "housing", label: "With a Camera Housing" },
+  { value: "plain", label: "Plain" },
+];
+const OUTLINES = [
+  { value: "on", label: "Outlined" },
+  { value: "off", label: "As It Is Seen" },
+];
 
 /** Thursday, January 15, 2026, 4:40 PM in UTC: the prototype's fixed clock. */
 const NOW = Date.UTC(2026, 0, 15, 16, 40);
@@ -387,6 +401,30 @@ const Strip = tiwi.view`
   bg-black
 `;
 
+// The camera housing covers whatever passes under it, as a real one does.
+const HousingPlace = tiwi.view`
+  absolute
+  top-0
+  inset-x-0
+  flex
+  flex-row
+  justify-center
+`;
+
+const Housing = tiwi.view`
+  bg-black
+  rounded-b-[10px]
+  corner-continuous
+
+  ${{
+    outlined: `
+      border-x
+      border-b
+      border-white/30
+    `,
+  }}
+`;
+
 const Controls = tiwi.view`
   flex
   flex-row
@@ -454,9 +492,9 @@ const Screen: FC<ScreenProps> = props => {
   return (
     <ScreenBox role="none" style={{ h: height }}>
       <Fakes fakes={fakesOf(state, center, player)}>
-        <TopBar status={extras} />
+        <TopBar shape={PLAIN_BAR} status={extras} />
         <Area role="none" $wallpaper={wallpaper} />
-        <BarCenter />
+        <BarCenter shape={PLAIN_BAR} />
       </Fakes>
     </ScreenBox>
   );
@@ -647,6 +685,11 @@ export const NowPlayingPanels = entry("Menu bar: now playing panel", () => (
  *  here. The changes come a moment after the press, so that the pointer can be over the bar or the
  *  panel by then. */
 export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
+  const k = useKnobs({
+    display: knob<Display>("housing", ["housing", "plain"]),
+    outline: knob<string>("on", ["on", "off"]),
+  });
+  const shape = k.display === "housing" ? HOUSING_BAR : PLAIN_BAR;
   const [song, setSong] = useState(0);
   const [isPlaying, setPlaying] = useState(true);
   const [position, setPosition] = useState(() => ({ seconds: AT, at: performance.now(), rate: 1 }));
@@ -660,6 +703,9 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
     setSong((song + by + NOW_PLAYING_TRACKS.length) % NOW_PLAYING_TRACKS.length);
     moveTo(0, isPlaying);
   };
+
+  const latestGo = useRef(go);
+  latestGo.current = go;
 
   const tell = (change: SystemChange) => listeners.forEach(l => l(change));
   const volume = (steps: number) => {
@@ -697,11 +743,28 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
     <Page>
       <ScreenBox role="none" style={{ h: 420 }}>
         <Fakes fakes={fakes}>
-          <TopBar />
+          <TopBar shape={shape} />
           <Area role="none" $wallpaper="dark" />
-          <BarCenter />
+          <BarCenter shape={shape} />
         </Fakes>
+        {shape.housing === undefined ? null : (
+          <HousingPlace role="none">
+            <Housing role="none" $outlined={k.outline === "on"} style={{ w: shape.housing, h: HOUSING_H }} />
+          </HousingPlace>
+        )}
       </ScreenBox>
+      <Controls>
+        <Control>
+          <Label>Bar</Label>
+          <SegmentedControl label="Bar" options={DISPLAYS} value={k.display} size="small" testID="try-display" onChange={display => setKnobs({ display })} />
+        </Control>
+        {k.display === "housing" ? (
+          <Control>
+            <Label>Housing</Label>
+            <SegmentedControl label="Housing" options={OUTLINES} value={k.outline} size="small" testID="try-outline" onChange={outline => setKnobs({ outline })} />
+          </Control>
+        ) : null}
+      </Controls>
       <Controls>
         <Label>In 2 seconds, so that the pointer can be over the bar by then:</Label>
         <Button size="small" testID="try-volume" onPress={() => later(() => volume(1))}>Volume up</Button>
@@ -735,20 +798,21 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
         >
           Volume, then Caps Lock
         </Button>
+        <Button size="small" testID="try-next" onPress={() => later(() => latestGo.current(1))}>Next song</Button>
       </Controls>
       <Note>
-        The bar&apos;s own rules and components, over a made-up player and volume. Rest the pointer on the song in the bar: its panel comes out. Press Volume up and go back there within two seconds: the volume takes the panel&apos;s place, and the panel comes back after it if the pointer is still over the bar or where the panel was. Press or drag the line under the song to go to another place in it.
+        The bar&apos;s own rules and components, over a made-up player and volume. Rest the pointer on the song in the bar: its panel comes out. Press Volume up and go back there within two seconds: the volume takes the panel&apos;s place, and the panel comes back after it if the pointer is still over the bar or where the panel was. Press or drag the line under the song to go to another place in it. With a camera housing, the artwork is before it, and a new song&apos;s title shows under it for a moment while the panel is not out. The housing&apos;s size is made up.
       </Note>
     </Page>
   );
-}, { group: GROUP, size: [SCREEN[0] + 48, 420 + 110], padding: 24, background: "sunken" });
+}, { group: GROUP, size: [SCREEN[0] + 48, 420 + 160], padding: 24, background: "sunken" });
 
 /** The three moments at rest when the volume changes while the panel is out: the shape is the same
  *  one, its place under the bar the surface's middle. */
 export const VolumeInThePanelsPlace = entry("Menu bar: the volume in the panel's place", () => {
   const width = 420;
-  const { rest, start } = overlayBoxes(width);
-  const to = nowPlayingPanelBox(width);
+  const { rest, start } = overlayBoxes(width, PLAIN_BAR.height);
+  const to = nowPlayingPanelBox(width, PLAIN_BAR.height);
   const moments = [
     { label: "The panel is out", overlay: undefined },
     { label: "The volume changes: the pill in its place, 1.5 s", overlay: CENTER_CHANGES.volume },

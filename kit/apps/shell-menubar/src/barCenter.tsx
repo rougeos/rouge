@@ -20,14 +20,14 @@ import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { native } from "@rouge-kit/react";
 import { CrossFade } from "@rouge-kit/components";
+import type { BarShape } from "./barShape.ts";
 import { NowPlayingItem } from "./nowPlayingItem.tsx";
 import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
 import { NowPlayingSource } from "./nowPlayingSource.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
-import { BAR_HEIGHT } from "./topBar.tsx";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useNowPlaying } from "./useNowPlaying.ts";
-import { OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_PILL, OVERLAY_START_MS, overlayContentKey, type SystemChange } from "./overlay.ts";
+import { OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_PILL, OVERLAY_START_MS, overlayBoxes, overlayContentKey, type SystemChange } from "./overlay.ts";
 
 //
 // Types.
@@ -40,14 +40,16 @@ type Stage = "start" | "out" | "back" | "gone";
 // Constants.
 //
 
-/** Where the pill rests, and where it grows from: half its size in the middle of the bar. In the
- *  points of the pill's column, as wide as the pill and centered on the screen, on a whole point
- *  (a screen of an odd width in points would put it on a half point, and blur its edges). */
-const TO = { x: 0, y: BAR_HEIGHT + OVERLAY_PILL.gap, w: OVERLAY_PILL.w, h: OVERLAY_PILL.h };
-const FROM = { x: OVERLAY_PILL.w / 4, y: (BAR_HEIGHT - OVERLAY_PILL.h / 2) / 2, w: OVERLAY_PILL.w / 2, h: OVERLAY_PILL.h / 2 };
-
 /** The spring every move of the pill and its content runs on. */
 const SPRING: [number, number] = [OVERLAY_GROW.duration / 1000, OVERLAY_GROW.bounce];
+
+//
+// Props.
+//
+
+interface BarCenterProps {
+  readonly shape: BarShape;
+}
 
 //
 // Style.
@@ -98,7 +100,8 @@ const Fade = tiwi.view`
 // Component.
 //
 
-export const BarCenter: FC = () => {
+export const BarCenter: FC<BarCenterProps> = props => {
+  const { shape } = props;
   const { nowPlaying, onPlayPause, onNext, onPrevious, onSeek } = useNowPlaying();
   const [isPanelWanted, setPanelWanted] = useState(false);
   const [isPanelHeld, setPanelHeld] = useState(false);
@@ -121,7 +124,7 @@ export const BarCenter: FC = () => {
   const place = () => {
     const r = layer.current ? native.rect(layer.current) : null;
     if (r && r[2] > 0) {
-      setLeft(Math.round((r[2] - TO.w) / 2));
+      setLeft(Math.round((r[2] - OVERLAY_PILL.w) / 2));
       return true;
     }
     return false;
@@ -162,6 +165,10 @@ export const BarCenter: FC = () => {
   }, [isOverlayShown]);
 
   const isDrawn = stage !== "gone" && change !== undefined;
+  // Where the pill rests, and where it grows from: half its size in the middle of the bar. In the
+  // points of the pill's column, as wide as the pill and centered on the screen, on a whole point (a
+  // screen of an odd width in points would put it on a half point, and blur its edges).
+  const { rest: to, start: from } = overlayBoxes(OVERLAY_PILL.w, shape.height);
   const p = stage === "out" ? 1 : 0;
   const mix = (a: number, b: number) => a + (b - a) * p;
   const shown = isContentShown ? 1 : 0;
@@ -188,10 +195,10 @@ export const BarCenter: FC = () => {
   return (
     <Layer role="none" ref={layer} measure>
       {isDrawn ? (
-        <Column role="none" style={left === undefined ? { w: TO.w } : { abs: [left, 0], w: TO.w }}>
-          <Mover role="none" spring={SPRING} style={{ abs: [mix(FROM.x, TO.x), mix(FROM.y, TO.y)], w: mix(FROM.w, TO.w), h: mix(FROM.h, TO.h) }}>
+        <Column role="none" style={left === undefined ? { w: to.w } : { abs: [left, 0], w: to.w }}>
+          <Mover role="none" spring={SPRING} style={{ abs: [mix(from.x, to.x), mix(from.y, to.y)], w: mix(from.w, to.w), h: mix(from.h, to.h) }}>
             <Shape role="none" testID="bar-overlay">
-              <Mover role="none" spring={SPRING} style={{ w: TO.w, h: TO.h, scale: mix(FROM.w / TO.w, 1) }}>
+              <Mover role="none" spring={SPRING} style={{ w: to.w, h: to.h, scale: mix(from.w / to.w, 1) }}>
                 <Fade role="none" style={{ opacity: shown, blur: OVERLAY_BLUR * (1 - shown) }}>
                   {contentOf(change, "bar-overlay")}
                 </Fade>
@@ -201,6 +208,7 @@ export const BarCenter: FC = () => {
         </Column>
       ) : null}
       <NowPlayingItem
+        shape={shape}
         nowPlaying={nowPlaying}
         isPanelBlocked={isPanelBlocked}
         isPanelHeld={isPanelHeld}
