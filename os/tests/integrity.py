@@ -2306,9 +2306,9 @@ def t_session():
              "exist): `rouge-session start` fails, the compositor ran three times, the unit is then failed, no display "
              "session is left, the screen is on virtual terminal 1, and sign-out exits 0. (i) A restart that leaves "
              "the person with no login session for 13 s keeps the person's service manager (same process) and the "
-             "service of (a). (j) The permission file written before the session's start is held open by the "
-             "compositor and gone from the disk; the compositor started after the kill holds none; a start that "
-             "failed before ready leaves none, and it is held read-only. (k) Three starts that hang, each ended by "
+             "service of (a). (j) The permission file written before the session's start is read by the "
+             "compositor as the credential `permit` and is gone from the disk; the compositor started after the kill "
+             "reads `none`, as does a session started with no file; a start that failed before ready leaves no file. (k) Three starts that hang, each ended by "
              "a stop command of 8 s more, still leave the unit failed with three runs and terminal 1 in front "
              "(T1317)")
     user = "s1"
@@ -2355,9 +2355,8 @@ def t_session():
             f"echo comp_session=$([ -n \"$pid\" ] && tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo comp_drm=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
             f"echo comp_input=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
-            f"echo comp_permit=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c '\\.permit'); "
-            f"echo comp_permit_flags=$([ -n \"$pid\" ] && for f in /proc/$pid/fd/*; do case $(readlink $f) in "
-            f"*.permit*) sed -n 's/^flags:[[:space:]]*//p' /proc/$pid/fdinfo/${{f##*/}};; esac; done); "
+            f"echo comp_permit=$([ -n \"$pid\" ] && cat /proc/$pid/root$(tr '\\0' '\\n' < /proc/$pid/environ | "
+            f"sed -n 's/^CREDENTIALS_DIRECTORY=//p')/permit 2>&1 | head -c 80); "
             f"echo clients=$(pgrep -u {uid} -f '^/usr/libexec/rouge-test/graphics/rouge-gfx-client shm' | wc -l); "
             f"echo compositor=$({comp_show(mgr, user, '-P ActiveState -P SubState')} 2>/dev/null | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo restarts=$({comp_show(mgr, user, '-P NRestarts')} 2>/dev/null); "
@@ -2668,9 +2667,8 @@ def t_session():
             and r2.get("compositor") == "active running" and r2.get("restarts") == "1"
             and r1.get("canary") not in ("", "0") and r2.get("canary") == r1.get("canary")
             and r2.get("front_runs") == r1.get("front_runs"))
-        rchecks["(j) the permission held, read-only, by the first start alone, and gone"] = (
-            r1.get("comp_permit") == "1" and r2.get("comp_permit") == "0" and r1.get("permit_file") == "no"
-            and bool(r1.get("comp_permit_flags")) and int(r1["comp_permit_flags"], 8) & 3 == 0)
+        rchecks["(j) the permission read by the first start alone, and gone"] = (
+            r1.get("comp_permit") == "g5" and r2.get("comp_permit") == "none" and r1.get("permit_file") == "no")
         rchecks["(b) target down and up, PartOf unit restarted"] = (
             r1.get("helper") == "active" and r2.get("helper") == "active" and r2.get("target") == "active"
             and r2.get("helper_pid") not in ("", "0", r1.get("helper_pid")) and "Stopped" in tj)
@@ -2776,6 +2774,7 @@ def t_session():
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=3)
         ev5.append(f"--- session for the start limit (rc {rc})\n{out}")
         deaths, t0, last = 0, time.time(), snap()
+        rchecks["(j) a start with no file, the permission none"] = rc == 0 and last.get("comp_permit") == "none"
         while deaths < 5 and last.get("unit") == "active" and last.get("compositor") == "active running":
             prev = last.get("comp_pid")
             if not prev:
@@ -2904,7 +2903,7 @@ def t_session():
             v.stop()
     ok = verdict(checks, lost)
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
-    ok5 = verdict(rchecks, lost and len(rchecks) < 12) if lost else all(rchecks.values()) and len(rchecks) == 12
+    ok5 = verdict(rchecks, lost and len(rchecks) < 13) if lost else all(rchecks.values()) and len(rchecks) == 13
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's

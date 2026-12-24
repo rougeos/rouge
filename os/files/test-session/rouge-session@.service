@@ -57,10 +57,13 @@ OOMScoreAdjust=200
 
 Type=notify
 NotifyAccess=main
-# The permission to open at a sign-in (T1306 writes it): root's file, read
-# once. The compositor is given it at a start when the file is there, and
-# session-up and session-down remove it, so no restart gets it.
-OpenFile=/run/rouge-session/%i.permit:permit:read-only,graceful
+# The permission to open at a sign-in (T1306 writes it): root's file, handed
+# to the compositor as the credential "permit" ($CREDENTIALS_DIRECTORY/permit,
+# read-only), "none" when there is no file. session-up and session-down remove
+# the file, so no restart gets it. The fallback must not be empty: systemd then
+# fails a start that has no file.
+LoadCredential=permit:/run/rouge-session/%i.permit
+SetCredential=permit:none
 # The screen shows the session's terminal, so logind makes the session the
 # active one (root, before PAM; chvt from kbd).
 ExecStartPre=+/usr/bin/chvt 8
