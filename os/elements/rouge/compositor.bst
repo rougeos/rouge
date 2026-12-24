@@ -6,7 +6,7 @@
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
-# The pin (6dd6c9db) is the commit the desktop's elements are pinned
+# The pin (175e31b8) is the commit the desktop's elements are pinned
 # to too (kit/node-host.bst, launcher, play, painter), so that the painter
 # and the compositor speak the same protocol. Over the fullscreen work of
 # 54089050 (T263, T120: maximize and restore, fullscreen, and one way out
@@ -37,7 +37,10 @@
 # tinted by the wallpaper's color (T816, D238). At Command-Space it shows the
 # launcher's panel, which the desktop's program keeps ready (T972,
 # kit/launcher.bst); while an app started from the shell opens, no window has
-# the keyboard (T455). Its
+# the keyboard (T455). It offers
+# every app xdg-session-management, and keeps where each named window was in
+# windows.json in a folder of its own in the person's state folder, which it
+# makes itself (no unit sets StateDirectory for it; T426, G19). Its
 # Cargo.lock vendors the same crates as 54089050's, with Smithay seven
 # commits on (ffdc374; T796, T683). One crate of ours comes by path from
 # outside its folder: the glide after a flick (desktop/touchpad/glide, T755).
@@ -64,7 +67,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 6dd6c9db35c178c721a7e3ad4deee9478f35f5d2
+  ref: 175e31b8814125f9e05d3050441f7b800a901799
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: 7a0672a38920d0bdf09e4637c342b5314943649cce77c2379dbc7385ee69c5c4

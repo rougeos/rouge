@@ -3252,6 +3252,20 @@ def g18_awake(v, user, checks, ev):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
 
+def g19_compositor(v, user, checks, ev):
+    """G19: os/tests/compositor-guest.py, beside now-playing-guest.py that G14 put there, with the
+    tests' Flatpak app that G10 installed."""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "compositor-guest.py"), "/run/g7/compositor-guest.py")
+    t0 = time.time()
+    _, o = v.run(f"python3 -I /run/g7/compositor-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
 def g10_answer(out):
     """What gdbus said of the sandboxed call (G10): (its status, the D-Bus
     error's name, its message, the policy lines). gdbus prints a call's
@@ -4009,6 +4023,16 @@ def t_play():
               "stopped. After `flatpak kill` the list is empty within 20 s. Asked again with no window, the request is taken and "
               "the list stays empty")
     checks18, ev18 = {}, []
+    # G19, recorded from the same machine, in G8's second session (T426):
+    # os/tests/compositor-guest.py holds the checks.
+    title19 = "Our compositor offers every app its windows' session, and keeps their places in a folder of the person's own"
+    crit19 = ("os/tests/compositor-guest.py, as root in the signed-in user's second session. The compositor's state folder "
+              "~/config/xdg/state/rouge-compositor is a folder, the person's, mode 0700, and its unit sets none for it. A program of "
+              "the user's manager and the tests' Flatpak app are each offered xdg_session_manager_v1 version 1, neither is offered "
+              "zwlr_layer_shell_v1, and only the program is offered zxdg_importer_v2 (the control that the sandbox is known). A "
+              "window that the program names and shows has its place in windows.json (mode 0600) within 20 s, which holds ids, "
+              "names and numbers and not the window's title, and nothing else is in the folder")
+    checks19, ev19 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -4143,6 +4167,7 @@ def t_play():
             record("G15", title15, crit15, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G17", title17, crit17, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G18", title18, crit18, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G19", title19, crit19, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -5265,6 +5290,7 @@ def t_play():
         g12_starts(v, uid, mgr, rcrun, checks12, ev12)
         g14_picture(v, u, checks14, ev14)
         g18_awake(v, u, checks18, ev18)
+        g19_compositor(v, u, checks19, ev19)
 
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
@@ -5600,6 +5626,8 @@ def t_play():
         ev17.append("--- the harness failed: the traceback is in G7's evidence")
         checks18["harness"] = False
         ev18.append("--- the harness failed: the traceback is in G7's evidence")
+        checks19["harness"] = False
+        ev19.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
@@ -5612,6 +5640,7 @@ def t_play():
     record("G15", title15, crit15, all(checks15.values()) and bool(checks15), f"checks: {checks15}\n" + "\n".join(ev15))
     record("G17", title17, crit17, all(checks17.values()) and bool(checks17), f"checks: {checks17}\n" + "\n".join(ev17))
     record("G18", title18, crit18, all(checks18.values()) and bool(checks18), f"checks: {checks18}\n" + "\n".join(ev18))
+    record("G19", title19, crit19, all(checks19.values()) and bool(checks19), f"checks: {checks19}\n" + "\n".join(ev19))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
