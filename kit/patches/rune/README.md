@@ -399,6 +399,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | Assistive clients read native popups on macOS (`popup-accessibility-macos.patch`, `67f4b89f`, in the pin from `24870d5b`): an adapter for a popup's view, and its window's view names the popup's element as the focus | `os.mac.reader.menu`, in the macOS job; heard with VoiceOver | T535 |
 | A viewport at its end keeps it when its width and height change in one step (`kept-end-before-layout-shift.patch`, `24870d5b`, in the pin from `24870d5b`) | behaviour `list-ends` | T307 |
 | A window that is there can be given a parent, another program's included, and let go of it (`transient-parent-at-run-time.patch`, `5a8a5e42`, tag `pin-2026-12-23h`): `AppHandle::set_transient_for`, before its first frame or later | behaviour `window-parent`: `window-parent.first-frame`, `.modal-changes`, `.another-parent`, `.next-window`. Without the patch kit does not build (`window.rs`) | T1070 |
+| What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, proposed, against `5a8a5e42`) | behaviour `unseen-exit`: `.stood-still` fails without it; `.clear` and `.inside` fail when it lets too much stay; `.early` has a second rule under it, in the scene, and fails only without both | T442 |
 
 ## Worth offering upstream
 
@@ -477,6 +478,7 @@ This is the renderer's part of the running list of patches that their own projec
 | Assistive clients read native popups on macOS (`popup-accessibility-macos.patch`, `67f4b89f`) | yes | with the popups' adapter it stands on; no private interface is used |
 | A viewport at its end keeps it when its width and height change in one step (`kept-end-before-layout-shift.patch`, `24870d5b`) | yes | a plain fault of `keep_end_in_view` with a virtual list |
 | A window that is there can be given a parent, and let go of it (`transient-parent-at-run-time.patch`, `5a8a5e42`) | yes | the builders say it only before the app runs; any program of file dialogs needs it later |
+| What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`) | yes | a plain fault: an element that was nearly whole vanishes after a late frame |
 
 ## The patches
 
@@ -2570,6 +2572,29 @@ size.
   `blurred-*` checks of `apps/prototypes/test/window-motion.mjs` on a GPU painter.
 - **Upstream**: changes what a blur inside such a layer reads, which upstream has by design (CSS's
   Backdrop Root); ours only, unless they want it as a choice.
+
+### Motion: what leaves is let go as unseen only if it has no ink by now (T442)
+
+- **What**: `unseen-exit-has-ink-by-now.patch`, proposed, against `5a8a5e42`. An element that leaves is
+  let go at once when the last frame drew nothing of it. It now plays its exit when only its own fade
+  hid it there and it has ink at the pose it is at now (`shows_by_now`, `Scene::shows_now`).
+
+  Two places ask this. The commit that removes an element asks first (`collect_unseen_gone_cold`, for
+  `retire_removed_nodes`), and the step after it asks again of all that is leaving
+  (`end_unseen_exits`). With only the second repaired, nothing changes: the commit has let it go.
+- **Why**: a frame that comes late carries an entrance on by the whole wait, and a removal applied in
+  that frame leaves from the pose it has reached. A rolling digit has no ink for its first 30%. After
+  a stall of over about 100 ms the next digit replaced it while it was nearly whole by the clock, and
+  it was let go by the frame before the stall: its place was blank for 5 or 6 frames, 82 ms.
+- **What still goes at once**: what is out of view, what has no opacity of its own or stands in
+  something that has none, and what is removed before its entrance has any ink.
+- **What changes beside the fault**: an element removed in the frame right after its first, blank one
+  now fades out from the little ink it has reached by then. It went at once before.
+- **Cost**: in a commit that removes something, one look at each element that drew nothing; for those
+  that only their own fade hid, one reading of their motion.
+- **Tests**: none in the renderer. Behaviour `unseen-exit`, and `animated-number.burst.never-blank` and
+  `.every-frame.never-blank`, which judge their stalled repetitions too.
+- **Upstream**: a candidate.
 
 ## Open
 
