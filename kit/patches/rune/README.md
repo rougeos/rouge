@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), a blink of the caret that draws no frame twice (`caret-blink-unchanged-wakes.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-24i   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-24j   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -410,6 +410,10 @@ Patches added after this base, with the checks their authors named (not reverted
 | A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`, in the pin from `44833b14`) | behaviour `launch-token` (`launch-token.app-opening`). Without the patch kit does not build (`launches.rs`) | T662 |
 | A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`), which fails without it; heard with Orca | T1122 |
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca | T1122 |
+| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `39db39f1`) | behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build once T1191 is in | T1191 |
+| A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`, in the pin from `39db39f1`) | behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca | T1213 |
+| The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`, in the pin from `39db39f1`) | behaviour `main` (`caret.frames-a-cycle`), which fails without it | T520 |
+| VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `39db39f1`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
 
 ## Worth offering upstream
 
@@ -499,6 +503,10 @@ This is the renderer's part of the running list of patches that their own projec
 | A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`) | yes | a window's token names its app already |
 | A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`) | yes | a plain fault: nothing was said as the arrows moved |
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`) | yes | with the row places it stands on |
+| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`) | yes | an overlay has the call already |
+| A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`) | yes | a plain fault: a long list was said to have one item |
+| The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`) | yes | fewer wakes, nothing to see |
+| VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`) | yes | the system's own tables tell theirs so |
 
 ## The patches
 
@@ -2385,11 +2393,9 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `06c272d1` (in `44833b14`, tag `pin-2026-12-24i`), on `5e470ddd`.
 
-
 ### A launch from an ordinary window carries a token (T1191)
 
-- **What**: `proposed/window-launch-token.patch`, on `54b0b517d` (also applies on `5a8a5e42` with
-  `wayland-ping-hook.patch` and `overlay-token-app-id.patch`). `AppHandle::launch_press()` takes the person's last
+- **What**: `window-launch-token.patch`. `AppHandle::launch_press()` takes the person's last
   press or key, on any thread, and `AppHandle::activation_token(press, app_id, reply)` asks for a token with it,
   once the app that is launched is known. `reply` is called once, with none where no token can be had.
 - **Why**: without one, an app that runs only asks for attention when an ordinary window launches it, and nothing
@@ -2400,6 +2406,8 @@ size.
 - **With it, in kit**: `backend-rune`'s `launches.rs` (`ask_token`, `press_token`). It compiles only with the patch.
 - **Tests**: none in the renderer. Behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`.
 - **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `bb6af1ef` (in `39db39f1`, tag `pin-2026-12-24j`), on `44833b14`.
+
 ### Linux: an application's name for assistive clients (T981)
 
 - **What**: `linux-app-name.patch` (the fork's commit `df9f0069`). `rune_a11y::linux::set_app_name(name)`
@@ -2636,11 +2644,11 @@ size.
 - **Partial redraws**: a change elsewhere in the window still draws only its own part again. One
   within the blur's reach, on the screen, draws the blur again with it.
 - **Tests**: none in the renderer. Behaviour `blur-layers`, on Linux and on the macOS job, and the
-  `blurred-*` checks of `apps/prototypes/test/window-motion.mjs` on a GPU painter. `blur-layers` comes to
-  `main` with the pin that carries this patch, since it fails without; until then it is on
-  `kit/t1123-blur-through`.
+  `blurred-*` checks of `apps/prototypes/test/window-motion.mjs` on a GPU painter. `blur-layers` came
+  with the pin that carries this patch, since it fails without.
 - **Upstream**: changes what a blur inside such a layer reads, which upstream has by design (CSS's
   Backdrop Root); ours only, unless they want it as a choice.
+- **In the pin** since 2026-12-24: `4b12fe45` (in `39db39f1`, tag `pin-2026-12-24j`), on `bb6af1ef`.
 
 ### Text caret: no wake for a step that draws the same frame (T520)
 
@@ -2649,9 +2657,9 @@ size.
   hidden times now sleep through that step: eight frames a cycle of our theme's, not ten. The
   opacities drawn and their times are unchanged.
 - **Tests**: the renderer's one test that lists the wake times is updated (not compiled, as none of
-  them are). Behaviour `main`, `caret.frames-a-cycle`, which fails without it and so comes to `main`
-  with the pin that carries it.
+  them are). Behaviour `main`, `caret.frames-a-cycle`, which fails without it.
 - **Upstream**: fewer wakes, nothing to see; a candidate to offer with the blink cycle.
+- **In the pin** since 2026-12-24: `b034f397` (in `39db39f1`, tag `pin-2026-12-24j`), on `be3eb972`.
 
 ### Motion: what leaves is let go as unseen only if it has no ink by now (T442)
 
@@ -2833,6 +2841,28 @@ size.
 - **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `44833b14` (in `44833b14`, tag `pin-2026-12-24i`), on `f0b62a69`.
+
+### Linux: a list box says the size of its set (T1213)
+
+- **What**: `linux-list-box-size.patch`.
+
+  A list that builds only the rows near its view was read as "List with 1 item". A list box now states
+  its own size of set, or the one its items state, through any boxes between them.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `be3eb972` (in `39db39f1`, tag `pin-2026-12-24j`), on `4b12fe45`.
+
+### macOS: VoiceOver says a column header that can be pressed as a sort button (T1213)
+
+- **What**: `voiceover-sort-button-macos.patch`.
+
+  The system's own tables tell theirs as a button with the sort subrole. Ours was a cell, so VoiceOver
+  said "cell" and nothing of what a press does.
+
+- **Tests**: none in the renderer. In the framework: `os.mac.reader-rows` (`.table.rows`), which fails without it.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `39db39f1` (in `39db39f1`, tag `pin-2026-12-24j`), on `b034f397`.
 
 ## Open
 

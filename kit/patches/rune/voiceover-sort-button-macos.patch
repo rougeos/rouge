@@ -1,12 +1,12 @@
 diff --git a/changelog/unreleased/2026-12-23-voiceover-sort-button-macos.md b/changelog/unreleased/2026-12-23-voiceover-sort-button-macos.md
 new file mode 100644
-index 00000000..0ee1e222
+index 000000000..0ee1e2221
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-23-voiceover-sort-button-macos.md
 @@ -0,0 +1 @@
 +- **Accessibility:** on macOS a column header that takes a press is told as the system's own tables tell theirs, a button that sorts. VoiceOver says "sort button" and no longer "cell".
 diff --git a/crates/rune-a11y/src/macos/roles.rs b/crates/rune-a11y/src/macos/roles.rs
-index 65b0487d..c498e893 100644
+index 65b0487d9..c498e8932 100644
 --- a/crates/rune-a11y/src/macos/roles.rs
 +++ b/crates/rune-a11y/src/macos/roles.rs
 @@ -72,6 +72,12 @@ pub(crate) fn default_role_description(node: &NodeRef<'_>) -> Option<&'static st
