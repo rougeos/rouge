@@ -106,3 +106,13 @@ test("every option cli.mjs reads a value of is in the table, and no flag it read
   // --open is read by openPaths, not opt.
   assert.ok(VALUE_OPTIONS.has("--open"));
 });
+
+test("after --uris an address stays as written and anything else is a path (T1315)", () => {
+  const argv = ["--app", "/a", "--uris", "rouge-settings:apps.defaults?x=a%20b", "file:///t/%FF", "/b c", "d"];
+  const { end, files, areUris } = readArgs(argv);
+  assert.equal(areUris, true);
+  assert.deepEqual(openPaths(argv.slice(0, end), "/w", files, () => undefined, areUris), ["rouge-settings:apps.defaults?x=a%20b", "file:///t/%FF", "/b c", "/w/d"]);
+  assert.throws(() => openPaths([], "/w", ["file:///\uFFFD"], () => undefined, true), /--uris: the address holds bytes/);
+  // After --files the same words are paths.
+  assert.deepEqual(openPaths([], "/w", ["a:b"]), ["/w/a:b"]);
+});

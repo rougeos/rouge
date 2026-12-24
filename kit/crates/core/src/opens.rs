@@ -572,11 +572,24 @@ impl Opens {
     }
 
     /// This start's own open (its command line's paths, absolute), as [`check_uris`](Self::check_uris).
-    pub fn check_own(&self, paths: &[OsString]) -> Result<launch::Launch, Refusal> {
+    /// After `--uris` (a desktop entry's `%U`) an address stands as written: a link of a scheme the
+    /// app declares is judged as one on the bus, and a `file:` URI is the path it names.
+    pub fn check_own(&self, given: &[OsString]) -> Result<launch::Launch, Refusal> {
+        let texts: Vec<String> = given.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        if let Some(link) = launch::check_link(&texts, &self.links) {
+            return link;
+        }
+        let paths = given
+            .iter()
+            .map(|p| match p.to_str() {
+                Some(uri) if uri.get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:")) => launch::file_path(uri),
+                _ => Ok(p.clone()),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         if !paths.is_empty() && paths.len() <= launch::MAX_URIS {
             self.ready()?;
         }
-        launch::check_own_open_each(paths, |p| self.check_one(p, kind_at))
+        launch::check_own_open_each(&paths, |p| self.check_one(p, kind_at))
     }
 
     /// The check of the kinds of `paths` (absolute, names already checked): each of a kind the
@@ -1073,6 +1086,19 @@ mod tests {
         assert_eq!(o.check_with(&paths(&["/a/Folder"]), fs), Ok(()));
         assert!(o.db.get().is_none());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_starts_own_addresses_are_links_and_files() {
+        let folders = Opens::new(vec!["inode/directory".into()], "/nonexistent").links(vec!["rouge-settings".into()]);
+        let own = |u: &[&str]| u.iter().map(OsString::from).collect::<Vec<_>>();
+        let link = "rouge-settings:apps.defaults?kind=a%20b";
+        assert_eq!(folders.check_own(&own(&[link])), Ok(launch::Launch::Link { uri: link.into() }));
+        assert_eq!(folders.check_own(&own(&[link, "/tmp"])), Err(Refusal::BadLink));
+        assert_eq!(folders.check_own(&own(&["rouge-settings:a b"])), Err(Refusal::BadLink));
+        assert_eq!(folders.check_own(&own(&["file:///tmp"])), Ok(launch::Launch::Open { paths: vec!["/tmp".into()] }));
+        assert_eq!(folders.check_own(&own(&["file://elsewhere/tmp"])), Err(Refusal::NotAFile));
+        assert_eq!(folders.check_own(&own(&["https://example.org/"])), Err(Refusal::BadPath));
     }
 
     #[test]

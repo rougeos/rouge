@@ -600,7 +600,8 @@ declaration, as `kit-react shell-piece` writes a piece's file **(R)** `packages/
 ```ini
 # /usr/share/applications/com.rougeos.Files.desktop (excerpt)
 [Desktop Entry]
-DBusActivatable=true
+Exec=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --bundle ... --files %F
+X-Rouge-OnBus=true
 
 # /usr/share/dbus-1/services/com.rougeos.Files.service
 [D-BUS Service]
@@ -628,6 +629,15 @@ StartLimitIntervalSec=0
 After=graphical-session.target
 PartOf=graphical-session.target
 ```
+
+The entry does not say `DBusActivatable=true` (T1315, 2026-12-24). That line tells a standard
+launcher to call the bus itself, and one that ends as soon as it has sent the call (`gio launch`, or
+any program that launches through GIO and quits) is gone before the app can ask the bus who called,
+so it was refused. Such a launcher now runs `Exec`, our own start, which stays until it has its
+answer. The rule about callers is as it was. Our own launcher calls the bus, by `X-Rouge-OnBus`. From
+the call to the window's first frame, by `Exec`: 36 ms where the app runs and 117 ms where it does
+not, against 9 and 77 ms by the bus (hosted arm64, sway headless, medians of 10, without the image's
+launcher script).
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
   after its id, as spec 32's rule (section 1.1) needs, and not under the bus's own unit: a call

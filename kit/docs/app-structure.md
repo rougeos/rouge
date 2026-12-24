@@ -1019,8 +1019,9 @@ type Launch =
     app may open is ignored: the app does not hear of it and does not come forward.
   - It is text that anybody may have written. Settings reads it with `readSettingsLink` of
     `@rouge-kit/apps`, never shows it, and only goes to the page. No link carries a secret.
-  - The desktop entry lists the scheme as `x-scheme-handler/rouge-settings`. A link comes by the bus
-    alone: started by its Exec line, the app opens without one.
+  - The desktop entry lists the scheme as `x-scheme-handler/rouge-settings`, and its Exec ends with
+    `--uris %U` in place of `--files %F`, so that a standard launcher hands the link over too
+    (`kit-react start --uris URI-OR-PATH...`; T1315).
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
   is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is

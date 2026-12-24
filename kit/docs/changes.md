@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Act, for the base system and for whoever reads an app's entry; nothing to change in an app** (T1315). An
+  installed app now opens when the program that asked has already ended (`gio launch`, a script).
+  `kit-react service-files` no longer writes `DBusActivatable=true`, so a standard launcher runs the entry's
+  `Exec`. Our own launcher calls the bus by the new line `X-Rouge-OnBus=true`, which the image's check of
+  entries must know. An app with `kit.links` gets `--uris %U` in `Exec` (`kit-react start --uris`), and is
+  given a link that way too. From the call to the window, such a launcher takes about 27 ms more when the app
+  runs and 40 ms more when it does not; `startApp`, `openFile` and the dock are as before. Packaged (Flatpak)
+  apps: nothing changes.
+
 - **Note. The desktop's own programs find the person's Flatpak apps** (T1284). `startApp`, `openFile`, the list of
   apps for a file and saving a default app answered `appMissing`, or left the app out, in a program that the
   compositor starts (the launcher, the menu bar): it has no `XDG_DATA_DIRS`. They now find Flatpak's folders without

@@ -16,6 +16,9 @@ launch to the running app and ends.
   passed on, as a terminal does with a command typed in it: the command asks the compositor for a
   token itself, and the app's window comes to the front with the keyboard. The app has the token the
   command asked for.
+- `launch-token.gio`: the same start by `gio launch` of an entry, in a shell of its own as a
+  terminal has one: gio ends at once, and the app's window comes to the front with the keyboard
+  (T1315).
 - `launch-token.command-late`: the same, but the person clicks the other window while the command is
   on its way (held LATE_S): as `bare`. COMMANDS times, since the command and its connection end as
   the app uses what it was handed.
@@ -110,8 +113,14 @@ def main():
     # The second start, as a dock makes it: a script, so that it can be held and can note what it
     # was given (read by this check alone).
     script = os.path.join(work, "start.sh")
+    by_gio, gio_entry = os.path.join(work, "by-gio"), os.path.join(work, "start.desktop")
+    with open(gio_entry, "w") as f:
+        f.write(f"[Desktop Entry]\nType=Application\nName=Start\nExec={script}\n")
     with open(script, "w") as f:
+        # With the file `by-gio`, gio starts this script again: from a shell that leads a session,
+        # as a terminal's does, and stays a moment after gio has ended.
         f.write(f"""#!/bin/sh
+if rm {shlex.quote(by_gio)} 2>/dev/null; then exec setsid -w sh -c 'gio launch "$1"; sleep 5' sh {shlex.quote(gio_entry)}; fi
 printf '%s\\n' "$XDG_ACTIVATION_TOKEN" >> {shlex.quote(given)}
 sleep "$(cat {shlex.quote(work)}/late 2>/dev/null || echo 0)"
 cd "$(cat {shlex.quote(work)}/where 2>/dev/null || pwd)" || exit 1
@@ -285,6 +294,13 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         before = named()
         arrived, s = launch(command())
         check("launch-token.command", ready and arrived and s == came and named() == before + 1,
+              {"arrived": arrived, "state": s, "wanted": came, "good_tokens": [before, named()]})
+
+        ready = person_in_other()
+        before = named()
+        open(by_gio, "w").close()
+        arrived, s = launch(command())
+        check("launch-token.gio", ready and arrived and s == came and named() == before + 1 and not os.path.exists(by_gio),
               {"arrived": arrived, "state": s, "wanted": came, "good_tokens": [before, named()]})
 
         def launch_in(directory):
