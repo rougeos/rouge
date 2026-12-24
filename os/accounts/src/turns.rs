@@ -33,6 +33,8 @@ const LOOK: Duration = Duration::from_millis(100);
 
 pub(crate) const BUSY: &str = "Busy: too many passwords are being checked; try again";
 const GONE: &str = "Busy: the caller went away while its password check waited";
+/// A check for the lock screen with too little memory for its derivation.
+pub(crate) const NO_MEMORY: &str = "NoMemory: too little memory is free to check a password";
 
 #[derive(Default)]
 struct State {
@@ -155,16 +157,38 @@ thread_local! {
     static CALLER: Cell<Option<RawFd>> = const { Cell::new(None) };
     /// Whether this request has had a turn: from then on it is not given up.
     static BEGUN: Cell<bool> = const { Cell::new(false) };
+    /// Set for a password check (check.rs): until when it waits, and that its
+    /// derivation takes place only where the memory for it is free.
+    static CHECK: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
 /// This thread serves the request that came on `caller`.
 pub fn serving(caller: &UnixStream) {
     CALLER.set(Some(caller.as_raw_fd()));
     BEGUN.set(false);
+    CHECK.set(None);
 }
 
+/// The same for one password check, which waits until `end` at most.
+pub fn checking(caller: &UnixStream, end: Instant) {
+    serving(caller);
+    CHECK.set(Some(end));
+}
+
+/// Whether `meminfo` (/proc/meminfo) shows `kib` free to take.
+fn has_free(meminfo: &str, kib: u64) -> bool {
+    meminfo
+        .lines()
+        .find_map(|l| l.strip_prefix("MemAvailable:")?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok())
+        .is_some_and(|free| free >= kib)
+}
+
+/// What a derivation takes, and 64 MiB beside it, so that no program is ended
+/// to make room for it.
+const DERIVATION_KIB: u64 = crate::luks::PASSWORD_KIB as u64 + 64 * 1024;
+
 /// Whether the other end of `fd` is closed.
-fn hung_up(fd: RawFd) -> bool {
+pub(crate) fn hung_up(fd: RawFd) -> bool {
     let mut p = libc::pollfd { fd, events: 0, revents: 0 };
     // SAFETY: one pollfd; no wait.
     unsafe { libc::poll(&mut p, 1, 0) == 1 && p.revents & (libc::POLLHUP | libc::POLLERR) != 0 }
@@ -173,10 +197,16 @@ fn hung_up(fd: RawFd) -> bool {
 /// The turn for one derivation of `account`'s, waited for.
 pub fn take(account: &str) -> Result<Turn<'static>, String> {
     let gone = || CALLER.get().is_some_and(hung_up);
-    let give_up = (!BEGUN.get()).then_some((LONGEST_WAIT, &gone as &dyn Fn() -> bool));
+    let check = CHECK.get();
+    let longest = check.map_or(LONGEST_WAIT, |end| end.saturating_duration_since(Instant::now()));
+    let give_up = (!BEGUN.get()).then_some((longest, &gone as &dyn Fn() -> bool));
     // A step of its own in the request's log, apart from the derivation.
     let turn = slow::timed("waiting for a turn", || QUEUE.wait(account, give_up))?;
     BEGUN.set(true);
+    // Looked at with the turn in hand: no other derivation takes memory now.
+    if check.is_some() && !std::fs::read_to_string("/proc/meminfo").is_ok_and(|m| has_free(&m, DERIVATION_KIB)) {
+        return Err(NO_MEMORY.into());
+    }
     Ok(turn)
 }
 
@@ -305,6 +335,30 @@ mod tests {
             panic!("in a check");
         }).join().is_err());
         drop(q.wait("b", Some((Duration::from_secs(1), &|| false))).unwrap());
+    }
+
+    #[test]
+    fn a_check_needs_the_memory_of_its_derivation_and_a_little_more() {
+        let meminfo = |kib| format!("MemTotal:  8000000 kB\nMemAvailable:  {kib} kB\n");
+        assert_eq!(DERIVATION_KIB, 576 * 1024);
+        assert!(has_free(&meminfo(DERIVATION_KIB), DERIVATION_KIB));
+        assert!(!has_free(&meminfo(DERIVATION_KIB - 1), DERIVATION_KIB));
+        assert!(!has_free("MemFree: 8000000 kB\n", DERIVATION_KIB), "what cannot be read is not there");
+    }
+
+    #[test]
+    fn a_check_waits_no_longer_than_its_own_end() {
+        let held = take("held").unwrap();
+        let h = std::thread::spawn(|| {
+            let (mine, _theirs) = UnixStream::pair().unwrap();
+            checking(&mine, Instant::now() + Duration::from_millis(200));
+            let t = Instant::now();
+            (take("check").map(drop), t.elapsed())
+        });
+        let (got, took) = h.join().unwrap();
+        assert_eq!(got, Err(BUSY.to_string()));
+        assert!(took < Duration::from_secs(5), "{took:?}");
+        drop(held);
     }
 
     #[test]

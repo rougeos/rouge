@@ -46,6 +46,8 @@ LIMITS = {
     ("space", ""): (2, "0.07 s"),
     ("ping", ""): (2, "under 1 ms"),
     ("reconcile", ""): (2, "0.02 s"),
+    # One derivation, as a sign-in makes (T1305).
+    ("check", ""): (5, "not measured on a runner yet; one derivation of 1.0 to 1.65 s"),
     # The programs have 5 s to end, then they are ended.
     ("signout", STAY): (10, "5.5 s"),
     ("wipe", STAY): (10, "5.3 s"),
@@ -61,6 +63,8 @@ LIMITS = {
     # take turns. To be measured again before either is lowered.
     ("passwd", AT_ONCE): (15, "11.0 s, beside a busy program"),
     ("signin", AT_ONCE): (8, "4.7 s, beside a busy program"),
+    # Behind the other account's check (T1178's turns).
+    ("check", AT_ONCE): (8, "not measured on a runner yet; two checks of 1.0 to 1.65 s"),
     # A check at a time (T1178): behind one check of each of three other
     # accounts.
     ("signin", MANY): (8, "not measured on a runner yet; four checks of 1.0 to 1.65 s"),

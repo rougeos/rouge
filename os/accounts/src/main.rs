@@ -10,6 +10,8 @@
 //! `homed` it is instead the earlier front end over systemd-homed (spec 23,
 //! decision D114), kept buildable until the new service is accepted.
 
+#[cfg(not(feature = "homed"))]
+mod check;
 mod client;
 mod mounts;
 mod procs;
@@ -29,6 +31,8 @@ mod server;
 mod dm;
 #[cfg(not(feature = "homed"))]
 mod folder;
+#[cfg(not(feature = "homed"))]
+mod form;
 #[cfg(not(feature = "homed"))]
 mod luks;
 #[cfg(not(feature = "homed"))]

@@ -44,6 +44,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 AG = "/run/ag"
 STATE = f"{AG}/state.json"
@@ -3502,6 +3503,480 @@ def cmd_empty_records():
     return {"removed": removed}
 
 
+# --- the password check of the lock screen (T1305) ------------------------------------
+
+CHECK = "/run/rouge/accounts-check"
+
+# The stand-in for the compositor (`lead`, told what to do a line at a time on
+# its standard input), and the other callers (`probe`, `flood`).
+LEADER = r'''
+import json, os, socket, subprocess, sys, time
+CHECK = "/run/rouge/accounts-check"
+
+def connect():
+    s = socket.socket(socket.AF_UNIX)
+    # A connect that waits for room, as the compositor's has to: one that does
+    # not fails while others fill the queue.
+    s.connect(CHECK)
+    s.settimeout(30)
+    return s
+
+def read(s):
+    got = b""
+    while not got.endswith(b"\n"):
+        try:
+            b = s.recv(200)
+        except socket.timeout:
+            return {"answer": "nothing in 30 s"}
+        except OSError:
+            b = b""
+        if not b:
+            return {"answer": "closed"}
+        got += b
+    return json.loads(got)
+
+def check(s, password):
+    data = password.encode()
+    t0 = time.time()
+    try:
+        s.sendall(b'{"op":"check","length":%d}\n' % len(data) + data)
+    except OSError:
+        pass
+    r = read(s)
+    r["seconds"] = round(time.time() - t0, 3)
+    return r
+
+def probe(password):
+    try:
+        s = connect()
+    except OSError as e:
+        return {"answer": "no connection", "errno": e.errno}
+    return check(s, password)
+
+def other(password, *wrap):
+    r = subprocess.run([*wrap, sys.executable, __file__, "probe"], input=password.encode(), capture_output=True, timeout=60)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {"answer": "no result", "stderr": r.stderr.decode(errors="replace")[-300:]}
+
+def lead():
+    s = None
+    for line in sys.stdin.buffer:
+        c = json.loads(line)
+        do = c["do"]
+        if do == "check":
+            if s is None:
+                s = connect()
+            r = check(s, c["password"])
+        elif do == "close":
+            if s is not None:
+                s.close()
+            s, r = None, {}
+        elif do == "second":
+            t = connect()
+            r = read(t)
+        elif do == "child":
+            r = other(c["password"])
+        elif do == "sandbox":
+            r = other(c["password"], "bwrap", "--dev-bind", "/", "/", "--tmpfs", "/tmp", "--unshare-all")
+        elif do == "stall":
+            if s is None:
+                s = connect()
+            t0 = time.time()
+            s.sendall(b'{"op":"check","length":20}\nhalf')
+            r = read(s)
+            r["seconds"], s = round(time.time() - t0, 3), None
+        print(json.dumps(r), flush=True)
+
+def flood(count, held):
+    open_, made, refused = [], 0, 0
+    t0 = time.time()
+    while made < count:
+        s = connect()
+        made += 1
+        if len(open_) < held:
+            open_.append(s)
+        else:
+            s.close()
+    for s in open_:
+        refused += read(s)["answer"] == "closed"
+    print(json.dumps({"made": made, "held": len(open_), "closed_by_the_service": refused, "seconds": round(time.time() - t0, 2)}))
+
+def storm(seconds):
+    made, end = 0, time.time() + seconds
+    while time.time() < end:
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(CHECK)
+        s.close()
+        made += 1
+    print(json.dumps({"made": made, "seconds": seconds}))
+
+if sys.argv[1] == "lead":
+    lead()
+elif sys.argv[1] == "probe":
+    print(json.dumps(probe(sys.stdin.buffer.read().decode())))
+elif sys.argv[1] == "storm":
+    storm(int(sys.argv[2]))
+else:
+    flood(int(sys.argv[2]), int(sys.argv[3]))
+'''
+
+# Holds memory in place until its standard input ends, so that less is free
+# than a check needs, and more than nothing.
+HOG = r'''
+import ctypes, mmap, sys
+libc = ctypes.CDLL(None, use_errno=True)
+open("/proc/self/oom_score_adj", "w").write("1000")
+def free():
+    return next(int(l.split()[1]) // 1024 for l in open("/proc/meminfo") if l.startswith("MemAvailable:"))
+held = []
+while free() > 460:
+    n = min(free() - 420, 64) << 20
+    m = mmap.mmap(-1, n)
+    at = ctypes.c_char.from_buffer(m)
+    if libc.mlock(ctypes.c_void_p(ctypes.addressof(at)), ctypes.c_size_t(n)) != 0:
+        sys.exit(f"mlock: errno {ctypes.get_errno()}")
+    held.append((m, at))
+print(free(), flush=True)
+sys.stdin.read()
+'''
+
+
+class Leader:
+    """A stand-in for the compositor: the leader of a session of rouge-signin."""
+
+    count = 0
+
+    def __init__(self, user, pam="rouge-signin"):
+        Leader.count += 1
+        self.unit = f"lk-{Leader.count}-{user}"
+        self.p = subprocess.Popen(["systemd-run", "-q", "--pipe", "--wait", "--collect", f"--unit={self.unit}",
+                                   f"--property=User={user}", f"--property=PAMName={pam}", "--setenv=XDG_SESSION_CLASS=user",
+                                   "--setenv=XDG_SESSION_TYPE=tty", "python3", f"{AG}/leader.py", "lead"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    def send(self, do, password=""):
+        self.p.stdin.write(json.dumps({"do": do, "password": password}).encode() + b"\n")
+        self.p.stdin.flush()
+
+    def answer(self):
+        line = self.p.stdout.readline()
+        return json.loads(line) if line else {"answer": "the stand-in ended"}
+
+    def do(self, do, password=""):
+        self.send(do, password)
+        return self.answer()
+
+    def session(self):
+        """What the login service says of the session this process leads."""
+        pid = sh(["systemctl", "show", "-P", "MainPID", self.unit])[1].strip()
+        for sid in sh(["loginctl", "list-sessions", "--no-legend"])[1].split("\n"):
+            if not sid.strip():
+                continue
+            f = dict(l.split("=", 1) for l in sh(["loginctl", "show-session", sid.split()[0], "-p", "Leader", "-p", "Service",
+                                                  "-p", "Name"])[1].split("\n") if "=" in l)
+            if f.get("Leader") == pid:
+                return f
+        return {}
+
+    def stop(self):
+        with contextlib.suppress(OSError):
+            self.p.stdin.close()
+        try:
+            self.p.wait(30)
+        except subprocess.TimeoutExpired:
+            sh(["systemctl", "stop", self.unit])
+
+
+def sh(cmd, timeout=120):
+    r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+    return r.returncode, r.stdout + r.stderr
+
+
+def lock_account(user, password):
+    """A new account; returns its recovery key."""
+    ok, reply, _ = fe("create", user, "--size", "512M", env={"NEWPASSWORD": password})
+    if not ok:
+        raise RuntimeError(f"create {user}: {reply}")
+    return reply["recovery_key"]
+
+
+def account_state(user):
+    """What a check must leave as it was."""
+    image = f"{IMAGES}/{user}.home"
+    with open(image, "rb") as f:
+        head = hashlib.sha256(f.read(16 << 20)).hexdigest()
+    area = {}
+    for d, _, files in os.walk(AREA):
+        for n in files:
+            with open(os.path.join(d, n), "rb") as f:
+                area[os.path.join(d, n)] = hashlib.sha256(f.read()).hexdigest()
+    return {"header": head, "image_mtime": os.stat(image).st_mtime_ns, "area": area, "open": is_open(user),
+            "mapped": mapped(user), "loops": sh(["losetup", "-j", image])[1].strip()}
+
+
+def answered(r, want, most=5, **more):
+    """Whether `r` is the answer `want`, within the limit of a check."""
+    return r.get("answer") == want and all(r.get(k) == v for k, v in more.items()) and r.get("seconds", 0) <= most
+
+
+def lk1(say):
+    pw = "lk1-pass word"
+    rk = lock_account("lk1", pw)
+    lead = Leader("lk1")
+    try:
+        before = account_state("lk1")
+        got = {"right": lead.do("check", pw), "wrong": lead.do("check", pw + "x"), "recovery": lead.do("check", rk),
+               "right_again": lead.do("check", pw)}
+        say("session", lead.session(), lead.session().get("Service") == "rouge-signin")
+        say("answers", got, answered(got["right"], "right") and answered(got["wrong"], "wrong")
+            and answered(got["recovery"], "right") and answered(got["right_again"], "right"))
+        after = account_state("lk1")
+        say("unchanged", [before, after], before == after and not after["open"] and not after["loops"])
+        # One copy of the header damaged: read from the other, and not mended.
+        with open(f"{IMAGES}/lk1.home", "r+b") as f:
+            f.seek(4096)
+            f.write(b"damaged!")
+        before = account_state("lk1")
+        got = lead.do("check", pw)
+        after = account_state("lk1")
+        say("a damaged header copy", [got, before == after], answered(got, "right") and before == after)
+    finally:
+        lead.stop()
+
+
+def lk2(say):
+    pw, pw2 = "lk2-first", "lk2-second"
+    lock_account("lk2a", pw)
+    lock_account("lk2b", pw2)
+    lead, other = Leader("lk2a"), Leader("lk2b")
+    pam = "systemd-run0" if os.path.exists("/usr/lib/pam.d/systemd-run0") else "login"
+    elsewhere = Leader("lk2a", pam)
+    try:
+        first = lead.do("check", pw)
+        say("the leader (the control)", first, answered(first, "right"))
+        refused = {
+            "a child of the leader": lead.do("child", pw),
+            "a sandbox of the leader's": lead.do("sandbox", pw),
+            "a second connection of the leader": lead.do("second"),
+            "the leader of a session of another PAM service": elsewhere.do("check", pw),
+        }
+        say("that session", elsewhere.session(), elsewhere.session().get("Service") == pam)
+        probe = ["python3", f"{AG}/leader.py", "probe"]
+        mine = ["systemd-run", "-q", "--user", "-M", "lk2a@", "--pipe", "--wait", "--collect"]
+        for who, cmd in [("root", probe),
+                         ("a program of the person's in their service manager", mine + probe),
+                         ("a system unit of the person's", ["systemd-run", "-q", "--pipe", "--wait", "--collect", "-p", "User=lk2a"] + probe),
+                         ("a sandbox in a unit named as a Flatpak app's", mine + ["--unit=app-flatpak-org.example.Lock-1", "bwrap", "--dev-bind",
+                                                                       "/", "/", "--unshare-all"] + probe)]:
+            r = subprocess.run(cmd, input=pw.encode(), capture_output=True, timeout=60)
+            try:
+                refused[who] = json.loads(r.stdout)
+            except ValueError:
+                refused[who] = {"answer": "no result", "stderr": r.stderr.decode(errors="replace")[-300:]}
+        for who, r in refused.items():
+            say(who, r, r.get("answer") in ("closed", "no connection"))
+        theirs = other.do("check", pw)
+        say("another account's leader, with this password", theirs, answered(theirs, "wrong"))
+        own = other.do("check", pw2)
+        say("that leader with its own", own, answered(own, "right"))
+        again = lead.do("check", pw)
+        say("the leader still", again, answered(again, "right"))
+    finally:
+        for x in (lead, other, elsewhere):
+            x.stop()
+
+
+def service_cost():
+    base = "/sys/fs/cgroup/system.slice/rouge-accounts.service"
+    with open(f"{base}/cpu.stat") as f:
+        cpu = next(int(l.split()[1]) for l in f if l.startswith("usage_usec"))
+    with open(f"{base}/memory.current") as f:
+        memory = int(f.read())
+    with open(f"{base}/pids.current") as f:
+        return {"cpu_us": cpu, "memory": memory, "tasks": int(f.read())}
+
+
+def lk3(say):
+    pw = "lk3-pass"
+    lock_account("lk3", pw)
+    lead = Leader("lk3")
+    mine = ["systemd-run", "-q", "--user", "-M", "lk3@", "--pipe", "--wait", "--collect", "python3", f"{AG}/leader.py"]
+    try:
+        first = lead.do("check", pw)
+        say("before", first, answered(first, "right"))
+        quiet = time.time()
+        before = service_cost()
+        rc, out = sh(mine + ["flood", "1000", "100"])
+        after = service_cost()
+        r = json.loads(out.strip().splitlines()[-1])
+        cost = {"flood": r, "cpu_ms": (after["cpu_us"] - before["cpu_us"]) // 1000,
+                "memory_grown_kib": (after["memory"] - before["memory"]) // 1024, "tasks": [before["tasks"], after["tasks"]]}
+        # A connection that is refused is closed, never read and costs no thread.
+        say("1,000 connections of another program", cost, r["closed_by_the_service"] == r["held"] == 100
+            and after["tasks"] <= before["tasks"] + 1)
+        before = service_cost()
+        flood = subprocess.Popen(mine + ["storm", "8"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        time.sleep(1)
+        lead.do("close")
+        during = lead.do("check", pw)
+        under_way = flood.poll() is None
+        say("the leader connects and checks during a flood", [during, under_way], answered(during, "right") and under_way)
+        out = flood.communicate(timeout=120)[0]
+        say("that flood", [out.strip()[-300:], {"cpu_ms_with_the_check": (service_cost()["cpu_us"] - before["cpu_us"]) // 1000}],
+            flood.returncode == 0)
+        time.sleep(max(0, 12 - (time.time() - quiet)))
+        later = lead.do("check", pw)
+        say("its connection silent for over 10 s", later, answered(later, "right"))
+        stalled = lead.do("stall")
+        say("half a password, and silence", stalled, stalled["answer"] == "closed" and 8 <= stalled["seconds"] <= 15)
+        again = lead.do("check", pw)
+        say("connected again", again, answered(again, "right"))
+    finally:
+        lead.stop()
+
+
+def lk4(say):
+    # The same text three ways: é composed or not, and another space.
+    def ways(word):
+        return f"{word}-caf\u00e9 x", f"{word}-cafe\u0301 x", f"{word}-cafe\u0301\u00a0x"
+
+    def both(lead, what, word, want="right"):
+        got = [lead.do("check", p) for p in ways(word)]
+        say(what, got, all(r.get("answer") == want for r in got))
+
+    rk = lock_account("lk4", ways("one")[2])
+    lead = Leader("lk4")
+    try:
+        both(lead, "after creation", "one")
+        ok, reply, _ = fe("signin", "lk4", env={"PASSWORD": ways("one")[0]})
+        say("a sign-in", reply, ok)
+        ok, reply, _ = fe("passwd", "lk4", env={"PASSWORD": ways("one")[1], "NEWPASSWORD": ways("two")[1]})
+        say("a change", reply, ok)
+        lead.stop()
+        fe("signout", "lk4")
+        lead = Leader("lk4")
+        both(lead, "after the change", "two")
+        both(lead, "the old one", "one", "wrong")
+        slot = next(k["slot"] for k in fe("status", "lk4")[1]["keys"] if k["kind"] == "password")
+        rc, out = sh(["cryptsetup", "luksKillSlot", "-q", f"{IMAGES}/lk4.home", str(slot)])
+        gone = lead.do("check", ways("two")[0])
+        say("the password slot gone", [rc, out, gone], rc == 0 and gone.get("reason") == "repair")
+        ok, reply, _ = fe("repair", "lk4", env={"RECOVERYKEY": rk, "NEWPASSWORD": ways("three")[2]})
+        say("a repair", reply, ok)
+        both(lead, "after the repair", "three")
+    finally:
+        lead.stop()
+
+
+def memory_now():
+    with open("/proc/meminfo") as f:
+        free = next(int(l.split()[1]) // 1024 for l in f if l.startswith("MemAvailable:"))
+    with open("/proc/vmstat") as f:
+        return {"free_mib": free, "ended_for_memory": next(int(l.split()[1]) for l in f if l.startswith("oom_kill "))}
+
+
+def lk5(say):
+    pw = "lk5-pass"
+    rk = lock_account("lk5", pw)
+    with open(f"{AG}/hog.py", "w") as f:
+        f.write(HOG)
+    lead = Leader("lk5")
+    hog = None
+    try:
+        first = lead.do("check", pw)
+        say("before", first, answered(first, "right"))
+        before = memory_now()
+        hog = subprocess.Popen(["python3", f"{AG}/hog.py"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        held = hog.stdout.readline().strip()
+        during = memory_now()
+        got = {"right": lead.do("check", pw), "wrong": lead.do("check", pw + "x"), "recovery": lead.do("check", rk)}
+        after = memory_now()
+        say("with too little memory", [before, held, during, got, after],
+            during["free_mib"] < 576 and answered(got["right"], "unavailable", reason="memory")
+            and answered(got["wrong"], "unavailable", reason="memory") and answered(got["recovery"], "right"))
+        say("no program ended", [before, after, hog.poll()], after["ended_for_memory"] == before["ended_for_memory"]
+            and hog.poll() is None)
+        hog.stdin.close()
+        hog.wait(60)
+        hog = None
+        freed = lead.do("check", pw)
+        say("the memory free again", freed, answered(freed, "right"))
+    finally:
+        if hog:
+            hog.kill()
+        lead.stop()
+
+
+def lk6(say):
+    pw, pw2 = "lk6-first", "lk6-second"
+    lock_account("lk6a", pw)
+    lock_account("lk6b", pw2)
+    ok, reply, _ = fe("signin", "lk6a", env={"PASSWORD": pw})
+    say("signed in", reply, ok)
+    a, b = Leader("lk6a"), Leader("lk6b")
+    try:
+        with condition("two accounts at once"):
+            warm = [a.do("check", pw), b.do("check", pw2)]
+            a.send("check", pw)
+            b.send("check", pw2)
+            got = [a.answer(), b.answer()]
+        say("two accounts at once", warm + got, all(answered(r, "right", most=8) for r in warm + got))
+        # Held before its derivation, with the account's lock: the sign-out
+        # waits for it and no longer.
+        t0 = time.time_ns()
+        with open(PAUSE, "w") as f:
+            f.write("check lk6a 1")
+        a.send("check", pw)
+        deadline = time.time() + 20
+        while not os.path.exists(PAUSED) and time.time() < deadline:
+            time.sleep(0.05)
+        out = {}
+        with condition("beside another request of the same account"):
+            t = threading.Thread(target=lambda: out.update(zip(("ok", "reply", "seconds"), fe("signout", "lk6a"))))
+            t.start()
+            time.sleep(1)
+            waiting = t.is_alive()
+            note(t0, op="check", user="lk6a", what="held by the test")
+            released = time.time()
+            os.unlink(PAUSED)
+            check = a.answer()
+            t.join(120)
+        took = round(time.time() - released, 2)
+        say("a sign-out during a check", [waiting, check, out, took], waiting and check.get("answer") == "right"
+            and out.get("ok") is True and not is_open("lk6a") and took <= 10)
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(PAUSED)
+        for x in (a, b):
+            x.stop()
+
+
+def cmd_lock(*only):
+    with open(f"{AG}/leader.py", "w") as f:
+        f.write(LEADER)
+    os.chmod(f"{AG}/leader.py", 0o644)
+    results = {}
+    for tid, part in [("LK1", lk1), ("LK2", lk2), ("LK3", lk3), ("LK4", lk4), ("LK5", lk5), ("LK6", lk6)]:
+        if only and tid not in only:
+            continue
+        lines, ok = [], []
+
+        def say(what, got, passed):
+            ok.append(bool(passed))
+            lines.append(f"{'ok  ' if passed else 'FAIL'} {what}: {json.dumps(got, default=str)}")
+
+        t0 = time.time()
+        try:
+            part(say)
+        except Exception:  # noqa: BLE001
+            say("harness", traceback.format_exc()[-1500:], False)
+        lines.append(f"{time.time() - t0:.0f} s")
+        results[tid] = [all(ok) and bool(ok), "\n".join(lines)]
+    return results
+
+
 def main():
     if sys.argv[1] in ("_stuckwrite", "_mmapread", "_fdread"):
         sys.exit({"_stuckwrite": _stuckwrite, "_mmapread": _mmapread, "_fdread": _fdread}[sys.argv[1]](*sys.argv[2:]))
@@ -3546,6 +4021,8 @@ def main():
                "gb-wipe": cmd_gb_wipe}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
+    elif cmd == "lock":
+        res = cmd_lock(*args)
     elif cmd == "crossuser":
         res = cmd_crossuser(*args)
     elif cmd == "sharedwritable":

@@ -86,7 +86,9 @@ struct Derivation {
 ///
 /// Each takes the 512 MiB for as long as it runs, on a small computer too
 /// (`MemoryMax` in own/rouge-accounts.service).
-const PASSWORD: Derivation = Derivation { kind: c"argon2id", passes: 12, memory_kib: 512 * 1024, threads: 4 };
+const PASSWORD: Derivation = Derivation { kind: c"argon2id", passes: 12, memory_kib: PASSWORD_KIB, threads: 4 };
+/// The memory one password derivation takes.
+pub(crate) const PASSWORD_KIB: u32 = 512 * 1024;
 
 /// For a key that is random, at cryptsetup's minimum: a recovery key's slot
 /// (256 bits), and the digest by which the header knows its volume key (512
@@ -268,6 +270,7 @@ impl Drop for Device {
 
 /// The loop device for `image`, and the path libcryptsetup is given.
 fn backing(image: &std::fs::File, name: &str) -> Res<(Option<std::fs::File>, String)> {
+    // A file opened only for reading gets a device that cannot be written.
     let (dev, path) = crate::sys::loop_from(image, name)?;
     Ok((Some(dev), path))
 }
