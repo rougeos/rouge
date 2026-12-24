@@ -41,6 +41,10 @@ USER_SOCKET = "[Socket]\nListenStream=%t/rouge-example/socket\nSocketMode=0600\n
 USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\n"
 
 
+AREA_CONF = "usr/lib/rouge/area.d/rouge-example.conf"
+STATE = "StateDirectory=rouge/area/services/rouge-example\n"
+
+
 class Fixture:
     """A fake repository (with a copy of the checker) and a fake checkout."""
 
@@ -73,6 +77,7 @@ class Fixture:
         self.write(self.out, f"{USER_UNIT}/rouge-example-user.service", USER_SERVICE)
         self.link(f"{UNIT}/sockets.target.wants/rouge-example.socket", "../rouge-example.socket")
         self.write(self.out, "usr/lib/sysusers.d/rouge-example.conf", SYSUSERS)
+        self.write(self.out, AREA_CONF, "# The skeleton's folder.\nservices/rouge-example 1M\n")
         # BuildStream's debug domain, as the element's checkout has it (seen
         # on run 50703118345): split debugging information, and the empty
         # dwz and source folders named after the element.
@@ -437,6 +442,18 @@ CASES = [
      lambda fx: module_uid(fx, 'kargs = ["quiet", "snd_soc_macaudio.speaker_protection_uid=0"]\n', "usr/lib/bootc/kargs.d/50-rouge-xv.toml"), 1, "speaker_protection_uid is 0"),
     ("module uid: its service is not in the image", "", lambda fx: module_uid(fx, f"{MUID}853\n", unit=False), 1, "whose unit is not in the image"),
     ("module uid: an option nobody ruled on", "", lambda fx: module_uid(fx, "options xv owner_uid=850\n"), 1, "is not in MODULE_UIDS"),
+    ("area: state with its limit declared", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.service", SERVICE + STATE), 0, ""),
+    ("area: state and no limit", "",
+     lambda fx: (os.remove(os.path.join(fx.out, AREA_CONF)), unit(fx, f"{UNIT}/rouge-example.service", SERVICE + STATE))[1],
+     1, "no size limit is declared"),
+    ("area: state in another folder of the area", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.service", SERVICE + "StateDirectory=rouge/area/shared/rouge-example\n"),
+     1, "a service's folder in the machine area is"),
+    ("area: a limit for another folder", "",
+     lambda fx: (fx.write(fx.out, AREA_CONF, "services/rouge-other 1M\n"), fx.paths())[1], 1, "must hold one line"),
+    ("area: a limit over 4M", "",
+     lambda fx: (fx.write(fx.out, AREA_CONF, "services/rouge-example 5M\n"), fx.paths())[1], 1, "at most 4M"),
     ("units: a system service without User=", "",
      lambda fx: unit(fx, f"{UNIT}/rouge-example.service", "[Service]\nExecStart=/x\n"), 1, "a system service runs as its own user"),
     ("units: a system service as root", "",
