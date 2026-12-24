@@ -51,7 +51,12 @@ build() {
     say "the module of run $module_run: $(shasum -a 256 "$addon" | cut -c1-16)"
     return
   fi
+  local bench=$logs/through_cost
+  bench_build() { (cd "$kit" && cargo build --release -p kit-backend-rune --example through_cost >"$logs/bench-$1.log" 2>&1) \
+    && cp "$kit/target/release/examples/through_cost" "$bench-$1" || { grep -E '^error' -A 14 "$logs/bench-$1.log" | head -80; return 1; }; }
+  if [ -n "${with_bench:-}" ]; then bench_build main || return 1; fi
   patch_renderer
+  if [ -n "${with_bench:-}" ]; then bench_build patched || return 1; fi
   local t code=0; t=$(date +%s)
   CARGO_BUILD_JOBS=3 "$kit/crates/node-host/build-addon.sh" >"$logs/macos.log" 2>&1 || code=$?
   tail -20 "$logs/macos.log"
