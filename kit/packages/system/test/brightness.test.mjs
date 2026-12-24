@@ -179,6 +179,13 @@ test("what is read, what is asked and the stand-in are as the service's interfac
   assert.equal(typeOf(Subscribe.answer.fields.prefs), "Preferences");
   assert.equal(typeOf(types.Preferences.fields.auto_brightness), "bool");
   assert.equal(typeOf(SetPreferences.parameters.fields.auto_brightness), "?bool");
+  // The keys' step (T1262).
+  const { StepBrightness, GetState } = methods;
+  assert.deepEqual(Object.keys(StepBrightness.parameters.fields).sort(), ["delta_bps", "target"]);
+  assert.equal(typeOf(StepBrightness.answer.fields.effective_bps), "int");
+  assert.equal(typeOf(GetState.answer.fields.display), "ChannelState");
+  assert.equal(typeOf(GetState.answer.fields.keyboard), "ChannelState");
+  assert.equal(typeOf(types.ChannelState.fields.available), "bool");
   for (const error of ["NotAllowed", "InvalidParameter", "TooManySubscribers", "Failed"]) assert.ok(errors.includes(error), error);
 
   const fake = await power(t);
