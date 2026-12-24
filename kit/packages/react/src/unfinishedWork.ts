@@ -59,9 +59,14 @@ export function runQuitRequest(): void {
   else quit();
 }
 
-/** The actions of the window around the caller: the app's own window unless a parent says otherwise.
- *  The canvas gives its entries none, so that a prototype's Close does not close the canvas. */
+/** Closes the window whose element is `root`, as the person does; without one, the window they used
+ *  last. */
+export const closeWindow = (root?: number): void => void send({ op: "closeWindow", root });
+
+/** The actions of the window around the caller: its `<Window>`'s; outside of any, those of the window
+ *  the person used last. The canvas gives its entries none, so that a prototype's Close does not close
+ *  the canvas. */
 export const WindowActionsContext = createContext<WindowActions | undefined>({
   quit: () => send({ op: "quit", asks: true }),
-  close: () => send({ op: "closeWindow" }),
+  close: () => closeWindow(),
 });

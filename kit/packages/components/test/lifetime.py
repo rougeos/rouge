@@ -554,7 +554,8 @@ def early_close(work, side, env, windows, close):
             e.stop()
 
     # An app that wants no window for its start says so with `<Window isShown={false}>`: the start
-    # window is unmapped once and stays so; a launch after it shows the window.
+    # window is unmapped once and stays so; a launch after it shows the window (the tree asks for that
+    # one, which no request does).
     e = Early(work, f"{side}-hidden-start", EARLY, dict(env, LIFETIME_HIDDEN_START="1", LIFETIME_HOLD_MS="0"), False)
     try:
         wait_for(lambda: len(e.events("launch")) >= 1 or not e.alive(), 10, 0.01)
@@ -565,7 +566,7 @@ def early_close(work, side, env, windows, close):
         code = activate(e.id) if wait_for(lambda: bus_owner(e.id), 5, 0.05) else None
         shown = wait_for(lambda: next(iter(windows(e)), None), 10, 0.005)
         check(f"lifetime.{side}.early-close.hidden-start", bool(hidden) and not any(seen) and code == 0 and bool(shown)
-              and before == ["a:request open=false"] and asked() == ["a:request open=false", "a:request open=true"],
+              and before == ["a:request open=false"] and asked() == before,
               {"trace": traced(e.err_path), "hidden": bool(hidden), "mapped_samples": sum(seen), "activate": code, "shown": bool(shown)})
     finally:
         e.stop()

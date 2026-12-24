@@ -11,7 +11,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::NodeId;
+use crate::{NodeId, ROOT};
 use crate::styles::{Drawing, StyleTable};
 use crate::system_menu::SystemMenu;
 
@@ -140,10 +140,10 @@ pub enum Op {
     /// follows in the frame that draws this batch, with no element rebuilt (a table's column
     /// widths, bound by every row).
     SetValue { name: String, value: f32 },
-    /// Publish the app's commands as this window has them now: their state, their shortcuts and
+    /// Publish the app's commands as the window whose node is `root` ([`ROOT`]: the app's one) has them now: their state, their shortcuts and
     /// its menus (`docs/commands.md`, "What the core holds"). The core keeps the last one whole,
     /// for the inspect interface (`commands`) and, later, for the shell's menu bar.
-    Commands { doc: Value },
+    Commands { root: NodeId, doc: Value },
 }
 
 /// One commit: the operations an interface sends together, applied before the next frame.
@@ -168,27 +168,23 @@ pub struct Batch {
     /// the delay from that input to the frame that shows it (the `drags` request). Not part of
     /// what is drawn; a backend may record it or ignore it.
     pub input: Option<InputAnswer>,
-    /// Whether the app's open window shows its loading state (`<Window isLoading>`), sent when it
-    /// changes: the window's first present waits a little more for its content while it does
-    /// (docs/proposals/first-content.md).
+    /// Whether the app's window shows its loading state, sent when it changes. This and the five
+    /// below are what an interface sends that was built before a window's element said them
+    /// ([`crate::props::WindowProps`]): they are of the app's own window, and go over what the node
+    /// in it says.
     pub loading: Option<bool>,
-    /// What the person may do with the app's open window (`<Window isClosable isMinimizable>`),
-    /// sent when it changes; both, until then.
+    /// What the person may do with that window, sent when it changes; both, until then.
     pub controls: Option<WindowControls>,
-    /// The size the app's open window is to be first shown at (`<Window initialContentSize>`),
-    /// sent when it changes; `Some(None)`: it gives none. The last one before the window is shown
-    /// counts (docs/proposals/window-content-size.md).
+    /// The size of its content, for its first size, sent when it changes; `Some(None)`: it gives
+    /// none. The last one before the window is shown counts.
     pub content_size: Option<Option<crate::backend::ContentSize>>,
-    /// The smallest the app's open window may be made (`<Window minSize>`), in points, sent when it
-    /// changes; `Some(None)`: the app gives none, and the one it declares counts
-    /// ([`crate::backend::window_min_size`]).
+    /// The smallest it may be made, in points, sent when it changes; `Some(None)`: the app gives
+    /// none, and the one it declares counts ([`crate::backend::window_min_size`]).
     pub min_size: Option<Option<(f32, f32)>>,
-    /// The size the app's open window is to be first shown at (`<Window initialSize>`), in points,
-    /// sent when it changes; `Some(None)`: the app gives none. It goes over `content_size`, and the
-    /// last one before the window is shown counts.
+    /// The size it is first shown at, in points, sent when it changes; `Some(None)`: the app gives
+    /// none. It goes over `content_size`, and the last one before the window is shown counts.
     pub first_size: Option<Option<(f32, f32)>>,
-    /// The interface runs in development: a `content_size` that comes too late to be used, or one
-    /// used while the window's layout was still changing, is said in the app's log.
+    /// The interface runs in development: what `content_size` came to is said in the app's log.
     pub tells_late_size: bool,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
     pub pixels: Vec<Arc<crate::image::Pixels>>,
@@ -373,7 +369,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 Op::Records { id: id_at(a, 1)?, start: u64_at(a, 2) as usize, delete: u64_at(a, 3) as usize, records, drawings }
             }
             "sv" => Op::SetValue { name: str_at(a, 1), value: f32_at(a, 2) },
-            "cm" => Op::Commands { doc: a.get(1).cloned().unwrap_or(Value::Null) },
+            "cm" => Op::Commands { root: if a.len() > 2 { id_at(a, 2)? } else { ROOT }, doc: a.get(1).cloned().unwrap_or(Value::Null) },
             t => return Err(format!("unknown op {t}")),
         });
     }
@@ -406,7 +402,8 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
-            Op::Commands { doc } => json!(["cm", doc]),
+            Op::Commands { root: ROOT, doc } => json!(["cm", doc]),
+            Op::Commands { root, doc } => json!(["cm", doc, root]),
         })
         .collect();
     let mut v = json!({"seq": b.seq, "notify": b.notify, "animate": b.animate, "ops": ops});
@@ -573,7 +570,8 @@ pub enum Event {
     /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
     /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
     /// on macOS, Control elsewhere). `repeat`: the key was held down and came again by itself.
-    /// `root`: the surface that had the keyboard, by its node, as for [`Event::DisplayScale`].
+    /// `root`: the window or surface that had the keyboard, by its node, as for
+    /// [`Event::DisplayScale`].
     #[serde(rename = "key")]
     Key {
         key: String,
@@ -587,25 +585,33 @@ pub enum Event {
     },
     /// The person asked for the place before (`back`) or after (`forward`) with something other
     /// than a key: a mouse's back or forward button, as it goes down. Not sent while another
-    /// button's press is held, nor while a menu or a popover is open.
+    /// button's press is held, nor while a menu or a popover is open. `root`: the window the pointer
+    /// was in, by its node.
     #[serde(rename = "navigate")]
-    Navigate { to: &'static str },
+    Navigate {
+        to: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
     KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
-    /// The window closed.
+    /// The app's last window closed.
     #[serde(rename = "closed")]
     Closed,
-    /// The person closed the window of an app that runs without one (`kit.runsWithoutWindow`;
-    /// docs/app-structure.md, "An app that runs without a window"): the window is gone and the
-    /// process goes on. Never sent to any other app, whose window's close ends its process.
+    /// The person closed one of the app's windows and the process goes on: any window of an app that
+    /// runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a
+    /// window"), and of any other app one that was not the last open, whose close ends the process.
+    /// `root`: the window it was, by its node; none for a window that no node was in.
     ///
     /// While the app has work under way the window is still there (`hold: "asked"`): it stays until
-    /// the app has answered with [`Request::Window`], or a bound has passed (`hold: "over"`: it is
-    /// gone after all).
+    /// the app has taken its node away or answered with [`Request::Window`], or a bound has passed
+    /// (`hold: "over"`: it is gone after all).
     #[serde(rename = "windowclosed")]
     WindowClosed {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
         #[serde(skip_serializing_if = "Option::is_none")]
         hold: Option<Hold>,
     },
@@ -655,9 +661,14 @@ pub enum Event {
     },
     /// The person resized the window by an edge or a corner, and has let go: its size now, in
     /// points. Never for a size the app, the framework or the display server chose, nor for a
-    /// window that is maximized, tiled or full screen.
+    /// window that is maximized, tiled or full screen. `root`: the window, by its node.
     #[serde(rename = "windowresized")]
-    WindowResized { width: f32, height: f32 },
+    WindowResized {
+        width: f32,
+        height: f32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     /// The laid-out size of a node with the `follows_size` prop, in points: after its first layout,
     /// then when it changes. A move is no change, nor is hiding it.
     #[serde(rename = "size")]
@@ -758,9 +769,10 @@ pub enum Request {
     /// The delay of the recent drags, from each pointer input to the frame that showed it, with
     /// its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay").
     Drags,
-    /// An app that runs without a window opens it (`true`) or closes it (`false`), after the
-    /// batches sent before this request are applied, so that the window's first frame draws
-    /// them: `{"op":"window","open":true}`. An error for any other app.
+    /// An app that runs without a window opens (`true`) or closes (`false`) the window that no
+    /// `window` node is in, after the batches sent before this request are applied, so that the
+    /// window's first frame draws them: `{"op":"window","open":true}`. A window with a node opens
+    /// and closes with it, and this does nothing to one. An error for any other app.
     Window { open: bool },
     /// Whether the system shows this app's menus: when it does, the interface asks for each with
     /// `SystemMenu` instead of drawing it. The same for the life of the process.
@@ -785,8 +797,9 @@ pub enum Request {
     /// way is asked first ([`Event::QuitRequest`]).
     Quit { asks: bool },
     /// The app's Close Window command: the window closes as if the person had pressed its close
-    /// control, or stays if that would do nothing: `{"op":"closeWindow"}`.
-    CloseWindow,
+    /// control, or stays if that would do nothing: `{"op":"closeWindow","root":7}`. `root`: the
+    /// window, by its node; without one, the window used last.
+    CloseWindow { root: Option<NodeId> },
 }
 
 impl Request {
@@ -827,7 +840,7 @@ impl Request {
             },
             "unfinished" => Request::Unfinished { summary: v.get("summary").and_then(Value::as_str).map(str::to_string) },
             "quit" => Request::Quit { asks: v.get("asks").and_then(Value::as_bool).unwrap_or(false) },
-            "closeWindow" => Request::CloseWindow,
+            "closeWindow" => Request::CloseWindow { root: v.get("root").and_then(Value::as_u64).map(|r| r as NodeId) },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }

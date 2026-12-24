@@ -8,6 +8,7 @@ import type { Key, ReactNode, Ref } from "react";
 import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { HostNode } from "./reconciler.ts";
+import type { WindowProps } from "./window.tsx";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
  *  reconciler makes a string where it is sent. */
@@ -513,9 +514,10 @@ export interface ShellSurfaceElementProps extends BaseProps {
   };
 }
 
-/** A window of the app (window.tsx): at the top of the tree. */
+/** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
+ *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: { id?: string; title?: HostText; parent?: string; modal?: boolean };
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "initialContentSize" | "minSize" | "parent" | "isModal">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,

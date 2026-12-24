@@ -169,12 +169,13 @@ pub fn window_min_size(declared: Option<(f32, f32)>, opens_at: (f32, f32)) -> (f
 /// The size a window's content asks to be first shown at (`<Window initialContentSize>`;
 /// docs/proposals/window-content-size.md), in points: the content alone, without the title bar and
 /// whatever else the window draws around it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct ContentSize {
     pub width: f32,
     pub height: f32,
     /// Too big for its screen, it is made smaller in proportion, as a picture is; else each side is
     /// cut on its own.
+    #[serde(default)]
     pub is_proportional: bool,
 }
 

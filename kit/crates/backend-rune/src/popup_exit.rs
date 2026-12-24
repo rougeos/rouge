@@ -6,8 +6,9 @@
 //! that was told so while it was open. With any other compositor there is nothing to tell, and the
 //! popup goes at once.
 //!
-//! The objects are ours, on the window's own connection, made with the first popup and released
-//! with the window, as the shape's are (shape.rs, `Held`).
+//! The objects are ours, on the renderer's own connection, made with the first popup and released
+//! with a window, any of the app's, as the shape's are (shape.rs, `Held`). The next popup makes them
+//! again; what was told of an open one stays told.
 
 use std::ffi::c_void;
 
@@ -50,7 +51,7 @@ struct Told {
 }
 
 thread_local! {
-    /// Looked for once a window; within, none: the compositor has no such object.
+    /// Looked for until a window goes; within, none: the compositor has no such object.
     static TOLD: Held<Option<Told>> = const { Held::new() };
 }
 
@@ -71,14 +72,14 @@ pub(crate) fn tell(host: &PopupHost, id: PopupId, leaves: bool) {
     TOLD.with(|t| {
         let mut t = t.borrow_mut();
         let Some(t) = t.get_or_insert_with(|| open(display)) else { return };
-        // SAFETY: the open popup's live `wl_surface`, used here only, on the window's thread.
+        // SAFETY: the open popup's live `wl_surface`, used here only, on the windows' thread.
         let Ok(id) = (unsafe { ObjectId::from_ptr(WlSurface::interface(), surface.cast()) }) else { return };
         let Ok(surface) = WlSurface::from_id(&t.conn, id) else { return };
         t.manager.set_exit(&surface, if leaves { Exit::Standard } else { Exit::None });
     });
 }
 
-/// The window is about to be destroyed (`shape::window_released`, which calls this).
+/// A window is about to be destroyed (`windows::released`, which calls this): it may be the last.
 pub(crate) fn window_released() {
     if let Some(Some(t)) = TOLD.with(|t| t.borrow_mut().take()) {
         t.manager.destroy();

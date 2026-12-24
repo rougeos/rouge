@@ -263,7 +263,7 @@ pub fn pong(seq: u64) {
 ///
 /// Nothing is drawn for it. Where the one before had ended, what the window holds is that one's: the
 /// busy layer stays over it until the new one's first batch, which draws the window. Its buttons are
-/// as they were told (window.rs, `connected`).
+/// as they were told, until it says otherwise (windows.rs, `heed`).
 pub fn connected() {
     let was_gone = {
         // One step for the watchdog, as [`pong`]'s.
@@ -625,7 +625,17 @@ fn set_shown() -> bool {
 /// only in a window at rest; no check has made it do so here (T858).
 fn redraw() {
     if let Some(h) = crate::HANDLE.get() {
-        h.update_if(|_, tx| {
+        h.update_each(|_, tx| {
+            draw_anyway(tx);
+            true
+        });
+    }
+}
+
+/// The same of what the app's own state does not draw ([`answered`], which it is told).
+pub fn redraw_others() {
+    for d in crate::drawers::others() {
+        d.update_if(|_, tx| {
             draw_anyway(tx);
             true
         });

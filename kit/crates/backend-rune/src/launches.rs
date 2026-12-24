@@ -7,8 +7,8 @@
 //! window of an app that runs without one (`windowclosed`) and the `closing` of any other
 //! (closing.rs): a close before the app has connected (its window closed before it drew into it,
 //! T569) is the app's to know, or a kept app's first `<Window>` would count as open with no
-//! window there, and any other app would end without its `onClosing`. Each launch brings the app's window forward when it has one open;
-//! with none, the app decides (it renders its `<Window>`).
+//! window there, and any other app would end without its `onClosing`. Each launch brings the window the person
+//! used last forward when one is open; with none, the app decides (it renders its `<Window>`).
 //!
 //! The activation token a launch carries is kept for the window it brings forward or the next one
 //! the app opens, and handed to the compositor with it (T511): the token says that the person
@@ -23,7 +23,8 @@ use std::time::Instant;
 use kit_core::launch::{Launch, WaitingToken};
 use kit_core::protocol::Event;
 
-use crate::host::Host;
+use crate::host::{Host, Slot};
+use crate::windows;
 
 /// The launches, the person's close and the process's `closing`, that came before the app's
 /// thread connected.
@@ -35,24 +36,26 @@ static TOKEN: Mutex<Option<WaitingToken>> = Mutex::new(None);
 #[cfg(target_os = "linux")]
 static CONTENT_SEEN: AtomicBool = AtomicBool::new(false);
 
-/// Whether the window open now has had its first content traced (`first_content`).
-static CONTENT_TRACED: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    /// Whether each window has had its first content traced since it opened (`first_content`).
+    static IS_TRACED: crate::windows::PerWindow<std::cell::Cell<bool>> = const { crate::windows::PerWindow::new() };
+}
 
 /// With KIT_TRACE_LAUNCH, two lines for each window, from the launcher's start (KIT_LAUNCHED_AT,
 /// the process's start as the launcher counts it): `first-commit`, the first batch applied with
 /// the window open and content in it (or the window opened on content already applied), and
 /// `first-frame`, the frame that put that content on screen. A cold start's figure for the
 /// image's test to read on real graphics (T590). Nothing at all when the variable is unset.
-pub(crate) fn first_content(tx: &mut rune::Tx, has_content: bool) {
-    // In a sandbox, the files of copies that did not end well are removed after the first frame.
-    #[cfg(target_os = "linux")]
-    if has_content && crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) && kit_core::copies::waits_for_a_frame() && !CONTENT_SEEN.swap(true, Ordering::Relaxed) {
-        tx.after_presented(|_h: &mut crate::view::Host, _o, _tx: &mut rune::Tx| crate::bus::first_frame());
-    }
-    if launched_at().is_none() {
+pub(crate) fn first_content(slot: Slot, has_content: bool, tx: &mut rune::Tx) {
+    if !has_content || !windows::is_open(slot) {
         return;
     }
-    if !has_content || !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) || CONTENT_TRACED.swap(true, Ordering::Relaxed) {
+    // In a sandbox, the files of copies that did not end well are removed after the first frame.
+    #[cfg(target_os = "linux")]
+    if kit_core::copies::waits_for_a_frame() && !CONTENT_SEEN.swap(true, Ordering::Relaxed) {
+        tx.after_presented(|_h: &mut crate::view::Host, _o, _tx: &mut rune::Tx| crate::bus::first_frame());
+    }
+    if launched_at().is_none() || IS_TRACED.with(|all| all.of(slot)).replace(true) {
         return;
     }
     trace_first("first-commit");
@@ -77,9 +80,9 @@ pub(crate) fn trace_first(what: &str) {
     }
 }
 
-/// The window was opened (an app that runs without one): its first content is traced again.
-pub(crate) fn window_opened() {
-    CONTENT_TRACED.store(false, Ordering::Relaxed);
+/// The window opens, or its state goes (a further one's): its first content is traced again.
+pub(crate) fn forget_first_content(slot: Slot) {
+    IS_TRACED.with(|all| all.forget(slot));
 }
 
 /// What waits, taken whatever became of the last thread that held it: the process's closing goes
@@ -139,7 +142,7 @@ pub(crate) fn connected(connect: impl FnOnce()) {
     let mut pending = waiting();
     connect();
     let held: Vec<String> = pending.iter().map(name).collect();
-    crate::trace_window("connected", &format!(r#""window_open":{},"sent":{:?}"#, crate::closing::WINDOW_OPEN.load(Ordering::Relaxed), held));
+    crate::trace_window("connected", &format!(r#""window_open":{},"sent":{:?}"#, windows::is_any_open(), held));
     for event in pending.drain(..) {
         crate::emit(event);
     }
@@ -190,14 +193,19 @@ fn take_token() -> Option<String> {
 pub(crate) fn start_window(app: &rune::AppHandle<Host>) {
     #[cfg(target_os = "linux")]
     crate::command_token::forget();
-    if crate::closing::WINDOW_OPEN.load(Ordering::Relaxed)
-        && let Some(t) = take_token()
-    {
+    if windows::is_any_open() {
+        made(app);
+    }
+}
+
+/// A window is about to be made: with the token that waits, if one does.
+pub(crate) fn made(app: &rune::AppHandle<Host>) {
+    if let Some(t) = take_token() {
         app.activate(t);
     }
 }
 
-/// Shows the app's window, or brings it forward, with the latest launch's token when one waits
+/// Shows a window of the app's, or brings it forward, with the latest launch's token when one waits
 /// (taken: it is good once). Without one the renderer asks the compositor for its own, which is
 /// good only if the person's last press was in this app.
 pub(crate) fn show(app: &rune::AppHandle<Host>) {
@@ -232,13 +240,11 @@ pub(crate) fn ask_token(answer: impl FnOnce(Option<String>) + Send + 'static) {
     });
 }
 
-/// The app's window, when open, comes forward (the renderer's request collapses with others).
+/// The window the person used last comes forward, when one is open that is no dialog of another
+/// program's window (the renderer's request collapses with others).
 fn bring_forward() {
-    if !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) {
-        return;
-    }
-    if let Some(h) = crate::HANDLE.get() {
-        show(&h.app);
+    if let Some(app) = windows::for_a_launch() {
+        show(&app);
     }
 }
 
@@ -252,7 +258,7 @@ mod tests {
         let panicked = std::thread::spawn(|| {
             let mut pending = waiting();
             pending.push(Event::Launch(Launch::Activate));
-            pending.push(Event::WindowClosed { hold: None });
+            pending.push(Event::WindowClosed { root: None, hold: None });
             panic!("the launches in hand");
         });
         assert!(panicked.join().is_err() && PENDING.is_poisoned());
