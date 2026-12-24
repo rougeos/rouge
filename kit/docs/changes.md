@@ -47,6 +47,11 @@ Each entry says what changed, and one of:
   with each figure whole, partial or missing, and an administrator's lines for the other accounts. `noService` is
   "no reading": drop what was shown. The system's service (T803) is not built yet, so every computer says that.
 
+- **Note. A change made as the word comes that the one before is on the screen is shown one refresh sooner**
+  (T1377), on a graphics card. An app that chains its changes with `notifyOnNextCommit` had half the screen's
+  rate: the window drew the same picture twice. A window at rest draws less too. The renderer's pin moves: build
+  the native module again.
+
 - **Note. `trashed` and `restored` do not prove which item was moved** (T1357;
   [packages/fs/README.md](../packages/fs/README.md#what-the-two-moves-promise)). The code is as it was; the words
   promised too much. An item that takes the name between the comparison with `item` and the move is moved in its
