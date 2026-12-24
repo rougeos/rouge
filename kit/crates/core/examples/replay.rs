@@ -2,6 +2,8 @@
 //! as they are (`now`), without their class lists (`none`), and with each distinct class list read
 //! once and held once (`once`), by turns. What each costs in time and in live bytes.
 //!   replay FILE [ROUNDS]
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -119,6 +121,72 @@ fn play(lines: &[Line], way: &str) -> (Vec<Cost>, usize, [usize; 3]) {
     (out, errors, [of_table, of_held, at - live()])
 }
 
+/// A value in a closer form: an object is its names, shared by all of the same names, and its values.
+enum Close {
+    Plain,
+    Text(#[allow(dead_code)] Box<str>),
+    List(#[allow(dead_code)] Box<[Close]>),
+    Fields(#[allow(dead_code)] Arc<[Box<str>]>, #[allow(dead_code)] Box<[Close]>),
+}
+type Names = HashMap<Vec<String>, Arc<[Box<str>]>>;
+
+fn close(v: &Value, names: &mut Names) -> Close {
+    match v {
+        Value::String(s) => Close::Text(s.as_str().into()),
+        Value::Array(a) => Close::List(a.iter().map(|v| close(v, names)).collect()),
+        Value::Object(o) => Close::Fields(names_of(o, names), o.values().map(|v| close(v, names)).collect()),
+        _ => Close::Plain,
+    }
+}
+
+fn names_of(o: &Map<String, Value>, names: &mut Names) -> Arc<[Box<str>]> {
+    let key: Vec<String> = o.keys().cloned().collect();
+    names.entry(key).or_insert_with_key(|k| k.iter().map(|n| n.as_str().into()).collect()).clone()
+}
+
+fn objects(v: &Value) -> usize {
+    match v {
+        Value::Array(a) => a.iter().map(objects).sum(),
+        Value::Object(o) => 1 + o.values().map(objects).sum::<usize>(),
+        _ => 0,
+    }
+}
+
+/// What the values weigh as they are held now, and in the closer form.
+fn weigh(what: &str, values: Vec<Value>) {
+    let n = values.len();
+    if n == 0 {
+        return;
+    }
+    let (mut names, text, objects) = (Names::new(), values.iter().map(|v| v.to_string().len()).sum::<usize>(), values.iter().map(objects).sum::<usize>());
+    let at = live();
+    let closer: Vec<Close> = values.iter().map(|v| close(v, &mut names)).collect();
+    let is_closer = live() - at;
+    let at = live();
+    drop(values);
+    let is_now = at - live();
+    println!("{what}: {n}, objects {objects}, as text {} KB, held {} KB, closer {} KB, shapes {}", text / 1024, is_now / 1024, is_closer / 1024, names.len());
+    drop(closer);
+}
+
+/// What is kept of an app at its end, piece by piece.
+fn pieces(lines: &[Line]) {
+    let (mut table, mut tree) = (StyleTable::default(), Tree::default());
+    for l in lines.iter().filter(|l| l.is_applied) {
+        for op in decode_batch_with(&mut table, &l.now).unwrap().ops {
+            let _ = tree.apply(op);
+        }
+    }
+    let of = |keep: fn(&str) -> bool| tree.nodes.values().map(|n| Value::Object(n.raw.iter().filter(|(k, _)| keep(k)).map(|(k, v)| (k.clone(), v.clone())).collect())).collect::<Vec<_>>();
+    weigh("sent props, all", of(|_| true));
+    weigh("sent props, without class lists", of(|k| k != "tw"));
+    weigh("sent props, without class lists and templates", of(|k| k != "tw" && k != "template"));
+    weigh("records", tree.lists.values().flat_map(|l| l.records.iter().cloned()).collect());
+    if let Some(r) = tree.lists.values().max_by_key(|l| l.records.len()).and_then(|l| l.records.get(1)) {
+        println!("one record: {r}");
+    }
+}
+
 fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     v[v.len() / 2]
@@ -138,6 +206,7 @@ fn main() {
         })
         .collect();
     drop(text);
+    pieces(&lines);
     let ways = ["now", "none", "once"];
     let mut costs: Vec<Vec<Vec<Cost>>> = vec![vec![]; 3];
     for round in 0..rounds {
