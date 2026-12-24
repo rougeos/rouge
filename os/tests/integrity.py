@@ -1049,6 +1049,16 @@ NET_CABLE = "; ".join([
     'echo "cable-way-out $(ip -4 route show default | head -1)"',
     'echo "cable-names $(resolvectl dns --no-pager 2>/dev/null | grep -c "10\\.0\\.2\\.3")"',
     'echo "cable-up-at $(systemctl show -P ActiveEnterTimestampMonotonic network.target) of $(systemctl show -P FinishTimestampMonotonic)"'])
+# The time client tries when the computer goes online (files/network/
+# 50-rouge-clock): it was started again after NetworkManager's start, or had
+# set the clock before that was needed.
+NET_CLOCK = "; ".join([
+    "n=$(systemctl show -P ActiveEnterTimestampMonotonic NetworkManager.service)",
+    "for i in $(seq 40); do t=$(systemctl show -P ActiveEnterTimestampMonotonic systemd-timesyncd.service); "
+    "{ [ -e /run/systemd/timesync/synchronized ] || [ \"$t\" -gt \"$n\" ]; } && break; sleep 0.5; done",
+    'echo "clock-client $(systemctl show -P ActiveState systemd-timesyncd.service)"',
+    'echo "clock-try $([ "$t" -gt "$n" ] && echo online || echo start-only)"',
+    'echo "clock-set $([ -e /run/systemd/timesync/synchronized ] && echo yes || echo no)"'])
 
 
 def cable_ok(f):
@@ -1062,7 +1072,7 @@ def t_network():
     in, and the cable works with a machine area that does not open (T897)."""
     title = "A cable works by itself, from a new disk's first start"
     crit = ("The first start of a new disk, with nothing saved and nobody signed in: the wired card has an address, a way "
-            "out and a name server from DHCP, and NetworkManager runs")
+            "out and a name server from DHCP, and NetworkManager runs. The time client tries when the computer goes online")
     title2 = "A Wi-Fi network joined once is joined again after a restart, with nobody signed in"
     crit2 = ("Two virtual radios, one of them a base station with a password: the computer joins it, both sides say so, and "
              f"the network is one file in the machine area ({NET_KEPT}, folder and file root's alone) and nowhere in /etc. "
@@ -1075,6 +1085,7 @@ def t_network():
         v.login(300)
         _, cable = v.run(NET_CABLE, timeout=120)
         _, first = v.run(NET_STATE)
+        _, clock = v.run(NET_CLOCK, timeout=60)
         _, radios = v.run(NET_RADIOS, timeout=90)
         _, join = v.run(NET_JOIN, timeout=120)
         _, one = v.run(NET_STATE)
@@ -1089,8 +1100,10 @@ def t_network():
             _, two = v.run(NET_STATE)
             v.poweroff()
     z, f, g = esp_fields(first), esp_fields(one), esp_fields(two)
-    record("NW1", title, crit, cable_ok(esp_fields(cable)) and z.get("service") == "active success" and z.get("saved") == "",
-           f"{cable}\n{first}")
+    c = esp_fields(clock)
+    record("NW1", title, crit, cable_ok(esp_fields(cable)) and z.get("service") == "active success" and z.get("saved") == ""
+           and c.get("clock-client") == "active" and (c.get("clock-try") == "online" or c.get("clock-set") == "yes"),
+           f"{cable}\n{first}\n{clock}")
 
     def joined(x):
         return (x.get("wifi", "").startswith("100 (") and x.get("wifi", "").split()[-1:] == [NET_NAME] and x.get("heard") == "1"

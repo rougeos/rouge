@@ -23,3 +23,12 @@ config:
   - install -Dm644 10-rouge.conf "%{install-root}%{indep-libdir}/NetworkManager/conf.d/10-rouge.conf"
   - install -Dm644 50-rouge-network.conf "%{install-root}%{indep-libdir}/systemd/system/NetworkManager.service.d/50-rouge-network.conf"
   - install -Dm644 50-rouge-clock.conf "%{install-root}%{indep-libdir}/systemd/timesyncd.conf.d/50-rouge-clock.conf"
+  - install -Dm755 50-rouge-clock "%{install-root}%{indep-libdir}/NetworkManager/dispatcher.d/50-rouge-clock"
+
+# The translations of NetworkManager's own programs (11 MB) are left out: no
+# screen of ours shows their words. Done when the image is composed, as they
+# are another element's files.
+public:
+  bst:
+    integration-commands:
+    - find "%{datadir}/locale" -name NetworkManager.mo -delete

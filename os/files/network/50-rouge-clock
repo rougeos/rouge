@@ -1,0 +1,13 @@
+#!/bin/sh
+# The clock is set when this computer goes online (T897). NetworkManager's
+# dispatcher runs this at each change; the change that counts here is the
+# whole computer's, not one card's.
+#
+# systemd-timesyncd tries once at its start, which is before the network's,
+# and then waits (50-rouge-clock.conf). A clock that was set since the start
+# is left alone. The count of starts is put back first: a network that comes
+# and goes must not use it up and leave the time client stopped.
+[ "$2" = connectivity-change ] && [ "$CONNECTIVITY_STATE" = FULL ] || exit 0
+[ ! -e /run/systemd/timesync/synchronized ] || exit 0
+systemctl reset-failed systemd-timesyncd.service
+exec systemctl --no-block try-restart systemd-timesyncd.service
