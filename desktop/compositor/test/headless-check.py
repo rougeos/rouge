@@ -19274,17 +19274,20 @@ def window_exit(renderer, target, work):
                 if how == "close" and dress:
                     p("popup-destroy")
                     shown = on.settled()
-                p(how)
+                # With its popup: destroyed in the same batch at scale 1.5, a frame later at 1.
+                is_batch = how == "unmap" and dress and on.scale != 1
+                p("unmap popup" if is_batch else how)
                 held, st = on.settled(), on.told()
                 far = apart(shown, held)
                 check(not bad and seen > 40 and not on.windows() and len(st["windows"]) == 1 and not st["leaving"] and far[0] <= 2,
                       f"{on.name}: a window {what}, gone by {how}, its fade held at its start: the screen as with it open, {far[0]} apart at most "
                       f"(at {far[1]}; the window itself {seen}), {st['windows']}, {bad or 'all asked'} (start)")
                 if how == "unmap" and dress:
-                    p("popup-destroy")
+                    if not is_batch:
+                        p("popup-destroy")
                     far, st = apart(shown, on.settled()), on.told()
                     check(far[0] <= 2 and st["stats"] == s0 and not st["leaving"] and len(st["windows"]) == 1,
-                          f"{on.name}: its popup destroyed after it: the screen as before, {far}, and no picture of its own: {st['leaving']} (popup)")
+                          f"{on.name}: its popup destroyed after it{' in one batch' if is_batch else ''}: the screen as before, {far}, and no picture of its own: {st['leaving']} (popup)")
                 on.hold(None)
                 ended, after = on.gone(), on.settled()
                 far = apart(before, after)

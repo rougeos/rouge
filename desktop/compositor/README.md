@@ -2168,7 +2168,7 @@ has not is a protocol error.
 And a window's exit (task T1116, `window_exit`), the same way. With the fade held at its start the
 picture is the one with the window open, within 2: a plain window, one with a server's frame, and one
 with round corners, a shadow, a material, its fill and a popup, each both destroyed and with its
-picture taken away, at scale 1, and the last way at 1.5. A popup destroyed after its window has no picture of its own.
+picture taken away, at scale 1, and the last way at 1.5. A popup destroyed after its window, in the same batch or a frame later, has no picture of its own.
 Held at 53 and 100 ms it has the curve's share and size, and its full size with reduced motion. Left
 to run, it draws frames for about a quarter of a second and then none. Of three windows two go and are
 seen where they were; meanwhile a press and a key there are the window's behind, and a new window is

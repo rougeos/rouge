@@ -8,7 +8,8 @@
 //!   toplevel W H RRGGBB [maximized] [feedback] [nobuffer]
 //!                                                map a window (nobuffer: configure only; feedback: ask
 //!                                                presentation feedback for its first frame)
-//!   unmap                                        commit a null buffer
+//!   unmap [popup]                                commit a null buffer (popup: and destroy its popup, in one
+//!                                                batch)
 //!   remap                                        map it again (initial commit, configure, buffer)
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
@@ -1201,10 +1202,18 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("over {} dropped {}", cx.state.dragged.0, cx.state.dragged.1)
             }
-            ["unmap"] => {
+            ["unmap", what @ ..] => {
                 let wn = win.as_ref().unwrap();
                 wn.surface.attach(None, 0, 0);
                 wn.surface.commit();
+                if what == ["popup"]
+                    && let Some(p) = popup.take()
+                {
+                    cx.state.material_popup = None;
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 cx.roundtrip();
                 "ok".into()
             }
