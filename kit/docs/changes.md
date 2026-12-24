@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. An app that has had nothing to do for 15 s gives its empty JavaScript memory back** (T1086;
+  [app-structure.md](app-structure.md), "Its memory at rest"). Its window stays open and nothing moves in it.
+  - There is nothing to call. The first change of the screen after it takes 2 to 3 ms longer, once.
+  - A timer that draws or works more often than every 15 s keeps the app from it, and so does polling. Watch
+    a file or a folder instead, and look again once a minute at most.
+  - `KIT_TRACE=1` prints what ended each rest of an app, or what held it: leave the app alone and read its log.
+  - Build the native module again.
+
 - **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
   (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
   Default Apps and "Always open with…".
