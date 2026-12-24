@@ -20,6 +20,7 @@ done
 export KIT_ADDON="$kit/kit/kit_node_host.node"
 export KIT_FONT_INTERFACE="$kit/kit/fonts/InterVariable.ttf:$kit/kit/fonts/InterVariable-Italic.ttf"
 export KIT_FONT_CODE="$kit/kit/fonts/FiraCode-VF.ttf"
+export KIT_FONT_SCRIPTS="Thai=$kit/kit/fonts/RougeSystemThai.ttf:Hang=$kit/kit/fonts/RougeSystemKorean.ttf"
 export KIT_AUTOCORRECT_DIR="$kit/share/autocorrect"
 # As the image's launcher, which says why.
 [ -n "${MALLOC_ARENA_MAX+set}" ] || export MALLOC_ARENA_MAX=2

@@ -63,6 +63,12 @@ impl Tries {
         self.pause = (pause * 2).min(LAST_PAUSE);
         pause
     }
+
+    /// One worked: the next that fails is a first one.
+    pub fn worked(&mut self) {
+        self.pause = FIRST_PAUSE;
+        self.last_reason.clear();
+    }
 }
 
 #[cfg(test)]
@@ -74,5 +80,7 @@ mod tests {
         let mut tries = Tries::new("test");
         let mut failed = || tries.failed(Failure { state: "unknown", reason: "the same".into() }).as_secs();
         assert_eq!([failed(), failed(), failed(), failed(), failed(), failed(), failed(), failed()], [1, 2, 4, 8, 16, 32, 60, 60]);
+        tries.worked();
+        assert_eq!(tries.failed(Failure { state: "unknown", reason: "the same".into() }).as_secs(), 1);
     }
 }

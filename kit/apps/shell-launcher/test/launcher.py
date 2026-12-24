@@ -11,6 +11,7 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
 - the arrows and Return start the app that was selected, also when one that was installed meanwhile
   comes before it, and the app gets a token that brings its window in front; an app installed or
   removed while the panel is away is right at the next opening;
+- an app that is in the person's Flatpak folder alone, or in the system's, is listed and Return runs it;
 - an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
   stays away, and says so at the next opening;
 - at another scale, where the screen is lower than it, the panel is right in its first picture;
@@ -19,12 +20,14 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
 
 The apps are desktop entries in a folder made for the run, read by the system helper (kit/system), as
 for the menu bar's check. The compositor's binary as for the painter's (painter.py); without one all of
-it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. Linux:
+it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. The native module is one
+built with the feature test-hooks, as the suite's is: another takes the machine's own apps for the
+image's. Linux:
 
     python3 apps/shell-launcher/test/launcher.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+import glob, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -32,7 +35,7 @@ SHELL = os.path.join(KIT, "apps", "shell")
 for folder in (os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", "components", "test")):
     sys.path.insert(0, folder)
 from kitapp import CLI, NODE, Inspect, InspectError, find  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 
@@ -56,26 +59,35 @@ class Desktop:
         self.at = lambda *p: os.path.join(self.work, *p)
         self.apps = self.at("data", "applications")
         os.makedirs(self.apps)
-        os.makedirs(self.at("home"))
+        # The person's installation where our sessions have it, and the one that stands for the system's.
+        self.flatpaks = {"persons": self.at("home", "config", "flatpak"), "systems": self.at("flatpak")}
+        for flatpak in self.flatpaks.values():
+            os.makedirs(os.path.join(flatpak, "exports", "share", "applications"))
+        # With no list of folders said, the machine's own apps are found too: removed here, by the person's folder.
+        for folder in ("/usr/local/share/applications", "/usr/share/applications"):
+            for file in glob.glob("**/*.desktop", root_dir=folder, recursive=True):
+                with open(os.path.join(self.apps, file.replace("/", "-")), "w") as f:
+                    f.write("[Desktop Entry]\nHidden=true\n")
         for id, name in (("org.example.Files", "Files"), ("org.example.Settings", "Settings"), ("org.example.TaskManager", "Task Manager")):
             self.install(id, name, image=True)
-        # The graphics driver's own files are looked for in the data folders, which are these here.
-        os.symlink("/usr/share/vulkan", self.at("image", "share", "vulkan"))
         prepare(self)
         os.mkdir(self.at("shell.d"), 0o700)
         written = subprocess.run([NODE, CLI, "shell-piece", "--name", "desktop", "--installed", "/usr/lib/desktop", "--order", "20", "--reserves"],
                                  cwd=SHELL, capture_output=True, text=True, check=True).stdout
-        # The command is the checkout's, with what a piece's cleared environment does not have.
+        # The command is the checkout's, with what stands for the system's own places. What the session says is
+        # said to the compositor, below, which hands on what it hands to every piece.
         given = {"KIT_INSPECT": self.at("inspect"), "KIT_ADDON": os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"),
-                 "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_IMAGE": self.at("image"), "FLATPAK_SYSTEM_DIR": self.at("flatpak"),
-                 "HOME": self.at("home"), "XDG_DATA_HOME": self.at("data"), "XDG_DATA_DIRS": self.at("image", "share"), **(env or {})}
+                 "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_IMAGE": self.at("image"),
+                 "KIT_TEST_IMAGE_SHARE": self.at("image", "share"), "FLATPAK_SYSTEM_DIR": self.flatpaks["systems"], **(env or {})}
         command = " ".join(["/usr/bin/env", *(f"{k}={v}" for k, v in given.items()), os.path.realpath(NODE), CLI, "start", "--app", SHELL, "--bundle", bundle])
         self.piece = [l for l in written.splitlines() if l and not l.startswith("#")]
         with open(self.at("shell.d", "desktop.shell"), "w") as f:
             f.write("\n".join(f"command = {command}" if l.startswith("command") else l for l in self.piece) + "\n")
         self.log_path = self.at("compositor.log")
         self.log = open(self.log_path, "w")
-        env = dict(os.environ, XDG_RUNTIME_DIR=self.work, ROUGE_COMPOSITOR_TEST_INPUT="1")
+        exports = [os.path.join(flatpak, "exports", "share") for flatpak in self.flatpaks.values()]
+        env = dict(os.environ, XDG_RUNTIME_DIR=self.work, ROUGE_COMPOSITOR_TEST_INPUT="1", HOME=self.at("home"), XDG_DATA_HOME=self.at("data"),
+                   FLATPAK_USER_DIR=self.flatpaks["persons"], XDG_DATA_DIRS=":".join([*exports, "/usr/local/share", "/usr/share"]))
         for name in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET"):
             env.pop(name, None)
         self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", "%dx%d" % SCREEN, "--scale", "1", "--renderer", renderer, "--socket", "desktop",
@@ -89,11 +101,22 @@ class Desktop:
 
     def install(self, id, name, command="/bin/true", image=False, icon=None):
         """A desktop entry, put in place whole, as an installer does."""
-        folder = self.at("image", "share", "applications") if image else self.apps
+        self.write(self.at("image", "share", "applications") if image else self.apps, id, name, command, icon)
+
+    def write(self, folder, id, name, command, icon=None):
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, ".new"), "w") as f:
             f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\n" + (f"Icon={icon}\n" if icon else ""))
         os.rename(os.path.join(folder, ".new"), os.path.join(folder, id + ".desktop"))
+
+    def install_flatpak(self, whose, id, name, command):
+        """An app in one Flatpak installation alone, as Flatpak puts it there: the entry is the app's, and
+        the folder of exports has a link to it. Returns that link."""
+        inside = os.path.join("app", id, "current", "active", "export", "share", "applications")
+        self.write(os.path.join(self.flatpaks[whose], inside), id, name, command)
+        link = os.path.join(self.flatpaks[whose], "exports", "share", "applications", f"{id}.desktop")
+        os.symlink(os.path.join("..", "..", "..", inside, f"{id}.desktop"), link)
+        return link
 
     def marks(self, id):
         """A command that writes the token it was given into a file, and that file."""
@@ -319,6 +342,26 @@ def as_it_ships():
         check("launcher.a-later-app-is-listed", d.shows([*image, "org.example.Aaa", "org.example.Notes"]), {"listed": d.listed()[0]})
         os.remove(os.path.join(d.apps, "org.example.Aaa.desktop"))
         check("launcher.a-removed-app-goes", d.shows([*image, "org.example.Notes"]), {"listed": d.listed()[0]})
+
+        # In one Flatpak folder alone, which the compositor names to no piece.
+        for whose in d.flatpaks:
+            id = f"org.example.{whose.title()}"
+            command, told = d.marks(id)
+            link = d.install_flatpak(whose, id, whose.title(), command)
+            d.shows([*image, "org.example.Notes", id])
+            d.is_ready()
+            d.chord()
+            d.type(whose)
+            listed = d.shows([id])
+            d.key(ENTER)
+            ran = bool(wait_for(lambda: os.path.exists(told), 10))
+            check(f"launcher.starts-an-app-in-the-{whose}-flatpak-folder", listed and ran and d.is_closed(),
+                  {"listed": bool(listed), "ran": ran, "now": d.now(), "notice": (d.node("launcher-notice") or {}).get("label")})
+            if d.now()["open"]:  # by a fault above: what follows has it away
+                d.chord()
+                d.is_closed()
+            os.remove(link)
+        d.shows([*image, "org.example.Notes"])
 
         # One that cannot start.
         d.install("org.example.Broken", "Broken", "/nonexistent/program")

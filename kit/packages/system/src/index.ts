@@ -3,9 +3,10 @@
 // to the system's own services (T817).
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
+export { forceQuit } from "./forceQuit.ts";
 export { apps, brightness, folders, mediaPositionAt, player, power, sound } from "./sources.ts";
 export type {
-  AppIconFile, AppNames, Battery, BatteryState, HelperSource, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, OwnSource,
+  AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, HelperSource, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, OwnSource,
   SoundOutput, SoundOutputWrite, Source, SystemValue, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
 export type { RunningApp } from "./runningApps.ts";
@@ -13,7 +14,8 @@ export type { FolderPath, StandardFolders } from "./standardFolders.ts";
 export { useSystemValue } from "./useSystemValue.ts";
 export { useSystemWrite } from "./useSystemWrite.ts";
 export type { SystemRefusal, SystemWrite } from "./useSystemWrite.ts";
-export type { AutomaticBrightness, AutomaticBrightnessWrite } from "./powerService.ts";
+export { brightnessStep, lights } from "./powerService.ts";
+export type { AutomaticBrightness, AutomaticBrightnessWrite, Light } from "./powerService.ts";
 export { current, watch, write } from "./family.ts";
 export type { WriteResult } from "./family.ts";
 export { callService, followService } from "./serviceCall.ts";

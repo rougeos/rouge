@@ -21,12 +21,14 @@ import { createContext, useContext, useEffect, useRef, useState, type FC, type R
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryFull, bellOff, folder, layoutGrid, messageCircle, slidersHorizontal, volume2, wifi } from "@rouge-kit/icons";
-import { CommandMenuBar, Icon, MenuBar, Pressable, Text, type IconProps } from "@rouge-kit/components";
+import { CommandMenuBar, Icon, Pressable, Text, type IconProps } from "@rouge-kit/components";
 import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { FILES_KEYMAP, FILES_MENUS } from "../files/commands.ts";
 import { Files } from "../files/files.tsx";
+import { MESSAGES_KEYMAP, MESSAGES_MENUS } from "../messages/commands.ts";
 import { Messages } from "../messages/messages.tsx";
-import { MENUS, type AppId, type AppMenu } from "./menus.ts";
+import { strings as files } from "../files/strings.ts";
+import { strings as messages } from "../messages/strings.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
 import { Frost } from "../frost.ts";
@@ -37,11 +39,14 @@ import { Frost } from "../frost.ts";
 
 export type DesktopLayout = "bar-and-dock" | "taskbar";
 
+type AppId = "files" | "messages";
+
 //
 // Constants.
 //
 
 const APPS: AppId[] = ["files", "messages"];
+const NAME: Record<AppId, string> = { files: files.appName, messages: messages.appName };
 const ICON: Record<AppId, IconProps["icon"]> = { files: folder, messages: messageCircle };
 
 /** The crop's motion as proposed (T225, after the owner's "I want a softer end for the curve of
@@ -66,13 +71,11 @@ interface MenuTitleProps {
 
 interface MenuTitlesProps {
   readonly app: AppId;
-  readonly menus: AppMenu[];
-  /** The app's commands, when it declares its menus with them (Files): its menu bar is drawn
-   *  from them, as the shell will draw an app's published menus (D80). */
-  readonly commands: CommandRegistry | undefined;
+  /** The app's commands: its menu bar is drawn from them, as the shell will draw an app's
+   *  published menus (D80). */
+  readonly commands: CommandRegistry;
   readonly testID: string;
   readonly defaultOpen?: string;
-  readonly onAction: (action: string) => void;
 }
 
 interface StatusProps {
@@ -559,11 +562,9 @@ const MenuTitle: FC<MenuTitleProps> = props => {
 /** An app's menus as a row of titles, each opening its menu; while one is open, the pointer or
  *  Left and Right move to another (MenuBar). */
 const MenuTitles: FC<MenuTitlesProps> = props => {
-  const { app, menus, commands, testID, defaultOpen, onAction } = props;
-  if (commands) {
-    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
-  }
-  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
+  const { app, commands, testID, defaultOpen } = props;
+  // A bar of the app's own: an open menu does not stay open under another app's titles.
+  return <CommandMenuBar key={app} registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
 };
 
 const Status: FC<StatusProps> = props => {
@@ -637,7 +638,7 @@ const CropColumn: FC<CropColumnProps> = props => {
 
 const AppButton: FC<AppButtonProps> = props => {
   const { app, kind, isFocused, onPress } = props;
-  const name = MENUS[app].name;
+  const name = NAME[app];
   if (kind === "dock") {
     return (
       <DockItem role="none">
@@ -660,15 +661,14 @@ export const Desktop: FC<DesktopProps> = props => {
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
-  // Files' commands: its window registers their handlers, and the menu bar is drawn from them.
+  // Each app's commands: its window registers their handlers, and the menu bar is drawn from them.
   const filesCommands = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
-  const commandsOf = (app: AppId) => (app === "files" ? filesCommands : undefined);
+  const messagesCommands = useCommandRegistry(MESSAGES_KEYMAP, MESSAGES_MENUS);
+  const commandsOf: Record<AppId, CommandRegistry> = { files: filesCommands, messages: messagesCommands };
   const focus = (app: AppId | null) => {
     setFocused(app);
     if (app) setOrder((o) => [...o.filter((a) => a !== app), app]);
   };
-  // Messages' items are all disabled: nothing to run until it moves onto commands.
-  const act = (_app: AppId) => (_action: string) => {};
   const hasBar = layout === "bar-and-dock";
 
   const windowOf = (app: AppId): ReactNode => {
@@ -676,16 +676,16 @@ export const Desktop: FC<DesktopProps> = props => {
     const controls = hasBar ? "start" : "end";
     const menuBar = hasBar ? undefined : (
       <WindowMenus role="group" aria-label={strings.menuBar}>
-        <MenuTitles app={app} menus={MENUS[app].menus} commands={commandsOf(app)} onAction={act(app)} testID={`${testID}-window`} />
+        <MenuTitles app={app} commands={commandsOf[app]} testID={`${testID}-window`} />
       </WindowMenus>
     );
     const win = app === "files"
       ? <Files width={880} height={540} isActive={isActive} controls={controls} menuBar={menuBar} registry={filesCommands} testID={`${testID}-files`} />
-      : <Messages start={4} width={780} height={520} isActive={isActive} controls={controls} menuBar={menuBar} replyAfterMs={1500} testID={`${testID}-messages`} />;
+      : <Messages start={4} width={780} height={520} isActive={isActive} controls={controls} menuBar={menuBar} registry={messagesCommands} replyAfterMs={1500} testID={`${testID}-messages`} />;
     return (
       <Place key={app} $at={showsFocusedOnly && layout === "bar-and-dock" ? `${app}-alone` : `${app}-${layout}`} role="none">
         {win}
-        {isActive ? null : <Cover role="button" aria-label={strings.activate(MENUS[app].name)} focusable={false} onPress={() => focus(app)} testID={`${testID}-${app}-cover`} />}
+        {isActive ? null : <Cover role="button" aria-label={strings.activate(NAME[app])} focusable={false} onPress={() => focus(app)} testID={`${testID}-${app}-cover`} />}
       </Place>
     );
   };
@@ -723,8 +723,8 @@ export const Desktop: FC<DesktopProps> = props => {
         <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
           {focused ? (
             <>
-              <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{MENUS[focused].name}</Text></AppName>
-              <MenuTitles app={focused} menus={MENUS[focused].menus} commands={commandsOf(focused)} onAction={act(focused)} testID={`${testID}-bar`} defaultOpen={openMenu} />
+              <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{NAME[focused]}</Text></AppName>
+              <MenuTitles app={focused} commands={commandsOf[focused]} testID={`${testID}-bar`} defaultOpen={openMenu} />
             </>
           ) : null}
           <Spacer role="none" />

@@ -142,7 +142,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: os/tools/ci-get-artifact image-nvidia-x86_64 in --run "$RUN_ID"
-    # The repository of delivery/repo.bst, for DL1 to DL4 (task T245).
+    # The repository of delivery/repo.bst, for DL1 to DL5 (task T245).
     - name: Fetch app-repo-x86_64
       if: contains(format(' {0} ', matrix.needs), ' apprepo ')
       env:
@@ -298,7 +298,7 @@ jobs:
           # own, with room for what the tests write (never kept: snapshot).
           sudo rm -rf /var/tmp/apprepo && sudo mkdir -p /var/tmp/apprepo
           zstd -d -c apprepo/app-repo-x86_64.tar.zst | sudo tar -C /var/tmp/apprepo -xf -
-          sudo cp os/tools/app-publish os/tests/app-delivery-guest.py /var/tmp/apprepo/
+          sudo cp os/tools/app-publish os/tests/app-delivery-guest.py os/tests/app-data-apart.py /var/tmp/apprepo/
           sudo mkfs.ext4 -q -L apprepo -d /var/tmp/apprepo out/apprepo.raw 4G
           sudo rm -rf /var/tmp/apprepo apprepo
         fi

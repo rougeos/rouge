@@ -7,14 +7,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 pub const INTERFACE: &str = "com.rougeos.Apps";
-/// Its first name, answered as well: Kit's package at the image's pin asks by
-/// it. It goes when that pin holds Kit's move (T534), and `named` with it.
-const FIRST_NAME: &str = "io.rouge.Apps";
-
-/// The name of ours that a call was made by. Its errors go back under it.
-fn named(interface: &str) -> Option<&'static str> {
-    [INTERFACE, FIRST_NAME].into_iter().find(|n| *n == interface)
-}
 
 /// The longest call, without its zero byte.
 pub const CALL_MAX: usize = 4096;
@@ -131,9 +123,9 @@ pub fn parse(message: &[u8]) -> (&'static str, Result<Call, BadCall>) {
     let Some((interface, method)) = frame.method.rsplit_once('.') else {
         return (INTERFACE, Err(BadCall::Malformed));
     };
-    match named(interface) {
-        Some(name) => (name, call(method, &frame)),
-        None => (INTERFACE, Err(BadCall::NoSuchInterface(interface.into()))),
+    match interface {
+        INTERFACE => (INTERFACE, call(method, &frame)),
+        _ => (INTERFACE, Err(BadCall::NoSuchInterface(interface.into()))),
     }
 }
 
@@ -479,31 +471,18 @@ mod tests {
         assert_eq!(p(&deep), Err(BadCall::Malformed));
     }
 
-    /// The name a call is made by, and its errors.
-    fn errors_under(name: &str) {
-        let list = format!(r#"{{"method":"{name}.List"}}"#);
-        assert_eq!(parse(list.as_bytes()), (named(name).unwrap(), Ok(Call::List)));
-        let (asked, bad) = parse(format!(r#"{{"method":"{name}.Look"}}"#).as_bytes());
-        assert_eq!((asked, bad), (named(name).unwrap(), Err(BadCall::Malformed)));
-        assert_eq!(error(asked, Reason::BadRequest), format!(r#"{{"error":"{name}.BadRequest","parameters":{{}}}}"#).into_bytes());
-    }
-
     #[test]
     fn it_answers_its_name() {
-        errors_under("com.rougeos.Apps");
-    }
-
-    #[test]
-    fn it_answers_its_first_name_too() {
-        errors_under("io.rouge.Apps");
+        assert_eq!(parse(br#"{"method":"com.rougeos.Apps.List"}"#), (INTERFACE, Ok(Call::List)));
+        let (asked, bad) = parse(br#"{"method":"com.rougeos.Apps.Look"}"#);
+        assert_eq!((asked, bad), (INTERFACE, Err(BadCall::Malformed)));
+        assert_eq!(error(asked, Reason::BadRequest), br#"{"error":"com.rougeos.Apps.BadRequest","parameters":{}}"#);
     }
 
     #[test]
     fn a_method_it_does_not_have() {
-        for name in [INTERFACE, FIRST_NAME] {
-            for method in ["Install", "list", ""] {
-                assert_eq!(p(&format!(r#"{{"method":"{name}.{method}"}}"#)), Err(BadCall::NoSuchMethod), "{name}.{method}");
-            }
+        for method in ["Install", "list", ""] {
+            assert_eq!(p(&format!(r#"{{"method":"com.rougeos.Apps.{method}"}}"#)), Err(BadCall::NoSuchMethod), "{method}");
         }
     }
 
@@ -513,6 +492,8 @@ mod tests {
             ("com.rougeos.Apps", "com.rougeos"),
             ("com.rougeos.AppsList", "com.rougeos"),
             ("com.rougeos.Apps.List.More", "com.rougeos.Apps.List"),
+            // Its first name, until T1159.
+            ("io.rouge.Apps.List", "io.rouge.Apps"),
             ("org.varlink.service.GetInfo", "org.varlink.service"),
             (r#"a\"b.List"#, "a\"b"),
         ] {

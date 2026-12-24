@@ -144,3 +144,19 @@ fn a_state_in_a_variant() {
     let named: BTreeSet<&str> = issues.iter().map(|i| i.cls.as_str()).collect();
     assert_eq!(named, BTreeSet::from(["hover:px-4", "hover:border"]), "{issues:?}");
 }
+
+/// Start and end name the left and right sides: the renderer swaps them in a right-to-left element
+/// (`kit-backend-rune`, paint.rs checks the pixels), as for `ps-` and `pe-`. The TypeScript twin is in
+/// resolve.test.mjs.
+#[test]
+fn borders_and_corners_take_start_and_end() {
+    assert_eq!(style("border-s"), json!({"bws": [0.0, 0.0, 0.0, 1.0]}));
+    assert_eq!(style("border-e-2"), json!({"bws": [0.0, 2.0, 0.0, 0.0]}));
+    assert_eq!(style("rounded-s-xl"), style("rounded-l-xl"));
+    assert_eq!(style("rounded-e-xl"), style("rounded-r-xl"));
+    for (name, at) in [("ss", 0), ("se", 1), ("ee", 2), ("es", 3)] {
+        let mut want = [0.0; 4];
+        want[at] = 4.0;
+        assert_eq!(style(&format!("rounded-{name}-[4px]"))["corners"], json!(want), "{name}");
+    }
+}

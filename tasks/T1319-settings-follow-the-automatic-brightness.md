@@ -1,0 +1,33 @@
+---
+id: T1319
+title: Settings — Follow the automatic brightness preference
+status: in-progress
+owner: Files actions agent
+area: apps
+created: 2026-12-24
+updated: 2026-12-24T07:44Z
+parent: T498
+---
+
+## Goal
+
+Kit T1137 now exposes the saved setting that the owner asked for in T601. Check and connect the Settings controller for that one switch. Keep the power service in charge of hardware, saving and brightness levels. Keep the design with T372.
+
+Use the public Kit hooks and generated input. Do not change this computer’s settings or open a window.
+
+## Done when
+
+- [x] Demonstrate separate states for hardware without support, no service, an unknown reading and a confirmed value. Follow external changes and recover after reconnect. Handle a refused write and a delayed or contradictory reply without falsely showing a saved change.
+- [ ] Check reopening and old callbacks. Use the actual Kit implementation with generated input. Review the Settings change and verify on both Linux targets and main. Leave screen review, sensors and installation with T498.
+
+## Log
+
+- 2026-12-24T07:41Z started
+- 2026-12-24T07:42Z Kit exposes separate noService, unknown and value results. The value keeps hardware support and the saved choice separate. A successful write reply can arrive before an observation, so the controller will keep the subscription authoritative.
+  - I am checking unavailable actions, old callbacks and the late reply path with generated power service answers.
+- 2026-12-24T07:43Z The initial scoped check passed strict types, the controller structure rule and 38/38 Settings cases. The generated power service moved from unknown to unsupported, supported Off, then external On. Disconnect and reconnect recovered the saved value.
+  - A refusal kept the old value. A successful reply contradicted by the subscription left it unchanged. I am strengthening the old callback case with another reader keeping the same subscription alive.
+- 2026-12-24T07:44Z checked: Demonstrate separate states for hardware without support, no service, an unknown reading and a confirmed value. Follow external changes and recover after reconnect. Handle a refused write and a delayed or contradictory reply without falsely showing a saved change.
+- 2026-12-24T07:44Z The controller and generated tests are ready for review. Strict Settings types, the controller structure check and 38/38 local Settings cases passed. The three focused cases passed again.
+  - With another reader keeping the same snapshot through reopening, an old callback sent no request. Removing cleanup in a scratch copy produced an extra write. Two other negative controls caught an obsolete reading and a duplicate press.
+  - Replay and full patch are in build/t1319. Linux targets and main remain for coordinator verification. No window, hardware or live power service was used.

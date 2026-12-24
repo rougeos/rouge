@@ -257,6 +257,16 @@ def caret_checks(a):
     check("caret.fades", between >= 1, {"pictures": len(samples), "between": between})
     hidden = [s for s in samples if s[1] < 0.05]
     check("caret.hides", bool(hidden), hidden[:3])
+    # What the blink costs with nothing else happening: one frame for each change of opacity, the
+    # steps of the two fades, and none for a wake that would draw the same frame again (T520).
+    # Five whole cycles, so that a frame more or less at either end does not count.
+    period = k["on"] + k["fade-out"] + k["off"] + k["fade-in"]
+    f0, t0 = a.inspect.frames(), time.monotonic()
+    time.sleep(5 * period)
+    f1, t1 = a.inspect.frames(), time.monotonic()
+    drawn = (f1 - f0) * period / (t1 - t0)
+    check("caret.frames-a-cycle", abs(drawn - 2 * k["fade-steps"]) <= 0.5,
+          {"a cycle": round(drawn, 2), "frames": f1 - f0, "seconds": round(t1 - t0, 3)})
 
 
 def slider_checks(a):

@@ -3,7 +3,8 @@
 
 use std::sync::Arc;
 
-use kit_core::protocol::{Op, decode_batch, decode_batch_with};
+use kit_core::protocol::{Op, decode_batch, decode_batch_with, encode_batch};
+use kit_core::style::Length;
 use kit_core::styles::StyleTable;
 use kit_core::tree::Tree;
 use serde_json::{Value, json};
@@ -15,7 +16,7 @@ fn apply(t: &mut Tree, styles: &mut StyleTable, ops: Value) {
 }
 
 fn tw(t: &Tree, id: u32) -> Value {
-    t.nodes[&id].raw.get("tw").cloned().unwrap_or(Value::Null)
+    t.nodes[&id].sent_classes().cloned().unwrap_or(Value::Null)
 }
 
 #[test]
@@ -27,12 +28,12 @@ fn an_element_gets_the_style_its_id_names_in_the_same_batch() {
         ["c", 8, "view", {"tws": 1}],
     ]}).to_string())
     .unwrap();
-    // The definition is not an op of its own: the elements carry the style inline.
+    // The definition is not an op of its own: the elements point to the one list.
     assert_eq!(b.ops.len(), 2);
     for op in &b.ops {
-        let Op::Create { props, .. } = op else { panic!() };
-        assert_eq!(props["tw"], json!({"h": 24, "fill": "#ff0000"}));
-        assert!(!props.contains_key("tws"));
+        let Op::Create { props, classes: Some(list), .. } = op else { panic!() };
+        assert_eq!(*list.sent, json!({"h": 24, "fill": "#ff0000"}));
+        assert!(!props.contains_key("tws") && !props.contains_key("tw"));
     }
     // Later batches use it without sending it again; a null id removes the style.
     let mut t = Tree::default();
@@ -76,6 +77,76 @@ fn a_changed_style_reaches_elements_already_mounted() {
     apply(&mut t, &mut styles, json!([["st", 2, {"fill": "#000000"}], ["c", 3, "view", {"tws": 2}]]));
     assert_eq!(tw(&t, 3), json!({"fill": "#000000"}));
     assert_eq!(tw(&t, 1), json!({"fill": "#00a0f0"}));
+}
+
+/// The style of element `id`, and whether it is the very one of element `other`.
+fn is_one(t: &Tree, id: u32, other: u32) -> bool {
+    let read = [id, other].map(|id| t.nodes[&id].props.tw.clone().unwrap());
+    let sent = [id, other].map(|id| t.nodes[&id].classes.clone().unwrap());
+    Arc::ptr_eq(&read[0], &read[1]) && Arc::ptr_eq(&sent[0], &sent[1])
+}
+
+#[test]
+fn elements_with_the_same_classes_share_them_and_a_change_of_one_never_shows_on_another() {
+    let mut t = Tree::default();
+    let mut styles = StyleTable::default();
+    let first = json!({"h": 24, "w": 40, "hover": {"opacity": 0.5}});
+    apply(&mut t, &mut styles, json!([["st", 1, first], ["st", 2, {"h": 30}], ["c", 1, "view", {"tws": 1}], ["c", 2, "view", {"tws": 1}]]));
+    apply(&mut t, &mut styles, json!([["c", 3, "view", {"tws": 1}], ["c", 4, "text", {"tws": 1}]]));
+    assert!(is_one(&t, 1, 2) && is_one(&t, 1, 3) && is_one(&t, 1, 4));
+    let as_first = format!("{:?}", t.nodes[&2].props.tw);
+
+    // Each way that an element's look changes, and one that leaves its classes alone.
+    apply(&mut t, &mut styles, json!([["u", 1, {"tws": 2}], ["u", 3, {"tw": {"h": 9}}], ["u", 4, {"tws": null}]]));
+    assert_eq!([1, 3, 4].map(|id| tw(&t, id)), [json!({"h": 30}), json!({"h": 9}), Value::Null]);
+    assert!(t.nodes[&4].props.tw.is_none());
+    apply(&mut t, &mut styles, json!([["u", 2, {"label": "a", "style": {"h": 99}}]]));
+    assert_eq!(tw(&t, 2), first);
+    assert_eq!(format!("{:?}", t.nodes[&2].props.tw), as_first);
+
+    // And back: the same one again, also after classes written out for one element alone.
+    apply(&mut t, &mut styles, json!([["u", 1, {"tws": 1}], ["u", 3, {"tws": 1}], ["u", 4, {"tws": 1, "label": "b"}]]));
+    assert!(is_one(&t, 2, 1) && is_one(&t, 2, 3) && is_one(&t, 2, 4));
+    assert!(!t.nodes[&3].raw.contains_key("tw"));
+}
+
+#[test]
+fn the_table_keeps_a_style_as_read_only_while_an_element_has_it() {
+    let mut t = Tree::default();
+    let mut styles = StyleTable::default();
+    apply(&mut t, &mut styles, json!([["st", 1, {"h": 24}], ["st", 2, {"h": 30}], ["st", 3, {"h": 31}], ["c", 1, "view", {"tws": 1}], ["c", 2, "view", {"tws": 2}]]));
+    assert_eq!((styles.len(), styles.read_count()), (3, 2));
+    apply(&mut t, &mut styles, json!([["u", 2, {"tws": 1}]]));
+    assert_eq!(styles.read_count(), 1);
+    apply(&mut t, &mut styles, json!([["u", 1, {"tws": null}], ["u", 2, {"tws": null}]]));
+    assert_eq!((styles.len(), styles.read_count()), (3, 0));
+    apply(&mut t, &mut styles, json!([["c", 3, "view", {"tws": 2}]]));
+    assert_eq!((tw(&t, 3), t.nodes[&3].props.tw.as_ref().unwrap().h), (json!({"h": 30}), Some(Length::Points(30.0))));
+}
+
+#[test]
+fn what_a_shared_style_has_that_cannot_be_read_is_named_once_for_each_kind() {
+    let mut t = Tree::default();
+    let mut styles = StyleTable::default();
+    let named = |t: &mut Tree| t.take_warnings().iter().map(|w| w.split(" cannot be read").next().unwrap().to_string()).collect::<Vec<_>>();
+    apply(&mut t, &mut styles, json!([["st", 1, {"h": 24, "curve": "square"}], ["c", 1, "view", {"tws": 1, "label": "a"}], ["c", 2, "view", {"tws": 1}]]));
+    assert_eq!(tw(&t, 1), json!({"h": 24}));
+    assert_eq!(t.nodes[&2].props.tw.as_ref().unwrap().h, Some(Length::Points(24.0)));
+    assert_eq!(named(&mut t), ["view: the prop tw.curve"]);
+    // One prop beside it that cannot be read leaves the classes as they are.
+    apply(&mut t, &mut styles, json!([["u", 1, {"disabled": "yes"}], ["c", 3, "text", {"tws": 1}]]));
+    assert_eq!(tw(&t, 1), json!({"h": 24}));
+    assert!(is_one(&t, 1, 3));
+    assert_eq!(named(&mut t), ["view: the prop disabled", "text: the prop tw.curve"]);
+}
+
+#[test]
+fn a_batch_with_shared_styles_is_written_with_them_in_place() {
+    let mut styles = StyleTable::default();
+    let sent = json!({"ops": [["st", 1, {"h": 24}], ["c", 1, "view", {"tws": 1, "id": "a"}], ["u", 1, {"tws": 1}], ["u", 1, {"tws": null}], ["u", 1, {"label": "b"}]]});
+    let batch = decode_batch_with(&mut styles, &sent.to_string()).unwrap();
+    let written: Value = serde_json::from_str(&encode_batch(&batch)).unwrap();
+    assert_eq!(written["ops"], json!([["c", 1, "view", {"id": "a", "tw": {"h": 24}}], ["u", 1, {"tw": {"h": 24}}], ["u", 1, {"tw": null}], ["u", 1, {"label": "b"}]]));
 }
 
 #[test]

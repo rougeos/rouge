@@ -54,6 +54,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 import vmtest  # noqa: E402
 sys.path.insert(0, HERE)
 import request_times  # noqa: E402
+import person_times  # noqa: E402
 
 A = None
 RESULTS = []
@@ -2033,7 +2034,7 @@ def judge_portal(p, after, person="u1"):
                                           and same_front("down", "again"),
         "defaults": reads("first", 0, within=STARTED),
         "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
-                     for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf")),
+                     for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf", "RougeSystemThai.ttf", "RougeSystemKorean.ttf")),
         # "Inter" is the name of no font here (the files' family is "Inter
         # Variable"): recorded while the service says it, judged after.
         "the interface font's name": ui[0] == "Inter" or (ui[0] == "Inter Variable" and "/rouge/InterVariable" in ui[1]),
@@ -2559,6 +2560,8 @@ def part_fp():
     # F14: the App Store's service (T807), as the second user, who has none
     # of the repository's apps.
     b.push(APPSG, "/run/ag/apps-service-guest.py")
+    for name in ("appsService.ts", "serviceCall.ts"):
+        b.push(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src", name), f"/run/ag/{name}")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
         for path in glob.glob(os.path.join(HERE, folder, "*.json")):
@@ -2578,7 +2581,7 @@ def part_fp():
            "and has the image's language; its caller is a person as on a real computer, an administrator with a session at the seat: for them Flatpak makes its folder for "
            "the whole computer by itself, and that is where T1142's fault showed; with /var/lib/flatpak as a start leaves it the first List answers and "
            "makes nothing there, and that folder missing or with an app in it changes no answer; "
-           "the image's own apps are said to be the image's; when they cannot be read, the account's are listed without them, and what depends on them is "
+           "the image's own apps are said to be the image's, and the desktop's reader lists them so too; when they cannot be read, the account's are listed without them, and what depends on them is "
            "said to be not known (T1142, T1158); List, "
            "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
            "app, an unknown source, a source that does not answer and no network are each their own error, within "
@@ -2726,6 +2729,7 @@ def main():
     ap.add_argument("--boot-timeout", type=int, default=300)
     ap.add_argument("--work")
     A = ap.parse_args()
+    person_times.install(vmtest)
     COUNTS = SHORT if A.short else FULL
     os.makedirs(A.out, exist_ok=True)
     A.work = A.work or os.path.join("/var/tmp", f"rouge-accounts-{os.getpid()}")
@@ -2749,6 +2753,8 @@ def main():
             stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in UNSTRESSED else None
         if part != "AD":  # it makes no request to the account service
             record_times(part)
+        record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
+               person_times.CRITERION, *person_times.report(A.out))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

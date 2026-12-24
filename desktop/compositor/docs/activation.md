@@ -199,7 +199,8 @@ Whoever got the press.
 
 ### What our own side does
 
-- **The renderer needs no change (R).** It names the last press or release of an ordinary window, and the last
+- **The renderer has one call added by a patch of ours** (`kit/patches/rune`), for a press or key in an ordinary
+  window. The rest it had **(R)**: it names the last press or release of an ordinary window, and the last
   press or key of a layer surface. It has a call that gives a layer surface a token for a program it starts, and
   one that activates a window with a token handed to it. At its first window it reads `XDG_ACTIVATION_TOKEN` and
   removes it from the environment, as the protocol asks, so that what it starts does not inherit it.
@@ -207,8 +208,8 @@ Whoever got the press.
   forward or opens within 10 s. The token of the start itself is one of these: it is taken out of the process's
   environment before any of the app's code runs, so nothing the app starts is handed it.
 - **One call in the framework,** `launchEnvironment()`, gives the environment a started program needs for this,
-  from a layer surface (the strip, the launcher). An app's author does not handle the token itself. An ordinary
-  window that starts a program has no such call in the renderer yet: it is needed when one of our apps does.
+  from a layer surface (the strip, the launcher) or an ordinary window. An app's author does not handle the
+  token itself.
 - **The strip** asks at the press and starts the app through the image's `rouge-dev-app`, which must pass
   `XDG_ACTIVATION_TOKEN` on by its name alone. That file is under `os/`, so it is the OS coordinator's change.
 
@@ -393,6 +394,21 @@ the token brings forward, for 5 s at most (`src/opening.rs`). The window behind 
 What is typed meanwhile is dropped. It has gone nowhere, so it does not end the token. Escape, or any press that
 counts, gives the keyboard back. A window that nobody asked for takes it only if nobody had it. Holding those
 keys for the new window is the second landing ([type-ahead.md](proposals/type-ahead.md)).
+
+## The app that a token names (T662)
+
+A token that opens something may name the app it is for, with the protocol's `set_app_id`. The shell's piece that shows
+the apps is then told that this one is opening, until a window of its shows, for 10 s at most (`src/apps.rs`; README,
+"How each app is"). An app that runs is asked whether it answers.
+
+- **It gives the token nothing.** Which window comes forward is judged as above, whatever the token names.
+- **Nobody in a sandbox names an app.** What it says there is left aside, and the token is as good as without it.
+- **Nor does a program that was only just started** for the person's press, for as long as it is not known whether it
+  was ("Started by another app"). Its token may still bring a window forward later; the app is then not told as opening.
+- **Our own launches name it.** From an ordinary window the press is taken at the call and the token asked for once
+  the app is found, so `startApp`, `openFile`, `openFileWith`, `openFiles` and `openSettings` all name it. A surface
+  of the shell asks at the press, and names it where the caller says which app: not `openFile` or `openFiles`, which
+  know the app only after the file was looked at.
 
 ## The checks
 

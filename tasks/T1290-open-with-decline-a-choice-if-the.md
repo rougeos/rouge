@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:50Z
+updated: 2026-12-24T06:52Z
 parent: T625
 ---
 
@@ -25,3 +25,5 @@ Files T644 needs a way to tie the press to what the person saw. Keep this work s
 ## Log
 
 - 2026-12-24T06:50Z Taken for Kit. It goes with the chooser of T644, whose design waits for the owner; nothing is built before that. The id stays what an app is known by; what is added is that a press carries what the person saw, and is declined if that is no longer so.
+- 2026-12-24T06:52Z It covers saving a default too (T1291, Settings): appsForFile, appsForKind and openableKinds give each entry a mark, and openFileWith and the saving of a default take it and answer 'changed', apart from missing and from not known. The mark is compared under the writer's lock.
+  - It is not urgent: the same id is the same app, in another installation. It is built with the chooser of T644, whose design waits for the owner.

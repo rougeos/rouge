@@ -388,3 +388,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D237](D237-apps-call-our-services-through-one-client.md) | Apps call our own services through one typed client in the framework | decided | 2026-12-23 |
 | [D238](D238-window-edge-and-wallpaper-tint.md) | Every window has a double line at its edge, and its chrome takes a tint of the wallpaper | decided | 2026-12-23 |
 | [D242](D242-apps-and-windows-come-back.md) | After a restart, the apps and their windows come back, each behind a picture of its window until it is ready | decided | 2026-12-24 |
+| [D243](D243-every-app-may-read-two-gtk-style-files.md) | Every sandboxed app may read the account's two GTK style files, and only read them | decided | 2026-12-24 |

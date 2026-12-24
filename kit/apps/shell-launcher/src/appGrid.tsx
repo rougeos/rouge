@@ -37,6 +37,11 @@ const Line = tiwi(Row)`
   gap-2
 `;
 
+// A screen reader counts a grid's columns by its cells.
+const Slot = tiwi(Column)`
+  shrink-0
+`;
+
 //
 // Component.
 //
@@ -49,7 +54,9 @@ export const AppGrid: FC<AppGridProps> = props => {
       {Array.from({ length: ROWS }, (_, row) => apps.slice(row * COLUMNS, (row + 1) * COLUMNS)).filter(line => line.length > 0).map((line, row) => (
         <Line key={row} role="row">
           {line.map((app, column) => (
-            <AppTile key={app.id} app={app} isSelected={row * COLUMNS + column === selected} testID={`${testID}-${app.id}`} onOpen={onOpen} />
+            <Slot key={app.id} role="gridcell">
+              <AppTile app={app} isSelected={row * COLUMNS + column === selected} testID={`${testID}-${app.id}`} onOpen={onOpen} />
+            </Slot>
           ))}
         </Line>
       ))}

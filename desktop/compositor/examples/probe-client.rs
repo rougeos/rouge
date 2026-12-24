@@ -8,6 +8,7 @@
 //!   toplevel W H RRGGBB [maximized] [feedback] [nobuffer]
 //!                                                map a window (nobuffer: configure only; feedback: ask
 //!                                                presentation feedback for its first frame)
+//!   toplevel ... app=ID                          its app id
 //!   unmap                                        commit a null buffer
 //!   remap                                        map it again (initial commit, configure, buffer)
 //!   maximize                                     set_maximized; answers "configures N"
@@ -56,6 +57,10 @@
 //!   drag-cancelled                               "cancelled N": the drags cancelled so far
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
 //!                                                `extra ... newbind` windows stay)
+//!   rebind N                                     bind xdg_wm_base N times more, then destroy every bind but
+//!                                                the last, which new windows are made on ("extra ... newbind"
+//!                                                apart)
+//!   app-id ID                                    set_app_id on the window
 //!   nopong on|off                                stop (or go on) answering pings, even while reading
 //!   pong-delay MS                                answer each ping MS after it came (0: at once)
 //!   input-empty                                  an empty input region on the toplevel's surface
@@ -209,6 +214,9 @@
 //!                                                more object; every one destroyed
 //!   keep-awake many N                            N more surfaces that ask, never shown
 //!   keep-awake drop N                            the Nth object of those there are, from 0, destroyed
+//!   awake-ask ID [N]                             rouge_awake_v1: N more objects (1 if not said) that say
+//!                                                this app asks
+//!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
@@ -291,10 +299,10 @@
 //!   crowd-frame D O RRGGBB FRAMES                all of them drawn again FRAMES times, each with 1 or 64 damages (D)
 //!                                                and an opaque region of O rectangles (0: none): "ok ms T"
 //!   damages-kept COMMITS N SIDE STEP              COMMITS with N of them each and no buffer, then its picture
-//!   token last|release|enter|none|N              xdg-activation-v1: a token asked with the serial of the last
+//!   token last|release|enter|none|N [APP]        xdg-activation-v1: a token asked with the serial of the last
 //!                                                press, the last release or the last pointer enter, with none,
-//!                                                or with N, and the window's surface if there is one:
-//!                                                "token TEXT"
+//!                                                or with N, for the app APP, and with the window's surface if
+//!                                                there is one: "token TEXT"
 //!   start PATH [left|apart]                      another of these, driven through the socket at PATH, as a
 //!                                                terminal starts a program: "started PID"
 //!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
@@ -365,6 +373,22 @@ mod exit_proto {
     wayland_scanner::generate_client_code!("protocols/rouge-popup-exit-v1.xml");
 }
 use exit_proto::rouge_popup_exit_manager_v1::{Exit, RougePopupExitManagerV1};
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod awake_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-awake-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-awake-v1.xml");
+}
+use awake_proto::{rouge_awake_ask_v1::RougeAwakeAskV1, rouge_awake_manager_v1::RougeAwakeManagerV1};
+
+const _AWAKE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
 
 const _EXIT_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-popup-exit-v1.xml");
 
@@ -1093,6 +1117,7 @@ fn main() {
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
     let mut notices: std::collections::HashMap<String, ExtIdleNotificationV1> = Default::default();
     let mut keepers: Vec<ZwpIdleInhibitorV1> = Vec::new();
+    let mut asks: Vec<RougeAwakeAskV1> = Vec::new();
     let args: Vec<String> = std::env::args().collect();
     let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
         Some("--connect") => {
@@ -1125,7 +1150,7 @@ fn main() {
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let toplevel = xdg.get_toplevel(&cx.qh, ());
                 toplevel.set_title("probe".into());
-                toplevel.set_app_id("org.rouge.CompositorProbe".into());
+                toplevel.set_app_id(flags.iter().find_map(|f| f.strip_prefix("app=")).unwrap_or("org.rouge.CompositorProbe").into());
                 if flags.contains(&"maximized") {
                     toplevel.set_maximized();
                 }
@@ -2258,6 +2283,25 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["rebind", n] => {
+                let mut binds = Vec::new();
+                for _ in 0..n.parse::<usize>().unwrap() {
+                    let next = cx.globals.bind(&cx.qh, 1..=6, ()).expect("xdg_wm_base");
+                    binds.push(std::mem::replace(&mut cx.wm, next));
+                }
+                cx.roundtrip();
+                binds.drain(..).for_each(|wm| wm.destroy());
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["app-id", id] => match &win {
+                Some(wn) => {
+                    wn.toplevel.set_app_id(id.to_string());
+                    cx.roundtrip();
+                    "ok".into()
+                }
+                None => "no window".into(),
+            },
             ["nopong", on] => {
                 cx.state.nopong = *on == "on";
                 "ok".into()
@@ -2760,7 +2804,7 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["token", which] => {
+            ["token", which, app @ ..] => {
                 let seat = cx.state.seat.clone().unwrap();
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
                 let t = act.get_activation_token(&cx.qh, ());
@@ -2773,6 +2817,9 @@ fn main() {
                 };
                 if let Some(s) = serial {
                     t.set_serial(s, &seat);
+                }
+                if let [app] = app {
+                    t.set_app_id(app.to_string());
                 }
                 if let Some(wn) = win.as_ref() {
                     t.set_surface(&wn.surface);
@@ -2890,6 +2937,22 @@ fn main() {
             }
             ["keep-awake", "off"] => {
                 keepers.drain(..).for_each(|k| k.destroy());
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["awake-ask", app, n @ ..] => match cx.globals.bind::<RougeAwakeManagerV1, _, _>(&cx.qh, 1..=1, ()) {
+                Ok(m) => {
+                    for _ in 0..n.first().map_or(1, |n| n.parse().unwrap()) {
+                        asks.push(m.ask(app.to_string(), &cx.qh, ()));
+                    }
+                    m.destroy();
+                    cx.roundtrip();
+                    "ok".into()
+                }
+                Err(e) => format!("refused: {e}"),
+            },
+            ["awake-ask-drop", n] => {
+                asks.remove(n.parse().unwrap()).destroy();
                 cx.roundtrip();
                 "ok".into()
             }
@@ -4178,6 +4241,8 @@ impl Dispatch<XdgPopup, ()> for State {
 delegate_noop!(State: RougeWindowShapeManagerV1);
 delegate_noop!(State: RougeMaterialV1);
 delegate_noop!(State: RougePopupExitManagerV1);
+delegate_noop!(State: RougeAwakeManagerV1);
+delegate_noop!(State: RougeAwakeAskV1);
 impl Dispatch<RougeMaterialManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougeMaterialManagerV1, ev: rouge_material_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         let rouge_material_manager_v1::Event::State { drawn } = ev;

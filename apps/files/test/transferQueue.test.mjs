@@ -520,6 +520,180 @@ function withHost() {
   return { ...controls, work, quits: () => quits, question: () => controls.queue.snapshot().quit };
 }
 
+test("a folder copy keeps one job through short children and a delayed last directory check", async () => {
+  const { queue, calls, start, row, work, advance, question, quits } = withHost();
+  const id = start("Projects");
+  const walk = calls[0];
+  const active = () => {
+    assert.equal(queue.windowReason(new Set()), "work");
+    assert.equal(work.length, 1);
+    assert.equal(work[0].summary, "Copying 1 item");
+    assert.equal(quits(), 0);
+    assert.equal(row(id).result, undefined);
+    assert.equal(row(id).fraction, undefined);
+  };
+  let written = 0;
+  walk.progress(0);
+  const shared = { kind: "copied", completedBytes: 0, isShared: true };
+  for (const child of [copied(100), shared, copied(200)]) {
+    advance(child.isShared ? 200 : 400);
+    if (!child.isShared) {
+      written += child.completedBytes;
+      walk.progress(written);
+    }
+    active();
+  }
+  assert.equal(queue.snapshot().bytesPerSecond, 300);
+  work[0].onQuitRequest();
+  queue.answerQuit(question(), "finish");
+  walk.progress(written, undefined, "finalizing");
+  advance(3_000);
+  active();
+  assert.equal(row(id).phase, "finalizing");
+  assert.equal(row(id).bytesPerSecond, undefined);
+  await walk.finish(copied(written));
+  assert.equal(work.at(-1), undefined);
+  assert.equal(quits(), 1);
+  assert.equal(row(id).fraction, 1);
+  assert.equal(queue.windowReason(new Set()), undefined);
+});
+
+test("a folder copy keeps confirmed writes on a full disk and measures only new writes on Retry", async () => {
+  const { queue, calls, start, row, work, advance } = withHost();
+  const id = start("Projects");
+  const first = calls[0];
+  first.progress(0);
+  advance(1_000);
+  first.progress(180);
+  // The first child arrived. The second wrote 80 bytes that never took their name.
+  await first.finish({ kind: "noSpace", side: "to", committedBytes: 100 });
+  const failed = row(id);
+  assert.equal(failed.completedBytes, 100);
+  assert.deepEqual(failed.result, { kind: "noSpace", side: "to" });
+  assert.equal(failed.fraction, undefined);
+  assert.equal(failed.bytesPerSecond, undefined);
+  assert.equal(queue.windowReason(new Set()), "result");
+  assert.equal(work.at(-1), undefined);
+  advance(5_000);
+  assert.equal(calls.length, 1);
+
+  queue.retry(failed);
+  queue.retry(failed);
+  assert.equal(calls.length, 2);
+  assert.equal(row(id).attempt, 2);
+  assert.equal(queue.windowReason(new Set()), "work");
+  first.progress(900, 900, "finalizing");
+  assert.equal(row(id).completedBytes, 100);
+  assert.equal(row(id).phase, "discovering");
+  const retry = calls[1];
+  retry.progress(0);
+  assert.equal(row(id).completedBytes, 100);
+  retry.progress(100);
+  advance(1_000);
+  retry.progress(300);
+  assert.equal(row(id).bytesPerSecond, 200);
+  // A final short file sent no progress before the producer finished the walk.
+  await retry.finish(copied(305));
+  assert.equal(row(id).completedBytes, 305);
+  assert.equal(row(id).fraction, 1);
+  assert.equal(work.at(-1), undefined);
+});
+
+test("a folder copy keeps earlier writes while waiting on a conflict on the first attempt or Retry", async () => {
+  for (const retry of [false, true]) {
+    const { queue, calls, start, row, work, advance } = withHost();
+    const id = start("Projects");
+    if (retry) {
+      await calls[0].finish({ kind: "noSpace", side: "to", committedBytes: 40 });
+      queue.retry(row(id));
+    }
+    const walk = calls.at(-1);
+    walk.progress(180);
+    await walk.finish({ kind: "exists", committedBytes: 100 });
+    advance(3_000);
+    assert.equal(row(id).completedBytes, 100);
+    assert.equal(row(id).phase, "conflict");
+    assert.deepEqual(row(id).result, { kind: "exists" });
+    assert.equal(row(id).bytesPerSecond, undefined);
+    assert.equal(row(id).fraction, undefined);
+    assert.equal(queue.windowReason(new Set()), "work");
+    assert.equal(work.at(-1).summary, "Copying 1 item");
+    assert.equal(calls.length, retry ? 2 : 1);
+  }
+});
+
+test("Stop keeps only committed folder writes and leaves another copy running", async () => {
+  const { queue, calls, start, row, work, advance } = withHost();
+  const id = start("Projects");
+  const other = start("report");
+  const [walk, copy] = calls;
+  walk.progress(0);
+  copy.progress(0);
+  advance(1_000);
+  walk.progress(180);
+  copy.progress(30);
+  queue.cancel(row(id));
+  assert.equal(walk.signal.aborted, true);
+  assert.equal(copy.signal.aborted, false);
+  assert.equal(work.at(-1).summary, "Copying 2 items");
+  await walk.finish({ kind: "canceled", committedBytes: 100 });
+  walk.progress(220);
+  assert.deepEqual(row(id).result, { kind: "canceled" });
+  assert.equal(row(id).completedBytes, 100);
+  assert.equal(row(id).bytesPerSecond, undefined);
+  assert.equal(queue.snapshot().bytesPerSecond, 30);
+  assert.equal(work.at(-1).summary, "Copying 1 item");
+  await copy.finish(copied(50));
+  assert.equal(row(other).completedBytes, 50);
+  assert.equal(work.at(-1), undefined);
+});
+
+test("Stop on Quit keeps the latest committed folder writes when Retry replies with a conflict", async () => {
+  const { queue, calls, start, row, work, question, quits } = withHost();
+  const id = start("Projects");
+  await calls[0].finish({ kind: "failed", committedBytes: 40 });
+  const failed = row(id);
+  queue.retry(failed);
+  const retry = calls[1];
+  queue.cancel(failed);
+  assert.equal(retry.signal.aborted, false);
+  work.at(-1).onQuitRequest();
+  queue.answerQuit(question(), "stop");
+  assert.equal(retry.signal.aborted, true);
+  assert.equal(quits(), 0);
+  // Another file arrived before the conflict, without a progress poll.
+  await retry.finish({ kind: "exists", committedBytes: 100 });
+  queue.retry(failed);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(row(id).result, { kind: "canceled" });
+  assert.equal(row(id).conflict, undefined);
+  assert.equal(row(id).completedBytes, 100);
+  assert.equal(work.at(-1), undefined);
+  assert.equal(quits(), 1);
+});
+
+test("a folder copy can fail verification after the last write without a progress callback", async () => {
+  const { queue, calls, start, row, work, advance } = withHost();
+  const id = start("Projects");
+  await calls[0].finish({ kind: "failed", side: "to", code: "ESTALE", committedBytes: 305 });
+  assert.equal(row(id).phase, "failed");
+  assert.equal(row(id).completedBytes, 305);
+  assert.equal(row(id).fraction, undefined);
+  assert.equal(work.at(-1), undefined);
+  assert.equal(queue.windowReason(new Set()), "result");
+
+  queue.retry(row(id));
+  calls[1].progress(305, undefined, "finalizing");
+  advance(2_000);
+  assert.equal(queue.windowReason(new Set()), "work");
+  assert.equal(row(id).fraction, undefined);
+  assert.equal(row(id).bytesPerSecond, undefined);
+  await calls[1].finish({ kind: "failed", side: "to", code: "ESTALE" });
+  assert.equal(row(id).completedBytes, 305);
+  assert.equal(queue.windowReason(new Set()), "result");
+  assert.equal(work.at(-1), undefined);
+});
+
 test("uncovered work and conflicts take priority over results that can be dismissed", async () => {
   const { queue, calls, start, row, work } = withHost();
   const reason = (...visible) => queue.windowReason(new Set(visible));

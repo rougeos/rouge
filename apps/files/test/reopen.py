@@ -14,12 +14,13 @@ import time
 
 from check import APP, KIT, MANIFEST, SIZE, App, rows, click, check, check_size, failures, launch_env, node
 from kitapp import CLI, NODE, window_rect
+
+# The components' first: the bench has a launches.py of its own.
+sys.path[:0] = [str(KIT / "packages/components/test"), str(KIT / "tests/bench")]
+from bench import proc_cpu_ms
 from launches import owner_pid, pause
 from lifetime import sway_close
 from painter import wait_for
-
-sys.path.insert(0, str(KIT / "tests/bench"))
-from bench import proc_cpu_ms
 
 ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import {
   appsService, callService, followService, type AppSource, type CatalogueRefresh, type InstalledApp, type InstalledApps, type ServiceResult,
@@ -72,15 +72,18 @@ export const useStoreInventory = controller(function useStoreInventory(
   const inventory = last?.call === call ? last.inventory : undefined;
   const isLoading = last?.call !== call || last.revision !== revision;
   const failure = isLoading ? undefined : last.failure;
-  // A menu can retain an action from an older List. Retire it before
-  // requesting another List, and before an unmounted page can issue work.
-  const currentRead = useRef<Read | undefined>(undefined);
+  // Reload belongs to one visit, including a failed or pending List. Returning
+  // to the same offer must not revive an earlier menu action. Refresh still
+  // requires a successful List, independent of which page is selected.
+  const visit = useMemo(() => ({ read: isLoading || failure ? undefined : last }),
+    [call, revision, last, isLoading, failure, selection?.id, selection?.offer?.source, selection?.offer?.commit]);
+  const currentVisit = useRef<typeof visit | undefined>(undefined);
   useLayoutEffect(() => {
-    currentRead.current = isLoading || failure ? undefined : last;
-    return () => { currentRead.current = undefined; };
-  }, [last, isLoading, failure]);
+    currentVisit.current = visit;
+    return () => { currentVisit.current = undefined; };
+  }, [visit]);
   const reread = () => {
-    currentRead.current = undefined;
+    currentVisit.current = undefined;
     advance();
   };
 
@@ -95,12 +98,13 @@ export const useStoreInventory = controller(function useStoreInventory(
   const [isLocalOnly, setLocalOnly] = useState(false);
   useEffect(() => setLocalOnly(false), [selection?.id, selection?.offer?.source]);
   const reload = () => {
+    if (currentVisit.current !== visit) return;
     setLocalOnly(false);
     reread();
   };
 
   const refresh = (source: string) => {
-    if (!last || currentRead.current !== last || watch.current?.source === source ||
+    if (!last || currentVisit.current?.read !== last || watch.current?.source === source ||
         !inventory?.sources.some(item => item.name === source && item.isOn)) return;
 
     watch.current?.request.abort();

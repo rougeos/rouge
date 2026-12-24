@@ -632,6 +632,7 @@ export class CommandRegistry {
         isEnabled: st.isEnabled,
         isChecked: st.isChecked,
         isRole: it.kind === "role" && !st.isClaimed,
+        ...(it.kind === "command" && it.isDestructive ? { isDestructive: true } : {}),
       };
     });
   }

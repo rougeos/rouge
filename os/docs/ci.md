@@ -103,6 +103,24 @@ The account service writes the time of every request to its own log. Every part 
 - HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service. Each request says what shows that the condition held.
 - Not read: the sign-out of everybody at a shutdown, whose line goes with the machine.
 
+### No start, sign-in, sign-out, restart or shut-down may become slow
+
+Every machine of the image tests times itself, so no test starts one for this (task T1136). The times are read from outside, where a person would see them: on the console, and for the desktop on the screen. Each group fails (`PT-<group>`) when one wait passes its limit, and prints one table of all it saw.
+
+| Wait | Limit | Seen on hosted runners, slowest |
+| --- | --- | --- |
+| Start, from power on to the login | 30 s | 23.1 s; 6 to 9 s of it is the test machine's firmware |
+| Start, from the kernel's first line | 18 s | 15.0 s of 280; 10.6 s in the middle |
+| A disk's first start, which makes the machine area and the test account | 28 s | 18.5 s |
+| Restart | 35 s | 26 s, with a program that ignores the order to end |
+| Shut-down | 10 s | 7.4 s |
+| Sign-in to the desktop | 10 s | 3.8 s |
+| Sign-out of the desktop | 5 s | 0.5 s |
+
+- A shut-down that hangs fails. So does a test that stops a machine without ordering a shut-down, unless it says why (`cut`).
+- A wait over its limit keeps the screen's pictures with the report.
+- The limits and their reasons are in `os/tests/person_times.py`. `lab/person-times.sh` reads the same waits on the test PC: a sign-in took 2.7 s there on 2026-12-24, a sign-out 0.5 s, a shut-down 0.3 s and a start 15.9 s, 9.6 s of it firmware.
+
 ## The account service's root tests
 
 The image's build runs `cargo test` for the account service, and that leaves out the tests that need root, dm-crypt and btrfs: they are listed as "ignored", so a green base run says nothing about them (found on 2026-12-23, task T617; until then they had run on one build machine only).
@@ -143,7 +161,7 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | G10, recorded from G7's machine in G8's second session (T591): the tests' Flatpak app made and installed, its sandboxed Activate to Files refused with Files running and with Files stopped (the bus starting it), 75 s for what that start does, then the session's own Activate | 100 s, of which 8 s make the repository, install the app and write the grant, and 75 s wait after the second refusal (base run 51231885539); at most about 3 minutes more when Files does not answer (10 s of readings for each state, 15 s for its stop, 30 s for the last window) |
 | G15, recorded from G7's machine at the end of G8's second session (T899): the power modes with nothing to drive and with a processor's files made for it, who may change them, a sandboxed app, and a switch to the text console and back | 10 s, of which 5 s are its own waits (base run 51388618222) |
 | G9, recorded from G7's machine (T571): kit-system as installed, then its power and sound families as the user | not measured yet; by its waits, a few seconds when it answers, and at most about 20 s when it does not (5 s for its lines and 3 s for its end, per family) |
-| DL1 to DL4 (T245, T701), on one machine of the group `memory`: the repository published twice with throwaway keys, the TEST app installed and opened, four updates and a rollback, the sign-in script's repairs and 24 kills, then the TEST app and an ordinary one beside it looking for the person's folder and a file opened through the entry (DL4) | 137 s, its machine's start and stop included: 31 s to publish, 13 s to install and open (DL1), 46 s for DL2, 12 s for DL3, 2 s for DL4 (base run 51338353759; the job `integrity memory (x86_64)`, 14.6 min) |
+| DL1 to DL5 (T245, T701, T1240), on one machine of the group `memory`: the repository published twice with throwaway keys, the TEST app installed and opened, four updates and a rollback, the sign-in script's repairs and 24 kills, then the TEST app and an ordinary one beside it looking for the person's folder and a file opened through the entry (DL4) | 137 s, its machine's start and stop included: 31 s to publish, 13 s to install and open (DL1), 46 s for DL2, 12 s for DL3, 2 s for DL4; DL5 came later and is not in it (base run 51338353759; the job `integrity memory (x86_64)`, 14.6 min) |
 
 ## By hand, with a lab image
 

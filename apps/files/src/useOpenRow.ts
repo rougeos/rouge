@@ -1,4 +1,5 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { takePress, type Press } from "@rouge-kit/apps";
 import { controller } from "@rouge-kit/react";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -12,6 +13,7 @@ interface Invocation {
   readonly snapshot: FolderSnapshot;
   readonly home: string | undefined;
   readonly row: FolderEntry;
+  readonly press: Press | undefined;
 }
 
 export interface OpenRowController {
@@ -28,8 +30,11 @@ export const useOpenRow = controller(function useOpenRow(
   const { state, get } = view;
   const { path, selected } = state;
   const row = selected.length === 1 ? byName.get(selected[0]) : undefined;
-  const opening = useOpenItem(home, path, row, apps);
   const cache = useContext(FolderCacheContext);
+  const isCurrent = useCallback(() => state === get() && !!snapshot && !snapshot.error
+    && (!cache || cache.get(path) === snapshot), [state, get, snapshot, cache, path]);
+  const opening = useOpenItem(home, path, row, apps, isCurrent);
+  const queued = useRef<WindowState | undefined>(undefined);
   const [pending, setPending] = useState<Invocation>();
   const current = useRef<typeof invoke | undefined>(undefined);
 
@@ -41,7 +46,11 @@ export const useOpenRow = controller(function useOpenRow(
       || !item || (item.kind !== "file" && item.kind !== "directory")) return;
     // A busy row can receive its reply before this turn commits.
     if (item.kind === "file" && item === row && !opening.canOpen) return;
-    setPending({ state: next, home, row: item, snapshot });
+    // Capture at the table press, before layout. A duplicate cannot replace its press.
+    if (queued.current === next) return;
+    const press = item.kind === "file" ? takePress() : undefined;
+    queued.current = next;
+    setPending({ state: next, home, row: item, snapshot, press });
   }
 
   useLayoutEffect(() => {
@@ -51,17 +60,18 @@ export const useOpenRow = controller(function useOpenRow(
   useLayoutEffect(() => {
     if (!pending) return;
     // Consume once, including when the previous action is still in flight.
+    queued.current = undefined;
     setPending(undefined);
-    if (pending.state !== state || state !== get() || pending.home !== home || pending.row !== row) return;
+    if (pending.state !== state || pending.home !== home || pending.row !== row) return;
     // A fresh listing may reuse the row object even after a replacement.
     // Refuse a held refresh as well, while the old listing is still visible.
-    if (pending.snapshot !== snapshot || (cache && cache.get(path) !== snapshot)) return;
+    if (pending.snapshot !== snapshot || !isCurrent()) return;
     if (row.kind === "directory") {
       go(path ? `${path}/${row.name}` : row.name);
     } else if (opening.canOpen) {
-      void opening.open();
+      void opening.open(pending.press);
     }
-  }, [pending, state, get, home, row, snapshot, cache, path, go, opening]);
+  }, [pending, state, home, row, snapshot, isCurrent, path, go, opening]);
 
   return { opening, invoke };
 });
