@@ -1,0 +1,44 @@
+# /usr/lib/udev/rules.d/72-audio-rouge-apple.rules
+#
+# Apple Silicon signal-path speaker protection PCM & control isolation (T600).
+# Ordered strictly between 70-uaccess.rules and 73-seat-late.rules so
+# TAG-="uaccess" strips seat-user ACLs from raw speaker & loopback-capture nodes
+# across ALL snd-soc-macaudio cards (never model-specific).
+#
+# Speaker protection activation (loading snd-aloop and starting
+# rouge-audio-dsp.service) is enabled ONLY for AppleJ313, the one model whose
+# profile passed G1-G3 at -30.00 dB. Every other Apple Silicon model keeps raw
+# speakers isolated and muted.
+
+ACTION=="remove", GOTO="rouge_apple_audio_end"
+SUBSYSTEM!="sound", GOTO="rouge_apple_audio_end"
+
+# 1. ALL hardware macaudio cards (any Apple Silicon model):
+#    - controlC*: seat user keeps uaccess for 3.5 mm headphone jack controls;
+#      rouge-audio-dsp (UID/GID 853) holds speaker protection controls.
+#    - pcmC*D0[pc] (Primary): 3.5 mm headphone jack & headset mic for seat user.
+#    - pcmC*D1p (Secondary) & pcmC*D2c (Speaker Sense): exclusive to rouge-audio-dsp.
+SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="controlC*", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG+="uaccess"
+SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="pcmC*D0[pc]", OWNER:="root", GROUP:="audio", MODE:="0660", TAG+="uaccess"
+SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="pcmC*D1p", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"
+SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", KERNEL=="pcmC*D2c", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"
+
+# 1b. Load snd-aloop ONLY on AppleJ313 (profile tried and verified in G3).
+#     Other Apple Silicon models never load RougeSpkLoop and stay muted.
+SUBSYSTEM=="sound", KERNEL=="card*", ATTR{id}=="AppleJ313", SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio", RUN{builtin}+="kmod load snd-aloop"
+
+# 2. Virtual speaker loopback card (RougeSpkLoop, snd-aloop):
+#    - pcmC*D0p: PipeWire's virtual speaker playback sink for seat user.
+#    - controlC*: seat user keeps uaccess so alsa-lib can resolve the card and
+#      issue SNDRV_CTL_IOCTL_PCM_PREFER_SUBDEVICE; rouge-audio-dsp ELEM_LOCKs
+#      "PCM Notify" and "PCM Rate Shift 100000" while active. Also triggers
+#      rouge-audio-dsp.service once RougeSpkLoop is present.
+#    - pcmC*D1c: exclusive to rouge-audio-dsp capture.
+#    - pcmC*D0c & pcmC*D1p: unused loopback half, hidden root-only.
+ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D0p", OWNER:="root", GROUP:="audio", MODE:="0660", TAG+="uaccess"
+ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D1c", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"
+ATTRS{id}=="RougeSpkLoop", KERNEL=="controlC*", OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG+="uaccess", TAG+="systemd", ENV{SYSTEMD_WANTS}+="rouge-audio-dsp.service"
+ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D0c", OWNER:="root", GROUP:="root", MODE:="0600", TAG-="uaccess"
+ATTRS{id}=="RougeSpkLoop", KERNEL=="pcmC*D1p", OWNER:="root", GROUP:="root", MODE:="0600", TAG-="uaccess"
+
+LABEL="rouge_apple_audio_end"

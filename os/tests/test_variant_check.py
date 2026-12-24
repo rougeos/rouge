@@ -140,5 +140,37 @@ class ServiceUser(unittest.TestCase):
             self.assertTrue(any("outside the paths a variant may use" in x for x in b), (p, b))
 
 
+class AppleAudioGating(unittest.TestCase):
+    """T600: only AppleJ313 activates speaker protection at -30.00 dB; every
+    other Apple Silicon model stays isolated and muted."""
+
+    def test_only_j313_profile_shipped_at_minus_30_db_and_udev_gated(self):
+        import json
+        repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        prof_dir = os.path.join(repo, "os", "files", "variants", "apple", "audio-dsp")
+        profiles = sorted(os.listdir(prof_dir))
+        self.assertEqual(profiles, ["j313.json"], f"only tried model j313 may ship: {profiles}")
+        with open(os.path.join(prof_dir, "j313.json"), encoding="utf-8") as fh:
+            data = json.load(fh)
+        self.assertEqual(data["compatibles"], ["apple,j313"])
+        self.assertEqual(data["limiter"]["ceiling_db"], "-30.00")
+
+        rules_path = os.path.join(repo, "os", "files", "variants", "apple", "udev", "72-audio-rouge-apple.rules")
+        with open(rules_path, encoding="utf-8") as fh:
+            rules = [l.strip() for l in fh if l.strip() and not l.strip().startswith("#")]
+        # All macaudio cards must strip uaccess on raw speaker D1p and sense D2c.
+        self.assertTrue(any('DRIVERS=="snd-soc-macaudio"' in r and 'KERNEL=="pcmC*D1p"' in r and 'TAG-="uaccess"' in r for r in rules))
+        self.assertTrue(any('DRIVERS=="snd-soc-macaudio"' in r and 'KERNEL=="pcmC*D2c"' in r and 'TAG-="uaccess"' in r for r in rules))
+        # Loading snd-aloop must be strictly gated to ATTR{id}=="AppleJ313".
+        kmod_lines = [r for r in rules if "kmod load snd-aloop" in r]
+        self.assertEqual(len(kmod_lines), 1, kmod_lines)
+        self.assertIn('ATTR{id}=="AppleJ313"', kmod_lines[0])
+        self.assertIn('DRIVERS=="snd-soc-macaudio"', kmod_lines[0])
+        # Starting rouge-audio-dsp.service must only trigger on RougeSpkLoop.
+        wants_lines = [r for r in rules if "rouge-audio-dsp.service" in r]
+        self.assertEqual(len(wants_lines), 1, wants_lines)
+        self.assertIn('ATTRS{id}=="RougeSpkLoop"', wants_lines[0])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

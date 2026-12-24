@@ -1,117 +1,86 @@
-# Rouge Signal-Path Speaker Protection & DSP Engine (`T600`, Option B)
+# Rouge Stage 1 Signal-Path Speaker Protection Engine (`T600`)
 
-Design for the signal-path speaker protection and DSP engine in `os/services/audio-dsp` (`rouge-audio-dsp`, UID/GID `853`).
-This replaces the rejected timer-only Stage C1b prototype (`fc3d82c3a`) and answers the five design requirements set by `os-coordinator` (`#4057`) before any code is written.
+Design for the slimmed Stage 1 signal-path speaker protection engine in `os/services/audio-dsp` (`rouge-audio-dsp`, UID/GID `853`), incorporating the four-reading ruling (`S1`–`S3`, `P1`–`P5`, `F1`–`F10`, `G1`–`G3`) and the G2 ruling (`R1`–`R11`, `T1`–`T6`, `C1`–`C4`).
 
-## 1. Raw Speaker Ownership & Bypass Prevention
+## 1. Raw Speaker Ownership, Bypass Prevention & Control Audit
 
-Under the `macaudio` v2 `"Speaker Protection"` lease (`rouge-apple-7.4.0-rev2`, `066e2f26`), granting the lease puts TAS5770 / SN012776 amplifiers at `0 dB` digital gain and relies entirely on the protection engine in the audio signal path to bound excursion and thermal power. No other process may reach the speaker amplifiers while the lease is held.
+Under the `macaudio` v2 `"Speaker Protection"` lease (`rouge-apple-7.4.0-rev2`, `066e2f26`), granting the lease sets TAS5770 / SN012776 digital playback volume to `0 dB` and fixes `Amp Gain Volume` at the driver's ADT `gain_policy` cap. All attenuation lives in `rouge-audio-dsp` in the audio signal path; the legacy timer-only `alsa_volume_lock` path has been removed (`S2`).
 
-### 1.1 Hardware Front-End Separation (`AppleJ313` and `macaudio` cards)
+### 1.1 Hardware Front-End Separation (All `snd-soc-macaudio` Cards)
 
-On `AppleJ313` (and all `macaudio` cards with separate front-ends):
+- `pcmC<H>D0p` / `pcmC<H>D0c` (**Primary**): 3.5 mm headphone jack and headset mic (`OWNER:="root", GROUP:="audio", MODE:="0660", TAG+="uaccess"`).
+- `pcmC<H>D1p` (**Secondary**): dedicated raw speaker playback PCM (`OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"`).
+- `pcmC<H>D2c` (**Speaker Sense**): dedicated amplifier IV-sense capture PCM (`OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"`).
+- `controlC<H>`: `OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG+="uaccess"`.
 
-- `pcmC<H>D0p` / `pcmC<H>D0c` (**Primary**): drives the 3.5 mm headphone jack and headset mic. Stays accessible to the signed-in seat user (`root:audio`, `0660`, `TAG+="uaccess"`), so PipeWire continues to handle headphones with zero regression.
-- `pcmC<H>D1p` (**Secondary**): dedicated raw speaker playback front-end.
-- `pcmC<H>D2c` (**Speaker Sense**): dedicated amplifier IV-sense capture front-end.
-- `controlC<H>`: accessible to both the seat user (`TAG+="uaccess"` for headphone volume and jack detection) and `rouge-audio-dsp` (`OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660"`).
+### 1.2 Three-Layer PCM & Route Isolation (`F9c`, `F10`)
 
-### 1.2 Three-Layer Enforcement Stopping Any Session Process from Reaching the Speakers
+1. **Driver-wide DAC + `uaccess` stripping (`72-audio-rouge-apple.rules`, `F9c`)**:
+   - Ordered strictly between `70-uaccess.rules` and `73-seat-late.rules`, matching **all** `macaudio` cards via `SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio"` (never model-specific `ATTRS{id}`) so no Apple Silicon model grants raw speaker (`D1p`) or sense (`D2c`) access to the signed-in user.
+   - `F10`: Verified with `getfacl` on a real machine across sign-in and session switch.
+   - **J313-only speaker activation**: `72-audio-rouge-apple.rules` loads `snd-aloop` (`RUN{builtin}+="kmod load snd-aloop"`) ONLY on `KERNEL=="card*", ATTR{id}=="AppleJ313", SUBSYSTEMS=="platform", DRIVERS=="snd-soc-macaudio"`, and starts `rouge-audio-dsp.service` when `RougeSpkLoop` `controlC*` appears. Every other Apple Silicon model has no shipped profile, never loads `RougeSpkLoop`, never starts `rouge-audio-dsp.service`, and keeps raw speakers strictly isolated and muted.
+2. **Route locking & control verification (`F9`, `F9b`, `R5`–`R7`)**:
+   - Before any grant, `rouge-audio-dsp` verifies card/PCM identity (`CARD_INFO`, `SNDRV_PCM_IOCTL_INFO` including `subdevice == 0`, distinct `(st_dev, st_ino)`, and non-aliasing `numid`s), negotiates `SNDRV_PCM_IOCTL_HW_PARAMS` in a single pass verifying exact singleton `ACCESS`, `FORMAT`, and `SUBFORMAT` masks (`R5`, `T4`), selects `"Speaker Protection"` on `"Speaker Protection Interface"` first so `macaudio_spk_enter_lease()` sets volumes to floor `0`, fixes amp gains at `10`, and unlocks the volume range to `0..=201`, matches every control by exact `(iface, device, subdevice, index, name)` (`R6`), verifies volume and amp-gain controls against the exact compiled 4-word TLV, `(min, max)` ranges, and startup values (`0` / `10`) in `KnownModelBounds` (`R7`), reads `"Speaker Protection Sleeps"`, sets `"Speaker Playback Mux"` to `"Secondary"`, locks all mandatory speaker controls (`ELEM_LOCK`), and verifies readback. On the first lease grant, `rouge-audio-dsp` also verifies that every speaker volume control moved to operating gain `201` (`0.00 dB`, revoking and exiting on mismatch). Silent pre-flight verification is available via `rouge-audio-dsp --check`, which runs every startup check, reports all differences without stopping at the first, never grants a lease or plays audio, and unlocks all controls on exit.
+3. **Kernel UID gate & driver lease teardown (`066e2f26`, `D405` / `T595`, `T1`)**:
+   - `options snd_soc_macaudio speaker_protection_uid=853` restricts `"Speaker Protection"` and entering lease mode to `CAP_SYS_ADMIN` and UID `853`, and makes volume and amp-gain writes from userspace fail with `-EPERM`.
+   - Per `macaudio.c` at rev2: writing `0`, unlocking the lease control, or closing `controlC<H>` ends the lease immediately via `__macaudio_spk_floor` / `macaudio_spk_unlock` — closing the start gate (`macaudio_spk_admitted`, checked at every PCM trigger), ramping amplifiers down, and stopping playback. A lease that runs out does the same from a hard kernel timer, and any late owner write is refused with `-ETIMEDOUT`. Because closing the file is itself the revoke, `rouge-audio-dsp` does not hold locks in a post-failed-revoke userspace sleep (`T1`).
 
-1. **DAC + udev `uaccess` stripping (`72-rouge-apple-audio.rules`)**:
-   - Systemd's `70-uaccess.rules` adds `TAG+="uaccess"` to all `SUBSYSTEM=="sound"` nodes, and `73-seat-late.rules` applies the resulting POSIX ACLs.
-   - Placing our rule at **`72-rouge-apple-audio.rules`** (strictly between `70` and `73`) sets `OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"` on `pcmC*D1p` (`Secondary`) and `pcmC*D2c` (`Speaker Sense`) for matched `macaudio` cards.
-   - Result: no user-session process (neither PipeWire nor any app/Flatpak) can open `pcmC<H>D1p` or `pcmC<H>D2c` (`EACCES`). In addition, `rouge-audio-dsp` holds `pcmC<H>D1p` exclusively while active (single ALSA hardware substream).
-2. **Route locking on `"Speaker Playback Mux"` (preventing `Primary` from routing to speakers)**:
-   - Before every grant, `rouge-audio-dsp` sets `"Speaker Playback Mux"` to `"Secondary"`, takes `SNDRV_CTL_IOCTL_ELEM_LOCK` on `"Speaker Playback Mux"` (held for the entire session), and verifies `"Secondary"` by readback.
-   - `macaudio` enforces this independently in the kernel (`macaudio.c`, `macaudio_route_check()`): while a grant is live, writes to `"Speaker Playback Mux"` are refused (`-EBUSY`); if another file changed the mux between readback and grant, the kernel sets `spk_route_moved` and refuses the grant with `-EBUSY` until the owner re-reads and confirms `"Secondary"`.
-   - On `spk_secondary_only` machines (including M5 models), the driver itself binds speakers to `"Secondary"` only.
-3. **Kernel UID gate (`066e2f26`, `D405` / `T595`)**:
-   - `options snd_soc_macaudio speaker_protection_uid=853` in `50-rouge-apple.conf` restricts `"Speaker Protection"`, `"Speaker Protection Interface"` (entering lease mode), and legacy `"Speaker Volume Unlock"` locks/pings to `CAP_SYS_ADMIN` and UID `853`.
-   - Note on `066e2f26`: `macaudio_slk_lock` and `macaudio_slk_put` also check `macaudio_spk_caller_allowed()` (only switching `"Speaker Protection Interface"` back to `"Speaker Volume Unlock"` requires `CAP_SYS_ADMIN`). `rouge-audio-dsp` never touches `"Speaker Volume Unlock"`: at startup it immediately selects `"Speaker Protection"` on `"Speaker Protection Interface"` (deselecting v1 at once in the kernel) and operates solely in v2 lease mode.
+### 1.3 Virtual Speaker Sink Boundary (`snd-aloop`, `P1`–`P5`, `C4`)
 
-### 1.3 Virtual Speaker Sink Boundary (`snd-aloop`)
+- `options snd-aloop enable=1 id=RougeSpkLoop pcm_substreams=1 timer_source=hrtimer` in `50-rouge-apple.conf` (and `CONFIG_SND_ALOOP=m` pinned in `defconfig-fragment`).
+- Loopback node permissions (`C4`): `RougeSpkLoop` keeps `controlC*` at `OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG+="uaccess"` (matching `macaudio` `controlC*`) so `alsa-lib` can resolve `hw:RougeSpkLoop,0` and issue `SNDRV_CTL_IOCTL_PCM_PREFER_SUBDEVICE`, while `pcmC*D1c`, `pcmC*D0c`, and `pcmC*D1p` remain strictly `TAG-="uaccess"` (`EACCES` for seat users). At startup, `rouge-audio-dsp` takes `SNDRV_CTL_IOCTL_ELEM_LOCK` on both `"PCM Notify"` and `"PCM Rate Shift 100000"` **before** resetting them (`0` and `100000`), preventing seat users from tampering with loopback rate shift.
+- PipeWire & WirePlumber audio routing (`C4`, `C5` Option 1): PipeWire's `alsa-udev` skips an entire ALSA card when any of its `pcmC<N>D*` nodes returns `EACCES`. To keep raw speaker (`AppleJ313` `D1p`/`D2c`) and loopback capture (`RougeSpkLoop` `D1c`/`D0c`/`D1p`) nodes strictly inaccessible to seat users without patching PipeWire:
+  - `/usr/share/pipewire/pipewire.conf.d/50-rouge-apple.conf` registers a static `api.alsa.pcm.sink` (`rouge_apple_speakers`, `"Built-in Speakers"`, `hw:RougeSpkLoop,0`, `latency.internal.rate = 1536` = `32.0 ms` at `48 kHz`, `flags = [ nofail ]`).
+  - `/usr/share/wireplumber/wireplumber.conf.d/50-rouge-apple.conf` optionally loads `/usr/share/rouge/variants/apple/wireplumber/macaudio-acp.lua` via a virtual `wants` component (so any Lua error leaves USB, Bluetooth, and HDMI audio unaffected). The script skips any card already managed by `monitor.alsa`, probes unmanaged ALSA indices with `api.alsa.use-ucm = false`, and attaches a single UCM-backed `api.alsa.acp.device` (`alsa_card.rouge_apple_<card_id>`) for `snd_soc_macaudio` with a 3 s rescan timer for late arrival or resume.
+  - `/usr/share/alsa/ucm2/Apple/AppleJ313/` (plus `conf.d/macaudio/` symlinks) ships a jack-only UCM2 profile (`Headphones` + `Headset` on Primary `D0p`/`D0c`, bound to `"Headphone Jack"` and `"Headset Mic Jack"`, with no `Speakers` route on `D1p`): while unplugged, `Headphones`/`Headset` report unavailable and `"Built-in Speakers"` stays default; plugging headphones or a headset switches automatically and saves volume/route across restarts.
+- At startup (`P4`, `T5`), `rouge-audio-dsp` opens `pcmC<L>D1c`, negotiates `48000 Hz, S32_LE, 2ch, period=256`, and executes `SNDRV_PCM_IOCTL_PREPARE` so `aloop.c` sets `cable->valid` and hard-constrains PipeWire's `pcmC<L>D0p` before PipeWire ever opens it; the main loop issues `PREPARE` + `START` when the source becomes active (`P1`).
+- Clock drift trim (`P2`, `P3`): reads queued hardware delay right before steady-state writes (aiming at the `1024`-frame = `21.33 ms` midpoint of the `2048`-frame ring with a `±128`-frame deadband) and writes `"PCM Rate Shift 100000"` using `aloop.c`'s true `10 ppm/unit` inverse-pitch scale (`99980` = `+200 ppm` faster, `100020` = `-200 ppm` slower). The cached shift updates only when the write succeeds (`R8`).
+- Control-event wakeups on `controlC<L>` (`P5`, `R4`, `R11`): `read_loopback_period` waits with a `20 ms` bounded deadline (shorter than the `21–27 ms` hardware reserve); benign control events drain and resume waiting for the remaining deadline; `"PCM Slave Active" == 0` returns `Inactive`; `POLLERR | POLLHUP | POLLNVAL` or out-of-range transfer frame counts return an I/O error.
 
-Audio crosses from unprivileged user-session PipeWire into `rouge-audio-dsp` via a dedicated kernel ALSA loopback card (`snd-aloop`, already built as `CONFIG_SND_ALOOP=m`, loaded with `id=RougeSpkLoop pcm_substreams=1`):
+## 2. Stage 1 Protection Model (`S1`, `S3`, `R7`)
 
-- `pcmC<L>D0p` (loopback playback): `OWNER:="root", GROUP:="audio", MODE:="0660", TAG+="uaccess"`. WirePlumber exposes this as the user's "Built-in Speakers" output sink (while hiding raw `AppleJ313` speaker playback).
-- `pcmC<L>D1c` (loopback capture) and `controlC<L>`: `OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG-="uaccess"`. Only `rouge-audio-dsp` can read the loopback capture stream or write `PCM Rate Shift 100000` / `PCM Notify`.
-- `pcmC<L>D0c` and `pcmC<L>D1p` (unused loopback direction): `OWNER:="root", GROUP:="root", MODE:="0600", TAG-="uaccess"` so no bogus capture/playback device is visible to sessions.
+Stage 1 is intentionally minimal and easy to audit:
 
-This preserves the full `rouge-audio-dsp` systemd sandbox: `PrivateNetwork=yes`, `RestrictAddressFamilies=none`, `PrivateIPC=yes`, `InaccessiblePaths=-/dev/shm -/dev/mqueue`, empty `CapabilityBoundingSet=` / `AmbientCapabilities=`, and `systemd-analyze security <= 1.0`.
+- **One limit (`S1`)**: 2nd-order Butterworth `20 Hz` DC-blocking high-pass filter (with non-finite scrub) followed by fixed per-sample scaling to `ceiling_cdb`, truncation toward zero, hard `[-max_sample, +max_sample]` clamp, and explicit post-block verification of every sample before issuing an unforgeable single-use `ProcessedBlock` (`T3`).
+- **Deferred to Stage 2**: sliding-window burst energy tracking, coil/magnet thermal models, unequal peak vs continuous ceilings, EQ chains, and IV-sense closed-loop attenuation are removed from Stage 1 and will return only in Stage 2 with their own review.
+- **Compiled-in per-model bounds (`S3`, `R7`)**: the binary embeds `KnownModelBounds` (`src/profiles.rs`). For `j313`, the compiled-in bounds require exact `compatible = "apple,j313"`, `ceiling_cdb <= -3000` (`-30.00 dB` for the first staged soak), exact PCM geometry (`48000 Hz, 2ch, 256 period, 2048 buffer`), exact lease timings (`100 ms` / `30 ms`), exact 4-word TLV, `(min, max)` ranges, and values for volume (`[1, 8, -10050, 50]`, `0..=201`, floor `0`, operating gain `201`) and amp gain (`[1, 8, 1100, 50]`, `0..=10`, fixed `10`), and the complete non-optional control list. Any profile deviating from compiled bounds is refused at load.
 
-## 2. Protection Model: Fixed Safe Feed-Forward Limiter + One-Way IV-Sense
+## 3. Lease Ordering, Freshness & Failure Handling (`F1`–`F9`, `R1`–`R11`)
 
-### 2.1 Layer 1 — Fixed Safe Feed-Forward Model (Holds Alone, Zero Sense Dependence)
+One single non-blocking audio loop (`TasksMax=2`, all `/dev/snd/*` opened `O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC`, `F8`) owns capture, limiting, hardware playback, and lease renewal:
 
-Every audio block passes unconditionally through a deterministic, fixed-count, pure-integer / Q-format (or bounded IEEE-754 with NaN/Inf/subnormal scrub-to-zero) DSP pipeline before any sample can reach `pcmC<H>D1p`:
+1. **Single capture timestamp (`R1`)**: `t_capture = now_boottime_ns()` is sampled immediately when `read_loopback_period` returns `Ok(())`. Every freshness check for that block uses `t_capture` (rejecting both `now - t_capture > 25 ms` and backward clock anomalies fail-closed):
+   - before acquiring a new grant (and again right before the grant ioctl),
+   - before each zero prefill write,
+   - before writing the processed block to `pcmC<H>D1p`,
+   - before renewing a lease, with `now` read **after** both `"Speaker Protection Sleeps"` and `SNDRV_PCM_IOCTL_STATUS` (`RUNNING`, `delay > 0`).
+   - If any check fails, the engine releases immediately if held, drops and restarts loopback capture, and plays nothing of the stale block.
+   - **What stays open by nature (`R1`)**: a process stop (`SIGSTOP`) landing between the final userspace freshness check and the kernel lease ioctl cannot be eliminated from userspace alone; it costs at most one `100 ms` lease with the hardware ring already empty and silent (`silence_threshold = 0, silence_size = boundary`).
+2. **Grant order & midpoint reserve (`F3`, `P2`)**: verify route & sleep count -> `SNDRV_PCM_IOCTL_PREPARE` on `pcmC<H>D1p` **before** writing `100` to `"Speaker Protection"` -> write `4` periods (`1024` frames) of digital zeros -> write block #1 (`256` frames). Because `sw_params.start_threshold = 1280` (`5` periods), hardware DMA starts atomically with `1280` frames queued on the `2048`-frame ring (`stop_threshold = 2048`, `silence_threshold = 0`, `silence_size = boundary`), leaving an exact `1024`-frame (`21.33 ms`) midpoint reserve before block #2.
+3. **Safe-first, zero-replay teardown & capture flush (`F1`, `F2`, `F4`, `F6`, `F7`, `R2`, `R3`, `R8`, `R10`)**:
+   - Never re-write stale `out_buf` on release (`macaudio` ramps hardware gain down smoothly on `write 0`).
+   - Never call `SNDRV_PCM_IOCTL_RESUME` on `-ESTRPIPE`.
+   - Always revoke (`write 0`) and `SNDRV_PCM_IOCTL_DROP` **before** any `eprintln!` or recovery.
+   - Every non-silence release also drops loopback capture (`R2`) so buffered pre-stall frames are discarded before the next read.
+   - Any read timeout (`20 ms`, `R11`) releases immediately (`F4`) and counts toward the `5`-stall limit while the source stays active (`R3`); stall counts clear on inactive source, sustained healthy writes, or sustained healthy silent reads, and system sleep does not count (`R3`).
+   - Repeated `-EBUSY` route refusals log once and sleep `1 s` stop-responsively (`R8`).
+   - Clean `SIGTERM`/`SIGINT` interrupting any ioctl exits `0` once teardown succeeds (`R10`).
 
-1. **DC-blocking + excursion protection high-pass filter**: 4th-order Butterworth HPF (`2 ×` cascaded biquads) at the model's safe corner `f_hp_hz` (e.g. `160 Hz` on J313), stripping sub-resonant energy that causes destructive micro-woofer cone over-excursion.
-2. **Per-model acoustic EQ / crossover biquad bank**: bounded static chain (`<= 8` second-order sections per channel, validated at profile load; total peak passband gain bounded and checked against `max_eq_boost_cdb`). On multi-way machines (woofer + tweeter), `"Speaker Protection Crossover"` is declared only when the profile provides verified per-way crossover filters.
-3. **Instantaneous peak / excursion ceiling**: hard sample-by-sample ceiling (`v_peak_max_q31`) with short lookahead (`<= 2 ms`, 96 samples at 48 kHz) and smooth gain reduction (`attack <= 0.5 ms`, `release >= 50 ms`). Guarantees peak amplifier output never exceeds the cone's linear excursion limit even on full-scale step/impulse inputs.
-4. **Feed-forward continuous thermal power model**: dual-time-constant leaky-integrator RMS power estimator (`tau_coil_ms` for voice coil, `tau_magnet_ms` for magnet/enclosure) computed directly from the post-EQ signal amplitude. When estimated coil power exceeds `p_cont_safe`, gain smoothly reduces down to `continuous_safe_gain_cdb` (at least `3 dB` below both the continuous thermal limit and worst-case resonant excursion limit).
-   - **Invariant**: Even under sustained `0 dBFS` sine waves or full-scale white noise indefinitely, and with **zero sense data**, sustained electrical power into each driver cannot exceed `p_cont_safe`.
-   - **Invariant**: Any non-finite value (if float) or arithmetic overflow is clamped/zeroed before the output buffer is written; no unchecked cast reaches ALSA.
+## 4. Gates Before Bare Metal (`G1`–`G3`)
 
-### 2.2 Layer 2 — Optional IV-Sense Closed-Loop Guard (Strictly Monotonic / Attenuate-Only)
-
-On hardware with a `"Speaker Sense"` capture PCM (`pcmC<H>D2c`, present on J313), `rouge-audio-dsp` reads non-blocking IV-sense frames alongside playback and estimates live voice-coil resistance `R(t) = V_rms / I_rms` and temperature rise `dT = (R(t) / R_0 - 1) / alpha_Cu`:
-
-- **Strictly one-way**: Layer 2 outputs an **additional attenuation factor `g_sense <= 1.0` (`<= 0 dB`)** applied multiplicatively on top of Layer 1. It can **never** increase gain above Layer 1's peak or thermal ceiling.
-- **Fail-safe on sensor fault or lie**: if `pcmC<H>D2c` fails, stalls, returns zeros while output is non-silent, saturates, or yields out-of-range impedance (`R < R_min` or `R > R_max`), Layer 2 immediately latches `sense_fault = true` and clamps the stream strictly to Layer 1's `continuous_safe_gain_cdb` (or cuts to silence on `T >= T_crit`). A dead, missing, or spoofed sensor always ends at or below the fixed safe level.
-
-## 3. Lease Renewal Rule (No Timer Thread, No Blind Renewal)
-
-There is **no separate heartbeat timer thread**. One single real-time audio loop (`TasksMax=2`) owns the loopback capture FD, the hardware playback FD, and the `"Speaker Protection"` control FD:
-
-1. **Idle / stopped check**: When `snd-aloop`'s `"PCM Slave Active"` control is `0` (PipeWire not playing), the service does **not** hold a lease: it sleeps in `poll(2)` on the loopback control FD with zero CPU and `"Speaker Protection"` at `0`.
-2. **Read one period**: Read exact `PERIOD_FRAMES = 256` frames (`5.33 ms` at 48 kHz) from `pcmC<L>D1c`.
-3. **Digital silence release**: Track consecutive silent blocks (all samples `|s| <= 1` LSB). After `idle_release_ms` (`500 ms` = 94 consecutive silent blocks), ramp output to zero over one period, write `0` to `"Speaker Protection"` (triggering `macaudio`'s immediate ramped floor), stop/drop `pcmC<H>D1p`, and wait for non-zero audio.
-4. **Mandatory limiter pass**: Run `limiter.process_block(&in_frames, &mut out_frames)` -> produces a `ProcessedBlock { seq, frames }` token. The lease renewal helper accepts only a `ProcessedBlock` whose `seq` strictly advanced since the previous renewal and whose output samples passed the post-limiter ceiling assertion.
-5. **Hardware PCM write**: Write `out_frames` to `pcmC<H>D1p` (`SNDRV_PCM_IOCTL_WRITEI_FRAMES`), verifying `written == PERIOD_FRAMES`. On `-EPIPE` (xrun), `-ESTRPIPE` (suspend), short write, or I/O error: **do not renew** — either recover cleanly (re-preparing hardware PCM) or write `0` to `"Speaker Protection"`.
-6. **Conditional lease grant / renewal**:
-   - **Initial grant**: Only when `"PCM Slave Active" == 1`, a non-silent `ProcessedBlock` is ready, and `"Speaker Playback Mux" == "Secondary"` is locked and verified, write `lease_ms` (`100 ms`, matching `SPEAKER_LEASE_MAX_MS`) to `"Speaker Protection"`, then start `pcmC<H>D1p` with that block.
-   - **Renewal**: Only immediately after Step 5 confirms the hardware PCM accepted the `ProcessedBlock`, and `elapsed_boottime >= refresh_interval_ms` (`30 ms`, ~every 6 periods, well inside `100 ms`), renew `"Speaker Protection"` with `100 ms`.
-   - **Clock drift trim**: Every ~200 ms while active, adjust `snd-aloop`'s `"PCM Rate Shift 100000"` by a bounded proportional trim (`±200 ppm`, strictly within `[99800, 100200]`) based on hardware PCM delay so `snd-aloop` tracks the real MCA crystal clock with zero resampling in `rouge-audio-dsp`.
-7. **Stop / stall / death**:
-   - `SIGTERM`/`SIGINT`: ramp one period to zero, write `0` to `"Speaker Protection"`, drain/close hardware PCM, unlock controls, exit cleanly.
-   - Engine stall, preemption, deadlock, or `SIGKILL`: Step 6 never runs; kernel hard hrtimer expires within `<= 100 ms` (or immediately on FD close for `SIGKILL`), stopping speaker playback and clamping amps to the hardware floor.
-   - Compile-time / profile-load enforcement: `rouge-audio-dsp` **refuses to load** any v2 lease profile that omits valid Layer 1 limiter ceilings (`continuous_safe_gain_cdb`, `peak_ceiling_cdb`, `hpf_hz`, thermal time constants). A lease-without-limiter profile is unrepresentable in the schema.
-
-## 4. Per-Model Numbers & Bare-Metal Soak Protocol
-
-Every Apple Silicon model remains muted (unmatched) until it has a reviewed profile under `os/files/variants/apple/audio-dsp/<model>.json` and a recorded bare-metal soak on that hardware.
-
-### 4.1 Initial Model: `j313` — MacBook Air 13" (M1, 2× TAS2770/TAS5770 `SPKR_1W`)
-
-- **Hardware reference from `macaudio.c` (`066e2f26`)**:
-  - `macaudio_j313_cfg`: `AMP_TAS5770`, `SPKR_1W`, stereo, `safe_vol = -20` dB (line 5096).
-  - Under v2 grant, `macaudio` holds `TAS5770` digital volume at `TAS5770_0DB` (`201`), with analog gain bounded by ADT `gain_policy` in `macaudio_limit_amp_levels()`.
-- **Conservative initial profile values (Stage 1 soak baseline)**:
-  - Sample rate / channels: `48000 Hz`, `2` channels (`L`, `R`), `S32_LE`, `period_frames = 256`.
-  - Excursion HPF: 4th-order Butterworth at `160 Hz`.
-  - Layer 1 continuous-safe digital ceiling (`continuous_safe_gain_cdb`): **`-2300 cdB` (`-23.00 dB`)** — `3 dB` **below** `macaudio_j313_cfg.safe_vol` (`-20 dB`).
-  - Layer 1 transient peak ceiling (`peak_ceiling_cdb`): **`-1400 cdB` (`-14.00 dB`)** with max transient energy budget decaying smoothly back to `-23.00 dB` within `50 ms` on sustained signals.
-  - Acoustic EQ: flat (`0 dB` unity) during Stage 1 verification; Phase 2 acoustic calibration adds measured biquad EQ only after Stage 1 passes soak and outside security readings.
-
-### 4.2 Mandatory Bare-Metal Soak Protocol (Before Any Profile Lands on `main`)
-
-1. **Starting volume**: Begin soak at **`-30 dB`** (`10 dB` below `macaudio`'s `safe_vol = -20 dB`), stepping up in `3 dB` increments (`-30 -> -27 -> -24 -> -23 dB`) while logging `macsmc` thermal zones and IV-sense coil impedance.
-2. **Thermal & excursion stress tests at target continuous ceiling (`-23 dB`)**:
-   - **10 min** continuous `0 dBFS` pink noise (broadband thermal soak): verify temperatures stabilize cleanly with zero thermal fault or audible distortion.
-   - **5 min** continuous `0 dBFS` sine sweep `80 Hz -> 300 Hz` and steady resonant sine (`160 Hz` / `200 Hz`): verify 4th-order HPF + peak limiter suppress sub-bass excursion cleanly with zero rattle/clipping.
-   - **5 min** continuous `0 dBFS` `1 kHz` sine wave (worst-case single-tone thermal load): verify feed-forward thermal model clamps cleanly to `continuous_safe_gain_cdb` and coil temperature stabilizes.
-3. **Safety-boundary & fault-injection proofs on live M1**:
-   - **Silence revocation**: stop playback -> confirm `"Speaker Protection"` drops to `0` within `<= 600 ms`.
-   - **Abrupt death (`SIGKILL`)**: `kill -9` `rouge-audio-dsp` mid-playback -> confirm kernel immediately drops speakers to hardware floor and stops playback (`0` leaked frames).
-   - **Unprivileged bypass refusal**: while lease is active, as seat user `dev` (`UID 1000`), prove `EACCES` opening `pcmC1D1p` (`Secondary`) and `pcmC1D2c` (`Speaker Sense`), `EPERM` writing `"Speaker Protection"` / `"Speaker Protection Interface"`, and `EBUSY` writing `"Speaker Playback Mux"`. Simultaneously verify 3.5 mm headphone playback on `Primary` (`pcmC1D0p`) works unaffected.
-   - **Sense fault injection**: force invalid/zero IV-sense readings -> confirm Layer 2 latches `sense_fault` and holds output at or below Layer 1 continuous-safe ceiling.
-
-## 5. Zero Parsing & Zero Format Conversion in the Lease-Holding Process
-
-- **No runtime parsing**: `rouge-audio-dsp` parses only its own immutable, root-owned, read-only JSON profile once at startup before opening any `/dev/snd/*` device (reusing Stage C1a's strict zero-crate RFC 8259 parser: `<= 64 KiB`, `O_NOFOLLOW`, integer `cdB` / integer Hz / integer ms fields only, no floats, no unknown fields, no duplicate keys).
-- **No format conversion or resampling**:
-  - At startup, `rouge-audio-dsp` opens `snd-aloop` capture (`pcmC<L>D1c`) first, sets `PCM Notify = 0`, and configures `hw_params` to exact `48000 Hz, S32_LE, 2ch, period=256`.
-  - Per Linux `sound/drivers/aloop.c` (`params_change()` + `rule_format`/`rule_rate`/`rule_channels`), `snd-aloop` hard-locks the playback half (`pcmC<L>D0p`) to exact `48000 Hz, S32_LE, 2ch`.
-  - User-session PipeWire handles all client mixing, volume curves, sample-rate conversion, and format conversion to `S32_LE @ 48 kHz` before writing to `pcmC<L>D0p`.
-  - `rouge-audio-dsp` reads raw `[i32; PERIOD_FRAMES * 2]` via `SNDRV_PCM_IOCTL_READI_FRAMES`, runs the bounded DSP + limiter directly on raw frames, and writes raw `[i32; PERIOD_FRAMES * 2]` to `pcmC<H>D1p` via `SNDRV_PCM_IOCTL_WRITEI_FRAMES`. Zero codecs, zero container headers, zero IPC messages, zero sample-rate converters, zero bit-depth converters.
+1. **`G1` — Dual-`snd-aloop` VM gate (`os/services/audio-dsp/tests/g1_dual_loopback.py`)**: real binary + real kernel with a second `snd-aloop` card (`AppleJ313`) and `SNDRV_CTL_IOCTL_ELEM_ADD` mock controls matching exact `tas2770`/`macaudio` TLV and ranges, feeding uniquely numbered 0 dBFS stereo blocks and recording every sample emitted to `D0c`:
+   - Sound arrives in `< 1.0 s`,
+   - 10 minutes continuous playback with `0` underruns,
+   - Every recorded sample `<= -30.00 dB`,
+   - 200 random-moment `SIGSTOP` pauses of `26–120 ms` verifying zero blocks captured before a stall are played after it (`C2`),
+   - Zero stale audio after `SIGSTOP` (100 ms & 5 s), `SIGKILL`, `SIGTERM` mid-loud-block, changed route, and stopped source.
+2. **`G2` — Both outside security readings** repeated on the slimmed Stage 1 service.
+3. **`G3` — Bare-metal J313 soak (`-30.00 dB`, passed 2026-12-24)**:
+   - Verified on bare-metal M1 (`j313`, `20e1ac25e9d1`, ceiling `-30.00 dB`): silent `--check` (`0` differences), soft 440 Hz tone, 20 s stereo pink-noise soak (`0` underruns/stalls/errors, clean release), `SIGTERM` mid-playback (`released by the owner`, exit `0`), and `SIGKILL` mid-playback (`owner gone`, immediate kernel mute).
+   - **Ceiling stays at `-30.00 dB`**: raising the ceiling requires a new owner question with the measured Stage 1 figures.
+   - **3.5 mm headphones / headset jack status (not tried by owner's choice)**:
+     - The headphones and headset jack were **not** tested on the laptop with this routing, by the owner's choice (`T600` option 2, 2026-12-24). Do not test headphones on the laptop before the owner says so.
+     - From the shipped configuration files, the 3.5 mm jack path remains the standard hardware Primary PCM and jack controls used in today's image:
+       - `os/files/variants/apple/udev/72-audio-rouge-apple.rules` preserves `GROUP:="audio", MODE:="0660", TAG+="uaccess"` on `pcmC*D0[pc]` (Primary) and `TAG+="uaccess"` on `controlC*` for the seat user.
+       - `os/files/variants/apple/ucm2/Apple/AppleJ313/HiFi.conf` binds `Headphones` directly to `PlaybackPCM "hw:${CardId},0"`, `PlaybackMixerElem "Jack Mixer"`, `JackControl "Headphone Jack"`, and `Headphone Playback Mux = Primary`, and `Headset` to `CapturePCM "hw:${CardId},0"`, `CaptureMixerElem "Jack ADC"`, and `JackControl "Headset Mic Jack"`, completely separate from the `RougeSpkLoop` speaker sink.
+       - `os/files/variants/apple/wireplumber-scripts/macaudio-acp.lua` attaches the `api.alsa.acp.device` for `snd_soc_macaudio` so WirePlumber exposes that UCM2 `Headphones`/`Headset` jack device when `monitor.alsa` skips the card due to the protected `D1p`/`D2c` speaker nodes.

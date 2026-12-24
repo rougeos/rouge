@@ -8,8 +8,16 @@ usr/src/rouge-kernel-relink/*-rouge-apple/**
 # Variant modprobe, udev, kernel command line additions, and dracut drop-in.
 usr/lib/modprobe.d/50-rouge-apple.conf
 usr/lib/udev/rules.d/70-rouge-apple.rules
+usr/lib/udev/rules.d/72-audio-rouge-apple.rules
 usr/lib/bootc/kargs.d/50-rouge-apple.toml
 usr/lib/dracut/dracut.conf.d/50-rouge-apple.conf
+usr/share/rouge/variants/apple/audio-dsp/j313.json
+usr/share/pipewire/pipewire.conf.d/50-rouge-apple.conf
+usr/share/wireplumber/wireplumber.conf.d/50-rouge-apple.conf
+usr/share/rouge/variants/apple/wireplumber/macaudio-acp.lua
+usr/share/alsa/ucm2/ucm.conf
+usr/share/alsa/ucm2/Apple/AppleJ313/**
+usr/share/alsa/ucm2/conf.d/macaudio/**
 
 # Apple Silicon SEP machine-secret keeper (os/docs/hardware-variant.md).
 usr/libexec/rouge/variants/apple/machine-secret

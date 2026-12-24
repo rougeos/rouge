@@ -1,0 +1,45 @@
+{
+  "id": "j313",
+  "compatibles": ["apple,j313"],
+  "model_name": "MacBook Air (M1, 2020)",
+  "kernel_guard": {
+    "kind": "alsa_signal_path_lease",
+    "hw_card_id": "AppleJ313",
+    "hw_playback_device": 1,
+    "loopback_card_id": "RougeSpkLoop",
+    "loopback_capture_device": 1,
+    "interface_control": "Speaker Protection Interface",
+    "interface_value": "Speaker Protection",
+    "lease_control": "Speaker Protection",
+    "sleeps_control": "Speaker Protection Sleeps",
+    "lease_ms": 100,
+    "refresh_interval_ms": 30,
+    "route_control": "Speaker Playback Mux",
+    "route_value": "Secondary",
+    "crossover_control": "Speaker Protection Crossover",
+    "speaker_switch": "Speaker Switch",
+    "volume_controls": [
+      "Left Speaker Playback Volume",
+      "Right Speaker Playback Volume"
+    ],
+    "amp_gain_controls": [
+      "Left Amp Gain Volume",
+      "Right Amp Gain Volume"
+    ],
+    "sense_switches": [
+      "Left ISENSE Switch",
+      "Left VSENSE Switch",
+      "Right ISENSE Switch",
+      "Right VSENSE Switch"
+    ]
+  },
+  "limiter": {
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "period_frames": 256,
+    "hw_buffer_frames": 2048,
+    "ceiling_db": "-30.00",
+    "dc_blocker_hz": 20,
+    "idle_release_ms": 500
+  }
+}
