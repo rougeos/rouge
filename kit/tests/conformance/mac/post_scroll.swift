@@ -75,8 +75,14 @@ usleep(400_000)
 let before = top(at: at)
 let start = uptime() + 0.05
 var posted: [Double] = []
+var previous = 0.0
 for e in events {
-    let wait = start + number(e, "t") - uptime()
+    // Its place in the gesture, and never sooner after the event posted before it than the gesture
+    // has it: a poster that fell behind would otherwise send the late ones together, and movements
+    // under 2 ms apart hold no speed (T1497).
+    let due = max(start + number(e, "t"), (posted.last ?? start) + number(e, "t") - previous)
+    previous = number(e, "t")
+    let wait = due - uptime()
     if wait > 0 { usleep(useconds_t(wait * 1e6)) }
     look()
     let dy = number(e, "dy")
