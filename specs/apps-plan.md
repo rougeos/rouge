@@ -174,6 +174,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T913, read the installed apps and their sources together. Keep the selected source through a refresh and request access details only for the open app page. Make it clear when a service failure leaves only an older answer.
   - T928 follows a catalog refresh that the person requests. Keep progress with its source, then check the local inventory again. A disconnected Store cannot tell whether the server stopped.
   - T931 checks installed apps and access on the development image. Exercise the Store controller with local reads only and compare it with the answers from OS T807.
+  - T1156 compares an empty list with one missing the apps supplied by the system. Check what the Store shows when the account still has its own copy of an app. OS T1142 covers the lab check.
   - T889 measures offline browsing and search from each source’s AppStream catalog. Keep the selected source and app together through a refresh. Ask for build details when the person opens the app page.
   - T979 checks that the description and pictures on an open page belong to the branch the service now offers, even when a refresh replaces the catalog at the same location.
   - T987 keeps the other branches available for an exact lookup on the app page while showing one search result per source and app. Retire the old listings when the inventory changes.
