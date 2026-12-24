@@ -3,7 +3,7 @@ name = "rouge-power"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Unprivileged per-user power and brightness session service for Rouge (Varlink io.rouge.Power)"
+description = "Unprivileged per-user power and brightness session service for Rouge (Varlink com.rougeos.Power)"
 publish = false
 
 # Standalone workspace and lockfile: never pulled into kit/ or desktop/compositor/.

@@ -383,11 +383,8 @@ async fn handle_varlink_command(
         VarlinkRequest::SetPreferences(p) => {
             let prev_timeout = engine.preferences().keyboard_idle_timeout_sec;
             let mut candidate = engine.persisted_state();
-            if let Some(v) = p.display_auto {
-                candidate.display_auto = v;
-            }
-            if let Some(v) = p.keyboard_auto {
-                candidate.keyboard_auto = v;
+            if let Some(v) = p.auto_brightness {
+                candidate.auto_brightness = v;
             }
             if let Some(v) = p.keyboard_idle_timeout_sec {
                 candidate.keyboard_idle_timeout_sec = v.min(MAX_IDLE_TIMEOUT_SEC);
@@ -395,8 +392,7 @@ async fn handle_varlink_command(
             match store.commit(candidate) {
                 Ok(()) => {
                     let writes = engine.set_preferences(
-                        p.display_auto,
-                        p.keyboard_auto,
+                        p.auto_brightness,
                         p.keyboard_idle_timeout_sec,
                         now_ms,
                     );

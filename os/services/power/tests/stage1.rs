@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Stage 1 verification suite for `rouge-power` (`io.rouge.Power`).
+//! Stage 1 verification suite for `rouge-power` (`com.rougeos.Power`).
 
 #![forbid(unsafe_code)]
 
@@ -247,32 +247,62 @@ fn als_rate_limiting_and_bright_room_cutoff_hysteresis() {
 fn strict_precedence_inactive_lid_idle_manual_als() {
     let mut engine = j313_engine(true, false);
 
-    // Establish calibrated ALS (8 lux -> kbd 5500 bps).
+    // Establish calibrated ALS (8 lux -> kbd 5500 bps; default auto_brightness=true drives display too).
     let _ = engine.on_als_lux_mlux(8_000, 1_000);
     let _ = engine.flush_writes(2_000);
+    assert!(engine.snapshot().prefs.auto_brightness);
+    assert!(engine.snapshot().display.auto_enabled);
+    assert!(engine.snapshot().keyboard.auto_enabled);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
+    // Display curve at 8 lux interpolates linearly between (0, 1000) and (100, 5200) -> 1336 bps.
+    assert_eq!(engine.snapshot().display.effective_bps, 1_336);
+
+    // Turning auto_brightness off restores remembered per-user manual levels for both
+    // display and keyboard while keeping keys and 30 s idle dimming active.
+    let _ = engine.set_preferences(Some(false), None, 2_100);
+    let _ = engine.flush_writes(2_900);
+    assert!(!engine.snapshot().prefs.auto_brightness);
+    assert_eq!(engine.snapshot().display.effective_bps, 5_000);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 4_000);
+    // Re-enable auto_brightness for precedence checks below.
+    let _ = engine.set_preferences(Some(true), None, 2_950);
+    let _ = engine.flush_writes(3_800);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
 
     // Precedence 4 (manual) > Precedence 5 (ALS).
-    let (eff, writes) = engine.set_brightness(Target::Keyboard, 8_000, 3_000);
+    let (eff, writes) = engine.set_brightness(Target::Keyboard, 8_000, 3_900);
     assert_eq!(eff, 8_000);
     assert_eq!(writes.len(), 1);
     assert_eq!(writes[0].raw_brightness, bps_to_raw(8_000, 255));
+    assert_eq!(engine.snapshot().keyboard.manual_bps, 8_000);
 
     // Small ALS wobble does NOT clear manual override.
-    let _ = engine.on_als_lux_mlux(10_000, 5_000);
-    let _ = engine.flush_writes(6_000);
+    let _ = engine.on_als_lux_mlux(10_000, 5_500);
+    let _ = engine.flush_writes(6_500);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 8_000);
 
-    // Major ambient shift (>= 50% and >= 15 lux) clears temporary override per policy.
+    // Major ambient shift (>= 50% and >= 15 lux) clears temporary override per D300 policy,
+    // while keeping keyboard_manual_bps remembered for when auto is disabled or ALS is absent.
     assert!(policy::should_clear_manual_override(8_000, 30_000));
     for step in 0..16 {
         let _ = engine.on_als_lux_mlux(35_000, 7_000 + step * 1_500);
     }
     let _ = engine.flush_writes(40_000);
     assert_ne!(engine.snapshot().keyboard.effective_bps, 8_000);
+    assert_eq!(engine.snapshot().keyboard.manual_bps, 8_000);
+
+    // Losing ALS falls back to remembered manual levels for BOTH display and keyboard.
+    let _ = engine.on_als_no_data(40_200);
+    let _ = engine.flush_writes(41_000);
+    assert_eq!(engine.snapshot().display.effective_bps, 5_000);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 8_000);
+
+    // First sign-in default helper: reads sysfs level when present, 50% fallback otherwise.
+    assert_eq!(policy::initial_manual_bps(Some(128), Some(255)), 5_020);
+    assert_eq!(policy::initial_manual_bps(None, None), 5_000);
 
     // Re-set manual keyboard to 7000 bps for idle/lid checks.
-    let _ = engine.set_brightness(Target::Keyboard, 7_000, 41_000);
+    let _ = engine.set_brightness(Target::Keyboard, 7_000, 41_100);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 7_000);
 
     // Precedence 3 (input idle) > Precedence 4 (manual).
@@ -391,8 +421,7 @@ fn state_persistence_strict_load_save_and_error_semantics() {
     // Commit writes atomically and updates memory.
     let updated = PersistedState::from_parts(
         Preferences {
-            display_auto: true,
-            keyboard_auto: false,
+            auto_brightness: false,
             keyboard_idle_timeout_sec: 120,
         },
         7_500,
@@ -405,16 +434,17 @@ fn state_persistence_strict_load_save_and_error_semantics() {
     let reloaded = StateStore::load_or_init(dir.clone(), default).unwrap();
     assert_eq!(reloaded.current(), updated);
 
-    // Reject unknown fields (including manual_mode / offset_bps), wrong version,
-    // duplicate keys, out-of-range values, and array-form structs.
+    // Reject unknown fields (including legacy split auto keys, manual_mode / offset_bps),
+    // wrong version, duplicate keys, out-of-range values, and array-form structs.
     for bad in [
-        r#"{"version":2,"display_auto":false,"keyboard_auto":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#,
-        r#"{"version":1,"display_auto":false,"keyboard_auto":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000,"manual_mode":"override"}"#,
-        r#"{"version":1,"display_auto":false,"keyboard_auto":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000,"offset_bps":100}"#,
-        r#"{"version":1,"version":1,"display_auto":false,"keyboard_auto":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#,
-        r#"{"version":1,"display_auto":false,"keyboard_auto":true,"keyboard_idle_timeout_sec":9999,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#,
-        r#"{"version":1,"display_auto":false,"keyboard_auto":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":10001,"keyboard_manual_bps":4000}"#,
-        r#"[1,false,true,30,5000,4000]"#,
+        r#"{"version":2,"auto_brightness":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#,
+        r#"{"version":1,"display_auto":false,"keyboard_auto":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#,
+        r#"{"version":1,"auto_brightness":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000,"manual_mode":"override"}"#,
+        r#"{"version":1,"auto_brightness":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000,"offset_bps":100}"#,
+        r#"{"version":1,"version":1,"auto_brightness":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#,
+        r#"{"version":1,"auto_brightness":true,"keyboard_idle_timeout_sec":9999,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#,
+        r#"{"version":1,"auto_brightness":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":10001,"keyboard_manual_bps":4000}"#,
+        r#"[1,true,30,5000,4000]"#,
         r#"{"version":1}"#,
         r#"not json"#,
     ] {
@@ -469,16 +499,16 @@ fn state_persistence_strict_load_save_and_error_semantics() {
 #[test]
 fn varlink_strict_parsing_and_rejection() {
     assert_eq!(
-        parse_request(br#"{"method":"io.rouge.Power.GetState"}"#),
+        parse_request(br#"{"method":"com.rougeos.Power.GetState"}"#),
         Ok(VarlinkRequest::GetState)
     );
     assert_eq!(
-        parse_request(br#"{"method":"io.rouge.Power.GetState","parameters":{}}"#),
+        parse_request(br#"{"method":"com.rougeos.Power.GetState","parameters":{}}"#),
         Ok(VarlinkRequest::GetState)
     );
     assert_eq!(
         parse_request(
-            br#"{"method":"io.rouge.Power.SetBrightness","parameters":{"target":"display","level_bps":7500}}"#
+            br#"{"method":"com.rougeos.Power.SetBrightness","parameters":{"target":"display","level_bps":7500}}"#
         ),
         Ok(VarlinkRequest::SetBrightness {
             target: Target::Display,
@@ -487,7 +517,7 @@ fn varlink_strict_parsing_and_rejection() {
     );
     assert_eq!(
         parse_request(
-            br#"{"method":"io.rouge.Power.StepBrightness","parameters":{"target":"keyboard","delta_bps":-500}}"#
+            br#"{"method":"com.rougeos.Power.StepBrightness","parameters":{"target":"keyboard","delta_bps":-500}}"#
         ),
         Ok(VarlinkRequest::StepBrightness {
             target: Target::Keyboard,
@@ -496,43 +526,48 @@ fn varlink_strict_parsing_and_rejection() {
     );
     assert_eq!(
         parse_request(
-            br#"{"method":"io.rouge.Power.SetPreferences","parameters":{"display_auto":true,"keyboard_idle_timeout_sec":60}}"#
+            br#"{"method":"com.rougeos.Power.SetPreferences","parameters":{"auto_brightness":false,"keyboard_idle_timeout_sec":60}}"#
         ),
         Ok(VarlinkRequest::SetPreferences(SetPreferencesParams {
-            display_auto: Some(true),
-            keyboard_auto: None,
+            auto_brightness: Some(false),
             keyboard_idle_timeout_sec: Some(60),
         }))
     );
     assert_eq!(
-        parse_request(br#"{"method":"io.rouge.Power.Subscribe","more":true}"#),
+        parse_request(br#"{"method":"com.rougeos.Power.Subscribe","more":true}"#),
         Ok(VarlinkRequest::Subscribe)
     );
 
-    // Reject unknown fields, removed settings (manual_mode, offset_bps), out-of-range,
-    // null values, duplicate keys, wrong `more`, and unknown methods.
+    // Reject unknown fields, removed settings (display_auto, keyboard_auto, manual_mode, offset_bps),
+    // old interface prefix, out-of-range, null values, duplicate keys, wrong `more`, and unknown methods.
     assert_eq!(
-        parse_request(br#"{"method":"io.rouge.Power.NoSuch"}"#),
+        parse_request(br#"{"method":"com.rougeos.Power.NoSuch"}"#),
+        Err(ParseRequestError::MethodNotFound)
+    );
+    assert_eq!(
+        parse_request(br#"{"method":"io.rouge.Power.GetState"}"#),
         Err(ParseRequestError::MethodNotFound)
     );
     for bad in [
-        r#"{"method":"io.rouge.Power.GetState","parameters":{"extra":1}}"#,
-        r#"{"method":"io.rouge.Power.GetState","parameters":null}"#,
-        r#"{"method":"io.rouge.Power.GetState","more":true}"#,
-        r#"{"method":"io.rouge.Power.GetState","oneway":true}"#,
-        r#"{"method":"io.rouge.Power.GetState","method":"io.rouge.Power.GetState"}"#,
-        r#"{"method":"io.rouge.Power.SetBrightness","parameters":{"target":"display","level_bps":10001}}"#,
-        r#"{"method":"io.rouge.Power.SetBrightness","parameters":{"target":"unknown","level_bps":100}}"#,
-        r#"{"method":"io.rouge.Power.StepBrightness","parameters":{"target":"display","delta_bps":10001}}"#,
-        r#"{"method":"io.rouge.Power.StepBrightness","parameters":{"target":"display","delta_bps":-10001}}"#,
-        r#"{"method":"io.rouge.Power.SetPreferences","parameters":{"manual_mode":"override"}}"#,
-        r#"{"method":"io.rouge.Power.SetPreferences","parameters":{"offset_bps":100}}"#,
-        r#"{"method":"io.rouge.Power.SetPreferences","parameters":{"display_auto":null}}"#,
-        r#"{"method":"io.rouge.Power.SetPreferences","parameters":{"keyboard_idle_timeout_sec":3601}}"#,
-        r#"{"method":"io.rouge.Power.Subscribe"}"#,
-        r#"{"method":"io.rouge.Power.Subscribe","more":false}"#,
+        r#"{"method":"com.rougeos.Power.GetState","parameters":{"extra":1}}"#,
+        r#"{"method":"com.rougeos.Power.GetState","parameters":null}"#,
+        r#"{"method":"com.rougeos.Power.GetState","more":true}"#,
+        r#"{"method":"com.rougeos.Power.GetState","oneway":true}"#,
+        r#"{"method":"com.rougeos.Power.GetState","method":"com.rougeos.Power.GetState"}"#,
+        r#"{"method":"com.rougeos.Power.SetBrightness","parameters":{"target":"display","level_bps":10001}}"#,
+        r#"{"method":"com.rougeos.Power.SetBrightness","parameters":{"target":"unknown","level_bps":100}}"#,
+        r#"{"method":"com.rougeos.Power.StepBrightness","parameters":{"target":"display","delta_bps":10001}}"#,
+        r#"{"method":"com.rougeos.Power.StepBrightness","parameters":{"target":"display","delta_bps":-10001}}"#,
+        r#"{"method":"com.rougeos.Power.SetPreferences","parameters":{"display_auto":true}}"#,
+        r#"{"method":"com.rougeos.Power.SetPreferences","parameters":{"keyboard_auto":true}}"#,
+        r#"{"method":"com.rougeos.Power.SetPreferences","parameters":{"manual_mode":"override"}}"#,
+        r#"{"method":"com.rougeos.Power.SetPreferences","parameters":{"offset_bps":100}}"#,
+        r#"{"method":"com.rougeos.Power.SetPreferences","parameters":{"auto_brightness":null}}"#,
+        r#"{"method":"com.rougeos.Power.SetPreferences","parameters":{"keyboard_idle_timeout_sec":3601}}"#,
+        r#"{"method":"com.rougeos.Power.Subscribe"}"#,
+        r#"{"method":"com.rougeos.Power.Subscribe","more":false}"#,
         r#"{"error":"spoofed","parameters":{}}"#,
-        r#"["io.rouge.Power.GetState",{}]"#,
+        r#"["com.rougeos.Power.GetState",{}]"#,
     ] {
         assert!(parse_request(bad.as_bytes()).is_err(), "should reject: {bad}");
     }
@@ -566,7 +601,7 @@ async fn varlink_framing_oversized_refusal_and_subscribe_coalescing() {
     ));
     write_varlink_frame(
         &mut client,
-        br#"{"method":"io.rouge.Power.GetState","parameters":{}}"#,
+        br#"{"method":"com.rougeos.Power.GetState","parameters":{}}"#,
         WRITE_TIMEOUT,
     )
     .await
@@ -596,7 +631,7 @@ async fn varlink_framing_oversized_refusal_and_subscribe_coalescing() {
     assert!(
         String::from_utf8(err_reply)
             .unwrap()
-            .contains("io.rouge.Power.BadRequest")
+            .contains("com.rougeos.Power.BadRequest")
     );
     drop(big_client);
 
@@ -611,7 +646,7 @@ async fn varlink_framing_oversized_refusal_and_subscribe_coalescing() {
     ));
     write_varlink_frame(
         &mut sub,
-        br#"{"method":"io.rouge.Power.Subscribe","more":true}"#,
+        br#"{"method":"com.rougeos.Power.Subscribe","more":true}"#,
         WRITE_TIMEOUT,
     )
     .await
@@ -684,7 +719,7 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.settimeout(3.0)
 s.connect(sys.argv[1])
 if sys.argv[2] == "call":
-    s.sendall(b'{"method":"io.rouge.Power.GetState","parameters":{}}\0')
+    s.sendall(b'{"method":"com.rougeos.Power.GetState","parameters":{}}\0')
 data = b""
 while True:
     chunk = s.recv(4096)
@@ -726,7 +761,7 @@ sys.stdout.buffer.write(data)
 
     // 2. REAL LIVE REFUSE (Flatpak sandbox scope): connects silently (writes 0 bytes)
     //    from `app-flatpak-org.rouge.SandboxTest-<pid>.scope` and MUST be refused
-    //    immediately with io.rouge.Power.NotAllowed before reading any byte!
+    //    immediately with com.rougeos.Power.NotAllowed before reading any byte!
     let fake_flatpak_unit = format!("app-flatpak-org.rouge.SandboxTest-{}", std::process::id());
     let refuse_sandbox = tokio::process::Command::new("systemd-run")
         .args([

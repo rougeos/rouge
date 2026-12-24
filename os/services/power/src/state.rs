@@ -34,8 +34,7 @@ pub const STATE_VERSION: u32 = 1;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct PersistedState {
     pub version: u32,
-    pub display_auto: bool,
-    pub keyboard_auto: bool,
+    pub auto_brightness: bool,
     pub keyboard_idle_timeout_sec: u32,
     pub display_manual_bps: u16,
     pub keyboard_manual_bps: u16,
@@ -50,8 +49,7 @@ impl PersistedState {
         let prefs = prefs.sanitized();
         Self {
             version: STATE_VERSION,
-            display_auto: prefs.display_auto,
-            keyboard_auto: prefs.keyboard_auto,
+            auto_brightness: prefs.auto_brightness,
             keyboard_idle_timeout_sec: prefs.keyboard_idle_timeout_sec,
             display_manual_bps: display_manual_bps.min(BPS_MAX),
             keyboard_manual_bps: keyboard_manual_bps.min(BPS_MAX),
@@ -60,8 +58,7 @@ impl PersistedState {
 
     pub fn preferences(&self) -> Preferences {
         Preferences {
-            display_auto: self.display_auto,
-            keyboard_auto: self.keyboard_auto,
+            auto_brightness: self.auto_brightness,
             keyboard_idle_timeout_sec: self.keyboard_idle_timeout_sec,
         }
     }
@@ -107,15 +104,13 @@ impl<'de> Deserialize<'de> for PersistedState {
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<PersistedState, A::Error> {
                 const FIELDS: &[&str] = &[
                     "version",
-                    "display_auto",
-                    "keyboard_auto",
+                    "auto_brightness",
                     "keyboard_idle_timeout_sec",
                     "display_manual_bps",
                     "keyboard_manual_bps",
                 ];
                 let mut version = None;
-                let mut display_auto = None;
-                let mut keyboard_auto = None;
+                let mut auto_brightness = None;
                 let mut keyboard_idle_timeout_sec = None;
                 let mut display_manual_bps = None;
                 let mut keyboard_manual_bps = None;
@@ -128,17 +123,11 @@ impl<'de> Deserialize<'de> for PersistedState {
                             }
                             version = Some(map.next_value::<u32>()?);
                         }
-                        "display_auto" => {
-                            if display_auto.is_some() {
-                                return Err(de::Error::duplicate_field("display_auto"));
+                        "auto_brightness" => {
+                            if auto_brightness.is_some() {
+                                return Err(de::Error::duplicate_field("auto_brightness"));
                             }
-                            display_auto = Some(map.next_value::<bool>()?);
-                        }
-                        "keyboard_auto" => {
-                            if keyboard_auto.is_some() {
-                                return Err(de::Error::duplicate_field("keyboard_auto"));
-                            }
-                            keyboard_auto = Some(map.next_value::<bool>()?);
+                            auto_brightness = Some(map.next_value::<bool>()?);
                         }
                         "keyboard_idle_timeout_sec" => {
                             if keyboard_idle_timeout_sec.is_some() {
@@ -164,10 +153,8 @@ impl<'de> Deserialize<'de> for PersistedState {
 
                 let state = PersistedState {
                     version: version.ok_or_else(|| de::Error::missing_field("version"))?,
-                    display_auto: display_auto
-                        .ok_or_else(|| de::Error::missing_field("display_auto"))?,
-                    keyboard_auto: keyboard_auto
-                        .ok_or_else(|| de::Error::missing_field("keyboard_auto"))?,
+                    auto_brightness: auto_brightness
+                        .ok_or_else(|| de::Error::missing_field("auto_brightness"))?,
                     keyboard_idle_timeout_sec: keyboard_idle_timeout_sec
                         .ok_or_else(|| de::Error::missing_field("keyboard_idle_timeout_sec"))?,
                     display_manual_bps: display_manual_bps

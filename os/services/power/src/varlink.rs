@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! Varlink Unix socket server (`io.rouge.Power`) at
+//! Varlink Unix socket server (`com.rougeos.Power`) at
 //! `$XDG_RUNTIME_DIR/rouge-power/power`.
 //!
-//! Security & framing rules (`os/docs/service.md`, `build/t601/power-design.md`):
+//! Security & framing rules (`os/docs/service.md`):
 //! - Runtime directory mode `0700`, socket mode `0600`.
 //! - Every accepted connection is checked with `rouge_peer::caller` BEFORE
 //!   reading any byte: accepts ONLY `caller.uid() == my_uid &&
 //!   caller.is_user_unsandboxed()`. Sandboxes and other users are refused
-//!   immediately with `{"error":"io.rouge.Power.NotAllowed","parameters":{}}\0`
+//!   immediately with `{"error":"com.rougeos.Power.NotAllowed","parameters":{}}\0`
 //!   (non-blocking send, never waiting on the peer).
 //! - Connection slots bounded via `rouge_peer::Slots`; subscribers bounded via
 //!   `MAX_SUBSCRIBERS`.
@@ -40,7 +40,7 @@ use crate::engine::{PowerStateSnapshot, Target};
 use crate::policy::{MAX_IDLE_TIMEOUT_SEC, Preferences};
 use crate::profiles::BPS_MAX;
 
-pub const INTERFACE: &str = "io.rouge.Power";
+pub const INTERFACE: &str = "com.rougeos.Power";
 pub const MESSAGE_MAX: usize = 4096;
 pub const READ_TIMEOUT: Duration = Duration::from_secs(5);
 pub const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -50,9 +50,9 @@ pub const MAX_SUBSCRIBERS: usize = 16;
 pub const SUBSCRIBE_MIN_INTERVAL: Duration = Duration::from_millis(100);
 
 pub const NOT_ALLOWED_JSON: &str =
-    r#"{"error":"io.rouge.Power.NotAllowed","parameters":{}}"#;
+    r#"{"error":"com.rougeos.Power.NotAllowed","parameters":{}}"#;
 pub const NOT_ALLOWED_FRAME: &[u8] =
-    b"{\"error\":\"io.rouge.Power.NotAllowed\",\"parameters\":{}}\0";
+    b"{\"error\":\"com.rougeos.Power.NotAllowed\",\"parameters\":{}}\0";
 
 /// Resolve `$XDG_RUNTIME_DIR/rouge-power/power`.
 pub fn resolve_socket_path() -> io::Result<PathBuf> {
@@ -153,8 +153,7 @@ pub fn is_caller_allowed(caller: &Caller, my_uid: u32) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SetPreferencesParams {
-    pub display_auto: Option<bool>,
-    pub keyboard_auto: Option<bool>,
+    pub auto_brightness: Option<bool>,
     pub keyboard_idle_timeout_sec: Option<u32>,
 }
 
@@ -262,7 +261,7 @@ pub fn parse_request(bytes: &[u8]) -> Result<VarlinkRequest, ParseRequestError> 
     let more = env.more.unwrap_or(false);
 
     match env.method.as_str() {
-        "io.rouge.Power.GetState" => {
+        "com.rougeos.Power.GetState" => {
             if more {
                 return Err(ParseRequestError::InvalidParameter);
             }
@@ -272,7 +271,7 @@ pub fn parse_request(bytes: &[u8]) -> Result<VarlinkRequest, ParseRequestError> 
             }
             Ok(VarlinkRequest::GetState)
         }
-        "io.rouge.Power.SetBrightness" => {
+        "com.rougeos.Power.SetBrightness" => {
             if more {
                 return Err(ParseRequestError::InvalidParameter);
             }
@@ -287,7 +286,7 @@ pub fn parse_request(bytes: &[u8]) -> Result<VarlinkRequest, ParseRequestError> 
                 level_bps: p.level_bps,
             })
         }
-        "io.rouge.Power.StepBrightness" => {
+        "com.rougeos.Power.StepBrightness" => {
             if more {
                 return Err(ParseRequestError::InvalidParameter);
             }
@@ -303,7 +302,7 @@ pub fn parse_request(bytes: &[u8]) -> Result<VarlinkRequest, ParseRequestError> 
                 delta_bps: p.delta_bps,
             })
         }
-        "io.rouge.Power.SetPreferences" => {
+        "com.rougeos.Power.SetPreferences" => {
             if more {
                 return Err(ParseRequestError::InvalidParameter);
             }
@@ -316,12 +315,11 @@ pub fn parse_request(bytes: &[u8]) -> Result<VarlinkRequest, ParseRequestError> 
                 return Err(ParseRequestError::InvalidParameter);
             }
             Ok(VarlinkRequest::SetPreferences(SetPreferencesParams {
-                display_auto: p.display_auto,
-                keyboard_auto: p.keyboard_auto,
+                auto_brightness: p.auto_brightness,
                 keyboard_idle_timeout_sec: p.keyboard_idle_timeout_sec,
             }))
         }
-        "io.rouge.Power.Subscribe" => {
+        "com.rougeos.Power.Subscribe" => {
             if !more {
                 return Err(ParseRequestError::InvalidParameter);
             }
@@ -504,8 +502,7 @@ impl<'de> Deserialize<'de> for StrictStepBrightness {
 }
 
 struct StrictSetPreferences {
-    display_auto: Option<bool>,
-    keyboard_auto: Option<bool>,
+    auto_brightness: Option<bool>,
     keyboard_idle_timeout_sec: Option<u32>,
 }
 
@@ -521,27 +518,16 @@ impl<'de> Deserialize<'de> for StrictSetPreferences {
                 self,
                 mut map: A,
             ) -> Result<StrictSetPreferences, A::Error> {
-                const FIELDS: &[&str] = &[
-                    "display_auto",
-                    "keyboard_auto",
-                    "keyboard_idle_timeout_sec",
-                ];
-                let mut display_auto = None;
-                let mut keyboard_auto = None;
+                const FIELDS: &[&str] = &["auto_brightness", "keyboard_idle_timeout_sec"];
+                let mut auto_brightness = None;
                 let mut keyboard_idle_timeout_sec = None;
                 while let Some(k) = map.next_key::<String>()? {
                     match k.as_str() {
-                        "display_auto" => {
-                            if display_auto.is_some() {
-                                return Err(de::Error::duplicate_field("display_auto"));
+                        "auto_brightness" => {
+                            if auto_brightness.is_some() {
+                                return Err(de::Error::duplicate_field("auto_brightness"));
                             }
-                            display_auto = Some(map.next_value::<bool>()?);
-                        }
-                        "keyboard_auto" => {
-                            if keyboard_auto.is_some() {
-                                return Err(de::Error::duplicate_field("keyboard_auto"));
-                            }
-                            keyboard_auto = Some(map.next_value::<bool>()?);
+                            auto_brightness = Some(map.next_value::<bool>()?);
                         }
                         "keyboard_idle_timeout_sec" => {
                             if keyboard_idle_timeout_sec.is_some() {
@@ -553,8 +539,7 @@ impl<'de> Deserialize<'de> for StrictSetPreferences {
                     }
                 }
                 Ok(StrictSetPreferences {
-                    display_auto,
-                    keyboard_auto,
+                    auto_brightness,
                     keyboard_idle_timeout_sec,
                 })
             }

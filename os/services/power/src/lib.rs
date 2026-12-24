@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! `rouge-power` — Unprivileged per-user power and brightness session service
-//! for Rouge (`io.rouge.Power` over Varlink).
+//! for Rouge (`com.rougeos.Power` over Varlink).
 
 #![forbid(unsafe_code)]
 

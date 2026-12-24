@@ -170,7 +170,7 @@ pub struct HardwareCapabilities {
     pub panel_initial_raw: Option<u32>,
 }
 
-/// Public Varlink channel snapshot (`io.rouge.Power.GetState` / `Subscribe`).
+/// Public Varlink channel snapshot (`com.rougeos.Power.GetState` / `Subscribe`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChannelSnapshot {
@@ -183,7 +183,7 @@ pub struct ChannelSnapshot {
     pub sensor_state: SensorState,
 }
 
-/// Public Varlink state snapshot (`io.rouge.Power.GetState` / `Subscribe`).
+/// Public Varlink state snapshot (`com.rougeos.Power.GetState` / `Subscribe`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PowerStateSnapshot {
@@ -416,7 +416,7 @@ impl PowerEngine {
             display: ChannelSnapshot {
                 available: self.disp.is_available(),
                 auto_capable: self.display_auto_capable(),
-                auto_enabled: self.prefs.display_auto,
+                auto_enabled: self.prefs.auto_brightness,
                 effective_bps: self.disp.current_bps,
                 manual_bps: self.display_manual_bps,
                 dimmed: false,
@@ -425,7 +425,7 @@ impl PowerEngine {
             keyboard: ChannelSnapshot {
                 available: self.kbd.is_available(),
                 auto_capable: self.keyboard_auto_capable(),
-                auto_enabled: self.prefs.keyboard_auto,
+                auto_enabled: self.prefs.auto_brightness,
                 effective_bps: self.kbd.current_bps,
                 manual_bps: self.keyboard_manual_bps,
                 dimmed: self.lid_closed || self.keyboard_idle,
@@ -550,7 +550,7 @@ impl PowerEngine {
         match target {
             Target::Display => {
                 self.display_manual_bps = level;
-                if self.prefs.display_auto && self.display_auto_capable() {
+                if self.prefs.auto_brightness && self.display_auto_capable() {
                     self.disp.override_active = true;
                     self.disp.override_anchor_mlux = self.smoothed_mlux;
                 } else {
@@ -564,7 +564,7 @@ impl PowerEngine {
             Target::Keyboard => {
                 self.keyboard_manual_bps = level;
                 self.keyboard_idle = false;
-                if self.prefs.keyboard_auto && self.keyboard_auto_capable() {
+                if self.prefs.auto_brightness && self.keyboard_auto_capable() {
                     self.kbd.override_active = true;
                     self.kbd.override_anchor_mlux = self.smoothed_mlux;
                 } else {
@@ -613,21 +613,18 @@ impl PowerEngine {
     /// Apply preference updates (`SetPreferences`).
     pub fn set_preferences(
         &mut self,
-        display_auto: Option<bool>,
-        keyboard_auto: Option<bool>,
+        auto_brightness: Option<bool>,
         keyboard_idle_timeout_sec: Option<u32>,
         now_ms: u64,
     ) -> Vec<BrightnessWrite> {
-        if let Some(enabled) = display_auto {
-            self.prefs.display_auto = enabled;
+        if let Some(enabled) = auto_brightness {
+            self.prefs.auto_brightness = enabled;
             self.disp.override_active = false;
             self.disp.override_anchor_mlux = None;
             let fade = self.profile.display.as_ref().map(|d| d.fade_ms).unwrap_or(0);
-            let target = self.compute_display_target();
-            self.disp.set_target(target, fade, now_ms);
-        }
-        if let Some(enabled) = keyboard_auto {
-            self.prefs.keyboard_auto = enabled;
+            let disp_target = self.compute_display_target();
+            self.disp.set_target(disp_target, fade, now_ms);
+
             self.kbd.override_active = false;
             self.kbd.override_anchor_mlux = None;
             if !self.lid_closed && !self.keyboard_idle {
@@ -637,8 +634,8 @@ impl PowerEngine {
                     .as_ref()
                     .map(|k| k.ramp_ms)
                     .unwrap_or(0);
-                let target = self.compute_keyboard_awake_target();
-                self.kbd.set_target(target, ramp, now_ms);
+                let kbd_target = self.compute_keyboard_awake_target();
+                self.kbd.set_target(kbd_target, ramp, now_ms);
             }
         }
         if let Some(timeout) = keyboard_idle_timeout_sec {
@@ -719,6 +716,8 @@ impl PowerEngine {
     }
 
     fn apply_als_fallback(&mut self, now_ms: u64) {
+        let fade = self.profile.display.as_ref().map(|d| d.fade_ms).unwrap_or(0);
+        self.disp.set_target(self.display_manual_bps, fade, now_ms);
         if !self.lid_closed && !self.keyboard_idle {
             let ramp = self
                 .profile
@@ -785,7 +784,7 @@ impl PowerEngine {
             self.kbd.last_auto_update_ms = Some(now_ms);
             if !self.lid_closed
                 && !self.keyboard_idle
-                && self.prefs.keyboard_auto
+                && self.prefs.auto_brightness
                 && !self.kbd.override_active
             {
                 let target = self.compute_keyboard_auto_target(&kbd_cfg, smoothed_mlux);
@@ -840,7 +839,7 @@ impl PowerEngine {
         if should_update {
             self.disp.als_anchor_mlux = Some(smoothed_mlux);
             self.disp.last_auto_update_ms = Some(now_ms);
-            if self.prefs.display_auto && !self.disp.override_active {
+            if self.prefs.auto_brightness && !self.disp.override_active {
                 let target = self.compute_display_auto_target(&disp_cfg, smoothed_mlux);
                 self.disp.set_target(target, disp_cfg.fade_ms, now_ms);
             }
@@ -865,7 +864,7 @@ impl PowerEngine {
     }
 
     fn compute_keyboard_awake_target(&self) -> u16 {
-        if self.prefs.keyboard_auto && self.keyboard_auto_capable() && !self.kbd.override_active
+        if self.prefs.auto_brightness && self.keyboard_auto_capable() && !self.kbd.override_active
             && let Some(ref cfg) = self.profile.keyboard
         {
             let lux = self
@@ -879,7 +878,7 @@ impl PowerEngine {
     }
 
     fn compute_display_target(&self) -> u16 {
-        if self.prefs.display_auto && self.display_auto_capable() && !self.disp.override_active
+        if self.prefs.auto_brightness && self.display_auto_capable() && !self.disp.override_active
             && let Some(ref cfg) = self.profile.display
         {
             let lux = self
