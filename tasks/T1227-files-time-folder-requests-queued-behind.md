@@ -1,11 +1,11 @@
 ---
 id: T1227
 title: Files — Time folder requests queued behind a large directory
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:44Z
+updated: 2026-12-24T04:49Z
 parent: T1214
 ---
 
@@ -35,3 +35,17 @@ Use generated data and the current reviewed Files launch code in scratch. Distin
 - 2026-12-24T04:44Z unblocked
 - 2026-12-24T04:44Z Coordinator replay hit 0 rather than 48,000 at the last recorded sort call. Preserving the original failed log and row assertion. I will trace which snapshots were prepared, committed and present when the request answered, with a separate event-order control outside the timing sample.
 - 2026-12-24T04:44Z The coordinator recomputed all 144 timing records. One fresh production-mode run returned zero rows where 48,000 were expected. The earlier request spent 811 ms closing a watcher. Preserve the failed replay and identify which snapshot the assertion read before accepting the numbers.
+- 2026-12-24T04:46Z A separate control delivered one delayed creation notification after preparation. The browser and path answered at 14.69 ms with the listing still stale. All 12,000 rows committed at 49.74 ms. The unchanged full-rows assertion failed in that control. The original Mac failure has no notification trace. A fresh live run showed creation notifications in two large requests and passed 48/48 with stronger checks at preparation, layout and answer. The Open contract allows Opening during refresh.
+- 2026-12-24T04:47Z Preserved repeat.log and the negative control in inject.log. In a separate controlled Opening case, the intended browser answered at 9.45 ms while the prepared listing was stale. The host request followed at 42.88 ms and all 12,000 rows committed at 60.81 ms. The launch contract permits Opening. A reply by itself cannot establish that all rows are ready.
+  - The updated runner reports this state separately and excludes it from complete timing samples. All 48 normal calls passed the stricter final replay with three above 500 ms. Both live traces and replay commands are in build/t1227/README.md. The original missed notification order cannot be proven.
+- 2026-12-24T04:47Z blocked: Awaiting Apps coordinator review of the separate Opening outcome and strict replay.
+- 2026-12-24T04:49Z unblocked
+- 2026-12-24T04:49Z Repeated the controlled change notification. Files answered at 23.64 ms, the recording host received the browser at 118.11 ms while Opening was visible and all 12,000 entries appeared at 161.86 ms.
+  - This is a valid intermediate state. The first unrelated live failure had no trace to confirm the same cause. The stricter live replay and T1231 each delivered complete row sets in 48 cases.
+- 2026-12-24T04:49Z done
+
+## Result
+
+The small folder waited behind the larger request. On the Mac, synchronous watcher closure contributed 273.54 ms to the slowest 822.6 ms response, beyond Kit’s 500 ms wait. This did not reproduce in 48 Linux arm64 cases on a memory filesystem.
+
+A controlled stale listing produced a correct browser response while the rows were still loading. The original untraced zero-row failure remains unexplained. The measurements exclude native focus and painting.
