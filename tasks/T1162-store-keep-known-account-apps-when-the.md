@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:54Z
+updated: 2026-12-24T04:11Z
 blocked: Waiting for Kit to check the new Store cases on both Linux targets with T1159.
 parent: T931
 ---
@@ -36,3 +36,8 @@ Adopt the agreed public type in the current Store controllers. Keep account acce
   - Requested both Linux results with Kit T1159. No live installation or design checks ran.
 - 2026-12-24T01:50Z blocked: Waiting for Kit to check the new Store cases on both Linux targets with T1159.
 - 2026-12-24T01:54Z Kit confirmed 27948c9c3 and 3e1c137cd together for its seventh shared build. The two Linux results will come from that run.
+- 2026-12-24T02:50Z Verified that 801f41ee6 in kit/joint-g0 carries the reviewed 3e1c137cd change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T02:58Z Compared the four saved replies with a9c4f39b7 on main. All four matched exactly. Replayed the proposed Store and Kit from f6ee2317a against that new interface and those OS answers on macOS. All 57 tests passed without skips, including the comparison skipped by the older reader.
+  - This checks the recorded replies. T931 still needs the updated image and both Linux results for T1162 are pending.
+- 2026-12-24T03:02Z Kit confirmed it will include the new OS service files and reader comparison in the seventh build.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.

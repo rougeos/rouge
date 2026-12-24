@@ -1,11 +1,11 @@
 ---
 id: T1181
 title: Sonnet 5.6 for the OS area's agents: similar results for less?
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:29Z
+updated: 2026-12-24T04:52Z
 ---
 
 ## Goal
@@ -21,3 +21,41 @@ For each piece of work given to Sonnet, the log says what came back: how many re
 - [ ] At least five pieces of work of different kinds are done by Sonnet 5.6 (a measurement, a repair, a test, a small service, a page of design)
 - [ ] Each is set beside a like piece done by Opus 5.6: readings until accepted, faults found, tokens
 - [ ] The owner has the result in a few lines, with a recommendation per kind of work
+
+## Log
+
+- 2026-12-24T02:29Z started
+- 2026-12-24T02:30Z First piece of work: T276, a measurement and a page of design (what can enforce D413, and what each way breaks). Given to Sonnet 5.6 with the same kind of brief an Opus agent gets.
+  - The like piece to set it beside: T1138, done by Opus 5.6 (a measurement of 22 apps and a page, accepted at the first reading).
+- 2026-12-24T02:36Z Second piece of work: T1186, a small change to an element, its unit and one image test, with a push and a full run. Given to Sonnet 5.6.
+  - The like piece to set it beside: T899 (the same program's first landing), done by Opus 5.6.
+- 2026-12-24T02:40Z Third piece of work: T1188 with T1176, two small patches to Flatpak with an image test. Given to Sonnet 5.6.
+  - The like piece to set it beside: T783 or T756, Flatpak patches done by Opus 5.6.
+- 2026-12-24T02:44Z T1186 came back from Sonnet 5.6 after 6 minutes and 142,000 tokens, with a stop instead of a change: the project's code does not take a computer with only two power modes.
+  - Right at the first reading. The coordinator checked it in the project's source, and the agent had built three versions and tried each over fake computers.
+  - It also saw that the newer version would have broken setting a mode on some PCs under our unit, which the brief had not asked about.
+  - Set beside: T899 by Opus 5.6 went through two outside readings before it landed, but was the whole design, so the two are not equal pieces.
+- 2026-12-24T02:49Z Fourth piece of work: T1136, time limits for the start, the sign-in, the sign-out, the restart and the shutdown in the image's tests; first the figures and a page, then code. Given to Sonnet 5.6.
+  - The like piece to set it beside: T1117 by Opus 5.6, the same for the account service.
+- 2026-12-24T02:55Z T1136's agent and three others are at work on Sonnet 5.6; nothing else has come back yet.
+- 2026-12-24T03:01Z Two more pieces came back from Sonnet 5.6, both accepted at the first reading.
+  - T276's study: 29 minutes, 203,000 tokens, 67 steps. Every claim had its log, and what was not tried was said. The coordinator changed one conclusion: the trial that breaks nothing was in its own logs, and the page had put it aside.
+  - T1136's figures and page: 7 minutes, 205,000 tokens. The cases it found were right in the journals.
+- 2026-12-24T03:03Z Fifth piece: T783, the private Trash of a person's Home: a page, then changes in the account service and in Flatpak's patch. The first one for Sonnet 5.6 that touches a privileged service, so both outside readings will say something about it too.
+  - The like piece: T756's first half by Opus 5.6 (folders for each app: Flatpak's patch and the account's folder).
+- 2026-12-24T03:08Z T1136's code (Sonnet 5.6): 905 lines, 8 minutes, 357k tokens in all with its page. Accepted at the first reading with three points, one of them a real weakness (a fault in the timing would have taken the console away from every test).
+  - T1188 and T1176 (Sonnet 5.6): two patches of Flatpak and two image tests, 27 minutes, 90k tokens. Accepted at the first reading with one repair, from a finding the agent brought itself.
+  - The like pieces by Opus 5.6: T1117's first stage and T756's patch. Their figures are set beside these when the runs are read.
+- 2026-12-24T03:16Z T783's design (Sonnet 5.6): three rounds. The first page kept to my brief and brought the weaknesses that sank it, in a note of its own; the second stopped with a real finding (the previous version could not open the account); the third is better than what I had asked for. 9 minutes and 307k tokens in all.
+  - The two rounds that came back were my brief's fault, not the agent's.
+- 2026-12-24T03:25Z T1186, the code (Sonnet 5.6): a change to a C program with three tests, the unit, a udev rule and an image test, tried in a virtual machine. 277k tokens in all with the study before it, 36 min for this half; accepted at the first reading, with no point to repair.
+- 2026-12-24T03:30Z T276, stage 1 (Sonnet 5.6): a kernel rule in BPF, its loader, two units, an element, six image tests and a page: 1,300 lines, 120k tokens, 27 min after the study.
+  - First reading: the shape accepted, two faults found by reading the kernel's source (a file of the system judged by the disk underneath it; the loader's own check never run, which the agent had said itself), and six small points. A second reading follows.
+- 2026-12-24T04:02Z Two more pieces read. T276's code by Sonnet, second reading: both faults and all six points repaired as asked, accepted (312k tokens in all, with its study 515k). T1136's trial by Sonnet: every limit but one proven on a machine; its sign-out measurement compared the wrong area of the screen, which it found and repaired itself.
+- 2026-12-24T04:17Z Sonnet 5.6, T1188 and T1176, whole: accepted after one repair, which my own reading found (a link in the place of a style file). One push, one full run, green the first time.
+  - Sonnet 5.6, T783 step 1 code: accepted at the first reading with two small points; the outside review found one of the two as well, and more on states left by a cut. Being checked.
+  - Sonnet 5.6, T276 stage 1: accepted at the second reading; thirteen points from the outside reviews, none of which refuses anything in the logging state.
+- 2026-12-24T04:43Z One more Opus piece to compare with: T516's second half (install, update, remove; 4,650 lines). Accepted for its first push at the first whole reading, with three small points. About 211,000 tokens in its last context.
+  - One more Sonnet piece begun: T1223 with T1228.
+- 2026-12-24T04:45Z T276's first stage (Sonnet): accepted at the third reading, all of it. Thirteen points came from the two outside readers and were all put in at the first try; one thing I had asked for myself was wrong, and the agent found that by trying it. About 199,000 tokens in its last context.
+- 2026-12-24T04:52Z T516's second half (Opus), after the reading: three small points, all in at the first try, and a narrowing of its own that was worth taking. About 268,000 tokens in its last context. It pushed before its last trial had ended, by reading an older result, and said so itself.

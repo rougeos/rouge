@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:10Z
+updated: 2026-12-24T03:22Z
 blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.
 parent: T643
 ---
@@ -70,3 +70,5 @@ Keep this design round on T643. The first window and launch checks can continue 
   - Focused canvas discovery finds all four titles once under Apps/Preview on kit/t1120-preview-motion. Main and branch canvas sources agree. No registration or window change. Pinch, two-axis pan and live zoom still need hands-on review.
 - 2026-12-24T01:10Z Posted the shared control in T643 on local commit d796f537a. The branch keeps the sample pages separate from the shipping reader. Reviewed the restored 2× image and the four 1× examples. Waiting for motion feedback before verification.
 - 2026-12-24T01:10Z blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.
+- 2026-12-24T03:22Z Kit T1146 reproduced the missing first picture separately. Its hosted macOS comparison saw three blank first shots in 150 without the change and none in 150 with it. The comparison used Kit’s image examples.
+  - The T643 preview still points to d796f537a. A physical pinch and end-to-end drawing with the repaired module remain open.

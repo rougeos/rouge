@@ -1,0 +1,31 @@
+---
+id: T1223
+title: Sign-out: the compositor is told before the first program is ended
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-24
+updated: 2026-12-24T04:50Z
+parent: T426
+---
+
+## Goal
+
+The compositor is told before the first program of a person is ended at a sign-out, so that it can note which apps and windows are open and take their last pictures (T426, D242).
+
+At a restart or a shutdown the login service gives that word already. At a sign-out nobody does: all programs are ended at once.
+
+## Done when
+
+- [ ] Before its first signal the account service starts one unit of the base as that person, which calls the compositor's socket and has 1 second; the sign-out goes on whatever comes
+- [ ] A compositor that hangs, is missing or answers nonsense costs that second and no more; the sign-out's limit of 5 seconds holds
+- [ ] An image test shows the order at a sign-out, at systemctl reboot, and at the end of the session alone
+
+## Log
+
+- 2026-12-24T04:26Z Settled with the agent of T426: the socket is $XDG_RUNTIME_DIR/rouge-compositor/session, the call com.rougeos.Session.Ending() with an empty reply. The compositor makes the socket, for the person alone, and answers when its record and pictures are written.
+  - At a restart the compositor holds a delay line of its own at the login service. The image test also shows that it may take that line from the person's service manager, outside the login session: nobody has tried that yet.
+  - It starts once the kit coordinator has accepted T426's page.
+- 2026-12-24T04:42Z started
+- 2026-12-24T04:42Z Started on base/signout-word. Design: a system template unit run as the person calls the socket with varlinkctl; the service waits at most 1 s for it.
+- 2026-12-24T04:50Z Written: the look, the call's unit, unit test, image test LV3 and its stand-in; specs 26 and 34 say it. Account tests: the new one passes; 39 others fail on the build machine, the same as on main.

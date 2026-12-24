@@ -180,7 +180,7 @@ fn account(address: &str) -> Apps {
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     let rules = rules(&dir);
-    Apps { account: dir, image: Some(root().join("none")), folders, rules, helper: built("rouge-apps-names") }
+    Apps { account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
 }
 
 /// Gives an account another source, by the same key.
@@ -242,7 +242,7 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(list.sources[0].catalogue, Err("never-fetched"));
 
     let look = apps.look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, look.name, look.developer, look.version), (Can::Yes, Err("no-catalogue"), Err("no-catalogue"), Err("no-catalogue")));
+    assert_eq!((look.can, look.name, look.developer, look.version), (Ok(Can::Yes), Err("no-catalogue"), Err("no-catalogue"), Err("no-catalogue")));
     // Only the image has rules: anywhere else no app is refused a thing, and
     // the answer says why there is none. F14 reads the real ones.
     let has_rules = Path::new("/usr/share/rouge/flatpak/ceiling").exists();
@@ -255,8 +255,8 @@ fn a_source_from_the_first_look_to_an_update() {
     assert!(brings.contains(&("org.example.Platform.Extra", "1", false, true)), "{brings:?}");
     assert!(brings.contains(&("org.example.Platform.Locale", "1", true, true)), "{brings:?}");
     assert_eq!(brings.len(), 3, "{brings:?}");
-    assert_eq!(apps.look("org.example.Lost", SOURCE).unwrap().can, Can::NoRuntime);
-    assert_eq!(apps.look("com.rougeos.Fake", SOURCE).unwrap().can, Can::Reserved);
+    assert_eq!(apps.look("org.example.Lost", SOURCE).unwrap().can, Ok(Can::NoRuntime));
+    assert_eq!(apps.look("com.rougeos.Fake", SOURCE).unwrap().can, Ok(Can::Reserved));
     assert_eq!(apps.look("org.example.Nothing", SOURCE).err(), Some(Reason::UnknownApp));
     assert_eq!(apps.look("org.example.Platform", SOURCE).err(), Some(Reason::UnknownApp), "a runtime is not an app");
 
@@ -268,15 +268,28 @@ fn a_source_from_the_first_look_to_an_update() {
     let look = apps.look(EDITOR, SOURCE).unwrap();
     assert_eq!((look.name, look.developer, look.version), (Ok("The Editor".into()), Ok("Example & Co".into()), Ok("1".into())));
 
+    // The image has apps, and they cannot be read: whether this is one of
+    // them is not known, and all else is as before.
+    let broken = fresh("broken");
+    std::fs::create_dir(broken.join("repo")).unwrap();
+    let unread = Apps { image: broken.clone(), ..apps.clone() };
+    let list = unread.list().unwrap();
+    assert_eq!((list.apps.len(), list.image_apps), (0, "not-known"));
+    assert_eq!(unread.look(EDITOR, SOURCE).unwrap(), LookAnswer { can: Err("not-known"), ..apps.look(EDITOR, SOURCE).unwrap() });
+    assert_eq!(unread.access(EDITOR).err(), Some(Reason::Failed));
+
     install(&apps, EDITOR);
+    let list = unread.list().unwrap();
+    assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update, list.image_apps), (Place::Account, false, &Ok(false), "not-known"));
     let list = apps.list().unwrap();
+    assert_eq!(list.image_apps, "known");
     let app = &list.apps[0];
     assert_eq!((app.id.as_str(), &app.name, &app.version, app.source.as_str()), (EDITOR, &Ok("The Editor".into()), &Ok("1".into()), SOURCE));
     assert_eq!((app.place, app.in_image, app.running, &app.update), (Place::Account, false, false, &Ok(false)));
     assert_eq!(app.commit, look.commit);
     assert!(app.disk > 100_000 && list.shared_disk.unwrap() > 400_000);
     let look = apps.look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, look.brings.len()), (Can::AlreadyInstalled, 0));
+    assert_eq!((look.can, look.brings.len()), (Ok(Can::AlreadyInstalled), 0));
     let access = apps.access(EDITOR).unwrap();
     assert_eq!((access.place, access.source.as_str(), access.commit, access.access.err()), (Place::Account, SOURCE, look.commit, (!has_rules).then_some("rules-not-readable")));
     assert_eq!(apps.access("org.example.Lost").err(), Some(Reason::UnknownApp));
@@ -288,16 +301,36 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(apps.list().unwrap().apps[0].update, Ok(true));
 
     // The image carries it too: another build may be older.
-    let with_image = Apps { image: Some(apps.account.clone()), account: account("http://127.0.0.1:1/ok").account, ..apps.clone() };
+    let with_image = Apps { image: apps.account.clone(), account: account("http://127.0.0.1:1/ok").account, ..apps.clone() };
     let list = with_image.list().unwrap();
     assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update), (Place::Image, true, &Err("never-asked")));
     assert_eq!(list.shared_disk, Ok(0), "the image's own runtime is not the account's");
     assert_eq!(with_image.look(EDITOR, SOURCE).err(), Some(Reason::InImage));
     assert_eq!(with_image.access(EDITOR).map(|a| a.place), Ok(Place::Image));
-    let both = Apps { image: Some(apps.account.clone()), ..apps };
+    let both = Apps { image: apps.account.clone(), ..apps };
     let app = both.list().unwrap().apps.remove(0);
     assert_eq!((app.place, app.in_image, app.update), (Place::Account, true, Err("not-known")));
     assert_eq!(both.look(EDITOR, SOURCE).err(), Some(Reason::InImage));
+
+    // An image without apps, or whose apps cannot be read: the account's own
+    // are an answer without them, and nothing is made in their place. Only
+    // with apps that cannot be read may another build be an older one.
+    let nowhere = ("known", Ok(true), Reason::UnknownApp);
+    let cases = [(root().join("nowhere"), nowhere), (fresh("empty"), nowhere), (broken, ("not-known", Err("not-known"), Reason::Failed))];
+    for (image, (image_apps, update, other)) in cases {
+        let before = image.join("repo").exists();
+        let without = Apps { image: image.clone(), ..both.clone() };
+        let mut list = without.list().unwrap();
+        let app = list.apps.remove(0);
+        assert_eq!((app.id.as_str(), app.place, app.in_image, app.update), (EDITOR, Place::Account, false, update), "{}", image.display());
+        assert_eq!((list.apps.len(), list.image_apps), (0, image_apps));
+        assert_eq!(without.access(EDITOR).map(|a| a.place), Ok(Place::Account));
+        assert_eq!(without.access("org.example.Lost").err(), Some(other));
+        assert_eq!(without.look(EDITOR, SOURCE).map(|l| l.can), Ok(Ok(Can::AlreadyInstalled)));
+        assert_eq!(refresh(&without), Ok(false));
+        assert_eq!(image.join("repo").exists(), before);
+        assert!(!image.join("repo/config").exists());
+    }
 
     // Turned off.
     sh(&both.account, &format!("flatpak remote-modify --user --disable {SOURCE}"));
@@ -321,7 +354,7 @@ fn a_source_that_says_too_much_or_nothing() {
     );
     let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
     let huge = apps.look("org.example.Huge", SOURCE).unwrap();
-    assert_eq!((huge.can, huge.disk, huge.download), (Can::Yes, i64::MAX as u64, i64::MAX as u64));
+    assert_eq!((huge.can, huge.disk, huge.download), (Ok(Can::Yes), i64::MAX as u64, i64::MAX as u64));
 
     // Its list is here, and is none.
     install(&apps, EDITOR);
@@ -391,34 +424,34 @@ odd Broken '[Application]\nname=x\nnonsense\n'"#,
 
     // One that is down does not matter when another has the runtime.
     let look = of(&[("down", "broken"), ("good", "ok")]).look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, ids(&look)), (Can::Yes, whole));
+    assert_eq!((look.can, ids(&look)), (Ok(Can::Yes), whole));
     // It does when none has it: nobody knows whether it can be had.
     let apps = of(&[("down", "broken")]);
     assert_eq!(apps.look(EDITOR, SOURCE).err(), Some(Reason::SourceDown));
     let odd = apps.look("org.example.Odd", SOURCE).unwrap();
-    assert_eq!((odd.can, ids(&odd).len()), (Can::NoRuntime, 0), "an app is no runtime");
+    assert_eq!((odd.can, ids(&odd).len()), (Ok(Can::NoRuntime), 0), "an app is no runtime");
     // All were asked, and none has it.
-    assert_eq!(of(&[]).look(EDITOR, SOURCE).unwrap().can, Can::NoRuntime);
+    assert_eq!(of(&[]).look(EDITOR, SOURCE).unwrap().can, Ok(Can::NoRuntime));
 
     // The library reads the second runtime of the two, and nothing of what is
     // no key file.
     let apps = of(&[("good", "ok")]);
     let twice = apps.look("org.example.Twice", SOURCE).unwrap();
-    assert_eq!((twice.can, ids(&twice).len()), (Can::NoRuntime, 0));
+    assert_eq!((twice.can, ids(&twice).len()), (Ok(Can::NoRuntime), 0));
     assert_eq!(apps.look("org.example.Broken", SOURCE).err(), Some(Reason::Failed));
 
     // One that is silent is not waited for when another had the runtime the
     // last time it was asked.
     let apps = of(&[("down", "hang"), ("good", "ok")]);
     apps.refresh("good", &|_| {}).unwrap();
-    let look = || call(&service(apps.clone(), 5000, 5000), r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#).remove(0).0;
+    let look = || call(&service(apps.clone(), 5000, 5000), r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#).remove(0).0;
     let answer = look();
     assert_eq!((&answer["parameters"]["can"], answer["parameters"]["brings"].as_array().map(Vec::len)), (&json!("yes"), Some(3)), "{answer}");
     // Its old list alone is not enough: what comes with the runtime would be
     // left out without a word.
     sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"good\"' url {others}/broken; flatpak remote-modify --user --disable down"));
     let answer = look();
-    assert_eq!(answer["error"], "io.rouge.Apps.SourceDown", "{answer}");
+    assert_eq!(answer["error"], "com.rougeos.Apps.SourceDown", "{answer}");
 }
 
 #[test]
@@ -492,7 +525,7 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     Arc::new(Service { worker: Arc::new(worker), refreshes: Arc::new(Refreshes::default()), uid: 0, repeat: Duration::from_millis(200) })
 }
 
-const REFRESH: &str = r#"{"method":"io.rouge.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
+const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
 
 // The page's promise: something is heard at least every ten seconds (here,
 // every 200 ms), and the work ends by the service's own limits.
@@ -511,10 +544,10 @@ fn a_source_that_hangs_is_heard_of_and_ends() {
         assert!(answers.iter().all(|(_, wait)| *wait < Duration::from_secs(2)), "{how}: {answers:?}");
         assert_eq!(last.0["continues"], Value::Null);
         let name = last.0["error"].as_str().unwrap_or_default();
-        assert!(["io.rouge.Apps.SourceDown", "io.rouge.Apps.Offline"].contains(&name), "{how}: {last:?}");
+        assert!(["com.rougeos.Apps.SourceDown", "com.rougeos.Apps.Offline"].contains(&name), "{how}: {last:?}");
         assert!(took >= Duration::from_secs(3) && took < Duration::from_secs(6), "{how}: {took:?}");
         if how == "hang" {
-            let answers = call(&service, r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#);
+            let answers = call(&service, r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#);
             assert_eq!(answers.len(), 1);
             assert!(answers[0].1 < Duration::from_secs(4) && answers[0].0["error"].is_string(), "{answers:?}");
         }
@@ -576,12 +609,16 @@ fn calls_over_a_socket() {
     }
     assert_eq!(answers.last().unwrap().0, json!({"parameters": {"step": "done", "changed": true}}));
     assert_eq!(one(&REFRESH.replace(r#","more":true"#, "")), json!({"parameters": {"step": "done", "changed": false}}));
-    assert_eq!(one(r#"{"method":"io.rouge.Apps.List"}"#)["parameters"]["sources"][0]["name"], SOURCE);
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.List"}"#)["parameters"]["sources"][0]["name"], SOURCE);
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.Access","parameters":{"id":"org.example.Editor"}}"#)["error"], "com.rougeos.Apps.UnknownApp");
+    assert_eq!(one(&REFRESH.replace("shop", "none"))["error"], "com.rougeos.Apps.UnknownSource");
+    assert_eq!(one("hello")["error"], "com.rougeos.Apps.BadRequest");
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.Install"}"#)["error"], "org.varlink.service.MethodNotFound");
+    assert_eq!(one(r#"{"method":"org.example.Other.List"}"#), json!({"error": "org.varlink.service.InterfaceNotFound", "parameters": {"interface": "org.example.Other"}}));
+    // By its first name, a call and a refresh: the errors come under it.
     assert_eq!(one(r#"{"method":"io.rouge.Apps.Access","parameters":{"id":"org.example.Editor"}}"#)["error"], "io.rouge.Apps.UnknownApp");
-    assert_eq!(one(&REFRESH.replace("shop", "none"))["error"], "io.rouge.Apps.UnknownSource");
-    assert_eq!(one("hello")["error"], "io.rouge.Apps.BadRequest");
-    assert_eq!(one(r#"{"method":"io.rouge.Apps.Install"}"#)["error"], "org.varlink.service.MethodNotFound");
-    let long = format!(r#"{{"method":"io.rouge.Apps.List"{}}}"#, " ".repeat(5000));
+    assert_eq!(one(&REFRESH.replace("com.rougeos", "io.rouge").replace("shop", "none"))["error"], "io.rouge.Apps.UnknownSource");
+    let long = format!(r#"{{"method":"com.rougeos.Apps.List"{}}}"#, " ".repeat(5000));
     assert!(call(&service, &long).is_empty(), "over the bound: closed without an answer");
 }
 

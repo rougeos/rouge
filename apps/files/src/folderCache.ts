@@ -1,15 +1,17 @@
 import { constants, fstat, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
 import {
-  identifyEntries, moveWithoutReplacing, openRegularFile, type DirectoryIdentities, type FileFacts,
+  createFolder, identifyEntries, moveToTrash, moveWithoutReplacing, openRegularFile, putBack, readTrashRecord,
+  type DirectoryIdentities, type FileFacts,
   type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
-import { folderIndex } from "./folderRows.ts";
+import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -68,6 +70,7 @@ type TransferRefusal = { kind: "staleListing" | "canceled" | "unsupported" } | {
 const MAX_FOLDERS = 16;
 const MAX_ENTRIES = 20_000;
 const MAX_READS = 3;
+const TRANSFER_BATCH = 4096;
 const RETRY_MS = 2_000;
 
 class Folder {
@@ -305,7 +308,7 @@ export class FolderCache {
     destination: TransferDestination,
     signal: AbortSignal,
   ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
-    if (signal.aborted) return { kind: "canceled" };
+    if (signal.aborted || !this.transfers.canEnqueue) return { kind: "canceled" };
     if (process.platform !== "linux") return { kind: "unsupported" };
 
     const { path, listing } = source;
@@ -319,19 +322,45 @@ export class FolderCache {
     const current = () => this.folders.get(path) === origin && !origin.isStale && origin.snapshot === listing
       && origin.stamp === sourceStamp && this.folders.get(target) === arrival && !arrival.isStale
       && arrival.snapshot === shown && arrival.stamp === targetStamp;
+    const interrupted = (): TransferRefusal | undefined => {
+      if (signal.aborted || !this.transfers.canEnqueue) return { kind: "canceled" };
+      return current() ? undefined : stale;
+    };
     if (!current()) return stale;
-    const listed = folderIndex(listing);
+
+    // The caller can change its selection while the index or proofs are
+    // being prepared. Keep the original rows, order and chosen directory.
+    const chosen = destination.chosenIdentity && new Uint8Array(destination.chosenIdentity);
+    const isGroup = Array.isArray(selection);
+    const entries: readonly FolderEntry[] = isGroup ? selection.slice() : [selection];
+    if (!entries.length) return { kind: "failed", code: "EINVAL" };
+    let listed = listing.entries.length <= TRANSFER_BATCH ? folderIndex(listing) : cachedFolderIndex(listing);
+    if (!listed) {
+      const index = new Map<string, FolderEntry>();
+      for (const entry of listing.entries) {
+        index.set(entry.name, entry);
+        if (index.size % TRANSFER_BATCH === 0) {
+          await nextTurn();
+          const stopped = interrupted();
+          if (stopped) return stopped;
+        }
+      }
+      listed = index;
+    }
+
     const names = new Set<string>();
     // An individual move can also rename a folder. A selection is files only.
-    const isGroup = Array.isArray(selection);
-    const entries: readonly FolderEntry[] = isGroup ? selection : [selection];
     for (const entry of entries) {
       if (!entry || listed.get(entry.name) !== entry) return stale;
       if ((operation === "copy" || isGroup) && entry.kind !== "file") return { kind: "unsupported" };
       if (names.has(entry.name) || !isNameKey(entry.name)) return { kind: "failed", code: "EINVAL" };
       names.add(entry.name);
+      if (names.size % TRANSFER_BATCH === 0) {
+        await nextTurn();
+        const stopped = interrupted();
+        if (stopped) return stopped;
+      }
     }
-    if (!names.size) return { kind: "failed", code: "EINVAL" };
 
     let from: FileHandle | undefined;
     let to: FileHandle | undefined;
@@ -340,50 +369,56 @@ export class FolderCache {
       if (!from) return stale;
       to = path === target ? from : await this.pinFolder(target).catch(missingFolder);
       if (!to) return stale;
-      if (signal.aborted) return { kind: "canceled" };
-      const selected = identifyEntries(from, Array.from(names, entryBytes));
-      const [originProof, targetProof] = await Promise.all([
-        selected, from === to ? selected : identifyEntries(to, []),
-      ]);
+      const beforeRead = interrupted();
+      if (beforeRead) return beforeRead;
+      const group = this.transfers.beginGroup();
+      const ordered = [...names];
+      let sourceIdentity: Uint8Array | undefined;
+      let targetRead: Promise<DirectoryIdentities> | undefined;
+      for (let offset = 0; offset < ordered.length; offset += TRANSFER_BATCH) {
+        const part = ordered.length <= TRANSFER_BATCH ? ordered : ordered.slice(offset, offset + TRANSFER_BATCH);
+        const selected = identifyEntries(from, part.map(entryBytes));
+        targetRead ??= from === to ? selected : identifyEntries(to, []);
+        const [originProof, targetProof] = await Promise.all([selected, targetRead]);
+        const stopped = interrupted();
+        if (stopped) return stopped;
+        if (originProof.directory.kind === "failed") return originProof.directory;
+        if (targetProof.directory.kind === "failed") return targetProof.directory;
+        if (originProof.directory.kind !== "identified" || !originProof.directory.identity.length
+          || targetProof.directory.kind !== "identified" || !targetProof.directory.identity.length
+          || originProof.entries.length !== part.length) return { kind: "unsupported" };
+
+        // Even a fresh listing and both stamps can belong to a replacement.
+        if (chosen && Buffer.compare(targetProof.directory.identity, chosen) !== 0) return stale;
+        sourceIdentity ??= originProof.directory.identity;
+        if (Buffer.compare(originProof.directory.identity, sourceIdentity) !== 0) return stale;
+
+        for (const [index, name] of part.entries()) {
+          const item = originProof.entries[index];
+          if (item?.kind === "missing") return stale;
+          if (item?.kind === "failed") return item;
+          if (item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+          group.add({ operation, source: path, destination: target, name }, {
+            sourceParent: sourceIdentity,
+            destinationParent: targetProof.directory.identity,
+            item: item.identity,
+          });
+        }
+      }
+
       // A delayed watch can still show the old listing. Reopen both paths,
       // including their ancestors, after the identity reads finish.
       const checked = this.currentStamp(path, from);
       const [seenSource, seenTarget] = await Promise.all([
         checked, from === to ? checked : this.currentStamp(target, to),
       ]);
-      if (signal.aborted) return { kind: "canceled" };
-      if (!current() || seenSource !== sourceStamp || seenTarget !== targetStamp) return stale;
-      if (originProof.directory.kind === "failed") return originProof.directory;
-      if (targetProof.directory.kind === "failed") return targetProof.directory;
-      if (originProof.directory.kind !== "identified" || !originProof.directory.identity.length
-        || targetProof.directory.kind !== "identified" || !targetProof.directory.identity.length
-        || originProof.entries.length !== names.size) return { kind: "unsupported" };
-
-      // A fresh listing and both stamps can all belong to a replacement.
-      // Compare the open directory with the original choice before admission.
-      if (destination.chosenIdentity !== undefined
-        && Buffer.compare(targetProof.directory.identity, destination.chosenIdentity) !== 0) return stale;
-
-      const jobs = [];
-      let index = 0;
-      for (const name of names) {
-        const item = originProof.entries[index++];
-        if (item?.kind === "missing") return stale;
-        if (item?.kind === "failed") return item;
-        if (item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
-        jobs.push({
-          request: { operation, source: path, destination: target, name },
-          binding: {
-            sourceParent: originProof.directory.identity,
-            destinationParent: targetProof.directory.identity,
-            item: item.identity,
-          },
-        });
-      }
-      const ids = this.transfers.enqueueAll(jobs);
+      const beforeAdmission = interrupted();
+      if (beforeAdmission) return beforeAdmission;
+      if (seenSource !== sourceStamp || seenTarget !== targetStamp) return stale;
+      const ids = group.admit();
       return ids === undefined ? { kind: "canceled" } : { kind: "queued", ids };
     } catch (error) {
-      if (signal.aborted) return { kind: "canceled" };
+      if (signal.aborted || !this.transfers.canEnqueue) return { kind: "canceled" };
       return { kind: "failed", code: (error as NodeJS.ErrnoException).code ?? "EIO" };
     } finally {
       await Promise.allSettled([from?.close(), from === to ? undefined : to?.close()]);
@@ -422,6 +457,7 @@ export class FolderCache {
       throw Object.assign(new Error(), { code: "ESTALE" });
     }
     const handle = await this.openDirectory(path);
+    let refreshed: FolderSnapshot | undefined;
     try {
       const { dev, ino } = await handle.stat({ bigint: true });
       if (identity !== `${dev}:${ino}` || identity !== folder.identity || this.folders.get(path) !== folder) {
@@ -430,26 +466,53 @@ export class FolderCache {
       if (original) {
         await this.checkEditParent(path, handle, original.identity);
         if (original.signal.aborted || this.closed) throw staleEntry();
-      }
-      await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
-      // Once mkdir has succeeded no later failure can make it retryable.
-      if (original) {
+        const made = await createFolder(handle, name);
+        switch (made.kind) {
+          case "created": case "unproven": break;
+          case "exists": throw Object.assign(new Error(), { code: "EEXIST" });
+          case "invalidName": throw Object.assign(new TypeError(), { code: "EINVAL" });
+          case "unsupported": throw Object.assign(new Error(), { code: "ENOTSUP" });
+          case "noSpace": throw Object.assign(new Error(), { code: "ENOSPC" });
+          case "failed": throw Object.assign(new Error(), { code: made.code });
+        }
+        // Both outcomes may have left a folder. Never retry or remove it by name.
         try {
           await this.refreshEdit(path, undefined, path, name);
-          const listing = this.get(path);
-          // mkdir gives no child identity. At least reject a missing or
-          // non-directory entry before asking the browser to select it.
-          if (!listing || listing.error || folderIndex(listing).get(name)?.kind !== "directory"
-            || !await this.currentStamp(path, handle)) return "unverified" as const;
+          if (made.kind === "unproven") return "unverified" as const;
+          refreshed = folder.snapshot;
+          if (!refreshed || refreshed.error || folderIndex(refreshed).get(name)?.kind !== "directory") {
+            return "unverified" as const;
+          }
+          const { directory: child } = await this.identify(made.folder, []);
+          if (child.kind !== "identified" || !child.identity.length || !await this.currentStamp(path, handle)) {
+            return "unverified" as const;
+          }
+          // Keep the child open through the last comparison. A later action
+          // still has to check its own target, as a name can change again.
+          const status = await movedItem({ directory: handle, name }, child.identity, this.identify);
+          if (status !== "confirmed") return status;
         } catch {
           return "unverified" as const;
+        } finally {
+          if (made.kind === "created") await made.folder.close().catch(() => {});
         }
+      } else {
+        await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
       }
     } finally {
       if (original) await handle.close().catch(() => {});
       else await handle.close();
     }
-    if (!original) await this.refreshEdit(path, undefined, path, name);
+    if (original) {
+      // A late watch may be for our own write. Give it one read to confirm
+      // the same listing, after the last identity read and both closes.
+      if (folder.isStale && folder.pending) await folder.pending.promise;
+      if (this.folders.get(path) !== folder || folder.isStale || folder.snapshot !== refreshed) {
+        return "unverified" as const;
+      }
+    } else {
+      await this.refreshEdit(path, undefined, path, name);
+    }
     return "confirmed" as const;
   }
 
@@ -550,29 +613,79 @@ export class FolderCache {
     return result;
   }
 
+  // The OS keeps this second mount fixed for the session. Home is a
+  // separate bind of files/, so both ends of a rename must use the mount.
+  // The caller closes directory when finished. Never create a substitute.
+  async openHomeTrash(
+    volume = process.platform === "linux" && process.getuid ? `/run/rouge/volume/${process.getuid()}` : undefined,
+    fs: HomeTrash["fs"] = { identifyEntries, moveToTrash, putBack, readTrashRecord },
+  ): Promise<HomeTrash | undefined> {
+    if (!volume || !isAbsolute(volume) || this.closed) return;
+    try {
+      if (process.platform !== "linux" && !(await lstat(volume)).isDirectory()) return;
+      const files = await this.pinFolder("files", volume);
+      try {
+        const proof = await this.trashProof(fs, "", files, []);
+        if (proof?.directory.kind !== "identified" || !await this.currentStamp("", files)) return;
+      } finally {
+        await files.close();
+      }
+      for (const path of ["trash/info", "trash/files"]) {
+        const folder = await this.pinFolder(path, volume);
+        await folder.close();
+      }
+      const directory = await this.pinFolder("trash", volume);
+      if (!this.closed) return { directory, volume, fs };
+      await directory.close();
+    } catch (error) {
+      return missingFolder(error as NodeJS.ErrnoException);
+    }
+  }
+
+  // Observe the item in the view the person used. Kit will compare that
+  // exact item through the private mount just before moving it.
+  private async trashProof(fs: HomeTrash["fs"], path: string, pinned: FileHandle, names: Buffer[]) {
+    const home = await this.pinFolder(path).catch(missingFolder);
+    if (!home) return;
+    try {
+      const shown = await fs.identifyEntries(home, names);
+      if (shown.directory.kind !== "identified") return shown;
+      const other = await fs.identifyEntries(pinned, []);
+      if (other.directory.kind !== "identified") return other;
+      if (shown.directory.identity.length && Buffer.from(shown.directory.identity).equals(other.directory.identity)) {
+        return shown;
+      }
+    } finally {
+      await home.close();
+    }
+  }
+
   // Pin the listed directory before asking Kit about this one item. A
   // changed listing must not transfer a selection to its replacement.
   async moveToTrash(trash: HomeTrash, path: string, listing: FolderSnapshot, name: string): Promise<
     Exclude<TrashResult, { kind: "trashed" }> | { kind: "trashed"; undo: TrashItem }
   > {
-    const original = originalPath(trash, path, name);
+    const original = originalPath(path, name);
     if (!original) return { kind: "invalidName" };
     const folder = this.folders.get(path);
     const stamp = folder?.stamp;
     if (!folder || !stamp || folder.snapshot !== listing || folder.isStale
       || !listing.entries.some(row => row.name === name)) throw staleEntry();
 
-    const parent = await this.pinFolder(path);
+    const parent = await this.pinFolder(path ? "files/" + path : "files", trash.volume).catch(missingFolder);
+    if (!parent) throw staleEntry();
     try {
       const bytes = entryBytes(name);
-      const { directory, entries: [item] } = await trash.fs.identifyEntries(parent, [bytes]);
+      const proof = await this.trashProof(trash.fs, path, parent, [bytes]);
+      if (!proof) throw staleEntry();
+      const { directory, entries: [item] } = proof;
       if (directory.kind === "failed") return directory;
       if (item?.kind === "failed" || item?.kind === "missing" || item?.kind === "invalidName") return item;
       if (directory.kind !== "identified" || !directory.identity.length
         || item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
 
       if (await this.currentStamp(path, parent) !== stamp || this.folders.get(path) !== folder
-        || folder.isStale || folder.snapshot !== listing) throw staleEntry();
+        || folder.isStale || folder.snapshot !== listing || folder.stamp !== stamp) throw staleEntry();
 
       // Kit compares this identity before the no-replace move. The
       // comparison and the move are separate system calls in both directions.
@@ -581,7 +694,7 @@ export class FolderCache {
       );
       if (result.kind !== "trashed") return result;
       const key = nameKey(Buffer.from(result.name));
-      await this.refreshTrash(trash, path, name, key);
+      await this.refreshEdit(path, name, path, name);
       return { kind: "trashed", undo: { key, path, name, parent: directory.identity, item: item.identity } };
     } finally {
       await parent.close().catch(() => {});
@@ -603,10 +716,12 @@ export class FolderCache {
       || !Buffer.from(record.target.parent).equals(parent)) return { kind: "otherParent" };
 
     if (this.closed) throw staleEntry();
-    const destination = await this.pinFolder(path).catch(missingFolder);
+    const destination = await this.pinFolder(path ? "files/" + path : "files", trash.volume).catch(missingFolder);
     if (!destination) return { kind: "otherParent" };
     try {
-      const { directory } = await trash.fs.identifyEntries(destination, []);
+      const proof = await this.trashProof(trash.fs, path, destination, []);
+      if (!proof) return { kind: "otherParent" };
+      const { directory } = proof;
       if (this.closed) throw staleEntry();
       if (directory.kind === "failed") return directory;
       if (directory.kind !== "identified" || !Buffer.from(directory.identity).equals(parent)
@@ -617,15 +732,15 @@ export class FolderCache {
       const result = await trash.fs.putBack(
         trash.directory, entryBytes(key), { directory: destination, name: entryBytes(name) }, { item },
       );
-      if (result.kind === "restored") await this.refreshTrash(trash, path, name, key);
+      if (result.kind === "restored") await this.refreshEdit(path, name, path, name);
       return result;
     } finally {
       await destination.close().catch(() => {});
     }
   }
 
-  private async pinFolder(path: string) {
-    const directory = await this.directory(path);
+  private async pinFolder(path: string, root = this.home) {
+    const directory = await this.directory(path, root);
     return directory.handle ?? open(directory.name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY);
   }
 
@@ -642,11 +757,6 @@ export class FolderCache {
     } finally {
       await current.close();
     }
-  }
-
-  private async refreshTrash(trash: HomeTrash, path: string, name: string, key: string) {
-    const info = this.folders.get(trash.key + "/info");
-    await Promise.all([info && this.invalidate(info), this.refreshEdit(path, name, trash.key + "/files", key)]);
   }
 
   private async refreshEdit(path: string, source: string | undefined, destination: string, name: string) {
@@ -822,7 +932,9 @@ export class FolderCache {
     this.trim();
     if (folder.pending) {
       await folder.pending.promise;
-      if (!folder.watcher) {
+      // A failed read drops the watch. The folder may already have
+      // returned before this visit, so check again even without a watch.
+      if (!folder.watcher && !folder.snapshot?.error) {
         return;
       }
     }
@@ -965,9 +1077,9 @@ export class FolderCache {
   }
 
   // Pin each component so a rename cannot redirect the next open through a link.
-  private async openDirectory(path: string): Promise<FileHandle> {
+  private async openDirectory(path: string, root = this.home): Promise<FileHandle> {
     const flags = constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY;
-    let handle = await open(this.home, flags);
+    let handle = await open(root, flags);
     try {
       for (const part of path ? path.split("/") : []) {
         const parent = handle;
@@ -983,12 +1095,12 @@ export class FolderCache {
     }
   }
 
-  private async directory(path: string): Promise<{ name: string; handle?: FileHandle }> {
+  private async directory(path: string, root = this.home): Promise<{ name: string; handle?: FileHandle }> {
     if (process.platform === "linux") {
-      const handle = await this.openDirectory(path);
+      const handle = await this.openDirectory(path, root);
       return { name: `/proc/self/fd/${handle.fd}`, handle };
     }
-    let current = this.home;
+    let current = root;
     for (const part of path ? path.split("/") : []) {
       current = join(current, part);
       const info = await lstat(current);

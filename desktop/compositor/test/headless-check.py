@@ -17878,6 +17878,21 @@ def launcher(renderer, target, work):
         desk(f"layer-draw {PANEL} 240 140 22cc22")
         size = desk("layer-size")
         check(size == "size 240 140", f"{renderer}: kept, it is told the size it asks for: {size} (T972)")
+        # Every size asked for is answered, also when what it may have did not
+        # change: the panel draws nothing until it is (T1185). More than the
+        # display's height, twice.
+        most = f"configured 240 {SIZE[1]}"
+        asked = [desk(f"layer-ask {PANEL} 240 5000"), desk(f"layer-ask {PANEL} 240 5000"), desk(f"layer-ask {PANEL}")]
+        check(asked == [most, most, "none"], f"{renderer}: kept, a size asked again that it may not have is answered each time, and a commit that asks none is not: {asked} (T1185)")
+        chord()
+        asked = [desk(f"layer-ask {PANEL} 240 5000"), desk(f"layer-ask {PANEL} 240 5000"), desk(f"layer-ask {PANEL}")]
+        check(now()["open"] and asked == [most, most, "none"], f"{renderer}: the same while it is on the screen: {asked} (T1185)")
+        chord()
+        desk(f"layer-ask {PANEL} 240 140")
+        prompt("layer other top 100 60 444444 anchor=b")
+        asked = [prompt("layer-ask other 100 5000"), prompt("layer-ask other 100 5000"), prompt("layer-ask other")]
+        check(asked == [f"configured 100 {SIZE[1]}"] * 2 + ["none"], f"{renderer}: so is any layer surface: {asked} (T1185)")
+        prompt("layer-destroy other")
         was = desk("scale-heard")
         ask(ctl, {"cmd": "set_scale", "scale": 1.25})
         there = told_scale(desk, "buffer 2", ask="scale-heard")

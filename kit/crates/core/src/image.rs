@@ -1,7 +1,7 @@
 //! Pictures: an `image` element draws a picture from a file, from bytes or from pixels another
 //! process decoded, fitted to its box (`docs/images.md`). The box comes from layout alone, so
-//! nothing moves when the picture arrives or fails; until it is ready, and when it fails, the
-//! element draws what its style draws.
+//! nothing moves when the picture arrives or fails; until its first picture can be drawn, and when
+//! one fails, the element draws what its style draws.
 //!
 //! Everything here is in our words: where a picture comes from, how it fits, where it sits, the
 //! size it is held at. Which library decodes it is the backend's business.
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::protocol::Op;
+use crate::record::Record;
 
 /// Where a picture comes from.
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -133,9 +134,10 @@ pub struct Image {
 /// Where a picture stands, as the inspect interface and the element's events say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
-    /// Being read and decoded; the element draws its style alone.
+    /// Being read, decoded or put on the GPU; the element draws the picture before it, or its style
+    /// alone when there is none.
     Loading,
-    /// On screen: its own size in pixels.
+    /// The next frame draws it: its own size in pixels.
     Shown { width: u32, height: u32 },
     /// It cannot be drawn: what kind of failure, and the text for a log. The element draws its
     /// style alone.
@@ -405,8 +407,8 @@ pub fn named_in(ops: &[Op]) -> Vec<Arc<Pixels>> {
 }
 
 /// The numbers of the pixels that a template list's record names in its fields.
-pub fn fields_named(record: &Value) -> impl Iterator<Item = u64> + '_ {
-    record.as_object().into_iter().flat_map(|r| r.values().filter_map(named_by))
+pub fn fields_named(record: &Record) -> impl Iterator<Item = u64> + '_ {
+    record.values().iter().filter_map(|field| field.number_named("pixels"))
 }
 
 /// The size, in points, of a picture of `size` pixels fitted whole in a box: its own shape, as
@@ -568,7 +570,7 @@ mod tests {
         let element: Image = serde_json::from_value(serde_json::json!({"source": {"pixels": id}})).unwrap();
         let ops = [
             Op::Create { id: 1, kind: crate::protocol::Kind::Image, props: serde_json::from_value(serde_json::json!({"image": {"source": {"pixels": id}}})).unwrap() },
-            Op::Records { id: 2, start: 0, delete: 0, drawings: vec![], records: vec![serde_json::json!({"k": 1, "p": {"pixels": id}, "n": {"pixels": "no"}}), serde_json::json!({"k": 2, "p": null})] },
+            Op::Records { id: 2, start: 0, delete: 0, drawings: vec![], records: vec![serde_json::json!({"k": 1, "p": {"pixels": id}, "n": {"pixels": "no"}}).into(), serde_json::json!({"k": 2, "p": null}).into()] },
             Op::Text { id: 3, text: "none".into() },
         ];
         let batch = named_in(&ops);

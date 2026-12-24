@@ -17,6 +17,8 @@ task's log, in `tasks/`.
 
 | Bench | The question | Last figures |
 | --- | --- | --- |
+| `alone.py` | What programs hold over minutes after they were used, with a setting and without | [app-memory](../../docs/records/app-memory.md) |
+| `memory.py` | Where a program's memory goes soon after its start, by kind and by holder | [app-memory](../../docs/records/app-memory.md) |
 | `bench.sh` (`bench.py`) | What the demo costs: start, memory, a click, typing, at rest | [perf-review](../../docs/perf-review/2026-12-22.md) |
 | `threads.py`, with the app in `threads/` | What a slow handler holds up, by where the app's JavaScript runs | [threads.md](../../docs/threads.md) |
 | `typing_frames.py` | How far the app's text is behind the field's while someone types | [threads.md](../../docs/threads.md) |

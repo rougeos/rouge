@@ -1,11 +1,11 @@
 ---
 id: T419
 title: Checks: a wait that runs out says so
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T01:02Z
+updated: 2026-12-24T02:26Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Each prints a line when it runs out, or fails where running out is always a faul
 
 ## Done when
 
-- [ ] Each wait listed in the review either fails or prints a counted line when it runs out; a run's summary shows the count, zero on main.
+- [x] Each wait listed in the review either fails or prints a counted line when it runs out; a run's summary shows the count, zero on main.
 - [x] A new wait of that shape has one helper to use, in the control server and in the tests' library, named in kit/docs/ci.md.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -67,3 +67,10 @@ Each prints a line when it runs out, or fails where running out is always a faul
   - All that my trials could not judge passes: the scroll groups with their tool, desktop-look, shell-menus, pinch, the halves in our compositor, and os.mac on macOS.
   - canvas-control.hot-update: 38, 138 and 37 ms.
   - Not covered: x86_64, which did not start because one arm64 part failed (the launcher's, stopped by its timeout; not this task's). What that part prints after that point is not counted either.
+- 2026-12-24T02:25Z checked: Each wait listed in the review either fails or prints a counted line when it runs out; a run's summary shows the count, zero on main.
+- 2026-12-24T02:25Z checked: Checked by the coordinator and on main.
+- 2026-12-24T02:26Z done
+
+## Result
+
+On main in 4b493d74a: a wait that runs out says so, and each job's summary counts them; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS).

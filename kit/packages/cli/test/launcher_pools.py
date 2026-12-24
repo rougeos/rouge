@@ -8,9 +8,9 @@ os/files/delivery/kit-run (inside a Flatpak) set it, and the launcher takes it f
 environment. Each script is run as it is, over a folder laid out as where it is installed; of the
 image's, only its three paths under /usr are written anew. For each:
 - `limited`: the app's window is up, the process was started with a limit of 2 and holds at most
-  POOLS pools beside the first one (15 or 16 without the limit), and no more private memory than PRIVATE_KB;
+  one pool beside the first (15 or 16 without the limit), and no more private memory than PRIVATE_KB;
 - `not-handed-on`: neither the app nor a program it starts has the variable;
-- `kept`: a limit someone has set stays, and is not handed on either.
+- `kept`: a limit someone has set stays, as more pools than one show, and is not handed on either.
 
 Linux, in the headless session (tests/lib/session.sh), after behaviour.sh has built the test app.
   python3 launcher_pools.py"""
@@ -32,9 +32,12 @@ WORK = os.path.join(RUN, "launcher-pools")
 LONE_BUILD = ["packages/cli/node/cli.mjs", "--bundle", "--platform=node", "--format=esm", "--target=es2023",
               "--external:./build.mjs", "--log-level=warning"]
 START_S = 20
-# A pool's memory begins at a multiple of this.
+# Each pool but the first begins at a multiple of this, with the address of its own books, which lie
+# right behind that word. Other memory that only happens to begin there has something else in it: counted
+# by the address alone, a limit of 2 read as 3 pools once, and one of 5 as 5 (run 51491335384).
 POOL_BYTES = 64 << 20
-POOLS = 2
+BOOKS_WITHIN = 256
+POOLS = 1
 # 33 to 35 MB in the first runs. Without the limit: 60 to 62 on arm64, and on x86_64 no more than this,
 # where only the count tells (runs 51433767368 and 51433776686).
 PRIVATE_KB = 48 * 1024
@@ -74,12 +77,15 @@ def read(pid):
     """What the process was started with, and what it holds."""
     given = [v.split(b"=", 1)[1].decode() for v in open(f"/proc/{pid}/environ", "rb").read().split(b"\0") if v.startswith(b"MALLOC_ARENA_MAX=")]
     private = pools = 0
-    for line in open(f"/proc/{pid}/smaps"):
-        m = re.match(r"([0-9a-f]+)-[0-9a-f]+ (\S+) \S+ \S+ (\d+)\s*(.*)", line)
-        if m:
-            pools += int(m[1], 16) % POOL_BYTES == 0 and m[2] == "rw-p" and m[3] == "0" and not m[4]
-        elif line.startswith("Private_Dirty:"):
-            private += int(line.split()[1])
+    with open(f"/proc/{pid}/mem", "rb", buffering=0) as memory:
+        for line in open(f"/proc/{pid}/smaps"):
+            m = re.match(r"([0-9a-f]+)-[0-9a-f]+ (\S+) \S+ \S+ (\d+)\s*(.*)", line)
+            if m and int(m[1], 16) % POOL_BYTES == 0 and m[2] == "rw-p" and m[3] == "0" and not m[4]:
+                begin = int(m[1], 16)
+                memory.seek(begin)
+                pools += 0 < int.from_bytes(memory.read(8), "little") - begin < BOOKS_WITHIN
+            elif line.startswith("Private_Dirty:"):
+                private += int(line.split()[1])
     return {"limit": given, "pools": pools, "private_kb": private}
 
 
@@ -121,7 +127,7 @@ def main():
               and seen["private_kb"] <= PRIVATE_KB, {**seen, "pools_bound": POOLS, "private_kb_bound": PRIVATE_KB})
         check(f"launcher-pools.{name}.not-handed-on", seen["said"] == none, seen)
         seen = started(f"{name}-kept", command, limit="5")
-        check(f"launcher-pools.{name}.kept", seen["said"] == none and seen["limit"] == ["5"], seen)
+        check(f"launcher-pools.{name}.kept", seen["said"] == none and seen["limit"] == ["5"] and seen["pools"] > POOLS, seen)
 
 
 main()

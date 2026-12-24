@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:27Z
+updated: 2026-12-24T04:11Z
 blocked: Waiting for Kit to run the integrated rename checks on both Linux architectures and land them. The live browser remains read-only.
 parent: T634
 ---
@@ -44,3 +44,5 @@ Apply the findings of T1143 to the nonvisual writer only. Keep the T634 design i
 - 2026-12-24T01:26Z Reviewed the integrated patch against the first version. It preserves the shared transfer handling, restored window cases and stable error listing. Signed local 34c13e606 on cce66ee2b and sent that version to Kit for both Linux targets.
 - 2026-12-24T01:26Z blocked: Waiting for Kit to run the integrated rename checks on both Linux architectures and land them. The live browser remains read-only.
 - 2026-12-24T01:27Z Kit included 34c13e606 in the seventh shared tree, with T891. Kit also saw clean types and passing focused checks with 52 skips on macOS. Both Linux architectures follow the sixth tree.
+- 2026-12-24T02:50Z Verified that 44b5610e3 in kit/joint-g0 carries the reviewed 34c13e606 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.

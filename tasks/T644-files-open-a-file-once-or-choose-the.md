@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:32Z
+updated: 2026-12-24T03:10Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
@@ -124,3 +124,5 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T23:02Z Kit T1001 has landed. T1054 reproduced and corrected four skipped Open actions when a previous viewer or default was still pending. Keep the T1001 edit and eligibility guard at integration. The live document action is still disconnected.
 - 2026-12-24T02:32Z D413 rules out launching a downloaded AppImage or plain executable. Explain why when someone tries to start one. Opening a document with an installed viewer remains a separate action.
   - On main the installed app list passes an ID to startApp. Document opening uses openFiles. No direct execution in the app sources. OS enforcement is still open in T276.
+- 2026-12-24T03:10Z T1195 found that a delayed layout or file check can reach Kit after a second press. T1198 covers preserving the original request or declining to bring the viewer forward.
+  - When wiring the chooser, compare the current selection before submitting the chosen app. A forced selection change and an old callback in the same call stack can still use the earlier file before the next render.
