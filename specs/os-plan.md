@@ -111,7 +111,7 @@ At the front of the account's work since 2026-12-23 (owner: "34s to create an ac
 
 1. The repair of the stall itself, with two tests that make it happen on purpose (T1107, `base/commit-stall`).
 2. The net under everything else (T1117): every request of every accounts test is judged against a limit, by the slowest one, also under heavy writing, on a nearly full partition, with two accounts at once and right after a start.
-3. A new account and a password change in about half the time (T1135): 2.7 s of the 5 s is the machine being measured anew at every password, and two people at once wait for each other, up to 15 s.
+3. A new account and a password change in about half the time on a real computer (T1135): the machine is measured anew at every password, 2.7 s of the 5 s on a hosted runner and 4.7 s on the x86_64 test machine. One number takes its place, 12 passes on every computer; the test machine chooses 11 by itself, so nothing gets weaker.
 4. Then the "full" mark below.
 5. The same net for the start, the sign-in to the desktop, the sign-out, the restart and the shut-down (T1136), once T878's limits have landed. Today a shut-down that hangs passes every test.
 
@@ -153,6 +153,8 @@ A stalled download no longer costs a run: on `main` since 2026-12-23 (T877), aft
 Task Manager ships with the desktop, in the image (the owner, T787, 2026-12-23). It needs no service: it reads its own account's running apps from the kernel's groups. It goes in with the desktop's pin that first has the app (T853).
 
 Beside it, on a branch of its own: the one service through which the App Store sees and changes what is installed (T516's design, accepted by the coordinator on 2026-12-23; the owner's answer is D410). It runs for each person. It shows no question at an install, and checks that the request comes from our signed store. Apps update by themselves. In four steps: what is installed, what an app would be, and a source's catalogue (T807, on `main` since 2026-12-23, in the TEST and development images); installing, updating and removing; the store itself as a sandboxed app, which needs T527 and the check of its signature; and the clean-up after a deleted app folder with the sign-in step (T770, T515).
+
+First of all in that service since 2026-12-24 (T1142): on the x86_64 test machine, freshly started, the list of apps failed as a whole, because the service may not write where Flatpak wants a folder for the installation of the whole machine. Every image test had passed. The repair lands with the service's settled name (T534) and a test on a fresh start.
 
 After T617 and T807: one read-only answer from the account service about space, for Settings and Files (T803): what this account may still use, and what other people, the system and the reserve take. The partition's own figure is never shown: a signed-in person's folder holds nearly the whole disk, so it always reads full.
 

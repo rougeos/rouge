@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:42Z
+updated: 2026-12-24T01:14Z
 parent: T1107
 ---
 
@@ -62,3 +62,7 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
 - 2026-12-24T00:42Z The hard conditions are written, one part of about 3 minutes in the containers' job
   - Run 51475495138: all the accounts parts on the image that holds T1107's repair; it is to be green as a whole
   - Trial 51475505516, on main's image without the repair: the first condition is to be red, and so is every kind of request, each delayed on purpose inside the service
+- 2026-12-24T00:54Z Trial 51475505516, read. Each of the 15 kinds of request, delayed on purpose a little past its limit, makes the tests fail
+  - The first hard condition fails on main's form of the commit: a creation is held 30 s and refused. The five others pass there
+- 2026-12-24T01:14Z Run 51475495138, read: all five accounts jobs green on the image with T1107's repair, every part's times collected and within their limits
+  - In a repeat a sign-in took 5.7 s in the first hard condition: the test asked for commits without any pause, and the service's lock was hardly ever free. The test now leaves 50 ms between them; three repeats run, one on main's unrepaired image

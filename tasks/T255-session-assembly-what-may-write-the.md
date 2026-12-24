@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T00:45Z
+updated: 2026-12-24T00:47Z
 ---
 
 ## Goal
@@ -34,7 +34,7 @@ Then a proposal
 
 - [x] A list, tried on our image, of every place a user's session is assembled from and who can write each
 - [ ] A proposal with what each direction breaks, and the choice recorded as a decision
-- [ ] The chosen closure built, with a test in which a sandboxed app that has the widest file grant cannot change what the next session runs
+- [x] The chosen closure built, with a test in which a sandboxed app that has the widest file grant cannot change what the next session runs
 
 ## Log
 
@@ -80,3 +80,5 @@ Then a proposal
 - 2026-12-24T00:45Z F16 passes on the image, in base run 51465745011 (a full run, green), in 1.1 s.
   - The person wrote all ten files, and the service manager and the bus knew the first five. The app wrote only the one in ~/user, all three ways of asking, and left no other file.
   - ~/.config could not be made: read-only file system.
+- 2026-12-24T00:47Z checked: The chosen closure built, with a test in which a sandboxed app that has the widest file grant cannot change what the next session runs
+- 2026-12-24T00:47Z F16 landed on main at 87eb2f712.

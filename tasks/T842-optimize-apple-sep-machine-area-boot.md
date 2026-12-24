@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T16:31Z
+updated: 2026-12-24T01:13Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ Measured in T835 on bare-metal M1 (volatile USB-NBD boot): rouge-machine-area.se
   - Breakdown: +1.004s modprobe apple-sep over USB-NBD (39.223s -> 40.227s), +3.470s SEPOS cold boot to SKS ready (40.305s -> 43.775s, runs every boot), +1.923s volatile first-boot identity keybag provisioning (43.775s -> 45.697s, 0s on persistent boots), +0.043s machine-secret 100ms poll gap (45.699s -> 45.743s), +2.800s volatile first-boot LUKS2+btrfs creation (45.788s -> 48.588s, 0s on persistent boots)
   - Key finding: persistent NVMe boots automatically shed ~4.72s (first-boot keybag + LUKS2/btrfs), leaving ~3.5s of SEPOS hardware boot; overlapping apple-sep load right after @machine mounts (before basic.target) would hide nearly the entire 3.5s SEPOS boot behind parallel early boot, combining with T841 (-1.64s) for ~5s total boot reduction.
 - 2026-12-23T16:31Z Implemented 10 -> 20 -> 50 ms probe poll backoff locally on unpushed branch mac/t841-t842-boot-latency (commit 83ab11b7b, hardware/apple/sep/src/machine_secret.rs); verified 35/35 rouge-sep tests PASS (default + --features mock) with exact backoff ramp assertions. Holding push until T840 (51381760279) lands.
+- 2026-12-24T00:51Z Rebased onto main (494156207e), pinned machine-secret.bst at 51c66582b on mac/t841-t842-boot-latency, and dispatched warm variant=apple CI run 51476832598.
+- 2026-12-24T01:13Z Warm variant=apple CI run 51476832598 passed GREEN in 18m 45s on mac/t841-t842-boot-latency (51c66582b); handed to os-coordinator for merge onto main.

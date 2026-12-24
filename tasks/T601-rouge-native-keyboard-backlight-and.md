@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T00:44Z
+updated: 2026-12-24T00:49Z
 ---
 
 ## Goal
@@ -115,3 +115,7 @@ Lean: 1
   - Collapsed display_auto and keyboard_auto into one auto_brightness switch (default true) governing display and keyboard together; manual brightness keys hold until ambient light shifts (>= 50% and >= 15 lux) while persisting per-user keyboard_manual_bps and display_manual_bps for when auto is off or no working sensor is present (first sign-in initializes from sysfs or 50% fallback).
   - Updated os/services/power/README.md and verified 15/15 Stage 1 tests PASS and cargo clippy --all-targets -- -D warnings clean (0 warnings) in rouge-base.
   - Handed 05b9a4f1f895 to os-coordinator for reading and both outside readings, and shared the finalized com.rougeos.Power contract with kit-coordinator (T1137), apps-coordinator (T498), and t372-settings (T372).
+- 2026-12-24T00:49Z The OS coordinator read the power service whole. It goes back with six points to repair and five smaller ones; the two outside readings follow on the repaired version.
+  - The one that weighs most: on a computer with no light sensor it kept one processor core busy all the time (measured on a build machine). It has never been in an image.
+  - Others: a brightness key must not wait for the disk; the screen has a lowest level that is not black; a settings file that cannot be read must not leave the keys dead.
+  - It gets a test that starts the real program and judges its processor time at rest.

@@ -1,0 +1,33 @@
+---
+id: T1142
+title: Apps service: the list fails on a real computer
+status: in-progress
+owner: t807-apps-service
+area: os
+created: 2026-12-24
+updated: 2026-12-24T01:12Z
+parent: T807
+---
+
+## Goal
+
+On the lab PC, with the development image of 2026-12-24, the app service answers every List with "Failed". The Store and Settings get nothing from it.
+
+Flatpak wants a cache folder in the person's home as soon as it opens the installation for the whole machine. The service sees the home folder as read-only, so opening fails, and the service gives up on the whole list. With a cache folder of its own in its private temporary folder it answers, and the Store's own check passes.
+
+The image's tests passed all the same. So the second half of this task is a test that would have shown it.
+
+## Done when
+
+- [ ] List answers on a computer that was just started, where nothing was ever installed for the whole machine, and also when the folder /var/lib/flatpak is not there at all
+- [ ] A place without apps, or one that cannot be opened, never takes the account's own apps out of the answer: it is said in the log
+- [ ] A test in the image that is red without the repair; and it is written down why F14 did not see it
+- [ ] The Store's check passes on the lab PC with the repaired image
+
+## Log
+
+- 2026-12-24T01:03Z started
+- 2026-12-24T01:12Z The cause, read in Flatpak 1.18.6's source and seen in a VM with the image of run 51387649102: Flatpak's list of system installations always has the machine's own, /var/lib/flatpak. Opening it asks Flatpak's system helper to make it, and the helper obeys an administrator whose session is at the seat. From then on opening it wants a cache folder in the home, which is read-only for the service.
+  - Any other Flatpak command of such a person makes it too, so it is there at the latest from their first one; /var/lib/flatpak is new at each start.
+  - Why F14 did not see it: its person has a manager and no session at the seat, so the helper refuses, nothing is made, and Flatpak takes a missing place for an empty one. All tests of Flatpak in os/tests/flatpak-guest.py (F1 to F13, F15) share that.
+  - The repair: only the image's own place is read, /usr/share/rouge/flatpak/core (T515's), and one that cannot be read is logged and left out. Unit tests pass (39 and 2); F14 gets a person at the seat and four checks.
