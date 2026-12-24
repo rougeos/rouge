@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T17:58Z
+updated: 2026-12-24T00:19Z
 ---
 
 ## Goal
@@ -77,3 +77,8 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-23T17:58Z The full run 51389551251 of the pushed branch (1c34e0d43) is green, 50 minutes.
   - 163 results: 157 pass, 6 only recorded, none failed. F17 and F18 pass.
   - It does not hold the two later commits, which are local until the third reader is done.
+- 2026-12-24T00:19Z The third reader is done; what it asked for is on base/reserved-ids, with main merged in, in one push (8fcff2001).
+  - The rules for the kept ids and for what no app is given are tightened, and the pages say how.
+  - On the Mac's machine: the Flatpak tests pass but F14 and F15, which test services that its older image does not have.
+  - The App Store service's own tests need the list of kept ids at build time; its element now has it, and all 35 pass.
+  - A full run is going. T527 does not merge yet: one point is with the coordinator.

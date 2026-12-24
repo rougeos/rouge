@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:34Z
+updated: 2026-12-24T00:14Z
 ---
 
 ## Goal
@@ -76,3 +76,4 @@ A measurement first: one app's memory by mapping (the JavaScript runtime, the re
 - 2026-12-23T22:34Z checked: A table of one app's and one shell piece's memory by what holds it, measured on the image's own build, in kit/docs.
 - 2026-12-23T22:34Z checked: The cuts it shows, each with what it would save and cost, placed in the plan or left with a reason.
 - 2026-12-23T22:34Z unchecked: The cuts it shows, each with what it would save and cost, placed in the plan or left with a reason.
+- 2026-12-24T00:14Z Nothing left to do here: the page is read and accepted by the coordinator and is in the sixth tree; the task closes when that tree lands. The collection it proposes is built in T1086, which adds its figures to the same page.

@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T15:22Z
+updated: 2026-12-24T00:25Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page App icons: round 7
@@ -45,6 +45,11 @@ Lean: 1
   - You are right about Messages: the bubble was 22 units (of 1024) too far right. I had left a stray offset in the drawing and called it centered without measuring it. That is my mistake.
   - Every icon now goes through a centering measurement (its box and its mass), the overlap check, and a look at 256, 64, 32 and 16 on light and dark before it reaches you.
   - Next: Calendar and Notes tuned as one pair, white-tile suggestions, the three Music notes, new Video shapes after outside reviews, a flat smaller asterisk on the Store bag, and other versions of Browser.
+- 2026-12-24T00:25Z owner: Photos: Pale blue sky.
+  - Calendar: Medium, as recommended. But the two white clips at the top are not every visible at smaller size. Could we add a little outline? Or make them slightly darker?
+  - Notes: Firm, as recommended.
+  - Cosmos: when rasterized at smaller sizes, like in the dock, there's a little white fringe outline visible around the sphere. Let's fix that.
+- 2026-12-24T00:25Z agent, state: working on it: the pale sky goes in, then the Calendar's clips and the white fringe round Cosmos
 
 ## Done when
 
@@ -266,3 +271,9 @@ Lean: 1
   - the cause is in the renderer's SVG blur, not in the icons; the masters are not changed for it
   - not checked: Linux, the dock and the launcher
   - waiting for the owner's answer to round 7
+- 2026-12-24T00:25Z The owner, 2026-12-24T00:25Z, in the thread:
+  - Photos: Pale blue sky.
+  - Calendar: Medium, as recommended. But the two white clips at the top are not every visible at smaller size. Could we add a little outline? Or make them slightly darker?
+  - Notes: Firm, as recommended.
+  - Cosmos: when rasterized at smaller sizes, like in the dock, there's a little white fringe outline visible around the sphere. Let's fix that.
+  - Not said: whether the whole set goes in

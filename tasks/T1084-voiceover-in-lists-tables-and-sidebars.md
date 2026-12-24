@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:43Z
+updated: 2026-12-23T23:56Z
 ---
 
 ## Goal
@@ -33,11 +33,11 @@ Heard on the macOS test VM on 2026-12-23, beside the Mac's own table, which says
 
 ## Done when
 
-- [ ] With VoiceOver on, the plain arrows in a list, a table and a sidebar say each row they come to, as in the Mac's own table.
-- [ ] VoiceOver's press on a table's cell selects its row.
-- [ ] In a sidebar VoiceOver says the row's name, not image.
-- [ ] A person goes into a list once to be at its rows.
-- [ ] On Linux a reader is told what it is told today: the reader checks there pass unchanged.
+- [x] With VoiceOver on, the plain arrows in a list, a table and a sidebar say each row they come to, as in the Mac's own table.
+- [x] VoiceOver's press on a table's cell selects its row.
+- [x] In a sidebar VoiceOver says the row's name, not image.
+- [x] A person goes into a list once to be at its rows.
+- [x] On Linux a reader is told what it is told today: the reader checks there pass unchanged.
 
 ## Log
 
@@ -91,3 +91,21 @@ Heard on the macOS test VM on 2026-12-23, beside the Mac's own table, which says
   - The run before it, 51464432222, failed on my check alone: the app builds its tree when it is first asked for, so the first read found no list. The check now asks again for up to 10 seconds.
 - 2026-12-23T23:43Z Heard with the module from before the patch, a list of 40 rows, VoiceOver's own cursor moved straight after the plain arrows: the six arrows say no row, and Control-Option-Down leaves the list for the button beside it.
   - The same pass with the patch's second part waits for the module of the trial on 9bcd2faa0, which is still running.
+- 2026-12-23T23:55Z checked: With VoiceOver on, the plain arrows in a list, a table and a sidebar say each row they come to, as in the Mac's own table.
+- 2026-12-23T23:55Z checked: VoiceOver's press on a table's cell selects its row.
+- 2026-12-23T23:55Z checked: In a sidebar VoiceOver says the row's name, not image.
+- 2026-12-23T23:55Z checked: A person goes into a list once to be at its rows.
+- 2026-12-23T23:55Z checked: On Linux a reader is told what it is told today: the reader checks there pass unchanged.
+- 2026-12-23T23:55Z Ready for review: kit/t1084-reader-lists at 55d558845, merged with main. The full macOS trial passes with the whole patch, run 51465776765: 52 PASS, 0 FAIL, 1 KNOWN (T621), and nine of the 52 are the new os.mac.reader-rows.
+  - Heard with that module on the macOS test VM.
+  - A list of 40 rows: each arrow says the name alone (Item 4 to Item 9), with no wrong count. VoiceOver's own cursor goes on from there (Item 10, 11, 12), and its press selects the row it said.
+  - A list of four is still counted (Bravo, (2 of 4)). The table and the sidebar say each row.
+  - Linux: gh-51458192159 ran with the patch's first part, 232 PASS and 0 FAIL, the compared trees identical. The second part changes the macOS bridge only, so it was not run again there.
+  - Not verified: a real screen reader on Linux; the merge with main has had no run of its own; the renderer's own tests were not compiled, and one assertion in them is changed.
+  - The new check fails on a pin without the patch: the branch lands together with the pin that holds it.
+  - Older faults, the same before the patch, not repaired here.
+  - Rows out of view are not in the tree, so VoiceOver's own cursor stops at the last row that is (Item 12 of 40), and a table of 30 is Row 11 of 13.
+  - A table's header counts as a row: Row 3 of 5 for the second of four.
+  - A result chosen under a search field is not said while the focus is in the field.
+- 2026-12-23T23:55Z Read by the coordinator with the patch, and accepted. It lands with the renderer's next pin, in the seventh tree.
+- 2026-12-23T23:56Z Read and accepted by the kit coordinator. The patch goes into the renderer's next pin, and the branch lands with it. The older faults go on as T1121 (rows out of view) and T1122 (the header in the count; a result under a search field).

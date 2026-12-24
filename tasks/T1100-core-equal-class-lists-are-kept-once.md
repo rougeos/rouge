@@ -1,11 +1,11 @@
 ---
 id: T1100
 title: Core: equal class lists are kept once
-status: queued
+status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:10Z
+updated: 2026-12-24T00:32Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ After T566, on what it leaves.
 - [ ] The count before and after, for Tasks, Files and one canvas entry, and private memory measured on both architectures
 - [ ] Commit and frame times by turns: none slower beyond its noise
 - [ ] A change on one element never shows on another with the same classes: a check, seen to fail first
+
+## Log
+
+- 2026-12-24T00:32Z started

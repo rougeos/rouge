@@ -5,7 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
+updated: 2026-12-23T23:53Z
 blocked: Nothing to build here now. The image starts the one piece with the desktop's next pin (os-coordinator, launcher.bst in that same commit; main's pin is still 96c35739, from before the program). The memory on the test PC is measured after it. A second part waits for T808's step 2, which is not on main yet.
 ---
 
@@ -92,3 +92,10 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - The line is `launcher = com.rougeos.Shell.launcher`. kit-react writes it from the program's declaration (`launcherSurface` in kit/apps/shell/package.json), as it does `feed` and `keys`, so nothing is written by hand.
   - A piece file without that line gives a desktop with no launcher: the compositor then leaves Command-Space to the apps.
   - The compositor's half is in the fifth tree; the part itself is on kit/t972-framework and lands after it.
+- 2026-12-23T23:53Z The memory before, on the test PC with its graphics card, read by the OS coordinator with the script of T323 (main's image of fef56bfad, the desktop running for 6.6 hours). In MB, shared memory shared out:
+  - The desktop: 422, the same in three readings; the card holds 162 more.
+  - Compositor 66, menu bar 111, development strip 106, background 103, painter 32, the system service 1.7.
+  - This is the state before the one program and before the compositor's own wallpaper (T810): the three programs are still separate.
+  - About 70 of each of the three goes to the graphics driver, Node and V8, by the OS coordinator's reading, and one program would pay it once.
+  - Without a card, on the build machine, the same state was 492.
+  - Still missing: the same reading after, once the PC runs an image that starts the one program. It comes with the bar's restart time.

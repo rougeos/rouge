@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:44Z
+updated: 2026-12-24T00:32Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -68,3 +68,14 @@ What exists: the launch knows when it was asked and when the first window came, 
 - 2026-12-23T23:37Z The other desktop entries are unchanged by the round's branch (eb11b30c1): 170 of 172 pictures are the same bytes as main's.
   - The other two are the launcher's, and differ only in the blinking text cursor of its search field. Two renders of main differ in the same 52 pixels.
 - 2026-12-23T23:44Z Step 1 is on kit/t662-ping (bd05da157, no run started by the push). The module compiles with the proposed renderer patch. Two hosted jobs run now: the compositor's step stuck on both painters, and the framework's part answering, each also with the change taken out.
+- 2026-12-23T23:52Z Step 1, the compositor's half (hosted job, arm64): built, 297 unit tests, the steps stuck, shapes and shape_review pass on both painters (227 checks).
+  - With the word counting for nothing, 6 of the 8 new checks fail on each painter. The other two say what must not change, and still pass.
+- 2026-12-24T00:10Z Step 1, the framework's half (hosted job, arm64, with the proposed renderer patch): the part answering passes, 9 checks in 28 s; lifetime and shape pass.
+  - Seen to fail: with the ping answered by the drawing thread (7 of 9), with loading counted as hanging (loading), with the app's turns not counted (slow, and coming back), with the window's own mark not told (6 of 9).
+  - Three checks of several-windows failed. They are the check's own faults, repaired since on kit/t820-several, which is merged in now.
+  - Going at f43b764f1: a job on arm64 and one on x86_64, and the compositor's workflow.
+- 2026-12-24T00:23Z The compositor's workflow is green at f43b764f1 (run 51470407670): all four parts, the touchpad and the portal. Two pages follow on the branch: app-states.md with step 1 built, the base system's two trials and the bar's item for an app with no window.
+- 2026-12-24T00:24Z Step 1 on x86_64 (hosted job, at f43b764f1): the framework and the compositor built, the backend's own tests 53 of 53, and answering, lifetime, several-windows and shape pass, 218 checks, none fails.
+- 2026-12-24T00:32Z Step 1 on arm64 (hosted job, at f43b764f1): the backend's own tests 53 of 53. answering, lifetime, several-windows, shape, closing, first-content, compositor-gone, held-bar and launches: 479 checks pass, none fails, 4 of launches are unjudged on that runner, as before. The busy group of the conformance suite passes.
+  - The ninth check of answering was seen to fail too, with the ping lost in an app whose JavaScript is on the interface thread.
+  - Going: the type check and the unit stage.

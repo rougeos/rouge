@@ -111,7 +111,9 @@ At the front of the account's work since 2026-12-23 (owner: "34s to create an ac
 
 1. The repair of the stall itself, with two tests that make it happen on purpose (T1107, `base/commit-stall`).
 2. The net under everything else (T1117): every request of every accounts test is judged against a limit, by the slowest one, also under heavy writing, on a nearly full partition, with two accounts at once and right after a start.
-3. Then the "full" mark below.
+3. A new account and a password change in about half the time (T1135): 2.7 s of the 5 s is the machine being measured anew at every password, and two people at once wait for each other, up to 15 s.
+4. Then the "full" mark below.
+5. The same net for the start, the sign-in to the desktop, the sign-out, the restart and the shut-down (T1136), once T878's limits have landed. Today a shut-down that hangs passes every test.
 
 Before more of the account's sign-out work (T617), because it can tell a person that no space is left while there is room: a folder that could not be made smaller once keeps the file system's "full" mark after the size came back. The fix is on its own branch, `base/full-mark`, and lands first. Both outside readings of its first form found faults that came from taking a piece of the folder off and putting it back, so the form was changed: the folder grows by one small piece and keeps it, and a folder that refused is left alone for ten minutes.
 

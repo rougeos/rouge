@@ -1,11 +1,11 @@
 ---
 id: T385
 title: Renderer fork: the next move to upstream's head (due 2027-01-04 to 2027-01-18)
-status: queued
+status: in-progress
 owner: kit coordinator (queued, not started)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:11Z
+updated: 2026-12-24T00:32Z
 ---
 
 ## Goal
@@ -22,3 +22,8 @@ The steps are in kit/patches/rune/README.md: port our patches to upstream's head
 - [ ] Our patches ported on a dated branch of the fork; each patch's regression check green; the full suites green on both architectures, the macOS compile, the painter's check against our compositor, drawn-on and gpu-pictures
 - [ ] Size, memory and pictures measured against the pin of 2026-12-22, and the differences explained
 - [ ] The pin on main moved, the fork's patched branch and tag moved, the image's elements updated; the next move's task created
+
+## Log
+
+- 2026-12-24T00:31Z started
+- 2026-12-24T00:32Z Reading upstream's range 3df762515..fe9b5cfd5 (607 commits) in a clone of the public fork made in the agent's own worktree; the shared clone is not touched. An evaluation only: no pin moves, nothing is pushed to the fork.

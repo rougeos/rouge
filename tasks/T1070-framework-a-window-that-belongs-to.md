@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:31Z
+updated: 2026-12-24T00:26Z
 ---
 
 ## Goal
@@ -68,3 +68,11 @@ A store app cannot open or save any file until these dialogs are there (tried on
   - The head for the sixth joint tree is 2fdeed4f4: the same, with a comment beside the check's wait. Main has nothing new under kit/ or desktop/ since the merge.
   - Left open on the second item: the letting go when a dialog closes or its app ends passes, but was not seen to fail, as no line of the framework does it; the compositor does.
   - Left open on the fourth: an open window of the same app beside two dialogs. The check is written on T820's second step and has not run.
+- 2026-12-23T23:55Z 2a is green (kit/t820-several 53ffd6b78). By the coordinator's order the next step is a branch of its own on the sixth joint tree, kit/t820-on-f: 2a as one commit with each window's own parent, then the check for a second window.
+- 2026-12-23T23:59Z kit/t820-on-f is pushed (140fccef0): step 2a of T820 with each window's own parent on the sixth tree, then the wider check.
+  - The check now has an ordinary window and two dialogs of one app: each dialog's parent and mark before its first picture, the mark of one changed alone, both let go while the app is stuck, one closed alone, and a launch that passes over them.
+  - The wait of a second between two Escapes is gone, as the compositor counts Escape as a command now (T972).
+  - Hosted job gh-51468573682 compiles it and runs its parts.
+- 2026-12-24T00:26Z The sixth tree's run was red in window-parent once (GPU painter). The check took a dialog on its way out for the next one: its parent is let go a frame before it closes.
+  - The check's repair is 7da40353c on kit/t1070-check-on-f; gh-51472958297 runs it 20 times beside 20 of the old one.
+  - kit/t820-on-f (140fccef0) compiled in gh-51468573682: core and backend tests, several-windows 53, dialogs, launches, closing, lifetime, overlay-surfaces, shell-menus, first-content and content-size pass. One line of window-parent failed, the launch beside a dialog, by the check's own fault.

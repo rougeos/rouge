@@ -5,8 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T14:50Z
-waiting: the owner
+updated: 2026-12-24T00:16Z
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
 ---
 
@@ -92,6 +91,9 @@ Lean: 1
   - Around the panels, D puts groups 24 apart (16 today) and a title 8 above its panel (6 today). The page's edge is 16 in "D: C with 12, edge 16" and 24 in "D, edge 24".
   - I moved the dialog and the menu under the window to make room. Close and reopen the preview if it was open before this.
   - Still yours to choose: D or A, and under D an edge of 16 or 24. My pick for the edge is 24: the panels keep the side margins they have today. Your turn.
+- 2026-12-24T00:13Z owner: Alright. Let's keep the macOS steps for now. But let's start a review of all base controls to see where we can tighten and make more consistent use of padding/margin/spacing. Make me a proposal with side by side comparison.
+- 2026-12-24T00:14Z agent, state: Read. Starting the review of the base controls.
+- 2026-12-24T00:14Z owner: Also, we need a set of guidelines on where to use what spacing, so that designing agents just need to apply the recipes.
 
 ## Done when
 
@@ -156,3 +158,14 @@ Lean: 1
   - The dialog and the menu now sit under the window, so that all five screens fit the entry.
   - Checked: types, the structure check, 7 entries rendered with 0 failed, every set's picture read in light and dark. This also covers the canvas's zoom fix taken from main, not rendered until now. No workflow run ([skip ci]).
 - 2026-12-23T14:50Z On it again after the restart; listeners running. Iteration 4 waits for the owner. Meanwhile I work on T862.
+- 2026-12-24T00:14Z The owner, in the thread, 2026-12-24T00:13Z: "Alright. Let's keep the macOS steps for now. But let's start a review of all base controls to see where we can tighten and make more consistent use of padding/margin/spacing. Make me a proposal with side by side comparison."
+  - So the scale is A, which the entry calls "macOS steps": 2, 4, 6, 8, 10, 12, 16, 20, 24, 32. Scale D is not taken.
+  - Next, a new proposal: every base control's spacing on main as it is now, beside a tightened and more consistent one, in the canvas. No component changes until the owner has answered it.
+- 2026-12-24T00:14Z The owner, in the thread, 2026-12-24T00:14Z: "Also, we need a set of guidelines on where to use what spacing, so that designing agents just need to apply the recipes."
+  - Both requests are one piece of work: the review gives the values, the recipes say which place takes which. The recipes come as a document and as a page in the canvas.
+  - Main is merged into kit/t454-spacing, so the review reads the controls as they are now.
+- 2026-12-24T00:16Z The coordinator's plan for this piece (00:15Z):
+  - The recipes first, on one page: each place with one value and one line that says why. The review is then only whether each control follows them.
+  - Side by side, today left and proposed right, one entry a family: buttons and fields, choices, menus and lists, tables, panels and dialogs, feedback. A switch, off by default, draws the spaces in color with their numbers.
+  - For each control, what it loses in height and width. Never under the control heights or the smallest hit area.
+  - The menu's paddings are settled (T337): shown as a question if a recipe gives another number. T545, T822 and T951 are new parts, given the recipe and not redrawn. T642 and T887 touch the table's rows: drawn as they stand, or left out and named.
