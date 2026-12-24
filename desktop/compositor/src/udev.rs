@@ -991,6 +991,9 @@ impl Comp {
                 if let Some(t) = u.resume_timer.take() {
                     self.handle.remove(t);
                 }
+                // It releases every key and button still held, as it does for a
+                // device that is unplugged: those events come at the loop's next
+                // turn, so no button stays down in our list.
                 u.libinput.suspend();
                 on_manager!(&mut u.screen, |m| m.pause());
                 // A frame in flight is dropped with the pause, in Smithay
