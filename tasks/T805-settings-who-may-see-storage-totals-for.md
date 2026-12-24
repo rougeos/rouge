@@ -1,7 +1,7 @@
 ---
 id: T805
 title: Settings — Who may see storage totals for other accounts?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
@@ -43,3 +43,8 @@ Lean: 1
 - 2026-12-24T00:03Z Sent the owner’s choice to OS and Kit. T803 should supply a combined total without names or account IDs to an ordinary session. The T802 sample has separate combined and administrator presentations.
 - 2026-12-24T00:05Z OS accepted the split in T803. The service will check its own record of the caller. A combined answer will omit names, IDs and counts, and mark a partial reading without identifying the missing account. D526 notes the two-account case.
 - 2026-12-24T00:05Z checked: Agree on visibility in a normal session and an administrator session. Record the access boundary and pass it to OS and Kit.
+- 2026-12-24T00:05Z done
+
+## Result
+
+D526 reserves separate account totals for administrators. Ordinary sessions get one Other People total. Neither view exposes another person’s files. OS accepted the boundary in T803. Settings and Kit have the decision. The service and its installed checks remain separate.

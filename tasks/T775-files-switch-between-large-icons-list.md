@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:45Z
-waiting: the owner
+updated: 2026-12-24T00:12Z
 parent: T117
 preview: canvas kit/t775-files-views: Folder Views
 ---
@@ -24,6 +23,9 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-23T12:11Z agent, iteration 1: Use the three buttons beside Search to switch between Large Icons, List and Columns. Try it with Coast at dusk selected, then search for jpg and switch again. Narrow the window to see the icons reflow in sorted order.
   - In Columns, click Projects › Atlas › Maps. The selection uses the accent color only in the focused pane. Do the icon size and spacing feel right, and can you follow the path through the columns?
   - All files are generated. The grid shortens long names at the end. Dragging a rectangle to select and moving between columns with Left and Right are still to come. Live keyboard, pointer and resizing checks are pending.
+- 2026-12-24T00:06Z owner: In column mode, I'm not sure we need a header. The selected folder name already should be reflected in the window title. Also, I think we'll need more detailed icons for folders and files. Can you get astra to draw a set a various sizes, vaguely consistent with the lucide style.
+  - Also, get an agent to start a competitive analysis of other OSes file explorers (+ popular 3rd parties), to understand what key features we might want to implement.
+- 2026-12-24T00:07Z agent, state: I’ll try Columns without the repeated heading and keep the selected folder in the window title. I’m assigning separate work for detailed icons at several sizes and a comparison of built-in and third-party file managers.
 
 ## Done when
 
@@ -59,3 +61,8 @@ Use the same folder, selection and search across three views. Large icons follow
   - The source under kit/apps/canvas/src matched main before the iteration. Compare with main again before each new one.
 - 2026-12-23T14:24Z T855 found that the selected PDF in Large Icons loses its extension. List on main shows three different items as identical shortened names. Kit T861 tracks preserving the end of a name. Keep full names available for inspection.
 - 2026-12-23T19:45Z Use the shared middle cut for column titles. Check that the T777 grid preserves the suffix on two-line labels and exposes the full name. Kit b7b300fd6 still lacks IconGrid.
+- 2026-12-24T00:07Z Owner, 2026-12-24 UTC, on iteration 1
+  - In column mode, I'm not sure we need a header. The selected folder name already should be reflected in the window title. Also, I think we'll need more detailed icons for folders and files. Can you get astra to draw a set a various sizes, vaguely consistent with the lucide style.
+  - Also, get an agent to start a competitive analysis of other OSes file explorers (+ popular 3rd parties), to understand what key features we might want to implement.
+- 2026-12-24T00:12Z Folder Views uses the Files screen itself. A selected folder opens the adjoining pane, but the toolbar and accessible window name still use the visited folder. Each pane already labels its own list.
+  - Preparing a design patch against 0b666cabb using the existing visible selection. The registered preview and its Kit changes remain untouched.

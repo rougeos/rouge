@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:00Z
-blocked: Waiting for Kit T1118 and its matching native module before installing the isolated canvas and reviewing motion with Apps.
+updated: 2026-12-24T00:09Z
+blocked: Awaiting Apps review and the T1118 Kit branch and module before any transfer or design round.
 parent: T643
 ---
 
@@ -37,3 +37,8 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-23T23:59Z Kit and Apps agreed on ZoomView, its command target and settled state. Preparing isolated versions of the approved image, small image and PDF plus a larger image starting in Fit.
 - 2026-12-24T00:00Z The four design-only sources use the agreed target(), zoomTo and onSettled interface. The 1440 × 900 original art starts in Fit. The small image starts at 100%. A page change mounts a fresh view, and a picture error disables scale commands without removing page navigation. No change to the registered sample or production recovery.
 - 2026-12-24T00:00Z blocked: Waiting for Kit T1118 and its matching native module before installing the isolated canvas and reviewing motion with Apps.
+- 2026-12-24T00:06Z started
+- 2026-12-24T00:06Z Preparing a separate viewer draft against the revised T910 candidate while Kit prepares the shared view. No registered changes or verification runs.
+- 2026-12-24T00:06Z The reconstructed T910 source hashes match the reviewed candidate. A detail read must distinguish a continuous visit from leaving and returning to the same PDF page while another read is pending. Keying requests to the current visit preserves the existing pinned file and release checks without reviving retired pixels.
+- 2026-12-24T00:09Z The two-file product draft is ready for Apps review. Both base hashes also match c5cc982f3. Zoom commands enable reversal immediately while detail waits for settlement. Same-visit images and PDFs retain the current pixels during refinement. No registration, compilation, interaction checks or tests.
+- 2026-12-24T00:09Z blocked: Awaiting Apps review and the T1118 Kit branch and module before any transfer or design round.

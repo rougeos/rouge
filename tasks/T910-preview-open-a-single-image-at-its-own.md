@@ -5,7 +5,8 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:05Z
+updated: 2026-12-24T00:12Z
+blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing. T1120 covers the zoom interaction separately.
 parent: T643
 ---
 
@@ -121,3 +122,8 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-24T00:02Z Host samples showed no idle time and the local check could not get a slot. Running scoped types, structure and the existing Preview tests on hosted arm64 gh-51469123308. The trial tree differs in Kit documentation only before applying the two Preview files and the title change. Check by 00:16 UTC if pending.
 - 2026-12-24T00:05Z unblocked: Apps approved integration after the arm64 hosted check validated the two source hashes, types, structure and 26 existing checks. Signing just the viewer change and title update on the reviewed main revision.
 - 2026-12-24T00:05Z Reviewed both changed sources with Window.title on hosted arm64 gh-51469123308. Source hashes matched. Scoped types, five structure checks and 26 existing tests passed. The no-decoder test skipped because the Linux helper was available. No gesture or installed launch result.
+- 2026-12-24T00:06Z Signed c5cc982f3a3ae80c939d869f5adf429776dc0f91 locally on kit/t910-integration with parent 5f5a9aa19ba0f2cc495ee5c9a193e91bfeb624c1. Git verified the signature and the worktree is clean.
+  - Only preview.tsx and useDocument.ts changed. Both hashes match the hosted arm64 candidate. No push, workflow or launch.
+- 2026-12-24T00:06Z blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing. T1120 covers the zoom interaction separately.
+- 2026-12-24T00:06Z Apps verified the signed two-file change, compared the two sources with the hosted run and sent c5cc982f3 to Kit. Keep this first-image window separate from the motion design in T1120.
+- 2026-12-24T00:12Z Kit included the approved opening change as 1e84cfb22 in its seventh integration tree. The Mac passed types and 25 plain tests with two skips. Both Linux results are pending.
