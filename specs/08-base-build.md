@@ -76,7 +76,7 @@ Which systemd units start at boot is decided once, when the image is composed, n
 
 ## 3. How to build, seal and test
 
-**In CI.** Merge to `main` (a work branch that needs builds adds its own name to `base.yml`'s push trigger, on that branch only), or run `base.yml` by hand with `kernel` set to `rouge` (the default) or `fdsdk`. Integrity tests follow on x86_64. To rerun only the tests against an existing base run's images, run `integrity.yml` by hand with `run-id` (and `only` for a subset).
+**In CI.** Merge to `main`, push to a work branch `base/<name>` ([os/docs/ci.md](../os/docs/ci.md), "Getting a run on a work branch"), or run `base.yml` by hand with `kernel` set to `rouge` (the default) or `fdsdk`. Integrity tests follow on x86_64. To rerun only the tests against an existing base run's images, run `integrity.yml` by hand with `run-id` (and `only` for a subset).
 
 **Locally, on a Linux machine with podman** (an OrbStack machine works for building and sealing). This recipe was run in week three on aarch64 in the owner's OrbStack machine, starting from images built in CI (section 9.3):
 

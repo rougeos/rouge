@@ -124,7 +124,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 
 | Workflow | When it runs | What it does |
 | --- | --- | --- |
-| [base.yml](../.github/workflows/base.yml) | Pushes to `main` and pull requests that change `os/` (but its Markdown) or one of the base, integrity, accounts, updates, lab and dev workflows; by hand | Builds the images and the sealing tools on both architectures, and lints and measures them. Then it calls, on x86_64, `integrity.yml` twice (the groups that boot only the TEST image, then those that boot a product image), `accounts.yml`, `updates.yml` and `lab.yml`; and `dev.yml` once per architecture. |
+| [base.yml](../.github/workflows/base.yml) | Pushes to `main` or to a work branch `base/<name>`, and pull requests, that change `os/` (but its Markdown) or one of the base, integrity, accounts, updates, lab and dev workflows; by hand | Builds the images and the sealing tools on both architectures, and lints and measures them. Then it calls, on x86_64, `integrity.yml` twice (the groups that boot only the TEST image, then those that boot a product image), `accounts.yml`, `updates.yml` and `lab.yml`; and `dev.yml` once per architecture. |
 | [integrity.yml](../.github/workflows/integrity.yml) | Called by `base.yml`; by hand with a base run's ID | Seals, installs and runs `integrity.py`, one job per group, then a verdict. |
 | [accounts.yml](../.github/workflows/accounts.yml) | Called by `base.yml` (short mode); by hand (full mode) | Runs `accounts.py`. |
 | [updates.yml](../.github/workflows/updates.yml) | Called by `base.yml`; by hand | Runs `updates.py` against images served from a local registry. |

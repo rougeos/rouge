@@ -14,14 +14,13 @@ It asks GitHub for nothing by itself: all agents read one answer, the hundred ne
 
 ## Getting a run on a work branch
 
-`base.yml` runs on pushes to `main` and on pull requests. A work branch (`base/<name>`) that needs builds adds its own name to `on.push.branches` in `base.yml`, **on that branch only**:
+`base.yml` runs on pushes to `main`, on pushes to a work branch (`base/<name>`) and on pull requests; `accounts-root.yml` runs on the same pushes when they change `os/accounts`. A branch adds nothing to a workflow to get its runs (until 2026-12-24 each added its own name to the push trigger, which was the largest single source of merge conflicts, task T1389).
 
-```yaml
-  push:
-    branches: [main, base/<name>]
-```
+- A push that needs no build says `[skip ci]` in its head commit's message.
+- A push that needs only some jobs names them there ("Naming the jobs a push wants", below).
+- A push without either runs everything, so agents push once, when the work is ready.
 
-The line is taken out again when the branch is merged. A new push to the branch cancels the branch's run in progress, tests included, so push once per round, or mark a commit that needs no build `[skip ci]`. A cancelled run can leave an empty or partial cache entry behind: check the branch's entries after one (`gh api 'repos/rougeos/rouge/actions/caches?ref=refs/heads/base/<name>'`). On `main` a run in progress is never cancelled, and since 2026-12-21 runs there go one at a time with at most one waiting: a push that arrives during a run waits for it, and a newer push replaces the one that waits (GitHub shows the replaced run as cancelled; the run that follows covers its changes). A push that changes only Markdown under `os/` starts no run, on any branch. The reasons and the measurement are in the workflow, above its `concurrency:` block.
+A new push to the branch cancels the branch's run in progress, tests included. A cancelled run can leave an empty or partial cache entry behind: check the branch's entries after one (`gh api 'repos/rougeos/rouge/actions/caches?ref=refs/heads/base/<name>'`). On `main` a run in progress is never cancelled, and since 2026-12-21 runs there go one at a time with at most one waiting: a push that arrives during a run waits for it, and a newer push replaces the one that waits (GitHub shows the replaced run as cancelled; the run that follows covers its changes). A push that changes only Markdown under `os/` starts no run, on any branch. The reasons and the measurement are in the workflow, above its `concurrency:` block.
 
 A branch's runs restore `main`'s cache entries and save their own (below); a branch never saves a second copy of the freedesktop-sdk artifacts that `main` already holds.
 
