@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:36Z
-blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
+updated: 2026-12-24T12:21Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T1129
 ---
 
@@ -36,3 +36,4 @@ Give the existing app calculation an input from only the application measurement
   - Signed d767ace13 for Kit review. In my Linux arm64 trial all 693 applicable checks passed, including the three additions. The native decoder was unavailable. All 46 Store recordings matched.
 - 2026-12-24T10:35Z blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
 - 2026-12-24T10:36Z The final combined arm64 rerun also passed 693 checks and 156 generated account combinations. To clarify the skip in both trials, the test for a system without picture support does not apply on Linux.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.

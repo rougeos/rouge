@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:07Z
-blocked: Waiting for the shared run on both Linux targets and comparison with main.
+updated: 2026-12-24T12:21Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T797
 ---
 
@@ -36,3 +36,4 @@ Keep the original in place. A published copy remains complete with the same numb
   - Only the 24 copies with relocated destination folders changed their result and kept an alert visible. All 48 had the same calls and disk contents. All 96 move and Undo records stayed identical.
   - The extra check can confirm only the destination folder. Kit does not give Files the identity of a newly copied file.
 - 2026-12-24T11:07Z blocked: Waiting for the shared run on both Linux targets and comparison with main.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.

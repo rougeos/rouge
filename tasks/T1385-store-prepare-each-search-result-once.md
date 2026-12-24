@@ -5,8 +5,8 @@ status: in-progress
 owner: Store agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:26Z
-blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
+updated: 2026-12-24T12:21Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T1382
 ---
 
@@ -33,3 +33,4 @@ Check ordinary and reverse completion order, partial sources, an earlier search 
 - 2026-12-24T10:23Z Review confirmed the keys belong to a single language and inventory reading. Empty and late batches keep the stable source order. The new French and Turkish test and all prior cases passed on Linux arm64 in T1388. All 46 mounted Store results match the prior candidate exactly.
 - 2026-12-24T10:26Z I repeated all 46,692 comparisons. All 32 multi-source pairs used less CPU. The eight-source medians saved 8.36 and 8.39 ms on this run. Replacement and unmount left zero prior rows. Signed e802b3906 for Kit.
 - 2026-12-24T10:26Z blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.

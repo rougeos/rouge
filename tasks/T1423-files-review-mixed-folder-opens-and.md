@@ -5,7 +5,7 @@ status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:46Z
+updated: 2026-12-24T12:20Z
 parent: T632
 ---
 
@@ -28,6 +28,8 @@ T1326 checked which folders the browser accepts before delivery. The next OS bui
   - The median rose about 0.3 percent, within the 10 percent limit. Both drew the pending state. The first commit took 150.6 versus 148.9 ms. The figures say nothing about the first populated row or starts on arm64.
 - 2026-12-24T11:46Z checked: Compare the start times and any additional failures with the reference. Record missing evidence or a regression and route it to the team that owns it.
 - 2026-12-24T11:46Z done
+- 2026-12-24T12:20Z Correction from T1438. I misread the word pending in the two startup summaries. It describes the renderer choice at the time of sampling. Neither report identified the content in that frame.
+  - The 201.0 ms and 200.4 ms medians are still valid for first frame. Neither is a measurement of time to the first correct folder listing.
 
 ## Result
 

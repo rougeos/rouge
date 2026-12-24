@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:19Z
-blocked: Waiting for the next joint build after 1bd7fb761, both hosted Linux targets and comparison with main. The design remains with T797.
+updated: 2026-12-24T12:21Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T1376
 ---
 
@@ -38,3 +38,4 @@ Keep the interface and the transfer queue unchanged. A fresh press can start a n
 - 2026-12-24T10:15Z blocked: The approved controller patch awaits the joint local Linux trial, both hosted targets and comparison with main. No visual wiring yet.
 - 2026-12-24T10:19Z Signed dd17795b1 on 1bd7fb761 and gave it to Kit after checking the tested Files tree. The local Linux arm64 run started after 171 seconds in the queue. With T1375 it passed 670 checks with one skip plus 23 app removal checks. The 18 first window identities and 20 Open results stayed correct.
 - 2026-12-24T10:19Z blocked: Waiting for the next joint build after 1bd7fb761, both hosted Linux targets and comparison with main. The design remains with T797.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.

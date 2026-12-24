@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:32Z
+updated: 2026-12-24T12:21Z
 blocked: Both builds passed. Awaiting the Kit landing of 1bd7fb761 and comparison with main.
 parent: T118
 ---
@@ -47,3 +47,4 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
   - All three competing first-folder requests per target showed the correct listing, with none empty or from the previous folder. Desktop 51562476324 passed as well. The main checkout does not yet contain the five code changes.
 - 2026-12-24T10:59Z blocked: Both builds passed. Awaiting the Kit landing of 1bd7fb761 and comparison with main.
 - 2026-12-24T11:32Z I compared all five original patches with the copies in the shared branch. All matched and there were no subsequent Apps changes through 1bd7fb761. The ten independent changes in T1388 are already running against it.
+- 2026-12-24T12:21Z T1388 has now passed with all five changes on 59361cc84. T1426 can deliver the four Files changes on the existing framework pending its x86_64 result. Only Preview needs Kit T426.

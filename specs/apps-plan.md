@@ -10,8 +10,9 @@ Start with the parts that other apps need to work. A risk of losing a document t
    - T1431 checks document Open in a window where the current folder has moved and the new listing has yet to arrive.
    - T1432 checks the whole group before sending document paths to another app.
    - T1434 follows replies that arrive after a save replaces a document inside the same folder.
-   - In T1423 the installed browser on x86_64 refused a mixed request without changing folders. The first frame took 201 ms at the median. It still showed a pending state.
-   - T1438 checks what the startup measurement calls pending and how to time the first correct folder listing.
+   - T1440 checks overlapping Open and Save requests on a private test bus before any window is shown.
+   - In T1423 the installed browser on x86_64 refused a mixed request without changing folders. The first frame took 201 ms at the median. The log did not record its contents.
+   - T1438 separates the renderer label from the first correct folder listing. Measure when the intended entries actually appear.
 2. **Prove the app lifecycle on the image.** Prioritize installation and management across Store, Settings and Files (T118). The installed read-only check (T1330) and the Store controller’s Install, Update and Remove trial (T1349, OS T1335) passed on both architectures. Compare what starts, what remains on disk and what each app reports. Keep the five apps below moving together while designs are under review.
    - T1415 covered a fresh arm64 guest. The accounts job covered x86_64. Check the Store window separately.
    - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.
@@ -48,6 +49,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1425 checks list, grid and column thumbnail sizes against the image’s JPEG and PNG readers while Quick Look holds the selected picture.
   - T1433 measures the proposed 32 MiB thumbnail allowance as browsing switches between all three sizes.
   - T1437 checks the original before cached pixels reach a row. No user cache writes until the pending policy is settled.
+  - T1439 measures outstanding pixel buffers when two windows keep scrolling while the thumbnail store is slow.
 - **Navigate and edit.** Follow standard folders (T658), preserve sidebar width (T875), recover from a failed listing (T866) and check the installed assistive reader (T1105). Review creating and renaming folders (T634) and Open With (T644). T1207 covers a window whose position in Home cannot be saved.
 - **Manage apps.** Before moving an app to Trash, offer to keep or delete its data (T771). The current service keeps data. Require OS T770 and Kit T1331 before offering deletion. Check an interrupted recovery copy (T1155).
 - **Copy and move.** Show measured speeds in collapsed, grouped and separate views (T797, T1153). Keep unfinished work reachable after the last browser closes (T856, Kit T820). Review interrupted copies (T881), folder publication (T1163), stopping partway (T1170) and the original after moving across disks (T1297).

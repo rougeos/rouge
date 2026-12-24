@@ -5,8 +5,8 @@ status: in-progress
 owner: Store actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:26Z
-blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
+updated: 2026-12-24T12:21Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T508
 ---
 
@@ -32,3 +32,4 @@ Keep the independent search results and do not infer a mismatch from a missing f
 - 2026-12-24T10:24Z checked: Compare the service’s reasons for missing fields with a missing entry. Exercise a valid sparse entry and the loss and return of a listing through the page and icon controllers.
 - 2026-12-24T10:26Z I checked the missing reasons against the service and both new tests on Linux arm64. The 128 px image was released and a late completion could not replace the restored picture. The small result stayed available. Signed 25eae65bb for Kit.
 - 2026-12-24T10:26Z blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:32Z
-blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
+updated: 2026-12-24T12:21Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T1356
 ---
 
@@ -36,3 +36,4 @@ Keep separate hard links, copies and unrelated moves working. Release even on fa
 - 2026-12-24T09:34Z blocked: Awaiting the Kit build after joint-j0. Both hosted targets and main comparison remain.
 - 2026-12-24T11:32Z Matched the reviewed changes to 37b4f14f7 in T1373. The Apps code was unchanged through 1bd7fb761. Both targets passed 808 app tests and the same 65 Files window checks in run 51562471688.
 - 2026-12-24T11:32Z blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.

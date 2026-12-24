@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:48Z
-blocked: Waiting for the shared Kit run with T1391 on both Linux architectures, then comparison with main.
+updated: 2026-12-24T12:21Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T1391
 ---
 
@@ -34,3 +34,4 @@ Keep outstanding work bounded while switching rows in one folder. A new group sh
 - 2026-12-24T10:46Z blocked: Waiting for the shared Kit run with T1391 on both Linux architectures, then comparison with main.
 - 2026-12-24T10:48Z I repeated the scrolling and closing trials. One delayed read and one directory handle remained, down from twelve of each in T1399. The last group received its 24 results with no late callbacks. The extra handle for the final check closed.
   - The updated reader kept the advantage of short rounds during a full scan. The visible tail row took a median 0.63 ms in five trials against 149.6 ms with the entire listing requested upfront.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.

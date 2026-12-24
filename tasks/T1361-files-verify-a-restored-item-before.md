@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:32Z
-blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
+updated: 2026-12-24T12:20Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T1355
 ---
 
@@ -37,3 +37,4 @@ Keep an unconfirmed move distinct from a refusal that leaves Undo available. Cov
 - 2026-12-24T11:32Z Matched the reviewed changes to b423c8fd1 in T1373. The Apps code was unchanged through 1bd7fb761. Both targets passed 808 app tests and the same 65 Files window checks in run 51562471688.
 - 2026-12-24T11:32Z checked: Exercise the normal and numbered cases including byte names, a refused request, and a late reply. Review both Linux targets and the integration with T1355.
 - 2026-12-24T11:32Z blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
+- 2026-12-24T12:20Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.

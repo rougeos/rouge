@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:02Z
-blocked: Awaiting shared Linux runs on both targets and comparison with main. T1410 covers the design separately.
+updated: 2026-12-24T12:21Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T1405
 ---
 
@@ -34,3 +34,4 @@ Recheck the location before reporting confirmation. Keep a successful native mov
 - 2026-12-24T11:02Z Reviewed the three files and signed f6025c70b on kit/t1409-files-move-destination. The current folder is reopened only after an otherwise confirmed move. A failed check keeps the move complete and the result available.
   - With all eight earlier changes, Linux arm64 passed 698 checks including four new cases. One test requires a missing picture helper and was skipped. I compared 96 mounted traces with the original. Only the eight false confirmations and the corresponding window reasons changed. The 28 correct ones held.
 - 2026-12-24T11:02Z blocked: Awaiting shared Linux runs on both targets and comparison with main. T1410 covers the design separately.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.

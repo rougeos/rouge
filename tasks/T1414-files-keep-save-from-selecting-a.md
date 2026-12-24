@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:23Z
-blocked: T1388 needs both hosted Linux results and a comparison with main. The installed chooser stays with T659.
+updated: 2026-12-24T12:21Z
+blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
 parent: T659
 ---
 
@@ -37,3 +37,4 @@ Use the browser’s existing way to confirm the created folder when possible. If
 - 2026-12-24T11:23Z Reviewed the exact patch and verified signed commit 00bf00a32 on kit/t1414-save-folder. An unavailable helper can fall back to a single creation only after rechecking the open parent and the cache. An uncertain write never retries.
   - My combined Linux arm64 run passed strict types, structure and 859 tests, with two skips. All 54 two-window trials matched the expected disk state. Only the three wrong selections changed.
 - 2026-12-24T11:23Z blocked: T1388 needs both hosted Linux results and a comparison with main. The installed chooser stays with T659.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
