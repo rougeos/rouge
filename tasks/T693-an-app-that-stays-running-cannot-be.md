@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:39Z
+updated: 2026-12-24T02:15Z
 blocked: ten starts and quits of Files in a row on an image that holds it (the base system's side, at its next pin)
 ---
 
@@ -59,3 +59,11 @@ A person gets there by quitting and opening Files four times in a minute, or aft
   - How it is known that the first press was not handled: there is no first. A press is sent once, to the next process. The unit's state was not used: it cannot tell an app that crashed before the press from one that the press crashed.
   - Known limit: a crash in the moment between the look and the call is answered "not known", as today, and nothing is sent again.
   - Measured on two hosted runners, which write a crashed program out through the same service as our image: that state covers the whole time from the crash until the name is free, 0.4 to 0.5 s for a program of 300 MB and 1.9 to 3.4 s for one of 1.5 GB.
+- 2026-12-24T01:57Z The press after a crash, first check (gh-51484308561): a file opened in an app of ours that has just crashed, its 400 MB being written out, goes to the app's next process, once, in three runs of three (0.4 s of waiting). The opener's other tests pass, and the launches and lifetime parts but for one line.
+  - That line is mine: a process that has ended and is not reaped yet was called dying. Nothing came of it, but it waited where it need not; repaired. The run with the look taken out said nothing, for a mistake in my job's script. Both again now.
+- 2026-12-24T02:15Z The second item (a press right after a crash) is checked at 56ded5310 on kit/t693-dying-owner, hosted job gh-51487112615.
+  - The opener's tests twice: 34 pass, 0 fail, 1 skipped each time; the press while the crashed app is still there goes to its next process, once.
+  - The launches part: no failure. The four not judged need rights that the hosted machine does not give.
+  - With the look at the dying process taken out, that one test fails, and no other.
+  - The process that has ended and is not reaped yet is no longer called dying: the check that found it passes.
+  - Ready to land; it needs no renderer pin.

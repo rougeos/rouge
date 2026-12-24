@@ -5,7 +5,7 @@ status: in-progress
 owner: Files browser agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:40Z
+updated: 2026-12-24T02:50Z
 blocked: Waiting for integration in the shared Kit checks, both targets and an idle running window.
 parent: T866
 ---
@@ -38,3 +38,4 @@ In Kit T1086 a Files window showing a missing Home sent another redraw every two
 - 2026-12-24T00:34Z blocked: Waiting for integration in the shared Kit checks, both targets and an idle running window.
 - 2026-12-24T00:35Z Kit is trying the signed patch with T1086 in a separate hosted run. Leave a missing folder on screen for 22 seconds, record the idle collection and redraws, then create the folder and verify the file appears.
 - 2026-12-24T00:40Z Kit reported the running arm64 result from trial 51474303687 at 482a9729f. The missing folder message stayed still for 22 seconds with one memory collection after 15 seconds. On the next two-second retry the file appeared in one update, followed by 25 seconds with no redraw. Joint Linux checks and landing remain open.
+- 2026-12-24T02:50Z Verified that 9afc139f0 in kit/joint-g0 carries the reviewed 7c9a15420 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.

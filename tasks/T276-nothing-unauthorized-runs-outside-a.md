@@ -1,11 +1,11 @@
 ---
 id: T276
 title: Nothing runs outside the sandbox but the system's own programs (D413): measure, then propose how
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T02:29Z
+updated: 2026-12-24T02:54Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ First a measurement, then a proposal for the owner (Q170).
   - So what "authorized" means is settled. What is open is how it is enforced.
   - A first look at main's image on the x86_64 test machine: a program copied to a place where a person can write starts, in all five places tried. The kernel's execution policy (IPE) is not built in; fs-verity is.
 - 2026-12-24T02:29Z reworded the title; it was: Nothing unauthorized runs outside a sandbox: measure, then propose
+- 2026-12-24T02:30Z started
+- 2026-12-24T02:30Z Measurement started: reading the image's config and booting a VM of a recent green base run.
+- 2026-12-24T02:31Z VM disk being built from main run 51476171720 (aarch64 TEST image, Secure Boot off in this VM). Plan: places and ways in; noexec trial; BPF LSM trial for telling the system's files and sandboxes apart.
+- 2026-12-24T02:38Z Read: the upstream execution policy (IPE) judges a file by dm-verity volume or fs-verity file, and for our composefs root that means the data file under the overlay; it has no notion of who is running or of a sandbox. It is not built into our kernel.
+- 2026-12-24T02:54Z Tried in the VM: a copied program starts in every folder the person can write; noexec there also stops the dynamic loader and preload, but breaks Flatpak and a container's mounted project folder, and is passed by the person's own tmpfs or overlay in a user namespace, or a memfd. A trial BPF LSM gate (file must be on the root's filesystem) passes none of those, breaks Flatpak and Podman, and can let one root-made cgroup through.

@@ -1,11 +1,11 @@
 ---
 id: T517
 title: CPU painter: a blurred layer inside a stage is redrawn whole on any change (checks, the canvas without a GPU)
-status: queued
-owner: coordinator
+status: in-progress
+owner: t517-blur-share
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:19Z
+updated: 2026-12-24T02:39Z
 ---
 
 ## Goal
@@ -22,3 +22,12 @@ The costly path is our own fork commit (the CPU painter drawing a backdrop blur 
 
 - [ ] Measured first: what share of our check suites' time and of the canvas's idle cost this path is; if small, closed with that number
 - [ ] If worth it: the fix as a proposed fork patch with a count of repainted tiles as its check and the picture suite byte-identical
+
+## Log
+
+- 2026-12-24T02:35Z started
+- 2026-12-24T02:35Z assigned: t517-blur-share
+- 2026-12-24T02:39Z Method, before any job is spent.
+  - A build of the renderer at the pin made for the measurement only (patch kept in the worktree, never landed): around the prerender and composite of a buffered layer that holds a backdrop blur it counts wall and processor time, and compares the layer's tile hashes with the last frame's, to say how much a kept buffer could have skipped. Every frame of the CPU painter writes one line.
+  - Whole suites on hosted arm64 runners, not samples: behaviour 1 to 4, conformance, unit-pictures, one job each, each repeated. Ceiling for the wall share: all time of every frame that drew such a buffer, against the suite's wall time.
+  - The canvas at rest: every entry, then Messages for 30 s three times, RUNE_CPU_FIRST=only.

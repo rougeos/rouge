@@ -50,6 +50,10 @@
 # sign-in (T341). And the portal's front end: the
 # desktop's name, and a memory limit (T341).
 #
+# And how long a person's programs have to end, whatever stops them: 5 s
+# each, 30 s for all of them together, in place of systemd's 90 s and 120 s
+# (T878).
+#
 # And a setting of PID 1: a higher limit on how often it reads the mount
 # table, which held the ESP's mount back for about a second at every boot
 # (T096, spec 24 section 12.11).
@@ -80,6 +84,9 @@ config:
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
   - install -Dm644 50-rouge-nsresourced-not-in-userdb.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-nsresourced.socket.d/50-rouge-nsresourced-not-in-userdb.conf"
   - install -Dm644 50-rouge-mpris-proxy-stop.conf "%{install-root}%{indep-libdir}/systemd/user/mpris-proxy.service.d/50-rouge-mpris-proxy-stop.conf"
+  - install -Dm644 50-rouge-user-stop.conf "%{install-root}%{indep-libdir}/systemd/user.conf.d/50-rouge-user-stop.conf"
+  - install -Dm644 50-rouge-user-manager-stop.conf "%{install-root}%{indep-libdir}/systemd/system/user@.service.d/50-rouge-user-manager-stop.conf"
+  - install -Dm644 50-rouge-session-stop.conf "%{install-root}%{indep-libdir}/systemd/system/session-.scope.d/50-rouge-session-stop.conf"
   - install -Dm644 50-rouge-app-tmp.conf "%{install-root}%{indep-libdir}/systemd/user/app-.service.d/50-rouge-app-tmp.conf"
   - install -Dm644 50-rouge-app-tmp-folders.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
   - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"

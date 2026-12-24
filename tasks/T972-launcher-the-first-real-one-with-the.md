@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:24Z
+updated: 2026-12-24T02:35Z
 ---
 
 ## Goal
@@ -23,12 +23,12 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 ## Done when
 
 - [x] One page on how it is built: the part, the surface, the key and who hears it, where it stands with and without a dock, what is kept warm, and how the time from the key to the picture is measured. Read by the coordinator before code
-- [ ] The key opens the panel with the field ready to type; Escape, the key again and a press outside close it
-- [ ] The grid and the results show the real installed apps, and an app installed or removed while it is open appears or goes
-- [ ] Return and a click start the app with the press's token, so that its window comes forward, and an app that cannot start says so
-- [ ] A list on the screen never changes under a selection the person has moved (D175)
+- [x] The key opens the panel with the field ready to type; Escape, the key again and a press outside close it
+- [x] The grid and the results show the real installed apps, and an app installed or removed while it is open appears or goes
+- [x] Return and a click start the app with the press's token, so that its window comes forward, and an app that cannot start says so
+- [x] A list on the screen never changes under a selection the person has moved (D175)
 - [ ] Measured on the CPU painter and on a GPU: from the key to the first picture, and from a letter to its results, with 40 and with 500 apps
-- [ ] Checks under our compositor, each seen to fail first
+- [x] Checks under our compositor, each seen to fail first
 
 ## Log
 
@@ -99,3 +99,13 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - A trial merge onto today's main, on no branch: one conflict, in the list of changes, where both sides stay.
   - Main changed nothing in the compositor since the fifth tree. It did change the framework's window code (T820), and the launcher's five parts have not run with that yet.
 - 2026-12-24T01:24Z In the sixth joint tree already, so nothing is to be merged from its own branch. The entry before this one had missed that.
+- 2026-12-24T02:26Z The first real launcher is on main in 75fefd574: the desktop's own panel, opened by a key. From the key to the screen 17 to 18 ms with 40 and with 500 apps, without a card; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS). It reaches an image with the next pin.
+- 2026-12-24T02:26Z checked: The key opens the panel with the field ready to type; Escape, the key again and a press outside close it
+- 2026-12-24T02:26Z checked: The grid and the results show the real installed apps, and an app installed or removed while it is open appears or goes
+- 2026-12-24T02:26Z checked: Return and a click start the app with the press's token, so that its window comes forward, and an app that cannot start says so
+- 2026-12-24T02:26Z checked: A list on the screen never changes under a selection the person has moved (D175)
+- 2026-12-24T02:26Z checked: Checks under our compositor, each seen to fail first
+- 2026-12-24T02:26Z On main (f05e85419), with the same files as the trees that were tested.
+  - One item is open: the times with a graphics card, with 40 and with 500 apps. They need the test PC, which is the coordinator's to run; asked.
+- 2026-12-24T02:26Z Corrected: the times on the test PC are the base system's coordinator's to run, by the launcher's page. The kit coordinator is asked who sends the request.
+- 2026-12-24T02:35Z The coordinator asked for one script that measures the launcher with a graphics card, with 40 and with 500 apps, in a session of the image. Writing it.

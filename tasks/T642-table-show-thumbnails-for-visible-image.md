@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:00Z
+updated: 2026-12-24T02:01Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T524
@@ -180,3 +180,6 @@ Lean: 3
   - The border follows the picture's shape; looked at off screen in light and dark, on gray and on the accent. Types clean, the package's plain tests pass.
   - The comparisons and their settings are removed, and the documents say again what main says.
   - Waiting for the owner's word that the look is right; then main is merged in and the checks run.
+- 2026-12-24T02:01Z The check of what small pictures leave (decoded-pixels.small.gone) was red once on the sixth tree, with nothing kept: what is in use is 0.32 to 0.44 MiB on it and on main, 80 turns.
+  - The process's own figure moves by itself since the checks start an app with two memory pools, as the image does: 0 to 5.4 MiB in 10 turns, against 0.4 to 0.7 with the usual number, in turns in one job (gh-51486422504).
+  - The check now judges what is in use, at most 1 MiB; a planted leak fails it, which the old limit of 8 would have let through.

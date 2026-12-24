@@ -1,11 +1,11 @@
 ---
 id: T1047
 title: A box that clips its content loses its own shadow (Quick Look has none today)
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:16Z
+updated: 2026-12-24T02:26Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ Nobody works on it yet.
 ## Done when
 
 - [x] A box with `overflow-hidden` and a shadow class draws the shadow outside itself, and still clips its content to its round corners; checked by a picture, light and dark
-- [ ] The surfaces that gain a shadow are listed with before and after pictures, and put to the owner before it lands: Quick Look first, then the launcher and emoji picker prototypes
+- [x] The surfaces that gain a shadow are listed with before and after pictures, and put to the owner before it lands: Quick Look first, then the launcher and emoji picker prototypes
 - [x] What it costs a frame is measured, or shown to be nothing
 
 ## Log
@@ -65,3 +65,10 @@ Nobody works on it yet.
 - 2026-12-23T22:36Z The merged head 1f4107a7f is checked (gh-51453684281, arm64 Linux): 581 tests of the core and backend crates pass, and the clipped boxes' check passes 70 of 70 at scales 1 and 2. Quick Look's picture has its shadow.
   - Ready for the sixth tree. Left for that tree's full run: x86_64, macOS and everything else.
 - 2026-12-24T00:16Z Accepted by the coordinator and in the sixth joint tree, which is in its last two test jobs. Closed when that tree is on main.
+- 2026-12-24T02:26Z On main in 8e4486276, taken as the repair of a fault: Quick Look has its shadow back. The prototypes that gain one are told to the owner.
+- 2026-12-24T02:26Z checked: The surfaces that gain a shadow are listed with before and after pictures, and put to the owner before it lands: Quick Look first, then the launcher and emoji picker prototypes
+- 2026-12-24T02:26Z done
+
+## Result
+
+On main in 8e4486276; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS).

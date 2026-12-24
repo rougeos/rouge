@@ -139,6 +139,7 @@ reference; the parts dated in their text are records.
 | [proposals/app-commands-on-the-desktop.md](proposals/app-commands-on-the-desktop.md) | An app's commands in the desktop's launcher and in a list of every shortcut (T741): what an app says, who may ask, how one is run; nothing built |
 | [proposals/live-scene-values.md](proposals/live-scene-values.md) | A scene's numbers changed while it runs, for a design round (T295); not built |
 | [proposals/hyphens.md](proposals/hyphens.md) | A hyphen where a word longer than its line is cut (T958): the soft hyphen, which is drawn; and patterns by language, their data, licenses and sizes |
+| [proposals/kept-props.md](proposals/kept-props.md) | What the core keeps of what it was sent, weighed: a list's records, equal class lists, the other props (T1100); not built |
 | [screen-corners.md](screen-corners.md) | A look to try: the whole desktop rounded at its corners (T133) |
 
 ## The design language

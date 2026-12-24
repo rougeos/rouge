@@ -23,12 +23,18 @@ with its next piece of work, and reads the result when it is ready. The workflow
    ```sh
    kit/tests/tools/ci status            # newest run of this branch: queued, running, passed, failed
    kit/tests/tools/ci status main       # of another branch
-   kit/tests/tools/ci wait              # blocks until the arm64 and macOS jobs have ended; exits 1 if one failed
+   kit/tests/tools/ci wait              # blocks until the arm64 and macOS jobs have ended, or the first is red; exits 1 if one failed
+   kit/tests/tools/ci wait --rest       # blocks until they have all ended, red or not
    kit/tests/tools/ci wait --all        # blocks until the whole run has ended, x86_64 included
    kit/tests/tools/ci x86               # a new run of the branch with the x86_64 jobs (below)
    kit/tests/tools/ci macos             # ... with the macOS job, and its checks on macOS 27 too; `ci all` with both
    kit/tests/tools/ci pictures shots    # pictures (arm64) of the newest finished run, into build/shots
    ```
+
+   A `wait` ends at the first red job and says what still runs, so that you can begin with what is
+   red (T1127: over three days the first red job had ended 8 minutes before the last one, at the
+   median). A push cancels the run, and 51 of 176 red runs had two red jobs or more: read the rest
+   with `wait --rest` before you push.
 
    `status` lists every job with its result and time and, for a failed job, its FAIL lines
    pulled from the job's log. The API allows 5,000 calls an hour for the one account every agent shares, and when

@@ -1,0 +1,43 @@
+[
+  {
+    "parameters": {
+      "apps": [
+        {
+          "id": "org.rouge.Test",
+          "name_missing": "not-given",
+          "version_missing": "not-given",
+          "source": "rouge-test",
+          "commit": "1111111111111111111111111111111111111111111111111111111111111111",
+          "disk": 1536,
+          "place": "account",
+          "in_image": false,
+          "running": false,
+          "update": false
+        }
+      ],
+      "image_apps": "not-known",
+      "shared_disk": 24908800,
+      "sources": [
+        {
+          "name": "flathub",
+          "title": "Flathub",
+          "ours": false,
+          "state": "on",
+          "branch_missing": "not-given",
+          "catalogue_missing": "never-fetched"
+        },
+        {
+          "name": "rouge-test",
+          "title": "The test",
+          "ours": false,
+          "state": "on",
+          "branch_missing": "not-given",
+          "catalogue": {
+            "path": "/home/u2/config/flatpak/appstream/rouge-test/x86_64/active",
+            "asked": 1798027200
+          }
+        }
+      ]
+    }
+  }
+]

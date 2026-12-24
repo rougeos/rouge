@@ -684,7 +684,7 @@ The recommendation is the first. For one person the larger risk is losing the ke
 
 **Shape of the release workflow.** Every job runs on a GitHub-hosted runner, a fresh virtual machine. Self-hosted runners are not used: GitHub says they "should almost never be used for public repositories" ([GitHub, secure use](https://docs.github.com/en/actions/reference/security/secure-use)).
 
-1. **`build-a` and `build-b`.** Two independent unsigned builds, as `repro.yml` does today. No secrets.
+1. **`build-a` and `build-b`.** Two independent unsigned builds. No secrets. Nothing does this today: since 2026-12-24 `repro.yml` compares piece by piece and a day later (6.11, open).
 2. **`agree`.** Compares them and outputs the agreed digests (6.11).
 3. **`plan`.** Writes a one-page summary: the commit, the agreed digests, the security version, and the diff of the signing workflow, the signing scripts and the tools image since the last signed release, with any change in those shown first. No secrets. This is what the owner reads before approving.
 4. **`sign`**, with `environment: release-signing`:
@@ -919,6 +919,7 @@ What a developer mode might still mean is access to the host, such as a shell. T
 Signatures are outside the reproducible payload by definition ([01](01-base-system.md) section 4, item 6). The pipeline keeps them separable:
 
 1. **Build twice, unsigned,** on independent runners. Compare. **Only an agreed digest goes to signing.**
+   - *Open, to be settled before the first real signature (T264):* how the release does this. Two whole builds no longer fit a hosted job, so the daily check builds each piece of `main` once more, after `main` has made it ([08](08-base-build.md) section 11). A release could sign only an image whose every piece has a verdict from that check, or build in several jobs itself.
 2. **Sign modules.** The signature is appended to each module file, so stripping it gives back the unsigned file. RSA PKCS#1 v1.5 signatures are deterministic for a given key, so signing the same file twice gives the same bytes.
 3. **Compute the composefs digest** of the tree with signed modules. Build the UKI. Compute the PCR 11 predictions, sign them (`.pcrsig`), then Authenticode-sign the UKI and systemd-boot.
 4. **Assemble the final OCI image** and sign it, as a detached signature beside the image in the registry.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T01:54Z
+updated: 2026-12-24T02:26Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ A measurement first: one app's memory by mapping (the JavaScript runtime, the re
 
 - [x] A table of one app's and one shell piece's memory by what holds it, measured on the image's own build, in kit/docs.
 - [ ] The cuts it shows, each with what it would save and cost, placed in the plan or left with a reason.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -79,3 +79,5 @@ A measurement first: one app's memory by mapping (the JavaScript runtime, the re
 - 2026-12-24T00:14Z Nothing left to do here: the page is read and accepted by the coordinator and is in the sixth tree; the task closes when that tree lands. The collection it proposes is built in T1086, which adds its figures to the same page.
 - 2026-12-24T01:54Z No work is under way here. The task is accepted and closes when the sixth tree lands, whose full run on the exact tree is 51486420154 (the coordinator reads it).
   - Its bench, kit/tests/bench/memory.py, needs one repair in the seventh tree: since T891 Files does not start without a data folder of its own. The repair comes with T1086.
+- 2026-12-24T02:26Z checked: Checked by the coordinator and on main.
+- 2026-12-24T02:26Z The page is on main in ba195bf99. The first cut, two memory pools, is T522; the second is T566.

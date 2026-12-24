@@ -1,11 +1,11 @@
 ---
 id: T1158
 title: Apps service — Distinguish missing system apps from an unreadable inventory
-status: in-progress
+status: done
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T01:50Z
+updated: 2026-12-24T02:53Z
 parent: T1156
 ---
 
@@ -17,8 +17,8 @@ Preserve the repair for account apps. Let consumers distinguish incomplete cover
 
 ## Done when
 
-- [ ] Check absent, readable and unreadable image installations, with and without an account copy. Preserve known account results. No uncertain update or install eligibility should be presented as certain.
-- [ ] Check Look independently of List, including a change between them. Document what older clients can safely consume and tell Kit and Apps how to use it.
+- [x] Check absent, readable and unreadable image installations, with and without an account copy. Preserve known account results. No uncertain update or install eligibility should be presented as certain.
+- [x] Check Look independently of List, including a change between them. Document what older clients can safely consume and tell Kit and Apps how to use it.
 
 ## Log
 
@@ -38,3 +38,7 @@ Preserve the repair for account apps. Let consumers distinguish incomplete cover
   - An image without apps is known: today's answers gain that one field and nothing else.
   - Unit tests (39 and 2) and clippy pass, with the image's folder missing, empty and broken, with and without the app in the account. F14 asks the same of a broken stand-in; two new examples for Kit's tests. The exact answers went to Kit and Apps.
 - 2026-12-24T01:50Z Pushed with T1142 (690c52fa4), full run 51485988783. In a VM F14's checks of it held, with a broken stand-in for the image's apps. Kit's reader (27948c9c3) passes with the interface file and the two examples, as its author says.
+- 2026-12-24T02:53Z Read by the coordinator in the same run; lands on main now.
+- 2026-12-24T02:53Z checked: Check absent, readable and unreadable image installations, with and without an account copy. Preserve known account results. No uncertain update or install eligibility should be presented as certain.
+- 2026-12-24T02:53Z checked: Check Look independently of List, including a change between them. Document what older clients can safely consume and tell Kit and Apps how to use it.
+- 2026-12-24T02:53Z done

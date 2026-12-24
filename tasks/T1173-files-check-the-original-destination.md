@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T02:13Z
+updated: 2026-12-24T02:50Z
 blocked: Awaiting the shared Kit checks on both Linux targets and landing. Visible commands and real windows remain with T797 and T856.
 parent: T797
 ---
@@ -51,3 +51,6 @@ Keep the desktop dialog answer unchanged. The browser stays read-only until the 
 - 2026-12-24T02:12Z blocked: Awaiting the shared Kit checks on both Linux targets and landing. Visible commands and real windows remain with T797 and T856.
 - 2026-12-24T02:13Z The final Linux arm64 controlled tests passed 19/19 in 591 ms. The independent replay passed 64/64 with the same two production sources.
   - With prompt notifications the chooser stayed active. With delayed notifications, both operations rejected the changed folder at admission. Both released the temporary subscription while the canceled read was paused. Review and Linux x86_64 remain.
+- 2026-12-24T02:13Z checked: A confirmed destination starts one group for the exact source entries. Changing the destination during confirmation, after confirmation or before queue admission never starts work in a replacement folder. Cover a missing identity and byte names.
+- 2026-12-24T02:13Z checked: Canceling a request or retiring the source before admission starts no job. Repeated confirmation cannot duplicate the group. Already queued operations outlive the view. Check both copy and move with focused controller and filesystem coverage.
+- 2026-12-24T02:50Z Verified that baddffb8e in kit/joint-g0 carries the reviewed 2f03ab211 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.

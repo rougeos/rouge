@@ -5,9 +5,13 @@
                                                 each job's result, and the FAIL lines of failed jobs;
                                                 then the same in short for the compositor's own run
                                                 (desktop.yml), on arm64 and on x86_64
-    kit/tests/tools/ci wait [--all] [BRANCH]    waits until the jobs that count (arm64 and macOS) have
-                                                ended, x86_64 or not; --all waits for the whole run;
-                                                exits 1 if a job that counts failed
+    kit/tests/tools/ci wait [BRANCH]            waits until the jobs that count (arm64 and macOS) have
+                                                ended, x86_64 or not, or until the first of them is
+                                                red: it says then what still runs; exits 1 if a job
+                                                that counts failed
+    kit/tests/tools/ci wait --rest [BRANCH]     the same, but a red job does not end it: for the rest
+                                                of a red run, before a push that would cancel it
+    kit/tests/tools/ci wait --all [BRANCH]      waits for the whole run, x86_64 included
     kit/tests/tools/ci pictures [BRANCH] DIR    downloads the pictures (arm64) of the newest finished
                                                 run to build/DIR
     kit/tests/tools/ci x86 [BRANCH]             starts a run of the branch as pushed with the x86_64
@@ -46,6 +50,9 @@ WAIT_END = 6 * 3600  # a wait ends after this many seconds, longer than any run
 # The jobs that count can have ended before the x86_64 ones, never sooner than this many seconds after
 # the run's start (18 minutes when all goes well): until then a wait does not ask for the jobs.
 COUNTED_FROM = 12 * 60
+# A job can be red long before: of 176 red runs, one in four had its first red job before those 12
+# minutes, eight before the fourth (T1127).
+RED_FROM = 3 * 60
 UNKNOWN = 3  # exit status when GitHub could not be asked: the run's state is not known
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 LINE = re.compile(r"^(?:\S+Z )?(FAIL\b.*)$")
@@ -200,10 +207,14 @@ def report_desktop(branch):
                 print(f"      {l}")
 
 
+def counts(job):
+    """Whether it decides the run (x86_64 and macOS 27 do not yet)."""
+    return "x86_64" not in job["name"] and not job["name"].startswith("macos-27")
+
+
 def failed(jobs):
-    """The run failed when a job that counts failed (x86_64 and macOS 27 do not count yet)."""
-    return any(j["conclusion"] in ("failure", "timed_out") and "x86_64" not in j["name"]
-               and not j["name"].startswith("macos-27") for j in jobs)
+    """The run failed when a job that counts failed."""
+    return any(j["conclusion"] in ("failure", "timed_out") and counts(j) for j in jobs)
 
 
 # The jobs that decide a run (x86_64, and macos-27 of T1034, report without deciding it). The run's
@@ -222,6 +233,13 @@ def counted_done(jobs):
     if b and b["status"] == "completed" and b["conclusion"] != "success":
         return done("macos (arm64)")  # nothing else on arm64 will run
     return all(done(n) if isinstance(n, str) else (done(n[0]) or all(done(m) for m in n[1])) for n in COUNTED)
+
+
+def to_come(jobs):
+    """The jobs that count and have not ended: those listed, and those listed only once the build has ended."""
+    names = [j["name"] for j in jobs]
+    listed = [j["name"] for j in jobs if j["status"] != "completed" and counts(j)]
+    return listed + [n for n in (c if isinstance(c, str) else c[0] for c in COUNTED) if n not in names]
 
 
 def module(old):
@@ -263,18 +281,25 @@ def main():
             report_desktop(br)
         return 1 if st in ("failed",) and failed(jobs) else 0
     if cmd == "wait":
-        whole = "--all" in rest
-        rest = [x for x in rest if x != "--all"]
+        whole, red_ends = "--all" in rest, "--rest" not in rest
+        rest = [x for x in rest if x not in ("--all", "--rest")]
         br = branch_of(rest)
         run, _ = newest(br, after=time.time())
         # The x86_64 jobs and macos-27 do not decide a run and can end many minutes after the others:
         # nobody waits for them unless asked to.
         def counted(run):
-            return (not whole and run["status"] == "in_progress" and time.time() - seconds(run["run_started_at"]) > COUNTED_FROM
-                    and counted_done(RUNS.jobs(run) or []))
+            if whole or run["status"] != "in_progress" or time.time() - seconds(run["run_started_at"]) <= (RED_FROM if red_ends else COUNTED_FROM):
+                return False
+            jobs = RUNS.jobs(run) or []
+            return counted_done(jobs) or red_ends and failed(jobs)
         run = RUNS.wait(run["id"], WAIT_END, ended=counted) or not_known(f"run {run['id']} has not ended after {WAIT_END // 3600} hours of waiting")
         early = run["status"] != "completed"
         st, jobs = report(run, patient=True)
+        if early and not counted_done(jobs):
+            print(f"  a job that counts is red, and this wait ends with the first. Still running or to come: {', '.join(to_come(jobs))}."
+                  "\n  Read the rest before you push (a push cancels this run): `kit/tests/tools/ci wait --rest`"
+                  "\n  waits for every job that counts. Of 176 red runs, 51 had two red jobs or more.")
+            return 1
         if early:
             print("  the jobs that count have ended: " + ("FAILED" if failed(jobs) else "passed")
                   + "; " + " and ".join(sorted({"macos-27" if j["name"].startswith("macos-27") else "x86_64" for j in jobs if j["status"] != "completed"}) or ["the rest"])
