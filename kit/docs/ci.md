@@ -584,8 +584,8 @@ with a launcher that fails) took 53 s on a hosted arm64 runner (gh-51461795239; 
 the panel's material in its first picture). It is in shard 2, for the compositor.
 
 `surface-material` (T1068: the material of a shell surface, at scale 1 and 2: its corners, its shadow,
-its opaque form, on a curve, closed and opened again) took 34 s on a hosted arm64 runner
-(gh-51461795239) and 23 s on an x86_64 one. It needs the compositor and is in shard 2.
+its opaque form, on a curve, closed and opened again, and shown by another surface) took 48 s on a
+hosted arm64 runner (gh-51470971148). It needs the compositor and is in shard 2.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
