@@ -85,6 +85,8 @@ STARTER = os.path.join(HERE, "app", "dist", "starter.mjs")
 SETTINGS = {"id": "com.rougeos.Settings", "links": ["rouge-settings"]}
 APP, HELD, FIRST, HERE_TOO, LINE, HELD_TOO, FIRST_TOO = (
     {"id": f"com.rougeos.test.Launch{n}"} for n in ("Token", "Held", "First", "Interface", "Line", "HeldToo", "FirstToo"))
+# One that nothing has started when `gio launch` is run of its entry.
+COLD = {"id": "com.rougeos.test.LaunchGio"}
 # The keys, as the input device numbers them, and the secondary button.
 RETURN, KEY_A, BTN_RIGHT = 28, 30, 0x111
 NAME = "kit-launch-token"
@@ -601,6 +603,45 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             wait_for(lambda: not window_of(LINE["id"]), 10)
             by_line = None
 
+        # The entry's Exec, to an app that does not run: the start goes through the unit, which no
+        # program the press started runs, so the window comes forward by the token it hands on.
+        manager = Manager()
+        units_run = []
+        try:
+            manager.on_start = lambda n: units_run.append(subprocess.Popen([unit_script], stdout=subprocess.DEVNULL))
+            cold_entry, unit_script = installed(folder(work, "gio", COLD), COLD)
+            ready, before = person_in_other(), named()
+            click(*by_gio_launch(cold_entry))
+            w = wait_for(lambda: window_of(COLD["id"]), 30, 0.02)
+            time.sleep(STILL_S)
+            w, pid = window_of(COLD["id"]), bus_owner(COLD["id"])
+            check("launch-token.gio-first", ready and manager.owns and w and w["focused"] and windows()[-1]["id"] == w["id"] and named() == before + 1
+                  and [u.pid for u in units_run] == [pid], {"window": w, "good_tokens": [before, named()], "owner": pid, "units": [u.pid for u in units_run]})
+            for u in units_run:
+                u.terminate()
+            wait_for(lambda: not window_of(COLD["id"]), 10)
+            manager.on_start = lambda n: None
+
+            # A link, to Settings as it runs behind the other window.
+            linked = Early(work, "settings", SETTINGS, {**ours, "LIFETIME_HOLD_MS": "0"}, by_bus=False)
+            try:
+                mine_too = wait_for(lambda: window_of(SETTINGS["id"]), 30, 0.02)
+                settings_entry, _ = installed(linked.dir, SETTINGS)
+                ready, before = person_in_other(), len(linked.events("launch"))
+                click(*by_gio_launch(settings_entry, "rouge-settings:apps.defaults"))
+                arrived = wait_for(lambda: len(linked.events("launch")) > before, 30, 0.02)
+                time.sleep(STILL_S)
+                w = window_of(SETTINGS["id"])
+                got = [e.get("launch") for e in linked.events("launch")[before:]]
+                check("launch-token.gio-link", ready and mine_too and arrived and w and w["focused"] and windows()[-1]["id"] == w["id"]
+                      and got == [{"kind": "link", "uri": "rouge-settings:apps.defaults"}], {"got": got, "window": w})
+            finally:
+                linked.stop()
+        finally:
+            manager.close()
+            for u in units_run:
+                u.terminate()
+
         # Last of the window's cases: the other app ends with it. Its window going would bring the one
         # under it forward by itself, so the token is looked for too.
         ready = person_in_other()
@@ -613,42 +654,6 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         time.sleep(STILL_S)
         seen = {"gone": gone, "arrived": arrived, "good_tokens": [before, named()], "state": state(), "wanted": came}
         check("launch-token.window-last", ready and gone and arrived and named() == before + 1 and state() == came, seen)
-
-        # The entry's Exec, to an app that does not run: the start goes through the unit, which no
-        # program the press started runs, so the window comes forward by the token it hands on.
-        app.stop()
-        manager = Manager()
-        units_run = []
-        try:
-            manager.on_start = lambda n: units_run.append(subprocess.Popen([unit_script], stdout=subprocess.DEVNULL))
-            ready, before = person_in_other(), named()
-            click(*by_gio_launch(entry))
-            w = wait_for(lambda: window_of(APP["id"]), 30, 0.02)
-            time.sleep(STILL_S)
-            w, pid = window_of(APP["id"]), bus_owner(APP["id"])
-            check("launch-token.gio-first", ready and manager.owns and w and w["focused"] and windows()[-1]["id"] == w["id"] and named() == before + 1
-                  and [u.pid for u in units_run] == [pid], {"window": w, "good_tokens": [before, named()], "owner": pid, "units": [u.pid for u in units_run]})
-        finally:
-            manager.close()
-            for u in units_run:
-                u.terminate()
-        wait_for(lambda: not window_of(APP["id"]), 10)
-
-        # A link, to Settings as it runs behind the other window.
-        linked = Early(work, "settings", SETTINGS, {**ours, "LIFETIME_HOLD_MS": "0"}, by_bus=False)
-        try:
-            mine_too = wait_for(lambda: window_of(SETTINGS["id"]), 30, 0.02)
-            settings_entry, _ = installed(linked.dir, SETTINGS)
-            ready, before = person_in_other(), len(linked.events("launch"))
-            click(*by_gio_launch(settings_entry, "rouge-settings:apps.defaults"))
-            arrived = wait_for(lambda: len(linked.events("launch")) > before, 30, 0.02)
-            time.sleep(STILL_S)
-            w = window_of(SETTINGS["id"])
-            got = [e.get("launch") for e in linked.events("launch")[before:]]
-            check("launch-token.gio-link", ready and mine_too and arrived and w and w["focused"] and windows()[-1]["id"] == w["id"]
-                  and got == [{"kind": "link", "uri": "rouge-settings:apps.defaults"}], {"got": got, "window": w})
-        finally:
-            linked.stop()
 
         # What each start was given, in turn: a command is given none, and asks for its own.
         wanted = [False] + [True] * (ROUNDS + 1) + [False, True] * COMMANDS + [False, True, True] + [True] * (ROUNDS + 3)

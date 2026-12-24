@@ -31,6 +31,9 @@ from lifetime import sway_close  # noqa: E402
 from launches import BUNDLE, Manager, owner_pid  # noqa: E402
 
 ROUNDS = 10
+# An app takes 10 calls in a second from one caller (launch::MAX_PER_SECOND), and every start here
+# is in one cgroup, so counts as one. A person does not reach that; these rounds would.
+APART_S = 0.15
 KINDS = ["inode/directory", "text/plain"]
 # Two apps of the image: one that opens files, and one that takes links too (its id is the one
 # that may). Both stay with no window, so that a window that opens is the launch's.
@@ -101,7 +104,8 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} "$@" 2>>{shlex.quote(self.err)}
 
     def ran(self):
         try:
-            return open(self.runs).read().splitlines()
+            # A name that is not UTF-8 is among the arguments.
+            return open(self.runs, errors="surrogateescape").read().splitlines()
         except OSError:
             return []
 
@@ -162,6 +166,7 @@ def main():
                 rounds = []
                 for _ in range(ROUNDS):
                     files.close_window() if state == "running" else files.quit()
+                    time.sleep(APART_S)
                     before, t = len(files.events("shown")), time.monotonic()
                     status = launcher(*argv)
                     shown = wait_for(lambda: len(files.events("shown")) > before, 8, 0.01)
