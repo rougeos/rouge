@@ -13,7 +13,7 @@ use kit_core::tree::Tree;
 use serde_json::{Value, json};
 
 fn eval(e: Value, rec: Value) -> Value {
-    Expr::decode(&e).unwrap().eval(&rec.into(), 1_765_800_000_000.0)
+    Expr::decode(&e).unwrap().eval(&rec.into(), 1_765_800_000_000.0).to_value()
 }
 
 #[test]
@@ -33,7 +33,7 @@ fn expressions() {
 
 #[test]
 fn formats() {
-    let n = |x: f64| Value::from(x);
+    let n = |x: f64| Record::from(Value::from(x));
     assert_eq!(format(Format::Bytes, &n(980.0), 0.0), "980 bytes");
     assert_eq!(format(Format::Bytes, &n(34_000_000.0), 0.0), "34 MB");
     assert_eq!(format(Format::Date, &n(0.0), 0.0), "1970-01-01");

@@ -3,15 +3,17 @@
 //! names and a map of its own, 3.4 KB for a file whose record is 235 bytes of text (T1145).
 //!
 //! Here an object is its values in a row and a pointer to its [`Shape`], the names, which every
-//! object with the same names shares. A record is never changed: another takes its place.
+//! object with the same names shares. A batch's text is read straight into this form, with no JSON
+//! object between, and an expression points into it. A record is never changed once it is a list's.
 
-use std::collections::HashMap;
+use std::fmt;
 use std::sync::Arc;
 
+use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, Serializer};
-use serde_json::{Map, Number, Value};
+use serde_json::{Number, Value};
 
-/// The names of an object's fields, in the order of its values: sorted, as a JSON object here is.
+/// The names of an object's fields, in the order of its values: sorted.
 pub type Shape = Arc<[Box<str>]>;
 
 /// A record, or any value in one.
@@ -38,71 +40,7 @@ impl Object {
     }
 }
 
-/// The shapes an interface's records have had, so that a record that comes alone shares the names of
-/// those before it.
-#[derive(Debug, Default)]
-pub struct Shapes {
-    known: HashMap<u64, Vec<Shape>>,
-    /// How many are known, and how many may be before those no record has are let go.
-    count: usize,
-    limit: usize,
-}
-
-/// Fewer than this are never looked through.
-const FEW_SHAPES: usize = 64;
-
-impl Shapes {
-    pub fn len(&self) -> usize {
-        self.count
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.count == 0
-    }
-
-    fn of(&mut self, object: &Map<String, Value>) -> Shape {
-        let hash = hash(object.keys().map(String::as_str));
-        let same = |s: &&Shape| s.len() == object.len() && s.iter().zip(object.keys()).all(|(a, b)| **a == **b);
-        if let Some(shape) = self.known.get(&hash).and_then(|all| all.iter().find(same)) {
-            return shape.clone();
-        }
-        if self.count >= self.limit.max(FEW_SHAPES) {
-            self.known.retain(|_, all| {
-                all.retain(|s| Arc::strong_count(s) > 1);
-                !all.is_empty()
-            });
-            self.count = self.known.values().map(Vec::len).sum();
-            self.limit = 2 * self.count;
-        }
-        let shape: Shape = object.keys().map(|k| k.as_str().into()).collect();
-        self.known.entry(hash).or_default().push(shape.clone());
-        self.count += 1;
-        shape
-    }
-}
-
-fn hash<'a>(names: impl Iterator<Item = &'a str>) -> u64 {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut h = DefaultHasher::new();
-    names.for_each(|n| n.hash(&mut h));
-    h.finish()
-}
-
 impl Record {
-    pub fn read(value: Value, shapes: &mut Shapes) -> Record {
-        match value {
-            Value::Null => Record::Null,
-            Value::Bool(b) => Record::Bool(b),
-            Value::Number(n) => Record::Number(n),
-            Value::String(s) => Record::Text(s.into()),
-            Value::Array(a) => Record::List(a.into_iter().map(|v| Record::read(v, shapes)).collect()),
-            Value::Object(o) => {
-                let shape = shapes.of(&o);
-                Record::Object(Box::new(Object { shape, values: o.into_iter().map(|(_, v)| Record::read(v, shapes)).collect() }))
-            }
-        }
-    }
-
     /// The field `name` of an object; none of anything else.
     pub fn get(&self, name: &str) -> Option<&Record> {
         let Record::Object(o) = self else { return None };
@@ -118,11 +56,33 @@ impl Record {
         }
     }
 
-    /// The number N of an object that is `{"<name>": N}` and nothing more: how a record names a
-    /// picture or a drawing.
+    pub(crate) fn values_mut(&mut self) -> &mut [Record] {
+        match self {
+            Record::Object(o) => &mut o.values,
+            _ => &mut [],
+        }
+    }
+
+    /// The value of an object that has the field `name` and no other: how a record names a picture
+    /// or a drawing.
+    pub fn only(&self, name: &str) -> Option<&Record> {
+        match self {
+            Record::Object(o) if o.shape.len() == 1 && *o.shape[0] == *name => o.values.first(),
+            _ => None,
+        }
+    }
+
+    /// The number N of `{"<name>": N}`.
     pub fn number_named(&self, name: &str) -> Option<u64> {
-        match (self.values(), self.get(name)?) {
-            ([_], Record::Number(n)) => n.as_u64(),
+        match self.only(name)? {
+            Record::Number(n) => n.as_u64(),
+            _ => None,
+        }
+    }
+
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Record::Number(n) => n.as_f64(),
             _ => None,
         }
     }
@@ -139,10 +99,16 @@ impl Record {
     }
 }
 
-/// One by itself, whose shapes are shared with no other: for a test, or a tool.
+impl From<String> for Record {
+    fn from(text: String) -> Record {
+        Record::Text(text.into())
+    }
+}
+
+/// One by itself, whose names are shared with no other: a template's own value, a test's record.
 impl From<Value> for Record {
     fn from(value: Value) -> Record {
-        Record::read(value, &mut Shapes::default())
+        ReadRecord(&mut Reader::default()).deserialize(value).unwrap_or_default()
     }
 }
 
@@ -162,5 +128,187 @@ impl Serialize for Record {
                 m.end()
             }
         }
+    }
+}
+
+/// What reads an interface's records, and remembers the names it has read: an object whose names
+/// come in an order seen before costs one comparison a name and no memory for them.
+///
+/// The names are a tree: a step is a name after the names on the way to it, so an object's names are
+/// a way from the root.
+#[derive(Debug)]
+pub struct Reader {
+    steps: Vec<Step>,
+    /// Of the objects and lists that are not at their end yet: the values read, and the steps of the
+    /// objects' names.
+    values: Vec<Record>,
+    way: Vec<usize>,
+}
+
+#[derive(Debug, Default)]
+struct Step {
+    name: Box<str>,
+    next: Vec<usize>,
+    /// Of an object that ends here: its shape, and where in it each value read goes.
+    end: Option<(Shape, Box<[usize]>)>,
+}
+
+/// More steps than this and all are forgotten: an app whose objects have names of their own each (a
+/// map by file name) does not fill the memory with them. What is kept has its names either way.
+const MAX_STEPS: usize = 1024;
+
+impl Default for Reader {
+    fn default() -> Reader {
+        Reader { steps: vec![Step::default()], values: vec![], way: vec![] }
+    }
+}
+
+impl Reader {
+    /// How many names are remembered.
+    pub fn len(&self) -> usize {
+        self.steps.len() - 1
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn step(&mut self, from: usize, name: &str) -> usize {
+        if let Some(&next) = self.steps[from].next.iter().find(|n| *self.steps[**n].name == *name) {
+            return next;
+        }
+        let next = self.steps.len();
+        self.steps.push(Step { name: name.into(), ..Step::default() });
+        self.steps[from].next.push(next);
+        next
+    }
+
+    /// The object whose names are those of the way from `named`, which ends at `step`, and whose
+    /// values are those from `first`.
+    fn object(&mut self, step: usize, named: usize, first: usize) -> Record {
+        if self.steps[step].end.is_none() {
+            let names: Vec<&str> = self.way[named..].iter().map(|n| &*self.steps[*n].name).collect();
+            let mut sorted = names.clone();
+            sorted.sort_unstable();
+            sorted.dedup();
+            let places = names.iter().filter_map(|n| sorted.binary_search(n).ok()).collect();
+            let shape = sorted.into_iter().map(Box::from).collect();
+            self.steps[step].end = Some((shape, places));
+        }
+        self.way.truncate(named);
+        let Some((shape, places)) = &self.steps[step].end else { return Record::Null };
+        let mut values = vec![Record::Null; shape.len()];
+        for (value, place) in self.values.drain(first..).zip(places) {
+            values[*place] = value;
+        }
+        Record::Object(Box::new(Object { shape: shape.clone(), values: values.into() }))
+    }
+}
+
+/// Reads one value.
+struct ReadRecord<'a>(&'a mut Reader);
+
+/// Reads a list's records.
+pub struct ReadRecords<'a>(pub &'a mut Reader);
+
+impl<'de> DeserializeSeed<'de> for ReadRecords<'_> {
+    type Value = Vec<Record>;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Vec<Record>, D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for ReadRecords<'_> {
+    type Value = Vec<Record>;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a list of records")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Vec<Record>, A::Error> {
+        // What a batch that could not be read left.
+        self.0.values.clear();
+        self.0.way.clear();
+        let mut out = vec![];
+        loop {
+            // Between two records, when no object is on its way through the names.
+            if self.0.steps.len() > MAX_STEPS {
+                *self.0 = Reader::default();
+            }
+            match a.next_element_seed(ReadRecord(self.0))? {
+                Some(r) => out.push(r),
+                None => return Ok(out),
+            }
+        }
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for ReadRecord<'_> {
+    type Value = Record;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Record, D::Error> {
+        d.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for ReadRecord<'_> {
+    type Value = Record;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a value")
+    }
+    fn visit_unit<E>(self) -> Result<Record, E> {
+        Ok(Record::Null)
+    }
+    fn visit_bool<E>(self, b: bool) -> Result<Record, E> {
+        Ok(Record::Bool(b))
+    }
+    fn visit_u64<E>(self, n: u64) -> Result<Record, E> {
+        Ok(Record::Number(n.into()))
+    }
+    fn visit_i64<E>(self, n: i64) -> Result<Record, E> {
+        Ok(Record::Number(n.into()))
+    }
+    fn visit_f64<E>(self, n: f64) -> Result<Record, E> {
+        Ok(Number::from_f64(n).map_or(Record::Null, Record::Number))
+    }
+    fn visit_str<E>(self, s: &str) -> Result<Record, E> {
+        Ok(Record::Text(s.into()))
+    }
+    fn visit_string<E>(self, s: String) -> Result<Record, E> {
+        Ok(s.into())
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Record, A::Error> {
+        let first = self.0.values.len();
+        while let Some(v) = a.next_element_seed(ReadRecord(self.0))? {
+            self.0.values.push(v);
+        }
+        Ok(Record::List(self.0.values.drain(first..).collect()))
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Record, A::Error> {
+        let (first, named, mut step) = (self.0.values.len(), self.0.way.len(), 0);
+        while let Some(next) = a.next_key_seed(ReadName(self.0, step))? {
+            step = next;
+            self.0.way.push(next);
+            let v = a.next_value_seed(ReadRecord(self.0))?;
+            self.0.values.push(v);
+        }
+        Ok(self.0.object(step, named, first))
+    }
+}
+
+/// Reads a field's name, as the step it is after the names before it.
+struct ReadName<'a>(&'a mut Reader, usize);
+
+impl<'de> DeserializeSeed<'de> for ReadName<'_> {
+    type Value = usize;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<usize, D::Error> {
+        d.deserialize_str(self)
+    }
+}
+
+impl Visitor<'_> for ReadName<'_> {
+    type Value = usize;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a field's name")
+    }
+    fn visit_str<E>(self, name: &str) -> Result<usize, E> {
+        Ok(self.0.step(self.1, name))
     }
 }
