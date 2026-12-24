@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
   # A work branch that wants it adds its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/password-check]
     paths: [os/accounts/**, .github/workflows/accounts-root.yml]
 
 permissions:
