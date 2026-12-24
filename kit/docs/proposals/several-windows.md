@@ -328,6 +328,8 @@ Under our compositor and on macOS, each seen to fail on today's code first:
 - two launches at once, the first one answered last, and one refused;
 - a menu open in one closes at a press on another;
 - text typed in one stays, with its caret, while others come and go;
+- a word marked or corrected, and an element dragged, are of their own window where both have a field and an
+  element of the same name; the correcting and the drag go on when the other window closes;
 - `bringForward`, and each kind of launch, with the right window in front and the keyboard in it; one that
   the app answers late, and one it never answers;
 - the last window replaced by another in one commit: something is on the screen at every moment, and the
