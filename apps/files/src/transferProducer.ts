@@ -25,6 +25,7 @@ export function transferProducer(
   pin: (path: string) => Promise<FileHandle>,
   refresh: (path: string, key: string | undefined, destination: string, name: string) => Promise<void>,
   moveSource: ReturnType<typeof sourceMoves>,
+  currentStamp: (path: string, pinned: FileHandle) => Promise<string | undefined>,
 ): TransferProducer {
   return async (request, { binding, signal, onProgress }) => {
     if ((request.operation !== "copy" && request.operation !== "move") || !binding.item.length) return { kind: "unsupported" };
@@ -68,6 +69,14 @@ export function transferProducer(
       } else {
         result = await copyWithoutReplacing(originEntry, targetEntry, { item, signal, onProgress });
         if (result.kind !== "copied") return result;
+      }
+      // The pin follows a relocated folder. For a copy we can check the
+      // folder alone, since Kit does not return the new file's identity.
+      if ((result.kind === "copied" || result.destinationStatus === "confirmed")
+        && !await currentStamp(destination, to).catch(() => undefined)) {
+        result = result.kind === "copied"
+          ? { ...result, isFolderUnverified: true }
+          : { kind: "moved", destinationStatus: "unverified" };
       }
       // A busy folder can keep superseding its read. Schedule invalidation
       // before releasing the pins, without holding a worker until it settles.

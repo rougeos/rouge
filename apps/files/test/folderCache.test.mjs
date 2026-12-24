@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
+import { folderWriter } from "./folderWriter.mjs";
 import { FolderCache } from "../src/folderCache.ts";
 
 async function fixture(t, identify, moveWithoutReplacing) {
@@ -786,6 +787,7 @@ test("creation requires one literal name and a current listing", async t => {
 
 test("creation refreshes a byte-named parent without a watch and preserves exact text", linux, async t => {
   const { root, cache } = await fixture(t);
+  folderWriter(t, cache);
   const raw = Buffer.concat([Buffer.from(root + "/"), Buffer.from([0xff])]);
   await mkdir(raw);
   await mkdir(join(root, "\\xFF"));
@@ -805,6 +807,7 @@ test("creation refreshes a byte-named parent without a watch and preserves exact
 
 test("creation never replaces a file, directory, dangling link or a late arrival", linux, async t => {
   const { root, cache } = await fixture(t);
+  folderWriter(t, cache);
   await mkdir(join(root, "directory"));
   await writeFile(join(root, "file"), "keep");
   await symlink("missing", join(root, "link"));
@@ -830,6 +833,32 @@ test("creation never replaces a file, directory, dangling link or a late arrival
   });
   await assert.rejects(cache.createFolder("", "late"), { code: "EEXIST" });
   assert.equal(await fs.readFile(join(root, "late"), "utf8"), "won");
+});
+
+test("Save creates once without selecting when folder proof is unavailable", linux, async t => {
+  const { root, cache } = await fixture(t);
+  disableWatches(t);
+  const work = join(root, "Work");
+  await mkdir(work);
+  await cache.preload("Work");
+  const { createFolder } = folderWriter(t, cache, {
+    made: { kind: "unproven" }, unsupported: { kind: "unsupported" },
+  });
+  assert.equal(await cache.createFolder("Work", "made"), undefined);
+  assert.equal(await cache.createFolder("Work", "unsupported"), undefined);
+  assert.deepEqual((await fs.readdir(work)).sort(), ["made", "unsupported"]);
+
+  // A pre-write refusal cannot authorize a plain mkdir in a moved parent.
+  const moved = join(root, "Moved");
+  createFolder.mock.mockImplementationOnce(async () => {
+    await rename(work, moved);
+    await mkdir(work);
+    return { kind: "unsupported" };
+  });
+  await assert.rejects(cache.createFolder("Work", "late"), { code: "ESTALE" });
+  assert.equal(createFolder.mock.callCount(), 3);
+  assert.deepEqual(await fs.readdir(work), []);
+  assert.deepEqual((await fs.readdir(moved)).sort(), ["made", "unsupported"]);
 });
 
 test("a missing parent, a replacement and an intermediate link cannot receive a write", linux, async t => {
