@@ -5,7 +5,7 @@ status: in-progress
 owner: Store delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:02Z
+updated: 2026-12-24T04:43Z
 blocked: OS T1142 will run the reviewed read-only check on the repaired development image under the signed-in test account. The rehearsed candidate requires a service accepting the current interface name.
 parent: T913
 ---
@@ -49,3 +49,6 @@ The OS coordinator owns the physical machine and runs the command once the servi
 - 2026-12-24T03:02Z blocked: OS T1142 will run the reviewed read-only check on the repaired development image under the signed-in test account. The rehearsed candidate requires a service accepting the current interface name.
 - 2026-12-24T03:02Z Reviewed the method guard and replayed all 27 cases independently. All answers and request counts matched the rehearsal exactly. The new probe prevents a second request to the former interface, while production retains its fallback.
   - No installed session was used. The existing probe remains in place until the new reader is needed.
+- 2026-12-24T03:14Z T1197 replayed the read-only probe with OS 41c40bf85. The two style grants count in the full report. Ordinary recorded Access gives 3 grants and 1 refusal. Access with the account grant gives 6 and 0. No change to the probe is needed for these grants.
+- 2026-12-24T04:18Z Compared the probe with the merged T1188 replies at 19d5c1992. All 32 generated trials matched the earlier records with 31 List, 23 Access and no other calls. Keep the raw granted counts including the two new system defaults. The installed check remains with T1142.
+- 2026-12-24T04:43Z OS scheduled the installed check in T1142 after 06:30 UTC on the updated x86_64 test machine. The newer desktop pin reached main in f63033f09. The image build is separate.

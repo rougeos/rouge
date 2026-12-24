@@ -129,12 +129,15 @@ BOUND = [
 ]
 
 # Files named after something other than the variant (a D-Bus name, a
-# polkit action): allowed only where the variant's list names the path
-# itself, with no wildcard.
+# polkit action), or from-source firmware built by the variant itself
+# (never a vendor's file): allowed only where the variant's list names the
+# path itself, with no wildcard.
 EXACT = [
     "usr/share/dbus-1/system.d/*.conf",
     "usr/share/dbus-1/system-services/*.service",
     "usr/share/polkit-1/actions/*.policy",
+    # Firmware built from source by the variant itself, never a vendor's file.
+    "usr/lib/firmware/{name}/*.bin",
 ]
 
 
@@ -227,7 +230,7 @@ def check(name, g, v, own):
         else:
             if ve.startswith(mine):
                 if exact(p) and p not in literal:
-                    bad.append(f"added     {p}  by {ve}: a D-Bus or polkit file must be named exactly, no wildcard, in os/files/variants/{name}/allowed-paths")
+                    bad.append(f"added     {p}  by {ve}: must be named literally (no wildcard) in os/files/variants/{name}/allowed-paths")
                 elif not in_bound(p):
                     bad.append(f"added     {p}  by {ve}: outside the paths a variant may use (os/tools/variant-check, BOUND)")
                 elif not in_own(p):

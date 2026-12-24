@@ -5,7 +5,8 @@ status: in-progress
 owner: T807's agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:16Z
+updated: 2026-12-24T03:56Z
+blocked: the owner's answer in T1082: whether the documents that an app saves in its own Home are kept, in a folder of their own
 parent: T277
 ---
 
@@ -67,3 +68,4 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
 - 2026-12-24T02:16Z How much disk the kept home takes, asked by the apps coordinator for the owner's question. From the trial's outputs, the documents I made left out:
   - GIMP 312,979 bytes after its first start, all of it its settings. gedit, Text Editor, KWrite, LibreOffice and VSCodium 0 bytes: only empty folders.
   - These are the files' sizes added up, after a short start with nothing done in the app. How the folder grows with use was not measured.
+- 2026-12-24T03:56Z blocked: the owner's answer in T1082: whether the documents that an app saves in its own Home are kept, in a folder of their own

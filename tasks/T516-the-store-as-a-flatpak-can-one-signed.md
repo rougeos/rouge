@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T02:55Z
+updated: 2026-12-24T05:10Z
 ---
 
 ## Goal
@@ -108,3 +108,42 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-24T02:55Z The first half of the apps service is on main (4c9045705), after run 51485988783: 165 pass, 6 recorded, none failed.
   - Cleaned up: the merged worktree and its local branch, the test VM's disk (13 GB) and old build folders.
   - Now stage B, installing, updating and removing, on a new branch base/apps-install, by the two pages the coordinator read. Unit tests and the VM first; the coordinator reads the difference before the first push.
+- 2026-12-24T03:14Z Stage B's code is written on a local branch, nothing pushed. Its unit tests pass (60, on arm64): install, update, update all, remove, cancel and a cut, against a signed source on the machine itself.
+  - Not there yet: the units, the element, the guest test and the docs. Not tried yet: the VM.
+  - Two sentences of the agreed page were wrong, and the tests showed it:
+  - A build that came whole for an update stays after a cancel, and the next update uses it. Only a new app's download goes.
+  - Flatpak removes few of the unused runtimes by itself. The service now removes those that no app needs, after each job.
+  - The coordinator has the list of names and meanings that differ from the page.
+- 2026-12-24T03:14Z Coordinator: stage B's code is written and its own tests pass; 14 names and meanings that differ from the page are agreed. Added: a pulled build that nobody puts in place is let go within a day, and the small helper that speaks to the session's bus does one of three fixed errands and ends.
+  - Next: units, element, image test, documents, then the whole difference is read before the first push, by the coordinator and by both outside readers.
+- 2026-12-24T03:55Z The first install through the service works in the VM (arm64, main's image of run 51481821788 with this branch's service laid over it).
+  - Installed in two halves by a job, seen step by step, and the app starts. One with a script of its maker's too.
+  - The rest of the guest test is not green yet: five checks are being looked at.
+- 2026-12-24T04:17Z Stage B is written; the guest test holds in the VM (59 of 60, the last one wanted the example answers that it recorded), 63 unit tests hold.
+  - A real app of Flathub (Maps, 1.1 GB with its runtime) was installed in 103 s through the service, started and removed.
+  - The disk was free again after the removal, but for the source's catalogue.
+  - Now: what the largest downloads cost in memory, then the whole difference to the coordinator before the first push.
+- 2026-12-24T04:29Z The guest test holds in the VM on arm64: 60 of 60, 17 of them about the jobs.
+  - Found and repaired there: the cleaning took away what List knows of newer builds; and the first half was killed at its memory limit when an app needs a large file from its maker's own site (a graphics driver, 400 MB). Its limit is 2 GB now.
+  - Not checked yet: x86_64, the element's build, and the list of reserved names (T527 is not on main; a stand-in was used).
+  - The whole difference goes to the coordinator now. Nothing is pushed.
+- 2026-12-24T04:43Z The second half (install, update, remove, cancel, updates by itself) is read whole by the coordinator and accepted for its first push, with three small points: no swap beside the memory limits, turning updates off also ends the service's own waiting jobs, and a round that cannot be written down is not begun again every ten minutes.
+  - It lands in one piece, after a full run and both outside readings.
+- 2026-12-24T04:46Z The coordinator read stage B and accepted it for its first push, with three points. They are in, each with a test that fails without it.
+  - Turning updates off now cancels the service's own jobs; a round that cannot be written down is not made again every ten minutes; no unit goes on into swap.
+  - Pushed once to base/apps-install (233bd69e4): the full run is 51511562864.
+  - The last VM run ended after the push, not before: 58 of 60. The two are comparisons with example answers that main changed today (T1188); the VM's image is older than that. The run has the new image.
+- 2026-12-24T04:52Z The three repairs before the first push are read and accepted (swap, turning updates off, one round a day also on a full disk). The full run is under way: 51511562864.
+  - One more narrowing goes in after it: the half that downloads may write only the parts of the repository that hold what it brings, no longer the sources' settings and keys. So a server that takes it over cannot turn the check of signatures off for later.
+  - Not taken: a second check of each build's signature by the half that installs. Wrong contents under a right name would pass it.
+  - Both outside readings are started, on the text with the narrowing.
+- 2026-12-24T04:56Z The first half can no longer change the sources' keys and settings: it writes only where a download goes. A local commit, not pushed.
+  - The first way of writing it would have refused the first install in a new account; found in the VM and repaired before the commit.
+  - Seen in the VM: a new account's first download is an install through the service, then an update, both from Flathub.
+- 2026-12-24T04:59Z The first outside reading is in: 19 points on correctness; it declined the part on security. The coordinator checked each against the code.
+  - Taken: ten or so small ones, and one that a person would notice: a person's install could wait behind the service's own large download.
+  - Not taken: refusing a job that cannot be written down, since a removal must work on a full disk; and four that need two rare faults at once.
+  - The second reading is under way. The agent gets one list after it.
+- 2026-12-24T05:10Z Both outside readings are in, each point checked by the coordinator against the code. One list of sixteen went to the agent: seven on the order and the end of jobs, eight on the two halves, one on the first half's unit.
+  - The largest for a person: an install that they ask for waited behind the service's own download. It goes first now.
+  - After the repairs: one push, one full run.

@@ -1,11 +1,11 @@
 ---
 id: T1145
 title: Core: a list's records take a quarter of the memory
-status: in-progress
+status: done
 owner: t102-quick-look
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:35Z
+updated: 2026-12-24T05:05Z
 parent: T1100
 ---
 
@@ -21,10 +21,10 @@ It starts when T650's round does not need its owner. The renderer's fork is not 
 
 ## Done when
 
-- [ ] A list's records are held in the closer form: values in a row, the names once for all records with the same ones; a record whose fields differ has a shape of its own
-- [ ] Files with 3,000 files holds at least 6 MB less, counted, and its private memory is measured before and after on both architectures
-- [ ] By turns against main: the first frame of a list, a scroll through 1,200 rows and a change to every row are no slower, and the records of 3,000 files are read in no more than today's 7 ms
-- [ ] A check that fails when a binding reads a field from the wrong place, seen to fail; conformance, lists and tables green on both architectures
+- [x] A list's records are held in the closer form: values in a row, the names once for all records with the same ones; a record whose fields differ has a shape of its own
+- [x] Files with 3,000 files holds at least 6 MB less, counted, and its private memory is measured before and after on both architectures
+- [x] By turns against main: the first frame of a list, a scroll through 1,200 rows and a change to every row are no slower, and the records of 3,000 files are read in no more than today's 7 ms
+- [x] A check that fails when a binding reads a field from the wrong place, seen to fail; conformance, lists and tables green on both architectures
 
 ## Log
 
@@ -57,3 +57,25 @@ It starts when T650's round does not need its owner. The renderer's fork is not 
 - 2026-12-24T02:35Z The 22 parts of lists and tables pass on arm64 with the second form (gh-51487711909, 3198b3835): 613 checks. Two are not judged there, as they need the compositor (lifetime.ours, patches.layer-only); the full run has it.
   - The job reads as failed only because its script ends with a search for failures that finds none.
 - 2026-12-24T02:35Z Correction: the 22 parts hold 594 checks, not the 613 of the entry before this one. All 594 passed.
+- 2026-12-24T02:40Z The 22 parts of lists and tables pass on x86_64 too (gh-51487725428, 3198b3835): 594 checks, the same two not judged for want of the compositor.
+  - The mend for plain elements on arm64 is pushed (872a8def5). Its unit tests run on arm64 (gh-51493601481); its measure is still running.
+- 2026-12-24T02:52Z With the mend (872a8def5) the unit tests of the core and of backend-rune pass on arm64: 607 (gh-51493601481). With each name read one place on, 14 fail, as before.
+  - The measure of the mend still runs on both architectures.
+- 2026-12-24T03:01Z checked: A list's records are held in the closer form: values in a row, the names once for all records with the same ones; a record whose fields differ has a shape of its own
+- 2026-12-24T03:01Z checked: Files with 3,000 files holds at least 6 MB less, counted, and its private memory is measured before and after on both architectures
+- 2026-12-24T03:01Z checked: By turns against main: the first frame of a list, a scroll through 1,200 rows and a change to every row are no slower, and the records of 3,000 files are read in no more than today's 7 ms
+- 2026-12-24T03:01Z The mend holds, by turns, ten rounds (gh-51491633971 arm64, gh-51491646643 x86_64). Plain elements on arm64 are back: a change to 3,000 applied in 2.30 ms for 2.28, drawn in 35.1 for 35.4. So the cause was the batch freed op by op.
+  - The records of 3,000 files: 10.4 to 2.3 MB held; read in 4.8 ms for 8.0 (arm64), 3.0 for 4.9 (x86_64).
+  - Private memory of Files: 61.8 to 54.9 MB (arm64), 60.8 to 53.3 MB (x86_64). Tasks: 0.5 to 2 MB less.
+  - A list's first frame, its scroll and a change to every row: no slower on either; the change's batch is applied in about a third of the time.
+  - The documents have the figures. Head: 11b7e8393 of kit/t1145-landing. Clippy runs on it (gh-51496667229).
+- 2026-12-24T03:04Z Ready for the coordinator's reading: 11b7e8393 of kit/t1145-landing. Clippy names nothing in the changed files (gh-51496667229).
+  - Left for the full run: conformance, the other parts, and the two checks that need the compositor. The lists' and tables' parts ran on the code before the last mend.
+- 2026-12-24T03:27Z Read and accepted by the coordinator: it is in the seventh joint tree (kit/joint-g1) and waits for that tree's full run and landing.
+- 2026-12-24T03:53Z blocked: finished; waits for the seventh joint tree's full run and landing
+- 2026-12-24T05:05Z checked: A check that fails when a binding reads a field from the wrong place, seen to fail; conformance, lists and tables green on both architectures
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 8cf15e7dc: 3,002 files take 2.3 MB of records instead of 10.4; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

@@ -6,7 +6,7 @@ use kit_core::image::FailKind;
 use kit_core::launch::Launch;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
-use kit_core::protocol::{ClosingReason, Event, Hold, PressMods};
+use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods};
 use serde_json::{Value, json};
 
 /// A type that reads itself, or that serde reads whole before choosing.
@@ -163,9 +163,9 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("props::ScrollPlace.row", &[]),
     ("props::ScrollPlace.top.key", &[]),
     ("props::ScrollPlace.visible", &[]),
-    ("props::WindowName.id", &[]),
-    ("props::WindowName.parent", &[]),
-    ("props::WindowName.title", &[]),
+    ("props::WindowProps.id", &[]),
+    ("props::WindowProps.parent", &[]),
+    ("props::WindowProps.title", &[]),
     ("shell::ShellSurface.display", &[]),
     ("shell::ShellSurface.name", &[]),
     ("style::Style.edge_fade_band_from_b", &["s", "e"]),
@@ -202,7 +202,7 @@ pub fn batches() -> Vec<Value> {
             ["c", 9, "surface", {}],
             ["c", 10, "scene", {}],
             ["c", 11, "shell_surface", {}],
-            ["c", 12, "window", {}],
+            ["c", 12, "window", {"window": {"id": "main", "first_size": [800.0, 600.0], "content_size": {"width": 640.0, "height": 480.0}}}],
             ["c", 13, "image", {}],
         ]}),
         json!({"ops": [
@@ -217,12 +217,19 @@ pub fn batches() -> Vec<Value> {
             ["s", 6, 1.5, 20.0],
             ["sh", 6, "end"],
             ["it", 5, "pasted"],
+            ["ed", 5, "undo"],
+            ["ed", 5, "redo"],
+            ["ed", 5, "cut"],
+            ["ed", 5, "copy"],
+            ["ed", 5, "paste"],
+            ["ed", 5, "selectAll"],
             ["rv", 4],
             ["ff", 1, 7],
             ["fp", 1, 8],
             ["rd", 8, 0, 2, [{"id": "r1"}]],
             ["sv", "width", 120.5],
             ["cm", {"menus": []}],
+            ["cm", {"menus": []}, 1],
         ]}),
     ]
 }
@@ -250,11 +257,16 @@ pub fn requests() -> Vec<Value> {
                 {"label": "More", "isDisabled": true, "entries": [{"value": "upper", "label": "Upper", "isDestructive": true}]},
             ],
         }),
-        json!({"op": "system-menu", "id": 8, "at": [12.0, 34.5], "entries": []}),
+        json!({"op": "system-menu", "id": 8, "root": 9, "at": [12.0, 34.5], "entries": []}),
         json!({"op": "activationToken", "req": 3}),
-        json!({"op": "unfinished", "summary": "Copying"}),
+        json!({"op": "unfinished", "summary": "Copying", "window": "transfer"}),
         json!({"op": "quit", "asks": true}),
-        json!({"op": "closeWindow"}),
+        json!({"op": "launched", "ask": 3, "root": 7}),
+        json!({"op": "launched", "ask": 3, "window": "b"}),
+        json!({"op": "launched", "ask": 3, "refused": true}),
+        json!({"op": "launched", "ask": 3}),
+        json!({"op": "bringForward", "root": 7}),
+        json!({"op": "closeWindow", "root": 7}),
         json!({"op": "launch", "launch": "chosen"}),
         json!({"op": "launch", "launch": "native"}),
     ]
@@ -303,6 +315,8 @@ pub fn events() -> Vec<Event> {
         Event::Focus { id: 7, on: true },
         Event::FocusWithin { id: 7, on: true },
         Event::Selection { id: 7, start: 1, end: 3 },
+        Event::Edits { id: Some(7), can: vec![FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll], root: Some(1) },
+        Event::Edits { id: None, can: vec![], root: None },
         Event::Hover { id: 7, on: true },
         Event::Scroll { id: 7, x: 1.5, y: 2.5 },
         zoom("begin"),
@@ -320,11 +334,12 @@ pub fn events() -> Vec<Event> {
         Event::Ping { seq: 3 },
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None },
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7) },
-        Event::Navigate { to: "back" },
-        Event::Navigate { to: "forward" },
+        Event::Navigate { to: "back", root: Some(7) },
+        Event::Navigate { to: "forward", root: None },
         Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true },
         Event::Closed,
-        Event::WindowClosed { hold: None },
+        Event::WindowClosed { root: None, hold: None },
+        Event::WindowClosed { root: Some(7), hold: None },
         Event::QuitRequest,
         Event::ActivationToken { req: 3, token: Some("t".into()) },
         Event::ActivationToken { req: 3, token: None },
@@ -332,7 +347,10 @@ pub fn events() -> Vec<Event> {
         Event::CutText { req: 5, text: None, rect: None },
         Event::DisplayScale { scale: 1.5, root: None },
         Event::DisplayScale { scale: 1.5, root: Some(7) },
-        Event::WindowResized { width: 640.5, height: 480.5 },
+        Event::WindowResized { width: 640.5, height: 480.5, root: None },
+        Event::WindowResized { width: 640.5, height: 480.5, root: Some(7) },
+        Event::WindowShown { root: 7, ms: 1765.5, shown: "display" },
+        Event::WindowFocus { root: 7, on: true, ms: 1765.5 },
         Event::Size { id: 7, w: 30.5, h: 40.5 },
         Event::Dismiss { id: 7 },
         Event::Load { id: 7, width: 640, height: 480 },
@@ -351,7 +369,7 @@ pub fn events() -> Vec<Event> {
         Event::SystemMenuClosed { id: 3, value: Some("copy".into()) },
         Event::SystemMenuClosed { id: 3, value: None },
     ];
-    all.extend([Hold::Asked, Hold::Over].map(|h| Event::WindowClosed { hold: Some(h) }));
+    all.extend([Hold::Asked, Hold::Over].map(|h| Event::WindowClosed { root: None, hold: Some(h) }));
     all.extend([ClosingReason::Closed, ClosingReason::Quit, ClosingReason::Ended].map(|reason| Event::Closing { reason }));
     all.extend(
         [FailKind::NotFound, FailKind::Unreadable, FailKind::Unsupported, FailKind::Corrupt, FailKind::TooLarge]
@@ -366,15 +384,19 @@ pub fn events() -> Vec<Event> {
             Launch::Action { name: "new".into(), input: Some("a".into()) },
             Launch::Action { name: "new".into(), input: None },
         ]
-        .map(Event::Launch),
+        .map(|launch| Event::Launch { launch, ask: None }),
     );
+    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3) });
     all
 }
 
 /// Not called: a word added to one of these does not compile until it stands here, and in
 /// [`events`] above.
 #[allow(dead_code)]
-fn every_word(h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
+fn every_word(e: FieldEdit, h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
+    match e {
+        FieldEdit::Undo | FieldEdit::Redo | FieldEdit::Cut | FieldEdit::Copy | FieldEdit::Paste | FieldEdit::SelectAll => {}
+    }
     match h {
         Hold::Asked | Hold::Over => {}
     }

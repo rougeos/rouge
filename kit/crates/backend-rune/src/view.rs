@@ -129,7 +129,7 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
             }
         }
         // What the window's own controls take, for the element that holds them (window.rs).
-        ver = mix(ver, crate::window::version());
+        ver = mix(ver, crate::window::version(h.slot));
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
         if tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
@@ -241,6 +241,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
         Kind::Text | Kind::Raw => {
             let t = p.text.clone().unwrap_or_default();
+            crate::script_fonts::prepare(&t);
             let mut e = text(t.clone()).font(paint::text_style(&ts));
             // An underlined text: the underline in its own colour, under all of it.
             if inh2.ul == Some(true) && !t.is_empty() {
@@ -258,7 +259,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let c = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
             match &p.glyph {
                 Some(g) => rune::icon(icons::drawing(g, p.stroke.unwrap_or(2.0), p.filled), size).color(color(c)),
-                None => el().size(size, size),
+                // No glyph: its room alone. A reader is told nothing of it: VoiceOver reads a row by the
+                // first thing in it, and said nothing for a sidebar's row without an icon.
+                None => el().size(size, size).role(role(Role::None)),
             }
         }
         Kind::Input => {
@@ -270,9 +273,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     &fallback
                 }
             };
+            crate::script_fonts::prepare(&edit.text);
+            // What an input method is composing is drawn before it is part of the text.
+            if let Some((composed, _)) = edit.preedit() {
+                crate::script_fonts::prepare(composed);
+            }
             let mut e = text_input(edit, paint::text_style(&ts));
             e = paint::apply_text(e, &st, &inh2, dark);
             if let Some(ph) = &p.placeholder {
+                crate::script_fonts::prepare(ph);
                 let c = match &st.ph {
                     Some(c) => color(c.resolve(dark)),
                     None => color(inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::placeholder_base(dark))).alpha(theme::PLACEHOLDER_ALPHA),
@@ -310,13 +319,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // A multi-line field: Return starts a new line; Command (Ctrl) + Return submits.
                 e = e.return_inserts_newline(true)
             }
-            e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| {
-                let Some(v) = h.editors.get(&id).map(|e| e.text.clone()) else { return };
-                let seq = h.tree_mut().input_edited(id, &v);
-                if let Some(seq) = seq {
-                    emit(Event::Input { id, v, seq })
-                }
-            });
+            e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
                     let seq = h.tree().inputs.get(&id).map(|i| i.seq);
@@ -343,9 +346,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A multi-line field is drawn as a box that scrolls its text inside (multiline_box): the box
     // takes the element's frame, paint and ring, the field inside it the padding and the text.
     let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
-    // The window's material where our compositor paints its background (material.rs).
+    // The window's material where our compositor paints its background (material.rs): its shadow is
+    // kept out from under it, as its own background would.
     if p.is_window_material && env.material_filled {
         st.fill = None;
+        if st.shadow.is_some() {
+            e = e.shadow_outside();
+        }
     }
     match &boxed {
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
@@ -371,13 +378,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.hit().focusable(false).preserve_focus_on_press(true).on_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
     }
     if let Some(c) = p.window_controls {
-        e = crate::window::holder(e, id, c.start)
+        e = crate::window::holder(e, h.slot, id, c.start)
     }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
     // The window's content, whose size the window may first be shown at (content_size.rs).
-    e = crate::content_size::element(e, n, id);
+    e = crate::content_size::element(e, n, id, h.slot);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
@@ -398,8 +405,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
-    // Its part in the window's material on our compositor (material.rs).
-    e = crate::material::element(e, n, id, plan.layout.is_none() && p.matched.is_none());
+    // Its part in the material of its window or shell surface on our compositor (material.rs).
+    e = crate::material::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -490,14 +497,18 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.drawn_rect_into(&live);
     }
     if p.follows_size {
-        e = crate::view_size::followed(e, n, id);
+        e = crate::view_size::followed(e, n, id, h.slot);
     }
     // Semantics and events
-    // On macOS a select's list is told as a menu, its chosen option as the item with the check.
+    // On macOS a select's list is told as a menu, its chosen option as the item with the check, and
+    // any other list as an outline, whose rows say their label alone.
     let told = if cfg!(target_os = "macos") { tree.mac_role(id) } else { p.role };
     let is_menu_choice = told == Some(Role::MenuItem) && p.role == Some(Role::Option);
     if let Some(r) = told {
         e = e.role(role(r))
+    }
+    if cfg!(target_os = "macos") && tree.is_in_mac_row(id) {
+        e = e.a11y_hidden()
     }
     if let Some(l) = &p.label {
         e = e.label(l.clone())
@@ -522,6 +533,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 "grid" => rune::HasPopup::Grid,
                 _ => rune::HasPopup::Menu,
             })
+            // A menu is about what has the focus: a press on what opens it leaves the focus there.
+            .preserve_focus_on_press(kind == "menu")
             .expanded(p.expanded == Some(true))
     } else if let Some(x) = p.expanded {
         // Collapsed is reported as such; an element that does not expand reports neither.
@@ -646,8 +659,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let listens_focus = p.listens(listen::FOCUS);
     // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
-    if listens_focus || is_correcting || selects_initially {
-        e = e.on_focus_change(move |h: &mut Host, on: bool, _tx: &mut Tx| {
+    if listens_focus || n.kind == Kind::Input {
+        e = e.on_focus_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            h.focus_moved(tx);
             if on && selects_initially {
                 h.initial_selections.remove(&id);
             }
@@ -663,12 +677,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // brings what Tab reaches into view, but not what a modal opens on (T860).
     let is_dialog = p.overlay.as_ref().is_some_and(|o| o.modal && o.anchor.is_none() && o.at.is_none());
     let listens_within = p.listens(listen::FOCUS_WITHIN);
-    if listens_within || is_dialog {
+    let is_menu = crate::field_edits::takes_focus(p);
+    if is_menu {
+        // The first menu has the focus for its submenus, which take none: a press in one leaves it there.
+        e = e.preserve_focus_on_press(true);
+    }
+    if listens_within || is_dialog || is_menu {
         e = e.on_focus_within_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            if is_menu {
+                h.focus_moved(tx);
+            }
             if on
                 && is_dialog
                 && let Some(key) = tx.focused().map(str::to_string)
-                && h.tree().find_key(&key).is_some_and(|id| h.tree().nodes[&id].props.autofocus)
+                && h.tree().find_key_in(h.root, &key).is_some_and(|id| h.tree().nodes[&id].props.autofocus)
             {
                 tx.scroll_into_view(key);
             }
@@ -840,7 +862,10 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
     match overlay {
-        Some(o) => overlay::attach(parent, built, o, c, node.is_some_and(|n| n.props.listens(listen::DISMISS))),
+        Some(o) => {
+            let place = h.program.overlays.borrow().place(c);
+            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
+        }
         None => parent.child(built),
     }
 }
@@ -863,16 +888,18 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     h.built.set(0);
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
-        crate::resized::seen(cx, (width, height));
+        crate::resized::seen(h.slot, cx, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
         inactive: h.window_inactive,
-        translucent: crate::material::is_translucent(h),
+        translucent: false,
         material_filled: false,
         width,
         height,
     };
+    // What our compositor draws of its material, and where the window's own background goes.
+    let ground = crate::material::before_build(h, cx, &mut env);
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.program.reduced_motion_override.get() {
@@ -882,7 +909,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     h.program.last_env.set(Some(env));
-    crate::window::before_build(cx);
+    crate::window::before_build(h.slot, cx);
+    crate::window::read_parent(h);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::before_build(h);
     // The window's background lands at once when the appearance changes (motion.rs).
@@ -893,8 +921,6 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     } else {
         let root = col().key("kit-root").w_full().h_full().min_h(0.0);
         let background = color(theme::window_background(env.dark));
-        let (ground, is_filled) = crate::material::ground(h, cx, &env);
-        env.material_filled = is_filled;
         match ground {
             Ground::Whole => root.fill(background),
             // Beside the window's material, which lies over the compositor's blur (material.rs).
@@ -910,13 +936,14 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         .on_window_focus(crate::activation::keyboard);
     root = content(h, crate::pointer::back_and_forward(root), env);
     // The window's edge, over the content and under what opens over it (shape.rs).
-    crate::shape::drawn_in(env.dark);
-    if let Some(rim) = crate::shape::rim(cx, env.dark) {
+    let is_busy = crate::busy::shown();
+    crate::shape::drawn_in(h.slot, env.dark, is_busy);
+    if let Some(rim) = crate::shape::rim(h.slot, cx, env.dark) {
         root = root.child(rim)
     }
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
-    root = root.child(overlay::layer());
-    if crate::busy::shown() {
+    root = root.child(overlay::window_layer(h));
+    if is_busy {
         root = root.child(crate::busy::layer(env.dark));
     }
     crate::window::after_build(h, cx);
@@ -926,6 +953,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     crate::image::prune(h);
     crate::caret::tell(h);
+    crate::field_edits::tell(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
     s.views += 1;

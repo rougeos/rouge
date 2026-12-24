@@ -38,7 +38,7 @@ pub(crate) fn back_and_forward(e: El) -> El {
             _ => return false,
         };
         if !crate::overlay::closes_outside(h) {
-            emit(Event::Navigate { to });
+            emit(Event::Navigate { to, root: h.node() });
         }
         tx.live_only();
         true

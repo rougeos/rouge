@@ -188,13 +188,21 @@ An edit in place can preserve the highlight. Some editors replace the item on sa
 
 **Decided in [D516](../decisions/D516-private-home-trash.md) (T723).** A sandboxed app’s general access to Home excludes discarded items and their original locations in Trash. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
 
-In T724 the stock image at `c972fac7a` refused the move. With a trial mount option, the standard `.Trash-<uid>` directory on the Home volume worked. A rename took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. The proposed Home listing would show that directory as Trash, keeping the entry visible to the person (D90).
+**Home volume layout agreed with OS in T783.** The volume holds `files` and `trash` side by side. Home (`~/user`) shows only `files`. A person can still use any ordinary name there, including `trash` and `.Trash-<uid>`.
 
-The trial sandbox rule concealed the contents from the test app only when the directory existed before the app started. Writes into the app’s view of that directory went to temporary storage and could be lost. Unsandboxed programs retained access. The portal could not move a file opened through a document grant alone. These limits remain to be addressed.
+Files uses the second mount at `/home/.volume/<uid>` for both ends of a move (T1200, T1222). Keeping this mount under `/home` also keeps it out of reach of services that cannot see home folders.
+
+Trash is available only when both `trash/files` and `trash/info` are directories on that mount. A session can lack Trash even after the account has migrated. Report it as unavailable in that case. Never create a substitute in Home.
+
+For `~/user/X`, check that `files/X` through that mount refers to the listed item. Write the record in `trash/info` first, with `Path=` relative to Home. Then rename the item from `files/X` into `trash/files` without replacing anything. Use the same mount for Put Back. Never follow a link when resolving the folders. Kit T784 supplies the reversible operations.
+
+OS will first support both layouts. A later migration of an old account starts with an empty Trash and can change file identities. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
+
+**Earlier trial (T724).** A rename on the Home volume took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. Covering a directory inside Home to hide it from apps allowed writes that could then disappear. The separate mount avoids that problem. The timing came from the earlier trial.
 
 T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
 
-OS T783 covers the Home volume and sandbox rule. Kit T784 covers a reversible move without overwriting. The exact storage layout, permanent deletion, automatic cleanup and other volumes remain open.
+Permanent deletion, automatic cleanup and other volumes remain open. A sandboxed app’s own request to send a file to Trash remains unsupported pending Q179.
 
 ## Apps location under review
 

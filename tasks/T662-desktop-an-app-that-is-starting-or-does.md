@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:35Z
+updated: 2026-12-24T05:05Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -124,3 +124,33 @@ What exists: the launch knows when it was asked and when the first window came, 
   - Eight faults put in, each caught.
   - Not checked yet: the hook in the desktop's real program, with the compositor. That comes with the bar's two places, which wait for the owner's answers.
   - The coordinator accepted both of my additions to step 2, and wants launches from ordinary windows as a task of their own; its text is sent.
+- 2026-12-24T02:47Z Step 2, the readers' remarks, first compile (892d1b5b8, hosted job gh-51491936640): 310 unit tests pass, and the eight other steps pass on both painters.
+  - The step app_states stopped early by a fault of its own, not the compositor's; repaired at bd4c89f04. It runs again now (gh-51494600475), on a head that has kit/joint-g0 merged in.
+  - Seen to fail so far: the three unit faults, an old window that holds a launch, a window that goes alone, and a sandbox with no id told as a program.
+- 2026-12-24T02:48Z Step 3, a launch that names its app: the module compiles with the renderer's proposed patch, and launches go on as before (hosted job gh-51491777989, arm64).
+  - Whether the name arrives is not shown yet: both checks for it had a fault of their own. Repaired at c47f64c89 (kit/t662-token-name), and running again with kit/joint-g0 merged in (gh-51494732574).
+- 2026-12-24T03:08Z Step 3: a launch by an app's id now names its app to the compositor (hosted job gh-51494732574, arm64, with the renderer's proposed patch and kit/joint-g0). With the naming taken out both checks fail.
+  - One open failure in the same job, in several windows: a window that comes and goes leaves 126 kB, where 25 is allowed. Measured now on the joint tree alone and on step 1's branch (gh-51497660803, gh-51497673653).
+- 2026-12-24T03:10Z Step 2 is with the kit coordinator to read: kit/t662-apps at 515b2922e, the readers' remarks done and kit/joint-g0 merged in.
+  - Hosted job gh-51494600475 (arm64): 318 unit tests, six steps on both painters, 768 checks. One check failed on each painter by its own fault, a press on the wrong window; repaired since.
+  - Each remark has a check that was seen to fail without its repair.
+  - 30,000 changes of a title cost 20 to 30 ms of processor time, where they cost 150 to 170.
+  - The whole desktop workflow runs on that head now, both painters (51497875418).
+- 2026-12-24T03:14Z The memory that windows leave is not step 1's: the same check fails on the joint tree itself, on both architectures (the kit coordinator, #9264). T820's agent settles it; the two measurements that run here go to them. Step 1 counts as checked on everything else.
+- 2026-12-24T03:16Z Step 1 adds nothing to what windows leave behind: the same picture with it as without (gh-51497673653 beside gh-51497660803, four runs of 130 windows each). It fills once by about window 50 to 70, and at most 4 kB a window comes after. The numbers are with T820's agent.
+- 2026-12-24T03:23Z Step 2: the desktop workflow on 515b2922e (51497875418) stopped in one of its four parts by a lint in a unit test; the other three are green (3,781 checks). Repaired at fd5b31f7d, and the whole workflow runs again (51499954455).
+- 2026-12-24T03:39Z Step 2: the whole desktop workflow is green on fd5b31f7d (51499954455, arm64, both painters): 5,183 checks, none failed, and 318 unit tests. x86_64 has not run it. It waits for the coordinator's reading.
+- 2026-12-24T03:40Z Step 2 (kit/t662-apps fd5b31f7d) read whole and accepted by the coordinator; desktop run 51499954455 green on arm64, 5,183 checks. It lands with step 3, in the tree after the seventh.
+- 2026-12-24T03:40Z Step 2 is read whole and accepted by the coordinator at fd5b31f7d.
+  - Both open choices stand: a second launch keeps the first one's number, and a program only just started, with its press unconfirmed, names nobody.
+  - It lands with step 3 and the token's name in the tree after the seventh. Once the seventh is on main, main is merged into kit/t662-apps once and settled there; that tree's run judges x86_64.
+  - Step 2 is merged into the three branches on top (kit/t662-system 9adfe4908, kit/t662-token-name 0e20189f2, kit/t662-hook 200d5c850). Two hosted jobs check the last two: gh-51502348058 and gh-51502371544.
+- 2026-12-24T03:53Z Steps 3 and 4 with step 2 merged in: both hosted jobs have passed their checks (arm64).
+  - kit/t662-token-name at 0e20189f2, with both proposed renderer patches (gh-51502348058): the module compiles, 34 app tests, and 205 checks of launch-token and launches, none failed.
+  - Four of launches are not judged: that machine gives a process no namespace of its own.
+  - launch-token.app-opening passes now that it expects both apps to be told of. With the naming taken out it read none, on the head before (gh-51494732574).
+  - kit/t662-hook at 200d5c850, which holds kit/t662-system (gh-51502371544): lock check, types, tests of five packages (372), and 397 checks of the system helper, none failed.
+  - The job is marked failed: its last command was a search for failures that found none. Every check in it ended with 0.
+  - Not run on these heads: Clippy (not in hosted jobs), the kit workflow, x86_64.
+- 2026-12-24T05:05Z Step 1 is on main in 9fdd0c8db; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). Steps 2 and 3 can merge main now and take their full run.
+- 2026-12-24T05:05Z The seventh tree is on main, with step 1 (9fdd0c8db) and the renderer's pin that has the ping hook and the token's app id. main is merged into kit/t662-apps now and settled there.

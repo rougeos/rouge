@@ -46,7 +46,7 @@ The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) a
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
-One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image.
+One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
 
 ## The x86_64 product images, in a job of their own
 
@@ -102,6 +102,25 @@ The account service writes the time of every request to its own log. Every part 
 - HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service. Each request says what shows that the condition held.
 - Not read: the sign-out of everybody at a shutdown, whose line goes with the machine.
 
+## The account service's root tests
+
+The image's build runs `cargo test` for the account service, and that leaves out the tests that need root, dm-crypt and btrfs: they are listed as "ignored", so a green base run says nothing about them (found on 2026-12-23, task T617; until then they had run on one build machine only).
+
+`accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on hosted runners when a push changes `os/accounts`. It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
+
+Its jobs run side by side, one test at a time in each. The longest tests are named in the workflow (`ALONE`) and have a job each; every other test, a new one too, is in the part `others`. A name there that is no test fails the run.
+
+| Part | Its tests, measured (run 51489069485) |
+| --- | --- |
+| `others`, 35 tests | 471 s |
+| `two_folders_share_and_hand_back` | 692 s |
+| `a_full_partition_cannot_reach_an_open_folder` | 560 s |
+| Each job's setup, the build included | 47 s (run 51377534470) |
+
+The runners differ: another run (51388073962) took 576 s (31 tests then), 805 s and 426 s.
+
+The 15 others (8 in `folder.rs`, 6 in `session.rs`, 1 in `record.rs`) do not run there yet.
+
 ## The integrity graphics job
 
 The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6, and G7 (the play set of the dev/TEST image, the desktop's gate). A new step in G7 says what it adds here.
@@ -116,6 +135,8 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | G8's temporary folders (T657): two apps more, each `app-*.service`'s `TMPDIR` and folder read, the two stopped | 3 s, of which 2 s are its own wait (base run 51275291637) |
 | G8's folders of an app of the image (T756), after G10: the launcher alone, then the apps that run | 3.0 s and 4.3 s (base run 51465745011) |
 | G8's comparison (T704): Files as main last published it fetched from the registry before G7's machine starts, then as many starts of it and of the image's own as fit in two minutes (five at least, forty at most), taking turns, after one uncounted start of each | 84 s for forty starts a side, and 5 s for the fetch (44 MB), on a runner (run 51388144426) |
+| G7's step on the launcher (T972): Command-Space on the VM's keyboard, Escape, `files` and Return, then Command-Space twice; the time from the key to the panel's first frame is printed, not judged (no graphics card) | not timed apart: G7's machine with it, G8's step on the session and G15 was 441 s and 375 s (base runs 51492199995 and 51504923165) |
+| G8's step on the session (T1032): the compositor killed four times and Files back each time, a launch, then one kill with a copy of the unit that lacks its two lines | 13 s, of which 6.4 s for the four kills and the launch (base runs 51492199995 and 51504923165) |
 | G12, recorded from G7's machine (T657): what an app of the image starts: a Flatpak app, a file handed to it, Podman | 1.5 s for the opener; the rest not measured by itself. G7 to G10 and this together 251 s, before the picture helper's G11 (base run 51338353759) |
 | G10, recorded from G7's machine in G8's second session (T591): the tests' Flatpak app made and installed, its sandboxed Activate to Files refused with Files running and with Files stopped (the bus starting it), 75 s for what that start does, then the session's own Activate | 100 s, of which 8 s make the repository, install the app and write the grant, and 75 s wait after the second refusal (base run 51231885539); at most about 3 minutes more when Files does not answer (10 s of readings for each state, 15 s for its stop, 30 s for the last window) |
 | G15, recorded from G7's machine at the end of G8's second session (T899): the power modes with nothing to drive and with a processor's files made for it, who may change them, a sandboxed app, and a switch to the text console and back | 10 s, of which 5 s are its own waits (base run 51388618222) |

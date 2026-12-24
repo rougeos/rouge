@@ -8,6 +8,7 @@ import type { Key, ReactNode, Ref } from "react";
 import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { HostNode } from "./reconciler.ts";
+import type { WindowProps } from "./window.tsx";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
  *  reconciler makes a string where it is sent. */
@@ -223,9 +224,10 @@ export interface BaseProps {
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
-  /** This element's background is the window's material: where the platform blurs what is
-   *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
-   *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
+  /** This element's background is the material of its window or shell surface: where the platform
+   *  blurs what is behind it, it is asked to do so behind this element, and `translucent:` styles
+   *  apply (so a translucent tint is painted only where the blur is). In a shell surface it has
+   *  continuous corners of one radius, at most 32. Elsewhere it does nothing. */
   isWindowMaterial?: boolean;
   /** This element is the window's content, inside its bar and insets: what a `<Window>`'s
    *  `initialContentSize` is the size of. The components' `WindowFrame` and `WindowContent` say it
@@ -466,6 +468,7 @@ export interface VListProps extends BaseProps {
 export interface TListProps extends BaseProps {
   template: object;
   keyField?: string;
+  countedField?: string;
   items: readonly unknown[];
   estimate: number;
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
@@ -513,9 +516,10 @@ export interface ShellSurfaceElementProps extends BaseProps {
   };
 }
 
-/** A window of the app (window.tsx): at the top of the tree. */
+/** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
+ *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: { id?: string; title?: HostText; parent?: string; modal?: boolean };
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "initialContentSize" | "minSize" | "parent" | "isModal">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,

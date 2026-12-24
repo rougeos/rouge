@@ -5,7 +5,7 @@ status: in-progress
 owner: t1136-start-times
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:57Z
+updated: 2026-12-24T04:46Z
 parent: T1117
 ---
 
@@ -36,3 +36,10 @@ What T1117 found in the image's tests:
 - 2026-12-24T02:55Z Found: two shut-downs of 6.5 s in the accounts part CT are systemd-timesyncd taking 5 s to stop
 - 2026-12-24T02:55Z Design page written (build/t1136/design.md) and sent to the OS coordinator; waiting for its word before code
 - 2026-12-24T02:57Z Coordinator accepted the design with five remarks; writing the code on base/start-times
+- 2026-12-24T03:04Z Code written on base/start-times (local commit on today's main, not pushed): os/tests/person_times.py with its tests, wired into the three programs; 100 machine-less checks pass; lab/person-times.sh rehearsed with stand-ins only. Sent to the coordinator to read; the trial run comes after
+- 2026-12-24T03:10Z Coordinator's three points done (timing errors keep the console, PT-<part> ids in updates, person-times.json is in each job's out/). Pushed base/start-times with a trial commit: delays in the guest, [integrity] only; to be reverted.
+- 2026-12-24T03:59Z Trial run 51497914023: start, restart, shut-down, sign-in, never-ending shut-down and unordered stop each failed by name. Sign-out failed for the wrong reason (screen area inside the black menu bar, never changed). Fixed; second trial on graphics only is pushed.
+- 2026-12-24T04:02Z OS coordinator: the first trial shows that the limits catch what they are for: a slow start, sign-in, restart and shut-down, each delayed on purpose, turned their own test red. The measurement of the sign-out was wrong and is tried again.
+  - A real figure is over its limit: a first start without a security chip, 18.3 s against 15, of which 7 s are the making of the test account. The branch takes in today's faster creation before its full run; the limit stays.
+- 2026-12-24T04:02Z Coordinator: after the graphics trial, revert the trial commit, merge main (has T1135, 0a80d8021) and push once with no job words. If D3b is still over 15 s, report its parts (kernel's first line, folder made, session up) beside the other two starts; limit stays. Merge checked clean; waiting on run 51505090179.
+- 2026-12-24T04:46Z Second trial 51505090179: sign-out is now seen (0.55 s in G3 and G7, G7 green); G3 red on sign-in only. Its sign-out delay never ran (a sign-out kills the compositor), so a third trial on G3 delays the session unit's return to the console.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:58Z
+updated: 2026-12-24T04:43Z
 parent: T1107
 ---
 
@@ -85,3 +85,8 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
   - Open: the slow line written by the service itself, after T1135
 - 2026-12-24T02:58Z Read by the coordinator: run 51491011153 and its two repeats are green on the repaired image, 100 pass and 2 recorded. Stage 1 lands on main now.
   - Two of seven items stay open: main's own times beside a run's, which needs one run of main with these tests, and the service's own line in the journal (stage 2, after T1135).
+- 2026-12-24T03:00Z From T1135, for the limits: with its change a sign-in takes longer when two accounts work at once on a hosted runner: 4.7 s at most in part A of run 51488384999 (Xeon 8573C), 1.9 s before. The limit here is 5 s, with no row of its own for two at once. The coordinator has it.
+  - Two more runs of part HC start on this branch once the image of run 51496277159 is built.
+- 2026-12-24T03:13Z Stage 1 is on main (fb60f9160). The worktree, the merged local branch and the scratch files are removed; the page for stage 2 and its figures are kept
+  - Waiting for T1135 to land: the service's own slow line changes the same files
+- 2026-12-24T04:43Z Stage 2 (the service says in its journal which step was slow) starts after T617's landing: both change the same code of the sign-out, and T783 and T1223 touch it too.

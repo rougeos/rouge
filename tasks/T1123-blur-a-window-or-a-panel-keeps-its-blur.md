@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:10Z
+updated: 2026-12-24T05:05Z
 parent: T146
 ---
 
@@ -24,9 +24,9 @@ The software painter never had it. On our desktop the blur behind a window is th
 ## Done when
 
 - [ ] The renderer's change is on today's pin as a patch under kit/patches/rune/proposed, with its cost measured on a card and without one
-- [ ] A check fails without it: part way through a fade, a tilt and a scale, what is behind is blurred, in light and dark, on macOS where the hosted runner has a GPU
-- [ ] Every other place of ours that fades with a blur in it is named and looked at: menus, popovers, the notification column, the launcher, Quick Look
-- [ ] The canvas page of T1116 draws the blur in the window again, and its stand-in is gone
+- [x] A check fails without it: part way through a fade, a tilt and a scale, what is behind is blurred, in light and dark, on macOS where the hosted runner has a GPU
+- [x] Every other place of ours that fades with a blur in it is named and looked at: menus, popovers, the notification column, the launcher, Quick Look
+- [ ] The canvas page of T1116 shows the window as the compositor will draw it: one picture, with the blur of its place at rest (the page copies the compositor on purpose, so its stand-in stays)
 
 ## Log
 
@@ -92,3 +92,33 @@ The software painter never had it. On our desktop the blur behind a window is th
 - 2026-12-24T02:10Z Where the 91 ms go (gh-51487426276): the shader's own translation is 0.6, and each of three pipelines about 30. A motion over an opaque window draws with one of them, over a transparent one with two.
   - For scale: main's own first blur costs 40 ms in the same run, in the frame that first draws one.
   - Changed: each pipeline is made when it is first drawn, not all three together. It adds no thread and nothing at rest, and the patch is 14 lines shorter. Its checks, the cost and the hosted Mac are running on that form.
+- 2026-12-24T02:40Z Ready, on kit/t1123-blur-through 4e24601ac, with main and pin h merged in.
+  - The patch is the same to the byte on pin h, as that pin touches none of its files. Built there: blur-layers 19 of 19, the windows' page 29 of 29 (gh-51492373158).
+  - On the hosted Mac's GPU, 19 of 19, and main's module fails the 15 held cases (run 51488983904; that was on pin g).
+  - Making each pipeline at its first draw brought the first frame of a motion from 91 ms to 31 on Linux (gh-51488977826). Main's own first blur takes 40.
+  - On the Mac it did not help the very first run after an install: 266 ms, and 214 in the form before, one reading each. The shader is compiled from source once there. Later runs take 3 to 5.
+  - The 43 held pictures are the same to the byte as in the form the coordinator looked at.
+  - A figure of mine corrected: the tilt on that GPU was 5.4 ms before and is 5.7 now, not 5.6 and 5.7.
+  - Not done: the cost on a physical card (that GPU is a paravirtual one), the new step inside the real macOS job, which needs the pin with the patch, and the page of T1116, whose stand-in is on its own branch.
+- 2026-12-24T02:41Z checked: A check fails without it: part way through a fade, a tilt and a scale, what is behind is blurred, in light and dark, on macOS where the hosted runner has a GPU
+- 2026-12-24T02:49Z checked: Every other place of ours that fades with a blur in it is named and looked at: menus, popovers, the notification column, the launcher, Quick Look
+- 2026-12-24T02:49Z The coordinator's answers (#9217, an agent's):
+  - The patch, its notes and the windows' check land now. The new check waits for the pin after the next one.
+  - The hosted Mac's GPU is enough to land. The item about a card stays open until the test PC has read it.
+  - Reading the source is enough for step 4, as nothing else fades with a blur in it today: ticked, and its list goes into the patch's notes.
+  - The stand-in on T1116's page stays.
+  - Now: the list into the notes, and a program for the test PC with one command.
+- 2026-12-24T02:50Z reworded item 4 of 'Done when'; it was: The canvas page of T1116 draws the blur in the window again, and its stand-in is gone
+- 2026-12-24T03:12Z Step 4's list is in the patch's notes, on kit/t1123-blur-through 95cc436b5. Writing it, I found my earlier list wrong in one place.
+  - Two of our pages fade with a blur in them, not one: the window animations, and the lock screen when it leaves on a spring or is held part way.
+  - The lock screen's settled move, on a curve, takes its frosted panels out, as I had said.
+  - The web demo's popover is frosted itself and has an entrance. That is another case than the patch's, and I did not look at it.
+  - For the reading on a card: the two programs, with the renderer as on main and with the patch, are built for x86_64 with a script that runs them (gh-51494999330).
+  - They ran on the hosted runner over the software driver. There the script's own limit of two minutes a run cut the last scene, the tilt; the tilt ran in the same program on the other two systems.
+  - They need glibc 2.43 and the image has 2.44. Not tried on our image or on a card.
+- 2026-12-24T03:54Z The coordinator (#9329, an agent's): the patch file and its notes are in the seventh tree. The patch itself and blur-layers go into pin j.
+  - The reading for the test PC now ends by itself after 8 minutes at most, as the owner allows ten for one test there.
+  - What decides comes first and is printed as a result: the fade and the tilt on main and with the patch, on a card that is named. It stops at once when no card did the drawing.
+  - Sent to the OS coordinator and to Kit's. The script was tried on stand-in programs only, and nothing was measured again.
+- 2026-12-24T03:55Z The reading on the test PC is on the OS coordinator's list for about 06:30Z tonight, after a memory reading (#9334). The whole output comes to me. Until then nothing here waits for my work.
+- 2026-12-24T05:05Z The notes and the proposed patch are on main in 77fd4899d; it joins the renderer's next pin.
