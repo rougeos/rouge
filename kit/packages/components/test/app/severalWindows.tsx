@@ -52,6 +52,23 @@ const note = (line: object) => {
 };
 
 //
+// Props.
+//
+
+interface ContentProps {
+  readonly id: string;
+}
+
+interface EarProps {
+  readonly id: string;
+}
+
+interface OneProps {
+  readonly id: string;
+  readonly onClose: () => void;
+}
+
+//
 // Style.
 //
 
@@ -78,10 +95,6 @@ let rendered: readonly string[] = [];
 let heir: string | undefined;
 const blank = new Set<string>();
 
-interface ContentProps {
-  readonly id: string;
-}
-
 const Content: FC<ContentProps> = props => {
   const { id } = props;
   const [presses, setPresses] = useState(0);
@@ -107,10 +120,6 @@ const Content: FC<ContentProps> = props => {
   );
 };
 
-interface EarProps {
-  readonly id: string;
-}
-
 /** Hears what its window tells of itself, also while nothing else is in it. */
 const Ear: FC<EarProps> = props => {
   const { id } = props;
@@ -118,11 +127,6 @@ const Ear: FC<EarProps> = props => {
   useEffect(() => surface && addWindowSignalListener(({ kind, ms, isConfirmed }) => note({ event: "signal", id, kind, ms, isConfirmed }), surface), [id, surface]);
   return null;
 };
-
-interface OneProps {
-  readonly id: string;
-  readonly onClose: () => void;
-}
 
 const One: FC<OneProps> = props => {
   const { id, onClose } = props;
