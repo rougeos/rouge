@@ -22510,8 +22510,8 @@ STEP_SECONDS = {
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
-    # T1360: on a hosted arm64 runner (gh-51562051273, gh-51563373090).
-    "lock_table": (13, 0), "lock_input": (18, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
+    # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
+    "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T983: on a hosted arm64 runner (gh-51415848365).
     "own_size": (2, 2),
     # T879: on a hosted arm64 runner (gh-51373118699).

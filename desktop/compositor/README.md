@@ -440,8 +440,9 @@ shares no build with the renderer.
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
     gesture. Each one's keyboard and pointer are taken, its menu is closed, its drag is cancelled, the move or
-    resize of a window ends, and no activation token from before opens anything. A key or a button
-    that was pressed under the lock is nobody's, also when it is let go after it.
+    resize of a window ends, and no activation token from before opens anything.
+  - **A key or a button that is down** as it locks, or is pressed under the lock, is nobody's from then on, also
+    when it is let go after it. Of a modifier the window is told that it is up.
   - **The keyboard comes back** as the lock opens, to the window that had it, or to the layer surface that asks
     for it. What opened meanwhile is under the windows that were there, without it.
   - **What still works**: the keys of the system (volume, brightness) and Ctrl+Alt+F1 to F12.
