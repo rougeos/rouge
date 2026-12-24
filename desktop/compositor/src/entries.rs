@@ -1,0 +1,523 @@
+//! Which windows come back after the session's end (T426, D242;
+//! kit/docs/proposals/restoring-apps.md, "The states" and "Coming back").
+//! Only the rules are here, with the time given to them: the file is
+//! record.rs's, and who starts an app is the desktop's program (feed.rs).
+//!
+//! - **An entry** is a window that is open, or is to come back. Those of the
+//!   open ones are not here: they are read from the windows as the record is
+//!   written. Here are the others: waiting for their app's turn, being started,
+//!   or set aside.
+//! - **An app that names its windows** (sessions.rs) has an entry for each that
+//!   has a name. One that names none has a single one, for the window in front
+//!   of its others: nobody can tell them apart as they come back.
+//! - **An app's turn:** first the one that had the keyboard, alone, then the
+//!   others from the front to the back, `AT_ONCE` at a time. The next one's comes
+//!   as a window of the one before shows, as that one is over, or `HOLDS` after
+//!   its start: an app that hangs holds up nobody for longer. The start is what
+//!   the desktop's program says it is, so while there is no such program nothing
+//!   is lost.
+//! - **An app that comes before its turn** has it then, and nobody waits for it.
+//! - **What ends an entry:** its window shows; its app has said which windows it
+//!   brought and this is none of them; its app could not be started, or ended; or
+//!   `OPENS` went by since its start. It is gone then, and is not started again
+//!   at the next sign-in.
+//! - **Set aside** is what is offered to the person instead: after a restore that
+//!   went wrong (guard.rs), with Shift held, and when nobody has started the app
+//!   within `TURN`. It is offered for `OFFERED`. A window that shows after all is
+//!   taken out of it.
+//! - **How many:** as many as there are places (places.rs), of each app and in
+//!   all, from the front. None goes for another.
+
+use std::{collections::HashSet, time::Duration};
+
+use serde::{Deserialize, Serialize};
+
+use crate::places::{ALL, AN_APP, Owner, Place, is_kept};
+
+/// The apps being started at once, after the first.
+const AT_ONCE: usize = 2;
+/// How long an app holds up the next one.
+const HOLDS: Duration = Duration::from_secs(3);
+/// How long an app has to show its windows.
+const OPENS: Duration = Duration::from_secs(60);
+/// How long an app waits to be started.
+const TURN: Duration = Duration::from_secs(120);
+/// How long what was set aside is offered, in seconds.
+const OFFERED: u64 = 7 * 24 * 3600;
+
+/// What an app calls a window: its session, and the name in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Name {
+    pub session: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    /// By its id: what is in no app's unit is not started again.
+    pub app: String,
+    /// None: its app names no window.
+    pub name: Option<Name>,
+    pub place: Place,
+    pub had_keyboard: bool,
+    /// Since when it is set aside, in seconds since 1970.
+    pub aside: Option<u64>,
+}
+
+impl Entry {
+    fn is_same(&self, app: &str, name: Option<&Name>) -> bool {
+        self.app == app && self.name.as_ref() == name
+    }
+
+    fn is_sane(&self) -> bool {
+        let (session, name) = self.name.as_ref().map_or(("", ""), |n| (&n.session, &n.name));
+        is_kept(&Owner(Some(self.app.clone())), session, name, &self.place)
+    }
+}
+
+/// What becomes of the last session's entries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    ComesBack,
+    SetAside,
+}
+
+/// An app whose turn has come.
+#[derive(Debug)]
+struct Turn {
+    app: String,
+    /// Since when it runs, or is said to.
+    started: Option<Duration>,
+    /// The next one waits for it.
+    is_held_for: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct Entries {
+    /// From the front to the back.
+    coming: Vec<Entry>,
+    /// Those whose app was told of them: it is to say which it brought.
+    told: Vec<(String, Name)>,
+    turns: Vec<Turn>,
+    /// Since when some wait.
+    began: Duration,
+    /// The first app is not waited for any more.
+    is_first_past: bool,
+}
+
+/// Each app once with one name, and with none only if it names no window; each app
+/// and all together within their share, and nothing that the reader of the file
+/// would not take.
+fn fitted(all: impl IntoIterator<Item = Entry>) -> Vec<Entry> {
+    let all: Vec<Entry> = all.into_iter().collect();
+    let named: HashSet<String> = all.iter().filter(|e| e.name.is_some()).map(|e| e.app.clone()).collect();
+    let mut kept: Vec<Entry> = Vec::new();
+    for e in all.into_iter().filter(|e| e.name.is_some() || !named.contains(&e.app)) {
+        let is_there = kept.iter().any(|k| k.is_same(&e.app, e.name.as_ref()));
+        let its = kept.iter().filter(|k| k.app == e.app).count();
+        if !is_there && its < AN_APP && kept.len() < ALL && e.is_sane() {
+            kept.push(e);
+        }
+    }
+    kept
+}
+
+impl Entries {
+    /// Those of the last session. `date` is in seconds since 1970, `now` the
+    /// compositor's own time, as everywhere here.
+    pub fn from_disk(all: Vec<Entry>, verdict: Verdict, date: u64, now: Duration) -> Self {
+        let mut its = Entries { coming: fitted(all), began: now, ..Entries::default() };
+        if verdict == Verdict::SetAside {
+            its.set_aside(date);
+        }
+        its.drop_the_old(date);
+        its
+    }
+
+    /// What is written: the open windows, from the front to the back, and then
+    /// those that are not here.
+    pub fn kept(&self, open: Vec<Entry>) -> Vec<Entry> {
+        fitted(open.into_iter().chain(self.coming.iter().cloned()))
+    }
+
+    /// Whether some are still to come back by themselves.
+    pub fn is_under_way(&self) -> bool {
+        self.coming.iter().any(|e| e.aside.is_none())
+    }
+
+    /// The apps that are to be started now, those whose turn came first ahead.
+    pub fn starts(&self) -> Vec<&str> {
+        self.turns.iter().filter(|t| t.started.is_none()).map(|t| t.app.as_str()).collect()
+    }
+
+    /// The desktop's program has started an app whose turn it is.
+    pub fn is_started(&mut self, app: &str, now: Duration) -> bool {
+        let Some(turn) = self.turns.iter_mut().find(|t| t.app == app && t.started.is_none()) else { return false };
+        turn.started = Some(now);
+        true
+    }
+
+    /// The apps that are offered, from the front to the back.
+    pub fn offered(&self) -> Vec<&str> {
+        let mut apps: Vec<&str> = Vec::new();
+        for e in self.coming.iter().filter(|e| e.aside.is_some()) {
+            if !apps.contains(&e.app.as_str()) {
+                apps.push(&e.app);
+            }
+        }
+        apps
+    }
+
+    /// What time brings. Whether anything changed.
+    pub fn follow(&mut self, now: Duration, date: u64) -> bool {
+        let mut is_changed = self.drop_the_old(date);
+        for t in &mut self.turns {
+            t.is_held_for &= t.started.is_none_or(|since| now < since + HOLDS);
+        }
+        let late: Vec<String> = self.turns.iter().filter(|t| t.started.is_some_and(|since| now >= since + OPENS)).map(|t| t.app.clone()).collect();
+        for app in late {
+            is_changed |= self.is_over(&app);
+        }
+        if now >= self.began + TURN && self.is_any_not_started() {
+            let turns = &self.turns;
+            for e in self.coming.iter_mut().filter(|e| !turns.iter().any(|t| t.app == e.app && t.started.is_some())) {
+                e.aside.get_or_insert(date);
+            }
+            self.tidy();
+            is_changed = true;
+        }
+        while let Some(app) = self.next_app() {
+            self.turns.push(Turn { app, started: None, is_held_for: true });
+            is_changed = true;
+        }
+        is_changed
+    }
+
+    /// The next look at the time that can change something.
+    pub fn due(&self) -> Option<Duration> {
+        let of_turn = |t: &Turn| t.started.map(|since| since + if t.is_held_for { HOLDS } else { OPENS });
+        self.turns.iter().filter_map(of_turn).chain(self.is_any_not_started().then_some(self.began + TURN)).min()
+    }
+
+    fn is_any_not_started(&self) -> bool {
+        self.coming.iter().any(|e| e.aside.is_none() && !self.turns.iter().any(|t| t.app == e.app && t.started.is_some()))
+    }
+
+    /// The app whose turn is next, if it has come.
+    fn next_app(&mut self) -> Option<String> {
+        let held_for = self.turns.iter().filter(|t| t.is_held_for).count();
+        self.is_first_past |= !self.turns.is_empty() && held_for == 0;
+        if held_for >= if self.is_first_past { AT_ONCE } else { 1 } {
+            return None;
+        }
+        let waits = |e: &&Entry| e.aside.is_none() && !self.turns.iter().any(|t| t.app == e.app);
+        let first = self.coming.iter().filter(waits).find(|e| e.had_keyboard);
+        first.or_else(|| self.coming.iter().find(waits)).map(|e| e.app.clone())
+    }
+
+    /// An app asks which windows of its session wait. It has its turn by that.
+    pub fn asked(&mut self, app: &str, session: &str, now: Duration) -> Vec<String> {
+        let waits = |e: &&Entry| e.app == app && e.aside.is_none();
+        let its: Vec<Name> = self.coming.iter().filter(waits).filter_map(|e| e.name.clone()).filter(|n| n.session == session).collect();
+        if its.is_empty() {
+            return Vec::new();
+        }
+        if !self.turns.iter().any(|t| t.app == app) {
+            self.turns.push(Turn { app: app.into(), started: None, is_held_for: false });
+        }
+        self.is_started(app, now);
+        for n in &its {
+            if !self.told.iter().any(|(a, told)| a == app && told == n) {
+                self.told.push((app.into(), n.clone()));
+            }
+        }
+        its.into_iter().map(|n| n.name).collect()
+    }
+
+    /// The app has brought what it brings: what it was told of and is not made
+    /// (`is_made`, by name) does not come. Whether there was any.
+    pub fn answered(&mut self, app: &str, session: &str, is_made: impl Fn(&str) -> bool) -> bool {
+        let its = |a: &str, n: &Name| a == app && n.session == session;
+        let told = std::mem::take(&mut self.told);
+        let (over, rest) = told.into_iter().partition::<Vec<_>, _>(|(a, n)| its(a, n));
+        self.told = rest;
+        self.drop_those(|e| e.aside.is_none() && over.iter().any(|(a, n)| e.is_same(a, Some(n)) && !is_made(&n.name)))
+    }
+
+    /// A window shows: its entry, if it has one, which is over. Nobody waits for
+    /// its app any more.
+    pub fn is_here(&mut self, app: &str, name: Option<&Name>) -> Option<Entry> {
+        for t in self.turns.iter_mut().filter(|t| t.app == app) {
+            self.is_first_past = true;
+            t.is_held_for = false;
+        }
+        let n = self.coming.iter().position(|e| e.is_same(app, name))?;
+        let its = self.coming.remove(n);
+        self.tidy();
+        Some(its)
+    }
+
+    /// The app ended, or could not be started, or takes too long: what of its is
+    /// still to come does not. Whether there was any.
+    pub fn is_over(&mut self, app: &str) -> bool {
+        if self.turns.iter().any(|t| t.app == app) {
+            self.is_first_past = true;
+        }
+        self.drop_those(|e| e.aside.is_none() && e.app == app)
+    }
+
+    /// The app has it forgotten (sessions.rs), or takes its session away
+    /// (`name` is None).
+    pub fn forget(&mut self, app: &str, session: &str, name: Option<&str>) -> bool {
+        let is_it = |n: &Name| n.session == session && name.is_none_or(|name| n.name == name);
+        self.drop_those(|e| e.app == app && e.name.as_ref().is_some_and(is_it))
+    }
+
+    /// The session was to end and has not: of those that were open then, what is
+    /// neither `open` now nor still to come is offered.
+    pub fn went(&mut self, were: Vec<Entry>, open: &[Entry], date: u64) {
+        let is_gone = |e: &Entry| !open.iter().chain(&self.coming).any(|o| o.is_same(&e.app, e.name.as_ref()));
+        let gone: Vec<Entry> = were.into_iter().filter(is_gone).map(|e| Entry { aside: Some(date), ..e }).collect();
+        self.coming = fitted(std::mem::take(&mut self.coming).into_iter().chain(gone));
+    }
+
+    /// Nothing more comes back by itself. Whether anything would have.
+    pub fn set_aside(&mut self, date: u64) -> bool {
+        let is_changed = self.is_under_way();
+        for e in &mut self.coming {
+            e.aside.get_or_insert(date);
+        }
+        (self.told, self.turns) = Default::default();
+        is_changed
+    }
+
+    /// The person takes the offer.
+    pub fn take_offer(&mut self, now: Duration) -> bool {
+        let is_changed = self.coming.iter().any(|e| e.aside.is_some());
+        if !self.is_under_way() {
+            self.is_first_past = false;
+        }
+        for e in &mut self.coming {
+            e.aside = None;
+        }
+        self.began = now;
+        is_changed
+    }
+
+    /// The person wants none of it.
+    pub fn dismiss_offer(&mut self) -> bool {
+        self.drop_those(|e| e.aside.is_some())
+    }
+
+    fn drop_the_old(&mut self, date: u64) -> bool {
+        self.drop_those(|e| e.aside.is_some_and(|since| date.saturating_sub(since) >= OFFERED))
+    }
+
+    fn drop_those(&mut self, goes: impl Fn(&Entry) -> bool) -> bool {
+        let before = self.coming.len();
+        self.coming.retain(|e| !goes(e));
+        self.tidy();
+        self.coming.len() != before
+    }
+
+    /// An app with nothing to come has no turn, and was told of nothing.
+    fn tidy(&mut self) {
+        let coming = &self.coming;
+        self.turns.retain(|t| coming.iter().any(|e| e.app == t.app && e.aside.is_none()));
+        self.told.retain(|(app, name)| coming.iter().any(|e| e.is_same(app, Some(name)) && e.aside.is_none()));
+    }
+}
+
+/// As many as are kept, each as long as it may be (record.rs).
+#[cfg(test)]
+pub fn longest() -> Vec<Entry> {
+    let of = |k: &crate::places::Known| Entry {
+        app: k.app.0.clone().unwrap(),
+        name: Some(Name { session: k.session.clone(), name: k.name.clone() }),
+        place: k.place.clone(),
+        had_keyboard: false,
+        aside: Some(u64::MAX),
+    };
+    crate::places::longest().all().iter().map(of).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::places::Screen;
+
+    const DATE: u64 = 1_800_000_000;
+
+    fn s(seconds: u64) -> Duration {
+        Duration::from_secs(seconds)
+    }
+
+    fn place() -> Place {
+        Place { rect: Some([1, 2, 300, 200]), room: [0, 30, 1280, 770], is_maximized: false, is_fullscreen: false, screen: Screen::default() }
+    }
+
+    fn name(name: &str) -> Name {
+        Name { session: "s".into(), name: name.into() }
+    }
+
+    /// `app/window`, with a star behind it: it had the keyboard.
+    fn entry(of: &str) -> Entry {
+        let (app, window) = of.trim_end_matches('*').split_once('/').unwrap();
+        Entry { app: app.into(), name: Some(name(window)), place: place(), had_keyboard: of.ends_with('*'), aside: None }
+    }
+
+    fn all(of: &[&str]) -> Vec<Entry> {
+        of.iter().map(|e| entry(e)).collect()
+    }
+
+    fn back(of: &[&str]) -> Entries {
+        Entries::from_disk(all(of), Verdict::ComesBack, DATE, s(0))
+    }
+
+    /// Those that are to be started, and then are.
+    fn starts(e: &mut Entries, now: Duration) -> Vec<String> {
+        let apps: Vec<String> = e.starts().iter().map(|a| a.to_string()).collect();
+        assert!(apps.iter().all(|a| e.is_started(a, now) && !e.is_started(a, now)) && e.starts().is_empty());
+        apps
+    }
+
+    fn left(e: &Entries) -> Vec<String> {
+        e.kept(Vec::new()).iter().map(|e| format!("{}/{}", e.app, e.name.as_ref().map_or("", |n| &n.name))).collect()
+    }
+
+    #[test]
+    fn the_app_in_front_comes_first_and_alone_and_the_others_two_at_a_time() {
+        let mut e = back(&["a/1", "b/1", "b/2*", "c/1", "d/1", "f/1"]);
+        assert!(e.starts().is_empty() && e.follow(s(0), DATE));
+        assert_eq!(starts(&mut e, s(0)), ["b"]);
+        assert!(!e.follow(s(1), DATE));
+        // One window of its is enough.
+        assert!(e.is_here("b", Some(&name("1"))).is_some());
+        assert!(e.follow(s(1), DATE));
+        assert_eq!(starts(&mut e, s(1)), ["a", "c"]);
+        assert!(e.is_here("a", Some(&name("1"))).is_some() && e.follow(s(2), DATE));
+        assert_eq!(starts(&mut e, s(2)), ["d"]);
+        // One that is over makes room as well.
+        assert!(e.is_over("c") && e.follow(s(2), DATE));
+        assert_eq!(starts(&mut e, s(2)), ["f"]);
+        assert_eq!(left(&e), ["b/2", "d/1", "f/1"]);
+    }
+
+    #[test]
+    fn one_that_hangs_holds_up_the_others_for_a_moment_and_is_given_up_in_the_end() {
+        let mut e = back(&["a/1", "b/1", "c/1", "d/1"]);
+        e.follow(s(0), DATE);
+        assert_eq!((starts(&mut e, s(0)), e.due()), (vec!["a".to_string()], Some(HOLDS)));
+        assert!(e.follow(HOLDS, DATE));
+        assert_eq!(starts(&mut e, HOLDS), ["b", "c"]);
+        assert!(e.follow(HOLDS * 2, DATE));
+        assert_eq!((starts(&mut e, HOLDS * 2), e.due()), (vec!["d".to_string()], Some(HOLDS * 3)));
+        assert!(!e.follow(HOLDS * 3, DATE));
+        assert_eq!(e.due(), Some(OPENS));
+        assert!(e.follow(OPENS, DATE));
+        assert_eq!(left(&e), ["b/1", "c/1", "d/1"]);
+        assert!(e.follow(OPENS + HOLDS * 2, DATE));
+        assert_eq!((left(&e).len(), e.due(), e.is_under_way()), (0, None, false));
+    }
+
+    #[test]
+    fn an_app_that_asks_has_its_turn_and_says_what_it_brought() {
+        let mut e = back(&["a/1", "b/1", "b/2", "b/3", "c/1"]);
+        e.follow(s(0), DATE);
+        assert_eq!((e.asked("b", "another", s(1)), e.asked("d", "s", s(1))), (vec![], vec![]));
+        assert_eq!(e.asked("b", "s", s(1)), ["1", "2", "3"]);
+        // It runs, so nobody starts it, and nobody waits for it.
+        assert!(!e.follow(s(1), DATE));
+        assert_eq!(starts(&mut e, s(1)), ["a"]);
+        assert!(e.is_here("b", Some(&name("2"))).is_some());
+        // (One that is made shows in a moment.)
+        assert!(e.answered("b", "s", |n| n == "3") && !e.answered("b", "s", |_| false));
+        assert_eq!(left(&e), ["a/1", "b/3", "c/1"]);
+        // What it is not told of it cannot answer for.
+        assert!(!e.answered("a", "s", |_| false) && left(&e).len() == 3);
+    }
+
+    #[test]
+    fn a_turn_that_never_comes_is_an_offer_in_the_end() {
+        let mut e = back(&["a/1", "b/1", "c/1"]);
+        e.follow(s(0), DATE);
+        e.asked("b", "s", TURN - s(1));
+        // Nobody starts the first, and it is not taken for one that hangs.
+        assert!(!e.follow(TURN - s(1), DATE));
+        assert_eq!((e.starts(), e.due()), (vec!["a"], Some(TURN)));
+        assert!(e.follow(TURN, DATE));
+        assert_eq!((e.offered(), e.starts().len(), e.due()), (vec!["a", "c"], 0, Some(TURN - s(1) + OPENS)));
+    }
+
+    #[test]
+    fn what_is_set_aside_is_offered_until_it_is_taken_or_old() {
+        let mut e = Entries::from_disk(all(&["a/1", "a/2", "b/1"]), Verdict::SetAside, DATE, s(0));
+        assert!(!e.follow(s(0), DATE) && !e.is_under_way());
+        assert!(e.starts().is_empty() && e.asked("a", "s", s(1)).is_empty());
+        assert_eq!(e.offered(), ["a", "b"]);
+        // The person opens one of them themselves.
+        assert!(e.is_here("b", Some(&name("1"))).is_some());
+        assert_eq!(e.offered(), ["a"]);
+        // It is the same offer at the next sign-in, and goes by its first day.
+        let next = |date| Entries::from_disk(e.kept(Vec::new()), Verdict::ComesBack, date, s(0));
+        assert_eq!(next(DATE + OFFERED - 1).offered(), ["a"]);
+        assert!(next(DATE + OFFERED).offered().is_empty());
+        let mut late = next(DATE + 1);
+        assert!(late.follow(s(0), DATE + OFFERED) && late.offered().is_empty());
+        // (A clock that was set back makes nothing old.)
+        assert_eq!(next(DATE - 1).offered(), ["a"]);
+        assert!(e.take_offer(s(500)) && !e.take_offer(s(500)) && e.follow(s(500), DATE));
+        assert_eq!((starts(&mut e, s(500)), e.offered().len()), (vec!["a".to_string()], 0));
+        assert!(e.set_aside(DATE) && !e.set_aside(DATE) && e.dismiss_offer() && !e.dismiss_offer());
+        assert!(left(&e).is_empty());
+    }
+
+    #[test]
+    fn what_went_with_an_end_that_did_not_come_is_offered() {
+        let mut e = back(&["a/1", "b/1"]);
+        e.went(all(&["c/1", "c/2*", "a/1", "d/1"]), &all(&["c/1"]), DATE);
+        assert_eq!((left(&e), e.offered()), (["a/1", "b/1", "c/2", "d/1"].map(String::from).to_vec(), vec!["c", "d"]));
+        assert!(e.is_under_way());
+    }
+
+    #[test]
+    fn an_app_that_names_no_window_has_one_entry() {
+        let unnamed = |had_keyboard| Entry { name: None, had_keyboard, ..entry("x/") };
+        let mut e = back(&["a/1"]);
+        let kept = e.kept(vec![unnamed(true), unnamed(false), entry("a/2")]);
+        assert_eq!(kept, [unnamed(true), entry("a/2"), entry("a/1")]);
+        // A window beside the named ones of its app is none of them.
+        assert_eq!(e.kept(vec![Entry { name: None, ..entry("a/") }]), [entry("a/1")]);
+        e = Entries::from_disk(kept, Verdict::ComesBack, DATE, s(0));
+        e.follow(s(0), DATE);
+        assert_eq!(e.starts(), ["x"]);
+        assert_eq!((e.is_here("x", None), e.is_here("x", None)), (Some(unnamed(true)), None));
+        assert_eq!(left(&e), ["a/2", "a/1"]);
+    }
+
+    #[test]
+    fn a_window_that_is_open_counts_once_and_one_that_is_forgotten_not_at_all() {
+        let mut e = back(&["a/1", "a/2", "a/3", "b/1"]);
+        assert_eq!(e.kept(all(&["a/2*"])).len(), 4);
+        assert!(e.kept(all(&["a/2*"]))[0].had_keyboard);
+        assert!(e.forget("a", "s", Some("1")) && !e.forget("a", "s", Some("1")) && !e.forget("a", "t", None));
+        assert_eq!(left(&e), ["a/2", "a/3", "b/1"]);
+        assert!(e.forget("a", "s", None));
+        assert_eq!(left(&e), ["b/1"]);
+    }
+
+    #[test]
+    fn no_app_and_not_all_together_have_more_than_their_share() {
+        let of = |app: usize, n: usize| entry(&format!("{app}/{n}"));
+        let e = Entries::default();
+        let one: Vec<Entry> = e.kept((0..AN_APP + 9).map(|n| of(0, n)).collect());
+        assert!(one.len() == AN_APP && one[0] == of(0, 0));
+        assert_eq!(e.kept((0..ALL + 9).map(|n| of(n / 9, n)).collect()).len(), ALL);
+        let odd = Entry { app: "x".repeat(300), ..of(0, 0) };
+        assert_eq!(e.kept(vec![odd.clone(), of(1, 1)]), [of(1, 1)]);
+        assert_eq!(Entries::from_disk(vec![odd, of(1, 1)], Verdict::ComesBack, DATE, s(0)).kept(Vec::new()), [of(1, 1)]);
+        assert_eq!(fitted(longest()).len(), ALL);
+    }
+}

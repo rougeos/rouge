@@ -18,7 +18,7 @@
 //!   new one is not kept. A window is used as it opens, as it changes and as it
 //!   closes.
 //! - **What is kept can be read again:** nothing longer or further than the
-//!   reader takes (`is_sane`) is kept at all.
+//!   reader takes (`is_kept`) is kept at all.
 
 use serde::{Deserialize, Serialize};
 
@@ -31,8 +31,8 @@ const WORD_MAX: usize = 64;
 /// The sessions known of one app.
 pub const SESSIONS: usize = 16;
 /// The places of one app, those of its open windows included, and of all.
-const AN_APP: usize = 64;
-const ALL: usize = 500;
+pub const AN_APP: usize = 64;
+pub const ALL: usize = 500;
 /// The furthest a kept coordinate may be from the origin, and the longest side:
 /// far past any screen, and far from where sums would overflow.
 const FAR: i32 = 1 << 20;
@@ -89,17 +89,22 @@ impl Known {
         self.session == session && self.app == *app
     }
 
-    /// Whether it may be kept, and used as it was read from the disk.
     fn is_sane(&self) -> bool {
-        let far = |v: &i32| (-FAR..=FAR).contains(v);
-        let sane = |r: &Rect| r.iter().all(far) && r[2] >= 0 && r[3] >= 0;
-        let Place { rect, room, screen, .. } = &self.place;
-        self.name.len() <= NAME_MAX
-            && self.app.0.as_ref().is_none_or(|id| id.len() <= APP_MAX)
-            && [&self.session, &screen.connector, &screen.maker, &screen.model, &screen.serial].iter().all(|w| w.len() <= WORD_MAX)
-            && sane(room)
-            && rect.as_ref().is_none_or(|r| sane(r) && r[2] > 0 && r[3] > 0)
+        is_kept(&self.app, &self.session, &self.name, &self.place)
     }
+}
+
+/// Whether a window of these words and this place may be kept, and used as it
+/// was read from the disk.
+pub fn is_kept(app: &Owner, session: &str, name: &str, place: &Place) -> bool {
+    let far = |v: &i32| (-FAR..=FAR).contains(v);
+    let sane = |r: &Rect| r.iter().all(far) && r[2] >= 0 && r[3] >= 0;
+    let Place { rect, room, screen, .. } = place;
+    name.len() <= NAME_MAX
+        && app.0.as_ref().is_none_or(|id| id.len() <= APP_MAX)
+        && [session, &screen.connector, &screen.maker, &screen.model, &screen.serial].iter().all(|w| w.len() <= WORD_MAX)
+        && sane(room)
+        && rect.as_ref().is_none_or(|r| sane(r) && r[2] > 0 && r[3] > 0)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
