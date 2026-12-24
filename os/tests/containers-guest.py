@@ -434,7 +434,9 @@ def ct7(u2, uid_gid, u3, pw3):
     rc, ev["run -d"] = as_user(u2, "podman run -d --name ct-sleep --network=none --pull=never localhost/ct-multi")
     checks["storage and a running container before"] = b["built"] and len(owners_of(
         lambda i: rule(uid) <= i < rule(uid) + COUNT)) >= 1
+    t0 = time.time_ns()
     ok, reply = fe("wipe", u2)
+    note(t0, condition="programs that do not end when asked")  # the container's
     ev["wipe"] = reply
     checks["wiped"] = ok
     checks["no process of the account or its range"] = owners_of(of_account(uid)) == []

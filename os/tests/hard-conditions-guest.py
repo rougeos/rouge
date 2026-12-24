@@ -15,6 +15,7 @@ import fcntl
 import importlib.util
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -61,35 +62,50 @@ def main():
 # --- right after another commit of the partition has begun (T1107) ----------------
 
 def commit():
-    """Before each request, and every 100 ms while it runs, a commit of the
-    partition is begun, and something new written for the next one: btrfs's
-    own thread is writing, and does not hear the service ask for one."""
+    """Without a pause: a commit of the partition is begun, something new is
+    written, and the service is asked for room, for which it commits too, with
+    the lock on the partition's space held. btrfs's own thread is still
+    writing the first commit and does not hear the second. The service must
+    ask again: before T1107 it waited for that thread's next round, up to
+    30 s, and whoever needed the lock waited with it."""
     d = os.open(ag.IMAGES, os.O_RDONLY | os.O_DIRECTORY)
-    begun, stop, lock = [], threading.Event(), threading.Lock()
+    asked, stop = [], threading.Event()
 
-    def one():
-        with lock:
-            for name in "ab":
-                if name == "b":
-                    fcntl.ioctl(d, START_SYNC, bytearray(8))
-                    begun.append(time.time())
-                with open(f"{ag.IMAGES}/.ag-commit-{name}", "w") as f:
-                    f.write(name)
+    def write(name):
+        with open(f"{ag.IMAGES}/.ag-commit-{name}", "w") as f:
+            f.write(name)
 
-    def more():
-        while not stop.wait(0.1):
-            one()
+    def loop():
+        while not stop.is_set():
+            write("a")
+            fcntl.ioctl(d, START_SYNC, bytearray(8))
+            write("b")
+            asked.append([time.time(), None])
+            with socket.socket(socket.AF_UNIX) as s:
+                s.connect("/run/rouge/accounts/socket")
+                s.sendall(b'{"op": "room", "bytes": 1}\n')
+                s.recv(4096)
+            asked[-1][1] = time.time()
+
+    def unheard(since):
+        """How long each commit not heard at first took, of those under way
+        after `since`: the service asks again after 0.2 s (`COMMIT_AGAIN`)."""
+        now = time.time()
+        took = [(t1 or now) - t0 for t0, t1 in list(asked) if (t1 or now) > since]
+        return [t for t in took if t >= 0.2]
 
     def before(_):
-        one()
+        t0 = time.time()
+        while not unheard(t0) and time.time() - t0 < 60:
+            time.sleep(0.01)
         return time.time()
 
     def after(t0):
-        n = sum(t >= t0 for t in begun)
-        ms = 1000 * (t0 - max(t for t in begun if t <= t0))
-        return {"shown": ms < 50, "commit began ms before": round(ms, 1), "commits begun during": n}
+        time.sleep(max(0.0, 2.0 - (time.time() - t0)))
+        late = unheard(t0)
+        return {"shown": bool(late), "commits not heard at first": len(late), "the longest, s": round(max(late, default=0), 2)}
 
-    th = threading.Thread(target=more)
+    th = threading.Thread(target=loop)
     th.start()
     try:
         return life("hc-commit", before, after)
@@ -157,24 +173,31 @@ def writing():
 
 # --- a nearly full partition -------------------------------------------------------
 
-LEFT_MIB = 256
+LEFT_MIB = 512
 
 
 def full():
-    """Someone is signed in, whose folder has all the free space there is,
-    and the partition has LEFT_MIB above the system's reserve: a new account
-    has to be given its first space from the other's folder."""
-    room = lambda: ag.svc_space()["free_above_reserve"] >> 20
+    """Someone is signed in, whose folder has been given all the free space
+    there is above the system's reserve, and who fills it, before each
+    request, but for LEFT_MIB: a new account's first space has to be taken
+    from that folder."""
+    free = lambda: (lambda st: st.f_bavail * st.f_frsize >> 20)(os.statvfs("/home/hc-other"))
+
+    def before(op):
+        end = time.time() + 60
+        with open(f"/home/hc-other/user/fill-{op}", "wb") as f:
+            size = 0
+            while free() >= LEFT_MIB + 16 and time.time() < end:
+                piece = min(free() - LEFT_MIB, 256) << 20
+                try:
+                    os.posix_fallocate(f.fileno(), size, piece)
+                    size += piece
+                except OSError:  # the service has just taken space back
+                    time.sleep(1)
+        return free() + (ag.svc_space()["free_above_reserve"] >> 20)
+
     with signed_in("hc-other"):
-        reserve = ag.svc_space()["reserve"] >> 20
-        filled = ag.fill(f"{ag.IMAGES}/.ag-fill", reserve_mib=reserve + LEFT_MIB)
-        try:
-            time.sleep(6)  # the service's next look at the partition
-            out = life("hc-full", lambda _: room(), lambda r: {"shown": r <= 2 * LEFT_MIB, "MiB free above the reserve": r})
-            out[0]["fill"] = {k: filled[k] for k in ("free_before", "free_after")}
-            return out
-        finally:
-            ag.unfill(f"{ag.IMAGES}/.ag-fill")
+        return life("hc-full", before, lambda n: {"shown": n <= 2 * LEFT_MIB, "MiB free in the folder and on the partition": n})
 
 
 # --- two accounts at once ----------------------------------------------------------

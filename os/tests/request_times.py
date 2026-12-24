@@ -7,20 +7,55 @@ lost, and each part fails when its slowest request of a kind passes the
 limit of its kind below. What a test did to a request itself (held it,
 killed the service under it, cut the power) is left out by name and counted.
 
-    request_times.py table FILE...    the times of the runs' request-times.json, one table
+    request_times.py table FILE... [--main FILE]    one table of the times in
+        the parts' request-times.json, beside those of a run of main; all
+        the times go to standard error, as one list, for the next run's table
 
 Tests without a machine: test_request_times.py.
 """
 import json
 import sys
 
-# (kind, condition): the limit in seconds, and why, with what was measured.
-# A condition is what a test makes happen around a request (accounts-guest.py,
-# `condition`); without a row of its own, it has the limit of the plain kind.
-# None is above 10 s without its reason.
-# Provisional, until every request of a run has been measured.
-LIMITS = {(k, ""): (10, "") for k in ("create", "signin", "signout", "passwd", "update", "wipe", "admin", "status", "list", "space", "signout-all", "ping")}
-LIMITS["signout", "programs that do not end when asked"] = (10, "")
+# (kind, condition): the limit in seconds, and what was measured: 12 runs of
+# main, 2026-12-20 to 2026-12-23, on GitHub's x86_64 runners. A condition is
+# what a test makes happen around a request (accounts-guest.py, `condition`);
+# without a row of its own, it has the limit of the plain kind. None is above
+# 10 s without its reason.
+AT_ONCE = "two accounts at once"
+SAME = "beside another request of the same account"
+STAY = "programs that do not end when asked"
+NEVER = "a write that never ends"
+LIMITS = {
+    ("create", ""): (10, "8.5 s; half are under 5.5 s"),
+    ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
+    ("passwd", ""): (10, "7.1 s; half are under 5 s"),
+    ("repair", ""): (10, "3.9 s"),
+    ("signout", ""): (5, "1.5 s, of a person who was writing without a pause; half are under 0.2 s"),
+    ("signout-all", ""): (10, "3.7 s: it waits for the requests under way"),
+    ("update", ""): (3, "0.9 s"),
+    ("wipe", ""): (3, "0.2 s"),
+    ("room", ""): (10, "it moves space out of the open folders"),
+    ("admin", ""): (2, "0.03 s"),
+    ("list", ""): (2, "a few ms"),
+    ("status", ""): (2, "a few ms"),
+    ("space", ""): (2, "0.07 s"),
+    ("ping", ""): (2, "under 1 ms"),
+    ("reconcile", ""): (2, "0.02 s"),
+    # The programs have 5 s to end, then they are ended.
+    ("signout", STAY): (10, "5.5 s"),
+    ("wipe", STAY): (10, "5.3 s"),
+    # It waits for the first one, which may be a password change.
+    ("signout", SAME): (10, "5.3 s"),
+    ("update", SAME): (10, "1.0 s"),
+    # Above 10 s until the time a new password takes is repaired (T1135), then
+    # 10 s. The password change: 15.2 s, in main's run 51251845661. Creations
+    # are made one after another, and the second waits for the first: 10.6 s.
+    ("passwd", AT_ONCE): (20, "15.2 s; until T1135, then 10 s"),
+    ("create", AT_ONCE): (20, "10.6 s; until T1135, then 10 s"),
+    # Above 10 s: the sign-out waits for the write, twice 5 s, before it takes
+    # the key away under it.
+    ("signout", NEVER): (15, "10.2 s"),
+}
 
 
 class Box:
@@ -91,44 +126,63 @@ def limit(op, condition=""):
     return LIMITS[row({"op": op, "condition": condition}, LIMITS)][0]
 
 
-def judge(requests, faults=(), limits=None):
-    """(what is wrong, the table's lines). Nothing collected is wrong too."""
+def times(requests):
+    """The times of `requests`, in order, without what was left out."""
+    return sorted(r["seconds"] for r in requests if r.get("out") is None)
+
+
+def middle_slowest(s):
+    return f"{s[len(s) // 2]:>8.2f} {s[-1]:>8.2f}" if s else f"{'-':>8} {'-':>8}"
+
+
+def judge(requests, faults=(), limits=None, main=None):
+    """(what is wrong, the table's lines). Nothing collected is wrong too.
+    `main`: the requests of a run of main, shown beside these, not judged."""
     limits = LIMITS if limits is None else limits
     bad, rows = list(faults), {}
     for r in requests:
         rows.setdefault(row(r, limits), []).append(r)
     if not any(r.get("out") is None for r in requests):
         bad.append("no request's time was collected")
-    lines = [f"{'request':<52} {'times':>5} {'middle':>8} {'slowest':>8} {'limit':>6}  left out"]
+    lines = [f"{'request':<52} {'times':>5} {'middle':>8} {'slowest':>8} {'limit':>6}  "
+             + (f"{'main: middle, slowest':>21}  " if main is not None else "") + "left out"]
     for k, rs in sorted(rows.items()):
         name = k[0] + (f", {k[1]}" if k[1] else "")
         most = limits.get(k, (None,))[0]
-        timed = sorted((r for r in rs if r.get("out") is None), key=lambda r: r["seconds"])
+        s = times(rs)
         out = {}
         for r in rs:
             if r.get("out") is not None:
                 out[r["out"]] = out.get(r["out"], 0) + 1
-        s = [r["seconds"] for r in timed]
-        lines.append(f"{name:<52} {len(s):>5} " + (f"{s[len(s) // 2]:>8.2f} {s[-1]:>8.2f}" if s else f"{'-':>8} {'-':>8}")
-                     + f" {most if most is not None else 'none':>6}  " + ", ".join(f"{n} {w}" for w, n in sorted(out.items())))
+        lines.append(f"{name:<52} {len(s):>5} {middle_slowest(s)} {most if most is not None else 'none':>6}  "
+                     + (f"{middle_slowest(times(r for r in main if row(r, limits) == k)):>21}  " if main is not None else "")
+                     + ", ".join(f"{n} {w}" for w, n in sorted(out.items())))
         if most is None:
             bad.append(f"{name}: a kind of request with no limit")
             continue
-        for r in timed:
-            if r["seconds"] > most:
+        for r in rs:
+            if r.get("out") is None and r["seconds"] > most:
                 bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {most} s ({r['part']}, boot {r['boot']}"
                            + (f", refused: {r['error']}" if not r["ok"] else "") + ")")
     return bad, lines
 
 
 def main():
-    if len(sys.argv) < 3 or sys.argv[1] != "table":
+    args = sys.argv[1:]
+    beside = None
+    if "--main" in args:
+        i = args.index("--main")
+        with open(args[i + 1]) as f:
+            beside = json.load(f)
+        del args[i:i + 2]
+    if len(args) < 2 or args[0] != "table":
         sys.exit(__doc__)
     requests = []
-    for p in sys.argv[2:]:
+    for p in args[1:]:
         with open(p) as f:
             requests += json.load(f)
-    print("\n".join(judge(requests)[1]))
+    print("\n".join(judge(requests, main=beside)[1]))
+    json.dump(requests, sys.stderr)
 
 
 if __name__ == "__main__":

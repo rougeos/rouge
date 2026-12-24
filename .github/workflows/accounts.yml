@@ -139,7 +139,10 @@ jobs:
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
           # spec 03); after a build F4, AD and SV are in short-1, short-2
           # and short-3 and CT in a job of its own, by hand (mode full) here.
-          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT,AD); else args=(--parts O,FP); fi ;;
+          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT,AD,HC); else args=(--parts O,FP); fi ;;
+          # The shortest job also has HC, the requests at the moments when
+          # they are most likely to be slow (task T1117).
+          CT) args=(--parts CT,HC) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \
@@ -176,11 +179,32 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        sparse-checkout: os/tests
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       timeout-minutes: 10
       with:
         pattern: report-accounts-*
         path: reports
+    # Every request to the account service, over all the jobs: the middle and
+    # the slowest time of each kind beside its limit, and beside main's last
+    # run that measured them, found with one call. Each part judged its own
+    # times: nothing here fails the run.
+    - name: Request times
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mkdir -p out
+        main=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=accounts-stress-results&per_page=100" \
+          -q '[.artifacts[].workflow_run | select(.head_branch == "main" and .head_repository_id == .repository_id and .id != ${{ github.run_id }}) | .id][0] // empty') || main=
+        beside=()
+        if [ -n "$main" ] && gh run download "$main" -R "$GITHUB_REPOSITORY" -n accounts-stress-results -D main \
+           && [ -e main/request-times.json ]; then beside=(--main main/request-times.json); fi
+        find reports -name request-times.json -print0 | sort -z \
+          | xargs -0 sh -c 'python3 os/tests/request_times.py table "$@" 2> out/request-times.json' sh "${beside[@]}" | tee out/request-times.txt
+        { echo "Requests to the account service${beside:+, beside main (run $main)}"; echo '```'; cat out/request-times.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
     - name: Merge
       run: |
         mkdir -p out
@@ -204,7 +228,7 @@ jobs:
           python3 -c 'import json,sys; [print(r["id"], r["result"]) for r in json.load(open(sys.argv[1]))]' "$f"
         done | tee out/all-results.txt
         { echo '```'; cat out/stress-results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-        # CT writes no stress line: each of its tests must have a result
+        # CT and HC, in its job, write no stress line: each of their tests must have a result
         # whenever it ran (its own job, or O with mode full).
         ct_ran=
         case "${{ inputs.mode }}" in full) ct_in="CT O" ;; *) ct_in="CT" ;; esac
@@ -213,7 +237,7 @@ jobs:
           for q in $ct_in; do if [ "$p" = "$q" ]; then ct_ran=1; fi; done
         done
         if [ -n "$ct_ran" ]; then
-          for t in CT1 CT2 CT3 CT4 CT5 CT6 CT7 CT8 CT9; do
+          for t in CT1 CT2 CT3 CT4 CT5 CT6 CT7 CT8 CT9 HC1 HC2 HC3 HC4 HC5 HC6; do
             grep -q "^$t " out/all-results.txt || missing="$missing $t"
           done
         fi

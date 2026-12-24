@@ -16,7 +16,8 @@ Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13 and F15, os/tests
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
-os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC6,
+os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -24,6 +25,9 @@ during a request, as homed was (spec 26 section 12).
 --short runs the per-build version of spec 04 section 14.1: 50 rounds and
 20 interruptions (7, 7 and 6 of the three kinds), and Parts C to F and P
 scaled down in the same proportion; the results say which counts were run.
+
+Every request's time is read on every machine and judged, one record a part,
+RT-<part> (os/tests/request_times.py: the limits are there).
 
 Inside the guest, os/tests/accounts-guest.py does the work through the
 account service's client. Results: OUTDIR/results.json and results.md
@@ -1362,12 +1366,14 @@ def part_p(kind, name):
 HC = os.path.join(HERE, "hard-conditions-guest.py")
 HC_KEPT = "/var/lib/rouge/homes/.ag-kept"
 HC_CONDITIONS = {
-    "HC1": ("commit", "each request is made within 50 ms of the start of another commit of the partition, and one more is "
-            "begun every 100 ms while it runs (before T1107, a creation then took 34 s)"),
+    "HC1": ("commit", "without a pause, a commit of the partition is begun and the service made to ask for another one while "
+            "it is written; during each request, or the 2 s from its start, at least one is not heard by btrfs at first "
+            "(before T1107, a creation then took 34 s)"),
     "HC2": ("writing", "another account is signed in and writes and flushes without a pause, at least 8 MiB during each request, "
             "or in the second it began in"),
-    "HC3": ("full", "another account is signed in with all the free space in its folder, and the partition is filled to 256 MiB "
-            "above the system's reserve; at each request it has at most 512 MiB there"),
+    "HC3": ("full", "another account is signed in, whose folder has been given all the free space above the system's reserve and is "
+            "filled again before each request; at most 1 GiB is then free in it and on the partition together, so the new "
+            "folder's first space comes from it or from the reserve"),
     "HC4": ("two", "two accounts make each request at the same moment, and both are at work at once"),
     "HC5": ("restart", "each request is made within 3 s of a start of the service: after a restart, or for the sign-out after a "
             "kill, which leaves the folder open"),
@@ -2482,10 +2488,9 @@ def kv_lines(text):
     return out
 
 
-UNSTRESSED = ("STEPS", "DELAY", "O", "HC", "FP", "F4", "SV", "CT", "AD")  # parts with no stress line
-PARTS = {"STEPS": lambda: part_trial("STEPS", "trial-steps-guest.py", 5),
-         "DELAY": lambda: part_trial("DELAY", "trial-delay-guest.py", json.dumps({k: v[0] for (k, c), v in request_times.LIMITS.items() if not c})),
-         "O": part_o, "HC": part_hc, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+UNSTRESSED = ("DELAY", "O", "FP", "F4", "SV", "CT", "AD", "HC")  # parts with no stress line
+PARTS = {"DELAY": lambda: part_trial("DELAY", "trial-delay-guest.py", json.dumps({k: v[0] for (k, c), v in request_times.LIMITS.items() if not c})),
+         "O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -2533,7 +2538,8 @@ def main():
         except Exception:
             record(f"S-{part}" if part not in UNSTRESSED else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
             stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in UNSTRESSED else None
-        record_times(part)
+        if part != "AD":  # it makes no request to the account service
+            record_times(part)
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

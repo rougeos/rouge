@@ -123,6 +123,17 @@ class Machine(unittest.TestCase):
         self.assertEqual(len(bad), 1)
         self.assertIn("boot 1", bad[0])
 
+    def test_two_entries_written_at_once_are_both_read(self):
+        a, b = log((1, "signin", "u1", 40.0)).splitlines(), log((2, "create", "u2", 41.0)).splitlines()
+        self.write(f"{a[0]}{b[0]}\n\n{b[1]}\n{a[1]}\n")
+        self.read()
+        self.assertEqual(len(self.judged()), 2)
+
+    def test_a_line_that_cannot_be_read_fails(self):
+        self.write(log((1, "signin", "u1", 1.0)) + '{"event": "end", "op": "cre\n')
+        self.read()
+        self.assertEqual(self.judged(), ["a line that cannot be read: a kind of request with no limit"])
+
     def test_a_request_that_ends_after_a_reading(self):
         self.write(log((1, "signin", "u1", 1.0), (2, "create", "u2", None)))
         self.read()
@@ -140,6 +151,19 @@ class Machine(unittest.TestCase):
         self.assertEqual(self.judged(), [])
         self.assertEqual(request_times.row(self.box.requests[0], request_times.LIMITS), ("signout", "programs that do not end when asked"))
         self.assertEqual(request_times.row(self.box.requests[1], request_times.LIMITS), ("signin", ""))
+
+    def test_a_limit_above_10_s_is_a_row_of_its_own_with_its_reason(self):
+        for (kind, condition), (seconds, why) in request_times.LIMITS.items():
+            self.assertTrue(why, kind)
+            if seconds > 10:
+                self.assertTrue(condition, kind)
+                self.assertLess(request_times.LIMITS[kind, ""][0], seconds)
+
+    def test_main_is_beside_and_not_judged(self):
+        one = {"part": "X", "boot": 1, "t": 1, "op": "signin", "user": "u1", "ok": True, "seconds": 1.0, "error": ""}
+        bad, lines = request_times.judge([one], main=[{**one, "seconds": 99.0}])
+        self.assertEqual(bad, [])
+        self.assertIn("99.00", lines[1])
 
 
 if __name__ == "__main__":

@@ -238,6 +238,20 @@ def condition(name):
         note(t0, condition=name)
 
 
+def log_entries(text):
+    """The entries of the service's log; what cannot be read, as text. The
+    service writes an entry and its line's end one after the other, so two
+    written at once can share a line, with an empty one after it."""
+    for line in text.splitlines():
+        while line:
+            try:
+                e, end = json.JSONDecoder().raw_decode(line)
+            except ValueError:
+                e, end = line, len(line)
+            yield e
+            line = line[end:]
+
+
 def cmd_requests(start):
     """The service's log of requests from byte `start` on: the ends, as
     [started, op, user, ok, seconds, error], and the starts with no end yet,
@@ -251,13 +265,10 @@ def cmd_requests(start):
         text = b""
     text = text[:text.rfind(b"\n") + 1]  # a line still being written is for the next time
     ends, begun = [], {}
-    for line in text.splitlines():
-        try:
-            e = json.loads(line)
-        except ValueError:
-            ends.append([0, "a line that cannot be read", "", False, 0, line[:100].decode("utf-8", "replace")])
-            continue
-        if e.get("event") == "start":
+    for e in log_entries(text.decode("utf-8", "replace")):
+        if isinstance(e, str):
+            ends.append([0, "a line that cannot be read", "", False, 0, e[:100]])
+        elif e.get("event") == "start":
             begun[e["t"]] = [int(e["t"]), e["op"], e["user"]]
         elif e.get("event") == "end":
             begun.pop(e["started"], None)
@@ -1210,7 +1221,8 @@ def cmd_rereview():
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         prop["fd_ready"] = fdr.stdout.readline().strip()
         prop["keys_signed_in"] = _crypt_keys()
-        ok, reply, _ = fe("signout", "u12")
+        with condition("programs that do not end when asked"):  # u13's, which hold the folder's mounts
+            ok, reply, _ = fe("signout", "u12")
         prop["signout1"] = [ok, reply.get("error")]
         prop["signout1_reply"] = {k: reply.get(k) for k in KEYS}
         look("after_signout")
@@ -2374,10 +2386,11 @@ def part_a(rounds):
 
     t0 = time.time()
     ts = [threading.Thread(target=worker) for _ in range(2)]
-    for t in ts:
-        t.start()
-    for t in ts:
-        t.join()
+    with condition("two accounts at once"):
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
     # Every user's files, once more at the end.
     for user in users:
         ok, which, reply = signin(user, passwords_of(user))
@@ -2994,10 +3007,11 @@ def part_d(pairs):
 
         ta = threading.Thread(target=go, args=("a", a))
         tb = threading.Thread(target=go, args=("b", b))
-        ta.start()
-        tb.start()
-        ta.join()
-        tb.join()
+        with condition("beside another request of the same account"):
+            ta.start()
+            tb.start()
+            ta.join()
+            tb.join()
         st = stats[kind]
         st["pairs"] += 1
         oks = [results["a"][0], results["b"][0]]
