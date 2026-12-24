@@ -1,13 +1,11 @@
 ---
 id: T620
 title: Compositor: other toolkits' windows should not open blank
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:25Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T23:49Z
 ---
 
 ## Goal
@@ -41,11 +39,15 @@ Windows of our own apps never open blank already (D230).
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T23:47Z option 1: Do nothing for now: each app decides what its window first shows; Just one thing to check: that 3rd party apps that hide their window until the content is ready can still play the standard window entry animation (that we're working on elsewhere) when going from hidden to shown.
+
 ## Done when
 
 - [x] Tried on our compositor with real apps: an Electron app that keeps its window hidden until ready-to-show, a GTK 4 app, a Qt 6 app, a Chromium-based browser and an app under XWayland; for each, whether its first shown frame is blank, measured from frames, not by eye
 - [x] A short note: what each toolkit offers an app's author to avoid a blank first frame, and what our compositor could do on its own (for example holding back a first buffer that is one flat color for a few frames), with the cost and the risk of each; nothing built
-- [ ] The owner is asked which, if any, the compositor does
+- [x] The owner is asked which, if any, the compositor does
 
 ## Log
 
@@ -66,3 +68,17 @@ Lean: 1
 - 2026-12-23T11:24Z checked: Tried on our compositor with real apps: an Electron app that keeps its window hidden until ready-to-show, a GTK 4 app, a Qt 6 app, a Chromium-based browser and an app under XWayland; for each, whether its first shown frame is blank, measured from frames, not by eye
 - 2026-12-23T11:24Z checked: A short note: what each toolkit offers an app's author to avoid a blank first frame, and what our compositor could do on its own (for example holding back a first buffer that is one flat color for a few frames), with the cost and the risk of each; nothing built
 - 2026-12-23T11:25Z asked: Windows of apps that are not ours: should the desktop do something about those that open blank for a moment? What you hoped for Electron works here: an app can keep its window hidden until its page is ready, and until then our desktop has no window of it at all. One blank frame is left (about 18 ms) when the window has the system's title bar, and none when the app draws its own. What other apps show when started cold, measured: - GTK and Qt windows: their content, at once. - Chromium: an empty page for 19 ms. GNOME's text editor: 56 ms. Firefox: 191 ms. Their toolbars are there from the first frame; only the page below is empty. These were drawn without a graphics card, so the times will differ on a real machine. I recommend doing nothing for now. The one thing we could build (option 1) would remove only that last 18 ms frame of an Electron window. It would not help Firefox, Chromium or the text editor, whose toolbars are already drawn, and an app that is one color on purpose, such as a video player starting on black, would open up to 100 ms late each time. Windows of our own apps never open blank already (D230). (1: Do nothing for now: each app decides what its window first shows; 2: Hold a new window back while it is entirely one color, for 100 ms at most (several days of work); 3: Fade these apps' windows in over 100 to 150 ms: it softens the short blanks, not Firefox's, and goes against your rule of no entrance animations by default)
+- 2026-12-23T23:47Z answered: option 1 (Do nothing for now: each app decides what its window first shows); Just one thing to check: that 3rd party apps that hide their window until the content is ready can still play the standard window entry animation (that we're working on elsewhere) when going from hidden to shown.
+- 2026-12-23T23:48Z The owner's check, read in the compositor's code on main (nothing run): yes, an app that hides its window until its content is ready can have the standard entry animation.
+  - There is no such animation in the compositor yet (its README lists animations under 'Not in it yet'), so this cannot be seen on a screen today.
+  - A hidden Electron window does not exist for the compositor until the app's show() (measured earlier in this task). Its first picture then goes through one function, map_if_ready in state.rs, as every new window's does.
+  - A window hidden later by taking its picture away, or shown again as a new one, comes back through the same function.
+  - Not covered: an app that hides its window by drawing it transparent. For the compositor that window is already open. X11 apps: the compositor does not run them yet.
+- 2026-12-23T23:48Z checked: The owner is asked which, if any, the compositor does
+- 2026-12-23T23:49Z done
+
+## Result
+
+The owner chose to do nothing for now: each app decides what its window first shows.
+Their one check, read in the compositor's code: an app that hides its window until it is ready appears by the same path as every window, with its first picture there, so it can play the entry animation. That holds when a window is hidden and shown again. An app that hides its window by drawing it transparent is already open for the compositor, so its animation would play unseen. X11 apps are not tried yet.
+The animation itself, and filming these cases, is T1116.

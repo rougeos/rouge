@@ -39,8 +39,8 @@ for scale in 1 2; do
   limited 60 node packages/components/test/inline-text.mjs "$out/scale-$scale" "$scale"
   # A name longer than its line breaks between characters and stays clear of what is beside it.
   limited 60 node packages/components/test/long-names.mjs "$out/scale-$scale" "$scale"
-  # A table row's icon ink by tone and by selection (T521, T523).
-  limited 60 node packages/components/test/table-icon-ink.mjs "$out/scale-$scale" "$scale"
+  # The ink of a row's icon by tone and by selection, in a table and in a list (T521, T523, T1141).
+  limited 60 node packages/components/test/row-icon-ink.mjs "$out/scale-$scale" "$scale"
   # The field that edits a name in its row: the text stays, the field stays in its cell (T754).
   limited 60 node packages/components/test/table-edit.mjs "$out/scale-$scale" "$scale"
   # The Wi-Fi icon's parts, lit and faint, through Icon and in a list's rows (T676).

@@ -341,6 +341,9 @@ def as_it_ships():
         d.chord()
         d.is_closed()
         check("launcher.not-over-what-is-typed", "Broken" in str(said) and away and still == said, {"said": said, "away": away, "at_the_opening": still})
+        if d.now()["open"]:  # by a fault above: what follows has it away
+            d.chord()
+            d.is_closed()
 
         # Another scale, whole in its first picture. The keyboard's marks are the bar's and the window's.
         ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})

@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { notifyOnNextCommit, onClosing } from "@rouge-kit/react";
+import { appFolders } from "@rouge-kit/system";
 import { openFilesDb } from "../src/openFilesDb.ts";
 import { startFiles } from "../src/startFiles.tsx";
 
@@ -12,9 +13,12 @@ const root = process.env.FILES_TRIAL;
 if (!root || root !== process.env.HOME || process.platform !== "linux") {
   throw new Error("Missing generated test Home");
 }
+if (appFolders().data !== join(root, "apps", process.env.KIT_APP_ID ?? "", "data")) {
+  throw new Error("Missing generated test data folder");
+}
 const note = (event: object) => appendFileSync(join(root, "events"), JSON.stringify(event) + "\n");
 
-const session = await startFiles(join(root, "user"), await openFilesDb(root));
+const session = await startFiles(join(root, "user"), await openFilesDb());
 onClosing(reason => note({ reason }));
 note({ ready: session.cache.get("")?.entries.length });
 

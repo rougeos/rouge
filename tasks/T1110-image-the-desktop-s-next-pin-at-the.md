@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:33Z
+updated: 2026-12-24T00:34Z
 ---
 
 ## Goal
@@ -49,3 +49,21 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
   - T1032: small enough to stay here, a step at the end of G8. The compositor is killed four times and Files must come back with the session each time, then a launch; then one kill with a copy of the unit that lacks the two lines, which must read differently. Its logic was tried over a stand-in for the manager; no machine has run it yet.
   - T796's half is taken as it is on its branch.
   - The own steps of the five script elements pass at b93445ce6, and the harness tests. The three vendored digests are being worked out.
+- 2026-12-23T23:45Z Ready at b93445ce6, committed on the branch in five parts, not pushed. It waits for the sixth tree's commit.
+  - The three vendored digests were worked out with an empty ref, then fetched with the right ones. The system helper's is as before; the other two are new.
+  - The three licence steps pass: 81 vendored and 58 compiled crates (system helper), 288 and 118 (native module), 143 (compositor). Kit's new package for texts brings no crate into the module.
+  - Added at the coordinator's word: the framework's extension carries the picture helper (T1017). DL1 starts it from inside the TEST app.
+- 2026-12-23T23:47Z The coordinator read the whole branch as prepared at b93445ce6 and accepts it. T1016's commit to look for in the sixth tree is f102cc71b, in place of e9941f7a3.
+- 2026-12-24T00:00Z Ready at the sixth tree, ad8b82a56, and main is merged. Committed, not pushed: that commit is not on main yet.
+  - The native module's vendored digest is new (318 crates, 118 compiled). The system helper's and the compositor's are as before. The licence steps and the five script elements' own steps pass.
+  - T972: the desktop's piece has its line `launcher = com.rougeos.Shell.launcher`, and the element refuses a piece without it.
+  - T661: the last full run already shows a second start of an installed app ending with 0, with one window. DL1 now judges that. Whether the window comes to the front is recorded only.
+  - T455 and T1070: no test of ours starts an app from the shell or opens a window over another app's, so none changes.
+  - G8's step on the session waits for the session to be in front, leaves it so, and stands apart from the end of G8. The branch merges with G15's and with T756's second half, tried without committing.
+- 2026-12-24T00:08Z The launcher's step in G7 is written, in a commit of its own on base/desktop-pin5 (ad73ad384), not pushed.
+  - Tried headless with the sixth tree's own compositor, native module, desktop program and Files: all five checks pass. The panel's first frame came 17 to 20 ms after the key (three presses, no graphics card).
+  - With the `launcher =` line taken out, the check fails at its first point. With Files missing from the list of apps, it fails at the typed name.
+  - Not tried: the step on an image, with the VM's own keyboard.
+- 2026-12-24T00:34Z kit/node-host no longer installs the two records of its own compile, memory.txt and settings.txt (T264): 80f85aef5 on base/desktop-pin5, a commit of its own, not pushed.
+  - Searched again on the branch, on main and at the sixth tree: nothing reads the two files or their folder.
+  - The build step was tried with a stand-in for the compile: both texts are still printed, and a failed compile still fails the step. BuildStream loads the element. The real element has not been built with this change.
