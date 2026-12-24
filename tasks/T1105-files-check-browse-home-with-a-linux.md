@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:19Z
+updated: 2026-12-24T06:46Z
 blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
 parent: T118
 ---
@@ -47,3 +47,5 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-24T04:48Z T1224 reproduced stale counts in real Orca on arm64 in gh-51511646459 with 02425fd8d. The public row counts were 3 → 1 → 3 → 5 → 3. The reader kept saying 3 even when it correctly named the fifth file.
   - Kit T1226 has both traces. The installed image and device checks remain open.
 - 2026-12-24T06:19Z Kit reproduced the stale counts in T1226. T1278 will repeat the Files trip through the small and large folders with both proposed changes. A pair of changes less than a tenth of a second apart can still give an old count in the Kit test.
+- 2026-12-24T06:45Z The paired trial in T1285 still heard three rows for both one and five after Back. The attributes signal arrived before focus this time. Correct exposed rows alone do not establish a correct announcement. Kit T1226 has the transcript.
+- 2026-12-24T06:46Z Kit confirmed the remaining issue and is testing whether Orca gives focus priority over changed attributes. This is still a hypothesis.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:40Z
+updated: 2026-12-24T06:44Z
 parent: T644
 ---
 
@@ -23,3 +23,7 @@ Use isolated generated desktop entries. Keep real app launches, real defaults an
 ## Log
 
 - 2026-12-24T06:40Z started
+- 2026-12-24T06:41Z Found Kit’s 4bd14f384 candidate. The old app list includes Flatpak exports independently of XDG_DATA_DIRS. The launch and Open With readers depend on it. The installed Kit wrapper can also pass a partial list containing the session data folder.
+  - Comparing actual folder discovery and handler lookup with a recording recipient in generated folders, then the Files controllers through the public JS calls. No launcher or desktop starts.
+- 2026-12-24T06:44Z The isolated Linux reader and recorded delivery reproduced the gap on fe28042be. With the shell environment, five desktop IDs were listed and only one of four eligible PNG viewers was found. Kit 4bd14f384 found all four and the generated saved viewer.
+  - With the account export removed, a duplicate ID could instead name the system copy. Checking how a held choice behaves as that changes.
