@@ -1,12 +1,12 @@
 diff --git a/changelog/unreleased/2026-12-23-linux-list-box-size.md b/changelog/unreleased/2026-12-23-linux-list-box-size.md
 new file mode 100644
-index 00000000..40598863
+index 000000000..405988632
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-23-linux-list-box-size.md
 @@ -0,0 +1 @@
 +- **Accessibility:** on Linux a list box says the size of its set (`setsize`): its own, or what its items state, through any boxes between. Orca says "List with 12000 items" for a list that builds only the rows near its view, and no longer "List with 1 item".
 diff --git a/crates/rune-a11y/src/linux/wrapper.rs b/crates/rune-a11y/src/linux/wrapper.rs
-index e1f61809..60aeb631 100644
+index e1f61809f..60aeb631e 100644
 --- a/crates/rune-a11y/src/linux/wrapper.rs
 +++ b/crates/rune-a11y/src/linux/wrapper.rs
 @@ -36,6 +36,14 @@ pub(crate) fn selected_items<'a>(
