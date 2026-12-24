@@ -249,8 +249,8 @@ Where the arrow keys choose a row while the focus stays in a field above it, as 
 names the chosen row with `aria-activedescendant`: the `testID` of the row's element. The row has the role
 `option`, in a `listbox`, and `aria-selected`.
 
-- VoiceOver says the row and its place at each arrow key, and the new first result after a letter. On Linux
-  the row is told as focused. Without the name VoiceOver says nothing of it.
+- VoiceOver says the row and its place at each arrow key, and the new first result after a letter. Orca, on
+  Linux, says the row by its name. Without `aria-activedescendant` VoiceOver says nothing of it.
 - While a row is named the reader follows the row, so on macOS a letter typed is not repeated by VoiceOver.
   Name no row while none is chosen.
 

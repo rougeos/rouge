@@ -45,7 +45,14 @@ Each entry says what changed, and one of:
   - VoiceOver's cursor selects no row as it comes to it. The person presses the row.
   - The row's place ("Row 3 of 12,000") is said as VoiceOver steps into the list, and its name alone at each
     row after that, as in the system's own table.
-  - Linux is as it was.
+  - Linux is as it was, but for tables: the next entry but one.
+- **New. A result that the arrow keys choose under a field is said by a screen reader when the field names it**
+  (T1122; [lists.md](lists.md), "Results under a field, for assistive technology"): `aria-activedescendant` on
+  the field, with the `testID` of the chosen row. The focus stays in the field. Without the name
+  VoiceOver says nothing of the choice, so an app with a search field over its results should have it.
+- **Note. On Linux a screen reader says the row that the arrow keys select in a `Table`** (T1122). Before, it said
+  the table's name and nothing after. It counts the rows without the header: "table with 4 rows". Nothing to
+  change in an app.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of
