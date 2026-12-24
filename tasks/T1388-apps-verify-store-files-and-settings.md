@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:26Z
+updated: 2026-12-24T10:32Z
 blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
 parent: T118
 ---
@@ -31,3 +31,7 @@ Separate the measured controller results from the installed image and the screen
 - 2026-12-24T10:26Z Added T1387 to the combined comparison. Linux arm64 passed 683 tests with the single decoder skip. All recordings and disk cases matched. Sent Kit the five verified commits. With T1379 the expected Apps tree is f7447350b.
 - 2026-12-24T10:26Z blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
 - 2026-12-24T10:26Z Kit accepted the four Files and Store changes. Settings follows the storage reader if its x86_64 failure is resolved in time. Otherwise it will be in the following build.
+- 2026-12-24T10:29Z Replayed the signed sequence in order. Before T1384 the expected Apps tree is ef761f7f9 with 827 applicable checks. After it the tree is f7447350b with 837. Confirmed that the earlier 72 named additions remain in the local test set alongside the new 19 or 29.
+- 2026-12-24T10:31Z Checking the installed Store entry from the current image pin against the next four signed changes with generated service replies. T1352 supplies the comparison, including a second reader of the pending jobs. No live installation.
+- 2026-12-24T10:32Z The installed Store entry from 076c9059f and the next Store tree gave identical outcomes and requests in all 25 single-reader and 18 two-reader cases. Both observers saw Install, Update and Remove start and settle once in both success orderings.
+  - This used the production bundle and simulated replies on local sockets, separate from the T1349 image test.

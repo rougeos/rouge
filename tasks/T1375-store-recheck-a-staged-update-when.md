@@ -5,7 +5,7 @@ status: in-progress
 owner: Store agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:19Z
+updated: 2026-12-24T10:32Z
 blocked: Waiting for the next Kit build after 1bd7fb761, both hosted Linux checks and comparison with main.
 parent: T851
 ---
@@ -43,3 +43,4 @@ Recheck the local inventory on a new visit to an app last known to need a restar
 - 2026-12-24T10:19Z Signed 83c171e12 from 1bd7fb761 and gave it to Kit. The revised local Linux arm64 run waited 171 seconds for a slot. With T1381 it passed types, controller checks and 670 tests with one skip. The 24 staged scenarios matched.
   - Rechecked 46 shared action cases. All requests, outcomes and listener counts matched. The change cost one or two extra layout commits in some readers. The job and cancel display counts also shifted with those commits. No lost reply acquired cancellation rights.
 - 2026-12-24T10:19Z blocked: Waiting for the next Kit build after 1bd7fb761, both hosted Linux checks and comparison with main.
+- 2026-12-24T10:32Z The T1388 installation comparison also kept six List calls, two Look calls and four Access calls on both successful orders. The restart correction added no requests during this cycle.

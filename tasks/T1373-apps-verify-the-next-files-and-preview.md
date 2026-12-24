@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:27Z
+updated: 2026-12-24T10:32Z
 blocked: Awaiting Kit jobs on 1bd7fb761 and comparison with main. Desktop check 10:26 UTC, framework check 11:04 UTC.
 parent: T118
 ---
@@ -36,3 +36,7 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
 - 2026-12-24T10:11Z blocked: Awaiting Kit jobs on 1bd7fb761 and comparison with main. Desktop check 10:26 UTC, framework check 11:04 UTC.
 - 2026-12-24T10:26Z At 10:26 UTC the shared result for desktop 51562476324 was still in progress, 17 minutes after dispatch. Asked Kit once about the delay. The framework follow-up remains 11:04 UTC.
 - 2026-12-24T10:27Z Desktop run 51562476324 finished successfully on 1bd7fb761. The framework run is still in progress.
+- 2026-12-24T10:29Z I read all eleven successful desktop jobs and compared the eight most recent complete sets of compositor logs. The slowest part took a median 831 seconds end to end and 999 seconds today. Running its checks took 677 seconds today.
+  - The longest x86_64 job began 13 seconds after dispatch and spent 138 seconds installing packages. The extra time was inside the job. Use 14 minutes plus ten for the next desktop follow-up. Kit has the timings.
+- 2026-12-24T10:30Z Kit accepted the timing evidence for the next weekly review. The revised estimate is fourteen minutes before the ten-minute allowance.
+- 2026-12-24T10:32Z Read arm64 unit job 159365726283 at 1bd7fb761. All 808 applicable app tests passed including 21 new ones and the prior 51. Two checks that need a missing decoder skipped. The final name in a directory of 69,579 entries arrived after 2.2 seconds. Waiting for the window checks and x86_64.
