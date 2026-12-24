@@ -495,6 +495,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: os/tools/ci-get-artifact kit-bin-${{ runner.arch }} kit/target
+    # With the ready-made step on purpose: a download that fails costs a slower build and no result.
     - name: Get cargo's sources
       if: matrix.suite == 'unit'
       continue-on-error: true

@@ -851,7 +851,11 @@ one module is judged on both systems. What a check needs of Swift is compiled th
 
 - **When.** On `main`, and on a branch with `kit/tests/tools/ci macos`; not on every branch run. The
   organization has five macOS runners at a time, for all its repositories. The job takes one of them
-  for about 8 minutes, after the macOS job has ended.
+  for about 8 minutes, after the macOS job has ended: 8m24s in the first run on `main`
+  (51491335384), begun 4 s after the module was handed over.
+- **Its share of the five places.** They give 120 hours a day. On 2026-12-21, 22 and 23, 36, 38 and 9
+  runs on `main` had a macOS job; at 8.4 minutes each this one would have taken 5, 5 and 1 of those
+  hours, 4% at most. The macOS job itself, on `main` and on branches, took 11, 13 and 41 (34%).
 - **It decides no run.** `ci wait` does not wait for it, and `ci status` prints it with its red lines.
   A red line of it on `main` gets a task the same day, since nothing else holds it.
 - **The image.** GitHub's label is `xcode-27`: it names the Xcode and not the system, and there is no
@@ -862,10 +866,12 @@ one module is judged on both systems. What a check needs of Swift is compiled th
   (`- *mac-<name>`). `ci.mac-module` is red when one is missing.
 - **A check of this job alone**: `os.mac.font-memory` (T1080; `packages/components/test/font_memory_mac.py`).
   A font registered from its file takes its own size in memory, and not twice that, which a copy
-  costs on macOS 27 only (T653). About 25 s.
+  costs on macOS 27 only (T653). 20 s in the first run on `main`.
 - **What the first run said** (51434409332): 113 checks passed there, and 116 on macOS 15. One was
   red, `os.mac.quit-asks`: macOS 27 sends an app no request to quit until it counts it as launched,
   0.35 to 0.75 s after our first frame, and the check asked sooner. The check waits for that now.
+  On `main` (51491335384) 125 passed and none was red. Two were not judged, both of the display's
+  scale: that runner has one display, at scale 1.
 
 ## The module main keeps
 
