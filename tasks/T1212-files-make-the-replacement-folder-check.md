@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:43Z
+updated: 2026-12-24T04:53Z
 blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.
 parent: T1173
 ---
@@ -54,3 +54,4 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
 - 2026-12-24T04:34Z Run 51506102329 passed all five Linux arm64 behavior groups. The x86_64 build and macOS 27 are running. Both desktop jobs passed separately.
 - 2026-12-24T04:39Z The macOS 27 check also passed, in 9 minutes 45 seconds. At 04:38 UTC the x86_64 build was underway.
 - 2026-12-24T04:43Z At 04:42 UTC the x86_64 build passed in 10 minutes 52 seconds. Its unit, conformance, behavior and picture checks were running.
+- 2026-12-24T04:53Z At 04:51 UTC the shared arm64 checks, macOS checks, both desktop targets, and x86_64 build and pictures passed. Files home and reopen run in the first behavior shard. The x86_64 unit, conformance and behavior jobs were still running.
