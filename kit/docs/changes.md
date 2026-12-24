@@ -70,7 +70,9 @@ Each entry says what changed, and one of:
   - Nothing to do for a menu made of the standard commands. An app that worked around it (a handler for
     Copy or Paste that acts on its field) can drop that handler.
   - The app's own Copy, of a list or a table, runs as before when no field has the focus.
-  - A press on what opens a menu no longer takes the focus from a field.
+  - A press on what opens a menu no longer takes the focus from a text field, and the field has it again
+    once the menu has closed. So a menu's button that was pressed over a field does not have the focus
+    after its menu, as it did: a test that looked for it there looks for the field.
   - Corrected in the page: the Copy key in a field with nothing selected does nothing. It never went on
     to the window's Copy.
 

@@ -46,7 +46,7 @@ def overlays(a):
     key("Down")
     key("Return")
     check("menu.arrows-skip-disabled-and-return", out(a, "menu") == "rename" and not find(a.tree(), "menu-menu"), out(a, "menu"))
-    # To what had it: a press on what opens a menu leaves the focus where it is (T1094).
+    # To the text area that had it, not to the menu's button: a press there takes it from no field (T1094).
     check("menu.focus-returns", had != [] and focused(a) == had, [had, focused(a)])
     # Type-ahead.
     click(a, "menu")
