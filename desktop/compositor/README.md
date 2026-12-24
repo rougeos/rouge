@@ -1082,6 +1082,13 @@ shares no build with the renderer.
     again it is in the list again. A new connection that is taken before the end of the old one is seen
     keeps the stop, one taken after it does not. A stop outlives a restart of the piece.
   - One app has 64 surfaces that ask, at most; one more is not counted.
+  - **An app that asks through the portal** (T1119) names no surface. The portal's service says which app
+    it is, over `rouge_awake_v1` ([protocols/rouge-awake-v1.xml](protocols/rouge-awake-v1.xml)), and it
+    counts while the last frame showed any window of that app. The rest is the same: one line in the
+    list for both ways of asking, and one stop.
+    - The service gets no answer, and what it said ends with its connection.
+    - 1,024 such requests at once, of all clients; one more, and an id that is no app's, count for
+      nothing. An app in a sandbox is not offered this.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control`, made with mode 0600 (a `--control-path` outside

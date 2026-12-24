@@ -241,10 +241,10 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - name: Install a bus, GLib's Python module, FUSE and the portal's front end
+    - name: Install a bus, GLib's Python module, FUSE, a sandbox and the portal's front end
       run: |
         "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
-        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 xdg-desktop-portal
+        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 bubblewrap xdg-desktop-portal
         dpkg-query -W xdg-desktop-portal dbus-daemon
     - name: Install the toolchain (rust-toolchain.toml)
       run: |
@@ -271,6 +271,12 @@ jobs:
     - name: The check of the file dialogs, with a stand-in for Files (T935)
       run: |
         python3 -I test/dialogs.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-dialogs.log
+        exit "${PIPESTATUS[0]}"
+    # Its last step makes a sandbox as the person, which this runner's system keeps programs from.
+    - name: The check of what keeps the screen on, with a stand-in for the compositor (T1119)
+      run: |
+        sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+        python3 -I test/awake.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-awake.log
         exit "${PIPESTATUS[0]}"
     - name: Keep the checks' logs
       if: always()

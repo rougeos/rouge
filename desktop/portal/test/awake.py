@@ -130,24 +130,18 @@ class Between:
             bus = socket.socket(socket.AF_UNIX)
             bus.connect(str(self.bus))
             self.lock = threading.Lock()
-            begun = threading.Event()
-            threading.Thread(target=self.pump, args=(self.program, bus, begun, True), daemon=True).start()
-            threading.Thread(target=self.pump, args=(bus, self.program, begun, False), daemon=True).start()
+            threading.Thread(target=self.pump, args=(self.program, bus, True), daemon=True).start()
+            threading.Thread(target=self.pump, args=(bus, self.program, False), daemon=True).start()
 
-    def pump(self, source, to, begun, is_program):
+    def pump(self, source, to, is_program):
         data = b""
         with contextlib.suppress(OSError):
             while more := source.recv(65536):
                 data += more
-                if not begun.is_set():
-                    # The greeting, up to its last word, which is the program's.
-                    greeting, word, rest = data.partition(b"BEGIN\r\n") if is_program else (data, b"", b"")
-                    to.sendall(greeting + word)
-                    data = rest
-                    if not word:
-                        continue
-                    begun.set()
-                while len(data) >= 16:
+                while data and not self.is_message(data) and (end := data.find(b"\r\n") + 2) > 1:
+                    to.sendall(data[:end])
+                    data = data[end:]
+                while len(data) >= 16 and self.is_message(data):
                     order = "<" if data[:1] == b"l" else ">"
                     body, fields = struct.unpack_from(order + "I", data, 4)[0], struct.unpack_from(order + "I", data, 12)[0]
                     size = 16 + (fields + 7) // 8 * 8 + body
@@ -166,6 +160,15 @@ class Between:
         for one in (source, to):
             with contextlib.suppress(OSError):
                 one.shutdown(socket.SHUT_RDWR)
+
+    @staticmethod
+    def is_message(data):
+        """And not a line of the greeting: it says its byte order, and then its kind, from 1 to 4."""
+        return data[:1] in (b"l", b"B") and data[1:2] < b"\5"
+
+    def pid(self):
+        """The program's. (The bus takes this check for it.)"""
+        return struct.unpack("3i", self.program.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
 
     def holding(self, member):
         """From the next such call on, nothing of the program's reaches the bus."""
@@ -248,6 +251,11 @@ class Desk:
         gone = until(lambda: LAST not in self.compositor.apps(), WITHIN)
         return came and gone and seen == sorted(apps) == self.compositor.apps()
 
+    def memory(self):
+        """In KB."""
+        text = Path(f"/proc/{self.between.pid()}/status").read_text()
+        return int(next(line for line in text.splitlines() if line.startswith("VmRSS:")).split()[1])
+
     def log(self):
         return self.bus.log.read_text()
 
@@ -255,8 +263,10 @@ class Desk:
 # ---------------------------------------------------------------- the steps
 def holds(desk):
     """A request, its end, and what is not held."""
-    first, second = desk.app.path(), App(desk).path()
-    taken, seconds = [], timed(lambda: taken.append(desk.ask(first)))
+    other = App(desk)
+    first, second = desk.app.path(), other.path()
+    taken = []
+    seconds = timed(lambda: taken.append(desk.ask(first)))
     check("a request to keep the screen on is taken, at once", taken == [True] and seconds < 0.5, f"{seconds * 1000:.0f} ms")
     check("the compositor is told which app asks", desk.are(FILM), desk.compositor.apps())
     desk.ask(second)
@@ -325,7 +335,7 @@ def ends(desk):
     check("the front end goes: all requests end", desk.are(), desk.compositor.apps())
     desk.front = desk.front_end()
     check("the next front end is served", desk.ask(desk.app.path()) and desk.are(FILM), desk.compositor.apps())
-    os.kill(desk.bus.pid(), signal.SIGKILL)
+    os.kill(desk.between.pid(), signal.SIGKILL)
     check("this program goes: the compositor has nothing left of it", desk.are(), desk.compositor.apps())
     until(lambda: not desk.bus.is_running(), WITHIN)
     desk.bus.read_all()
@@ -375,7 +385,7 @@ def compositor_hangs(desk):
     desk.ask(desk.app.path(), TALK)
     desk.are(TALK)
     desk.compositor.reads.clear()
-    before = desk.bus.status("VmRSS")
+    before = desk.memory()
     def flood():
         for number in range(1500):
             path = desk.app.path()
@@ -383,7 +393,7 @@ def compositor_hangs(desk):
             desk.close(path)
     flooded = timed(flood)
     answer = timed(desk.bus.read_all)
-    grown = desk.bus.status("VmRSS") - before
+    grown = desk.memory() - before
     check("while it hangs, 1,500 requests come and go", answer < 0.5 and grown < 2048, f"{flooded:.1f} s, then an answer in {answer * 1000:.0f} ms, {grown} KB more")
     desk.ask(desk.app.path())
     desk.compositor.reads.set()
@@ -478,6 +488,7 @@ STEPS = [holds, ends, limits, compositor_goes, compositor_hangs, compositor_come
 
 
 def run(step, program, front_end):
+    before = len(failures)
     with tempfile.TemporaryDirectory(prefix="rouge-portal-check-") as work:
         desk = Desk(Path(work).resolve(), program, front_end if step is through else None, step is not compositor_comes)
         try:
@@ -491,7 +502,7 @@ def run(step, program, front_end):
         log = desk.log() if desk.bus.log.exists() else ""
         check("the compositor finds no fault in what it was told", not desk.compositor or not desk.compositor.faults, desk.compositor and desk.compositor.faults[:3])
         check("nothing in the log panicked", "panicked" not in log)
-        if failures:
+        if len(failures) > before:
             print("the programs' log\n" + log[-3000:], flush=True)
 
 
