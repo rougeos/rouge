@@ -3203,10 +3203,10 @@ def late_pass(renderer, target, work):
         how long after its callback it was shown; and how long after the frame
         before was shown it got that callback."""
         got = json.loads(a(f"pace {ms} 4", 30))
-        # Matched from the end: a frame that was never shown would shift all after it.
-        told, shown = got["told"][::-1], got["shown"][::-1]
-        return ([s - t for t, s in zip(told, shown)][:-1], [t - s for t, s in zip(told, shown[1:])],
-                len(told) - len(shown))
+        told, shown = got["told"], got["shown"]
+        # (The first frame answers no callback.)
+        return ([s - t for t, s in zip(told[1:], shown[1:]) if s], [t - s for t, s in zip(told[1:], shown) if s],
+                sum(s is None for s in shown))
 
     def missed(ms, before=None):
         """While the client paces, or since `before`: pictures whose pass had
