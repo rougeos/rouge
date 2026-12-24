@@ -1,12 +1,11 @@
 ---
 id: T1279
 title: Store — Read the actual automatic update setting on the Updates page
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:29Z
-blocked: Waiting for the joint Kit build with T1254 and T516 and the landing on main.
+updated: 2026-12-24T09:09Z
 parent: T851
 ---
 
@@ -34,3 +33,12 @@ Supply the confirmed setting for the Updates page from the same Store Watch that
 - 2026-12-24T06:28Z blocked: Awaiting Apps review and combined Kit verification. The T508 preview and Settings writer are unchanged.
 - 2026-12-24T06:29Z Signed c885f9962 for the shared build. In a separate generated socket replay, two readers followed on, off, unreadable, unknown and back to on during one Update. All 86 checks passed. The two readers shared one live request and never repeated the Update after its lost answer.
 - 2026-12-24T06:29Z blocked: Waiting for the joint Kit build with T1254 and T516 and the landing on main.
+- 2026-12-24T08:52Z blocked: Landed on main in 6ae925182. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 6ae925182. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z done
+
+## Result
+
+The Store reads automatic updates and job changes in one subscription. Landed in 6ae925182.

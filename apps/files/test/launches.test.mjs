@@ -146,7 +146,7 @@ for (const [name, launches, expected] of [
   });
 }
 
-async function sizeSession(t, { restore = false, windowless = false } = {}) {
+async function sizeSession(t, { restore = false, windowless = false, retired = false } = {}) {
   const home = await mkdtemp(join(dir, "size-"));
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
@@ -156,9 +156,11 @@ async function sizeSession(t, { restore = false, windowless = false } = {}) {
   const key = windows.create();
   const saved = { width: 2700.5, height: 1520.25 };
   windows.resize(key, saved);
+  if (retired) windows.retire(key);
   let renderer;
   let session;
   host.windowless = windowless;
+  delete host.browserId;
   delete host.initialSize;
   delete host.resize;
   t.after(async () => {
@@ -179,6 +181,7 @@ async function sizeSession(t, { restore = false, windowless = false } = {}) {
 test("a visible restore has its size before launch and keeps a resize while its folder loads", async t => {
   const { db, windows, key, saved, session, shown } = await sizeSession(t, { restore: true });
   const other = windows.create();
+  assert.equal(host.browserId, key);
   // Kit alone fits this preference to the display.
   assert.deepEqual(host.initialSize, saved);
   const released = { width: 874.75, height: 516.5 };
@@ -190,6 +193,7 @@ test("a visible restore has its size before launch and keeps a resize while its 
     await shown;
   });
   assert.deepEqual(host.initialSize, released);
+  assert.equal(host.browserId, key);
   assert.equal(windows.size(other), undefined);
   db.raw.exec(`CREATE TRIGGER fail_size BEFORE UPDATE OF window_width ON open_windows
     BEGIN SELECT RAISE(ABORT, 'no room'); END;`);
@@ -204,6 +208,8 @@ test("a visible restore has its size before launch and keeps a resize while its 
   await act(() => session.open());
   const fresh = windows.keys().at(-1);
   assert.notEqual(fresh, other);
+  assert.notEqual(fresh, key);
+  assert.equal(host.browserId, fresh);
   assert.equal(host.initialSize, undefined);
   staleResize(saved);
   staleClose();
@@ -215,19 +221,25 @@ test("a visible restore has its size before launch and keeps a resize while its 
 
 test("a fresh launch keeps a resize before its first folder without borrowing another window's size", async t => {
   const { windows, key, saved, shown } = await sizeSession(t);
+  const first = host.browserId;
+  assert.ok(first && first !== key);
   assert.equal(host.initialSize, undefined);
   const released = { width: 916, height: 670 };
   host.resize(released);
   assert.deepEqual(windows.keys(), [key]);
   await act(async () => { host.launch(activate); await shown; });
+  assert.equal(host.browserId, first);
+  assert.deepEqual(windows.keys(), [key, first]);
   assert.deepEqual(windows.size(key), saved);
-  assert.deepEqual(windows.size(windows.keys()[1]), released);
+  assert.deepEqual(windows.size(first), released);
 });
 
 test("a windowless restore gives the first visible window its saved size", async t => {
   const { windows, key, saved, shown } = await sizeSession(t, { restore: true, windowless: true });
+  assert.equal(host.browserId, undefined);
   assert.equal(host.resize, undefined);
   await act(async () => { host.launch(activate); await shown; });
+  assert.equal(host.browserId, key);
   assert.deepEqual(host.initialSize, saved);
   assert.deepEqual(windows.keys(), [key]);
 });
@@ -235,9 +247,14 @@ test("a windowless restore gives the first visible window its saved size", async
 for (const windowless of [false, true]) {
   test(`an external folder instead of activation creates an independent size, windowless ${windowless}`, async t => {
     const { windows, key, saved, user, shown } = await sizeSession(t, { restore: true, windowless });
+    const first = host.window;
+    const resize = host.resize;
+    const close = host.close;
+    const early = { width: 823, height: 520 };
     let answer;
     await act(async () => {
       answer = host.launch({ kind: "open", paths: [join(user, "Work")] });
+      if (!windowless) resize(early);
       await shown;
     });
     const fresh = windows.keys()[1];
@@ -245,12 +262,18 @@ for (const windowless of [false, true]) {
     assert.equal(await answer, fresh);
     assert.equal(host.browserId, fresh);
     assert.equal(windows.get(fresh).path, "Work");
+    if (!windowless) {
+      assert.notEqual(host.window, first);
+      resize(saved);
+      close();
+      assert.deepEqual(windows.keys(), [key, fresh]);
+    }
     assert.equal(host.initialSize, undefined);
     assert.equal(windows.size(fresh), undefined);
     const released = { width: 1040, height: 800 };
     host.resize(released);
     assert.deepEqual(windows.size(fresh), released);
-    assert.deepEqual(windows.size(key), saved);
+    assert.deepEqual(windows.size(key), windowless ? saved : early);
   });
 }
 
@@ -258,12 +281,14 @@ test("the cold Open answer names the saved browser through a repeat visit, refus
   { timeout: 5000 }, async t => {
     const { windows, key, user, shown } = await sizeSession(t);
     const initial = host.window;
-    assert.equal(host.browserId, undefined);
+    const first = host.browserId;
+    assert.ok(first && first !== key);
+    assert.deepEqual(windows.keys(), [key]);
     const open = name => host.launch({ kind: "open", paths: [join(user, name)] });
     let answer;
     await act(async () => { answer = open("Work"); await shown; });
     const fresh = windows.keys().find(id => id !== key);
-    assert.ok(fresh);
+    assert.equal(fresh, first);
     assert.equal(await answer, fresh);
     assert.equal(host.browserId, fresh);
     assert.equal(host.window, initial);
@@ -275,7 +300,7 @@ test("the cold Open answer names the saved browser through a repeat visit, refus
     host.finish("ended");
     const db = await openFilesDb();
     await act(() => startFiles(user, db, fresh));
-    assert.equal(host.browserId, undefined);
+    assert.equal(host.browserId, fresh);
     const restored = host.window;
     const ready = Promise.withResolvers();
     const render = host.render;
@@ -288,6 +313,32 @@ test("the cold Open answer names the saved browser through a repeat visit, refus
     assert.equal(await open("Work"), fresh);
     assert.equal(restarted.keys().length, 2);
   });
+
+test("a retired key never names a new window, even before Activate", async t => {
+  const { windows, key, shown } = await sizeSession(t, { restore: true, retired: true });
+  assert.ok(host.browserId && host.browserId !== key);
+  await act(async () => { host.launch(activate); await shown; });
+  assert.deepEqual(windows.keys(), []);
+});
+
+test("a refused first Open leaves no row and retires the provisional window", async t => {
+  const { windows, key, user, session } = await sizeSession(t);
+  const first = host.browserId;
+  const resize = host.resize;
+  const close = host.close;
+  assert.ok(first && first !== key);
+  await act(async () => {
+    assert.equal(await host.launch({ kind: "open", paths: [join(user, "missing")] }), false);
+  });
+  assert.deepEqual(windows.keys(), [key]);
+  await act(() => session.open());
+  const next = host.browserId;
+  assert.notEqual(next, first);
+  resize({ width: 800, height: 600 });
+  close();
+  assert.deepEqual(windows.keys(), [key, next]);
+  assert.equal(windows.size(next), undefined);
+});
 
 for (const stop of ["close", "navigate", "ended"]) {
   test("Open answers refuse both the held and queued request on " + stop, { timeout: 5000 }, async t => {

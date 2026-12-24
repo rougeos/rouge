@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import {
   appsService, callService, followService, type AppSource, type CatalogueRefresh, type InstalledApp, type InstalledApps, type ServiceResult,
@@ -31,11 +31,15 @@ export interface StoreInventoryController {
     readonly isLookDeferred: boolean;
     readonly offered: AppAccessController["offered"];
     readonly access: AppAccessController["installed"];
+    /** Refresh and Reload retire a press even before the next render. */
+    readonly isCurrent: () => boolean;
   } | undefined;
   /** A lost reply leaves the result unknown. The service can still be working. */
   readonly refreshState: Refresh | undefined;
   /** Follow one source at a time. Switching stops only the previous watch. */
   readonly refresh: (source: string) => void;
+  /** Retire the offer and recheck local state after an operation. */
+  readonly rereadLocal: () => void;
   /** Explicitly reread the page, including the network Look if a source is selected. */
   readonly reload: () => void;
 }
@@ -82,21 +86,27 @@ export const useStoreInventory = controller(function useStoreInventory(
     currentVisit.current = visit;
     return () => { currentVisit.current = undefined; };
   }, [visit]);
-  const reread = () => {
+  const reread = useCallback(() => {
     currentVisit.current = undefined;
     advance();
-  };
+  }, []);
 
   const [refreshState, setRefreshState] = useState<Refresh>();
   const watch = useRef<{ source: string; request: AbortController } | undefined>(undefined);
   useEffect(() => () => watch.current?.request.abort(), []);
+  const isCurrent = useCallback(() => currentVisit.current === visit && !!visit.read && !watch.current, [visit]);
   const isFollowing = refreshState?.status.kind === "following";
   const isStale = inventory !== undefined && (isLoading || failure !== undefined || isFollowing);
 
   // Look uses the network. A Refresh finishes with local reads only, until
   // the person opens another page or explicitly asks for this one again.
   const [isLocalOnly, setLocalOnly] = useState(false);
-  useEffect(() => setLocalOnly(false), [selection?.id, selection?.offer?.source]);
+  // Reset before a returning page asks for a local reread in the same commit.
+  useLayoutEffect(() => setLocalOnly(false), [selection?.id, selection?.offer?.source]);
+  const rereadLocal = useCallback(() => {
+    setLocalOnly(true);
+    reread();
+  }, [reread]);
   const reload = () => {
     if (currentVisit.current !== visit) return;
     setLocalOnly(false);
@@ -126,8 +136,7 @@ export const useStoreInventory = controller(function useStoreInventory(
         : result.value.step === "done" ? { kind: "done", value: result.value }
         : { kind: "unknown", reason: "unreadable" };
       setRefreshState({ source, status });
-      setLocalOnly(true);
-      reread();
+      rereadLocal();
     });
   };
 
@@ -140,7 +149,7 @@ export const useStoreInventory = controller(function useStoreInventory(
     id: active.id, offer: source?.isOn && !isLocalOnly ? active.offer : undefined, installed,
   }, call);
   const page = selection && (active || refreshState) ? {
-    selection, source, installed, isLookDeferred: !!source?.isOn && isLocalOnly, offered, access,
+    selection, source, installed, isLookDeferred: !!source?.isOn && isLocalOnly, offered, access, isCurrent,
   } : undefined;
-  return { inventory, isLoading, isStale, failure, page, refreshState, refresh, reload };
+  return { inventory, isLoading, isStale, failure, page, refreshState, refresh, rereadLocal, reload };
 });

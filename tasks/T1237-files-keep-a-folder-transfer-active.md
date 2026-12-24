@@ -1,12 +1,11 @@
 ---
 id: T1237
 title: Files — Keep a folder transfer active through its last directory check
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:12Z
-blocked: Waiting for Kit to check the combined change on both Linux targets and land it.
+updated: 2026-12-24T08:14Z
 parent: T797
 ---
 
@@ -20,7 +19,7 @@ Give one request the lifetime of the whole operation. Start with the current que
 
 - [x] Exercise a paused walk between two children and after the last write. Verify the work signal and the window survive until a final success or failure. Keep speed and credited bytes accurate across short files and an explicit retry. No automatic retries.
 - [x] Keep the implementation as small as possible. Test ordinary files and moves too. Use the existing interfaces if they already express this, and show any gap before adding a new one.
-- [ ] Review the signed change and read both Linux results before landing. Keep actual directory writes and Stop policy separate.
+- [x] Review the signed change and read both Linux results before landing. Keep actual directory writes and Stop policy separate.
 
 ## Log
 
@@ -41,3 +40,11 @@ Give one request the lifetime of the whole operation. Start with the current que
 - 2026-12-24T05:11Z blocked: Waiting for Kit to check the combined change on both Linux targets and land it.
 - 2026-12-24T05:12Z Read by the kit coordinator and taken at 81b3b9c54, in the next tree. Types clean, Files' tests 446 pass, 0 fail on macOS; the Linux-only ones run with the tree.
 - 2026-12-24T05:12Z The Kit tree at 6aeada33b matches every Apps file at 81b3b9c54. Kit reports 446 Files checks passed on macOS with 89 Linux cases skipped. T1242 will replay the actual folder walk using the new queue result.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:14Z checked: Review the signed change and read both Linux results before landing. Keep actual directory writes and Stop policy separate.
+- 2026-12-24T08:14Z done
+
+## Result
+
+A directory transfer stays active until its last validation. A failure then still reaches the person.

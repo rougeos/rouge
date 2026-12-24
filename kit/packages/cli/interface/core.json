@@ -22,8 +22,8 @@
       {"id":7,"n":1,"t":"action"}
     ],
     "activationtoken": [
-      {"req":3,"t":"activationtoken","token":"t"},
-      {"req":3,"t":"activationtoken"}
+      {"environment":{"DESKTOP_STARTUP_ID":"t","XDG_ACTIVATION_TOKEN":"t"},"req":3,"t":"activationtoken"},
+      {"environment":{},"req":3,"t":"activationtoken"}
     ],
     "adjust": [
       {"id":7,"step":10,"t":"adjust"},

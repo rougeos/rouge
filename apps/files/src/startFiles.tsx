@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Component, type ReactNode } from "react";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
@@ -79,6 +80,11 @@ export async function startFiles(
     const windows = new FilesWindows(db);
     dispose = onClosing(finish);
     const windowless = isWindowlessStart();
+    // Kit remembers the first frame's ID. Reserve it without saving a row
+    // or answering an Open until the folder is accepted.
+    let first = windowless ? undefined : key !== undefined && windows.get(key)
+      ? { saved: key }
+      : { reserved: randomUUID() };
     let lifetime = 0;
     let markClaimed!: () => void;
     const claimed = new Promise<void>(resolve => { markClaimed = resolve; });
@@ -137,7 +143,7 @@ export async function startFiles(
     // The first visible window may be resized before a fresh launch has a row.
     let earlySize: WindowSize | undefined;
     const keepSize = (size: WindowSize) => {
-      const current = active?.key ?? pending?.restoreKey ?? key;
+      const current = active?.key ?? first?.saved;
       if (current === undefined) {
         earlySize = size;
         return;
@@ -149,6 +155,7 @@ export async function startFiles(
       }
     };
     const dismiss = () => {
+      first = undefined;
       earlySize = undefined;
       lifetime++;
       render(null);
@@ -176,17 +183,15 @@ export async function startFiles(
     };
     const show = (visit?: (go: (path: string) => void) => void) => {
       const instance = lifetime;
-      const current = active?.key ?? key;
+      const current = active?.key ?? first?.saved;
       const resize = (size: WindowSize) => {
         if (!finished && instance === lifetime) keepSize(size);
       };
-      // Keep the same React window as the initial frame. Only a browser
-      // with a saved row has an id that can answer an Open.
       render(
         <FilesRoot>
           <Window
             key={instance}
-            id={active?.key}
+            id={current ?? first?.reserved}
             initialSize={current === undefined ? undefined : windows.size(current)}
             onResizeEnd={resize}
             onClose={() => close(instance)}
@@ -259,15 +264,19 @@ export async function startFiles(
             void cache.preload("");
           }
           if (restoreKey === undefined) {
-            created = windows.create(path);
+            created = windows.create(path, first?.reserved);
           }
           active = windows.open(restoreKey ?? created, identify
             ? (state, signal) => cache.observeSelection(state, signal, identify)
             : undefined);
-          if (earlySize) {
+          if (first && (first.saved ?? first.reserved) !== active.key) {
+            // An initial Open can supersede a restore. Give it its own window.
+            lifetime++;
+          } else if (earlySize) {
             keepSize(earlySize);
-            earlySize = undefined;
           }
+          first = undefined;
+          earlySize = undefined;
           active.subscribe(() => {
             // A local visit wins over an external read still in progress.
             if (pending && pending.path !== active?.get().path) {

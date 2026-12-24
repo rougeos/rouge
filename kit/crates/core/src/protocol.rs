@@ -5,7 +5,7 @@
 //! Decoding runs on the caller's thread (for React, the JavaScript thread), so the thread that
 //! draws never parses anything.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::Arc;
 
@@ -779,14 +779,11 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         ask: Option<u64>,
     },
-    /// The answer to [`Request::ActivationToken`], once for each: a token, or none where the
-    /// desktop gives none. A secret for a few seconds: never written to a log.
+    /// The answer to [`Request::ActivationToken`], once for each: the variables that the started
+    /// program is given ([`crate::launch::token_environment`]), none where the desktop gives no
+    /// token. A secret for a few seconds: never written to a log.
     #[serde(rename = "activationtoken")]
-    ActivationToken {
-        req: u64,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        token: Option<String>,
-    },
+    ActivationToken { req: u64, environment: BTreeMap<&'static str, String> },
     /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
     /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.
     #[serde(rename = "cuttext")]

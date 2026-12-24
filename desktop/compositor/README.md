@@ -984,7 +984,9 @@ shares no build with the renderer.
   and its callback does not tell how long that takes (a blur behind another's window). A surface that
   a frame uncovers gets its callback one refresh after that frame's pass began. The presentation time
   is the hardware's; where there is none (a virtual screen, the headless one) it is when the pass
-  began. What it gives, on the headless screen, with a client that draws at each callback (5 s a row,
+  began. Known limit: one card's driver was seen to answer the first flip after a pause at once, so that
+  frame's time is up to a refresh early, though marked as the hardware's; from the second frame on it is
+  the refresh's (T972). What it gives, on the headless screen, with a client that draws at each callback (5 s a row,
   60 Hz, two runs each on an arm64 build machine, a test's added time to each frame,
   `ROUGE_COMPOSITOR_TEST_DRAW_MS`):
 

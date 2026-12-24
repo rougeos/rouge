@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T05:03Z
+updated: 2026-12-24T08:37Z
 ---
 
 ## Goal
@@ -29,3 +29,7 @@ The check in the build (os/tools/service-check) already asks each unit for a set
 - 2026-12-24T05:01Z Committed (not pushed). No unit of this branch made one of these calls in a trace on a VM. Waiting for the coordinator's reading.
 - 2026-12-24T05:03Z Read by the coordinator and accepted. Three things before the push: a test that runs an update through its own unit, since none does; a trial on the unit of the song's picture (T882), which has no filter on purpose; and the note of whose units are left out.
   - At their merges T276, T863 and T878 get the same line in their units.
+- 2026-12-24T07:46Z The desktop's four units refuse these calls themselves since 6dd6c9db3. The exceptions for them go out with the next desktop pin (T1321).
+- 2026-12-24T07:48Z The picture program's unit refuses @aio too; G14 passes with it, every picture (aarch64, VM). Branch checks pass locally; pushed for one full run.
+- 2026-12-24T08:36Z The full run went red: the image builds the portal from the desktop's pin, whose unit predates the line. Its exception is back; the apps service's are removed (on main now). Checked on the pinned files. New push for one full run.
+- 2026-12-24T08:37Z Pushed 050936f4d (account code compile-checked; its tests are left to the run). Full run 51547074792.

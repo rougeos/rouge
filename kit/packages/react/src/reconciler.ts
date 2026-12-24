@@ -1107,7 +1107,7 @@ function handle(m: any, traced = false) {
   if (m.t === "windowresized") return windowResizedByPerson(m.root, { width: m.width, height: m.height });
   if (m.t === "quitrequest") return runQuitRequest();
   // Before the trace below: what it carries is never written to a log (launch.ts).
-  if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
+  if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "edits") {

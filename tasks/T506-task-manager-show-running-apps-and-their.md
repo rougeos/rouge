@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T01:25Z
+updated: 2026-12-24T08:26Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t506-actions: Running apps
@@ -105,3 +105,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-24T01:23Z Reviewed the two actions and the narrower toolbar in both appearances, including search at 2× and the warning in a copied preset. Signed local 834adea5f. Only the twelve sample rows in Running apps have an action. The live reader is unchanged. T1148 covers the separate question of multiple running copies.
 - 2026-12-24T01:23Z preview: canvas kit/t506-actions: Running apps
 - 2026-12-24T01:25Z Kit T1151 tracks desktop participation. The sample has only ordinary responsive apps with a window, so Force Quit asks for confirmation as proposed in T662. There is no simulated hang or windowless launch. Those follow the desktop decision.
+- 2026-12-24T08:26Z I checked the image request T853 against main. Only the live reader, package and tests are present. Told OS to wait for the reviewed window and an executable entry with its icon. Sample actions stay in the preview.

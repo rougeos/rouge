@@ -2013,7 +2013,20 @@ def _probe_speaker_dsp_tuning(env: ProbeEnv) -> ProbeOutcome:
         + env.glob("/usr/share/rouge-audio-dsp/profiles/*.toml")
     )
     for prof in dsp_profiles:
-        text = (_read_path_text(prof) or "").lower()
+        raw = _read_path_text(prof) or ""
+        if prof.suffix == ".json":
+            try:
+                parsed = json.loads(raw)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                dsp_block = parsed.get("dsp")
+                if isinstance(dsp_block, dict) and any(
+                    dsp_block.get(k) for k in ("excursion_hp_hz", "eq", "envelope")
+                ):
+                    tuning_evidence = f"profile={prof.name}"
+                    break
+        text = raw.lower()
         if any(tok in text for tok in tuning_tokens):
             tuning_evidence = f"profile={prof.name}"
             break

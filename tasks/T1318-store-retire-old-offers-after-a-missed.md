@@ -1,12 +1,11 @@
 ---
 id: T1318
 title: Store — Retire old offers after a missed first job reading
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:48Z
-blocked: Waiting for the Kit group with T1254 after OS T516. Read both Linux results and check landing on main.
+updated: 2026-12-24T09:09Z
 parent: T851
 ---
 
@@ -19,7 +18,7 @@ Check current local state before allowing that old offer to act. Handle the serv
 ## Done when
 
 - [x] Prove the failure first. Cover a lost first Watch, a delayed first success beyond job retention, a clean start and an installation racing the press. Old controls cannot submit another change. Count the local reads and remote lookups.
-- [ ] Review the controller and tests, rerun the related Store checks, then read the results on both Linux targets and verify the change on main.
+- [x] Review the controller and tests, rerun the related Store checks, then read the results on both Linux targets and verify the change on main.
 
 ## Log
 
@@ -34,3 +33,13 @@ Check current local state before allowing that old offer to act. Handle the serv
 - 2026-12-24T07:47Z blocked: Awaiting Apps review and joint Kit verification on both Linux targets. No commit or push.
 - 2026-12-24T07:47Z Reviewed and signed 7f2f63d35 on the Store work branch. I reproduced six failures before the fix. Reran 98 Store checks, 21 more cross-page cases and 19 socket simulations with generated data. Both restarts sent a single new List and Access without a second Look or Install.
 - 2026-12-24T07:48Z blocked: Waiting for the Kit group with T1254 after OS T516. Read both Linux results and check landing on main.
+- 2026-12-24T08:52Z blocked: Landed on main in 2d797efcf. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 2d797efcf. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z checked: Review the controller and tests, rerun the related Store checks, then read the results on both Linux targets and verify the change on main.
+- 2026-12-24T09:09Z done
+
+## Result
+
+A missed initial Watch reading retires old offers and triggers a new local check in the Store. Landed in 2d797efcf.

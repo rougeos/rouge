@@ -2,6 +2,7 @@
 //! `rouge-audio-dsp` — Stage 1 signal-path speaker protection library (`T600`).
 
 pub(crate) mod alsa;
+pub mod dsp;
 pub mod engine;
 pub mod json;
 pub mod limiter;

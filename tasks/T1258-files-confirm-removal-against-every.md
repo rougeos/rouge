@@ -1,12 +1,11 @@
 ---
 id: T1258
 title: Files — Confirm removal against every installed branch of an app
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:12Z
-blocked: Waiting for Kit T1254 and the shared check on both Linux targets before landing.
+updated: 2026-12-24T09:09Z
 parent: T771
 ---
 
@@ -37,3 +36,12 @@ Keep the preview unchanged. Preserve T1239 and all existing checks on system app
 - 2026-12-24T05:44Z blocked: Waiting for Kit T1254 and the shared check on both Linux targets before landing.
 - 2026-12-24T05:49Z Kit accepted the dependency at 58dc1475c and will take c9332cfbf with it once OS T516 lands. T1263 checks the handoff from the desktop app list to the question.
 - 2026-12-24T07:12Z Updated the Files spec for the full installation set required by T516 and Kit T1254. The earlier single-identifier wording could permit a request on an incomplete list. Distinguish missing branch information from missing data association and an unknown data size.
+- 2026-12-24T08:52Z blocked: Landed on main in d65ad477f. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at d65ad477f. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z done
+
+## Result
+
+Files checks the complete set of installations before removal and keeps data by default. Deleting data still needs OS T770. Landed in d65ad477f.
