@@ -5823,6 +5823,73 @@ mod root {
         }
     }
 
+    /// Trial only (T1482), never to be merged: see os/accounts/measure.
+    #[test]
+    #[ignore = "a measurement, as root, on the device T1482_DEV"]
+    fn measure_t1482() {
+        let kind = std::env::var("T1482_KIND").unwrap();
+        let (dev, code) = (std::env::var("T1482_DEV").unwrap(), std::env::var("T1482_CODE").unwrap());
+        *BEFORE.lock().unwrap_or_else(|e| e.into_inner()) = crate::dm::names().unwrap();
+        let base = crate::store::temp_dir("t1482");
+        for p in [folder::HOMES, "/run/rouge/accounts", folder::IMAGES] {
+            std::fs::create_dir_all(p).unwrap();
+        }
+        for p in [folder::HOMES, "/run/rouge/accounts"] {
+            assert!(sh(&format!("mount -t tmpfs tmpfs {p}")));
+        }
+        assert!(sh(&format!("mkfs.btrfs -q -f -K {dev} && mount {dev} {}", folder::IMAGES)));
+        let _torn = Torn(base.clone());
+        let vk = create("mm", 8 << 30);
+        sign_in("mm", &vk).unwrap();
+        let st = crate::dm::state(&folder::dm_name("mm").unwrap()).unwrap().unwrap();
+        let lp = out(&format!("ls /sys/block/dm-{}/slaves", st.minor)).trim().to_string();
+        assert!(lp.starts_with("loop"), "{lp}");
+        let d = format!("{}/user", folder::home_of("mm"));
+        let image = format!("{}/mm.home", folder::IMAGES);
+        let disk_name = dev.trim_start_matches("/dev/");
+        eprintln!("folder {} MiB, loop {lp}, disk {disk_name}", size_of("mm") >> 20);
+        assert!(sh(&format!("python3 {code}/t1482.py {kind} {d} /dev/{lp} {disk_name} {image}")));
+
+        // What waits in the outer cache, met by the space manager.
+        let n: u64 = if kind == "held" { 128 * M } else { G };
+        let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+        for rep in 0..5 {
+            for mode in if rep % 2 == 0 { ["off", "on"] } else { ["on", "off"] } {
+                assert!(sh(&format!("losetup --direct-io={mode} /dev/{lp}")));
+                let fill = || assert!(sh(&format!("sync; python3 {code}/fill.py {d}/fill {n}")));
+                let o = opened("mm");
+                let end = DATA_OFFSET + size_of("mm");
+                fill();
+                let t = Instant::now();
+                let g = gap_map(&o.image, DATA_OFFSET, end, false).unwrap();
+                let map_ms = ms(t);
+                let allocated = allocated_bytes(&o.image);
+                let t = Instant::now();
+                let decided = decided_gap(&o.image, DATA_OFFSET, end).unwrap();
+                eprintln!("R {{\"case\":\"gap\",\"mode\":\"{mode}\",\"rep\":{rep},\"map_ms\":{map_ms},\"pending\":{},\"holes\":{},\"decided_ms\":{},\"writebacks\":{},\"allocated\":{allocated}}}",
+                          g.pending, g.holes, ms(t), decided.writebacks);
+                assert_eq!(decided.bytes(), 0);
+                // A shrink first, so that the grow after it has room.
+                fill();
+                let size = size_of("mm");
+                let t = Instant::now();
+                let to = shrink_open("mm", &o, size - 512 * M, Duration::from_secs(120), &|| false).unwrap();
+                let shrink_ms = ms(t);
+                assert!(to < size, "not shrunk");
+                fill();
+                let t = Instant::now();
+                let grown = grow_open("mm", &o, size - to).unwrap();
+                eprintln!("R {{\"case\":\"resize\",\"mode\":\"{mode}\",\"rep\":{rep},\"shrink_ms\":{shrink_ms},\"grow_ms\":{}}}", ms(t));
+                assert!(grown > to, "not grown");
+                drop(o);
+                std::fs::remove_file(format!("{d}/fill")).unwrap();
+            }
+        }
+        rule_holds("mm");
+        eprintln!("image extents: {}", out(&format!("filefrag {image}")).trim());
+        sign_out("mm");
+    }
+
     /// The partition's commits so far.
     fn commits() -> u64 {
         let id = out(&format!("findmnt -rno UUID {}", folder::IMAGES));
