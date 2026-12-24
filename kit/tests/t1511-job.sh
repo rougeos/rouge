@@ -49,6 +49,14 @@ sudo ln -s "$d/encoders/e" "$d/connectors/n/possible_encoders"
 echo 1 | sudo tee "$d/enabled" >/dev/null; sleep 2
 card() { comm -13 <(echo "$before" | sort) <(ls /dev/dri/card* | sort) | head -1; }
 say "kernel $(uname -r), virtual card $(card)"
+# The runner's own card goes, so that the rounds with no card have none.
+for c in /sys/class/drm/card[0-9]; do
+  [ "/dev/dri/${c##*/}" = "$(card)" ] && continue
+  dev=$(readlink -f "$c/device"); driver=$(readlink -f "$dev/driver")
+  say "unbinding the runner's ${c##*/}, driver ${driver##*/}"
+  echo "${dev##*/}" | sudo tee "$driver/unbind" >/dev/null || say "NOT UNBOUND"
+done
+sudo udevadm settle; say "cards now: $(echo /dev/dri/card*)"
 t=$top/desktop/compositor/test/handover/handover-trial.py
 for bin in new nowait deaf; do
   say "the trial with the $bin compositor"
