@@ -5,8 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
-blocked: Building waits for OS's answer on T803: whether a storage reading can give the exact names and both identities of the live folder. The page is accepted, at 584212927.
+updated: 2026-12-24T18:07Z
 parent: T802
 ---
 
@@ -49,3 +48,7 @@ Check the smallest request that can reach Files with the exact entry under Home 
 - 2026-12-23T21:16Z Accepted by the kit coordinator, with one change, in at 584212927: a refusal carries its reason (notInHome, notAllowed, busy, notSupported). Settings disables the button while a request is under way.
 - 2026-12-23T21:16Z blocked: Building waits for OS's answer on T803: whether a storage reading can give the exact names and both identities of the live folder. The page is accepted, at 584212927.
 - 2026-12-23T22:44Z The proposal is on main in 7851b3417.
+- 2026-12-24T10:42Z Apps T1398 checked the condition in the proposal. The T803 design leaves Large Files to an ordinary program in the account. On a live generated Linux folder Kit identifyEntries supplied the exact parent and item identities on both sides of a size reading. We can keep the exact bytes and both identities for a measured row.
+  - A same-size replacement passed a check that first collected identity after measuring. Checking on both sides refused that replacement. The Files trial also refused a hard link in a replaced parent. Leave the action unavailable if either identity is missing. This was a controlled trial, without portal delivery or a real window.
+- 2026-12-24T18:07Z The condition for building is met: the list of large files is made by an ordinary program in the account, which can keep the exact names and both identities (Apps, T1398). Nothing is needed from the OS side for it. The two points of that trial go into the page when it is built: both identities are taken before and after the size is read, and with either one missing the action is not offered.
+- 2026-12-24T18:07Z unblocked

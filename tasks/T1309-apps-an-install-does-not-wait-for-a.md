@@ -1,11 +1,11 @@
 ---
 id: T1309
 title: Apps: an install does not wait for a source that it has no need of
-status: in-progress
+status: done
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T10:21Z
+updated: 2026-12-24T18:08Z
 parent: T516
 ---
 
@@ -19,9 +19,9 @@ A person sees nothing for a minute, or an error about a source that the app has 
 
 ## Done when
 
-- [ ] With the other source not answering, an install whose runtime is in the app's own source begins to download within a few seconds
-- [ ] The other source is asked only when the app's own source does not have the runtime, and then the job says that it waits for it, and for which
-- [ ] A test holds both, with a name server that does not answer and with a blocked source
+- [x] With the other source not answering, an install whose runtime is in the app's own source begins to download within a few seconds
+- [x] The other source is asked only when the app's own source does not have the runtime, and then the job says that it waits for it, and for which
+- [x] A test holds both, with a name server that does not answer and with a blocked source
 
 ## Log
 
@@ -58,3 +58,11 @@ A person sees nothing for a minute, or an error about a source that the app has 
 - 2026-12-24T10:21Z a_refresh_that_is_killed_leaves_the_old_catalogue is repaired as well: it now kills the refresh once the test's server stands still in the first file, and not after 1.5 s.
   - Under load, 200 repeats each: 4 failures before, none after. The whole suite passes, 82 tests.
   - Held as the local commit 444aa8390, not pushed: run 51561538174 goes on. Waiting for that run.
+- 2026-12-24T18:08Z checked: With the other source not answering, an install whose runtime is in the app's own source begins to download within a few seconds
+- 2026-12-24T18:08Z checked: The other source is asked only when the app's own source does not have the runtime, and then the job says that it waits for it, and for which
+- 2026-12-24T18:08Z checked: A test holds both, with a name server that does not answer and with a blocked source
+- 2026-12-24T18:08Z done
+
+## Result
+
+On main. With the other source silent an install takes under a second in the image's test (0.8 s and 0.9 s, limit 15), in run 51561538174. A job that does need the other source says which one it waits for.

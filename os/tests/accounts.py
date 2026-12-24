@@ -16,7 +16,7 @@ Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV14, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
-os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC6,
+os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
@@ -1404,11 +1404,14 @@ HC_CONDITIONS = {
             "kill, which leaves the folder open"),
     "HC6": ("start", "the first request is made as soon as the machine's console answers, the others at once after it, all "
             "within 60 s of the service's start"),
+    "HC7": ("many", "eight accounts are tried at once with wrong passwords, then three of them again and again, while a fourth "
+            "signs in, and all of them while it signs out; the service stays the same process, none of it is ended for memory "
+            "and it never holds 1000 MiB"),
 }
 
 
 def part_hc():
-    """HC1 to HC6: what a person waits for, at the moments when it is most
+    """HC1 to HC7: what a person waits for, at the moments when it is most
     likely to be slow, each made on purpose and shown to have been."""
     b = Box("HC")
     b.boot()
@@ -1431,7 +1434,8 @@ def part_hc():
             record(tid, f"Hard condition: {cond} (harness error)", "-", "error", out[-2000:] + "\n" + err)
             continue
         slow = [q for q in r["requests"] if not q["ok"] or q["seconds"] > request_times.limit(q["op"], r["condition"])]
-        record(tid, f"An account is made, signed in to, its password changed, signed out of and wiped {r['condition']}",
+        what = "A person signs in and out while" if cond == "many" else "An account is made, signed in to, its password changed, signed out of and wiped"
+        record(tid, f"{what} {r['condition']}",
                f"{how}; every request succeeds, within its limit as its caller sees it (os/tests/request_times.py)",
                r["shown"] and not slow, "\n".join(json.dumps(q) for q in r["requests"]) + f"\n{time.time() - t0:.0f} s in all")
     b.crashscan("0")
@@ -1830,7 +1834,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 60  # so that one that is not reached fails
+APPS_CHECKS = 67  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2641,10 +2645,13 @@ def part_fp():
            "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "
            "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
            "os/tests/flatpak-would-get word for word, and those of os/tests/apps-service-answers by the names and types of their fields; an app that asks for too much, and a computer whose rules cannot be read, are "
-           "each told as such; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
+           "each told as such; the App Store's own controller, bundled from the pinned commit (kit/play.bst, T1349), installs one app, "
+           "updates it to a second build and removes it, as the person; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
            "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
-           "installed, and the same look outside a sandbox finds each (os/docs/apps-service.md, T807)",
+           "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
+           "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
+           "and the next round does nothing (T1250) (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
     b.crashscan("0")
     b.poweroff()

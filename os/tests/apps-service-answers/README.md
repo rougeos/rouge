@@ -19,6 +19,7 @@ Each file is a list of the messages that one call got, in order: several for `Re
 | `install-already-installed` | `Install`: refused at once |
 | `watch-installed` | `Watch`: an install that is done |
 | `watch-interrupted` | `Watch`: an install that was cut |
+| `watch-waits-for` | `Watch`: an install that waits for another source, which may have the runtime |
 | `watch-update-all` | `Watch`: an `UpdateAll` that is done, with a row for each app, one of them open; before it a job that was cut, and its repeat |
 | `settings`, `set-updates` | `Settings`, `SetUpdates`: updates by themselves are off |
 

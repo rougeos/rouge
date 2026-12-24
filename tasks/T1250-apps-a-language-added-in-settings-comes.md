@@ -1,11 +1,11 @@
 ---
 id: T1250
 title: Apps: a language added in Settings comes with every way to update
-status: in-progress
+status: done
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T10:03Z
+updated: 2026-12-24T18:08Z
 parent: T516
 ---
 
@@ -19,9 +19,9 @@ Found by T516's agent in a virtual machine on 2026-12-24, with Maps from Flathub
 
 ## Done when
 
-- [ ] UpdateAll and the service's own round bring a language that was added, for an app and for its runtime, with no new build
-- [ ] List says that there is something to fetch for such an app
-- [ ] Test F14 shows both, and that a second round then does nothing
+- [x] UpdateAll and the service's own round bring a language that was added, for an app and for its runtime, with no new build
+- [x] List says that there is something to fetch for such an app
+- [x] Test F14 shows both, and that a second round then does nothing
 
 ## Log
 
@@ -39,3 +39,11 @@ Found by T516's agent in a virtual machine on 2026-12-24, with Maps from Flathub
 - 2026-12-24T10:03Z Pushed with T1309 as 24dbf5196: updating all apps, the service's own round and List now see a language that was added, for an app and for its runtime.
   - An app's own translation is named too when it has more. When the languages cannot be read, List says not-known only for an app that has a translation, and updating goes on.
   - Full run 51561538174.
+- 2026-12-24T18:08Z checked: UpdateAll and the service's own round bring a language that was added, for an app and for its runtime, with no new build
+- 2026-12-24T18:08Z checked: List says that there is something to fetch for such an app
+- 2026-12-24T18:08Z checked: Test F14 shows both, and that a second round then does nothing
+- 2026-12-24T18:08Z done
+
+## Result
+
+On main. A language that was added comes with every way to update, for the app and its runtime, with no new build; the next round then does nothing (test F14, run 51561538174).

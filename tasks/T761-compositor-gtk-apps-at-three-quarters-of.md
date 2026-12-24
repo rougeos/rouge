@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T07:44Z
+updated: 2026-12-24T18:17Z
 blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
 preview: page GTK apps at our size
 ---
@@ -212,3 +212,6 @@ Lean: 1
   - Qt takes no font from the portal: KCalc is the same picture under all three names
 - 2026-12-24T07:03Z blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
 - 2026-12-24T07:44Z The writer of the two files and its unit are on main in 58691c981, D243 with them; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the look at an image, then one word turns it on.
+- 2026-12-24T18:17Z Seen on a real machine by the OS side with the eighth build, the unit as it ships but for its one word: Calculator from Flathub is three quarters of its size, its text is as large as our own apps' and nothing is cut off; a click, typing and the menu work; Firefox keeps its size; switched off again, nothing stays behind. The coordinator looked at the pictures.
+  - Turned on, for the twelfth build. Not run again: the unit is what the OS side tried, and the check of it is started by hand.
+  - Two small things seen: the panel with the keys ends one pixel short of the window's right edge, and the desktop refused the menu's hold on the keyboard and pointer twice in its log (the menu worked). Both are looked at next.

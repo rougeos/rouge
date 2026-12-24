@@ -5,7 +5,7 @@ status: in-progress
 owner: t905-kernel
 area: os
 created: 2026-12-23
-updated: 2026-12-24T10:25Z
+updated: 2026-12-24T18:08Z
 parent: T325
 ---
 
@@ -19,8 +19,8 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
 
 ## Done when
 
-- [ ] USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
-- [ ] The kernel check names them, so that they cannot go missing again
+- [x] USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
+- [x] The kernel check names them, so that they cannot go missing again
 - [ ] On the lab PC a USB drive is seen using the uas driver, or it is said that no such drive is there to try
 
 ## Log
@@ -41,3 +41,6 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
   - The starts are not slower with the new options: 11.5 s from the kernel's first line in the middle, on main as here.
 - 2026-12-24T10:25Z Run 51538798421 ended: every test job green but two known reds (lint: the element was in no cache list, fixed; PT-credentials: a first start judged as a later one, fixed on main). AT1 passed.
   - Merged main and pushed with the lint word only, as the OS coordinator asked.
+- 2026-12-24T18:08Z checked: USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
+- 2026-12-24T18:08Z checked: The kernel check names them, so that they cannot go missing again
+- 2026-12-24T18:08Z Merged to main. Left: a USB drive that uses the fast driver on the test PC, or the word that none is there to try.

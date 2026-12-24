@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T10:04Z
+updated: 2026-12-24T18:24Z
 ---
 
 ## Goal
@@ -34,3 +34,9 @@ First the cause and how many apps it touches, then a rule only if a mark tells t
   - building the web engine's rule
 - 2026-12-24T10:04Z built as the coordinator proposed (499f5603f on kit/t1267-kde-qml): the wheel's angle beside the distance for clients that map libqqc2desktopstyleplugin, a sixth for Qt's web engine
   - running: the measurement on the built program (gh-51561754732) and the compositor's checks on arm64 and x86_64
+- 2026-12-24T10:21Z measured the built program (gh-51561754732): every KDE view moves about 100, bare lists stay 88, wheel as before; compositor checks green on both (51561763855)
+  - one fault: a caught glide in a KDE view goes on by about 900 points (the view's own flick at the stop); trying endings (gh-51564497160)
+- 2026-12-24T18:03Z endings tried (gh-51564497160): every stop after a cut glide sets a KDE view running about 800 to 850 points; with no stop it adds 0 to 34, and 6 small frames then a stop about 31
+  - checking that a click and the next scroll still work with no stop (gh-51639945682)
+- 2026-12-24T18:24Z the caught glide is repaired (50b49d60c): six frames of half a point, stamped 16 ms apart, go before a KDE view's stop (gh-51641236135: 0 points after a cut, 805 before)
+  - running: figures on the built program, the faults put back, the compositor's checks on both architectures
