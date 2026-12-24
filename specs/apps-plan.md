@@ -6,6 +6,8 @@ Check that the Apps inbox and board both stay covered when messages arrive close
 
 For apps we ship, use `com.rougeos` as the namespace and confirm it with the owner before the first release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). Files uses `com.rougeos.Files` for both its app ID and its private data directory (T495).
 
+T1210 covers the 23 December report. Check installed behavior separately from the approved designs and work awaiting the shared Linux builds.
+
 ## Order of work
 
 [Review the existing screens](apps-review-2026-12-23.md) alongside each app’s next change (T854). Compare current previews with the working source and owner feedback. T855 covers the Files browser, dialogs and Quick Look. Record findings in the original tasks. T866 brings distinguishable filenames and recovery from failed reads to the browser. Kit T860–T862 cover dialog overflow, shortened names and contrast. T871 keeps the table headers and keyboard focus during recovery.
@@ -15,6 +17,8 @@ T997 checks the existing previews and open work against Kit’s new style checks
 T1018 follows the next Kit changes through the existing screens. Check scrolling around long text, Back and Forward commands, window sizing and how Files shows variable copy speeds.
 
 T1180 checks existing windows and design previews against the new Kit window rules. Start with Quick Look, its shadow and how Escape reaches it in a file dialog.
+
+T1204 reviews the existing screens and previews against Kit’s changes to displaying large pictures and routing Edit commands to the field with focus.
 
 In T1134 keep looking for an unreadable folder while letting the window rest between changes. T1086 found that repeating the same error every two seconds kept Files from releasing idle memory.
 
@@ -50,6 +54,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1010 follows the first page of a PDF through the same Files path. Check a switch between documents and a replacement under the same name while a page is loading.
    - T1057 showed that Quick Look can read the first PDF page through Preview’s reader. T1062 asks which PDF controls belong in Quick Look (Q163). Keep the image motion review independent.
    - **Copy and move progress (T797).** Show speeds. Compare a collapsed summary, a shared window and separate transfer windows. Measure per-transfer and combined rates in T798. T814 keeps one queue across these views. In T846 pass the original item to Kit T834 before each queued move and report any refusal without copying or deleting the source. In T848 bind a transfer to the selected entry and both displayed folders before adding it to the queue. Kit T800 covers copy progress and cancellation alongside the existing T726 same-volume move.
+   - T1203 checks which files survive a full destination and a later retry. T617 can restore space while a transfer error is still visible.
    - T911 corrects the first speed reading when Kit reports zero and the current byte count together. Check individual and combined speeds against elapsed copy time.
    - In T962 replay Kit’s measurements on slow disks (T914). Check what people see between updates and when the last write is waiting for confirmation.
    - In T1020 read live speeds from the same queue in the collapsed summary, the combined window and each separate view. An empty file must never hide the speed of another transfer. Keep the example windows in T797 available for review.
@@ -114,6 +119,9 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - **Independent Open and Save requests (T707).** Share the folder cache while keeping navigation, selection and Save names private to each request. In T720 use the browser’s navigation rules in each dialog with separate Back and Forward histories. In T735 keep dialogs usable with no browser open and resolve outstanding requests when Files shuts down. In T845 cancel a request even before Files shows its window. Release requests when the shared portal service stops. Keep a new service’s requests independent of delayed replies. A caller leaving must end only its own request. T725 found two views ordering the same rows twice. T729 avoided 64 of 96 sorts in a controller trial. In T730 reuse one unfiltered order per unchanged listing and measure the result on Linux.
    - **Image thumbnails (T524).** After the basic listing, generate thumbnails for visible images without delaying the first rows. In T711 connect the queue shared by all windows to the file reader and Kit’s picture request. Keep a picture that Quick Look is showing when the row scrolls away.
    - In T950 check that a failed query after a saved change cannot make a pending rename override a newer selection. Use Kit T514 and verify that other readers still hear about the change.
+   - In T1205 keep Close and the next launch working when Files cannot remove a browser’s saved state. Existing transfers and dialogs still belong to the session.
+   - In T1206 check whether a person can open Home to free space if the first window cannot be saved. Compare a new window with a restored one and try again after space becomes available.
+   - T1207 asks what to offer if Files can read a folder but cannot save a new window. T1208 tries a temporary window in isolation and checks that stored windows and running transfers stay independent.
    - T891 opens the window database in the app’s own data folder (D513). Keep the existing state for the shipped ID and check a separate installation under a trial ID (Kit T883).
    - T903 follows a selection from the Linux Files entry point into that database. Measure the cost of checking item identity through Kit T794, including large selections. Keep ordinary launches fresh until the desktop supplies a window key (T423, T426).
    - In T1113 review how Kit’s proposed restart and Force Quit behavior (T426, T662) interacts with Files window keys, the background process and unfinished work.
@@ -227,6 +235,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T924 tried reading only the summaries the list needs. Kit T926 covers scrolling and revealing a selected note outside the loaded range. Keep editing and writes from a second controller visible to both readers in one cycle.
   - T969 found that a second reader changing the selection could prevent Retry from saving an edit. In T970 keep the latest draft available as a copy. One recovery must produce only one copy, even if an old action fires again.
   - T974 found a rejected edit can be lost if Close arrives before React renders. Register unfinished work at the failed write in T978. Keep the editor open through the decision and reveal only the draft count to the session.
+  - T1202 checks that Notes can retry the latest edit after the library runs out of space. T617 can make space available again while the editor is still open.
   - A forced end can still lose the rejected text. T977 asks whether Notes should try a separate private recovery file after a failed write (Q526).
 - Settings storage (T802) shows what uses space by app, file and user, with OS accounting in T803. T813 calculates the account breakdown and ranks apps and files. T831 checks which categories have complete readings and distinguishes an account installation from the copy in the system image. Keep shared runtimes and unmatched usage separate. Coordinate the Storage pane with Kit T372.
   - In T805 the owner chose one Other People total for ordinary accounts and individual totals for administrators ([D526](../decisions/D526-storage-by-account.md)). Check both replies with OS T803.

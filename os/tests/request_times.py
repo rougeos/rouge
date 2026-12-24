@@ -27,9 +27,9 @@ STAY = "programs that do not end when asked"
 NEVER = "a write that never ends"
 GIVEN = "an emptied folder given back"
 LIMITS = {
-    ("create", ""): (10, "8.5 s; half are under 5.5 s"),
+    ("create", ""): (7, "4.7 s, beside heavy writing; half are under 3.7 s"),
     ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
-    ("passwd", ""): (10, "7.1 s; half are under 5 s"),
+    ("passwd", ""): (8, "6.1 s, beside heavy writing; half are under 5.1 s"),
     ("repair", ""): (10, "3.9 s"),
     ("signout", ""): (5, "1.5 s, of a person who was writing without a pause; half are under 0.2 s"),
     ("signout-all", ""): (10, "3.7 s: it waits for the requests under way"),
@@ -48,11 +48,13 @@ LIMITS = {
     # It waits for the first one, which may be a password change.
     ("signout", SAME): (10, "5.3 s"),
     ("update", SAME): (10, "1.0 s"),
-    # Above 10 s until the time a new password takes is repaired (T1135), then
-    # 10 s. The password change: 15.2 s, in main's run 51251845661. Creations
-    # are made one after another, and the second waits for the first: 10.6 s.
-    ("passwd", AT_ONCE): (20, "15.2 s; until T1135, then 10 s"),
-    ("create", AT_ONCE): (20, "10.6 s; until T1135, then 10 s"),
+    # Measured with T1135's change (runs 51488384999, 51491865146 and
+    # 51491879444). Creations are made one after another, and the second waits
+    # for the first. Passwords are checked at the same time, on the same four
+    # processors.
+    ("create", AT_ONCE): (10, "7.3 s"),
+    ("passwd", AT_ONCE): (15, "11.0 s, beside a busy program; above 10 s until T1178 limits how many passwords are checked at once"),
+    ("signin", AT_ONCE): (8, "4.7 s, beside a busy program; the same reason"),
     # Above 10 s: the sign-out waits for the write, twice 5 s, before it takes
     # the key away under it.
     ("signout", NEVER): (15, "10.2 s"),

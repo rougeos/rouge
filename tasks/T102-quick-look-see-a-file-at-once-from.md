@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-24T01:04Z
+updated: 2026-12-24T02:53Z
 blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again
 ---
 
@@ -315,3 +315,5 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-24T01:04Z The second film (gh-51478023450) is clean in both looks: the panel's center stays put in every frame of every step, the size label keeps to the edge, and a step taken over in mid-resize goes on without a jump.
   - The files are cleared for the round at dbf300322.
   - Not filmed: the step to a file with no picture. Not checked: the real overlay in a window, live keys, a GPU. Those follow the owner's word.
+- 2026-12-24T02:53Z From the apps' coordinator (T1189): while the next picture is still loading, the one on the screen is the earlier one, so Open must open that one.
+  - Quick Look tells its caller which item is shown (its id, also when it goes), and Open hands that id over. Built only if Open stays after the design round on T650.

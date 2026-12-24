@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T03:14Z
+updated: 2026-12-24T03:34Z
 ---
 
 ## Goal
@@ -107,3 +107,9 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - Likely: the backup copy of btrfs's superblock one commit behind, as a cut between its two writes leaves it. Made by hand in an image file, that gives the same lines (super=1), and the next commit clears it.
   - R3 passed in nine other runs, three of them with T1107. Nothing of this branch is in what R3 runs.
   - The failed job alone is started again (second attempt).
+- 2026-12-24T03:33Z Second attempt of the failed job: all nine tests of that part pass, R3 among them, and run 51489536684 is green for 4dfeb8131.
+  - R3 is so an intermittent failure: one in eleven runs read. What scrub found in the first attempt stays unknown.
+- 2026-12-24T03:34Z R3's failure is T1199's, already fixed on main: a check beside a commit, or a copy one commit behind; which of the two it was is not known.
+  - Main merges into the branch without a conflict (tried, not pushed); T1142 has landed, so this branch takes its test changes at that merge.
+- 2026-12-24T03:34Z OS coordinator: run 51489536684 is green on its second attempt, every group. It does not land yet: one point of its review is open and stays with the coordinator.
+  - Once it is settled: main merged in, one push, one full run, since the test changes of T1142 and this branch have not run together.
