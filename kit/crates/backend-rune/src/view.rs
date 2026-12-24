@@ -259,7 +259,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let c = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
             match &p.glyph {
                 Some(g) => rune::icon(icons::drawing(g, p.stroke.unwrap_or(2.0), p.filled), size).color(color(c)),
-                None => el().size(size, size),
+                // No glyph: its room alone. A reader is told nothing of it: VoiceOver reads a row by the
+                // first thing in it, and said nothing for a sidebar's row without an icon.
+                None => el().size(size, size).role(role(Role::None)),
             }
         }
         Kind::Input => {
@@ -317,13 +319,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // A multi-line field: Return starts a new line; Command (Ctrl) + Return submits.
                 e = e.return_inserts_newline(true)
             }
-            e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| {
-                let Some(v) = h.editors.get(&id).map(|e| e.text.clone()) else { return };
-                let seq = h.tree_mut().input_edited(id, &v);
-                if let Some(seq) = seq {
-                    emit(Event::Input { id, v, seq })
-                }
-            });
+            e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
                     let seq = h.tree().inputs.get(&id).map(|i| i.seq);
@@ -350,9 +346,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A multi-line field is drawn as a box that scrolls its text inside (multiline_box): the box
     // takes the element's frame, paint and ring, the field inside it the padding and the text.
     let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
-    // The window's material where our compositor paints its background (material.rs).
+    // The window's material where our compositor paints its background (material.rs): its shadow is
+    // kept out from under it, as its own background would.
     if p.is_window_material && env.material_filled {
         st.fill = None;
+        if st.shadow.is_some() {
+            e = e.shadow_outside();
+        }
     }
     match &boxed {
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
@@ -405,7 +405,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
-    // Its part in the window's material on our compositor (material.rs).
+    // Its part in the material of its window or shell surface on our compositor (material.rs).
     e = crate::material::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
     // UI-thread bindings
     if let Some(binds) = &p.bind {
@@ -500,11 +500,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::view_size::followed(e, n, id, h.slot);
     }
     // Semantics and events
-    // On macOS a select's list is told as a menu, its chosen option as the item with the check.
+    // On macOS a select's list is told as a menu, its chosen option as the item with the check, and
+    // any other list as an outline, whose rows say their label alone.
     let told = if cfg!(target_os = "macos") { tree.mac_role(id) } else { p.role };
     let is_menu_choice = told == Some(Role::MenuItem) && p.role == Some(Role::Option);
     if let Some(r) = told {
         e = e.role(role(r))
+    }
+    if cfg!(target_os = "macos") && tree.is_in_mac_row(id) {
+        e = e.a11y_hidden()
     }
     if let Some(l) = &p.label {
         e = e.label(l.clone())
@@ -529,6 +533,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 "grid" => rune::HasPopup::Grid,
                 _ => rune::HasPopup::Menu,
             })
+            // A menu is about what has the focus: a press on what opens it leaves the focus there.
+            .preserve_focus_on_press(kind == "menu")
             .expanded(p.expanded == Some(true))
     } else if let Some(x) = p.expanded {
         // Collapsed is reported as such; an element that does not expand reports neither.
@@ -653,8 +659,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let listens_focus = p.listens(listen::FOCUS);
     // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
-    if listens_focus || is_correcting || selects_initially {
-        e = e.on_focus_change(move |h: &mut Host, on: bool, _tx: &mut Tx| {
+    if listens_focus || n.kind == Kind::Input {
+        e = e.on_focus_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            h.focus_moved(tx);
             if on && selects_initially {
                 h.initial_selections.remove(&id);
             }
@@ -670,8 +677,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // brings what Tab reaches into view, but not what a modal opens on (T860).
     let is_dialog = p.overlay.as_ref().is_some_and(|o| o.modal && o.anchor.is_none() && o.at.is_none());
     let listens_within = p.listens(listen::FOCUS_WITHIN);
-    if listens_within || is_dialog {
+    let is_menu = crate::field_edits::takes_focus(p);
+    if is_menu {
+        // The first menu has the focus for its submenus, which take none: a press in one leaves it there.
+        e = e.preserve_focus_on_press(true);
+    }
+    if listens_within || is_dialog || is_menu {
         e = e.on_focus_within_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            if is_menu {
+                h.focus_moved(tx);
+            }
             if on
                 && is_dialog
                 && let Some(key) = tx.focused().map(str::to_string)
@@ -849,7 +864,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     match overlay {
         Some(o) => {
             let place = h.program.overlays.borrow().place(c);
-            overlay::attach(parent, built, o, c, place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
+            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
         }
         None => parent.child(built),
     }
@@ -878,11 +893,13 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
         inactive: h.window_inactive,
-        translucent: crate::material::is_translucent(h),
+        translucent: false,
         material_filled: false,
         width,
         height,
     };
+    // What our compositor draws of its material, and where the window's own background goes.
+    let ground = crate::material::before_build(h, cx, &mut env);
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.program.reduced_motion_override.get() {
@@ -904,8 +921,6 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     } else {
         let root = col().key("kit-root").w_full().h_full().min_h(0.0);
         let background = color(theme::window_background(env.dark));
-        let (ground, is_filled) = crate::material::ground(h, cx, &env);
-        env.material_filled = is_filled;
         match ground {
             Ground::Whole => root.fill(background),
             // Beside the window's material, which lies over the compositor's blur (material.rs).
@@ -938,6 +953,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     crate::image::prune(h);
     crate::caret::tell(h);
+    crate::field_edits::tell(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
     s.views += 1;

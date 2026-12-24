@@ -97,7 +97,7 @@ behavior for comparison.
 | --- | --- | --- |
 | `KIT_DEBUG` | `reconciler.ts` | Logs each commit (its number of operations and bytes). |
 | `KIT_SHELL_TRACE` | `crates/backend-rune/src/shell.rs` | Any value: a shell app prints its surface's painter and capabilities when it is first shown, each key the surface receives, and timed lines of its life, with its name (the show asked for, its first frame presented, shown). |
-| `KIT_IMAGE_TRACE` | `crates/backend-rune/src/image.rs` | Any value: on standard error, one line per image element's picture as it settles (its key, its state, the renderer's picture it draws from, the size held), per picture asked for (`request`: its key, how many times, the size), and per settle timer started while boxes resize (`timer`). |
+| `KIT_IMAGE_TRACE` | `crates/backend-rune/src/image.rs` | Any value: on standard error, one line per image element's picture as it settles (its key, its state, the renderer's picture it draws from, the size held), per picture asked for (`request`: its key, how many times, the size), per decoded picture that is waited for on its way to the GPU (`upload`: its key, its size), and per timer started while boxes resize or such a picture is waited for (`timer`). |
 | `KIT_PICTURE_TRACE` | `crates/backend-rune/src/picture.rs` | Any value: on standard error, the process's resident size at each step of every off-screen picture (`kit: picture STEP rss KB`: start, runtime made and painter made for the first, frames built, painted, runtime dropped after a panic), to see where a picture's memory goes (docs/pictures.md). Linux only (it reads `/proc`). |
 | `KIT_PICTURE_PANIC_AT` | `crates/backend-rune/src/picture.rs` | For the pictures check only: `N` makes the process's Nth off-screen picture (from 1) panic once its frames are built, to prove that the next one starts from a fresh runtime (`packages/components/test/pictures.py`). |
 | `KIT_COMPOSITOR` | `packages/components/test/painter.py` | The path of our compositor's binary for the painter's check; by default `target/compositor/rouge-compositor`, where the workflow puts it. Without one the part prints UNJUDGED (on `main`, FAIL). |
@@ -112,6 +112,7 @@ behavior for comparison.
 | `KIT_SCENE_TIMES` | `crates/backend-rune/src/scene/times.rs` | `1`: the GPU's time for each pass of a scene; `each`: for every frame. |
 | `KIT_DEV_HMR_LOG` | `packages/cli/node/dev-worker.mjs` | `1`: all that dev mode's module reloading says. |
 | `KIT_LIST_TRACE` | `tests/bench/threads.py` (passed to the app) | Logs list waits for the threads benchmark. |
+| `KIT_ICON_FIT` | `crates/backend-rune/src/icons.rs` | The largest icon, in pixels, that is fitted to whole pixels on a display at scale 1 ([icons-at-1x.md](icons-at-1x.md)), for the comparison on a real display. Default 16; `0` fits none. Read once, at the first icon. |
 | `KIT_ROWS_SYNC` | `crates/backend-rune/src/rows.rs` | `0`: a frame does not wait for missing rows (the behavior before D70), for comparison in `tests/bench/lists.py`. Default on. |
 | `KIT_WATCH_NODES` | `crates/backend-rune/src/rows.rs` | Keys (comma-separated) whose props each recorded frame lists. |
 | `KIT_WATCH_DRAWN` | `crates/backend-rune/src/rows.rs`, set by the behaviour checks | Test ids (a trailing `*` matches a prefix) whose paint each drawn frame records while recording, for the checks on drawn frames. |

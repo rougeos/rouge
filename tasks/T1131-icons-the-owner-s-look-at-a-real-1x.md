@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:43Z
+updated: 2026-12-24T02:15Z
 parent: T041
 ---
 
@@ -35,3 +35,8 @@ It waits for T041's build, so that the real drawing is judged and not a simulati
   - So icons of 20 and 22 px side by side now differ by a whole pixel in their lines, where they differed by a seventh of one.
   - Where to see it: the entry "Icon twins" has 14, 16, 20 and 24 px in one row. In what ships, the launcher has both sides: its search icon at 22 px and an app's stand-in icon at 18 px. Quick settings' tiles are at 20 px, in the prototype.
   - If the step is wrong, a limit on the size that is fitted is one line in the rule: icons past 16 px would then be drawn as today.
+- 2026-12-24T02:15Z One build now shows both ways, once T041 lands: KIT_ICON_FIT is the largest size that is fitted.
+  - KIT_ICON_FIT=24 fits icons of 18 to 24 px too; without it they are drawn as today.
+  - KIT_ICON_FIT=0 draws every icon as before, for the comparison of 12, 14 and 16 px.
+  - It is read once, when the app starts, so each way is its own start of the app.
+  - The entry "Icon twins" has 14, 16, 20 and 24 px side by side. In its pictures with 24, a line is 1 px at 20 and 2 px at 24: the larger icon looks bold beside the smaller.

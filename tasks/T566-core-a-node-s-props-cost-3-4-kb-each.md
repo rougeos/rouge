@@ -5,7 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:33Z
+updated: 2026-12-24T03:53Z
+blocked: finished; waits for the seventh joint tree's full run and landing
 ---
 
 ## Goal
@@ -67,3 +68,5 @@ What is asked: the props a node rarely has (found by counting, over our own apps
   - Not run: the parts on x86_64, macOS, and the full run, which is the tree's.
 - 2026-12-24T00:28Z A word on the third item, ticked: the times are from a bench of this task's own (a list, a plain tree, starts), with the coordinator's three cases. The conformance timings themselves were not run by turns, nor the canvas's switches. The tree's full run has them once, against their budgets.
 - 2026-12-24T00:33Z Read whole and accepted: it is in the seventh tree. Types and plain tests pass there; its full run comes with that tree.
+- 2026-12-24T02:13Z No work left here: the change is in the seventh joint tree and waits for its run and landing. Compared again with the tree's head: every line it adds is there.
+- 2026-12-24T03:53Z blocked: finished; waits for the seventh joint tree's full run and landing

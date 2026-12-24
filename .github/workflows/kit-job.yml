@@ -163,22 +163,16 @@ jobs:
     # After the renderer's, whose unpacking replaces kit/target/release.
     - name: Get the built files
       if: steps.built.outputs.run != ''
-      timeout-minutes: 5
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: kit-bin-${{ runner.arch }}
-        path: kit/target
-        run-id: ${{ steps.built.outputs.run }}
-        github-token: ${{ github.token }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUN: ${{ steps.built.outputs.run }}
+      run: os/tools/ci-get-artifact kit-bin-${{ runner.arch }} kit/target --run "$RUN"
     - name: Get our compositor
       if: steps.built.outputs.compositor != ''
-      timeout-minutes: 5
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: kit-compositor-${{ runner.arch }}
-        path: kit/target/compositor
-        run-id: ${{ steps.built.outputs.run }}
-        github-token: ${{ github.token }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUN: ${{ steps.built.outputs.run }}
+      run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor --run "$RUN"
 
     - name: Start the container
       timeout-minutes: 25

@@ -43,12 +43,12 @@ All paths are relative to the repository root. The table was written on the `bas
 | `os/tools/make-disk-subvol` | The D101 install: an EFI system partition plus one btrfs partition with `@os`, `@homes` and `@machine` subvolumes, installed with `bootc install to-filesystem` (section 6.3). |
 | `os/tools/vmtest.py`, `os/tests/integrity.py` | The test harness: QEMU (KVM on x86_64, HVF on the Mac for aarch64), edk2 with Secure Boot, swtpm, and a serial console the harness logs in on and runs commands through. `integrity.py` holds the tamper, state and update tests (section 9). |
 | `os/tests/verity-repro.py` | The standalone reproduction of the fs-verity errors (section 9.1). |
-| `os/tools/repro-manifest.py`, `repro-compare` | The bit-for-bit comparison (section 11). |
+| `os/tools/build-again` | The bit-for-bit comparison (section 11). |
 | `os/tools/` (others) | `bst`, `coverage`, `export-image`, `make-disk`, `inspect-disk`, `boot-qemu` (used on the Mac), `repack-image`, `ci-prepare`, `disk-sampler`. |
 | `.github/workflows/base.yml` | On pushes to `main` (in week three also `base/week3`), and on pull requests, when a build input or one of the base, integrity, accounts and lab workflows changes; or by hand with a choice of kernel: coverage, build both variants and the seal tools on both architectures, cache our elements, lint and measure, then `integrity.yml` on x86_64 (section 12). |
 | `.github/workflows/integrity.yml` | Called by `base.yml`, or run by hand against an earlier base run's images: generates test keys, seals the images (twice, to check that sealing is deterministic), installs them, runs the tests, deletes the keys. |
 | `.github/workflows/kernel.yml` | Builds our kernel alone on both architectures, checks its configuration, that its modules are unsigned, and its relink kit; records time and disk. Pushes to `main` only (in week three also `base/week3`). |
-| `.github/workflows/repro.yml` | Builds our elements twice from scratch on two runners and compares them, then seals the test image from each build with one shared test key and compares the results. Pushes to `main` that change `repro.yml`, `repro-compare` or `repro-manifest.py` (in week three, any change to `os/` on `main` and `base/week3`), or by hand; by hand with `run-id`, it skips the builds and compares and seals the two builds of that earlier run, so sealing can be checked again without building twice. |
+| `.github/workflows/repro.yml` | The reproducibility check (section 11): once a day on `main`, and by hand, builds again what `main` ships and compares the two. |
 
 Nothing is published to a registry. Images move between jobs as workflow artifacts kept for five days. The aarch64 images are uploaded too, for boot tests on the Mac.
 
@@ -527,7 +527,13 @@ With the fix (base run [49638333523](https://github.com/rougeos/rouge/actions/ru
 
 ## 11. Bit for bit
 
-`repro.yml` builds our elements and both images twice, on two fresh `ubuntu-24.04` runners, with fdsdk's elements from the public cache and none of ours cached. It checks first that the two builds computed the same cache keys. For every element it then compares a per-file listing (type, mode, size, SHA-256, and for image layers the times), and the OCI index, manifest, config and layer digests. diffoscope explains any differing file. Since week three it builds our kernel and its relink kit too (`kernel=rouge`, the default), and then seals the test image of each build with one set of test keys made in the comparison job, and compares the two `seal-summary.txt` files.
+**Since 2026-12-24 (T264)** the check no longer builds everything twice from nothing. That had outgrown the six hours a hosted job may run, and it had not finished since 2026-12-19. Now, once a day, each piece that `main` ships is built once more and compared with `main`'s own, and only when that exact piece has no verdict yet: our elements, the parts of freedesktop-sdk that its public cache does not serve, and the images, layer by layer. How it works, what it costs and what to do when it is red is in [os/docs/ci.md](../os/docs/ci.md).
+
+What was given up: nobody builds the whole chain from nothing any more. If every piece comes out the same when it is built again from `main`'s own parts, a build from nothing gives the same image. That is reasoned, not seen. The comparison of two sealings is in `integrity.yml` alone.
+
+The first complete run found one real difference: the framework's module installed a record of its own build, with that machine's memory in it. It is repaired with the next pin of the desktop (T1110).
+
+**Until then, and for the results below:** `repro.yml` built our elements and both images twice, on two fresh `ubuntu-24.04` runners, with fdsdk's elements from the public cache and none of ours cached. It checked first that the two builds computed the same cache keys. For every element it then compared a per-file listing (type, mode, size, SHA-256, and for image layers the times), and the OCI index, manifest, config and layer digests. diffoscope explained any differing file. Since week three it built our kernel and its relink kit too (`kernel=rouge`, the default), and then sealed the test image of each build with one set of test keys made in the comparison job, and compared the two `seal-summary.txt` files.
 
 **Week two, kernel from fdsdk, unsigned images.** Two pairs of cold builds: [run 48733198459](https://github.com/rougeos/rouge/actions/runs/48733198459) and [run 48747825691](https://github.com/rougeos/rouge/actions/runs/48747825691).
 
@@ -576,9 +582,9 @@ So the sealed image is reproducible: the same unsigned image, tools and keys giv
 | `base.yml` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Pushes to `main` (in week three also `base/week3`), and pull requests, that change `os/` or the base, integrity, accounts or lab workflow; by hand | Coverage, cache hit, build time, job time, peak disk, cache size, lint, image size, a per-directory size listing, BuildStream logs. |
 | `integrity.yml` | `ubuntu-24.04` | Called by `base.yml`; by hand with a base run's ID | Seal, install and test times; key fingerprints; layout; the two sealings compared; per-test results and serial logs. |
 | `kernel.yml` | both | Pushes to `main` that change the kernel's files (in week three also `base/week3`); by hand | Kernel build time, configuration, that modules are unsigned, the relink kit's size and steps. |
-| `repro.yml` | `ubuntu-24.04`, twice | Pushes to `main` that change `repro.yml` or its two tools (in week three, `main` and `base/week3` on any change to `os/`); by hand | Cache keys, per-file listings, the comparison report, the two sealings compared. |
+| `repro.yml` | `ubuntu-24.04`, five jobs | Every day at 18:17 UTC on `main`; by hand | For each element whether it came out identical, and each differing file with both copies; the verdicts for the next run. |
 
-**Runs on `main`.** `main` now runs `base.yml` (with the integrity tests), `kernel.yml` and `repro.yml` on every push that changes a build input, so it has its own warm cache and a tested head. A push to `main` does not cancel a run already in progress on `main` (each head gets its result); on other branches a new push cancels the previous run.
+**Runs on `main`.** `main` now runs `base.yml` (with the integrity tests) and `kernel.yml` on every push that changes a build input, so it has its own warm cache and a tested head. A push to `main` does not cancel a run already in progress on `main` (each head gets its result); on other branches a new push cancels the previous run.
 
 **Pull requests, forks included.** `base.yml` runs on pull requests with GitHub's `pull_request` event, never `pull_request_target`: the run gets a read-only token and no secrets (the repository has none today). It restores our cache, which GitHub allows from the base branch, but never saves to it: GitHub scopes a pull request's cache entries to that pull request anyway, and the save steps are off for that event, so a pull request cannot place an artifact that `main` would later use. The integrity tests run on the pull request's own images with keys made in the job. `kernel.yml` and `repro.yml` do not run on pull requests (a pull request that changes the kernel builds it in `base.yml`, uncached, if the cache from `main` does not hold it).
 

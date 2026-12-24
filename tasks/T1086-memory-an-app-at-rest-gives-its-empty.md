@@ -5,7 +5,8 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:52Z
+updated: 2026-12-24T04:20Z
+blocked: waits for the seventh tree's landing
 ---
 
 ## Goal
@@ -18,9 +19,9 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
 
 ## Done when
 
-- [x] An app with its window open and nothing to do gets one collection, and no second one until it has worked again
+- [ ] What our programs hold while they are left alone is measured over minutes on both architectures, and says whether a collection of ours at rest is worth having
 - [x] How long the rest is comes from a trial: the figures for two or three lengths are on the page, with what the next change of screen costs
-- [x] It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
+- [ ] What an idle Tasks does by itself is less: it looks at every file once a minute, with the saving in processor time and memory measured on both architectures
 - [x] The memory of Tasks, Files and the desktop's program before and after, on both architectures
 
 ## Log
@@ -99,3 +100,65 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
 - 2026-12-24T01:52Z gh-51483323105 (x86_64, 9222fc79c) is read, and says the same as arm64: rest passes whole; lifetime, several-windows and launches have no FAIL, the same six lines UNJUDGED; 48 plain tests pass.
   - Tasks alone for five minutes: collected once, at 15 s, its heap grown by 5.5 to 7 MB afterwards, 64.3 MB of its own at the end.
   - Red at the same last step, the memory bench at Files.
+- 2026-12-24T02:01Z The ten minutes are read (gh-51484442075 arm64, gh-51484469931 x86_64), and they change what this task may claim.
+  - Tasks started and left alone, with its own clock:
+  - Collected at rest, at 13 s of the reading: from 101 MB of its own to 55. Not again in ten minutes. Median 63.1 MB (arm64) and 61.6 (x86_64), highest after that 71.9 and 69.7.
+  - Never collected by us: V8 did the same by itself at 28 s, from 106 MB to 61. Median 66.4 and 64.7 MB, as large as the other copy at the end.
+  - So for such a start the rule gives 45 MB back some 15 s earlier, then about 3 MB. The page's 38.6 and 39.3 MB for Tasks were read at 24 s, just before V8 would have done it: true at that second, and misleading.
+  - What still stands, from the earlier jobs: Tasks used every 15, 30 or 60 s with its clock stopped held 18 to 29 MB more at the median where it was never collected (one early trial, gh-51458843536, collected nothing and does not count).
+  - Not known yet: Tasks used and then left alone with its clock, and Files and the desktop's program over minutes. gh-51487566592 (arm64) and gh-51487581527 (x86_64) measure those on 67bc6786a, with limits of 4 and 8 MB beside 16. The page is written anew from them.
+- 2026-12-24T02:36Z gh-51487566592 (arm64, 67bc6786a) is read: programs used, then left alone as they ship. Their own MB, at the median.
+  - Tasks, used, then alone with its clock, from the second minute to the fifth:
+  - as built, collected at rest (16 MB): 82 to 89 after the first use, 88 to 92 after the second.
+  - never collected by us: 81 to 91, and 86 to 91. V8 collects by itself 19 to 27 s after the use. There is no gain.
+  - with a limit of 4 MB: 76 to 81, and 84 to 85, some 5 MB less, for a collection every 20 to 40 s for as long as the app is open. With 8 MB: 79 to 86, and 86 to 90.
+  - Files, started and not used much: 36.2 against 39.4, 3 MB less for all of its minutes.
+  - The desktop's program: 102 to 125 as built, 93 to 96 never collected, in two runs one after the other. It moves by steps of 22 MB that are not JavaScript memory, so this says nothing for the rule or against it.
+  - By the coordinator's test (clearly less, for minutes, in real use with its clock running) Tasks fails. x86_64 runs still. One case is open: an app that was used and has no clock.
+- 2026-12-24T02:39Z gh-51487581527 (x86_64, 67bc6786a) is read and agrees with arm64.
+  - Tasks, used, then alone with its clock, from the second minute to the fifth, own MB at the median:
+  - as built: 78 to 86 after the first use, 86 to 88 after the second. Never collected by us: 81 to 90, and 89 to 92. That is 2 to 4 MB.
+  - with a limit of 4 MB: 77 to 81, and 79 to 80, so 4 to 12 MB less than never, for a collection about every 20 to 40 s.
+  - Files: 34.6 against 37.3, 3 MB less for all of its minutes. V8 collected it by itself between 30 and 60 s.
+  - The desktop's program: about 3 MB at 14 s, and V8 gives the same 3 MB back by itself some 15 s later. The two runs lie 15 MB apart from their start on, before any collection, so that gap is not the rule's.
+  - So Tasks fails the coordinator's test on both architectures.
+  - Last question, before the rule is left out: an app that was used and then has nothing to do at all. Files, now used by the bench, and Tasks with its clock stopped, ten minutes each: gh-51493294757 (arm64), gh-51493312396 (x86_64), on 5a96e5f71. The product's code is the same as at 9222fc79c.
+- 2026-12-24T02:55Z gh-51493294757 (arm64) and gh-51493312396 (x86_64), on 5a96e5f71, are read: Tasks with its clock stopped, used twice, five minutes alone after each. One copy of each kind, so a few MB between them can be chance.
+  - V8 collects by itself here too, 24 s after the first use and 117 s after the second. An app that is quite still is not left with its empty memory, as the code's comment says.
+  - Own MB, collected at rest against never collected by us:
+  - arm64: 77 to 81 against 80 to 82 after the first use; 77 to 80 against 93 to 95 after the second until V8 collected, then 80 to 81 against 80 to 82.
+  - x86_64: 68 to 72 against 78 to 80 after the first use; 68 to 70 against 87 to 88 after the second until V8 collected, then 71 against 74 to 75.
+  - So the gain is 15 to 18 MB for up to a minute and a half after a use, and afterwards between nothing and 10 MB.
+  - The Files half failed in the bench: a table's row refuses the inspector's press. The bench now uses the pointer. Files is measured again on 1f6a4df2c: gh-51495661003 (arm64), gh-51495676286 (x86_64). It is the last measurement; the decision follows from it.
+- 2026-12-24T03:16Z Files used is read (gh-51495661003 arm64, gh-51495676286 x86_64, on 1f6a4df2c), and the rule is left out, by the coordinator's test.
+  - Correction: I wrote that Files holds 3 MB less for all its minutes. Most of that gap was there before anything was collected; two copies of one program start up to 10 MB apart. Judged against their own start:
+  - Tasks, used, with its clock: 0 to 4 MB apart in the fifth minute, no more than at the start.
+  - Files: no gain after its first use; 3 to 4 MB after its second, where V8 had not collected within five minutes.
+  - The gap of up to 10 MB in Tasks with its clock stopped (x86_64) was there from the start too.
+  - What stays is on kit/t1086-finding, 4ae53160f, made from the seventh tree's 5064ce351:
+  - docs/records/app-memory.md, corrected: it said to build this collection first, from readings 6 s after the start. It now says what programs hold over minutes, and why the rule was left out.
+  - tests/bench/alone.py, which reads programs for minutes; memory.py starts Files again (T891).
+  - Tasks looks at every file once a minute instead of every 2 s. New in it: once more 2 s after a watch begins. macOS often misses a change made in that moment (12 of 45 tries three at a time, 10 of 45 with the tree's own code), and once a minute would have left it unseen for that long. 0 of 45 now.
+  - The rule's own code stays on kit/t1086-on-g, 1f6a4df2c, not merged.
+  - Types and the 55 tests of Tasks pass. Its check runs: gh-51498901127 (arm64), gh-51498914200 (x86_64). It also measures what the minute saves in processor time, since its first reason went with the rule.
+- 2026-12-24T03:33Z gh-51498901127 (arm64, 4ae53160f) is read: 19 tests of the folder's watch pass on Linux, alone.py and memory.py both work, Files included (so T891 was the cause of the earlier stop).
+  - Tasks looking at every file once a minute, beside a copy that looks each 2 s, as the tree has it now:
+  - processor time while alone: 410 ms in 120 s against 930.
+  - own memory in the fifth minute: 96 MB against 123 after the first use, 98 against 148 after the second. The copies were 9 MB apart at the start.
+  - So this change is worth taking by itself. x86_64 (gh-51498914200) runs still.
+  - The page says that Tasks holds 60 to 90 MB after the first half minute. Here it held 83 to 104, so the page's range is corrected once x86_64 is read.
+- 2026-12-24T03:35Z unchecked: An app with its window open and nothing to do gets one collection, and no second one until it has worked again
+- 2026-12-24T03:35Z unchecked: It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
+- 2026-12-24T03:35Z Finished on my side: kit/t1086-finding at 24063e564 is ready for the seventh tree. It is made from 5064ce351, the tree's head now, and merges without a conflict.
+  - The collection at rest is left out, so I took the ticks off the first and the third item under Done when: they were true of a branch that does not land. How the task closes is the coordinator's word.
+  - Checked on 4ae53160f, on both architectures (gh-51498901127 arm64, gh-51498914200 x86_64): the 19 tests of the folder's watch, both benches, Files in the older one included. The three commits after it change the page only. On the Mac: types, and the 55 tests of Tasks.
+  - Not run: the full run, which is the tree's.
+  - Tasks looking at its files once a minute instead of every 2 s, x86_64:
+  - 400 ms of processor time in 120 s alone against 640.
+  - In the fifth minute 92 MB of its own against 116 after the first use, 95 against 152 after the second; 10 MB of that was there at the start.
+  - Both architectures: the copy that looks every 2 s gave some 70 MB back at once, 274 and 294 s after the second use. So the gain is shown for five minutes and no longer.
+  - The page also says now that T421's Files figures are of a window that showed an error, which stood only in this log.
+- 2026-12-24T03:40Z reworded item 1 of 'Done when'; it was: An app with its window open and nothing to do gets one collection, and no second one until it has worked again
+- 2026-12-24T03:40Z reworded item 3 of 'Done when'; it was: It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
+- 2026-12-24T03:40Z Taken by the coordinator into the seventh tree (98fa85581, the spec's line in 373ed10af). The coordinator rewords items 1 and 3 to what was found and closes the task when the tree lands. No work is under way here; the rule's three branches stay as trials.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing

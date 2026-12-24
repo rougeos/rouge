@@ -1,12 +1,11 @@
 ---
 id: T809
 title: Desktop: its parts in one program, the menu bar first
-status: in-progress
+status: done
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:54Z
-blocked: Waits for the launcher (T972), the program's second part, to land with the sixth joint tree. Nothing to build here.
+updated: 2026-12-24T03:53Z
 ---
 
 ## Goal
@@ -155,3 +154,18 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - Left here: once it is on main, see that adding it was one line and that both parts come back after the program is killed; then the task can close.
 - 2026-12-24T01:54Z blocked: Waits for the launcher (T972), the program's second part, to land with the sixth joint tree. Nothing to build here.
 - 2026-12-24T01:54Z Read in the launcher's branch: its part is one line in the program, with two imports, its package among the dependencies, and a small file of 11 lines (onLauncherWanted.ts) that brings it back when its key is pressed.
+- 2026-12-24T03:47Z The second part is on main: the launcher (75fefd574, landed with b6fe0bf4e), and this task's page with the memory (638ce360f).
+  - Read in the landing's kit run (51486420154, green; the tested tree and what landed are the same in kit and desktop), arm64:
+  - Killed, the program is started again and the bar is back at 469 ms; its thread ended, 534 ms. No window moved.
+  - A launcher that throws each time is left out and the bar stays. Its key has it tried again, the program is ended once for it, and the launcher then opens in the program that was started again.
+  - Adding the part was one line in the program, with its imports, its package, and one small file for its key.
+  - Not read: the shipped program killed and then its launcher opened (the check does that with the test build), and the restart time and the memory on the test PC with two parts. The 428 ms and the 340 MB there are with the bar alone.
+  - Nothing is left to build here. Ready for the kit coordinator to close.
+- 2026-12-24T03:47Z blocked: Finished on this side: waits for the kit coordinator to close it.
+- 2026-12-24T03:53Z done
+
+## Result
+
+The menu bar and the launcher run as one program on main (sixth tree, b6fe0bf4e). Killed, the program is back with the bar in 469 ms and no window moves; a part that keeps failing is left out and the rest stays.
+
+On the test PC the desktop took 340 MB in place of 422 with the same three apps, with the bar alone in the program. The reading with both parts, and of a restart there, is on the OS coordinator's list.

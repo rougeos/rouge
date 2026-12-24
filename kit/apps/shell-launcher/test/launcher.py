@@ -5,7 +5,7 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
 
 - it is ready with nobody asking, and off the screen, and made only once the bar's first frame is on
   it, as one thread draws both; at the key it is in the middle, whole in its
-  first picture, and the letters typed right after are in its field;
+  first picture and with the material as it stays, and the letters typed right after are in its field;
 - Escape takes the text, then the panel, and the window that had the keyboard has it again; the next
   opening starts afresh; nothing is drawn while it is away and nothing changes;
 - the arrows and Return start the app that was selected, also when one that was installed meanwhile
@@ -13,7 +13,7 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   removed while the panel is away is right at the next opening;
 - an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
   stays away, and says so at the next opening;
-- at another scale the panel is right in its first picture;
+- at another scale, where the screen is lower than it, the panel is right in its first picture;
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
@@ -190,6 +190,42 @@ def plate_edges(rows, scale=1.0):
     return color, inside and not any(beyond)
 
 
+def blurred(d, on):
+    """The compositor's blur on or off, once the panel is drawn for it. Whether it came to be, with the
+    panel not opened for it."""
+    ask(d.ctl, {"cmd": "set_material", "on": on})
+    told = lambda: ((d.app.call("window").get("material") or {}).get("launcher") or {}).get("drawn")
+    heard = bool(wait_for(lambda: told() is on, 10, 0.02))
+    if not heard:
+        print(f"MEASURE launcher: the panel was never told that the blur is {'on' if on else 'off'}", flush=True)
+    d.is_ready()
+    time.sleep(0.5)
+    return heard
+
+
+def first_pictures(d, scale=1.0):
+    """The first picture after the key. With the blur off: whether the plate is whole, and its color. With
+    it on: whether the plate has the material, so neither that color nor the desktop's, and how far that
+    picture is, at the most, from the one a moment later, under the field, whose caret blinks."""
+    blurred(d, False)
+    d.chord()
+    opaque, whole = plate_edges(d.picture(), scale)
+    d.chord()
+    blurred(d, True)
+    bare = plate_edges(d.picture(), scale)[0]
+    d.chord()
+    first = d.picture()
+    time.sleep(0.4)
+    later = d.picture()
+    d.chord()
+    d.is_ready()
+    color = plate_edges(first, scale)[0]
+    left, top = SCREEN[0] / 2 - PLATE[0] * scale / 2, SCREEN[1] / 2 - PLATE[1] * scale / 2
+    points = [(round(left + x * scale), round(top + y * scale)) for x in range(8, PLATE[0] - 4, 16) for y in range(70, PLATE[1] - 4, 16)]
+    off = max(abs(a - b) for p in points for a, b in zip(pixel(first, *p), pixel(later, *p)))
+    return whole, not near(color, opaque) and not near(color, bare), {"opaque": opaque, "color": color, "desktop": bare, "from_the_later_one": off}
+
+
 def as_it_ships():
     d = Desktop(BUNDLE, {"KIT_SHELL_TRACE": "1"})
     opened = []
@@ -208,8 +244,9 @@ def as_it_ships():
         listed = d.shows(image)
         opened.append(window(d.ours))
         mine = wait_for(d.focused, 10)
-        time.sleep(0.5)
+        blurred(d, False)
         rows = d.picture()
+        blurred(d, True)
         check("launcher.ready-and-off-the-screen", ready and listed and not d.now()["open"] and not plate_edges(rows)[1],
               {"ms_after_the_compositor": since, "listed": d.listed()[0], "now": d.now()})
         # One thread draws both. (The program's own times, of its first lines on each.)
@@ -224,13 +261,11 @@ def as_it_ships():
             print(d.text()[-3000:], flush=True)
             return
 
-        # The key, with letters at once, and the picture of the first frame.
-        d.chord()
-        rows = d.picture()
-        d.chord()
-        d.is_ready()
-        color, whole = plate_edges(rows)
-        check("launcher.whole-in-its-first-picture", whole, {"color": color})
+        # The key: the picture of the first frame, then letters at once.
+        whole, has_material, seen = first_pictures(d)
+        opaque = seen["opaque"]
+        check("launcher.whole-in-its-first-picture", whole, seen)
+        check("launcher.its-material-in-its-first-picture", has_material and seen["from_the_later_one"] <= 12, seen)
         d.chord()
         d.type("set")
         found = d.shows(["org.example.Settings"])
@@ -249,13 +284,17 @@ def as_it_ships():
         afresh = d.is_closed() and d.is_ready() and d.shows(image) and d.field() == ""
         check("launcher.starts-afresh", bool(nothing and afresh), {"no_results": bool(nothing), "field": d.field(), "listed": d.listed()})
 
-        # Away and at rest.
+        # Away and at rest. The bar draws once as each minute begins, for its clock (minute.ts): then, and
+        # only then, one frame of the program's and the screen's frame that shows it are allowed.
         time.sleep(1.5)
         frames = lambda: [ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"], d.app.frames()]
-        before = frames()
+        from_, before = time.time(), frames()
         time.sleep(2)
-        after = frames()
-        check("launcher.draws-nothing-at-rest", before == after, {"screen_and_app_frames": [before, after]})
+        after, until = frames(), time.time()
+        # (A second either side: the tick comes a little after the minute, later on a busy machine.)
+        ticks = int(until // 60) - int((from_ - 1) // 60)
+        check("launcher.draws-nothing-at-rest", all(0 <= a - b <= ticks for a, b in zip(after, before)),
+              {"screen_and_app_frames": [before, after], "minutes_begun": ticks})
 
         # An app installed while it is away, started with the arrows; another is installed meanwhile.
         command, told = d.marks("notes")
@@ -317,10 +356,13 @@ def as_it_ships():
         # Another scale, whole in its first picture. The keyboard's marks are the bar's and the window's.
         ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})
         time.sleep(1.5)
-        d.chord()
-        color, whole = plate_edges(d.picture(), 1.25)
-        d.chord()
-        check("launcher.right-at-another-scale", whole, {"color": color})
+        # The screen is now lower than the panel: the size it asks for is answered, or it draws nothing
+        # until it is opened (T1185). So it hears of the blur while it is away.
+        heard = [blurred(d, False), blurred(d, True)]
+        check("launcher.hears-the-blur-unopened-at-another-scale", all(heard), {"off_and_on": heard})
+        whole, has_material, seen = first_pictures(d, 1.25)
+        check("launcher.right-at-another-scale", whole and has_material and seen["from_the_later_one"] <= 12 and near(seen["opaque"], opaque, 2),
+              {**seen, "opaque_at_scale_1": opaque})
         ask(d.ctl, {"cmd": "set_scale", "scale": 1})
         time.sleep(1)
 

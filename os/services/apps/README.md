@@ -1,6 +1,6 @@
 # rouge-apps
 
-The App Store's service: what is installed, what an app of a source is, and a source's catalogue. How to call it is in [os/docs/apps-service.md](../../docs/apps-service.md); the names and types are in [io.rouge.Apps.varlink](io.rouge.Apps.varlink). Task T807.
+The App Store's service: what is installed, what an app of a source is, and a source's catalogue. How to call it is in [os/docs/apps-service.md](../../docs/apps-service.md); the names and types are in [com.rougeos.Apps.varlink](com.rougeos.Apps.varlink). Task T807.
 
 It runs as the person, in their own service manager, and starts at the first call on `$XDG_RUNTIME_DIR/rouge-apps/apps`. In this half nothing it does changes an app.
 

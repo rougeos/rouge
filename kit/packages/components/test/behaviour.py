@@ -33,6 +33,7 @@ def overlays(a):
     """Menus, selects, the context menu, the tooltip and the dialog (docs/overlays.md)."""
     # Menu: a press opens it; the trigger reports expanded and the popup is a menu.
     check("a11y.menu-trigger-collapsed", "collapsed" in node(a, "menu").get("states", []), node(a, "menu").get("states"))
+    had = focused(a)
     click(a, "menu")
     m = node(a, "menu-menu")
     check("menu.opens", m.get("role") == "menu" and "expanded" in node(a, "menu").get("states", []), [m.get("role"), node(a, "menu").get("states")])
@@ -45,7 +46,8 @@ def overlays(a):
     key("Down")
     key("Return")
     check("menu.arrows-skip-disabled-and-return", out(a, "menu") == "rename" and not find(a.tree(), "menu-menu"), out(a, "menu"))
-    check("menu.focus-returns", "menu" in focused(a), focused(a))
+    # To the text area that had it, not to the menu's button: a press there takes it from no field (T1094).
+    check("menu.focus-returns", had != [] and focused(a) == had, [had, focused(a)])
     # Type-ahead.
     click(a, "menu")
     typed("du")

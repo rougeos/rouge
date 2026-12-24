@@ -7,7 +7,7 @@
 
 use std::{
     cell::RefCell,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     rc::Rc,
     sync::{
@@ -18,6 +18,7 @@ use std::{
 };
 
 use smithay::reexports::wayland_server::backend::ObjectId;
+use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1;
 use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 
 use smithay::{
@@ -234,6 +235,9 @@ pub struct Comp {
     pub data_device_state: DataDeviceState,
     /// How much of each copy's list of types is kept (copied.rs).
     pub copied: crate::copied::Lists,
+    /// The layer surfaces that asked for a size since their last commit: each
+    /// is owed a configure, also when the size it may have is the same.
+    size_asked: HashSet<ObjectId>,
     pub fractional_scale_state: FractionalScaleManagerState,
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
@@ -537,6 +541,7 @@ impl Comp {
             seat_state,
             data_device_state,
             copied: Default::default(),
+            size_asked: Default::default(),
             fractional_scale_state,
             viewporter_state,
             presentation_state,
@@ -781,6 +786,12 @@ impl Comp {
             None => return false,
         }
         true
+    }
+
+    /// Whether this layer surface asked for a size since it was last asked
+    /// here, at its commit.
+    pub fn take_size_asked(&mut self, layer: &WlrLayerSurface) -> bool {
+        self.size_asked.remove(&layer.shell_surface().id())
     }
 
     /// After a layer surface changed (committed, or went): the windows'
@@ -2896,12 +2907,17 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
     }
     let output = state.output.clone();
     let mut map = layer_map_for_output(&output);
-    if map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some() {
+    if let Some(l) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).cloned() {
         let sent = with_states(surface, |states| {
             states.data_map.get::<LayerSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
+        // The arranging tells a new size; one asked for and not changed is
+        // answered too: the client may hold its picture until it is (the
+        // layer-shell protocol leaves it to us, and wlroots answers each).
+        let answers = state.take_size_asked(l.layer_surface());
+        let before = l.layer_surface().with_pending_state(|s| s.size);
         map.arrange();
-        if !sent && let Some(l) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL) {
+        if !sent || (answers && l.layer_surface().with_pending_state(|s| s.size) == before) {
             l.layer_surface().send_configure();
         }
         let zone = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).map(|l| l.cached_state().exclusive_zone);
@@ -3454,6 +3470,10 @@ where
         if crate::copied::announces(&request).is_some_and(|bytes| !state.copied.add(resource.id(), bytes)) {
             return;
         }
+        // (Smithay keeps the size asked for, not that it was asked again.)
+        if let Some(zwlr_layer_surface_v1::Request::SetSize { .. }) = (&request as &dyn std::any::Any).downcast_ref() {
+            state.size_asked.insert(resource.id());
+        }
         data.request(state, client, resource, request, dh, init);
         if crate::clients::leaves_descriptors(I::interface().name) {
             crate::clients::after_request(state);
@@ -3464,6 +3484,7 @@ where
         if crate::copied::counted(I::interface().name) {
             state.copied.gone(&resource.id());
         }
+        state.size_asked.remove(&resource.id());
         data.destroyed(state, client, resource);
     }
 }

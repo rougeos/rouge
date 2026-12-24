@@ -411,9 +411,10 @@ def ct6(u1, uid_gid):
     checks["a container's process in the range before"] = any(p[1] == "sleep" for p in running)
     rc, ev["ps"] = as_user(u1, "podman ps --format '{{.Names}} {{.Status}}'")
     checks["both containers up"] = "ct-sleep Up" in ev["ps"] and "ct-root Up" in ev["ps"]
-    t0 = time.time()
+    t0 = time.time_ns()
     ok, reply = fe("signout", u1)
-    ev["signout"] = {"ok": ok, "seconds": round(time.time() - t0, 1), "reply": reply}
+    note(t0, condition="programs that do not end when asked")
+    ev["signout"] = {"ok": ok, "seconds": round((time.time_ns() - t0) / 1e9, 1), "reply": reply}
     left = owners_of(of_account(uid))
     ev["left after sign-out"] = left
     checks["sign-out succeeded"] = ok
@@ -433,7 +434,9 @@ def ct7(u2, uid_gid, u3, pw3):
     rc, ev["run -d"] = as_user(u2, "podman run -d --name ct-sleep --network=none --pull=never localhost/ct-multi")
     checks["storage and a running container before"] = b["built"] and len(owners_of(
         lambda i: rule(uid) <= i < rule(uid) + COUNT)) >= 1
+    t0 = time.time_ns()
     ok, reply = fe("wipe", u2)
+    note(t0, condition="programs that do not end when asked")  # the container's
     ev["wipe"] = reply
     checks["wiped"] = ok
     checks["no process of the account or its range"] = owners_of(of_account(uid)) == []
@@ -454,6 +457,13 @@ def ct7(u2, uid_gid, u3, pw3):
                                                                   and rule(uid3) != rule(uid))
     CARRY["u3"] = su.get(u3)
     result("CT7", checks, ev)
+
+
+def note(t0, **kw):
+    """For os/tests/request_times.py: what this test did to requests from
+    `t0` until now (accounts-guest.py, `note`)."""
+    with open("/run/ag/request-notes", "a") as f:
+        f.write(json.dumps({"t0": t0, "t1": time.time_ns(), **kw}) + "\n")
 
 
 def restart_service():
@@ -501,6 +511,7 @@ def ct9():
     # the service there: the intent written, no image yet).
     with open(PAUSE, "w") as f:
         f.write("create ct6 1\n")
+    t0 = time.time_ns()
     proc = subprocess.Popen([FE, "create", "ct6", "--size", "1G"], env={**os.environ, "NEWPASSWORD": pw},
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for _ in range(600):
@@ -515,6 +526,7 @@ def ct9():
         if os.path.exists(p):
             os.unlink(p)
     out = proc.communicate(timeout=300)[0]
+    note(t0, op="create", user="ct6", what="held at step 1")
     ev["create ct6"] = out[-500:]
     uid6 = uid_of("ct6") if exists("ct6") else None
     checks["paused at the creation's first step"] = ev["paused"]

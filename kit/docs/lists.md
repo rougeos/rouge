@@ -199,6 +199,23 @@ eight (T872):
 
 Checked by `long-press.*` in the behaviour suite.
 
+### A row's place, for assistive technology
+
+A list draws only the rows near its view, and only those exist for a screen reader. Each says its true
+place and how many rows there are ("row 18 of 40"), and it does so by itself: the row is the one element
+in its slot with the role `row`, `option`, `treeitem`, `listitem` or `article`, however many boxes stand
+around it.
+
+- A row that is no item, such as a heading between them, is left out of the count with `countedField`:
+  the name of a record field that is `true` for the rows that count. `Sidebar` does this for its headings.
+- Two such elements in one row, as in a grid of cards, have no place: which of them is the row is not known.
+- The places are worked out only while something reads the window.
+- On macOS a list box over a template list (`List`) is told as an outline and its options as rows, as the
+  system's own lists are (`Tree::mac_role`). VoiceOver finds a row that was not there before by the index
+  it states, and asks that only of rows. A row says its `aria-label` alone, so nothing inside it is told
+  there. The place is said as VoiceOver steps into the list, and not at each row, as in the system's own
+  table. A select's list is a menu, and a list where nothing can be chosen (`role="list"`) keeps its role.
+
 ### A row for assistive technology
 
 `Table` and `List` do this (T947); a list of your own that selects says it on the row's element:
@@ -228,6 +245,19 @@ Checked by `long-press.*` in the behaviour suite.
   Open does nothing on any row: the draft, the field and the selection stay.
 
 Checked by `table-open.*` in the behaviour suite.
+
+### Results under a field, for assistive technology
+
+Where the arrow keys choose a row while the focus stays in a field above it, as in a launcher, the field
+names the chosen row with `aria-activedescendant`: the `testID` of the row's element. The row has the role
+`option`, in a `listbox`, and `aria-selected`.
+
+- VoiceOver says the row and its place at each arrow key, and the new first result after a letter. Orca, on
+  Linux, says the row by its name. Without `aria-activedescendant` VoiceOver says nothing of it.
+- While a row is named the reader follows the row, so on macOS a letter typed is not repeated by VoiceOver.
+  Name no row while none is chosen.
+
+Checked by `assistive.chosen` and `os.mac.reader-rows.chosen` (T1122).
 
 ### Three rows in the template form
 
@@ -473,6 +503,32 @@ A new prop goes in `Rare`, unless most elements have it or it is a flag: the cor
 `an_element_stays_small` fails when an element grows. What is left beside it is the props as they were
 sent, kept for the next patch, about 2.5 KB for an element of the window's own tree.
 
+**What a record weighs (T1145).** The records of a list were kept as JSON objects, each with its fields'
+names written out: 3.4 KB for a file whose record is 235 bytes of text. They are kept in a closer form
+now (`crates/core/src/record.rs`): an object is its values in a row and a pointer to its names, which
+all objects with the same names share.
+
+- **Nothing changes for an app**, nor in what the reconciler sends.
+- **A batch's records are read straight into that form.** Read as JSON first and then rewritten, they took
+  longer than before.
+- **A row looks at its record and copies nothing** but the text it draws. A field is found by its name, in
+  the sorted names of the record.
+- **A record whose fields differ has names of its own.** So give the records of a list the same fields, with
+  `null` where one has nothing.
+
+On hosted runners on 2026-12-23, before and after, by turns:
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| The 3,002 records of Files, held | 10.4 to 2.3 MB | 10.4 to 2.3 MB |
+| Their batches, read | 8.0 to 4.8 ms | 4.9 to 3.0 ms |
+| One row of Files, its props made | 2.7 to 2.2 us | 1.8 to 1.65 us |
+| All of a list's 1,200 rows changed, the batch applied | 2.3 to 0.8 ms | 2.3 to 0.6 ms |
+| Private memory of Files, just opened | 61.8 to 54.9 MB | 60.8 to 53.3 MB |
+
+A list's first frame and its scroll take what they did, or a little less. So does a window of 3,000 plain
+elements, but only as a batch is kept whole until all of it is read: freed op by op, it left the new
+elements scattered in memory, and on arm64 they took about 5 percent longer to draw.
 ## Open
 
 - **The busy limit.** 1 s, a proposal (docs/threads.md). The owner decided the busy state
@@ -503,9 +559,7 @@ sent, kept for the next patch, about 2.5 KB for an element of the window's own t
 - **Selection and keyboard navigation:** selection as a record field (spec 10: UI state lives in
   tables) bound to the `selected` state; arrow keys move it in the core and report it as an
   event, so moving through ten thousand rows needs no JavaScript per key.
-- **Accessibility and agents:** the list reports its row count and each mounted row its position
-  (set size and position in set) so assistive technology and agents know about rows that are not
-  mounted; the inspect interface can answer "row 7000" from the records without mounting it.
+- **Agents:** the inspect interface can answer "row 7000" from the records without mounting it.
 - **More events:** toggle, context menu and drag carry the record key the same way as press.
 - **The Rust interface** (`crates/kit`): the same template type, built by a Rust function that
   returns elements with bindings (`text(field("name"))`), or, since Rust rows are native anyway,
