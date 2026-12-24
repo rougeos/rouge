@@ -856,10 +856,11 @@ fn an_app_and_its_framework_have_to_fit() {
     let source = copied();
     sh(&source, "mkdir -p org.example.Fw/files");
     let fw = |serves: &str| format!("printf '[Runtime]\\nname=org.example.Fw\\n\\n[ExtensionOf]\\nref=app/org.example.Kit/%s/stable\\n{serves}' \"$ARCH\" > org.example.Fw/metadata; head -c 5000 /dev/urandom > org.example.Fw/files/fw; flatpak build-export --runtime --files=files repo org.example.Fw 1\n");
-    let kit = |id: &str, needs: &str| {
-        let more = format!("\\n[Extension org.example.Fw]\\ndirectory=fw\\nversion=1\\nno-autodownload=false\\nautodelete=false\\n\\n[Rouge Framework]\\nneeds={needs}\\n");
+    let kit_with = |id: &str, says: &str| {
+        let more = format!("\\n[Extension org.example.Fw]\\ndirectory=fw\\nversion=1\\nno-autodownload=false\\nautodelete=false\\n{says}");
         format!("app {id} org.example.Platform 1; mkdir -p {id}/files/fw; printf '{more}' >> {id}/metadata; flatpak build-export repo {id} stable\n")
     };
+    let kit = |id: &str, needs: &str| kit_with(id, &format!("\\n[Rouge Framework]\\nneeds={needs}\\n"));
     let serves = |s: &str| fw(&format!("\\n[Rouge Framework]\\nserves={s}\\n"));
     let (one, two) = ("org.example.Kit", "org.example.KitTwo");
     let repo = source.join("repo");
@@ -870,8 +871,12 @@ fn an_app_and_its_framework_have_to_fit() {
     assert!(pull(&apps, &asked(&apps, one)).is_ok());
     halves::clean(&apps, false).unwrap();
 
-    publish(&repo, &serves("1.0-1.3"));
+    publish(&repo, &(serves("1.0-1.3") + &kit_with("org.example.KitOld", "")));
     assert_eq!(pull(&apps, &asked(&apps, one)), Err((Reason::NoFramework, Some(TooOld::Framework))));
+    // Nor is an app of it that does not say what it needs (T1183).
+    let parts = pull(&apps, &asked(&apps, "org.example.KitOld")).unwrap();
+    assert!(parts.iter().any(|p| p.piece.contains("/org.example.Fw/")), "{parts:?}");
+    halves::clean(&apps, false).unwrap();
     // It fits the other, and both are part of what must not fail.
     let parts = pull(&apps, &asked(&apps, two)).unwrap();
     assert!(parts.iter().any(|p| p.piece.contains("/org.example.Fw/") && p.is_vital), "{parts:?}");
