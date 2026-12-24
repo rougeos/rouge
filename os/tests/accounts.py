@@ -1781,7 +1781,8 @@ def part_ct():
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
-APPS_CHECKS = 43  # so that one that is not reached fails
+APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
+APPS_CHECKS = 60  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2562,18 +2563,22 @@ def part_fp():
     b.push(APPSG, "/run/ag/apps-service-guest.py")
     for name in ("appsService.ts", "serviceCall.ts"):
         b.push(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src", name), f"/run/ag/{name}")
+    b.push(APPS_JOBS, "/run/ag/jobs.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
         for path in glob.glob(os.path.join(HERE, folder, "*.json")):
             with open(path) as f:
                 examples[os.path.basename(path).removesuffix(".json")] = json.load(f)
         b.push(None, f"/run/ag/{name}", json.dumps(examples).encode())
-    rc, out = b.run("python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
+    # Ended a little before the machine's own limit, it still says what it found
+    # and where it was; if it cannot, each check is in what it wrote until then.
+    rc, out = b.run("timeout -s INT -k 30 840 python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
     try:
         s = last_json(out)
     except ValueError:
-        _, err = b.run("tail -c 3000 /run/ag/apps.err", timeout=60)
-        s = {"checks": {}, "evidence": out[-3000:] + "\n" + err}
+        _, err = b.run("cat /run/ag/apps.err", timeout=60)
+        known = [json.loads(line) for line in err.splitlines() if line.startswith('{"check"')]
+        s = {"checks": {k["check"]: k["ok"] for k in known}, "evidence": f"it said no more after: {known[-1:]}\n" + out[-3000:] + "\n" + err[-6000:]}
     bad = [k for k, v in s["checks"].items() if not v]
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "

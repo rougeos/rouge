@@ -5,7 +5,7 @@ status: queued
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:54Z
+updated: 2026-12-24T08:00Z
 parent: T1323
 ---
 
@@ -31,3 +31,6 @@ Coordinate the exact spelling and timing with Kit. The Files manifest, the Exec 
   - os/tools/desktop-entries-check gets the key with the value true only, in the entry's own group, with its negative tests.
   - os/docs/apps.md and os/docs/desktop-entries.md say how a launcher starts such an app.
   - The image test starts Files by gio launch from a script that ends at once (T1315's fault), and by the bus, as two checks.
+- 2026-12-24T07:59Z From the apps coordinator (T1326): test G8 expects gio open /usr to end with 2 and the refusal's text. With the new Exec line the caller may be gone before the program refuses.
+  - So the exact refusal (D504, NotInHome) is asked over the bus by a caller that waits. The Exec way is judged by what is seen: no window for /usr and the same process as before, then a window for a folder in Home.
+- 2026-12-24T08:00Z Held with T1315 (kit coordinator): a caller that waits must still be told of a refusal (D504), so the entry of Files may keep DBusActivatable. G8 and both checks stay as they are until the final form is known. My two earlier entries here wait for it too.
