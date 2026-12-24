@@ -63,3 +63,5 @@ pub type NodeId = u32;
 /// The root of the tree: the window's content. It is not a node; children inserted into it are
 /// the window's top-level elements.
 pub const ROOT: NodeId = 0;
+/// What a window draws that is not there now: no node ([`tree::Tree::drawn_in`]).
+pub const NOWHERE: NodeId = NodeId::MAX;

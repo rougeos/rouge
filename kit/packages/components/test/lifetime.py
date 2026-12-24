@@ -210,7 +210,8 @@ LIST_FROM = 10
 # (2026-12-23) it grew by up to 4.3 MB (list-cycles) and 7.6 MB (cycles) with nothing kept, while
 # what is in use grew by 0.2 to 0.8 MB and -0.7 to 0.3 MB. With the faults of T541 put back, what
 # is in use grew by 17.9 MB (each list's scratch tree kept) and 23.5 MB (the reconciler keeping
-# removed descendants) at the least (docs/ci.md, `lifetime`).
+# removed descendants) at the least (docs/ci.md, `lifetime`). Since T566 a row's node is small, and a
+# scratch tree kept is 3.8 MB over those closes: list-cycles also asks that none is kept.
 IN_USE_ROOM_KB = 2 * 1024
 # The room of both cases for the private memory over the same 20 closes, wide enough for the free
 # pages' swing (7.6 MB at most in those readings): it is there for memory mapped outside the
@@ -553,7 +554,8 @@ def early_close(work, side, env, windows, close):
             e.stop()
 
     # An app that wants no window for its start says so with `<Window isShown={false}>`: the start
-    # window is unmapped once and stays so; a launch after it shows the window.
+    # window is unmapped once and stays so; a launch after it shows the window (the tree asks for that
+    # one, which no request does).
     e = Early(work, f"{side}-hidden-start", EARLY, dict(env, LIFETIME_HIDDEN_START="1", LIFETIME_HOLD_MS="0"), False)
     try:
         wait_for(lambda: len(e.events("launch")) >= 1 or not e.alive(), 10, 0.01)
@@ -564,7 +566,7 @@ def early_close(work, side, env, windows, close):
         code = activate(e.id) if wait_for(lambda: bus_owner(e.id), 5, 0.05) else None
         shown = wait_for(lambda: next(iter(windows(e)), None), 10, 0.005)
         check(f"lifetime.{side}.early-close.hidden-start", bool(hidden) and not any(seen) and code == 0 and bool(shown)
-              and before == ["a:request open=false"] and asked() == ["a:request open=false", "a:request open=true"],
+              and before == ["a:request open=false"] and asked() == before,
               {"trace": traced(e.err_path), "hidden": bool(hidden), "mapped_samples": sum(seen), "activate": code, "shown": bool(shown)})
     finally:
         e.stop()
@@ -1087,8 +1089,9 @@ def list_cycles_on_sway(work):
         last_kb, last = settled_kb(s)
         secs = round(time.monotonic() - t, 1)
         growth_kb, parts = in_use_growth(at_from, last)
-        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB,
-              {**parts, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
+        kept = last["template"]["scratches"]
+        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB and kept == 0,
+              {**parts, "lists_kept": kept, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
         print("  lifetime.sway.list-cycles " + json.dumps({"from": at_from, "last": last}), flush=True)
     finally:
         s.stop()

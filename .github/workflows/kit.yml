@@ -1135,7 +1135,8 @@ jobs:
     - &mac-first-size
       name: The first frame of a window that makes its picture at the size it is shown (first-size, T865)
       # The Linux part's own script and app, with what the drawn frames held read from the scroll
-      # recorder; nothing here is UNJUDGED. Uses the native module and the workspace above.
+      # recorder. UNJUDGED: the runner was too slow for the window's wait, in three starts (T1111).
+      # Uses the native module and the workspace above.
       if: ${{ !cancelled() }}
       run: |
         t=$(date +%s); code=0; log="$KIT_CI_LOGS/first-size-mac.log"
@@ -1152,7 +1153,8 @@ jobs:
           fi
         fi
         printf '%s\n' "$out"
-        { echo; echo "first-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=first-size UNJUDGED::${l:0:900}"; done
+        { echo; echo "first-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - &mac-scroll-into-view
       name: An element brought into view, and the focus given to the first thing in one (scroll-into-view, T779)

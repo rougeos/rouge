@@ -5,10 +5,8 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T15:22Z
-blocked: waiting for the owner's answer
-waiting: the owner
-preview: page App icons: round 7
+updated: 2026-12-24T00:43Z
+preview: page App icons: round 8
 ---
 
 ## Goal
@@ -39,12 +37,21 @@ You have not said anything on Files (moved up a little), Passwords, Terminal and
 
 Lean: 1
 
+## Answer
+
+- 2026-12-24T00:38Z option 3: Not yet: I say what to change
+
 ## Thread
 
 - 2026-12-23T11:48Z agent: Round 6 is under way, on your notes from this morning.
   - You are right about Messages: the bubble was 22 units (of 1024) too far right. I had left a stray offset in the drawing and called it centered without measuring it. That is my mistake.
   - Every icon now goes through a centering measurement (its box and its mass), the overlap check, and a look at 256, 64, 32 and 16 on light and dark before it reaches you.
   - Next: Calendar and Notes tuned as one pair, white-tile suggestions, the three Music notes, new Video shapes after outside reviews, a flat smaller asterisk on the Store bag, and other versions of Browser.
+- 2026-12-24T00:25Z owner: Photos: Pale blue sky.
+  - Calendar: Medium, as recommended. But the two white clips at the top are not every visible at smaller size. Could we add a little outline? Or make them slightly darker?
+  - Notes: Firm, as recommended.
+  - Cosmos: when rasterized at smaller sizes, like in the dock, there's a little white fringe outline visible around the sphere. Let's fix that.
+- 2026-12-24T00:25Z agent, state: working on it: the pale sky goes in, then the Calendar's clips and the white fringe round Cosmos
 
 ## Done when
 
@@ -266,3 +273,16 @@ Lean: 1
   - the cause is in the renderer's SVG blur, not in the icons; the masters are not changed for it
   - not checked: Linux, the dock and the launcher
   - waiting for the owner's answer to round 7
+- 2026-12-24T00:25Z The owner, 2026-12-24T00:25Z, in the thread:
+  - Photos: Pale blue sky.
+  - Calendar: Medium, as recommended. But the two white clips at the top are not every visible at smaller size. Could we add a little outline? Or make them slightly darker?
+  - Notes: Firm, as recommended.
+  - Cosmos: when rasterized at smaller sizes, like in the dock, there's a little white fringe outline visible around the sphere. Let's fix that.
+  - Not said: whether the whole set goes in
+- 2026-12-24T00:38Z answered: option 3 (Not yet: I say what to change)
+- 2026-12-24T00:38Z The owner answered round 7's question at 00:38Z: "Not yet: I say what to change". The set does not go in; the changes are the ones in the thread.
+  - They are done on kit/t224 at 298fa3efe, pushed and not landed: the pale sky in Photos, the Calendar's clips in the days' gray, the browser's globe without the white ball under it.
+  - The globe's edge on its night side was up to 74 steps of 255 too light at 32 to 64 px; it is now at most 9.
+  - check.py passes on all fourteen. It now allows two pixels where a globe's meridians meet at the pole.
+  - Round 8's page is with the coordinator to publish. Not checked: Linux, and the icons in the real dock and launcher.
+- 2026-12-24T00:43Z preview: page App icons: round 8

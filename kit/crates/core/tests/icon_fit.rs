@@ -115,6 +115,9 @@ fn some_drawings_are_left_as_they_are() {
     // Only filled, with parts of two strengths.
     let bars = Glyph { v: 24, o: String::new(), f: Some(FOLDER_FILLED.into()), faint: Some(FOLDER_FILLED.into()) };
     assert_eq!(fit(&bars, 16.0, STROKE, true), None);
+    // An outline over faint parts, which a fit would leave behind.
+    let shaded = Glyph { v: 24, o: FOLDER.into(), f: None, faint: Some(FOLDER_FILLED.into()) };
+    assert_eq!(fit(&shaded, 16.0, STROKE, false), None);
     // Not a whole number of pixels, none, and an illustration.
     for size in [14.5, 0.0, -16.0, f32::NAN, f32::INFINITY, 1024.0] {
         assert_eq!(outline(PLUS, size), None, "{size} px");

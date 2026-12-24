@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:10Z
+updated: 2026-12-23T23:42Z
 ---
 
 ## Goal
@@ -85,3 +85,13 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-23T23:10Z On that head, one thing more, as the coordinator asked: a double click on an app in the launcher.
   - The second press falls on the window behind today, since the panel has gone. It takes the keyboard there, and the app opens behind. Now it reaches nothing, by the rule that a bar's double press has: half a second, and less than 4 points away. A press farther off or later counts as always.
   - Its checks run now.
+- 2026-12-23T23:20Z Two rules are written and proven on a hosted runner, each a commit of its own.
+  - The second press of a double click on an app in the launcher reaches nothing, nor does its release (gh-51460552815).
+  - Escape is no typing: a dialog asked for right after it has the keyboard (gh-51460898120).
+  - They are pushed once two repairs where T455 and T664 meet are in the head below.
+- 2026-12-23T23:29Z Pushed: ee09c6e93 on kit/t972-framework, on T455's last head, with the double click and Escape.
+  - The one full desktop run on it is under way (51463737468), and the launcher's five parts with its pictures.
+- 2026-12-23T23:37Z The launcher's five parts pass on ee09c6e93 (gh-51463758999), and its pictures are the same as before.
+  - From the key to the screen: 17 ms at the median, 18 at the most, with 40 and with 500 apps. The first letter's results are there after 39 and 40 ms, a later letter's after 14 and 15.
+- 2026-12-23T23:42Z The full desktop run on ee09c6e93 is green: 158 of 158 steps, 0 failed (51463737468). With it T455, T1059, the double click and Escape are ready to land.
+  - Above it are two small commits, a sentence on a page and a measured time.

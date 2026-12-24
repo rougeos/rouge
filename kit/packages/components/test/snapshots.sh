@@ -39,15 +39,19 @@ for scale in 1 2; do
   limited 60 node packages/components/test/inline-text.mjs "$out/scale-$scale" "$scale"
   # A name longer than its line breaks between characters and stays clear of what is beside it.
   limited 60 node packages/components/test/long-names.mjs "$out/scale-$scale" "$scale"
-  # A table row's icon ink by tone and by selection (T521, T523).
-  limited 60 node packages/components/test/table-icon-ink.mjs "$out/scale-$scale" "$scale"
+  # The ink of a row's icon by tone and by selection, in a table and in a list (T521, T523, T1141).
+  limited 60 node packages/components/test/row-icon-ink.mjs "$out/scale-$scale" "$scale"
   # The field that edits a name in its row: the text stays, the field stays in its cell (T754).
   limited 60 node packages/components/test/table-edit.mjs "$out/scale-$scale" "$scale"
   # The Wi-Fi icon's parts, lit and faint, through Icon and in a list's rows (T676).
   limited 60 node packages/components/test/wifi-icon.mjs "$out/scale-$scale" "$scale"
   # The code view's syntax colors (T148), at scale 2 only (the check's header says why).
   if [ "$scale" = 2 ]; then limited 60 node packages/components/test/code-view.mjs "$out/scale-$scale" "$scale"; fi
-  if [ -n "${2:-}" ]; then limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
+  if [ -n "${2:-}" ]; then
+    # resvg draws the plain geometry, so ours is drawn without the fit of scale 1 (T041).
+    limited 300 env KIT_ICON_FIT=0 node packages/canvas/node/cli.mjs snapshot packages/components --only "Icons against resvg" --out "$out/resvg/scale-$scale" --scale "$scale"
+    limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/resvg/scale-$scale" "$2" "$scale"
+  fi
   if [ "$scale" = 2 ]; then
     limited 900 node packages/canvas/node/cli.mjs snapshot apps/prototypes --out "$out/prototypes/scale-$scale" --scale "$scale"
     limited 120 node packages/components/test/checks.mjs "$out/prototypes/scale-$scale"

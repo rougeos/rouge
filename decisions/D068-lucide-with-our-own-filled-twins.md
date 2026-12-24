@@ -60,11 +60,35 @@ The first pass covers every icon the reference app (D60) uses, not the whole of 
 
 Asked whether icons should be fitted to whole pixels on a 1x display, the owner chose, in the task board's app (T034): "Fit them: crisper than the reference". The other option, and the orchestrator's recommendation, was not to fit them for now and to match macOS, which was measured not to fit its own symbols on a 1x display (10 to 45% of the pixels an outline symbol touches are fully opaque; stems straddle two columns). The owner gave no further reason, and none is added here.
 
-What it means: on a display at scale 1, an icon's stems and edges land on whole pixels, so ours are crisper there than macOS draws its own. How it is done (fitted drawings for the small sizes, or fitting when the icon is drawn) is not decided; it is task T041's first step, with a compare entry in the canvas before anything becomes the default. Displays at scale 2 and above are not changed.
+What it means: on a display at scale 1, an icon's stems and edges land on whole pixels, so ours are crisper there than macOS draws its own. How it is done (fitted drawings for the small sizes, or fitting when the icon is drawn) is not decided; it is task T041's first step, with a compare entry in the canvas before anything becomes the default (decided since: the refinement of 2026-12-24 below). Displays at scale 2 and above are not changed.
 
 ## Refinement, 2026-12-16: the three redrawn filled twins are taken
 
 Three of the first filled twins were judged weak and redrawn: calendar, share and copy. Shown the first versions beside the redraws in the canvas, the owner chose, in the task board's app (T031): "All three redraws: calendar, share and copy". The orchestrator had recommended the calendar redraw only. The work is T043.
+
+## Refinement, 2026-12-24: how icons are fitted on a 1x display
+
+On a display at scale 1 an icon is fitted when it is first drawn, not made ahead. Its stems have their edges on whole pixels; a line on the icon's center stays centered, and soft. At any other scale an icon is drawn as it is.
+
+The question was the line in the middle. At 12, 14 and 16 px an icon's center falls between two pixels, so a line one pixel wide is either sharp and half a pixel off, or centered and soft. The first fitted drawings were sharp, and the owner saw it on 2026-12-22: "for icons like the + button that are centered, the fitted version is off of center."
+
+Seven ways were shown side by side at the three sizes (T041):
+
+- today's drawing;
+- a stroke of a whole number of pixels, with nothing moved;
+- every stem fitted;
+- every stem fitted, only in icons that have a straight one;
+- the same, with the lines on the center kept centered and soft (chosen);
+- the same, with those lines two pixels wide, so centered and sharp but heavier than the lines beside them;
+- every line two pixels wide.
+
+The orchestrator leaned to the fifth: it is centered and even, at the price that a plus and its like stay soft. Two-pixel center lines make an icon uneven, with a bold plus beside a thin check. Two pixels everywhere is even but about twice as heavy as the same icon at scale 2, and closes up small shapes.
+
+The owner chose it, in the task board's app: "Yes for centered lines kept, soft. But let's schedule some testing on a real 1x screen at some point so that I can confirm that it's really the best approach. We can always switch to option 1 later if it turns out not to be amazing." Option 1 is the first of the seven, today's drawing. The owner gave no further reason, and none is added here.
+
+So the choice is made from pictures and stands until that look, which is task T1131. The way back is a switch, `KIT_ICON_FIT=0`.
+
+What was accepted: a plus, a minus and other centered lines stay as soft as they were. Fitting costs about 0.09 ms the first time an icon is drawn at a size, and nothing after. Fitted drawings made ahead, the other way to build it, would have added about 1 MB to the icon package for three sizes only, and a component would have had to know its display's scale.
 
 ## Supersedes and superseded by
 
@@ -74,4 +98,5 @@ Answers Q81. Completes the icon item of D62.
 
 - [kit/design/icons/README.md](../kit/design/icons/README.md)
 - [kit/design/icons/lucide-filled/README.md](../kit/design/icons/lucide-filled/README.md)
+- [kit/docs/icons-at-1x.md](../kit/docs/icons-at-1x.md): icons on a display at scale 1
 - [specs/13-app-framework.md](../specs/13-app-framework.md), section 8

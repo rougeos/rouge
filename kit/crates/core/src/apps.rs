@@ -371,7 +371,7 @@ pub fn is_handed_on(variable: &str) -> bool {
         "CACHE_DIRECTORY",
         "LOGS_DIRECTORY",
         "CONFIGURATION_DIRECTORY",
-        // On the image, a folder of this app's own, removed when it stops.
+        // On the image, a folder of this app's own.
         "TMPDIR",
         "MEMORY_PRESSURE_WATCH",
         "MEMORY_PRESSURE_WRITE",
@@ -891,7 +891,7 @@ fn a_few_at_a_time<T: Send>(count: usize, look: impl Fn(usize) -> T + Sync) -> V
     };
     let mut looked = std::thread::scope(|s| {
         // One that cannot be started leaves its share to the others.
-        let start = |_| std::thread::Builder::new().name("kit-open-files".into()).spawn_scoped(s, &one_by_one).ok();
+        let start = |_| std::thread::Builder::new().name("kit-open-files".into()).spawn_scoped(s, one_by_one).ok();
         let others: Vec<_> = (1..count.min(MAX_STUCK)).filter_map(start).collect();
         let mut out = one_by_one();
         out.extend(others.into_iter().flat_map(|o| o.join().unwrap_or_else(|fault| std::panic::resume_unwind(fault))));
@@ -1842,7 +1842,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let w = World::new("unreadable");
         w.app("flatpak", "org.a", "image/png;");
-        fs::set_permissions(w.0.join("files/a.png"), PermissionsExt::from_mode(0)).unwrap();
+        fs::set_permissions(w.0.join("files/a.png"), PermissionsExt::from_mode(0o000)).unwrap();
         // The checks' containers may run them as root, which reads everything.
         if fs::File::open(w.0.join("files/a.png")).is_err() {
             assert_eq!(w.open("files/a.png", None), (Outcome::FileUnreadable(Unreadable::Error(13)), vec![]));

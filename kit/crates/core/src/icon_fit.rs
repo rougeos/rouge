@@ -71,9 +71,10 @@ impl Subpath {
 /// `glyph` drawn `size` device pixels across at scale 1, stroked `stroke` grid units wide or
 /// filled: its paths, the thinnest stroke first. `None` when it is drawn as at any other scale.
 pub fn fit(glyph: &Glyph, size: f32, stroke: f32, filled: bool) -> Option<Vec<Layer>> {
-    // A drawing that is only filled has parts of two strengths that must stay together (a signal's
-    // bars), and is not in the comparison the owner chose from.
-    if size.fract() != 0.0 || !(1.0..=LARGEST).contains(&size) || stroke <= 0.0 || glyph.v == 0 || glyph.o.is_empty() {
+    // Not in the comparison the owner chose from: a drawing that is only filled (a battery's level),
+    // and one with faint parts, which must stay together with the rest (a signal's bars).
+    let is_compared = !glyph.o.is_empty() && glyph.faint.is_none();
+    if !is_compared || size.fract() != 0.0 || !(1.0..=LARGEST).contains(&size) || stroke <= 0.0 || glyph.v == 0 {
         return None;
     }
     let is_filled = glyph.is_drawn_filled(filled);

@@ -438,6 +438,7 @@ seconds either way; x86_64 gives the same order):
 | `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
 | `soft-hyphens` (a line that ends at a soft hyphen shows a hyphen; T958, added after the measure) | 8 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
+| `menu-exit` (how a closed menu leaves, and what the next press and key reach; T760, added after the measure) | about 40 in the workflow's arm64 job | 4 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
 | `cut-text-layout` (the control that shows a cut name whole changes nothing in the layout around it, in boxes and in popovers; T957, added after the measure) | 8 (job gh-51408042647) | 4 |
@@ -535,12 +536,16 @@ the 20 closes each case is judged on:
 | `list-cycles`, 49 readings on the workflow's runners | 0.3 to 4.3 | 0.2 to 0.8 |
 | `list-cycles`, ten runs on 2 processors and ten on 4 (20261223-090201-dc59) | 0.2 to 0.8 | 0.2 to 0.3 |
 | `list-cycles`, each list's scratch tree kept, three runs | 17.8 to 19.8 | 17.9 to 18.0 |
+| the same fault since a row's elements are small (T566), one run | 4.2 | 3.7 |
 | `cycles`, 49 readings on the workflow's runners | -1.5 to 7.6 | -0.7 to 0.3 |
 | `cycles`, ten runs on 2 processors and ten on 4 | -1.5 to 1.6 | -0.7 to 0.2 |
 | `cycles`, the reconciler keeping removed descendants, three runs | 51.5 to 53.2 | 23.5 to 24.4 |
 
-The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 9 times under the smaller
-fault. The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
+The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 1.8 times under the smaller
+fault (9 times before T566). So `list-cycles` also counts the scratch trees left, and there may be
+none.
+
+The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
 most seen with nothing kept, it is there for memory mapped outside the allocator and the script
 heap (a buffer a window, for one), which the count of what is in use does not see, from 0.8 MB a
 close. `cycles`' bound over the start and `rest` are still on private memory alone. Both have the
@@ -620,6 +625,13 @@ bar's animation in the same program) took 19 s there; it needs no compositor and
 `launcher` (T972: the desktop's program with the bar and the launcher under our compositor, then the same
 with a launcher that fails) took 44 s on a hosted arm64 runner (gh-51432755619). It is in shard 2, for
 the compositor.
+
+`several-windows` (T820: an app of several windows, each with a size, a title, the keyboard, menus and
+frames of its own, the app's first closed before the others, and what a further one costs; on sway and
+under our compositor) took 38 s on a hosted arm64 runner (gh-51461068081). There a second and a third
+window had their first frame 25 ms after they were asked for. They took 1 and 3 MB of private memory in
+an app that runs without a window, whose allocator has two pools (37 MB with its first window), and 11
+and 9 MB in one that ends with its last (77 MB). It needs the compositor and is in shard 2.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
@@ -742,7 +754,8 @@ anywhere but in the workflow.
 A fourth, `view-size` (T865; `packages/components/test/view_size.py`), is the Linux part's own script:
 the size a component reads of an element (`useViewSize`) as the window is resized and the element is
 moved, hidden and left alone. It goes through the inspect interface, so none of it is UNJUDGED.
-After it, `first-size` (T865; `packages/components/test/first_size.py`): a window that is loading until
+After it, `first-size` (T865; `packages/components/test/first_size.py`; UNJUDGED where the runner is too
+slow for the 150 ms such a window waits, in three starts, T1111): a window that is loading until
 a picture is made at the size of its box has that picture in its first drawn frame.
 
 A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_mac.py`), opens the

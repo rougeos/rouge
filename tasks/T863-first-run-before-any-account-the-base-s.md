@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T17:20Z
+updated: 2026-12-24T00:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -103,3 +103,14 @@ The building starts the same way for both answers.
 - 2026-12-23T17:20Z CA1, CA2 and CA3 pass on the image (run 51386214536). The first power cut did empty the name, and the good copy put it back.
   - No ordering loop at any start. The same three TPM units failed after the third cut, as before.
   - Ready for the coordinator to read, then one full run.
+- 2026-12-23T23:38Z Both outside readings of the first stage are done and judged against the code. The one that matters: a power cut in the middle of a recovery could delete the last good copy of an answer. It is repaired before the full run, which waits for the owner's answer.
+- 2026-12-23T23:39Z The coordinator accepted stage 1 by reading. The full run waits for the owner's answer.
+  - A first outside reading is done. Six small repairs follow from it, and four limits go into the document in a line each. A second reading is still to come.
+  - The main repair: when the last good copy comes back, the file's name is never empty, so a second power cut at that moment cannot lose the copy too.
+- 2026-12-24T00:09Z The repairs from both outside readings are in one commit, 32 unit tests with them.
+  - The recovery is cut before each of its steps in turn, for three of the files and three kinds of bad file: the answer is there after every one.
+  - 29 planted faults, the old recovery among them: all caught.
+  - A new name against the recovery, 12,630 rounds: it arrived in the middle 803 times and always won.
+  - With the real units in a container: bad files replaced, a killed run leaves no list, a folder that never holds still is looked at again every 5 s.
+  - Not run on an image yet: that is the full run, after the owner's answer.
+- 2026-12-24T00:09Z The coordinator read the repairs from both outside readings (08e632e1e, on the work branch, not pushed) and accepts them: a power cut during a recovery cannot lose the last good answer, a newer answer always wins, and a fault with one answer leaves the others in use. The full run on the image waits for the owner's answer to this task's question.
