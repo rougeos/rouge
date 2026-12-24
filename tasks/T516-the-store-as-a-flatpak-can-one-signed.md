@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T04:52Z
+updated: 2026-12-24T05:29Z
 ---
 
 ## Goal
@@ -137,3 +137,29 @@ The part that only reads (what is installed, what an app would get) is being bui
   - One more narrowing goes in after it: the half that downloads may write only the parts of the repository that hold what it brings, no longer the sources' settings and keys. So a server that takes it over cannot turn the check of signatures off for later.
   - Not taken: a second check of each build's signature by the half that installs. Wrong contents under a right name would pass it.
   - Both outside readings are started, on the text with the narrowing.
+- 2026-12-24T04:56Z The first half can no longer change the sources' keys and settings: it writes only where a download goes. A local commit, not pushed.
+  - The first way of writing it would have refused the first install in a new account; found in the VM and repaired before the commit.
+  - Seen in the VM: a new account's first download is an install through the service, then an update, both from Flathub.
+- 2026-12-24T04:59Z The first outside reading is in: 19 points on correctness; it declined the part on security. The coordinator checked each against the code.
+  - Taken: ten or so small ones, and one that a person would notice: a person's install could wait behind the service's own large download.
+  - Not taken: refusing a job that cannot be written down, since a removal must work on a full disk; and four that need two rare faults at once.
+  - The second reading is under way. The agent gets one list after it.
+- 2026-12-24T05:10Z Both outside readings are in, each point checked by the coordinator against the code. One list of sixteen went to the agent: seven on the order and the end of jobs, eight on the two halves, one on the first half's unit.
+  - The largest for a person: an install that they ask for waited behind the service's own download. It goes first now.
+  - After the repairs: one push, one full run.
+- 2026-12-24T05:20Z The full run of the branch failed in the image build, on one unit test: it expects a sample app made a moment ago, and the build machine dates everything 2011. A fault of the test. The repair goes with the sixteen points.
+- 2026-12-24T05:21Z Full run 51511562864 is red on both architectures: the image was not built, so no test on a running system has run yet.
+  - The element's own build stopped on one unit test. It compared a build's date with the clock, and the build system gives everything a fixed date in 2011. The test now compares with the commit's own time; the service was not at fault.
+  - The whole suite now also passes with the build system's variables: 78 and 2 tests, clippy clean.
+  - The review list: points 1 to 15 are written and committed on the branch, not pushed. Each of 1 to 9 and 11 has a test that was seen failing without its repair.
+  - Next: a trial in the VM of the first half's filter (point 16).
+- 2026-12-24T05:22Z The repairs from both outside readings are read by the coordinator and accepted: fifteen points, twelve of them with a test that fails without its repair. New for a caller: a job of the service's own can go back to waiting when the person asks for something, and a round of updates of which nothing was done ends as failed.
+  - Next: the first half's narrower unit is tried in a VM, then one push and one full run.
+- 2026-12-24T05:26Z From T1183, for this branch or the next of the service: an app that declares our framework and does not say which step it needs is not refused before every app of our source says it. Test DL1 watches for that from the next desktop pin on (T1240).
+- 2026-12-24T05:28Z The review list is done, main is merged in, and the branch is pushed for its second full run, 51517920405 (9b99af1b5).
+  - Point 16, the first half's filter, was tried in the VM with an install, updates, a translation and an app with a maker's own file: nothing that a download needs is closed.
+  - A translation for a language added in Settings now comes with an Update of the app, for the app and for its runtime. An update of everything does not look for one yet: it compares builds only.
+  - In the VM 58 of 60 checks pass. The two others compare with example answers, and that VM's image has an older list of permissions. The run has a new image and decides.
+- 2026-12-24T05:29Z Pushed with main merged in (9b99af1b5); full run 51517920405. The first half's narrower unit held in a virtual machine: installs, updates, a translation and an app from Flathub, with none of the closed calls tried.
+  - A language added in Settings comes with an app's own update, not with UpdateAll: a task of its own, not part of this landing.
+- 2026-12-24T05:29Z To the entry from T1183: the service already refuses nothing for an app that does not say which step it needs. A test now holds that too, seen failing when the rule is broken. It is committed on the branch and not pushed, because a push would end the run.

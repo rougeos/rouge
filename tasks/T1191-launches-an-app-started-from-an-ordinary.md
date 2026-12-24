@@ -5,7 +5,7 @@ status: in-progress
 owner: t1191-launch-token
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:02Z
+updated: 2026-12-24T05:07Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ To settle: `openFile` finds the app only after it has read the file, while the t
 - 2026-12-24T05:02Z gh-51512807638 (41a9eb11d): typecheck ok, launch-token 26 PASS, 0 failures. Head sent to the coordinator.
   - Left unticked: nothing on macOS was compiled, and no compositor without the protocol was tried; by reading, both answer with no token.
   - openFileWith, openFiles and openSettings from a window share startApp's and openFile's way and have no window case of their own.
+- 2026-12-24T05:07Z Accepted by the coordinator at 41a9eb11d. It joins the next tree after T662's steps 2 and 3.

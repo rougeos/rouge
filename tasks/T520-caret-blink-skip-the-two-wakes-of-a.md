@@ -5,7 +5,7 @@ status: in-progress
 owner: t520-caret-blink
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T04:59Z
+updated: 2026-12-24T05:07Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ Small, and it only improves a brick: behind the bricks. Fewer than eight frames 
   - The other caret checks pass in all six, with the same opacities at the same times.
   - Head 6d512b7166 on kit/t520-caret-blink. Handed to kit-coordinator for the next pin.
 - 2026-12-24T04:59Z checked: A proposed fork patch with a test: eight frames a cycle, the pictures of a blink unchanged
+- 2026-12-24T05:07Z Accepted by the coordinator at 6d512b716: 8 frames a blink cycle instead of 10, three runs each way (gh-51510473455). The patch is a commit on the renderer's next pin, not pushed yet. It lands with that pin.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T05:05Z
+updated: 2026-12-24T05:34Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -111,3 +111,13 @@ Lean: 1
   - Order: T662 step 3 once the seventh tree is on main, then step 1 of this page.
 - 2026-12-24T04:30Z blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 - 2026-12-24T05:05Z The page's earlier form is on main; the accepted one, 63ba445ed, comes with the next tree.
+- 2026-12-24T05:07Z The base system's half of the word before a sign-out is built (T1223, not on main yet): Ending() is called once before the first signal, has one second in all, and is never taken back. At a restart it may come after the login service's own word: the second one does nothing.
+- 2026-12-24T05:12Z started
+- 2026-12-24T05:12Z Step 1 begins (the compositor: the session protocol, the places, the record and its limits, T423) on kit/t426-places, from main.
+  - Written so far: the store of places with its shares and its unit tests, no protocol and no file in it. Next: the file and its thread, then the protocol.
+- 2026-12-24T05:19Z Step 1 is written whole and compiles for the first time in gh-51516628231 (kit/t426-places 98e638d1a), with its unit tests and its step of the headless check, windows_return.
+  - What is in it: the public session protocol; the places by app, session and name, with their shares; the file, written by a thread of its own, aside, synced and renamed; the display's maker, model and serial from what it says of itself.
+  - A window that comes back is offered its size, and keeps the place it had even if the screen was smaller in between.
+- 2026-12-24T05:29Z Step 1, second job: it builds, 317 unit tests pass, the first six checks of windows_return pass. The probe then gave a window back before its decoration, which is an error of the protocol; repaired (19260efeb), third job started.
+- 2026-12-24T05:34Z Step 1 passes on both painters (hosted job gh-51518047604): 317 unit tests, windows_return with 99 checks in about 5 s a painter.
+  - Reading its output showed four checks that could not have failed (a bar that comes late, moved since, full screen from maximized, a removed session). They are repaired, and a job now takes each part of the step out once, 16 faults.

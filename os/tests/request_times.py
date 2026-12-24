@@ -25,6 +25,7 @@ AT_ONCE = "two accounts at once"
 SAME = "beside another request of the same account"
 STAY = "programs that do not end when asked"
 NEVER = "a write that never ends"
+GIVEN = "an emptied folder given back"
 LIMITS = {
     ("create", ""): (7, "4.7 s, beside heavy writing; half are under 3.7 s"),
     ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
@@ -57,6 +58,9 @@ LIMITS = {
     # Above 10 s: the sign-out waits for the write, twice 5 s, before it takes
     # the key away under it.
     ("signout", NEVER): (15, "10.2 s"),
+    # Above 10 s: where the room goes to someone, the sign-out moves the
+    # folder's last blocks down for 10 s at most (T617), then closes it.
+    ("signout", GIVEN): (15, "3.2 s, of three (run 51506429826)"),
 }
 
 

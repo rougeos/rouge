@@ -1,11 +1,11 @@
 ---
 id: T840
 title: Prune non-Apple DTBs and kernel modules in Apple variant kernel (T835 B2)
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T23:27Z
+updated: 2026-12-24T06:14Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Measured in T835: /usr/lib/modules/7.4.0-rouge-apple is 399 MiB (144 MiB DTBs ac
 
 ## Done when
 
-- [ ] Prune non-Apple DTBs to dtbs/apple only (-140 MiB) and trim non-Apple arm64 SoC modules (3,027 -> ~400-600) while passing kernel-check and QEMU/M1 boot
+- [x] Prune non-Apple DTBs to dtbs/apple only (-140 MiB) and trim non-Apple arm64 SoC modules (3,027 -> ~400-600) while passing kernel-check and QEMU/M1 boot
 - [x] Measure cold compile time, image size, initramfs/UKI size, and sealing time before vs after in variant=apple CI
 
 ## Log
@@ -44,3 +44,11 @@ Measured in T835: /usr/lib/modules/7.4.0-rouge-apple is 399 MiB (144 MiB DTBs ac
 - 2026-12-23T23:26Z checked: Measure cold compile time, image size, initramfs/UKI size, and sealing time before vs after in variant=apple CI
 - 2026-12-23T23:26Z Merged on main by os-coordinator at fcc9cf08b (pushed as 54f3f3153, #8604); main's variant run is queued to seed the new rev3 vkernel cache. Keeping item 1 open until rev3 boots on bare-metal M1.
 - 2026-12-23T23:27Z On main in fcc9cf08b, read whole by the OS coordinator. The variant's build on main is asked for once (run 51463244035).
+- 2026-12-24T06:13Z Cold-booted main 1291708fd (rouge-apple-7.4.0-rev3, run 51519473138) on bare-metal M1: 0 failed units, kernel Image shrunk from 72.1 MB to 50.1 MB raw (23 MB -> 18 MB compressed), initrd 29.5 MB -> 26 MB, OCI archive 1.77 GB -> 1.2 GB, lockdown=[integrity], CONFIG_ARM64_MEMORY_MODEL_CONTROL=y verified live via prctl(PR_SET_MEM_MODEL_TSO) (0 -> 1 -> 0), CONFIG_ARM64_USER4K_EXPERIMENTAL off.
+- 2026-12-24T06:13Z checked: Prune non-Apple DTBs to dtbs/apple only (-140 MiB) and trim non-Apple arm64 SoC modules (3,027 -> ~400-600) while passing kernel-check and QEMU/M1 boot
+- 2026-12-24T06:13Z checked: Measure cold compile time, image size, initramfs/UKI size, and sealing time before vs after in variant=apple CI
+- 2026-12-24T06:14Z done
+
+## Result
+
+Merged on main at fcc9cf08b and verified cold-boot on bare-metal M1 (main 1291708fd): 0 failed units, OCI shrunk 1.77 GB -> 1.2 GB, kernel Image 72.1 MB -> 50.1 MB raw, lockdown=[integrity], Apple TSO prctl verified live.

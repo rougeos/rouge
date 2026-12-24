@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:19Z
+updated: 2026-12-24T06:06Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
@@ -88,3 +88,5 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-24T00:17Z The same three entries also drew in light and dark at 2× in build/t775/header/drawings-2. The six Kit overlays and the registered preset retain their original hashes. The file example scrolls to Details, leaving part of the first column visible.
 - 2026-12-24T01:08Z preview: canvas kit/t775-files-art: Folder Views
 - 2026-12-24T01:08Z Reviewed Folder Views at 3f36bd719 with local Kit grid and List changes. All six sample states drew at 1× and 2× in light and dark. Projects uses explicit examples for the extra file types. Real type detection and live input are separate checks.
+- 2026-12-24T06:06Z T1269 checked the current source. Use border-e for the separator after each folder pane in filesColumns.tsx when adopting Kit T154. The registered compiler still rejects it. No visual change made.
+  - After design approval check dividers and folder arrows in right-to-left reading order, and the spoken column count after resizing the icon grid.

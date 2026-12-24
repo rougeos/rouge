@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T03:25Z
+updated: 2026-12-24T06:13Z
 ---
 
 ## Goal
@@ -79,3 +79,5 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
 - 2026-12-24T03:23Z Full base.yml + variant=apple CI run 51490883944 on mac/t600-t603-audio-avd (d967175e8) passed 100% GREEN (32/32 jobs passed, 0 failed). variant apple (aarch64) built arm-none-eabi-gcc.bst + avd-fw.bst cleanly, saved VARIANT_TOOLS_KEY cache own-aarch64-vtools-apple-94f9e97caa43412f5717 (0.07 GB), and passed variant-check apple with zero toolchain files in runtime owners. Handed to os-coordinator for merge onto main.
 - 2026-12-24T03:24Z OS coordinator: the first stage is on main (ebc2a0dcc): the decoder's firmware built from open source, its cross compiler build-only. The second stage stays closed until the owner rules on the permission.
 - 2026-12-24T03:25Z Stage 1 (avd-fw open-source Cortex-M3 video decoder firmware built from MIT source with build-only arm-none-eabi-gcc.bst cached in VARIANT_TOOLS_KEY) merged on main at ebc2a0dcc (run 51490883944 green). Cleaned up branch, worktree, and branch caches. Next bare-metal M1 boot will verify apple-avd auto-probe with sealed /usr/lib/firmware/apple/avd-fw-v2-t0.bin.
+- 2026-12-24T06:13Z Verified cold-boot on bare-metal M1 from main 1291708fd (run 51519473138):
+  - apple-avd auto-probed cleanly from sealed /usr/lib/firmware/apple/avd-fw-v2-t0.bin (0 NVMe extraction) exposing /dev/video16 and /dev/media0.
