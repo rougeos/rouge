@@ -43,7 +43,8 @@ Each entry says what changed, and one of:
   and its press on a table's cell selects the row. Nothing to change in an app.
   - Give each row its name as before. A row's icon without a name of its own is not read on macOS.
   - VoiceOver's cursor selects no row as it comes to it. The person presses the row.
-  - A short list is counted ("2 of 4"). In a list that scrolls the row's name is said alone.
+  - The row's place ("Row 3 of 12,000") is said as VoiceOver steps into the list, and its name alone at each
+    row after that, as in the system's own table.
   - Linux is as it was.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
