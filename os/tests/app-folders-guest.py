@@ -320,14 +320,16 @@ def t_fonts(t):
 
 def t_time(t):
     """Milliseconds of a start up to node's place, with all folders there, and
-    of one with none to look at; taking turns. Recorded, not judged."""
+    of one with none to look at; taking turns. Recorded, not judged. No limit
+    on a start here: with one, Python looks for its end only now and then, and
+    each start that takes 8 to 15 ms reads as 15.5 (base run 51465745011)."""
     bar = a_piece()
     t.start()
     ms = {"files": [], bar: []}
     for _ in range(40):
         for app, got in ms.items():
             t0 = time.monotonic()
-            subprocess.run(t.command(app, t.session), stdout=subprocess.DEVNULL, timeout=60)
+            subprocess.run(t.command(app, t.session), stdout=subprocess.DEVNULL)
             got.append((time.monotonic() - t0) * 1000)
     seen["ms"] = {a: {"least": round(min(x), 2), "median": round(sorted(x)[len(x) // 2], 2)} for a, x in ms.items()}
 
