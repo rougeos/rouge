@@ -42,8 +42,6 @@ const LONGEST: usize = 255;
 /// The front end may send a `Close` before the request it ends. So long is it remembered, and so many.
 const EARLY: Duration = Duration::from_secs(5);
 const MAX_EARLY: usize = 64;
-/// How long the compositor's first answer may hold up the start.
-const FIRST_ANSWER: Duration = Duration::from_millis(500);
 
 /// What the task waits for.
 #[derive(Debug)]
@@ -193,22 +191,15 @@ pub struct Awake {
     followed: HashSet<String>,
     out: Vec<Message>,
     apps: watch::Sender<BTreeSet<String>>,
-    /// Whether the compositor is told of them. None: there is none, or it has yet to answer.
-    is_told: watch::Receiver<Option<bool>>,
     said: HashMap<&'static str, Instant>,
 }
 
 impl Awake {
-    /// With what keeps the compositor told, a task of its own. It has a moment to connect, so that the
-    /// first app that asks is not refused for coming early.
-    pub async fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>) -> Self {
+    /// With what keeps the compositor told, a task of its own.
+    pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>) -> Self {
         let (apps, wanted) = watch::channel(BTreeSet::new());
-        let (tell, mut is_told) = watch::channel(None);
-        if let Some(socket) = compositor::socket() {
-            tokio::spawn(compositor::tell(socket, wanted, tell));
-            let _ = tokio::time::timeout(FIRST_ANSWER, is_told.wait_for(Option::is_some)).await;
-        }
-        Self { bus, events, gate, requests: Requests::default(), followed: HashSet::new(), out: Vec::new(), apps, is_told, said: HashMap::new() }
+        tokio::spawn(compositor::tell(bus.clone(), wanted));
+        Self { bus, events, gate, requests: Requests::default(), followed: HashSet::new(), out: Vec::new(), apps, said: HashMap::new() }
     }
 
     /// Returns only when it cannot go on, and says why.
@@ -259,8 +250,7 @@ impl Awake {
         let Ok((path, app, _window, flags, _options)) = body.deserialize::<(ObjectPath<'_>, &str, &str, u32, HashMap<&str, Value<'_>>)>() else {
             return self.refuse(call, "org.freedesktop.DBus.Error.InvalidArgs", "The arguments do not fit");
         };
-        let outcome = if *self.is_told.borrow() == Some(true) { self.requests.ask(&path, app, flags, now) } else { Outcome::Refused("the compositor cannot be told") };
-        match outcome {
+        match self.requests.ask(&path, app, flags, now) {
             Outcome::Held | Outcome::Over => self.answer(call, &()),
             // The app may hear of it, and hears no more than that.
             Outcome::Other => self.refuse(call, "org.freedesktop.DBus.Error.Failed", "Not taken"),

@@ -1,6 +1,6 @@
 # Keeping the screen on, asked through the portal
 
-The design page of T1119. **Nothing of it is built.** The compositor's own part is (T868): this page adds a second way in to the same list.
+The design page of T1119, read by the coordinator on 2026-12-24 and built as written here (`src/awake.rs`, `src/awake/compositor.rs`). It adds a second way in to the list that the compositor has (T868, `desktop/compositor/src/awake.rs`).
 
 **The rule is the owner's** (D241): an app may keep the screen on while its window can be seen. The menu bar shows which app does it, with a way to stop it. A closed lid and Sleep always win. It holds "for every way an app has to ask".
 
@@ -10,9 +10,9 @@ The design page of T1119. **Nothing of it is built.** The compositor's own part 
 - It counts while any window of that app is seen, and ends with the request, the app's connection, the front end or this service.
 - 64 requests an app, 1,024 in all. Only the flag "idle" is held: not sign-out, not switching user, not sleep.
 - Firefox, Chromium and Showtime use it. Of the players tried, Haruna alone needs an older way, which is proposed to be left out for now.
-- Two questions for the owner are in section 10.
+- One question for the owner is left for later, in section 10.
 
-*Read* means in public source, *tried* means seen on 2026-12-24 with store apps in their real Flatpak sandboxes (section 6). The rest is proposed.
+*Read* means in public source, *tried* means seen on 2026-12-24 with store apps in their real Flatpak sandboxes (section 6).
 
 ## 1. Who calls what
 
@@ -39,10 +39,17 @@ The design page of T1119. **Nothing of it is built.** The compositor's own part 
 | The person stops the app | Nothing the app asks counts, through either way, until the person allows it or its last connection to the desktop has gone |
 | The front end goes | All requests end: no app could close one any more |
 | This service goes | All requests end. An app that still plays asks again at its next start of playing, not before |
+| The compositor goes, or the connection to it | The requests stay, and new ones are taken. The service connects again, every two seconds while an app asks, and says its list again |
+
+**Why the service does not end with the compositor.** Open file dialogs and the settings would go with it, for the sake of the screen. When the compositor itself stops, the session stops this service with it and starts it after (spec 34, section 3). What is described here is for a connection that breaks alone.
+
+**Where the compositor is** is asked of the person's service manager at each connection, which is made when the first app asks. The service may have been started before the session was there, and its own environment is from then (`os/docs/service.md`, "The portal's front end").
+
+**A compositor that hangs** holds up nothing. The service says what is, not each change: some of it at a time, and the next part once the compositor has read this one.
 
 **A request that never closes** has no limit of time: a film has none either. It is held by the rows above: the app has to run, be seen and be in the menu bar's list.
 
-**A `Close` that comes before its request** is possible with the image's front end (read, 1.22.1). The service remembers such a path for a few seconds and ends the request as it comes.
+**A `Close` that comes before its request** is possible with the image's front end (read, 1.22.1). The service remembers such a path for 5 seconds, 64 of them at most, and the request is over as it comes.
 
 ## 3. What an app can learn
 
@@ -57,7 +64,7 @@ The design page of T1119. **Nothing of it is built.** The compositor's own part 
 - **1,024 at once for all apps.** The compositor hears of each app once, whatever number it has.
 - An app without an id, or with one that is not in an app id's form, is "not taken": the person could not be told who it is. That is a program outside a sandbox that is no installed app.
 - A path or an id over 255 bytes is "not taken".
-- **What was refused leaves nothing here.** Some apps never close a refused request: Chromium left eight open until it ended (tried). A `Close` for one is ignored.
+- **What was refused leaves nothing here.** Some apps never close a refused request: Chromium left eight open until it ended (tried). A `Close` for one is remembered for the 5 seconds of section 2, as one that came early: nothing tells the two apart.
 
 ## 5. What is not held
 
@@ -100,7 +107,7 @@ A service on the session bus that some apps call directly, with a name they give
 - Chromium's package may call it, and by its source it would when the portal fails. In the trial it did not, with the portal refusing or missing.
 - **What it would cost:** the front end is not in between, so this service would have to find out by itself which app calls. The name given is a claim.
 
-**Proposed: not now.** One player is little for a second door that every program outside a sandbox can reach. To be looked at again when an app we ship or recommend needs it.
+**Not now** (decided by the coordinator, 2026-12-24). One player is little for a second door that every program outside a sandbox can reach. It is open again when an app we ship or recommend needs it.
 
 ## 8. What could go wrong
 
@@ -110,23 +117,23 @@ Beyond the limits and the ends above:
 - **An app ends another's request.** The front end lets only the caller close a request.
 - **Another program uses the private protocol.** It is refused to anything in a sandbox, by the table all globals go through.
 
-## 9. Checks to be written
+## 9. Checks
 
-Each is first seen failing with the fault put in.
+`test/awake.py` has the service's, with a stand-in for the compositor; the step `kept_awake` of the compositor's check has the compositor's. Each is first seen failing with the fault put in.
 
 1. A request with "idle" keeps the screen on, is in the menu bar's list under the right id, and ends with `Close`.
 2. It ends with the app's connection, with the front end and with this service.
 3. It does not count while no window of the app is in the last frame, and counts again after.
 4. **An app that is gone before its request arrives**, and **one that goes between the two steps** (the request written down, then its name looked up): nothing stays. The test holds each moment open; it does not sleep.
-5. A connection's name that comes back as another process is never the same holder.
+5. A connection's name that comes back as another process is never the same holder. The bus gives no name twice, so the test says it in the bus's place.
 6. A stop ends both ways of one app, and holds for its next request.
 7. The limits: the 65th request, the 1,025th, a long path, an app without an id.
 8. Sign-out, switch and suspend alone are not taken; idle with suspend is, for the screen.
 9. `CreateMonitor` is refused, the same way with the screen locked and not.
 10. A sandboxed client does not see the private protocol.
-11. The real Firefox and Chromium in Flatpak, by hand, before it lands.
+11. The compositor goes and comes back: it is told again of what is still asked. One that hangs is told how things are once it reads.
+12. The real Firefox and Chromium in Flatpak, by hand, before it lands.
 
 ## 10. Open, for the owner
 
-1. **May music hold off sleep** with the screen dark, once something puts the machine to sleep by itself? Until then "suspend" is not taken.
-2. **The older name:** left out, as proposed, or added for players such as Haruna?
+**May music hold off sleep** with the screen dark? To be asked once something puts the machine to sleep by itself. Until then "suspend" is not taken.

@@ -18,12 +18,16 @@ use std::time::Duration;
 
 use tokio::net::UnixStream;
 use tokio::sync::watch;
+use zbus::Connection;
+use zbus::zvariant::Value;
 
 use crate::say;
 
 const MANAGER: &str = "rouge_awake_manager_v1";
 /// Between two tries to connect.
-const AGAIN_IN: Duration = Duration::from_secs(1);
+const AGAIN_IN: Duration = Duration::from_secs(2);
+/// How long the person's service manager may take to say what the compositor's socket is called.
+const MANAGERS_ANSWER: Duration = Duration::from_secs(5);
 /// How much is said before the compositor is waited for: some 10 KB, which a socket holds.
 const AT_ONCE: usize = 32;
 
@@ -40,32 +44,19 @@ const GLOBAL: u16 = 0;
 const ASK: u16 = 1;
 const DESTROY: u16 = 0;
 
-/// The compositor's socket, as the session names it. None: this session has none.
-pub fn socket() -> Option<PathBuf> {
-    let name = std::env::var_os("WAYLAND_DISPLAY").filter(|name| !name.is_empty())?;
-    // (A name that is a whole path stays what it is.)
-    Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(name))
-}
-
-/// Keeps the compositor told of `apps`, for as long as anyone may change them. `is_told`: whether it
-/// is there to be told. One that does not take this is not asked again: another one comes with a new
-/// session, and with it a new start of this program.
-pub async fn tell(socket: PathBuf, mut apps: watch::Receiver<BTreeSet<String>>, is_told: watch::Sender<Option<bool>>) {
+/// Keeps the compositor told of `apps`, for as long as anyone may change them. It connects when the
+/// first of them asks.
+pub async fn tell(bus: Connection, mut apps: watch::Receiver<BTreeSet<String>>) {
     let mut last = String::new();
-    loop {
-        let why = match Compositor::connect(&socket).await {
+    while apps.wait_for(|apps| !apps.is_empty()).await.is_ok() {
+        let ended = match Compositor::connect(&bus).await {
             Ok(mut compositor) => {
                 last.clear();
-                is_told.send_replace(Some(true));
-                match compositor.follow(&mut apps).await {
-                    Ok(()) => return,
-                    Err(error) => error.to_string(),
-                }
+                compositor.follow(&mut apps).await
             }
-            Err(error) if error.kind() == io::ErrorKind::Unsupported => return say(format_args!("no app can keep the screen on through the portal: {error}")),
-            Err(error) => error.to_string(),
+            Err(error) => Err(error),
         };
-        is_told.send_replace(Some(false));
+        let Err(why) = ended.map_err(|error| error.to_string()) else { return };
         // The same trouble again is not said again.
         if why != last {
             say(format_args!("no app can keep the screen on through the portal: {why}"));
@@ -73,6 +64,25 @@ pub async fn tell(socket: PathBuf, mut apps: watch::Receiver<BTreeSet<String>>, 
         }
         tokio::time::sleep(AGAIN_IN).await;
     }
+}
+
+/// The compositor's socket. The person's service manager knows its name. This program may have been
+/// started before the session was there, and its own environment is from then; so that is asked only
+/// where there is no such manager.
+async fn socket(bus: &Connection) -> Option<PathBuf> {
+    let question = ("org.freedesktop.systemd1.Manager", "Environment");
+    let answer = bus.call_method(Some("org.freedesktop.systemd1"), "/org/freedesktop/systemd1", Some("org.freedesktop.DBus.Properties"), "Get", &question);
+    let name = match tokio::time::timeout(MANAGERS_ANSWER, answer).await {
+        Ok(Ok(answer)) => display(answer.body().deserialize::<Value<'_>>().ok()?.try_into().ok()?)?.into(),
+        _ => std::env::var_os("WAYLAND_DISPLAY").filter(|name| !name.is_empty())?,
+    };
+    // (A name that is a whole path stays what it is.)
+    Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(name))
+}
+
+/// The display's name in an environment.
+fn display(environment: Vec<String>) -> Option<String> {
+    environment.iter().find_map(|line| line.strip_prefix("WAYLAND_DISPLAY=")).filter(|name| !name.is_empty()).map(Into::into)
 }
 
 struct Compositor {
@@ -83,11 +93,12 @@ struct Compositor {
 }
 
 impl Compositor {
-    async fn connect(socket: &PathBuf) -> io::Result<Self> {
+    async fn connect(bus: &Connection) -> io::Result<Self> {
+        let socket = socket(bus).await.ok_or_else(|| io::Error::other("the session has no compositor"))?;
         let mut wire = Wire { stream: UnixStream::connect(socket).await?, read: Vec::new(), written: Vec::new(), ids: Ids { next: 3, free: Vec::new() }, manager: None };
         wire.write(DISPLAY, GET_REGISTRY, &[Word::Number(REGISTRY)]);
         wire.settle().await?;
-        let name = wire.manager.ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, format!("the compositor does not offer {MANAGER}")))?;
+        let name = wire.manager.ok_or_else(|| io::Error::other(format!("the compositor does not offer {MANAGER}")))?;
         let manager = wire.ids.take();
         wire.write(REGISTRY, BIND, &[Word::Number(name), Word::Text(MANAGER), Word::Number(1), Word::Number(manager)]);
         wire.settle().await?;
@@ -343,6 +354,13 @@ mod tests {
             wire.read.extend([5_u32, 4000].map(u32::to_ne_bytes).concat());
             assert!(wire.events().is_ok() && wire.manager.is_none() && wire.read.is_empty());
         });
+    }
+
+    #[test]
+    fn the_display_is_named_in_the_managers_environment() {
+        let named = |lines: &[&str]| display(lines.iter().map(ToString::to_string).collect());
+        assert_eq!(named(&["LANG=C", "WAYLAND_DISPLAY=wayland-1", "X=WAYLAND_DISPLAY=a"]).as_deref(), Some("wayland-1"));
+        assert_eq!([named(&[]), named(&["WAYLAND_DISPLAY="]), named(&["OLD_WAYLAND_DISPLAY=wayland-1"])], [None, None, None]);
     }
 
     #[test]

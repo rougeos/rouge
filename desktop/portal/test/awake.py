@@ -278,7 +278,7 @@ def holds(desk):
     check("what is no call of the portal's gets an error", odd == [f"org.freedesktop.DBus.Error.{error}" for error in ("UnknownMethod", "InvalidArgs", "UnknownObject")], odd)
     stranger = desk.ask(desk.app.path(), TALK, front=desk.bus.connection)
     check("nobody but the front end may ask", not stranger and desk.settled("org.example.Flags"), (stranger, desk.compositor.apps()))
-    check("the log has no word of an app's", "film" not in desk.log().lower().replace("films", ""), desk.log()[-300:])
+    check("the log has no word of an app's", not any(word in desk.log() for word in (FILM, "org.example", "nobody should read")), desk.log()[-300:])
 
 
 def ends(desk):
@@ -362,12 +362,12 @@ def compositor_goes(desk):
     taken = desk.ask(desk.app.path(), "org.example.Meanwhile")
     settings = desk.bus.read_all()
     desk.close(closed)
-    check("the compositor is away: nothing is taken, and the rest of the portal answers", not taken and settings)
+    check("the compositor is away: requests are taken, and the rest of the portal answers", taken and settings)
+    until(lambda: "refused" in desk.log(), WITHIN)
     desk.compositor.start()
-    check("it is back: it is told again of what is still asked", desk.are(FILM), desk.compositor.apps())
-    check("and new requests are taken", until(lambda: desk.ask(desk.app.path(), TALK), WITHIN) and desk.are(FILM, TALK), desk.compositor.apps())
+    check("it is back: it is told of what is asked now", desk.are(FILM, "org.example.Meanwhile"), desk.compositor.apps())
     lines = desk.log().count("no app can keep the screen on through the portal")
-    check("the log says so once or twice", 1 <= lines <= 2, desk.log()[-300:])
+    check("the log says each trouble once", lines == 2, desk.log()[-300:])
 
 
 def compositor_hangs(desk):
@@ -397,15 +397,25 @@ def compositor_hangs(desk):
     check("the numbers of its objects are used again", desk.compositor.highest < 100, desk.compositor.highest)
 
 
-def compositor_missing(desk):
-    """A session without one, and one whose compositor does not take this."""
-    taken = desk.ask(desk.app.path())
-    check("no compositor: not taken, and the settings are served", not taken and desk.bus.read_all())
-    desk.compositor = Compositor(desk.work / "run/wayland-t", offers=False)
-    until(lambda: "does not offer" in desk.log(), WITHIN)
-    taken, tries = desk.ask(desk.app.path()), desk.compositor.connected
+def compositor_comes(desk):
+    """The program is there before the session, whose service manager then names the compositor. Its
+    own environment names another one, which does not take this."""
+    other = Compositor(desk.work / "run/wayland-t", offers=False)
+    node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.systemd1.Manager"><property name="Environment" type="as" access="read"/></interface></node>')
+    environment = ["LANG=C.UTF-8"]
+    manager = desk.bus.connect()
+    manager.register_object("/org/freedesktop/systemd1", node.interfaces[0], None, lambda *_: GLib.Variant("as", environment), None)
+    path = desk.app.path()
+    check("without a manager its own environment is taken; one that does not offer it is said once", desk.ask(path) and until(lambda: "does not offer" in desk.log(), WITHIN) and other.connected == 1, other.connected)
+    desk.close(path)
+    before = other.connected
     time.sleep(2.5)
-    check("one that does not offer it: not taken, and it is not asked again and again", not taken and tries == desk.compositor.connected == 1, desk.compositor.connected)
+    check("while nobody asks it is not looked for", other.connected == before, other.connected)
+    manager.call_sync(*BUS, "RequestName", GLib.Variant("(su)", ("org.freedesktop.systemd1", 4)), None, 0, 5000, None)
+    check("the session has none yet: taken all the same, and the settings are served", desk.ask(desk.app.path()) and desk.bus.read_all() and until(lambda: "has no compositor" in desk.log(), WITHIN))
+    desk.compositor = Compositor(desk.work / "run/wayland-7")
+    environment.append("WAYLAND_DISPLAY=wayland-7")
+    check("it has one: that one is told", desk.are(FILM) and other.connected == before, (desk.compositor.apps(), other.connected))
 
 
 INFO = "[Application]\nname={app}\nruntime=runtime/org.example.Platform/x/1\n\n[Instance]\ninstance-id=1\n"
@@ -438,7 +448,7 @@ def through(desk):
         info = desk.work / f"info-{id}"
         info.write_text(INFO.format(app=id))
         # What the front end reads of an app in a Flatpak sandbox: this file at the top of its files.
-        return subprocess.Popen(["bwrap", "--dev-bind", "/", "/", "--tmpfs", "/mnt", "--ro-bind", str(info), "/.flatpak-info", sys.executable, "-I", str(desk.work / "inside.py"), desk.bus.address],
+        return subprocess.Popen(["bwrap", "--dev-bind", "/", "/", "--tmpfs", "/mnt", "--ro-bind", str(info), "/.flatpak-info", sys.executable, str(desk.work / "inside.py"), desk.bus.address],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(desk.bus.log, "a"), text=True, bufsize=1)
     def say(process, line):
         process.stdin.write(line + "\n")
@@ -464,12 +474,12 @@ def through(desk):
             process.wait()
 
 
-STEPS = [holds, ends, limits, compositor_goes, compositor_hangs, compositor_missing, through]
+STEPS = [holds, ends, limits, compositor_goes, compositor_hangs, compositor_comes, through]
 
 
 def run(step, program, front_end):
     with tempfile.TemporaryDirectory(prefix="rouge-portal-check-") as work:
-        desk = Desk(Path(work).resolve(), program, front_end if step is through else None, step is not compositor_missing)
+        desk = Desk(Path(work).resolve(), program, front_end if step is through else None, step is not compositor_comes)
         try:
             desk.app = App(desk)
             step(desk)

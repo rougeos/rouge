@@ -92,7 +92,7 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Box<
     let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake) };
     let connection = bus::connect(ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
     // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
-    let mut awake = tokio::spawn(Awake::new(connection.clone(), awake_gate, awake_events).await.run());
+    let mut awake = tokio::spawn(Awake::new(connection.clone(), awake_gate, awake_events).run());
     let mut dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell).await?.run());
     connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
     let emitter = SignalEmitter::new(&connection, PATH)?;
