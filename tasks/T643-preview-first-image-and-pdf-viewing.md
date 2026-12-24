@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:22Z
+updated: 2026-12-24T00:34Z
 blocked: The layout is approved. The motion iteration needs the shared T1118 control and T1120 design drawing.
 parent: T103
 preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
@@ -132,3 +132,4 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-24T00:22Z T1120 has a sample for the approved sizes, a large image starting in Fit and a multipage document. The shared Kit control now accounts for interrupted zoom commands that return to the original position.
   - Keep the approved preview in place until the matching Kit module can draw the new motion. No trackpad trial yet.
 - 2026-12-24T00:22Z blocked: The layout is approved. The motion iteration needs the shared T1118 control and T1120 design drawing.
+- 2026-12-24T00:34Z T1118 reports a synthetic pinch from Fit across both display scales within 0.032 pixel of its anchor. A command animated back to Fit, and diagonal pans reached all four corners. Kit is rechecking the focused canvas and correcting failed trial expectations before Apps uses the matching build. Physical gestures remain unverified.
