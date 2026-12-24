@@ -1853,12 +1853,12 @@ export const native = {
    *  this update: its start, its end, so many points from its start, or a template list's row by
    *  key (`ScrollPlace` says how each lands). Called from a layout effect, it travels with the
    *  commit that changed the rows. */
+  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
   /** Zooms a `zoomable` scroll area, about a place of it (its own points) or its middle. */
   zoomTo: (n: HostNode, zoom: Zoom, about?: readonly [number, number]) => { ops.push(["zt", n.id, zoom, about ?? null]); scheduleFlush(); },
   /** Where a `zoomable` scroll area is going, or stands; `fit` is the scale that shows all of the
    *  content, and `commands` how many `zoomTo` it has carried out. `null` before it is drawn. */
   zoom: (n: HostNode) => request<ZoomTarget | null>({ op: "zoom", id: n.id }),
-  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
    *  fully visible. At once, in the frame that draws this update: called from a layout effect, it

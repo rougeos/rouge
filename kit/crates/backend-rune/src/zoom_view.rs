@@ -15,7 +15,7 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -23,7 +23,7 @@ use kit_core::NodeId;
 use kit_core::protocol::Event;
 use kit_core::tree::Node;
 use kit_core::zoom_view::{Telling, View, Zoom, Zoomable};
-use rune::{El, GesturePhase, Live, MagnifyEvent, OverscrollBehavior, ScrollPos, ScrollSource, Spring, Tx, WheelEvent, col, el};
+use rune::{El, GesturePhase, Live, MagnifyEvent, OverscrollBehavior, ScrollPos, ScrollSource, Spring, Tx, WindowEvent, col, el};
 use serde_json::{Value, json};
 
 use crate::live::shared;
@@ -47,7 +47,7 @@ struct Element {
     asked: Option<[f32; 2]>,
     /// The content as last drawn, in window points.
     drawn: Live<[f32; 4]>,
-    /// Two fingers pan it.
+    /// Two fingers pan it, or rest on it since they did.
     is_held: bool,
     /// How many commands of the app's were carried out.
     commands: u64,
@@ -115,6 +115,8 @@ impl Element {
 static ELEMENTS: LazyLock<Mutex<HashMap<(bool, NodeId), Element>>> = LazyLock::new(Default::default);
 /// Changes with each layout that a view asks for, which no version in the tree sees.
 static REVISION: AtomicU64 = AtomicU64::new(0);
+/// Two fingers scroll, wherever, and have not lifted.
+static FINGERS: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static PIXEL: Cell<f32> = const { Cell::new(1.0) };
@@ -217,11 +219,6 @@ pub(crate) fn view(e: El, id: NodeId, content: El) -> El {
                 tx.live_only();
             }
         })
-        .on_wheel(move |_: &mut Host, w: WheelEvent, tx: &mut Tx| {
-            tx.live_only();
-            held(k, &w);
-            false
-        })
         .on_magnify(move |_: &mut Host, m: MagnifyEvent, tx: &mut Tx| {
             if !magnified(k, &m, tx) {
                 tx.live_only();
@@ -243,6 +240,7 @@ fn scrolled(k: (bool, NodeId), pos: &ScrollPos) {
         } else {
             e.view.panned(by.map(|d| -d));
             e.asked = None;
+            e.is_held = FINGERS.load(Ordering::Relaxed) && pos.source == ScrollSource::Direct;
             e.telling.moved();
             rests(k.1, REST);
         }
@@ -271,16 +269,20 @@ fn scrolls_there(k: (bool, NodeId), tx: &mut Tx) -> bool {
     e.built != e.view.laid()
 }
 
-/// A movement of two fingers over it, or of the wheel, which goes on to the scrolling.
-fn held(k: (bool, NodeId), w: &WheelEvent) {
-    if w.notch || !w.precise || w.momentum {
-        return;
-    }
-    if let Some(e) = elements().get_mut(&k) {
-        e.is_held = w.phase != GesturePhase::Ended;
-        if !e.is_held {
-            rests(k.1, REST);
+/// Whether fingers scroll, from the window's own events (platform.rs): what scrolls is not told
+/// when they lift without moving on.
+pub(crate) fn fingers(ev: &WindowEvent) {
+    match ev {
+        WindowEvent::Wheel { phase: GesturePhase::Began, .. } => FINGERS.store(true, Ordering::Relaxed),
+        WindowEvent::Wheel { phase: GesturePhase::Ended, .. } | WindowEvent::PointerLeft { .. } => {
+            FINGERS.store(false, Ordering::Relaxed);
+            for ((is_window, id), e) in elements().iter_mut() {
+                if *is_window && std::mem::take(&mut e.is_held) {
+                    rests(*id, REST);
+                }
+            }
         }
+        _ => {}
     }
 }
 
@@ -311,6 +313,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
         tx.stop_scroll(e.key.clone());
         e.view.pinch(place, scale, at);
         e.telling.moved();
+        e.is_held = false;
         due().remove(&k.1);
     }
     if m.phase != GesturePhase::Ended {
@@ -321,7 +324,9 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
     let drawn = (e.view.scale(), e.view.at());
     e.view.let_go(place);
     e.asked = None;
-    let comes_back = drawn != (e.view.scale(), e.view.at());
+    // From past a limit or an edge. Under a pixel, to a whole one, is no way to wait for.
+    let far = [0, 1].map(|i| (drawn.1[i] - e.view.at()[i]).abs());
+    let comes_back = drawn.0 != e.view.scale() || far.iter().any(|d| *d > PIXEL.get());
     e.show(true);
     rests(k.1, if comes_back { WAY } else { REST });
     lay_out();

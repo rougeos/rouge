@@ -52,12 +52,10 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     if crate::busy::hold_on() {
         rune::set_input_hold(crate::busy::hold_verdict);
     }
-    // Our scrolling on macOS (the system's momentum is dropped), and the scroll recorder
-    // (scroll_record.rs), both see each scroll event here; so does the hold trace (busy.rs,
-    // `KIT_HOLD_TRACE`), each discrete input.
-    if cfg!(target_os = "macos") || scroll_record::enabled() || crate::rows::watches_drawn() || crate::busy::hold_trace() {
-        app = app.on_window_event(on_scroll_event);
-    }
+    // Our scrolling on macOS (the system's momentum is dropped), a view that zooms (zoom_view.rs,
+    // when the fingers lift) and the scroll recorder (scroll_record.rs) all see each scroll event
+    // here; so does the hold trace (busy.rs, `KIT_HOLD_TRACE`), each discrete input.
+    app = app.on_window_event(on_scroll_event);
     if scroll_record::enabled() {
         app = app.on_frame_presented(scroll_record::presented).on_visibility(scroll_record::visibility);
     }
@@ -125,6 +123,9 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     #[cfg(not(target_os = "macos"))]
     let os_momentum = false;
     scroll_record::event(ev, os_momentum);
+    if !os_momentum {
+        crate::zoom_view::fingers(ev);
+    }
     crate::rows::note_button(ev);
     if crate::busy::hold_trace()
         && let Some(kind) = discrete(ev)

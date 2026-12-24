@@ -177,13 +177,19 @@ impl View {
         s.clamp(min, max)
     }
 
-    /// The place nearest to `at` that content at `scale` may have.
+    /// The place nearest to `at` where content at `scale` rests: on a whole pixel where it is
+    /// centered, so that content at its own size is as sharp there as anywhere.
     fn held(&self, scale: f32, at: [f32; 2]) -> [f32; 2] {
+        let at = self.bounded(scale, at);
+        [0, 1].map(|axis| if self.fits(axis, scale) { (at[axis] / self.pixel).floor() * self.pixel } else { at[axis] })
+    }
+
+    /// The place nearest to `at` that content at `scale` may have.
+    fn bounded(&self, scale: f32, at: [f32; 2]) -> [f32; 2] {
         [0, 1].map(|axis| {
             let (port, inset, content) = (self.port[axis], self.is.inset, self.is.size[axis] * scale);
             if self.fits(axis, scale) {
-                // On a whole pixel, so that content at its own size is as sharp centered as not.
-                ((port - content) / 2.0 / self.pixel).floor() * self.pixel
+                (port - content) / 2.0
             } else {
                 at[axis].clamp(port - inset - content, inset)
             }
@@ -281,7 +287,7 @@ impl View {
 
     /// Two fingers took the content at `place` of the view, where it was drawn `scale` large at `at`.
     pub fn pinch(&mut self, place: [f32; 2], scale: f32, at: [f32; 2]) {
-        let held = self.held(scale, at);
+        let held = self.bounded(scale, at);
         (self.scale, self.at) = (scale, at);
         self.pinch = Some(Pinch {
             asked: self.asked(scale),
@@ -298,7 +304,7 @@ impl View {
         self.pinch = Some(p);
         self.scale = self.stretched(p.asked);
         let free = View::with_point(p.point, place, self.scale);
-        let held = self.held(self.scale, [0, 1].map(|axis| free[axis] - p.slack[axis]));
+        let held = self.bounded(self.scale, [0, 1].map(|axis| free[axis] - p.slack[axis]));
         self.at = [0, 1].map(|axis| held[axis] + p.slack[axis]);
         self.zoom = Zoom::Scale(self.scale);
     }
@@ -419,7 +425,10 @@ mod tests {
             v.pinched(1.02, [486.0, 225.0]);
             assert!(v.scale() > last);
             last = v.scale();
-            near(&[View::point([486.0, 225.0], v.scale(), v.at())[0]], &[648.0]);
+            // Up and down it is centered until it is taller than the view, on no whole pixel: that
+            // would shake it by half of one.
+            let under = View::with_point([648.0, 270.0 + 2.0 / 3.0], v.at(), -v.scale());
+            assert!((under[0] - 486.0).abs() < 0.01 && (under[1] - 225.0).abs() < 0.15, "{under:?}");
         }
         v.pinched(1.5 / v.scale(), [486.0, 225.0]);
         v.let_go([486.0, 225.0]);
