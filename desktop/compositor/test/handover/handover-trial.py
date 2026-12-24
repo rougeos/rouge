@@ -443,7 +443,7 @@ def gone(opts):
         put(f"{opts.gone}/enabled", "1")
         back = until(lambda: set(glob.glob("/dev/dri/card*")) - before, 5)
         out("udevadm", "settle")
-        card = back.pop() if back else card
+        card = min(back) if back else card
         order_vt(c.vt)
         until(lambda: active_vt() == c.vt, 3)
         said = c.start(card, "gradient")
