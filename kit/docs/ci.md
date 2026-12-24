@@ -718,6 +718,11 @@ a release build with the default features, against the pinned renderer, with the
 prints the compiler's `error` lines as FAIL lines (`ci status` shows them); otherwise it prints
 one PASS line with the time and the kind of file made (a Mach-O arm64 library).
 
+Its checks, here and on macOS 27, run on the Node we ship, 26.15.0 (T465): `tests/ci/node-mac` fetches
+it from nodejs.org right after the checkout, holds it to its sha256 and puts it first on PATH, in 5 s.
+The images' own are Node 22 on macOS 15 and 24 on macOS 27. The checks take as long as with those
+(runs 51484563128 and 51486172687, 2026-12-24).
+
 What it covers: everything of ours that is compiled for macOS into the native module (the
 `#[cfg(target_os = "macos")]` code of the backend and the node host, and the renderer's macOS
 code at the pin), and the link against the system frameworks. Then one check runs a window
