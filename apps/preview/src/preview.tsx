@@ -304,7 +304,13 @@ export const Preview: FC<PreviewProps> = props => {
     </CommandWindow>
   );
   return onClose ? (
-    <Window title={title} isLoading={result.kind === "loading"} initialContentSize={result.contentSize} onClose={onClose}>
+    <Window
+      title={title}
+      isRestorable={false}
+      isLoading={result.kind === "loading"}
+      initialContentSize={result.contentSize}
+      onClose={onClose}
+    >
       {viewer}
     </Window>
   ) : viewer;
