@@ -449,6 +449,10 @@ def gone(opts):
         said = c.start(card, "gradient")
         again = bool(back) and shows(c, card)
         say(f"   started again on {card}: {said}; {'its picture is on it' if again else 'NO PICTURE'}")
+        if not again:
+            say(f"      terminal {active_vt()} in front, its own {c.vt}; the card shows {picture(text(f'/sys/kernel/debug/dri/{re.sub(r'[^0-9]', '', card)}/state'))}")
+            for line in c.lines()[-8:]:
+                say(f"      {line}")
         out("systemctl", "stop", c.unit)
         if not (seen and ended and took < 1 and (result, status) == ("exit-code", "1") and said_why and again):
             failed += 1
