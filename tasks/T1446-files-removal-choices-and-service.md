@@ -5,8 +5,8 @@ status: in-progress
 owner: Files removal agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:39Z
-blocked: Signed controller change and offline replay ready for Apps review. T770 remains open.
+updated: 2026-12-24T12:43Z
+blocked: Run 51587480401 started at 12:43:21 UTC on 54f07c753. Both Linux checks and a comparison on main after T1435 are pending. Check by 13:43 UTC.
 parent: T771
 ---
 
@@ -32,3 +32,7 @@ Check how the current removal controller distinguishes uncertain size from permi
 - 2026-12-24T12:38Z Signed local work branch kit/t1446-files-removal-capability at 54f07c753 on 080c3257c. The SSH signature matches the commit contents. Git lacks a configured signer list for identity verification. No push, workflow, OS operation or visual change.
 - 2026-12-24T12:38Z blocked: Signed controller change and offline replay ready for Apps review. T770 remains open.
 - 2026-12-24T12:39Z I verified the signature against the configured signing key and read the controller, both sender checks and the new tests at 54f07c753. Strict types and all 48 tests passed again. In fifteen replays the thirteen questions changed only whether deletion was offered. All calls and outcomes matched the previous reading.
+- 2026-12-24T12:43Z unblocked
+- 2026-12-24T12:43Z I will check the reviewed change on the branch that follows T1435. It can run independently without interrupting the parent run. Compare with main only after the Open and thumbnail changes.
+- 2026-12-24T12:43Z Pushed the reviewed revision 54f07c753 at 12:43 UTC. The wait ends at 13:43 UTC.
+- 2026-12-24T12:43Z blocked: Run 51587480401 started at 12:43:21 UTC on 54f07c753. Both Linux checks and a comparison on main after T1435 are pending. Check by 13:43 UTC.

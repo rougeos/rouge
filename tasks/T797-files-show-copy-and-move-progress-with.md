@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T11:50Z
+updated: 2026-12-24T12:45Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t1421-files-transfer-results: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
@@ -113,3 +113,5 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T11:43Z T1420 reproduced a missing result in the proposed interaction. Collapse the group, close the browser and finish the last active copy. The queue still holds the three warnings. T1421 will keep them visible and separate dismissal from minimizing.
 - 2026-12-24T11:50Z preview: canvas kit/t1421-files-transfer-results: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
 - 2026-12-24T11:50Z T1421 at 2f1df707e. Reviewed the active, grouped and separate examples in both appearances. Close affects the group, including its scrolling rows, while leaving the separate copy alone. At compact size a separate window overlaps rows but leaves the other title and scroll controls visible. The live integration stays with T856.
+- 2026-12-24T12:45Z On 6f1f9640f I ran all 54 transfer meter and queue tests. The two slow-volume records first gave 3.64 and 20 MiB/s together at 1.2 seconds. The combined reading was 23.64 MiB/s. When the faster copy began finalizing the total fell to the other copy’s 4.25 MiB/s.
+  - The four short arm64 copies in T1447 gave no measured interval. Keep their speeds absent instead of showing zero. This checks the numbers independently of how the window displays them.
