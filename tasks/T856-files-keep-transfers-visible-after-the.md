@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:21Z
+updated: 2026-12-24T03:32Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -108,3 +108,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T23:30Z T1103 now has the reviewed session binding ready for joint checks. Real transfer commands still require a reachable Quit question even with all browser windows closed. Host and window timing in the trials were controlled.
 - 2026-12-24T03:21Z The reviewed T1196 change keeps the selection private until admission. The remaining measured delay is in the progress reader. In one Linux arm64 run the first read of 100,000 items took 111 ms and the next during closing took 71 ms. The overlapping acknowledgment took 229 ms.
   - Keep the last good result visible and preserve conflict and rate semantics when improving that path. The installed handoff still needs T797, Kit and OS.
+- 2026-12-24T03:32Z T1201 review confirmed a 57 ms response with the three mounted React hooks, but 285 to 308 ms forcing the same three groups to update synchronously at 100,000 jobs. No tested alternative was reliably faster without a regression.
+  - Measure acknowledgment at the native handoff, including a late stop during admission. Keep one shared subscription and avoid asking closed windows to read all canceled rows.

@@ -16,6 +16,8 @@ T1018 follows the next Kit changes through the existing screens. Check scrolling
 
 T1180 checks existing windows and design previews against the new Kit window rules. Start with Quick Look, its shadow and how Escape reaches it in a file dialog.
 
+T1204 reviews the existing screens and previews against Kit’s changes to displaying large pictures and routing Edit commands to the field with focus.
+
 In T1134 keep looking for an unreadable folder while letting the window rest between changes. T1086 found that repeating the same error every two seconds kept Files from releasing idle memory.
 
 With Kit in T1132, check the published Apps decisions against the index. Keep refinements such as the limits on who sees account totals linked in both directions.
@@ -50,6 +52,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1010 follows the first page of a PDF through the same Files path. Check a switch between documents and a replacement under the same name while a page is loading.
    - T1057 showed that Quick Look can read the first PDF page through Preview’s reader. T1062 asks which PDF controls belong in Quick Look (Q163). Keep the image motion review independent.
    - **Copy and move progress (T797).** Show speeds. Compare a collapsed summary, a shared window and separate transfer windows. Measure per-transfer and combined rates in T798. T814 keeps one queue across these views. In T846 pass the original item to Kit T834 before each queued move and report any refusal without copying or deleting the source. In T848 bind a transfer to the selected entry and both displayed folders before adding it to the queue. Kit T800 covers copy progress and cancellation alongside the existing T726 same-volume move.
+   - T1203 checks which files survive a full destination and a later retry. T617 can restore space while a transfer error is still visible.
    - T911 corrects the first speed reading when Kit reports zero and the current byte count together. Check individual and combined speeds against elapsed copy time.
    - In T962 replay Kit’s measurements on slow disks (T914). Check what people see between updates and when the last write is waiting for confirmation.
    - In T1020 read live speeds from the same queue in the collapsed summary, the combined window and each separate view. An empty file must never hide the speed of another transfer. Keep the example windows in T797 available for review.
@@ -227,6 +230,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T924 tried reading only the summaries the list needs. Kit T926 covers scrolling and revealing a selected note outside the loaded range. Keep editing and writes from a second controller visible to both readers in one cycle.
   - T969 found that a second reader changing the selection could prevent Retry from saving an edit. In T970 keep the latest draft available as a copy. One recovery must produce only one copy, even if an old action fires again.
   - T974 found a rejected edit can be lost if Close arrives before React renders. Register unfinished work at the failed write in T978. Keep the editor open through the decision and reveal only the draft count to the session.
+  - T1202 checks that Notes can retry the latest edit after the library runs out of space. T617 can make space available again while the editor is still open.
   - A forced end can still lose the rejected text. T977 asks whether Notes should try a separate private recovery file after a failed write (Q526).
 - Settings storage (T802) shows what uses space by app, file and user, with OS accounting in T803. T813 calculates the account breakdown and ranks apps and files. T831 checks which categories have complete readings and distinguishes an account installation from the copy in the system image. Keep shared runtimes and unmatched usage separate. Coordinate the Storage pane with Kit T372.
   - In T805 the owner chose one Other People total for ordinary accounts and individual totals for administrators ([D526](../decisions/D526-storage-by-account.md)). Check both replies with OS T803.
