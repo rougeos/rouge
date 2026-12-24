@@ -5,7 +5,7 @@ status: in-progress
 owner: t517-blur-share
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T03:20Z
+updated: 2026-12-24T04:09Z
 ---
 
 ## Goal
@@ -36,3 +36,7 @@ The costly path is our own fork commit (the CPU painter drawing a backdrop blur 
   - Whole frames that drew a buffered backdrop blur, as a share of the suite's wall time (ceiling): behaviour-1 0.6%, behaviour-2 0, behaviour-3 4.3%, behaviour-4 0, conformance 0.4%, unit-pictures 1.0%.
   - behaviour-3 is not the longest suite; its frames are mostly the Messages and materials test windows.
   - My summary script misread its own lines; re-summed from the raw logs, no re-run needed. Second round started as the repeat, with the canvas's Messages field clicked (it did not blink as opened).
+- 2026-12-24T04:09Z Second round (the repeat) read: all six suites within 2% of the first in every figure.
+  - Share of suite wall, all frames that drew such a buffer: behaviour-1 0.56%, -2 none, -3 4.3%, -4 none, conformance 0.45%, unit-pictures 1.0%.
+  - The canvas swept twice, 343 entries at scale 1: no entry at rest draws such a buffer.
+  - Still open: the Messages entry with its message field in use; one more short job.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:58Z
+updated: 2026-12-24T04:20Z
+blocked: waits for the seventh tree's landing
 parent: T1156
 ---
 
@@ -43,3 +44,4 @@ Agree with OS on the answer for List and Look. Carry the difference between a co
   - New: every answer recorded from the service (os/tests/apps-service-answers) is read, and nothing in it is lost as not known.
   - 13 tests pass on the Mac, none skipped; three faults put in the reader are each seen by both tests.
   - Only a test changed, so no hosted run was made.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing

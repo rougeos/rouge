@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:36Z
+updated: 2026-12-24T04:14Z
 parent: T664
 ---
 
@@ -79,3 +79,8 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
   - The fifth, a held key's repeats let through, could not be judged: a held Return in a field is one submit already. The check now holds a key that the app listens for.
   - On sway no second press reached the window below. The check now moves the pointer by a point first, as a hand does.
   - A third job (gh-51501834551, 756ee211a) runs these, and the parts that the change touches.
+- 2026-12-24T04:14Z The third job (gh-51501834551, 756ee211a): the new check passes three times on sway and on our compositor, and so do the 25 parts the change touches (669 checks, 0 failed). A held key's repeats let through now turn it red.
+  - One fault was not caught this time: a first click not held to the pointer. So I looked for why.
+  - A press and the keyboard that our compositor gives after it can be read in one go. The keyboard was then handled first, and the click was held to its half second.
+  - For a person that meant: a first click on an inactive window could be refused though the pointer had rested there. It never confirmed what it should not.
+  - Repaired in c57de5d46: what counts is which of the two came first. A fourth job (gh-51507358598) runs it four times, and three times with the fault.

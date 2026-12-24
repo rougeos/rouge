@@ -5,7 +5,8 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:09Z
+updated: 2026-12-24T04:20Z
+blocked: waits for the seventh tree's landing
 ---
 
 ## Goal
@@ -42,3 +43,4 @@ The kit coordinator, 2026-12-23: if it is the runner, the check must not judge a
 - 2026-12-24T00:09Z The second form on Linux arm64 (gh-51467148921): 5 rounds without a fault, 84 PASS each; the size told too late, 22 of 22 cases red; the window shown too early, 4 of 22 red.
   - Offered to the kit coordinator: kit/t1111-first-size, 7a4e7be88. No full run was made on it, and no start in the 28 rounds on macOS 27 was slow enough to need the new rule; it was tried on the three red starts recorded before, and takes each as a busy machine.
 - 2026-12-24T00:09Z checked: A start too late for the hold is UNJUDGED with its measured times, and a window that shows its loading state too early is still red
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing

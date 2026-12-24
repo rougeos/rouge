@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:41Z
+updated: 2026-12-24T04:10Z
 preview: page GTK apps at our size
 ---
 
@@ -181,3 +181,12 @@ Lean: 1
   - As shipped it is off and makes nothing. On, both style files and the switch are there before a stand-in for the compositor starts.
   - It can write nowhere else in the home folder. One that hangs is ended after 5 s, and the compositor starts all the same.
   - Not tried: the unit in an image.
+- 2026-12-24T03:54Z Seven real apps in their Flatpak sandboxes under the new rule, off and on, at scale 1 and 2 (arm64)
+  - Three quarters with the switch on: a GTK 4 app, two libadwaita apps, a GTK 3 app. Their own size: a Qt app, Firefox, Chromium. With the switch off all seven keep their size.
+  - gedit's title is as wide as before (128 and 130 px) with its controls at our size, so its text stays as large as it was.
+  - 26 faults put in one at a time are all caught. One had been caught for the wrong reason, which showed a check that was missing: the switch changed between an app's connection and its first window. It is there now.
+  - The branch stands on top of T1119's (8149b53fd). The full run 51504356041 is under way.
+  - Not tried: a real screen, real apps on x86_64, the unit in an image, and the base's own way to give the two files (T1188).
+- 2026-12-24T04:10Z Full run 51504356041 on 8149b53fd (T761 on top of T1119, switched off) is green.
+  - 5,612 checks pass, 0 fail, 0 unjudged, on arm64. The workflow skips x86_64 on a branch.
+  - `app_scaled` ran in both renderers, 0 failed.

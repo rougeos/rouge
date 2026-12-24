@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:42Z
+updated: 2026-12-24T04:15Z
 ---
 
 ## Goal
@@ -186,3 +186,14 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - That a window leaves 1 kB is shown on x86_64 only; on arm64 one reading is not that exact.
   - Next: a check with two windows that spell check and a drag inside an app stay with their own window, which 'Done when' 2 asks for. Agreed with the coordinator.
   - The test PC is read once the seventh tree is in an image.
+- 2026-12-24T03:57Z Two checks with two windows are written, on kit/t820-own (ce4261f2d), and run for the first time now.
+  - Spelling: a word is marked, and one is corrected, in the window it was typed in, and the other draws nothing for it; both go on when one window closes.
+  - A drag: it moves the knob of its own window and tells that one alone; it goes on when the other window closes; when its own goes in the middle of it, the other's knob is dragged as before.
+  - Each is tried with a fault of its kind as well.
+  - Found on the way, in the inspect interface only: asked how a dragged element stands, it looked by the element's name in all windows, and could answer for the wrong one. Repaired on the same branch.
+- 2026-12-24T04:06Z A window that belongs to another (`<Window parent>`) is no longer what a launch is answered with when the handler names none (kit/t820-own).
+  - The handler's own windows are looked through without those; one named by its `id` still comes forward.
+  - A plain test holds it, seen to fail before the repair; the package's 171 tests pass.
+- 2026-12-24T04:15Z The first run of the two new checks, spelling and a drag that stay with their own window (gh-51504861601, arm64): it compiles, and all but one line pass.
+  - On our compositor the first slip is not corrected, in every run. I take it for the check typing eight letters before the lists of corrections are loaded, which the framework says it leaves alone; not proven yet, so the next run measures the loading.
+  - Of the three faults put in, two are seen. The third showed that a window closed by the person kept a few bytes for each text field; repaired (59b505fa9), and the next run puts the fault in again.

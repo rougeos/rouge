@@ -5,7 +5,8 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:40Z
+updated: 2026-12-24T04:20Z
+blocked: waits for the seventh tree's landing
 ---
 
 ## Goal
@@ -160,3 +161,4 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
 - 2026-12-24T03:40Z reworded item 1 of 'Done when'; it was: An app with its window open and nothing to do gets one collection, and no second one until it has worked again
 - 2026-12-24T03:40Z reworded item 3 of 'Done when'; it was: It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
 - 2026-12-24T03:40Z Taken by the coordinator into the seventh tree (98fa85581, the spec's line in 373ed10af). The coordinator rewords items 1 and 3 to what was found and closes the task when the tree lands. No work is under way here; the rule's three branches stay as trials.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing

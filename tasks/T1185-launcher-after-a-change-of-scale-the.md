@@ -5,7 +5,8 @@ status: in-progress
 owner: t1185-launcher-scale
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T03:00Z
+updated: 2026-12-24T04:20Z
+blocked: waits for the seventh tree's landing
 ---
 
 ## Goal
@@ -44,3 +45,4 @@ The check launcher.right-at-another-scale passes over the fault: the color it ta
   - Head 4a061ef84 on kit/t1185-launcher-scale, on kit/t1068-on-g 2cf05c8d1. Ready for the coordinator.
 - 2026-12-24T03:00Z checked: Checked by the coordinator and on main
 - 2026-12-24T03:00Z unchecked: Checked by the coordinator and on main
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing

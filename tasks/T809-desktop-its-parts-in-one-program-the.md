@@ -1,12 +1,11 @@
 ---
 id: T809
 title: Desktop: its parts in one program, the menu bar first
-status: in-progress
+status: done
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:47Z
-blocked: Finished on this side: waits for the kit coordinator to close it.
+updated: 2026-12-24T03:53Z
 ---
 
 ## Goal
@@ -163,3 +162,10 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - Not read: the shipped program killed and then its launcher opened (the check does that with the test build), and the restart time and the memory on the test PC with two parts. The 428 ms and the 340 MB there are with the bar alone.
   - Nothing is left to build here. Ready for the kit coordinator to close.
 - 2026-12-24T03:47Z blocked: Finished on this side: waits for the kit coordinator to close it.
+- 2026-12-24T03:53Z done
+
+## Result
+
+The menu bar and the launcher run as one program on main (sixth tree, b6fe0bf4e). Killed, the program is back with the bar in 469 ms and no window moves; a part that keeps failing is left out and the rest stays.
+
+On the test PC the desktop took 340 MB in place of 422 with the same three apps, with the bar alone in the program. The reading with both parts, and of a restart there, is on the OS coordinator's list.
