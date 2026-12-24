@@ -181,7 +181,7 @@ The program is never ended then either.
 - **From a letter to its results:** from the same event time to the first frame on the screen that has
   both the letter and its results, with the framework's record of drawn frames (as `key_delay.py` does).
 - **With 40 and 500 apps.** Without a graphics card on a hosted runner. With one on the test PC, by the
-  base system's coordinator.
+  base system's coordinator, with one command: `kit/tests/bench/launcher_lab.py`.
 - **Targets,** from the design: one frame at the median, two at the 95th percentile, for both. The key meets
   them. A letter does not yet, without a graphics card: the first one takes three frames, and a later one
   one at the median and three at the 95th percentile.
