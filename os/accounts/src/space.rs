@@ -1261,22 +1261,66 @@ pub fn strays(user: &str) -> usize {
 }
 
 /// Commit the running transaction of the file system `dir` is on, and wait
-/// for it (BTRFS_IOC_START_SYNC, then WAIT_SYNC): its metadata and
+/// for it (`begin_commit`, then BTRFS_IOC_WAIT_SYNC): its metadata and
 /// superblocks, no file data (spec 26 section 10, "The shrink's commit").
 pub fn commit(dir: &File) -> Res<()> {
-    const START_SYNC: libc::c_ulong = 0x8008_9418;
     const WAIT_SYNC: libc::c_ulong = 0x4008_9416;
-    let mut id: u64 = 0;
-    // SAFETY: both ioctls take one u64.
-    unsafe {
-        if libc::ioctl(dir.as_raw_fd(), START_SYNC, &mut id) != 0 {
-            return Err(format!("commit: {}", std::io::Error::last_os_error()));
-        }
-        if libc::ioctl(dir.as_raw_fd(), WAIT_SYNC, &id) != 0 {
-            return Err(format!("commit: {}", std::io::Error::last_os_error()));
-        }
+    let id = begin_commit(dir)?;
+    // SAFETY: the ioctl reads one u64.
+    if unsafe { libc::ioctl(dir.as_raw_fd(), WAIT_SYNC, &id) } != 0 {
+        return Err(format!("commit: {}", std::io::Error::last_os_error()));
     }
     Ok(())
+}
+
+/// How long a commit may take to begin before it is asked for again; twice
+/// as long after each further request.
+const COMMIT_AGAIN: Duration = Duration::from_millis(200);
+
+/// Ask for the commit (BTRFS_IOC_START_SYNC) and wait until it has begun.
+/// Returns the transaction's id.
+///
+/// btrfs commits in a thread of its own. While that thread still writes the
+/// commit before, it does not hear the request, and then sleeps until its
+/// next regular round, up to 30 s later; the caller waits in the kernel
+/// meanwhile, here under the space lock (T1107). A second request wakes it.
+/// So each request has a thread, and one more is made while the commit has not
+/// begun. A request returns once its commit has begun or failed, and all of
+/// them have when this returns: none is left behind on `dir`. Once the commit
+/// has begun nothing more is asked, but for a request that left in that same
+/// moment and met the next transaction: it is made heard like the first.
+fn begin_commit(dir: &File) -> Res<u64> {
+    const START_SYNC: libc::c_ulong = 0x8008_9418;
+    let ask = || {
+        let mut id: u64 = 0;
+        // SAFETY: the ioctl writes one u64.
+        match unsafe { libc::ioctl(dir.as_raw_fd(), START_SYNC, &mut id) } {
+            0 => Ok(id),
+            _ => Err(format!("commit: {}", std::io::Error::last_os_error())),
+        }
+    };
+    std::thread::scope(|s| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let another = || {
+            let tx = tx.clone();
+            std::thread::Builder::new().name("commit".into()).spawn_scoped(s, move || tx.send(ask())).is_ok()
+        };
+        let (mut out, mut wait, mut first) = (usize::from(another()), COMMIT_AGAIN, None);
+        while out > 0 {
+            match rx.recv_timeout(wait) {
+                Ok(r) => {
+                    first.get_or_insert(r);
+                    out -= 1;
+                }
+                Err(_) => {
+                    out += usize::from(another());
+                    wait *= 2;
+                }
+            }
+        }
+        // No thread to be had: asked for from this one.
+        first.unwrap_or_else(ask)
+    })
 }
 
 // --- the partition and the open folders --------------------------------------
@@ -3196,6 +3240,59 @@ mod root {
         let b = std::fs::read(path).unwrap();
         let chunk: Vec<u8> = (0..M as u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
         b.len() as u64 >= n - n % M && b.chunks(M as usize).all(|c| c == &chunk[..c.len()])
+    }
+
+    /// Leaves btrfs's own thread writing a commit of the partition, with
+    /// something new to commit: a commit asked for now is not heard.
+    fn busy_committing(d: &File) {
+        std::fs::write(format!("{}/a", folder::IMAGES), "a").unwrap();
+        begin_commit(d).unwrap();
+        std::fs::write(format!("{}/b", folder::IMAGES), "b").unwrap();
+    }
+
+    // T1107: a commit that btrfs's own thread did not hear is asked for
+    // again, and not waited for until that thread's next round (30 s).
+    #[test]
+    #[ignore = "root, private mount namespace, btrfs"]
+    fn a_commit_that_was_not_heard_is_asked_for_again() {
+        let _t = Torn(setup("commit", "2G"));
+        let d = File::open(folder::IMAGES).unwrap();
+        let mut again = 0;
+        for i in 0..50 {
+            busy_committing(&d);
+            let t0 = Instant::now();
+            commit(&d).unwrap();
+            assert!(t0.elapsed() < Duration::from_secs(5), "commit {i} took {:?}", t0.elapsed());
+            again += usize::from(t0.elapsed() >= COMMIT_AGAIN);
+        }
+        eprintln!("{again} of 50 commits were not heard at first");
+        assert!(again > 0, "every commit was heard at once: this test shows nothing");
+    }
+
+    // The same as the person meets it: the 5 s pass waits for such a commit
+    // with the space lock held, and an account is made and signed in to.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_creation_and_a_sign_in_beside_a_commit_that_was_not_heard() {
+        let _t = Torn(setup("commit-signin", "6G"));
+        let d = File::open(folder::IMAGES).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|s| {
+            // Ends when `tx` is dropped, by a failed assertion too.
+            s.spawn(move || while rx.recv_timeout(Duration::from_millis(100)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                busy_committing(&d);
+                rebalance();
+            });
+            let _tx = tx;
+            std::thread::sleep(Duration::from_secs(1));
+            let t0 = Instant::now();
+            let vk = create("ann", 1 << 30);
+            let made = t0.elapsed();
+            sign_in("ann", &vk).unwrap();
+            eprintln!("made in {made:?}, signed in after {:?}", t0.elapsed());
+            assert!(t0.elapsed() < Duration::from_secs(20), "made in {made:?}, signed in after {:?}", t0.elapsed());
+        });
+        plain(&sign_out("ann"));
     }
 
     // D155, the new Part C in miniature: the partition full (data and
