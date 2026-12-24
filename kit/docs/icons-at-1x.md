@@ -57,7 +57,7 @@ At 16 pt the stem spreads over three columns (20%, 90%, 10%). The folder's and t
 
 ## Ours against a reference rasteriser
 
-Our icons are compared with the same SVGs rasterised by resvg, at both scales (`packages/components/test/icons-vs-resvg.mjs`, 38 icons): the largest shift of the ink's centre is 0.25 device px at scale 1 and 0.4 at scale 2, and the mean per-pixel difference 0.04. So our icons at scale 1 are as soft as the geometry makes them, no softer, and about as soft as macOS's own symbols.
+Our icons are compared with the same SVGs rasterised by resvg, at both scales (`packages/components/test/icons-vs-resvg.mjs`, 38 icons): the largest shift of the ink's centre is 0.25 device px at scale 1 and 0.4 at scale 2, and the mean per-pixel difference 0.04. So our icons at scale 1, before they were fitted, were as soft as the geometry makes them, no softer, and about as soft as macOS's own symbols. The comparison is made with `KIT_ICON_FIT=0`.
 
 ## Decision
 
