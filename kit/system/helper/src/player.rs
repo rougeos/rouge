@@ -55,6 +55,7 @@ use kit_artwork::song::{Digest, song};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::sync::oneshot;
+use tokio::task::JoinSet;
 use tokio::time::Instant;
 use zbus::message::Type as MessageType;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -67,13 +68,6 @@ use crate::lines;
 use crate::reads::Reads;
 
 const SOURCE: &str = "player.current";
-
-// T1287 TEMPORARY TRACE
-static SIGNALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-fn trace(what: &str) {
-    let t = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
-    eprintln!("TRACE {}.{:06} signals={} {what}", t.tv_sec, t.tv_nsec / 1000, SIGNALS.load(std::sync::atomic::Ordering::Relaxed));
-}
 const PREFIX: &str = "org.mpris.MediaPlayer2";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER_INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
@@ -160,7 +154,6 @@ struct Listed {
 /// Writes the source's state, and again at each change, until the bus goes. The input's end ends
 /// the process from the input's own thread, whatever this one waits for.
 pub async fn run(outside: Outside) {
-    trace("run");
     let outside = Arc::new(outside);
     let (tx, mut input) = channel(MAX_WAITING);
     crate::input::spawn(move |line| tx.blocking_send(line).is_ok(), || std::process::exit(0));
@@ -212,9 +205,6 @@ async fn follow(
         let is_starting = starting.as_ref().is_none_or(|left| !left.is_empty());
         let now = Instant::now();
         if !is_starting {
-            if out.sent_at.is_none() {
-                trace(&format!("first line {}", model.line().json));
-            }
             out.offer(model.line(), now);
             // A change of player supersedes the writes pressed on the one before.
             if writes.shown != model.shown_id() {
@@ -246,7 +236,6 @@ async fn follow(
             // Looked at each time round, so that no number of events puts them off.
             let now = Instant::now();
             for owner in reads.begin(now) {
-                trace(&format!("read begins {owner}"));
                 if owner == BUS {
                     changed_since = Some(HashSet::new());
                     spawn_list(conn, &tx);
@@ -324,7 +313,6 @@ async fn follow(
                                 new.insert(owner);
                             }
                         }
-                        trace(&format!("listed {} new", new.len()));
                         starting.get_or_insert(new);
                     }
                     Err(failure) if starting.is_none() => return Some(failure),
@@ -333,7 +321,6 @@ async fn follow(
                 }
             }
             Some(Event::Read(who, answer)) => {
-                trace(&format!("read handled {} ok={} starting_left={:?}", who.owner, answer.is_ok(), starting.as_ref().map(|s| s.len())));
                 reads.ended(&who.owner);
                 // Not of a player that has gone, nor taken for another on its connection since.
                 if model.is_kept(&who) {
@@ -395,10 +382,7 @@ async fn next(input: &mut Receiver<Vec<u8>>, ends: &mut Receiver<Event>, signals
     let signal = async {
         loop {
             match signals.next().await {
-                Some(Ok(signal)) => {
-                    SIGNALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    break Event::Signal(signal);
-                }
+                Some(Ok(signal)) => break Event::Signal(signal),
                 Some(Err(_)) => {}
                 None => break Event::BusEnded,
             }
@@ -470,7 +454,6 @@ impl BeforeBus {
 /// One try: the session bus, and the signals that are followed on it.
 async fn connect() -> Result<(Connection, Signals), Failure> {
     let conn = bus::connection("session bus", Connection::session()).await?;
-    trace("connected");
     let signals = bus::step("subscribe", subscribe(&conn)).await?;
     Ok((conn, signals))
 }
@@ -484,21 +467,17 @@ async fn subscribe(conn: &Connection) -> zbus::Result<Signals> {
     let seeks = signal().interface(PLAYER_INTERFACE)?.member("Seeked")?.path(PATH)?.build();
     let followed = |rule| MessageStream::for_match_rule(rule, conn, Some(MAX_WAITING));
     let mut signals: Signals = followed(owners).await?.boxed();
-    trace("match owners added");
     for rule in [changes, seeks] {
         // Those followed already are taken meanwhile, since a full queue would hold back the bus's
         // answer; and passed over, since nothing is read yet that they could change.
         let passed_over = async {
-            while signals.next().await.is_some() {
-                SIGNALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
+            while signals.next().await.is_some() {}
             future::pending().await
         };
         let next = future::or(followed(rule), passed_over).await?;
         // All of them end with the bus. One that had ended before would be taken for its end: a race
         // says that it is over when either is, and the other waits.
         signals = signals.race(next).boxed();
-        trace("match added");
     }
     Ok(signals)
 }
@@ -514,22 +493,49 @@ fn spawn_list(conn: &Connection, tx: &Sender<Event>) {
 /// The names of the namespace now, with their owners, until there are more of either than are kept.
 async fn players_now(conn: &Connection) -> zbus::Result<Listed> {
     let names: Vec<String> = conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "ListNames", &()).await?.body().deserialize()?;
+    let mut names = names.into_iter().filter(|name| is_player_name(name));
     let mut players = Vec::new();
     let mut owners = HashSet::new();
-    for (i, name) in names.into_iter().filter(|name| is_player_name(name)).enumerate() {
-        if i == MAX_NAMES || owners.len() > MAX_PLAYERS {
-            return Ok(Listed { players, is_more: true });
+    let mut asked = 0;
+    loop {
+        // The owners are asked for together, as many at once as there are players kept: each answer
+        // waits behind the signals there are for the helper, so that one after another, on a busy bus
+        // and a slow computer, many names take longer than the step is given.
+        let mut asks = JoinSet::new();
+        let mut answers = Vec::new();
+        for (i, name) in names.by_ref().take(MAX_PLAYERS.min(MAX_NAMES - asked)).enumerate() {
+            let conn = conn.clone();
+            asks.spawn(async move { (i, owner_of(&conn, &name).await, name) });
+            answers.push(None);
         }
-        let owner: String = match conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &(&name,)).await {
-            Ok(reply) => reply.body().deserialize()?,
-            // Gone between the two calls.
-            Err(zbus::Error::MethodError(error, ..)) if error.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner" => continue,
-            Err(e) => return Err(e),
-        };
-        owners.insert(owner.clone());
-        players.push((name, owner));
+        if answers.is_empty() {
+            break;
+        }
+        asked += answers.len();
+        while let Some(done) = asks.join_next().await {
+            let (i, owner, name) = done.expect("a call for a name's owner");
+            answers[i] = Some((owner?, name));
+        }
+        // In the list's order, which gives the players their numbers.
+        for (owner, name) in answers.into_iter().flatten() {
+            let Some(owner) = owner else { continue };
+            owners.insert(owner.clone());
+            players.push((name, owner));
+        }
+        if owners.len() > MAX_PLAYERS {
+            break;
+        }
     }
-    Ok(Listed { players, is_more: false })
+    Ok(Listed { players, is_more: names.next().is_some() })
+}
+
+/// Who owns a name of the bus; nobody for one that went since it was listed.
+async fn owner_of(conn: &Connection, name: &str) -> zbus::Result<Option<String>> {
+    match conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &(name,)).await {
+        Ok(reply) => Ok(Some(reply.body().deserialize()?)),
+        Err(zbus::Error::MethodError(error, ..)) if error.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner" => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 fn is_player_name(name: &str) -> bool {
@@ -545,7 +551,6 @@ fn spawn_read(conn: &Connection, tx: &Sender<Event>, outside: &Arc<Outside>, who
             let reply = conn.call_method(Some(who.owner.as_str()), PATH, Some(PROPERTIES), "GetAll", &(PLAYER_INTERFACE,)).await?;
             // The position in it is as of its answer.
             let at = Instant::now();
-            trace(&format!("reply {}", who.owner));
             let body = reply.body();
             zbus::Result::Ok(if kit_artwork::is_too_large(&body) { None } else { Some((body.deserialize()?, at)) })
         })
@@ -565,7 +570,6 @@ fn spawn_read(conn: &Connection, tx: &Sender<Event>, outside: &Arc<Outside>, who
                 Err(Known::No)
             }
         };
-        trace(&format!("read done {} ok={}", who.owner, answer.is_ok()));
         let _ = tx.send(Event::Read(who, answer)).await;
     });
 }
