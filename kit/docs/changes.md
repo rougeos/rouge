@@ -29,11 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
-- **Note. Korean is drawn in a font made to stand beside Inter** (T251, D232). It comes after Inter
-  and before the system's fonts, so Latin letters and digits in a Korean line are still Inter's. Its
-  file is opened with the first Korean text an app draws, and not before.
-  - Nothing to change in an app: name no font for it. A Korean line's width changes a little, so a
-    picture or a width measured with Korean text in it is to be made again.
+- **Note. Thai and Korean are drawn in fonts made to stand beside Inter** (T251, D232). They come
+  after Inter and before the system's fonts, so Latin letters and digits in a Thai or Korean line are
+  still Inter's. Each one's file is opened with the first text in its script an app draws, and not
+  before.
+  - Thai letters are drawn without loops, as in the system's font that drew them until now.
+  - Nothing to change in an app: name no font for them. A Thai or Korean line's width changes a
+    little, so a picture or a width measured with such text in it is to be made again.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

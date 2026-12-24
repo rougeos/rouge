@@ -357,7 +357,7 @@ With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-
 
 ## Fonts
 
-Inter (the interface), its companion for Korean (D232) and Fira Code (code) are committed in `kit/fonts/files/`, with their licence texts. All are under the SIL Open Font License; versions, sources and hashes are in `kit/fonts/README.md`.
+Inter (the interface), its companions for Thai and Korean (D232) and Fira Code (code) are committed in `kit/fonts/files/`, with their licence texts. All are under the SIL Open Font License; versions, sources and hashes are in `kit/fonts/README.md`.
 
 The launcher (`packages/cli/node/launch.mjs`) passes them to every app through `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` and `KIT_FONT_SCRIPTS`. These are core-level settings (`WindowSpec.fonts`), each a `:`-separated list of font files (the last with each file's script before it, `Hang=…`). Monospace text is shaped with ligatures off by the renderer, so Fira Code needs nothing more.
 

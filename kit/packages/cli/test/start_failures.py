@@ -237,7 +237,7 @@ def lone():
     env = {"KIT_ADDON": ADDON,
            "KIT_FONT_INTERFACE": f"{fonts}/InterVariable.ttf:{fonts}/InterVariable-Italic.ttf",
            "KIT_FONT_CODE": f"{fonts}/FiraCode-VF.ttf",
-           "KIT_FONT_SCRIPTS": f"Hang={fonts}/RougeSystemKorean.ttf"}
+           "KIT_FONT_SCRIPTS": f"Thai={fonts}/RougeSystemThai.ttf:Hang={fonts}/RougeSystemKorean.ttf"}
 
     # The default model, a built app: its first frame, and still running after it.
     err_path = os.path.join(WORK, "lone-starts.err")

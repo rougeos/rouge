@@ -6,7 +6,7 @@
     {"key": "ko", "name": "Korean", "text": "한국어의글자시험", "intended": "Rouge System Korean"},
     {"key": "ar", "name": "Arabic", "text": "مرحبابالعالم", "intended": "Noto Sans Arabic"},
     {"key": "he", "name": "Hebrew", "text": "שלוםעולם", "intended": "Noto Sans Hebrew"},
-    {"key": "th", "name": "Thai", "text": "ข้อความภาษาไทย", "intended": "Noto Sans Thai"},
+    {"key": "th", "name": "Thai", "text": "ข้อความภาษาไทย", "intended": "Rouge System Thai"},
     {"key": "hi", "name": "Devanagari", "text": "नमस्तेदुनिया", "intended": "Noto Sans Devanagari"},
     {"key": "emoji", "name": "Emoji", "text": "😀🎉👍🏽🇫🇷❤️", "intended": "Noto Color Emoji"}
   ],

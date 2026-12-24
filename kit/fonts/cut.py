@@ -13,7 +13,7 @@ are the source's. Every name record is ours but the copyright notice, the design
 license, which are the source's. The same source and the same fonttools give the same bytes: the
 file keeps the source's dates.
 
-    cut.py CUT SOURCE.ttf OUT.ttf      makes one file (CUT: korean, thai-looped, thai-loopless)
+    cut.py CUT SOURCE.ttf OUT.ttf      makes one file (CUT: korean, thai)
     cut.py check CUT SOURCE.ttf OUT.ttf   says how a made file differs from its source, and exits
                                        with 1 if a kept character's outline, width or variation
                                        changed, a character is too many or too few, a line metric
@@ -47,15 +47,9 @@ CUTS = {
         "designer": "Hangeul glyphs from Noto Sans CJK (Source Han Sans) by Jang Soo-young and Kang Joo-yeon, "
         "Sandoll Communications; combined and redesigned by Kil Hyung-jin.",
     },
-    "thai-looped": {
+    # The release has two forms of the letters, with their loops and without: this is the one without.
+    "thai": {
         "family": "Rouge System Thai",
-        "source": "ed9a827d151d35bdcecfe70f06d7c72ced3f606496374124bbff18c9cef77911",
-        "keep": None,
-        "theirs": ["Inter Thai", "InterThai"],
-        "about": "The characters Inter lacks, cut from the font the copyright notice names.",
-    },
-    "thai-loopless": {
-        "family": "Rouge System Thai Loopless",
         "source": "669cdbeb5db4f92e2dafb728ade012ac1992da1461ad611d98832ddbf404c063",
         "keep": None,
         "theirs": ["Inter Thai", "InterThai"],

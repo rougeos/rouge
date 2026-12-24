@@ -19,7 +19,7 @@ export const FONT_DIR = resolve(here, "../../../fonts/files");
 export const FONT_FILES = {
   KIT_FONT_INTERFACE: ["InterVariable.ttf", "InterVariable-Italic.ttf"],
   KIT_FONT_CODE: ["FiraCode-VF.ttf"],
-  KIT_FONT_SCRIPTS: ["Hang=RougeSystemKorean.ttf"],
+  KIT_FONT_SCRIPTS: ["Thai=RougeSystemThai.ttf", "Hang=RougeSystemKorean.ttf"],
 };
 /** What the renderer draws with where a role has no file. */
 const WITHOUT = {
