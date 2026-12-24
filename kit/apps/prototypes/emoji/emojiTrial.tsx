@@ -51,8 +51,8 @@ const Missing = tiwi.text`
 export const EmojiTrial: FC<EmojiTrialProps> = props => {
   const { children } = props;
   const { given, chosen, choose } = useEmojiFonts();
-  const loaded = given?.fonts.filter((f) => f.isLoaded) ?? [];
-  const refused = given?.fonts.filter((f) => !f.isLoaded) ?? [];
+  const loaded = given?.filter((f) => f.isLoaded) ?? [];
+  const refused = given?.filter((f) => !f.isLoaded) ?? [];
   const inUse = chosen ?? "";
 
   if (given === undefined) {

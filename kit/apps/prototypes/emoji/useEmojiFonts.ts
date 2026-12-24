@@ -6,9 +6,12 @@ import { useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { emojiFonts, setEmojiFont, type EmojiFonts } from "@rouge-kit/canvas";
 
+/** The choice that names no font, so that each font role draws its own (useBothSizes.ts). */
+export const BY_ROLE = "By role";
+
 export interface EmojiFontsController {
-  /** Undefined where the native module predates the trial. */
-  readonly given: EmojiFonts | undefined;
+  /** The fonts to choose from; undefined where the native module predates the trial. */
+  readonly given: EmojiFonts["fonts"] | undefined;
   readonly chosen: string | undefined;
   readonly choose: (label: string) => void;
 }
@@ -20,5 +23,5 @@ export const useEmojiFonts = controller(function useEmojiFonts(): EmojiFontsCont
     setEmojiFont(label);
     setChosen(label);
   };
-  return { given, chosen, choose };
+  return { given: given?.fonts.filter((f) => f.label !== BY_ROLE), chosen, choose };
 });

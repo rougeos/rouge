@@ -2,7 +2,7 @@
 // trial on its branch, not to land as it is. Lines of 13, 14 and 16 pt drawn off-screen by our
 // renderer for a 2x display (drawn.canvas.tsx), from the font's 48 px images, from the same
 // images shrunk by the sharper filter proposed for the renderer, from its 64 px ones, and from
-// images made at the very size drawn. All are at the size of the Mac's emoji (emoji-build.py). They are pictures, not live text: live text would be
+// images made at the very size drawn. All are at the new size, 84% of the published one (emoji-build.py). They are pictures, not live text: live text would be
 // drawn again from another image when the canvas is zoomed. The pictures are files outside the
 // repository, in the folder KIT_DEV_EMOJI_PICTURES names.
 import { existsSync } from "node:fs";
@@ -60,7 +60,7 @@ export const Sizes = entry("Emoji: 48, 64 or exact-size images, at 13, 14 and 16
   <Layout>
     {existsSync(`${FOLDER}/13-48-light.png`) ? (
       <>
-        <Note><Tr>Each line was drawn by our renderer for a 2x display, then kept as a picture: at actual size in light and dark, and its first six emoji three times larger. View the canvas at 100% on a 2x display, where one pixel of a picture is one pixel of the screen. The exact-size images were made for this page from the 512 px originals, with the same sharper filter. Emoji are now as large as the Mac's: 84% of the size this font is published at.</Tr></Note>
+        <Note><Tr>Each line was drawn by our renderer for a 2x display, then kept as a picture: at actual size in light and dark, and its first six emoji three times larger. View the canvas at 100% on a 2x display, where one pixel of a picture is one pixel of the screen. The exact-size images were made for this page from the 512 px originals, with the same sharper filter. Emoji are at the new size, 84% of the size this font is published at.</Tr></Note>
         {SIZES.map(({ size, side, of48, of64 }) => (
           <Section key={size}>
             <Heading><Tr>{size} pt text: an emoji is {side} pixels</Tr></Heading>

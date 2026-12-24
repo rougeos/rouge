@@ -5,8 +5,10 @@ base system's element takes it. Python's standard library only; the same input g
 
 The pictures are not touched. What changes:
 - Only the 48 and 96 px pictures are kept, of the four sizes published.
-- Emoji are drawn at 41/49 (84%) of their published size, so that a face is as large as in the
-  Mac's emoji font: each size of picture declares a larger em, and the font's em grows with it.
+- Emoji are drawn at 41/49 (84%) of their published size: each size of picture declares a larger
+  em, and the font's em grows with it. A face is then as large as the Mac's from 24 pt up. In
+  smaller text the Mac enlarges its emoji, to 1.25 em up to 16 pt: there a face is about 80% of
+  the Mac's (the published size: about 95%). The owner has not chosen the size yet.
 - An emoji's advance is exactly one em (it was 1.245).
 - The pictures sit 0.11 em higher, as far above and below the baseline as the Mac's.
 - Ascent, descent and the other measures of a line keep their share of the text's size, so that a
