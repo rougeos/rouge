@@ -48,6 +48,9 @@ const REST: u32 = 3;
 pub struct Turn {
     /// The clients are told that they may draw: once in a refresh.
     pub tell: bool,
+    /// Told already, and this pass, which nothing had put off, takes what a client has committed
+    /// since: that client is told now, as it is where no pass waits.
+    pub answer: bool,
     /// None: the pass draws now. Else it is asked for again then.
     pub wait_until: Option<Instant>,
 }
@@ -137,18 +140,20 @@ impl Pace {
         self.aimed = None;
         let (Some(wait), Some((began, next))) = (self.wait(now, frame), self.around(now, frame)) else {
             self.told = None;
-            return Turn { tell: true, wait_until: None };
+            return Turn { tell: true, answer: false, wait_until: None };
         };
         if now < began + wait {
             // Not told here: what a client has just committed is not drawn yet, and a client told
             // now would draw over it. The refresh tells (`tells`), or the pass when it draws.
             self.put_off = Some(began);
-            return Turn { tell: false, wait_until: Some(began + wait) };
+            return Turn { tell: false, answer: false, wait_until: Some(began + wait) };
         }
-        if self.put_off.take() == Some(began) {
+        let was_put_off = self.put_off.take() == Some(began);
+        if was_put_off {
             self.aimed = Some(next);
         }
-        Turn { tell: self.tell(began), wait_until: None }
+        let tell = self.tell(began);
+        Turn { tell, answer: !tell && !was_put_off, wait_until: None }
     }
 
     /// A picture was shown: whether the clients are told now that they may draw. Where passes wait they
@@ -234,23 +239,26 @@ mod tests {
     fn a_pass_draws_as_late_as_it_may() {
         // 3 ms and the margin of 2: three parts of eight, 6 ms before the next refresh.
         let (mut p, r) = after(ms(3));
-        assert_eq!(p.turn(r, FRAME), Turn { tell: false, wait_until: Some(r + ms(10)) });
-        assert_eq!(p.turn(r + ms(4), FRAME), Turn { tell: false, wait_until: Some(r + ms(10)) });
+        assert_eq!(p.turn(r, FRAME), Turn { tell: false, answer: false, wait_until: Some(r + ms(10)) });
+        assert_eq!(p.turn(r + ms(4), FRAME), Turn { tell: false, answer: false, wait_until: Some(r + ms(10)) });
         // No picture was shown at this refresh to tell them: the pass does, as it draws.
-        assert_eq!(p.turn(r + ms(10), FRAME), Turn { tell: true, wait_until: None });
+        assert_eq!(p.turn(r + ms(10), FRAME), Turn { tell: true, answer: false, wait_until: None });
         assert!(!p.shown(r + ms(16), true, FRAME));
         assert_eq!((p.waited, p.late), (1, 0));
         // The next refresh tells the clients again.
         assert!(p.tells(r + ms(16), FRAME, true));
-        assert_eq!(p.turn(r + ms(16), FRAME), Turn { tell: false, wait_until: Some(r + ms(26)) });
+        assert_eq!(p.turn(r + ms(16), FRAME), Turn { tell: false, answer: false, wait_until: Some(r + ms(26)) });
     }
 
     #[test]
     fn what_is_asked_for_after_the_instant_is_drawn_at_once_and_not_counted() {
         let (mut p, r) = after(ms(3));
-        assert_eq!(p.turn(r + ms(14), FRAME), Turn { tell: true, wait_until: None });
+        assert_eq!(p.turn(r + ms(14), FRAME), Turn { tell: true, answer: false, wait_until: None });
         assert!(!p.shown(r + ms(32), true, FRAME));
         assert_eq!((p.waited, p.late), (0, 0));
+        // Told at the refresh, a slower client commits after the instant: told again by its pass.
+        assert!(p.tells(r + ms(32), FRAME, false));
+        assert_eq!(p.turn(r + ms(46), FRAME), Turn { tell: false, answer: true, wait_until: None });
     }
 
     #[test]
@@ -259,7 +267,7 @@ mod tests {
         // Nothing to draw as the picture is shown: told then, and not again by the pass.
         assert!(p.tells(r, FRAME, false));
         assert!(!p.tells(r, FRAME, false));
-        assert_eq!(p.turn(r + ms(4), FRAME), Turn { tell: false, wait_until: Some(r + ms(10)) });
+        assert_eq!(p.turn(r + ms(4), FRAME), Turn { tell: false, answer: false, wait_until: Some(r + ms(10)) });
         assert_eq!(p.turn(r + ms(10), FRAME).wait_until, None);
         assert!(p.flip_tells());
         // Too late, so passes draw at once: what the frame owes is still told.
@@ -271,7 +279,7 @@ mod tests {
     #[test]
     fn at_once_at_rest_with_no_clock_and_unmeasured() {
         let (mut p, r) = after(ms(3));
-        let at_once = Turn { tell: true, wait_until: None };
+        let at_once = Turn { tell: true, answer: false, wait_until: None };
         assert_eq!(p.turn(r + FRAME * REST, FRAME), at_once);
         p.shown(r + ms(80), false, FRAME);
         assert_eq!(p.turn(r + ms(80), FRAME), at_once);
@@ -284,7 +292,7 @@ mod tests {
     #[test]
     fn at_once_where_passes_are_long() {
         let (mut p, r) = after(ms(13));
-        assert_eq!(p.turn(r, FRAME), Turn { tell: true, wait_until: None });
+        assert_eq!(p.turn(r, FRAME), Turn { tell: true, answer: false, wait_until: None });
         // A picture late without having waited is not held against the wait.
         assert!(!p.shown(r + ms(32), true, FRAME));
         // The long passes are forgotten; short ones since count.
@@ -301,7 +309,7 @@ mod tests {
         p.took(ms(13));
         assert_eq!(p.turn(r, FRAME).wait_until, Some(r + ms(10)));
         p.took(ms(13));
-        assert_eq!(p.turn(r + ms(1), FRAME), Turn { tell: true, wait_until: None });
+        assert_eq!(p.turn(r + ms(1), FRAME), Turn { tell: true, answer: false, wait_until: None });
     }
 
     #[test]

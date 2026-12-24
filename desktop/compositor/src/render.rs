@@ -2413,6 +2413,8 @@ impl Comp {
         let turn = self.pace.turn(Instant::now(), self.frame_duration());
         if turn.tell {
             self.before_frame();
+        } else if turn.answer {
+            self.send_frame_callbacks();
         }
         let Some(at) = turn.wait_until else { return true };
         if !self.pace_timer {
