@@ -5776,51 +5776,68 @@ mod root {
     #[test]
     #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
     fn a_sign_out_asks_for_no_size_it_no_longer_knows() {
-        let base = setup("t617-stale", "8G");
-        let _torn = Torn(base.clone());
-        let (runs, late) = (base.join("runs"), base.join("late"));
         // A chunk is under 600 MiB on this partition: a resize that lowers the
         // end by more than this has also crossed a gap.
         const FAR: u64 = 800 << 20;
+        // Where btrfs puts a chunk is its own choice, and without a gap there
+        // is nothing to prove: then again, on a new partition.
+        const TRIES: usize = 6;
+        for killed in [false, true] {
+            assert!((1..=TRIES).any(|n| sign_out_across_a_gap(killed, FAR, n)),
+                    "killed {killed}: in {TRIES} layouts no resize of the sign-out crossed a gap of the folder's chunks, so the test proved nothing");
+        }
+    }
+
+    /// One sign-out of an emptied folder on a new partition, with the step
+    /// after the first resize that lowers the end by more than `far` made to
+    /// fail. False: no resize did.
+    fn sign_out_across_a_gap(killed: bool, far: u64, attempt: usize) -> bool {
+        let base = setup("t617-stale", "8G");
+        let _torn = Torn(base.clone());
+        let (runs, late) = (base.join("runs"), base.join("late"));
         btrfs_resize_does(&base, &format!(
-            "to=${{3#1:}}; echo $to >> {r}; if [ -e {l} ] && [ $(($(tail -n 2 {r} | head -n 1) - to)) -gt {FAR} ]; then {real} \"$@\"; exec sleep 20; fi",
+            "to=${{3#1:}}; echo $to >> {r}; if [ -e {l} ] && [ $(($(tail -n 2 {r} | head -n 1) - to)) -gt {far} ]; then {real} \"$@\"; exec sleep 20; fi",
             r = runs.display(), l = late.display(), real = base.join("btrfs.real.always").display()));
+        // What the partition before this one took down is gone before a new
+        // mapping is made (see `sign_in`).
+        sh("udevadm settle -t 10");
         create("other", 1 << 30);
         let vk = create("sb", 8 << 30);
-        for killed in [false, true] {
-            sign_in("sb", &vk).unwrap();
-            // Files left at the end and in the middle, a gap between them:
-            // once the last chunk is moved, the chunks end well below the
-            // file system's end.
-            let sums0 = fill_and_empty("sb", 60, |i| i >= 57 || (26..30).contains(&i));
-            let _ = std::fs::remove_file(&runs);
-            if killed {
-                std::fs::write(&late, b"").unwrap();
-            } else {
-                let mut last = 0;
-                *SYNC_FAILS.lock().unwrap() = Some(Box::new(move |from| std::mem::replace(&mut last, from) > from + FAR));
-            }
-            let image = disk().image("sb").unwrap();
-            let (mut size, mut holes) = (0, u64::MAX);
-            let (v, c) = super::sign_out("sb", Duration::from_secs(if killed { 5 } else { 60 }), || {
-                size = dev_info(&File::open(format!("{}/user", folder::home_of("sb"))).unwrap()).unwrap().0;
-                holes = decided_gap(&image, DATA_OFFSET, DATA_OFFSET + size).unwrap().bytes();
-                Ok(())
-            });
-            let _ = std::fs::remove_file(&late);
-            *SYNC_FAILS.lock().unwrap() = None;
-            let asked: Vec<u64> = std::fs::read_to_string(&runs).unwrap().lines().map(|l| l.parse().unwrap()).collect();
-            eprintln!("MEASURE killed {killed}: {v}; asked for {:?} MiB, ends at {} MiB, {} MiB not set aside",
-                      asked.iter().map(|a| a >> 20).collect::<Vec<_>>(), size >> 20, holes >> 20);
-            plain(&c.unwrap());
-            let crossed = asked.windows(2).position(|w| w[0] > w[1] + FAR).expect("no resize crossed a gap") + 1;
-            assert_eq!(holes, 0, "{} MiB of the file system are not set aside", holes >> 20);
-            assert!(asked.len() == crossed + 1 && size == asked[crossed], "asked for {asked:?} after a step that failed, and it is at {size}");
-            sign_in("sb", &vk).unwrap();
-            rule_holds("sb");
-            assert_eq!(sums("sb"), sums0);
-            sign_out("sb");
+        sign_in("sb", &vk).unwrap();
+        // Files left at the end and in the middle, a gap between them:
+        // once the last chunk is moved, the chunks end well below the
+        // file system's end.
+        let sums0 = fill_and_empty("sb", 60, |i| i >= 57 || (26..30).contains(&i));
+        let _ = std::fs::remove_file(&runs);
+        if killed {
+            std::fs::write(&late, b"").unwrap();
+        } else {
+            let mut last = 0;
+            *SYNC_FAILS.lock().unwrap() = Some(Box::new(move |from| std::mem::replace(&mut last, from) > from + far));
         }
+        let image = disk().image("sb").unwrap();
+        let (mut size, mut holes) = (0, u64::MAX);
+        let (v, c) = super::sign_out("sb", Duration::from_secs(if killed { 10 } else { 60 }), || {
+            size = dev_info(&File::open(format!("{}/user", folder::home_of("sb"))).unwrap()).unwrap().0;
+            holes = decided_gap(&image, DATA_OFFSET, DATA_OFFSET + size).unwrap().bytes();
+            Ok(())
+        });
+        let _ = std::fs::remove_file(&late);
+        *SYNC_FAILS.lock().unwrap() = None;
+        let asked: Vec<u64> = std::fs::read_to_string(&runs).unwrap().lines().map(|l| l.parse().unwrap()).collect();
+        eprintln!("MEASURE killed {killed}, layout {attempt}: {v}; asked for {:?} MiB, ends at {} MiB, {} MiB not set aside",
+                  asked.iter().map(|a| a >> 20).collect::<Vec<_>>(), size >> 20, holes >> 20);
+        plain(&c.unwrap());
+        assert_eq!(holes, 0, "{} MiB of the file system are not set aside", holes >> 20);
+        let crossed = asked.windows(2).position(|w| w[0] > w[1] + far).map(|i| i + 1);
+        if let Some(crossed) = crossed {
+            assert!(asked.len() == crossed + 1 && size == asked[crossed], "asked for {asked:?} after a step that failed, and it is at {size}");
+        }
+        sign_in("sb", &vk).unwrap();
+        rule_holds("sb");
+        assert_eq!(sums("sb"), sums0);
+        sign_out("sb");
+        crossed.is_some()
     }
 
     /// The partition's commits so far.
