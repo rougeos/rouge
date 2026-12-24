@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:11Z
+updated: 2026-12-24T04:21Z
 blocked: In the seventh Kit build at 28c58da0e. Waiting for both Linux results and landing. Installed accounts remain with T783.
 parent: T723
 ---
@@ -49,3 +49,4 @@ Check what remains on disk across the account migration. Adapt the existing File
 - 2026-12-24T03:40Z Kit confirmed inclusion at 28c58da0e. The Apps tree matches the reviewed combination, including all 13 signed changes. Both hosted Linux suites still pending.
 - 2026-12-24T03:40Z blocked: In the seventh Kit build at 28c58da0e. Waiting for both Linux results and landing. Installed accounts remain with T783.
 - 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T04:21Z OS moved the second mount before deployment. T1222 updates the path and checks both directories. No accounts have switched to this layout. The current workflow exercises the earlier path.

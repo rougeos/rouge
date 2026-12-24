@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:10Z
+updated: 2026-12-24T04:19Z
 blocked: Waiting for shared checks and landing after the current run. A separate intermittent Mac dialog check is under T1216. Native window focus remains unverified.
 parent: T856
 ---
@@ -44,3 +44,4 @@ Keep the present visual design and opening behavior. A queued request can be ans
 - 2026-12-24T04:10Z Applied the identical patch directly to 02425fd8d in abc486a07. Its tree exactly matches the verified sources. The separate Work and Notes dialog timeout also occurs without these changes and is tracked in T1216.
 - 2026-12-24T04:10Z blocked: Waiting for shared checks and landing after the current run. A separate intermittent Mac dialog check is under T1216. Native window focus remains unverified.
 - 2026-12-24T04:10Z Verified that the signed 63bf1a72d patch matches the Mac replay exactly. The independent navigation timeout now has a separate investigation in T1216.
+- 2026-12-24T04:19Z Kit confirmed inclusion of abc486a07 and T1216 in the next shared tree after 02425fd8d. The current run continues.

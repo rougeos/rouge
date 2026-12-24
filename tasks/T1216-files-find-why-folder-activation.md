@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:16Z
+updated: 2026-12-24T04:19Z
 blocked: Awaiting the next shared Kit run on both Linux architectures and landing. Workflow 51506102329 predates this patch.
 parent: T1179
 ---
@@ -41,3 +41,4 @@ Use the shared Files sources with the explicit launch answer. Keep the shared bu
 - 2026-12-24T04:16Z Coordinator reproduced both timeouts. With the change, nine forced orders passed on the Mac. A live folder mutation after each fixture reached its watcher. The full navigation run passed 28 checks and skipped three Linux cases.
   - Linux arm64 passed 528 Files checks. Only the case for an absent helper skipped because it was installed. Signed 1c040cbc1 after T1214 on kit/t1216-enter. Kit has the change for its next tree.
 - 2026-12-24T04:16Z blocked: Awaiting the next shared Kit run on both Linux architectures and landing. Workflow 51506102329 predates this patch.
+- 2026-12-24T04:19Z Kit accepted 1c040cbc1 immediately after T1214 in the next shared tree.
