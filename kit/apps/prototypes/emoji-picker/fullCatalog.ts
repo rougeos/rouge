@@ -13,6 +13,10 @@ const VS16 = "\uFE0F";
 const TONES = ["\u{1F3FB}", "\u{1F3FC}", "\u{1F3FD}", "\u{1F3FE}", "\u{1F3FF}"];
 const PEOPLE: readonly string[] = ["🧑", "👨", "👩", "👧", "👦", "🧒"];
 const BETWEEN = ["🤝", "❤️", "❤️‍💋"];
+// The second part of a pair whose first is not a person: the gender signs, and the few others (a
+// heart on fire, a polar bear). Trying every pair instead is four million questions to the engine,
+// 10.6 s of them with Node 22, each time a canvas loads its entries (T465).
+const SECONDS = "♀♂🔥🩹💥❄🟫🟩⬛🦺🗨🌈⚧☠💨💫🌫";
 
 /** A small seeded generator (mulberry32), so that every run measures the same catalog. */
 export function seeded(seed: number): () => number {
@@ -69,8 +73,7 @@ export function allEmojiTexts(): string[] {
       }
     }
   }
-  // Two parts joined: any single after a person or before a gender sign, and any pair of
-  // singles (a heart on fire, a polar bear).
+  // Two parts joined: any single after a person, and any single before one of SECONDS.
   const tryAdd = (s: string): boolean => {
     if (RGI.test(s)) {
       found.add(s);
@@ -83,8 +86,9 @@ export function allEmojiTexts(): string[] {
     }
     return false;
   };
+  const seconds = singles.filter((s) => SECONDS.includes([...s][0]));
   for (const a of singles) {
-    for (const b of singles) {
+    for (const b of PEOPLE.includes(a) ? singles : seconds) {
       tryAdd(a + ZWJ + b) || tryAdd(a.replace(VS16, "") + ZWJ + b);
     }
   }
