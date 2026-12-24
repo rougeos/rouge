@@ -174,6 +174,8 @@ pub async fn run_service_loop(
                     }
                     LogindEvent::Write(WriteReport::Written { target, raw }) => {
                         engine.on_write_succeeded(target, raw);
+                        let writes = engine.flush_writes(t);
+                        push_writes(&ch.desired_tx, &mut write_seq, &writes);
                     }
                     LogindEvent::Write(WriteReport::EnteredInactive) => {
                         engine.on_inactive_session_race(t);

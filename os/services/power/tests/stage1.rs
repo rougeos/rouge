@@ -2915,6 +2915,195 @@ async fn real_binary_zero_busy_spin_under_50ms_cpu_in_5s() {
     assert!(cpu_b_ms < 50, "Sub-case B expected < 50 ms CPU in 5 s, got {cpu_b_ms} ms");
 }
 
+#[tokio::test]
+async fn inflight_write_race_100_50_100_recovers_for_display_and_keyboard() {
+    use std::sync::Mutex;
+
+    struct GatedSlowSink {
+        /// Recorded hardware writes in order: (subsystem, raw).
+        writes: Arc<Mutex<Vec<(String, u32)>>>,
+        /// Per-subsystem gate: first write to each subsystem notifies `entered`
+        /// and waits on `release` before completing.
+        disp_entered: Arc<tokio::sync::Notify>,
+        disp_release: Arc<tokio::sync::Notify>,
+        disp_gated: AtomicBool,
+        kbd_entered: Arc<tokio::sync::Notify>,
+        kbd_release: Arc<tokio::sync::Notify>,
+        kbd_gated: AtomicBool,
+    }
+
+    impl BrightnessSink for GatedSlowSink {
+        async fn set_brightness<'a>(
+            &'a mut self,
+            subsystem: &'a str,
+            _name: &'a str,
+            raw: u32,
+        ) -> Result<(), BrightnessError> {
+            if subsystem == "backlight" && !self.disp_gated.swap(true, Ordering::SeqCst) {
+                self.disp_entered.notify_one();
+                self.disp_release.notified().await;
+            } else if subsystem == "leds" && !self.kbd_gated.swap(true, Ordering::SeqCst) {
+                self.kbd_entered.notify_one();
+                self.kbd_release.notified().await;
+            }
+            self.writes.lock().unwrap().push((subsystem.to_string(), raw));
+            Ok(())
+        }
+    }
+
+    let dir = unique_temp_dir("inflight-100-50-100");
+    let profile = HardwareProfile::from_json_str(J313_PROFILE_JSON).unwrap();
+    // Start both display (raw 512) and keyboard (raw 255) at 100% with auto_brightness = false.
+    let init = PersistedState::from_parts(
+        Preferences {
+            auto_brightness: false,
+            keyboard_idle_timeout_sec: 30,
+        },
+        10_000,
+        10_000,
+    );
+    let caps = HardwareCapabilities {
+        kbd_max_brightness: Some(255),
+        kbd_initial_raw: Some(255),
+        panel_max_brightness: Some(512),
+        panel_initial_raw: Some(512),
+    };
+    let engine = PowerEngine::new(profile, init, caps, true, false, 0).unwrap();
+    let saver = StateStore::with_save_fn(dir.clone(), init, rouge_peer::state::save).into_saver();
+
+    let writes_log = Arc::new(Mutex::new(Vec::<(String, u32)>::new()));
+    let disp_entered = Arc::new(tokio::sync::Notify::new());
+    let disp_release = Arc::new(tokio::sync::Notify::new());
+    let kbd_entered = Arc::new(tokio::sync::Notify::new());
+    let kbd_release = Arc::new(tokio::sync::Notify::new());
+
+    let sink = GatedSlowSink {
+        writes: writes_log.clone(),
+        disp_entered: disp_entered.clone(),
+        disp_release: disp_release.clone(),
+        disp_gated: AtomicBool::new(false),
+        kbd_entered: kbd_entered.clone(),
+        kbd_release: kbd_release.clone(),
+        kbd_gated: AtomicBool::new(false),
+    };
+
+    let (desired_tx, desired_rx) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, _state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(false);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(32);
+    let (logind_tx, logind_rx) = mpsc::channel::<LogindEvent>(32);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+    let (shut_tx, shut_rx) = watch::channel(false);
+
+    let writer_task = tokio::spawn(run_writer_with_sink(
+        LogindWriter::new(sink, true),
+        desired_rx,
+        logind_tx,
+        shut_rx,
+    ));
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: Some(logind_rx),
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    let send_set = |target: Target, level_bps: u16| {
+        let tx = cmd_tx.clone();
+        async move {
+            let (reply_tx, reply_rx) = oneshot::channel();
+            tx.send(IncomingCommand {
+                request: VarlinkRequest::SetBrightness { target, level_bps },
+                reply_tx,
+            })
+            .await
+            .unwrap();
+            let _ = reply_rx.await.unwrap();
+        }
+    };
+
+    // 1. Display: 100% (512) -> 50% (256, held in flight) -> 100% (512) -> release!
+    send_set(Target::Display, 5_000).await;
+    tokio::time::timeout(Duration::from_secs(2), disp_entered.notified())
+        .await
+        .expect("display 50% write entered slow sink");
+    send_set(Target::Display, 10_000).await;
+    disp_release.notify_one();
+
+    // Wait until display's follow-up 100% (raw 512) write lands!
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let last_disp = writes_log
+                .lock()
+                .unwrap()
+                .iter()
+                .rev()
+                .find(|(s, _)| s == "backlight")
+                .map(|(_, r)| *r);
+            if last_disp == Some(512) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("display must recover to 100% (raw 512) after 100 -> 50 -> 100 in-flight race");
+
+    // 2. Keyboard: 100% (255) -> 50% (128, held in flight) -> 100% (255) -> release!
+    send_set(Target::Keyboard, 5_000).await;
+    tokio::time::timeout(Duration::from_secs(2), kbd_entered.notified())
+        .await
+        .expect("keyboard 50% write entered slow sink");
+    send_set(Target::Keyboard, 10_000).await;
+    kbd_release.notify_one();
+
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let last_kbd = writes_log
+                .lock()
+                .unwrap()
+                .iter()
+                .rev()
+                .find(|(s, _)| s == "leds")
+                .map(|(_, r)| *r);
+            if last_kbd == Some(255) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("keyboard must recover to 100% (raw 255) after 100 -> 50 -> 100 in-flight race");
+
+    let recorded = writes_log.lock().unwrap().clone();
+    assert_eq!(
+        recorded,
+        vec![
+            ("backlight".to_string(), 256),
+            ("backlight".to_string(), 512),
+            ("leds".to_string(), 128),
+            ("leds".to_string(), 255),
+        ],
+        "expected exact 50% then 100% recovery sequence for both lights"
+    );
+
+    let _ = stop_tx.send(());
+    let _ = shut_tx.send(true);
+    let _ = loop_task.await;
+    let _ = writer_task.await;
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn resolve_socket_path_validation() {
     assert!(varlink::resolve_socket_path_from(None).is_err());
