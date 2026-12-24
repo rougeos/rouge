@@ -223,8 +223,9 @@ export type AppJob = {
   readonly kind: "install" | "update" | "update_all" | "remove" | "not-known";
   /** `many`: all of `updateAll`. `shared`: an update of what several apps need. */
   readonly appId: Given<string, "many" | "shared">;
-  /** The source of a job about one app. None for `updateAll`'s own, and for a `remove` made again
-   *  after the app was removed (its job is `done`, `hasChanged` false). */
+  /** The source of a job about one app, where the service gives it: none for `updateAll`'s own, and
+   *  today none for a `remove` made again after the app was removed (`done`, `hasChanged` false: it is
+   *  gone already). Never drop a row for it. */
   readonly source: string | undefined;
   /** `itself`: the service's own updates. Who else asked reads as `person`. */
   readonly by: "person" | "itself";
@@ -273,7 +274,8 @@ export const appsService: {
   readonly install: ServiceMethod<{ readonly id: string; readonly source: string; readonly commit: string }, { readonly job: string }>;
   /** Every installed branch. With `installations` (`installationsOf`), only if they are still those. */
   readonly update: ServiceMethod<{ readonly id: string; readonly installations?: readonly string[] }, { readonly job: string }>;
-  /** A job for the whole and one for each part. The whole fails when it had parts and none was done,
+  /** A job for the whole and one for each part, which does not say that it is one: show each error on
+   *  its app. The whole fails when it had parts and none was done,
    *  with the first of their errors, `Offline` before the others. If some were done it is done, and
    *  each part that failed says so in its own row. */
   readonly updateAll: ServiceMethod<Record<string, never>, { readonly job: string }>;
