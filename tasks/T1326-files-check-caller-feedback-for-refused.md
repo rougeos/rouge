@@ -5,7 +5,7 @@ status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:17Z
+updated: 2026-12-24T11:46Z
 parent: T632
 ---
 
@@ -39,6 +39,7 @@ Keep the caller that expects an answer distinct from a launcher that returns imm
 - 2026-12-24T08:05Z done
 - 2026-12-24T08:17Z Kit confirmed the GLib caller result on Linux in T1315. Without bus activation, a request outside Home appeared successful. Files therefore retains its existing bus activation and D504 refusal.
   - The short-lived gio launch caller remains a limitation. The exit code of xdg-open alone also cannot prove a folder opened.
+- 2026-12-24T11:46Z T1423 confirmed the installed x86_64 result from G8 on 0f501fc3e. The mixed request returned NotInHome without changing the saved rows. Both saved selections were empty. The valid folder alone opened once in the same window.
 
 ## Result
 

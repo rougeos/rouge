@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:36Z
-blocked: Candidate is private to the trial. Check the actual image helper. T685 and T103 still own the conditions for a first installed launch.
+updated: 2026-12-24T11:47Z
+blocked: Private trial only. T1422 covers the matching extension, T103 installed delivery and T685 concurrent documents.
 parent: T103
 ---
 
@@ -38,3 +38,5 @@ Keep this off the installed image and out of the default handlers. T685 still ow
 - 2026-12-24T11:36Z Reviewed the three-file trial and verified the signature on ef6a2a2bf. I repeated all eight Linux arm64 cases. The only difference was the order of the two concurrent helper replies. Raw JPEG bytes, repeated starts and same-turn reopening matched.
   - The negative PNG case used the local helper set without PNG. The positive PNG case used a controlled reply. A package labeled for x86_64 is not a run on x86_64.
 - 2026-12-24T11:36Z blocked: Candidate is private to the trial. Check the actual image helper. T685 and T103 still own the conditions for a first installed launch.
+- 2026-12-24T11:47Z The T1419 trial proved the saved controller with both actual system decoders and a headless account process. T1422 prepares the package against the image’s own extension.
+- 2026-12-24T11:47Z blocked: Private trial only. T1422 covers the matching extension, T103 installed delivery and T685 concurrent documents.
