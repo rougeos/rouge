@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:57Z
+updated: 2026-12-24T08:01Z
 blocked: Awaiting both Linux checks in the shared Kit build and verification on main.
 parent: T118
 ---
@@ -35,3 +35,5 @@ A new window may reserve an opaque key, but only a successful visit creates a sa
 - 2026-12-24T07:57Z Reviewed and signed 2ce3a9625. I reproduced six failures on the original launcher, then 130 passes, 21 Linux skips, strict types and the structure checks. Both dispatch traces matched independently across 22 cases. All 18 final browsers kept the right ID from their first frame. All 20 answers stayed the same.
   - The request that replaces a restored window gets its own instance. A failed insert or refused folder leaves no provisional row. Sent to Kit for joint Linux checks. Native desktop restore remains separate.
 - 2026-12-24T07:57Z blocked: Awaiting both Linux checks in the shared Kit build and verification on main.
+- 2026-12-24T08:00Z Read and taken into the ninth build by kit's coordinator.
+- 2026-12-24T08:01Z Kit accepted 2ce3a9625 as 186cb10b2. The complete Files tree matches. Kit reports 62 launch checks and 10 Linux skips locally. Both hosted results remain pending.

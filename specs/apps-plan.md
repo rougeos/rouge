@@ -6,7 +6,7 @@ Check that the Apps inbox and board both stay covered when messages arrive close
 
 For apps we ship, use `com.rougeos` as the namespace and confirm it with the owner before the first release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). Files uses `com.rougeos.Files` for both its app ID and its private data directory (T495).
 
-T1210 covers the 23 December report. Check installed behavior separately from the approved designs and work awaiting the shared Linux builds.
+T1328 covers the 24 December report. Check installed behavior separately from the approved designs and work awaiting the shared Linux builds.
 
 ## Order of work
 
@@ -192,6 +192,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1301 retires other windows’ old confirmations once one window submits a choice. Wait for the outcome and a fresh inventory for that app. Keep other apps independent.
    - T1302 connects that session to a test recipient using Kit’s job and inventory calls. An answer can arrive after the job ends. Check the exact job, report a lost reply as unknown and never send Remove for an erase choice.
    - In T1152 check which app data Files can list after confirmation, including saved data kept after removing the program. Compare the current inventory with the folders the platform provides.
+   - In T1327 compare the desktop list with the installed and retained records planned in T770. Check which actions still belong to the selected app after a removal or reinstall from another window.
    - T1154 checks what happens if the app is reinstalled during a copy from its saved data. Find when a change can still stop a copy without touching a file that is already visible.
    - T1155 asks whether removing or reinstalling an app should interrupt a recovery copy that has already started (Q531). Coordinate any change to the copy operation with Kit and OS.
    - In T1060 check which installation a removal would affect when two versions share saved data. Compare what the desktop shows with what the app service can verify before offering either choice.
