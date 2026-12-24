@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Test MG1 (task T1308), inside the booted TEST image, as root: the memory
+guard as shipped and with pausing switched on. The host judges the last
+line, a JSON object of checks, and keeps the rest as evidence.
+
+With `leader DIR` it is the other side: the leader of a session of our
+sign-in, which does what the compositor will do over the guard's socket.
+"""
+import json
+import os
+import select
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+GUARD = "/run/rouge/memory"
+NAME = "com.rougeos.MemoryGuard."
+PAUSING = "/usr/share/rouge/memory-pausing"
+USER = "mg1"
+PASSWORD = "mg1-password"
+DIR = "/run/mg1"
+LOAD = "/usr/libexec/rouge/test-memload"
+
+
+def connect():
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10)
+    s.connect(GUARD)
+    return s
+
+
+def send(s, method, parameters=None, more=False):
+    call = {"method": NAME + method, "parameters": parameters or {}}
+    if more:
+        call["more"] = True
+    s.sendall(json.dumps(call).encode() + b"\0")
+
+
+def leader(where):
+    """Writes each state it is told to where/state, and makes the calls it
+    finds in where/order, the answer to where/answer."""
+
+    def put(name, text):
+        with open(f"{where}/{name}.new", "w") as f:
+            f.write(text)
+        os.replace(f"{where}/{name}.new", f"{where}/{name}")
+
+    watch, buf = None, b""
+    while True:
+        try:
+            if watch is None:
+                watch = connect()
+                send(watch, "Watch", more=True)
+                buf = b""
+            if select.select([watch], [], [], 0.2)[0]:
+                got = watch.recv(65536)
+                if not got:
+                    raise OSError("closed")
+                buf += got
+                while b"\0" in buf:
+                    message, buf = buf.split(b"\0", 1)
+                    put("state", json.dumps(json.loads(message)["parameters"]))
+            if os.path.exists(f"{where}/order"):
+                method, parameters = json.load(open(f"{where}/order"))
+                os.unlink(f"{where}/order")
+                with connect() as s:
+                    send(s, method, parameters)
+                    put("answer", s.recv(65536).rstrip(b"\0").decode())
+        except OSError:
+            watch = None
+            put("state", "null")
+            time.sleep(0.5)
+
+
+def run(*cmd, timeout=60, **kw):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **kw)
+        return p.returncode, (p.stdout + p.stderr).strip()
+    except subprocess.TimeoutExpired:
+        return -1, "no answer in time"
+
+
+def meminfo(name):
+    with open("/proc/meminfo") as f:
+        return next(int(l.split()[1]) // 1024 for l in f if l.startswith(name + ":"))
+
+
+def journal(since):
+    return run("journalctl", "-b", "-o", "cat", "-u", "rouge-memory.service", "--since", f"@{since}", "--no-pager")[1]
+
+
+class Test:
+    def __init__(self):
+        self.checks = {}
+        self.uid = 0
+        self.part_began = time.monotonic()
+
+    def check(self, name, good, said=""):
+        self.checks[name] = bool(good)
+        print(f"{'ok' if good else 'NOT OK'} {name}: {said}", flush=True)
+
+    def part(self, name):
+        now = time.monotonic()
+        print(f"-- {name} (the part before took {now - self.part_began:.0f} s)", flush=True)
+        self.part_began = now
+
+    def wait(self, what, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            got = what()
+            if got:
+                return got
+            time.sleep(0.5)
+        return what()
+
+    # The person's manager and units.
+    def user(self, *args, timeout=30):
+        return run("systemctl", "--user", "-M", f"{USER}@.host", *args, timeout=timeout)
+
+    def group(self, unit):
+        u = f"/sys/fs/cgroup/user.slice/user-{self.uid}.slice/user@{self.uid}.service"
+        return f"{u}/app.slice/{unit}"
+
+    def of(self, unit, file):
+        try:
+            with open(f"{self.group(unit)}/{file}") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    def app(self, name, *cmd):
+        """CMD in a scope of app.slice, started as a launcher starts an app."""
+        unit = f"app-test-com.rougeos.{name}-1.scope"
+        line = " ".join(cmd)
+        run("systemd-run", "-q", "-M", f"{USER}@.host", "--user", f"--unit=launch-{name}", "--collect", "sh", "-c",
+            f"exec systemd-run --user -q --scope --unit={unit} --slice=app.slice {line} > /tmp/mg1-{name}.log 2>&1")
+        self.wait(lambda: self.of(unit, "cgroup.events"), 10)
+        return unit
+
+    def stop(self, *units):
+        for u in units:
+            self.user("kill", "--signal=SIGKILL", u)
+        self.wait(lambda: not any("populated 1" in self.of(u, "cgroup.events") for u in units), 30)
+
+    def frozen(self):
+        """The control groups of the person that are frozen."""
+        top = f"/sys/fs/cgroup/user.slice/user-{self.uid}.slice"
+        found = []
+        for d, _, files in os.walk(top):
+            if "cgroup.freeze" in files:
+                with open(f"{d}/cgroup.freeze") as f:
+                    if f.read().strip() == "1":
+                        found.append(d[len(top):])
+        return found
+
+    # The leader's side.
+    def state(self):
+        try:
+            with open(f"{DIR}/{USER}/state") as f:
+                return json.load(f) or {}
+        except (OSError, ValueError):
+            return {}
+
+    def paused_with(self, unit):
+        s = self.state()
+        return s.get("paused") and next((u for u in s["units"] if u.get("name") == unit), None)
+
+    def order(self, method, parameters=None):
+        answer = f"{DIR}/{USER}/answer"
+        if os.path.exists(answer):
+            os.unlink(answer)
+        with open(f"{DIR}/{USER}/order.new", "w") as f:
+            json.dump([method, parameters or {}], f)
+        os.replace(f"{DIR}/{USER}/order.new", f"{DIR}/{USER}/order")
+        self.wait(lambda: os.path.exists(answer), 15)
+        try:
+            with open(answer) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {"error": "no answer"}
+
+    def sign_in(self):
+        rc, out = run("rouge-accounts", "signin", USER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
+        self.check("signed-in", rc == 0, out[-200:])
+        run("systemd-run", "-q", "--unit=mg1-leader", "--collect", "-p", f"User={USER}", "-p", "PAMName=rouge-signin",
+            "-E", "XDG_SESSION_CLASS=user", "-E", "XDG_SESSION_TYPE=tty", "python3", "-I", f"{DIR}/guest.py", "leader", f"{DIR}/{USER}")
+        self.wait(lambda: self.user("is-active", "app.slice")[0] == 0, 30)
+
+    def test(self):
+        self.part("a person, signed in")
+        os.makedirs(DIR, exist_ok=True)
+        os.chmod(DIR, 0o755)
+        shutil.copy(__file__, f"{DIR}/guest.py")
+        os.chmod(f"{DIR}/guest.py", 0o644)
+        rc, out = run("rouge-accounts", "create", USER, "--size", "512M", env=dict(os.environ, NEWPASSWORD=PASSWORD), timeout=180)
+        self.check("account", rc == 0, out[-200:])
+        import pwd
+        self.uid = pwd.getpwnam(USER).pw_uid
+        os.makedirs(f"{DIR}/{USER}", exist_ok=True)
+        os.chown(f"{DIR}/{USER}", self.uid, self.uid)
+        self.sign_in()
+
+        self.part("as shipped")
+        since = int(time.time())
+        cmdline = run("sh", "-c", "tr '\\0' ' ' < /proc/$(systemctl show -P MainPID rouge-memory)/cmdline")[1]
+        status = run("sh", "-c", "grep -E '^Cap(Eff|Bnd)' /proc/$(systemctl show -P MainPID rouge-memory)/status")[1]
+        self.check("shipped-watches", cmdline.split()[-1:] == ["watch"], cmdline)
+        self.check("shipped-no-capability", status.split()[1::2] == ["0000000000000000"] * 2, status)
+        self.check("shipped-no-socket", not os.path.exists(GUARD), "nothing at " + GUARD)
+        # The kernel takes the pressure trigger, from inside the unit's sandbox.
+        self.check("trigger", "no pressure trigger" not in journal(0), "the journal's lines so far")
+        hog = self.app("Hog", LOAD, "fill", "100000", "--rate", "500", "--seed", "1")
+        line = self.wait(lambda: "would pause" in journal(since) and journal(since), 90)
+        self.check("shipped-says", line, str(line)[-300:])
+        self.check("shipped-freezes-nothing", not self.frozen(), str(self.frozen()))
+        self.stop(hog)
+        self.user("reset-failed")
+
+        self.part("switched on")
+        for d in ("system", "user", "oomd.conf.d"):
+            shutil.copytree(f"{PAUSING}/{d}", f"/run/systemd/{d}", dirs_exist_ok=True)
+        run("systemctl", "daemon-reload")
+        self.user("daemon-reload")
+        rc, out = run("systemctl", "restart", "systemd-oomd", "rouge-memory")
+        status = run("sh", "-c", "grep -E '^Cap(Eff|Bnd)' /proc/$(systemctl show -P MainPID rouge-memory)/status")[1]
+        # CAP_DAC_OVERRIDE (1) and CAP_SETUID (7).
+        self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["0000000000000082"] * 2, f"{out} {status}")
+        watching = self.wait(lambda: self.state().get("paused") is False, 20)
+        self.check("leader-answered", watching, str(self.state()))
+        with connect() as s:
+            send(s, "Resume")
+            said = s.recv(4096)
+        self.check("root-refused", said == b"", repr(said))
+
+        self.part("a load of the machine's memory")
+        each = str(meminfo("MemTotal") * 30 // 100)
+        fine = [self.app(f"Fine{i}", LOAD, "fill", each, "--rate", "400", "--seed", str(i + 2)) for i in range(3)]
+        time.sleep(30)
+        self.check("healthy-load-not-paused", self.state().get("paused") is False and not self.frozen(),
+                   f"{self.state().get('paused')} available {meminfo('MemAvailable')} MiB")
+        self.stop(fine[1], fine[2])
+
+        self.part("memory runs out")
+        since = int(time.time())
+        self.user("reset-failed")
+        began = time.monotonic()
+        hog = self.app("Hog", LOAD, "fill", "100000", "--rate", "500", "--seed", "1")
+        got = self.wait(lambda: self.paused_with(hog), 90)
+        self.check("paused-and-listed", got and got["yours"] and got["app"] == "com.rougeos.Hog" and got["kind"] == "app",
+                   f"after {time.monotonic() - began:.1f} s: {got}; {self.state()}")
+        self.check("frozen-not-ended", self.of(hog, "cgroup.freeze") == "1" and "populated 1" in self.of(hog, "cgroup.events"),
+                   self.of(hog, "cgroup.events"))
+        self.check("says-pausing", "pausing apps" in journal(since), journal(since)[-300:])
+        t = time.monotonic()
+        rc, out = self.user("show", "-P", "FreezerState", hog, timeout=10)
+        self.check("manager-answers", rc == 0 and out == "frozen" and time.monotonic() - t < 5, f"{out} in {time.monotonic() - t:.1f} s")
+        rc, out = self.user("stop", hog, timeout=10)
+        self.check("manager-refuses-a-stop", rc > 0, out[-200:])
+        image = f"/var/lib/rouge/homes/{USER}.home"
+        t = time.monotonic()
+        rc, out = run("cryptsetup", "open", "--test-passphrase", "--key-file=-", image, input=PASSWORD, timeout=60)
+        took = time.monotonic() - t
+        self.check("password-check", rc == 0 and took < 5, f"rc {rc} in {took:.1f} s on {image} {out[-200:]}")
+        time.sleep(3)
+        self.check("still-paused", self.of(hog, "cgroup.freeze") == "1" and self.paused_with(hog), str(self.state()))
+
+        self.part("end one, go on")
+        got = self.paused_with(hog) or {"id": 0, "bytes": 0}
+        before = meminfo("MemAvailable") + meminfo("SwapFree")
+        said = self.order("End", {"id": got["id"]})
+        gone = self.wait(lambda: "populated 1" not in self.of(hog, "cgroup.events"), 30)
+        after = self.wait(lambda: meminfo("MemAvailable") + meminfo("SwapFree") - before > got["bytes"] // 2**20 // 4
+                          and meminfo("MemAvailable") + meminfo("SwapFree"), 30)
+        self.check("end-gives-memory-back", said == {"parameters": {}} and gone and after,
+                   f"{said}; {got['bytes'] // 2**20} MiB ended, free {before} to {meminfo('MemAvailable') + meminfo('SwapFree')} MiB")
+        said = self.order("Resume")
+        thawed = self.wait(lambda: not self.frozen() and self.state().get("paused") is False, 20)
+        self.check("go-on-thaws", thawed and self.of(fine[0], "cgroup.freeze") == "0" and self.user("show", "-P", "FreezerState", fine[0])[1] == "running",
+                   f"{said} {self.frozen()} {self.state()}")
+
+        self.part("the service stops while paused")
+        rc, _ = run("systemctl", "restart", "rouge-memory")
+        hog = self.app("Hog2", LOAD, "fill", "100000", "--rate", "500", "--seed", "9")
+        self.check("paused-again", self.wait(lambda: self.paused_with(hog), 90), str(self.state()))
+        run("systemctl", "kill", "--signal=SIGKILL", "--kill-whom=main", "rouge-memory")
+        # Its next run pauses again at once: the thaw is read from the journal.
+        said = self.wait(lambda: "thawing" in journal(since) and journal(since), 30)
+        self.check("killed-then-thawed", said, str(said)[-300:])
+        run("systemctl", "stop", "rouge-memory", "rouge-memory.socket")
+        self.check("stopped-leaves-nothing-frozen", not self.frozen(), str(self.frozen()))
+        run("systemctl", "start", "rouge-memory")
+
+        self.part("a sign-out while paused")
+        self.check("paused-before-sign-out", self.wait(lambda: self.paused_with(hog), 90), str(self.state()))
+        t = time.monotonic()
+        rc, out = run("rouge-accounts", "signout", USER, timeout=60)
+        took = time.monotonic() - t
+        self.check("sign-out", rc == 0 and took < 10, f"rc {rc} in {took:.1f} s {out[-200:]}")
+        self.check("nothing-left", run("pgrep", "-u", str(self.uid))[0] == 1, run("ps", "-u", str(self.uid), "-o", "comm=")[1])
+        self.part("the end")
+        print("journal of the guard:\n" + journal(0)[-3000:])
+
+
+def main():
+    if sys.argv[1:2] == ["leader"]:
+        leader(sys.argv[2])
+    t = Test()
+    try:
+        t.test()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        t.check("no-exception", False, repr(e))
+    print(json.dumps(t.checks))
+
+
+if __name__ == "__main__":
+    main()
