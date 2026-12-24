@@ -21057,8 +21057,8 @@ STEP_SECONDS = {
     "own_size": (2, 2),
     # T879: on a hosted arm64 runner (gh-51373118699).
     "bar_menus": (20, 20),
-    # T426: on a hosted arm64 runner (gh-51533545780).
-    "windows_return": (8, 9),
+    # T426: on a hosted arm64 runner (gh-51536777979).
+    "windows_return": (10, 12),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
