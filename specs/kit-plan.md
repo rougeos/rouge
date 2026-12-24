@@ -243,7 +243,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 - Each app's icon beside its name (T869), for the bar and the dock: after T613, and its drawing after the owner's icons (T224).
 - An app can read its window's display scale (T762): small, and every app that shows pictures needs it (T681). After T668, by the same agent.
 - The first arrow key in a list whose selection the app has set (T763): a fault of the product, small.
-- GTK apps at three quarters of their size (T761; D235): the trial in the compositor first; then knowing which apps are GTK, with T755; then the raised font (T482).
+- GTK apps at three quarters of their size (T761; D235, D243): built, with the raised font and the rule that finds GTK apps; switched off until it has been seen once in an image. Then our colors in the same two files (T482).
 - Small faults found on the way: a reading of the system's values cleared by an older helper (T793), the steps in a window's shadow at fractional scales (T795), a window that turns see-through and stays opaque in the compositor (T796).
 - One refused picture stops the painted frames of every window (T867): a fault on `main`, most likely at a slow first sign-in, so it goes before the dark windows (T812).
 - An app that quits before its window was ready never shows it (T884): the last way left in which a window could be seen blank (D230). Small.
