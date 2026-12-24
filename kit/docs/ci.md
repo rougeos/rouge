@@ -54,9 +54,9 @@ branch when its run is green.
 
 ## What the jobs run
 
-On `main`, twenty-three jobs per run: on each architecture the build, eight test jobs (unit,
-pictures, conformance, five behaviour shards) and our compositor's build (below, "Our
-compositor"), on arm64 the behaviour check, and two macOS jobs (below). On a `kit/` branch, twelve:
+On `main`, twenty-five jobs per run: on each architecture the build, nine test jobs (unit,
+pictures, conformance, six behaviour shards) and our compositor's build (below, "Our
+compositor"), on arm64 the behaviour check, and two macOS jobs (below). On a `kit/` branch, thirteen:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -69,7 +69,7 @@ started from the prepared image when there is one.
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the four files to the other jobs |
 | unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), `tests/ci/run_folder_test.py` (importing the checks' library makes no folder on the machine; T1171), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are in the helper's only), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
-| behaviour-1 to -5 | the behaviour checks in five shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
+| behaviour-1 to -6 | the behaviour checks in six shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | unit: volumes | on the runner itself, after the suite (`tests/ci/fs-volumes.sh`): images of btrfs, ext4, exFAT and FAT mounted as root, for what a file operation answers after a remount; then `kit_core::fs`'s own checks on btrfs and on ext4, and that of a new name chosen in a dialog on all four |
@@ -410,6 +410,11 @@ shard was made and the unit tests left the pictures' job. Nine moves: `prototype
 in each of the five. The first run with them (51495845202) took 15.0 to 15.6 minutes a shard and gave
 its verdict after 19.1, against 31.6 and 32.0 in the two runs before. A sixth shard would make a
 shard about 700 seconds, but the unit job takes 15.3 minutes and would then be the last.
+
+The sixth shard came with T1247, which shortened the unit job, with the times of runs 51534947132
+and 51538600126. Eight moves: `prototypes`, `caret`, `canvas-zoom`, `held-typing` and `launcher` to
+shard 6, `windows` to 5, `painter` to 3, `menu-exit` to 4. The parts' seconds go from 910, 933, 921,
+980 and 953 to 765 to 802 in each of the six.
 
 The numbers of shards in what follows are those of the day it was written; a part's shard is the
 one its file names.
@@ -767,7 +772,7 @@ longest one, and a run is bounded by the build plus conformance. In conformance,
 `canvas.sidebar-scroll` alone takes about 83 s in nearly every run, most of it waiting up to a
 minute for the canvas to show its entry count; that is the next place to look.
 
-A run on `main` is 23 jobs (a branch's 12 to 22, "What runs where"; 19 before T1127, 15 before the fourth shard, T436) and the organization runs 60 at once, shared with the OS workflows, so three
+A run on `main` is 25 jobs (a branch's 13 to 24, "What runs where"; 23 before T1247, 19 before T1127, 15 before the fourth shard, T436) and the organization runs 60 at once, shared with the OS workflows, so three
 or four runs in flight fill it: at a busy moment on 2026-12-17 test jobs waited up to 4 minutes
 for a runner after their build.
 
@@ -1052,6 +1057,18 @@ does after the module counts in every verdict. Timed on hosted runners, two roun
 The runner's four processors are the limit: the module alone keeps three of them busy. The third
 way is not taken, for its second target folder and the few seconds it gives. Both runners were slow
 ones: the module took 120 s there, and takes 70 to 75 s on others.
+
+The stage `system` runs the helper's six families of checks side by side since T1247: their time is
+mostly waits, each has a bus and folders of its own, and `system/tests/run.sh` prints each one whole.
+On hosted runners, with the helper built, the script took 411 to 423 s one after another and 119 to
+121 s side by side, the same 419 names: 20 rounds of 20 green on arm64 and 8 of 8 on x86_64, on 4
+processors. Held to 2 (measured before `units` was there), `player.one-that-starts-among-three-at-full-speed` fails in one round of four
+with nothing beside it (7 of 28), so two processors are no measure of company.
+
+The stage itself stays alone in the unit job. It was tried beside the job's other stages, 20 rounds
+on 4 processors (arm64): two were red, one in `apps.written-to-without-end`, which passed every
+round with no stage beside it, and one in a kit-core test. The verdict would gain nothing while the
+shards take longer than the unit job.
 
 ## The prepared image
 

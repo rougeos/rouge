@@ -522,6 +522,11 @@ python3 tests/artwork.py target/release     # the artwork program, and the helpe
 python3 tests/licences.py --metadata        # the crates against the list below
 ```
 
+`bash tests/run.sh` does all of it. It runs the six families' checks side by side, each with a bus
+and folders of its own, and prints each one whole, in the order above; one that fails, is killed or
+passes no line makes it fail, under its name (`FAIL system.player`). A new check of this kind must
+share no bus, path or process name with another.
+
 - `fake-power/` is a stand-in for the power service, for the checks only; it is never shipped.
   `tests/power.py` starts a private bus, the stand-in and the helper, and checks each case: no
   service, a value, a change, what is not known as null, the battery device gone, no battery, a
