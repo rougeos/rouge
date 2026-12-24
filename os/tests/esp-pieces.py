@@ -15,10 +15,11 @@ name. The error count is a file on the partition that the test writes; it is
 back at 0 after one start, as after a fallback's good start.
 
   E (bundle)  an update tried and confirmed (written before bootc's last
-              step; confirmed once boot-complete.target is reached); a
-              rollback; a skipped bundle written once more, then given up; no
-              room on the partition (the update is held back); a power cut
-              between our write and bootc's step; an older version installed again.
+              step; confirmed once boot-complete.target is reached);
+              `rouge-update back` and `--again`; no room on the partition (the
+              update is held back); a power cut between our write and bootc's
+              step; an update whose bundle does not start, written once more,
+              then given up; an older version installed again.
   C (cuts)    `esp-pieces put` replaces stand-in bundles over and over;
               QEMU is killed at a random moment; at the next start there is
               a whole confirmed bundle, no untried file without its marker,
@@ -294,11 +295,12 @@ def t_bundle():
                          "multi-user.target; systemctl show -p ExecMainStartTimestampMonotonic --value "
                          "rouge-esp-pieces-confirm.service")
         times = [int(x) for x in re.findall(r"^\d+$", order, re.M)]
+        _, result = v.run("systemctl show -p Result --value rouge-esp-pieces-confirm.service")
         step("E1 A installed: its bundle is number 1, confirmed; the confirming unit ran after "
              "boot-complete.target and multi-user.target; no ordering cycle",
              st == ("A", {1: ("A", False)}) and cycles.strip() == "0" and "cycle" not in verify
-             and len(times) == 3 and 0 < max(times[:2]) <= times[2],
-             f"state {st}\nsystemd-analyze verify: {verify or '(nothing)'}\ncycles: {cycles}; times {times}\n"
+             and len(times) == 3 and 0 < max(times[:2]) <= times[2] and result.strip() == "success",
+             f"result {result}; state {st}\nsystemd-analyze verify: {verify or '(nothing)'}\ncycles: {cycles}; times {times}\n"
              f"{ours_log(v)}")
 
         took, out = switch(v, "pb")
@@ -317,45 +319,39 @@ def t_bundle():
              and wrote is not None and finalize is not None and wrote < finalize,
              f"switch: {out}\nstaged: {before}\nafter the restart {st}\nconsole:\n{lines(text)}\n{ours_log(v)}")
 
-        v.run("bootc rollback", check=True)
-        text, _ = restart(m, v)
-        st = state(v)
-        chosen = v.run("od -An -tu1 /run/rouge-test-chosen/rouge,stage2-seq")[1].split()
-        log = ours_log(v)
-        step("E3 rollback to A: it started on B's bundle, which is then deleted", st == ("A", {1: ("A", False)})
-             and chosen[-1:] == ["2"], f"state {st}; started {chosen}\nconsole:\n{lines(text)}\n{log}")
+        def started():
+            return v.run("od -An -tu1 /run/rouge-test-chosen/rouge,stage2-seq")[1].split()[-1:]
 
-        # Back to B (the other deployment on the disk, so nothing is staged):
-        # its bundle is gone, so it is written as a new one; skipped, written
-        # once more, skipped again, given up.
-        v.run("bootc rollback", check=True)
-        restart(m, v)
-        st = state(v)
-        step("E4 rollback to B: it started on A's bundle, and B's is written as a new one",
-             st == ("B", {1: ("A", False), 3: ("B", True)}), f"state {st}\n{ours_log(v)}")
-        errors(v)
-        restart(m, v)
-        st = state(v)
-        step("E5 B's bundle skipped by the selector: B runs on A's, and B's is written once more",
-             st == ("B", {1: ("A", False), 4: ("B", True)}), f"state {st}\n{ours_log(v)}")
-        errors(v)
-        restart(m, v)
-        st = state(v)
-        _, status = v.run("rouge-update status 2>&1")
-        step("E6 skipped again: given up, and `rouge-update status` says so",
-             st == ("B", {1: ("A", False)}) and "did not start twice" in status,
-             f"state {st}\n{status}\n{ours_log(v)}")
+        def rouge_update(arg):
+            rc, out = v.run(f"rouge-update {arg} 2>&1", timeout=900)
+            return rc == 0, out
+
+        went, out = rouge_update("back")
+        text, _ = restart(m, v)
+        st, chose = state(v), started()
+        step("E3 `rouge-update back` to A: it started on B's bundle, which is then deleted",
+             went and st == ("A", {1: ("A", False)}) and chose == ["2"],
+             f"{out}\nstate {st}; started {chose}\n{ours_log(v)}")
+
+        went, out = rouge_update("--again")
+        ready = state(v)
+        text, _ = restart(m, v)
+        st, chose = state(v), started()
+        step("E4 `rouge-update --again`: B's bundle made ready before the switch, and B starts on it",
+             went and ready == ("A", {1: ("A", False), 3: ("B", True)}) and st == ("B", {1: ("A", False), 3: ("B", False)})
+             and chose == ["3"], f"{out}\nbefore the restart {ready}\nafter it {st}; started {chose}\n{ours_log(v)}")
 
         # No room for a new bundle: C's, with the partition filled.
         took, out = switch(v, "pc")
         v.run("ls /boot >/dev/null; dd if=/dev/zero of=/boot/rouge-test-filler bs=1M count=$(( "
-              "$(df --output=avail -B1M /boot | tail -1) - 8 )) status=none; sync", timeout=900, check=True)
+              "$(df --output=avail -B1M /boot | tail -1) - 1 )) status=none; sync", timeout=900, check=True)
         _, free = v.run("df -h /boot")
         text, _ = restart(m, v)
         st = state(v)
         _, status = v.run("rouge-update status 2>&1")
-        step("E7 no room for C's bundle: nothing changed, the update is held back, status says why",
-             took and st == ("B", {1: ("A", False)}) and "held back" in lines(text) and "not enough room" in status,
+        step("E5 no room for C's bundle: nothing changed, the update is held back, status says why",
+             took and st == ("B", {1: ("A", False), 3: ("B", False)}) and "held back" in lines(text)
+             and "not enough room" in status,
              f"switch: {out}\n{free}\nafter the restart {st}\n{status}\nconsole:\n{lines(text)}")
         v.run("rm /boot/rouge-test-filler; sync")
 
@@ -369,20 +365,50 @@ def t_bundle():
         v = m.start()
         st = state(v)
         log = ours_log(v)
-        step("E8 a cut after our write, before finalize: B runs, started on C's bundle, which is then confirmed "
-             "(B's own was given up)",
-             took and paused and st == ("B", {1: ("A", False), 5: ("C", False)}) and "started 5," in log,
+        step("E6 a cut after our write, before finalize: B runs, started on C's bundle, which is then deleted",
+             took and paused and st == ("B", {3: ("B", False)}) and "started 4," in log,
              f"switch: {out}\nshutdown console:\n{lines(text)}\nafter the cut {st}\n{log}")
 
-        # An older version installed again: A's bundle is there under a lower
-        # number than the one that started, so shutdown deletes nothing.
+        took, out = switch(v, "pc")
+        restart(m, v)
+        st = state(v)
+        step("E7 the update to C again, with room: C runs on its bundle, confirmed",
+             took and st == ("C", {3: ("B", False), 5: ("C", False)}),
+             f"switch: {out}\nafter the restart {st}\n{ours_log(v)}")
+
+        # A bundle that does not start, on a real update (C to A): the
+        # selector skips it at its first start and at the second.
         took, out = switch(v, "pa")
+        v.run("mkdir -p /run/systemd/system/rouge-esp-pieces.service.d && printf '[Service]\\nExecStopPost="
+              "/bin/sh -c \"echo 1 > /boot/rouge-test-errors; sync\"\\n' "
+              "> /run/systemd/system/rouge-esp-pieces.service.d/60-errors.conf && systemctl daemon-reload", check=True)
+        restart(m, v)
+        first = state(v)
+        errors(v)
+        restart(m, v)
+        st = state(v)
+        _, status = v.run("rouge-update status 2>&1")
+        step("E8 an update whose bundle does not start: written once more, then given up, and status says so",
+             took and first == ("A", {5: ("C", False), 7: ("A", True)}) and st == ("A", {5: ("C", False)})
+             and "did not start twice" in status,
+             f"switch: {out}\nafter the first try {first}\nafter the second {st}\n{status}\n{ours_log(v)}")
+
+        # The next update, then an older version again: C's image is no longer
+        # on the disk and its bundle still is, under a lower number than the
+        # one that started.
+        took, out = switch(v, "pb")
+        restart(m, v)
+        st = state(v)
+        step("E9 the update after it: B runs on its bundle, confirmed",
+             took and st == ("B", {5: ("C", False), 8: ("B", False)}), f"switch: {out}\nafter the restart {st}\n{ours_log(v)}")
+
+        took, out = switch(v, "pc")
         text, _ = restart(m, v)
         st = state(v)
         log = ours_log(v)
-        step("E9 A installed again over C: nothing is deleted at shutdown; A starts on C's bundle, then it is deleted",
-             took and "nothing is deleted until" in lines(text) and "started 5," in log and st == ("A", {1: ("A", False)}),
-             f"switch: {out}\nshutdown console:\n{lines(text)}\nafter the restart {st}\n{log}")
+        step("E10 C installed again over B: nothing is deleted at shutdown; C starts on B's bundle, then it is deleted",
+             took and "nothing is deleted until" in lines(text) and "started 8," in log
+             and st == ("C", {5: ("C", False)}), f"switch: {out}\nshutdown console:\n{lines(text)}\nafter the restart {st}\n{log}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
@@ -390,7 +416,7 @@ def t_bundle():
     finally:
         m.stop()
     record("E-bundle", "A new boot bundle follows an update: tried, confirmed or given up",
-           "E1 to E9 each as titled", "pass" if ok else "fail", "\n".join(ev))
+           "E1 to E10 each as titled", "pass" if ok else "fail", "\n".join(ev))
 
 
 def make_stand_ins(v):
@@ -417,20 +443,24 @@ def t_cuts():
         ok &= rc == 0
         for i in range(A.cuts):
             delay = rnd.uniform(1.5, 8.0)
-            # The loop prints a line every 5 writes, on the console.
-            v.send(f"\n(i=0; while :; do i=$((i+1)); p=A; [ $((i % 2)) = 0 ] && p=B; "
+            # The loop prints a line as each write begins; a cut counts only
+            # after the first.
+            v.send(f"\n(i=0; while :; do i=$((i+1)); p=A; [ $((i % 2)) = 0 ] && p=B; echo BEG\"\"IN $i; "
                    f"{TOOL} put /run/bundle-$p {CUT_FOLDER} >/dev/null 2>/run/put.err || "
-                   f"{{ echo LOOPFAIL; cat /run/put.err; break; }}; [ $((i % 5)) = 0 ] && echo LOOP $i; done) &\n")
+                   f"{{ echo LOOP\"\"FAIL; cat /run/put.err; break; }}; done) &\n")
             mk = v.mark()
+            p, _ = v.wait(r"BEGIN \d+", 60, since=mk)
             time.sleep(delay)
             seen = v.text()[mk:]
-            loops = re.findall(r"LOOP (\d+)", seen)
+            loops = re.findall(r"BEGIN (\d+)", seen)
             failed = "LOOPFAIL" in seen
             m.cut()
             v = m.start()
             make_stand_ins(v)
-            _, fsck = v.run("journalctl -b -o cat -t systemd-fsck --no-pager | grep -v '^fsck.fat'")
+            # Reading /boot mounts it, which checks it first.
             _, got = v.run(f"ls /boot >/dev/null; {look}")
+            _, fsck = v.run("journalctl -b -o cat -t systemd-fsck --no-pager | grep -v '^fsck.fat'")
+            checked = re.search(r"\d+ files, \d+/\d+ clusters", fsck)
             names = dict(re.findall(r"^(\S+) ([0-9a-f]{16})$", got, re.M))
             files = {int(x[1]): (x[2] == h and h in known) for n, h in names.items()
                      if (x := re.fullmatch(r"boot-(\d+)-([0-9a-f]{16})\.bin", n))}
@@ -438,11 +468,11 @@ def t_cuts():
             confirmed = [n for n, good in files.items() if good and n not in marked]
             untried_bare = [n for n, good in files.items() if not good and n not in marked]
             bad_fsck = re.search(r"Truncat|share clusters|Contains a free cluster", fsck)
-            good = bool(confirmed) and not untried_bare and not bad_fsck and not failed
+            good = bool(confirmed and loops and checked) and not untried_bare and not bad_fsck and not failed
             ok &= good
-            rows.append({"cut": i + 1, "after_s": round(delay, 2), "writes_before": int(loops[-1]) if loops else 0,
+            rows.append({"cut": i + 1, "after_s": round(delay, 2), "writes_begun": int(loops[-1]) if loops else 0,
                          "confirmed": confirmed, "fsck_truncated": bool(bad_fsck), "loop_failed": failed})
-            ev.append(f"cut {i + 1} after {delay:.2f} s ({rows[-1]['writes_before']}+ writes)"
+            ev.append(f"cut {i + 1} after {delay:.2f} s ({rows[-1]['writes_begun']} writes begun)"
                       f"{'' if good else '  <-- FAIL'}\n  fsck at start: {fsck.strip() or '(nothing)'}\n{got}"
                       + (f"\n  the loop failed before the cut:\n{seen}" if failed else ""))
         v.poweroff()

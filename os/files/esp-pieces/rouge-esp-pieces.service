@@ -7,7 +7,7 @@ Documentation=file:///usr/libexec/rouge/esp-pieces
 # this unit stops first, so the staged image's bundle is on the partition
 # before its boot entry is. After the machine area, where the record is, so
 # that it is still mounted at the stop.
-After=local-fs.target boot.mount rouge-machine-area.service bootc-finalize-staged.service
+After=local-fs.target rouge-machine-area.service bootc-finalize-staged.service
 # Another deployment's tree is mounted from /sysroot at shutdown.
 RequiresMountsFor=/sysroot
 

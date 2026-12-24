@@ -15,6 +15,7 @@ import importlib.util
 import io
 import json
 import os
+import stat
 import tempfile
 import unittest
 
@@ -47,7 +48,7 @@ class Paths(unittest.TestCase):
         for p in ("boot.bin", "/m1n1/boot.bin", "m1n1//boot.bin", "m1n1/../boot.bin", "m1n1/.hidden", "../x/y",
                   "a/b/c/d/e", "EFI/BOOT/BOOTAA64.EFI", "efi/boot/x",
                   "EFI/systemd/x", "EFI/Linux/bootc/x.efi", "efi/linux/x", "loader/entries/x.conf", "LOADER/x",
-                  "m1n1/boot bin", "m1n1/bööt", "m1n1/", "", "m1n1\\x/y", None, 5, "a/" + "b" * 65):
+                  "m1n1/boot bin", "m1n1/bööt", "loader./x", "m1n1./boot.bin", "m1n1/boot.", "m1n1/", "", "m1n1\\x/y", None, 5, "a/" + "b" * 65):
             self.assertNotEqual(E.esp_path_errors(p), [], repr(p))
 
     def test_tree_paths(self):
@@ -60,7 +61,7 @@ class Paths(unittest.TestCase):
     def test_folders(self):
         for p in ("m1n1", "a/b/c", "EFI/vendor"):
             self.assertEqual(E.folder_errors(p), [], p)
-        for p in ("", "/m1n1", "m1n1/", "a/b/c/d", "../x", ".x", "EFI/BOOT", "efi/linux/x", "loader", "Loader/x", None):
+        for p in ("", "/m1n1", "m1n1/", "a/b/c/d", "../x", ".x", "m1n1.", "loader.", "EFI/BOOT", "efi/linux/x", "loader", "Loader/x", None):
             self.assertNotEqual(E.folder_errors(p), [], repr(p))
 
 
@@ -230,7 +231,8 @@ class Folder(unittest.TestCase):
         self.dir = self.tmp.name + "/m1n1"
         os.mkdir(self.dir)
         self.dfd = os.open(self.dir, os.O_RDONLY | os.O_DIRECTORY)
-        self.saved = {n: getattr(E, n) for n in ("AREA", "RECORD_DIR", "free_bytes", "say")}
+        self.saved = {n: getattr(E, n) for n in ("AREA", "RECORD_DIR", "free_bytes", "say", "syncfs")}
+        E.syncfs = lambda fd: None  # Linux's; its place in the order: test_each_step_is_durable
         E.AREA, E.RECORD_DIR = "/", self.tmp.name + "/record"
         E.say = lambda msg, level=6: None
         with open(self.dir + "/selector.bin", "wb") as f:
@@ -280,7 +282,7 @@ class Folder(unittest.TestCase):
         r = self.record()
         E.tidy(self.dfd, r, started)
         E.confirm(self.dfd, r, started)
-        E.skips(self.dfd, r, data, started, skipped)
+        E.skips(self.dfd, r, started, skipped)
         E.make_newest(self.dfd, data, r, started)
         return started
 
@@ -309,7 +311,7 @@ class Folder(unittest.TestCase):
         self.assertEqual(self.ours(), {1: (self.A, False), 3: (self.B, True)})
         self.assertEqual(self.start(self.B, errors=1), 1)
         self.assertEqual(self.ours(), {1: (self.A, False)})
-        self.assertEqual(self.record().data["bundles"][h16(self.B)], {"skipped": [2, 3], "given_up": True})
+        self.assertEqual(self.record().data["bundles"][h16(self.B)], {"skipped": 2, "given_up": True})
         # Never written again, by a start or a later staged image.
         self.start(self.B)
         E.make_newest(self.dfd, self.B, self.record(), 1)
@@ -339,7 +341,10 @@ class Folder(unittest.TestCase):
         E.AREA = self.tmp.name  # not a mount point
         for _ in range(3):
             self.assertEqual(self.start(self.B, errors=1), 1)
-        self.assertEqual(self.ours(), {1: (self.A, False), 2: (self.B, True)})
+            self.assertEqual(self.ours(), {1: (self.A, False)})
+        # A shutdown still writes.
+        E.make_newest(self.dfd, self.B, self.record(), 1, at_shutdown=True)
+        self.assertEqual(sorted(c for c, _ in self.ours().values()), [self.A, self.B])
 
     def test_rollback(self):
         self.install()
@@ -371,13 +376,49 @@ class Folder(unittest.TestCase):
         E.make_newest(self.dfd, self.C, self.record(), 2)
         self.assertEqual(self.ours(), {2: (self.B, False), 3: (self.C, True)})
 
-    def test_room_at_the_retry_counts_all_three(self):
+    def test_the_retry_needs_room_for_two(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        # Room for the confirmed one and one more: the retry is written.
+        E.free_bytes = lambda dfd: E.MARGIN + 1 << 20
+        self.start(self.B, errors=1)
+        self.assertEqual(self.ours(), {1: (self.A, False), 3: (self.B, True)})
+
+    def test_no_room_for_the_retry_leaves_no_pending_one(self):
         self.install()
         E.make_newest(self.dfd, self.B, self.record(), 1)
         E.free_bytes = lambda dfd: 0
         with self.assertRaises(E.Refused):
             self.start(self.B, errors=1)
-        self.assertEqual(self.ours(), {1: (self.A, False), 2: (self.B, True)})
+        self.assertEqual(self.ours(), {1: (self.A, False)})
+        self.assertEqual(self.record().data["bundles"][h16(self.B)]["skipped"], 1)
+
+    def test_each_step_is_durable(self):
+        log = []
+        real = {n: getattr(os, n) for n in ("fsync", "unlink", "sync")}
+        E.syncfs = lambda fd: log.append("syncfs")
+        os.fsync = lambda fd: log.append("dir" if stat.S_ISDIR(os.fstat(fd).st_mode) else "file")
+        os.unlink = lambda *a, **k: (log.append("unlink"), real["unlink"](*a, **k))[1]
+        os.sync = lambda: self.fail("os.sync waits for every disk of the machine")
+        try:
+            E.create(self.dfd, 7, self.A)
+            E.delete(self.dfd, 7)
+        finally:
+            for n, f in real.items():
+                setattr(os, n, f)
+        step = ["syncfs", "dir"]
+        self.assertEqual(log, 2 * (["file"] + step) + 2 * (["unlink"] + step))
+
+    def test_what_is_not_a_file_is_not_ours(self):
+        self.install()
+        os.mkdir(self.dir + "/pending-1")
+        os.symlink("selector.bin", f"{self.dir}/boot-9-{h16(self.B)}.bin")
+        self.assertEqual(E.scan(self.dfd)[1], {})
+        E.delete(self.dfd, 9)
+        self.assertIn(f"boot-9-{h16(self.B)}.bin", os.listdir(self.dir))
+        with self.assertRaisesRegex(E.Refused, "not whole"):
+            E.whole(self.dfd, 9)
+        E.whole(self.dfd, 1)
 
     def test_what_is_not_ours_stays(self):
         os.mkdir(self.dir + "/sub")
@@ -580,10 +621,11 @@ class Machine(unittest.TestCase):
     """The commands' decisions, with the machine replaced by stand-ins."""
 
     NAMES = ("booted", "bundle_of", "chosen", "next_entry", "bundle_folder", "make_newest", "tidy", "confirm",
-             "skips", "staged", "deployment_tree", "hold_back", "say", "Record")
+             "skips", "whole", "deployment_tree", "finalize_pending", "say", "Record", "STAGED", "LOCK", "LOCK_WAIT")
 
     def setUp(self):
         self.saved = {n: getattr(E, n) for n in self.NAMES}
+        self.tmp = tempfile.TemporaryDirectory()
         self.calls = []
         test = self
 
@@ -595,12 +637,14 @@ class Machine(unittest.TestCase):
                 test.calls.append(("settled", by))
         E.Record = Record
         E.say = lambda msg, level=6: None
-        E.hold_back = lambda v: self.calls.append(("hold", v))
-        E.next_entry = lambda: (V1, "first entry")
+        E.STAGED, E.LOCK = self.tmp.name + "/staged-deployment", self.tmp.name + "/lock"
+        E.finalize_pending = lambda: True
+        E.next_entry = lambda mnt: (V1, "first entry")
         E.booted = lambda: V1
         E.chosen = lambda n: [4] if n.endswith("seq") else []
-        self.declares = {"/": True, "/x": True}
-        E.bundle_of = lambda root: ("demo", bundle_piece(), b"piece", []) if self.declares[root] else None
+        self.folders = {"/": "m1n1", "/x": "m1n1"}
+        E.bundle_of = lambda root: (("demo", bundle_piece(self.folders[root]), b"piece", [])
+                                    if self.folders[root] else None)
 
         @contextlib.contextmanager
         def tree(v):
@@ -611,63 +655,127 @@ class Machine(unittest.TestCase):
             self.calls.append(("folder", f))
             yield "/nowhere", -1
         E.deployment_tree, E.bundle_folder = tree, folder
+
         def newest(dfd, data, record, started, at_shutdown=False):
-            self.calls.append(("newest", started, at_shutdown))
+            self.calls.append(("newest", started, at_shutdown, self.locked_in_file()))
             return True
         E.make_newest = newest
-        E.tidy = E.confirm = E.skips = lambda *a: None
-        E.staged = lambda: (V3, True)
+        E.tidy = E.confirm = E.skips = E.whole = lambda *a: None
+        self.stage()
 
     def tearDown(self):
         for n, f in self.saved.items():
             setattr(E, n, f)
+        self.tmp.cleanup()
+
+    def stage(self, text=None):
+        with open(E.STAGED, "w") as f:
+            f.write(text or f'{{"depl_id":"{V3}","finalization_locked":false,"later":[1]}}')
+
+    def locked_in_file(self):
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            with open(E.STAGED) as f:
+                return json.load(f)["finalization_locked"]
 
     def kinds(self):
         return [c[0] for c in self.calls]
 
-    def test_shutdown_writes_the_staged_images(self):
-        self.assertEqual(E.cmd_shutdown(), 0)
-        self.assertEqual(self.kinds(), ["folder", "newest", "settled"])
-        self.assertIn(("newest", 4, True), self.calls)
-        self.assertEqual(self.calls[-1], ("settled", "update"))
-
-    def test_shutdown_writes_nothing_otherwise(self):
-        for s in (None, (V3, False)):
-            E.staged = lambda s=s: s
-            self.assertEqual(E.cmd_shutdown(), 0)
-        self.declares["/x"] = False
-        E.staged = lambda: (V3, True)
-        self.assertEqual(E.cmd_shutdown(), 0)
-        self.declares["/x"], E.chosen = True, lambda n: []
-        self.assertEqual(E.cmd_shutdown(), 0)
-        self.assertEqual(self.calls, [])
-
     def boom(self, *a, **_):
         raise E.Refused("not enough room")
 
+    def held(self, why):
+        self.assertEqual(E.cmd_shutdown(), 1)
+        self.assertIs(self.locked_in_file(), True)
+        self.assertEqual(self.calls[-1][:2], ("problem", "update"))
+        self.assertIn(why, self.calls[-1][2])
+
+    def test_shutdown_holds_first_and_releases_after_the_write(self):
+        self.assertEqual(E.cmd_shutdown(), 0)
+        self.assertIn(("newest", 4, True, True), self.calls)
+        self.assertEqual(self.calls[-1], ("settled", "update"))
+        self.assertIs(self.locked_in_file(), False)
+        with open(E.STAGED) as f:
+            self.assertEqual(json.load(f)["later"], [1])
+
+    def test_shutdown_leaves_alone(self):
+        E.finalize_pending = lambda: False
+        self.assertEqual(E.cmd_shutdown(), 0)
+        E.finalize_pending = lambda: True
+        self.stage(f'{{"depl_id":"{V3}","finalization_locked":true}}')
+        self.assertEqual(E.cmd_shutdown(), 0)
+        self.assertIs(self.locked_in_file(), True)
+        self.stage()
+        E.chosen = lambda n: []
+        self.assertEqual(E.cmd_shutdown(), 0)
+        self.assertIs(self.locked_in_file(), False)
+        os.unlink(E.STAGED)
+        self.assertEqual(E.cmd_shutdown(), 0)
+        self.assertEqual(self.calls, [])
+
     def test_a_failure_holds_the_update_back(self):
         E.make_newest = self.boom
-        self.assertEqual(E.cmd_shutdown(), 1)
-        self.assertIn(("hold", V3), self.calls)
-        self.assertEqual(self.calls[-1][1], "update")
-        self.assertIn("not enough room", self.calls[-1][2])
+        self.held("not enough room")
+
+    def test_whatever_stops_it_holds_the_update_back(self):
+        def stopped(*a, **k):
+            raise E.Interrupted("stopped by signal SIGTERM")
+        for name, why in (("make_newest", "SIGTERM"), ("deployment_tree", "SIGTERM"), ("finalize_pending", "SIGTERM")):
+            self.stage()
+            was = getattr(E, name)
+            setattr(E, name, stopped)
+            self.held(why)
+            setattr(E, name, was)
+        self.stage()
+        E.LOCK_WAIT = 0.3
+        with E.locked():
+            self.held("held the lock")
+        self.stage('{"depl_id":"x","finalization_locked":false}')
+        self.held("names no deployment")
+        self.stage()
+        E.chosen = lambda n: [0]
+        self.held("not one number")
+
+    def test_no_bundle_or_another_folder_is_held_back(self):
+        self.folders["/x"] = None
+        self.held("declares no boot bundle")
+        self.stage()
+        self.folders["/x"] = "other"
+        self.held("in other")
+        self.assertNotIn("newest", self.kinds())
 
     def test_a_failure_never_stops_an_update_elsewhere(self):
         E.make_newest = self.boom
-        self.declares["/"] = False
+        self.folders["/"] = None
         self.assertEqual(E.cmd_shutdown(), 1)
-        self.assertNotIn("hold", self.kinds())
+        self.assertIs(self.locked_in_file(), False)
+        self.folders["/x"] = None
+        self.assertEqual(E.cmd_shutdown(), 0)
+
+    def test_ready(self):
+        self.assertEqual(E.cmd_ready(V3), 0)
+        self.assertEqual(self.kinds(), ["folder", "newest"])
+        self.assertEqual(self.calls[-1][1:3], (4, True))
+        self.assertIs(self.locked_in_file(), False)
+        E.make_newest = self.boom
+        with self.assertRaises(E.Refused):
+            E.cmd_ready(V3)
+        with self.assertRaises(E.Refused):
+            E.cmd_ready("../x")
+        E.chosen = lambda n: []
+        self.calls.clear()
+        self.assertEqual(E.cmd_ready(V3), 0)
+        self.assertEqual(self.calls, [])
 
     def test_start(self):
         # An image staged: nothing ends a problem.
         self.assertEqual(E.cmd_start(), 0)
         self.assertEqual(self.kinds(), ["folder", "newest"])
         self.calls.clear()
-        E.staged = lambda: None
+        os.unlink(E.STAGED)
         self.assertEqual(E.cmd_start(), 0)
         self.assertEqual(self.calls[-1], ("settled", "start"))
         self.calls.clear()
-        E.next_entry = lambda: (V2, "one shot")
+        E.next_entry = lambda mnt: (V2, "one shot")
         self.assertEqual(E.cmd_start(), 0)
         self.assertEqual(self.kinds(), ["folder"])
         self.calls.clear()
@@ -675,51 +783,45 @@ class Machine(unittest.TestCase):
         self.assertEqual(E.cmd_start(), 0)
         self.assertEqual(self.calls, [])
 
+    def test_start_confirms_before_an_odd_entry(self):
+        def odd(mnt):
+            raise E.Refused("loader.conf names a default entry")
+        E.next_entry = odd
+        E.confirm = lambda *a: self.calls.append(("confirm",))
+        with self.assertRaises(E.Refused):
+            E.cmd_start()
+        self.assertEqual(self.kinds(), ["folder", "confirm", "problem"])
+
+    def test_a_signal_at_a_start_is_no_problem(self):
+        def stopped(*a):
+            raise E.Interrupted("stopped by signal SIGTERM")
+        E.skips = stopped
+        with self.assertRaises(E.Interrupted):
+            E.cmd_start()
+        self.assertNotIn("problem", self.kinds())
+
     def test_chosen(self):
         E.chosen = self.saved["chosen"]
         with tempfile.TemporaryDirectory() as t:
             os.environ["ROUGE_ESP_PIECES_CHOSEN"] = t
             try:
-                self.assertEqual(E.chosen("rouge,stage2-seq"), [])
+                self.assertIsNone(E.selected())
                 with open(t + "/rouge,stage2-skipped", "wb") as f:
                     f.write(b"")
                 self.assertEqual(E.chosen("rouge,stage2-skipped"), [])
                 with open(t + "/rouge,stage2-skipped", "wb") as f:
                     f.write(b"\xff\xff\xff\xff\0\0\0\5")
                 self.assertEqual(E.chosen("rouge,stage2-skipped"), [2**32 - 1, 5])
+                for bad in (b"12\0", b"\0\0\0\0", b"\0\0\0\1\0\0\0\2"):
+                    with open(t + "/rouge,stage2-seq", "wb") as f:
+                        f.write(bad)
+                    with self.assertRaises(E.Refused):
+                        E.selected()
                 with open(t + "/rouge,stage2-seq", "wb") as f:
-                    f.write(b"12\0")
-                with self.assertRaises(E.Refused):
-                    E.chosen("rouge,stage2-seq")
+                    f.write(b"\0\0\0\7")
+                self.assertEqual(E.selected(), 7)
             finally:
                 del os.environ["ROUGE_ESP_PIECES_CHOSEN"]
-
-    def test_staged_file(self):
-        E.staged = self.saved["staged"]
-        E.hold_back = self.saved["hold_back"]
-        was, pending = E.STAGED, E.finalize_pending
-        with tempfile.TemporaryDirectory() as t:
-            try:
-                E.STAGED, E.finalize_pending = t + "/staged-deployment", lambda: True
-                self.assertIsNone(E.staged())
-                with open(E.STAGED, "w") as f:
-                    f.write(f'{{"depl_id":"{V3}","finalization_locked":false}}')
-                self.assertEqual(E.staged(), (V3, True))
-                E.finalize_pending = lambda: False
-                self.assertEqual(E.staged(), (V3, False))
-                E.finalize_pending = lambda: True
-                with open(E.STAGED, "w") as f:
-                    f.write(f'{{"depl_id":"{V3}","finalization_locked":false,"later":[1]}}')
-                E.hold_back(V3)
-                self.assertEqual(E.staged(), (V3, False))
-                with open(E.STAGED) as f:
-                    self.assertEqual(json.load(f)["later"], [1])
-                with open(E.STAGED, "w") as f:
-                    f.write('{"depl_id":"x","finalization_locked":false}')
-                with self.assertRaises(E.Refused):
-                    E.staged()
-            finally:
-                E.STAGED, E.finalize_pending = was, pending
 
 
 class Check(unittest.TestCase):

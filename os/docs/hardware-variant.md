@@ -181,7 +181,7 @@ path = "vendorfw/firmware.cpio"
 **The rules**, checked by `os/tools/variant-check` (paths), by sealing (`seal-image` runs `esp-pieces check`; the bundle's hash goes into the seal summary as an `esp_piece=` line), and again by the tool on the machine:
 
 - At most 16 pieces, one `bundle` among them; the manifest at most 64 KiB; the bundle at most **32 MiB**.
-- A `folder` is relative, 1 to 3 parts of `[A-Za-z0-9._-]` (no part starting with a dot), never under `EFI/BOOT`, `EFI/systemd`, `EFI/Linux` or `loader` (compared without case, as FAT does). A `machine` piece's `path` has 2 to 4 such parts.
+- A `folder` is relative, 1 to 3 parts of `[A-Za-z0-9._-]` (no part starting or ending with a dot: FAT drops a last one), never under `EFI/BOOT`, `EFI/systemd`, `EFI/Linux` or `loader` (compared without case, as FAT does). A `machine` piece's `path` has 2 to 4 such parts.
 - A `file` is under `esp/`, with no link anywhere on the way; its size and sha256 must be the manifest's. Unknown keys are refused.
 
 ### The interface between the selector and us
@@ -193,19 +193,31 @@ These are rules between your selector and our tool.
 - **What it tells us**, in the device tree's `/chosen`: `rouge,stage2-seq`, one big-endian 32-bit cell with the number of the bundle it started; `rouge,stage2-skipped`, a row of big-endian 32-bit cells, one for each number skipped by rule (a), highest first, the property missing or empty when none was. A bundle whose content does not fit its name (a torn write) is not listed, so it never counts as a failed try.
 - **The error count** is back at 0 after a good start of the bundle it fell back to, so a bundle written again is really tried.
 
-Without `rouge,stage2-seq` the tool writes and deletes nothing.
+`rouge,stage2-seq` is exactly one cell, not 0, and names a bundle that is whole in the folder. Without it, or when it is anything else, the tool writes and deletes nothing, and says why in the journal.
 
 ### What happens
 
-- **An update.** At shutdown, before bootc's own last step, the staged image's bundle is written as a new, pending one. If that fails (no room, for one), the update is held back for this restart and the machine starts its current image again; `rouge-update status` says why. A bundle already on the partition, or given up, is not written again, and the update goes on. The bundle that started the machine is never deleted at shutdown: when the staged image's is there under a lower number (an older version installed again), nothing is deleted until that image has started.
+- **An update.** At shutdown, before bootc's own last step, the staged deployment is first held back (bootc's download-only state), then its bundle is written as a new, pending one, and only then is it released. So whatever stops the tool (a failure, a signal, a time limit, another run that holds its lock) leaves the update held back: this machine starts its current image again, and `rouge-update status` says why. An image that declares no bundle, or another folder, is held back too while the running one declares one. A bundle already on the partition, or given up, is not written again, and the update goes on. The bundle that started the machine is never deleted at shutdown: when the staged image's is there under a lower number (an older version installed again), nothing is deleted until that image has started.
+- **A rollback by `rouge-update`** (`back`, and `--again` when the version is still on the disk): before `bootc rollback` runs, `esp-pieces ready` makes that version's bundle ready by the same rules. If that fails, nothing is switched and the reason is said. **`bootc rollback` typed by hand is not covered:** the old image first starts on the newer bundle, and takes its own back once it runs.
 - **A good start** is systemd's `boot-complete.target`, with `multi-user.target` reached: then the bundle that started is confirmed (its marker deleted). What must hold for a start to be good puts itself before that target. Today nothing does, so nothing of the screen, the sign-in or any device is checked: **a bundle that leaves the display dead is confirmed.**
-- **A failed try.** A skipped bundle is written once more under a new number. Skipped again, it is given up: deleted, never written again, said in the journal and in `rouge-update status`. A power cut during a first try counts as a try.
-- **A rollback** of the image writes nothing at shutdown: the old image first starts on the newer bundle. Once it runs, the newer bundle is deleted so that the selector takes the old one again (or the old image's is written as a new, pending one, if it is gone).
+- **A failed try.** A skipped bundle is deleted and counted; the first time, the running image's is then written once more under a new number. Skipped again, it is given up: never written again, said in the journal and in `rouge-update status`. A power cut during a first try counts as a try; a cut between the deletion and the count gives one try more.
 - **The bundle before** stays on the partition until a newer one than the confirmed one is written.
-- **Room.** While a bundle is tried again the partition holds three. Before anything is deleted or written, the tool reckons whether the new one fits beside what stays, with 2 MiB to spare; if not, nothing is changed. Count, for a partition of your machines: two UKIs (ours are about 110 MB each on aarch64), a third while an update is staged, three bundles, your `machine` pieces, your selector, systemd-boot, and one more UKI that a power cut while an update is staged can leave behind. On a 500 MiB partition that is too tight. Ours is 1 GiB.
-- **Without the machine area** (where the tool's record of tries is), bundles are written and confirmed, and a skipped one is left as it is. A factory reset forgets what was given up: two more tries.
+- **Room.** The partition holds two bundles at most. Before anything is deleted or written, the tool reckons whether the new one fits beside what stays, with 2 MiB to spare; if not, nothing is changed. Count, for a partition of your machines: two UKIs (ours are about 110 MB each on aarch64), a third while an update is staged, two bundles, your `machine` pieces, your selector, systemd-boot, and one more UKI that a power cut while an update is staged can leave behind. On a 500 MiB partition that is too tight. Ours is 1 GiB.
+- **Without the machine area** (where the tool's record of tries is), bundles are written at an update and confirmed; a skipped one is deleted, and nothing is written at a start. A factory reset forgets what was given up: two more tries.
 
-**Your promise: the bundle of image N starts the kernel of image N-1.** The new bundle is written before the update's last step, and after a rollback the old image starts once on the newer bundle. So changes to device trees only add, and a start of kernel N-1 with bundle N on real hardware comes before you publish. If you break the promise, a machine can stop before any of our code runs.
+### Your promises
+
+The rule for every variant with a bundle. The bundle and the kernel change in one image and are tried apart:
+
+1. **The bundle of image N starts the kernel of the image before it, fully.** This covers a going back, and a power cut before the update's last step.
+2. **The kernel of image N starts on the bundle of the image before it** as far as `boot-complete.target`, with the disk, the network or USB, and `rouge-update` working; the screen and other devices may be poor. This covers a new bundle that does not start.
+3. **"The image before it"** is any image a machine may come from: until 1.0 the release published just before; from 1.0 on every release of the last six months. Or back to the last stepping-stone release, if that is newer.
+4. **A change that cannot keep 1 or 2 goes out in two releases:** a stepping stone that carries the new bundle while its kernel still starts on the old one, then the kernel that needs it.
+5. **Before a release that changes the bundle or the kernel is published,** both crossings are started on real hardware as far as `boot-complete.target`: the new bundle with the kernel before, the bundle before with the new kernel. From 1.0 on also with the oldest release of the span.
+
+**Nothing in the updater holds a machine to the stepping stone yet:** a machine that skips it gets the later kernel with the old bundle. That is a task of its own.
+
+If you break a promise, a machine can stop before any of our code runs.
 
 **Not covered.** `FSCK*.REC` files and a UKI that a power cut leaves behind are not cleaned by this tool. Bundles outside the signed UKI are not covered by Secure Boot or measured by our chain: what starts them is your selector's business. A machine whose running image declares no bundle gets the new one at its first start of an image that does. Writing the selector and the first bundle at installation is not built.
 

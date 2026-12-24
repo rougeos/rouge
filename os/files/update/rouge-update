@@ -1431,6 +1431,19 @@ def rollback():
         raise Stop(1, "Going back did not complete (see above); nothing else was changed.")
 
 
+# A hardware variant's boot bundle tool (task T261), only in its images.
+ESP_PIECES = "/usr/libexec/rouge/esp-pieces"
+
+
+def ready_bundle(target):
+    """Before bootc's rollback: the boot bundle of the version it goes to
+    made ready, where the image has the tool. A failure switches nothing."""
+    if not os.path.exists(ESP_PIECES):
+        return
+    if not target["files"] or staged([ESP_PIECES, "ready", target["files"]], limit=ROLLBACK_LIMIT, quiet=True):
+        raise Stop(1, "The boot files of that version could not be made ready (see above); nothing was changed.")
+
+
 def run_back(records=None):
     """`back`: the version left set aside in the record, then bootc's
     rollback (so that a cut between the two leaves the record of a going
@@ -1451,6 +1464,7 @@ def run_back(records=None):
     if said:
         raise Stop(*said)
     r, s, k = dep["running"], dep["staged"], dep["kept"]
+    ready_bundle(k)
     if rec is not None:
         try:
             records.write(record_back(rec, dep, now_utc(), login_uid()))
@@ -1513,6 +1527,7 @@ def run_again(records=None):
         # Recorded first, as `back` does (R6); the earlier record written
         # back if the rollback fails. A record that cannot be written does
         # not stop it: once the version runs, the next run closes it.
+        ready_bundle(r if r["digest"] == aside["digest"] else k)
         try:
             records.write(record_again(rec, dep, queued, now_utc()))
             unwritten = None
@@ -2764,6 +2779,34 @@ def self_test_review(check, stops):
                 globals().update(saved)
             return code and r.read()[0] == rec(lu=lu(B, A))
     check("R6: the rollback fails: the earlier record is written back", rollback_fails)
+
+    # T261: the boot bundle of the version gone to, before bootc's rollback.
+    def back_with_tool(tool, files):
+        with tempfile.TemporaryDirectory() as d:
+            r = Records(os.path.join(d, "update"), owner=os.getuid(), mounted=lambda: True)
+            r.write(rec(lu=lu(B, A)))
+            st, ran = json.loads(json.dumps(status_ab)), []
+            if files:
+                st["status"]["rollback"]["composefs"] = {"verity": "a" * 128}
+            was = globals()["ESP_PIECES"]
+            globals().update(bootc_status=lambda: st, login_uid=lambda: 1000, rollback=lambda: ran.append(1),
+                             ESP_PIECES=tool)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    run_back(r)
+                code = 0
+            except Stop as e:
+                code = e.code
+            finally:
+                globals().update(saved, ESP_PIECES=was)
+            return code, ran, r.read()[0] == rec(lu=lu(B, A))
+    check("T261 back: the bundle made ready, then the rollback", lambda: back_with_tool("/usr/bin/true", True)[:2] == (0, [1]))
+    check("T261 back: the bundle not made ready: nothing switched, nothing recorded",
+          lambda: back_with_tool("/usr/bin/false", True) == (1, [], True))
+    check("T261 back: the version's files not known: nothing switched",
+          lambda: back_with_tool("/usr/bin/true", False) == (1, [], True))
+    check("T261 back: an image without the tool: as before",
+          lambda: back_with_tool("/nonexistent", False)[:2] == (0, [1]))
 
     # R7: status reads and does nothing else.
     def status_writes_nothing():

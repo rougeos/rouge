@@ -32,9 +32,7 @@ and the pieces are data, and may be wrong.
                per bundle, and an empty pending-<seq> for one being tried.
                Files are only created and deleted, never rewritten or
                renamed; no other name in the folder is touched (one with a number
-               above 2^32-1 is not ours). The selector
-               starts the newest bundle whose content matches its name,
-               skipping a pending one when the machine counted an error.
+               above 2^32-1 is not ours), nor anything that is not a regular file.
   Selector     From the highest number down, it starts the first bundle
                that (a) has no marker while the machine's error count is 1 or
                more and (b) has the content its name says. It says which, in
@@ -44,70 +42,79 @@ and the pieces are data, and may be wrong.
                missing or empty when none was. A torn file is not listed, so
                it never counts as a try. After a start that was good the
                error count is 0 again, so a bundle written again is really
-               tried. Without stage2-seq there is no selector, and nothing is
-               written or deleted.
+               tried. Without stage2-seq there is no selector: nothing is
+               written or deleted. The same when it is not one cell, is 0, or
+               names no whole bundle in the folder; the journal says why.
 
   When         `shutdown` (rouge-esp-pieces.service's stop, before bootc's
                own last step): if a deployment is staged and will be
-               finalized, its bundle is made the newest one; if that fails on
-               a machine whose running image declares one, the staged
-               deployment is held back (bootc's download-only state). The
-               bundle that started this machine is never deleted here: when
-               the staged image's bundle is on the partition under a lower
-               number than that one (an older version installed again),
-               nothing is deleted, and the new image's first start does it.
-               Nothing is written otherwise: at a rollback the old image first
-               starts on the newer bundle, which the variant promises works.
+               finalized, and the running image declares a bundle and the
+               selector is there, the deployment is first held back (bootc's
+               download-only state), its bundle made the newest one, and only
+               then released: whatever stops this run (a failure, a signal, a
+               time limit, SIGKILL, another run holding the lock) leaves it
+               held back, never finalized without its bundle. An image that
+               declares no bundle, or another folder, stays held back. On a
+               machine whose running image declares none, the update goes on
+               whatever happens. The bundle that started this machine is never
+               deleted here: when the staged image's bundle is on the
+               partition under a lower number than that one (an older version
+               installed again), nothing is deleted, and the new image's first
+               start does it. Nothing is written otherwise: at a rollback the
+               old image first starts on the newer bundle, which the variant
+               promises works.
+               `ready VERITY` (rouge-update, before it runs bootc's rollback,
+               for `back` and `--again`): that image's bundle made ready by
+               the same rules; a failure switches nothing.
                `start` (rouge-esp-pieces-confirm.service, once systemd's
                boot-complete.target and multi-user.target are reached):
                markers without a file and files that do not match their name
                are removed; the bundle that started is confirmed (its marker
-               deleted); a skipped one is written once more under a new
-               number, and given up the second time it is skipped (a power
-               cut during a first try counts as a try); then, when the
-               running image is the one that starts next, its bundle is made
-               the newest one (after a rollback the newer one is deleted, or
-               the old image's is written as a new, pending one).
+               deleted); a skipped one is deleted and its content's count of
+               tries goes up, to be given up at 2 (a power cut during a first
+               try counts as a try; a cut between the deletion and the count
+               gives one try more, accepted); then, when the running image is
+               the one that starts next, its bundle is made the newest one
+               (the retry; after a rollback the newer one is deleted, or the
+               old image's is written as a new, pending one).
   Not caught   A start is judged by boot-complete.target: nothing of the
                screen, the sign-in or a device is checked, so a bundle that
                leaves the display dead is confirmed.
 
-  Order        Each step durable before the next (the partition mounted
-               synchronous; fsync; read back). Write: the number is recorded,
-               the bundles that do not stay are deleted, the marker is made,
-               then the file. Delete: the file, then its marker. So an untried
-               file never stands without its marker, and a torn file is
-               refused by its own name. What stays at a write is the bundle
-               that started this machine, and while that one is unconfirmed
-               the newest confirmed one. Whether the new one fits beside them
-               is reckoned before anything is deleted.
+  Order        Each step durable before the next: the file's fsync where
+               there is one, syncfs of the partition, the folder's fsync; a
+               written bundle is read back from the disk. Write: the number is
+               recorded, the bundles that do not stay are deleted, the marker
+               is made, then the file. Delete: the file, then its marker. So
+               an untried file never stands without its marker, and a torn
+               file is refused by its own name. What stays at a write is the
+               bundle that started this machine, and while that one is
+               unconfirmed the newest confirmed one. Whether the new one fits
+               beside them is reckoned before anything is deleted.
   Record       /var/lib/rouge/area/services/rouge-esp-pieces/record.json, in
-               the machine area: the highest number used, the skips of each
+               the machine area: the highest number used, the tries of each
                content, what was given up, and the last problem (`rouge-update
                status` shows the last two). A problem says whose it is: "of":
                "update" (an update held back) stays until a later update's
                bundle is written or found at shutdown; "start" (a write at a
                start failed) also ends at a later start with no image staged
                whose own bundle is in order. Without the area, bundles are
-               still written and confirmed; a skipped one is left as it is.
+               still written at shutdown and confirmed; a skipped one is
+               deleted, and nothing is written at a start.
 
-  The ESP      Mounted in this process's own mount namespace, its superblock
-               made synchronous (`sync`, set by a remount and checked: unlike
-               dirsync it can be set by a remount, needed because /boot is
-               often mounted already and shares the superblock). The flag is
-               put back on every way out; after a SIGKILL, by the next run
-               (a mark in /run says the flag is ours). bootc's own writes
-               remount the partition without it (bootc 1.17.6, boot.rs,
-               mount_esp_writable): the flag is checked after each write.
+  The ESP      Mounted in this process's own mount namespace, apart from
+               /boot, whose superblock the mount shares.
 
 Commands (root):
     rouge-esp-pieces start | shutdown
+    rouge-esp-pieces ready VERITY         a deployment's bundle, before a rollback to it
     rouge-esp-pieces put SOURCE FOLDER    one bundle written and confirmed, for tests
     rouge-esp-pieces check ROOT        the pieces an image root declares, checked
 Exit status 0 on success or nothing to do, 1 on a failure, 2 on a usage
 error. Every line it prints goes to the journal through its unit.
 """
 import contextlib
+import ctypes
 import fcntl
 import glob
 import hashlib
@@ -137,18 +144,21 @@ RECORD_DIR = AREA + "/services/rouge-esp-pieces"
 RECORD_MAX = 16 << 10
 CONTENTS_MAX = 32
 FORBIDDEN = ("efi/boot/", "efi/systemd/", "efi/linux/", "loader/")
-PART = r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}"
+# No part ends in a dot: vfat drops it, and `loader.` is `loader`.
+PART = r"[A-Za-z0-9_-](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9_-])?"
 LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 EFIVARS = "/sys/firmware/efi/efivars"
 STAGED = "/run/composefs/staged-deployment"
 VERITY = r"[0-9a-f]{128}"
 LOCK = "/run/rouge-esp-pieces.lock"
-SYNC_MARK = "/run/rouge-esp-pieces.sync-set"
+# For shutdown and ready: how long another run's lock is waited for.
+LOCK_WAIT = 30
 
 
 def say(msg, level=6):
     """One line to the journal, at a syslog level (3 error, 4 warning)."""
-    print(f"<{level}>rouge-esp-pieces: {msg}", file=sys.stderr if level <= 4 else sys.stdout, flush=True)
+    mark = f"<{level}>" if os.environ.get("JOURNAL_STREAM") else ""
+    print(f"{mark}rouge-esp-pieces: {msg}", file=sys.stderr if level <= 4 else sys.stdout, flush=True)
 
 
 class Refused(Exception):
@@ -175,7 +185,7 @@ def esp_path_errors(p):
     if not 2 <= len(parts) <= 4:
         errs.append("must be 2 to 4 parts: a piece lives in a folder of its own")
     if not all(re.fullmatch(PART, x) for x in parts):
-        errs.append("each part is 1 to 64 of [A-Za-z0-9._-], not starting with a dot")
+        errs.append("each part is 1 to 64 of [A-Za-z0-9._-], not starting or ending with a dot")
     if any((p.lower() + "/").startswith(f) for f in FORBIDDEN):
         errs.append("under a folder of ours (EFI/BOOT, EFI/systemd, EFI/Linux, loader)")
     return errs
@@ -187,7 +197,7 @@ def folder_errors(p):
     parts = p.split("/")
     errs = []
     if not 1 <= len(parts) <= 3 or not all(re.fullmatch(PART, x) for x in parts):
-        errs.append("1 to 3 parts of [A-Za-z0-9._-], each not starting with a dot")
+        errs.append("1 to 3 parts of [A-Za-z0-9._-], each not starting or ending with a dot")
     if any((p.lower() + "/").startswith(f) for f in FORBIDDEN):
         errs.append("under a folder of ours (EFI/BOOT, EFI/systemd, EFI/Linux, loader)")
     return errs
@@ -198,7 +208,7 @@ def tree_path_errors(p):
         return ["not a string of at most 200 characters"]
     parts = p.split("/")
     if not 1 <= len(parts) <= 4 or not all(re.fullmatch(PART, x) for x in parts):
-        return ["1 to 4 parts of [A-Za-z0-9._-], not starting with a dot"]
+        return ["1 to 4 parts of [A-Za-z0-9._-], not starting or ending with a dot"]
     if p == "manifest.toml":
         return ["is the manifest"]
     return []
@@ -343,7 +353,10 @@ def efivar(name):
             raw = f.read()[4:]
     except FileNotFoundError:
         return None
-    return raw.decode("utf-16-le").rstrip("\0")
+    try:
+        return raw.decode("utf-16-le").rstrip("\0")
+    except UnicodeDecodeError:
+        raise Refused(f"the boot variable {name} does not decode")
 
 
 def esp_device():
@@ -356,51 +369,30 @@ def esp_device():
     return os.path.realpath(dev)
 
 
-def super_options(mnt):
-    with open("/proc/self/mountinfo") as f:
-        for line in f:
-            left, right = line.split(" - ", 1)
-            if left.split()[4] == mnt:
-                return right.split()[2].split(",")
-    return []
-
-
 @contextlib.contextmanager
-def esp_mounted(for_writing=True):
-    """The ESP, mounted in this process's own namespace; synchronous (`sync`)
-    when FOR_WRITING. When the partition is mounted elsewhere already (the
-    /boot automount), this mount shares its superblock, and so its flags:
-    `dirsync` cannot be set by a remount (Linux leaves it out of what a
-    remount may change), `sync` can, and makes directory updates
-    synchronous as dirsync does (IS_DIRSYNC). The flag is put back on every
-    way out (a failure, a signal: see main); SYNC_MARK, in /run, says that
-    we set it, so that a run killed outright (SIGKILL) is put right by the
-    next run, at the latest at the next start."""
+def esp_mounted():
+    """The ESP, mounted in this process's own namespace."""
     dev = esp_device()
     mnt = tempfile.mkdtemp(prefix="rouge-esp.", dir="/run")
     subprocess.run(["mount", "-t", "vfat", "-o", "nodev,nosuid,noexec,fmask=0177,dmask=0077", dev, mnt], check=True)
-    ours = False
     try:
-        if os.path.exists(SYNC_MARK):
-            subprocess.run(["mount", "-o", "remount,async", mnt], check=True)
-            os.unlink(SYNC_MARK)
-            say("put the EFI partition back to asynchronous: an earlier run was stopped before it could", 4)
-        if for_writing and "sync" not in super_options(mnt):
-            with open(SYNC_MARK, "w"):
-                pass
-            ours = True
-            subprocess.run(["mount", "-o", "remount,sync", mnt], check=True)
-            if "sync" not in super_options(mnt):
-                raise Refused("the ESP's superblock is not synchronous, even after a remount")
         yield mnt
     finally:
-        if ours:
-            if subprocess.run(["mount", "-o", "remount,async", mnt]).returncode == 0:
-                os.unlink(SYNC_MARK)
-            else:
-                say("could not put the EFI partition back to asynchronous; the next run will", 3)
         subprocess.run(["umount", mnt], check=False)
         os.rmdir(mnt)
+
+
+def syncfs(fd):
+    """All of FD's file system written back, and no other's."""
+    if ctypes.CDLL(None, use_errno=True).syncfs(fd) != 0:
+        raise OSError(ctypes.get_errno(), "syncfs")
+
+
+def durable(dfd):
+    """One step on the disk before the next. vfat has no sync_fs, so syncfs
+    writes back and sends the disk no flush; its fsync does: fsync comes last."""
+    syncfs(dfd)
+    os.fsync(dfd)
 
 
 def open_folder(mnt, folder):
@@ -412,7 +404,7 @@ def open_folder(mnt, folder):
             nfd = os.open(x, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
         except FileNotFoundError:
             os.mkdir(x, 0o700, dir_fd=fd)
-            os.fsync(fd)
+            durable(fd)
             nfd = os.open(x, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
         os.close(fd)
         fd = nfd
@@ -430,13 +422,18 @@ def on_disk(dfd, size):
     return (size + c - 1) // c * c
 
 
+def regular(dfd, name):
+    return stat.S_ISREG(os.stat(name, dir_fd=dfd, follow_symlinks=False).st_mode)
+
+
 def scan(dfd):
     """(bundles, markers) of a folder: bundles {seq: (name, hex16, whether
     the content matches the name, size)}, markers {seq: name}. Every other
-    name is left out: not ours."""
+    name, and whatever is not a regular file, is left out: not ours."""
     bundles, markers = {}, {}
     for name in sorted(os.listdir(dfd)):
-        if (m := MARKER_NAME.fullmatch(name) or BUNDLE_NAME.fullmatch(name)) and int(m[1]) > SEQ_MAX:
+        m = MARKER_NAME.fullmatch(name) or BUNDLE_NAME.fullmatch(name)
+        if not m or int(m[1]) > SEQ_MAX or not regular(dfd, name):
             continue
         if m := MARKER_NAME.fullmatch(name):
             markers[int(m[1])] = name
@@ -456,17 +453,16 @@ def scan(dfd):
 def delete(dfd, seq):
     """The bundle SEQ and then its marker, each made durable: a file never
     stands without the marker it had."""
-    for pattern, is_marker in ((BUNDLE_NAME, False), (MARKER_NAME, True)):
+    for pattern in (BUNDLE_NAME, MARKER_NAME):
         for name in os.listdir(dfd):
             m = pattern.fullmatch(name)
-            if m and int(m[1]) == seq:
+            if m and int(m[1]) == seq and regular(dfd, name):
                 os.unlink(name, dir_fd=dfd)
-                os.fsync(dfd)
-    os.sync()
+                durable(dfd)
 
 
 def create(dfd, seq, data):
-    """The marker pending-SEQ, then the bundle, read back."""
+    """The marker pending-SEQ, then the bundle, read back from the disk."""
     name = f"boot-{seq}-{hashlib.sha256(data).hexdigest()[:16]}.bin"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
     for n, content in ((f"pending-{seq}", b""), (name, data)):
@@ -478,10 +474,11 @@ def create(dfd, seq, data):
             os.fsync(fd)
         finally:
             os.close(fd)
-        os.fsync(dfd)
-    os.sync()
+        durable(dfd)
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dfd)
     try:
+        if hasattr(os, "posix_fadvise"):  # else it is read from memory
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
         if read_regular(fd, len(data)) != data:
             raise Refused(f"{name}: read back with other content")
     finally:
@@ -533,7 +530,8 @@ def make_newest(dfd, data, record, started, at_shutdown=False):
     deleted when it is there, else it is written as a new, pending one. At a
     shutdown nothing is deleted when the bundle that started is newer than
     DATA's: the running kernel is not promised to start with an older one, so
-    the new image's first start does it. False when DATA was given up."""
+    the new image's first start does it. False when DATA is not there and
+    is not to be written."""
     h = hashlib.sha256(data).hexdigest()[:16]
     bundles, markers = scan(dfd)
     have = [n for n, b in bundles.items() if b[1] == h and b[2]]
@@ -549,6 +547,9 @@ def make_newest(dfd, data, record, started, at_shutdown=False):
         return True
     if record.content(h)["given_up"]:
         say(f"boot bundle {h} did not start twice and is not written again", 4)
+        return False
+    if not at_shutdown and not record.available:
+        say(f"boot bundle {h}: without the machine area nothing is written at a start", 4)
         return False
     t0 = time.monotonic()
     seq = write(dfd, data, record, stays(dfd, started))
@@ -573,41 +574,32 @@ def confirm(dfd, record, started):
     bundles, markers = scan(dfd)
     if started in markers and started in bundles:
         os.unlink(markers[started], dir_fd=dfd)
-        os.fsync(dfd)
-        os.sync()
+        durable(dfd)
         record.forget(bundles[started][1])
         say(f"boot bundle {started} started this system: confirmed")
 
 
-def skips(dfd, record, data, started, skipped):
-    """What becomes of the pending bundles the selector skipped. DATA: the
-    running image's bundle (None without one)."""
-    mine = hashlib.sha256(data).hexdigest()[:16] if data is not None else None
+def skips(dfd, record, started, skipped):
+    """Each pending bundle the selector skipped is deleted, then counted
+    against its content, which is given up at 2; make_newest writes it again.
+    A cut between the two gives one try more."""
     for k in sorted(skipped):
         bundles, markers = scan(dfd)
         if k == started or k not in bundles or k not in markers:
             continue
         h = bundles[k][1]
+        delete(dfd, k)
         if not record.available:
-            say(f"boot bundle {k} ({h}) was skipped; without the machine area it is left as it is", 4)
+            say(f"boot bundle {k} ({h}) was skipped: deleted", 4)
             continue
         entry = record.content(h)
-        if k not in entry["skipped"]:
-            entry["skipped"].append(k)
-            record.set_content(h, entry)
-        if len(entry["skipped"]) >= 2:
-            entry["given_up"] = True
-            record.set_content(h, entry)
-            delete(dfd, k)
+        entry["skipped"] += 1
+        entry["given_up"] = entry["skipped"] >= 2
+        record.set_content(h, entry)
+        if entry["given_up"]:
             say(f"boot bundle {h} did not start twice: given up. This machine keeps the one it started with", 3)
-        elif h != mine:
-            delete(dfd, k)
-            say(f"deleted boot bundle {k} ({h}), skipped and not the running image's", 4)
         else:
-            if not any(b[1] == h and b[2] and n != k for n, b in bundles.items()):
-                seq = write(dfd, data, record, stays(dfd, started) | {k})
-                say(f"boot bundle {k} ({h}) was skipped: written once more as {seq}", 4)
-            delete(dfd, k)
+            say(f"boot bundle {k} ({h}) was skipped: deleted, to be tried once more", 4)
 
 
 class Record:
@@ -622,7 +614,7 @@ class Record:
             with open(os.path.join(RECORD_DIR, "record.json"), "rb") as f:
                 v = json.loads(f.read(RECORD_MAX + 1))
             assert v["format"] == 1 and isinstance(v["last_seq"], int) and isinstance(v["bundles"], dict)
-            assert all(isinstance(e["skipped"], list) and isinstance(e["given_up"], bool) for e in v["bundles"].values())
+            assert all(isinstance(e["skipped"], int) and isinstance(e["given_up"], bool) for e in v["bundles"].values())
             assert v["problem"] is None or v["problem"]["of"] in ("update", "start")
             self.data.update(v)
         except FileNotFoundError:
@@ -632,7 +624,7 @@ class Record:
 
     def content(self, h):
         e = self.data["bundles"].get(h)
-        return {"skipped": list(e["skipped"]), "given_up": e["given_up"]} if e else {"skipped": [], "given_up": False}
+        return dict(e) if e else {"skipped": 0, "given_up": False}
 
     def set_content(self, h, entry):
         self.data["bundles"].pop(h, None)
@@ -691,6 +683,24 @@ def chosen(name):
     return [int.from_bytes(raw[i:i + 4], "big") for i in range(0, len(raw), 4)]
 
 
+def selected():
+    """The number of the bundle that started this machine, or None without a
+    selector."""
+    cells = chosen("rouge,stage2-seq")
+    if not cells:
+        return None
+    if len(cells) != 1 or cells[0] == 0:
+        raise Refused(f"/chosen/rouge,stage2-seq is not one number above 0 ({cells}): nothing is written or deleted")
+    return cells[0]
+
+
+def whole(dfd, started):
+    bundles, _ = scan(dfd)
+    if started not in bundles or not bundles[started][2]:
+        raise Refused(f"boot bundle {started}, which the selector says started this machine, is not whole in "
+                      "the folder: nothing is written or deleted")
+
+
 def bundle_of(root):
     """(variant, the bundle's declaration, its content, every declared piece)
     of the image whose root is ROOT, or None."""
@@ -708,12 +718,6 @@ def bundle_folder(folder):
         try:
             yield mnt, dfd
         finally:
-            flags = super_options(mnt)
-            if "sync" not in flags:
-                # bootc's own ESP mount remounts the partition without it: the
-                # writes are synced and read back, but their order on the
-                # disk was not guaranteed.
-                say("the partition lost its sync flag during the run (another mount of it was remounted)", 4)
             os.close(dfd)
 
 
@@ -753,27 +757,28 @@ def finalize_pending():
     return r.returncode == 0
 
 
-def staged():
-    """(verity, will it be finalized at this shutdown) of the staged
-    deployment, or None."""
+def read_staged():
+    """bootc's staged file, or None."""
     try:
-        with open(STAGED) as f:
+        with open(STAGED, "rb") as f:
             s = json.load(f)
     except FileNotFoundError:
         return None
-    if not re.fullmatch(VERITY, str(s.get("depl_id"))) or not isinstance(s.get("finalization_locked"), bool):
-        raise Refused(f"{STAGED} is not what bootc 1.17.6 writes: {s}")
-    return s["depl_id"], not s["finalization_locked"] and finalize_pending()
+    except ValueError as e:
+        raise Refused(f"{STAGED}: {e}")
+    if not isinstance(s, dict):
+        raise Refused(f"{STAGED} is not what bootc 1.17.6 writes: {s!r}")
+    return s
 
 
-def hold_back(verity):
-    """Keep bootc from finalizing the staged deployment at this shutdown."""
-    with open(STAGED) as f:
-        s = json.load(f)
-    if s.get("depl_id") != verity:
-        raise Refused(f"{STAGED} names another deployment than {verity[:12]}")
-    # Only this key changes: whatever else bootc keeps there stays.
-    s["finalization_locked"] = True
+def set_locked(locked, verity=None):
+    """Keep bootc from finalizing the staged deployment at this shutdown, or
+    let it again (then only if it still is VERITY's). Only this key changes:
+    whatever else bootc keeps there stays."""
+    s = read_staged()
+    if s is None or (verity and s.get("depl_id") != verity):
+        raise Refused(f"{STAGED} is gone or names another deployment")
+    s["finalization_locked"] = locked
     tmp = STAGED + ".rouge-esp-pieces"
     with open(tmp, "w") as f:
         json.dump(s, f)
@@ -806,32 +811,77 @@ def choose_next(entries, conf, oneshot, default):
     return entries[keyed[0][1]][0], f"first entry {keyed[0][1]} (sort key {keyed[0][0]})"
 
 
-def next_entry():
-    """choose_next() on this machine's ESP and loader variables."""
-    with esp_mounted(for_writing=False) as mnt:
-        entries = {}
-        for path in glob.glob(os.path.join(mnt, "loader/entries/*.conf")):
-            if os.path.islink(path):
-                continue
-            with open(path, errors="replace") as f:
-                entries[os.path.basename(path)] = parse_entry(f.read(8192))
-        conf = ""
-        with contextlib.suppress(FileNotFoundError):
-            with open(os.path.join(mnt, "loader/loader.conf"), errors="replace") as f:
-                conf = f.read(8192)
+def next_entry(mnt):
+    """choose_next() on this machine's ESP, mounted at MNT, and its loader
+    variables."""
+    entries = {}
+    for path in glob.glob(os.path.join(mnt, "loader/entries/*.conf")):
+        if os.path.islink(path):
+            continue
+        with open(path, errors="replace") as f:
+            entries[os.path.basename(path)] = parse_entry(f.read(8192))
+    conf = ""
+    with contextlib.suppress(FileNotFoundError):
+        with open(os.path.join(mnt, "loader/loader.conf"), errors="replace") as f:
+            conf = f.read(8192)
     return choose_next(entries, conf, efivar("LoaderEntryOneShot"), efivar("LoaderEntryDefault"))
 
 
-def running_declares():
-    """Whether the running image declares a bundle; True when that cannot be
-    read (the safe side for a machine that may need it)."""
+def running_bundle():
+    """(whether the running image declares a bundle, its folder); (True,
+    None) when that cannot be read, the safe side for a machine that may need
+    it."""
     try:
-        return bundle_of("/") is not None
+        b = bundle_of("/")
     except Exception:  # noqa: BLE001
+        return True, None
+    return (False, None) if b is None else (True, b[1]["folder"])
+
+
+def selector_there():
+    try:
+        return bool(chosen("rouge,stage2-seq"))
+    except (Refused, OSError):
         return True
 
 
+@contextlib.contextmanager
+def locked(wait=None):
+    """One run at a time; after WAIT seconds another's lock is a refusal."""
+    with open(LOCK, "w") as lk:
+        end = None if wait is None else time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(lk, fcntl.LOCK_EX | (0 if end is None else fcntl.LOCK_NB))
+                break
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    raise Refused(f"another run has held the lock for {wait} s")
+                time.sleep(0.2)
+        yield
+
+
 # Commands.
+
+def bring(verity, record):
+    """The bundle of the deployment VERITY made the newest one, before this
+    machine goes over to it. True when it is there."""
+    declares, folder = running_bundle()
+    started = selected()
+    with deployment_tree(verity) as root:
+        new = bundle_of(root)
+        if new is None:
+            if declares:
+                raise Refused(f"image {verity[:12]} declares no boot bundle, and the running one does")
+            say(f"image {verity[:12]} declares no boot bundle: nothing to do")
+            return False
+        _, piece, data, _ = new
+        if folder and piece["folder"].lower() != folder.lower():
+            raise Refused(f"image {verity[:12]} declares its bundle in {piece['folder']}, the running one in {folder}")
+        with bundle_folder(piece["folder"]) as (mnt, dfd):
+            whole(dfd, started)
+            return make_newest(dfd, data, record, started, at_shutdown=True)
+
 
 def cmd_start():
     me = booted()
@@ -839,25 +889,26 @@ def cmd_start():
     if mine is None:
         say(f"the running image {me[:12]} declares no boot bundle: nothing to do")
         return 0
-    started = chosen("rouge,stage2-seq")
-    if not started:
+    started = selected()
+    if started is None:
         say("no selector started this machine (/chosen/rouge,stage2-seq): nothing is written or deleted", 4)
         return 0
-    started = started[0]
     _, piece, data, pieces = mine
-    nxt, why = next_entry()
     record = Record()
     with bundle_folder(piece["folder"]) as (mnt, dfd):
-        tidy(dfd, record, started)
-        confirm(dfd, record, started)
         try:
-            skips(dfd, record, data, started, set(chosen("rouge,stage2-skipped")))
+            whole(dfd, started)
+            tidy(dfd, record, started)
+            confirm(dfd, record, started)
+            skips(dfd, record, started, set(chosen("rouge,stage2-skipped")))
+            nxt, why = next_entry(mnt)
             if nxt != me:
                 say(f"the next start is image {nxt[:12]} ({why}), not the running {me[:12]}: nothing written")
-            elif make_newest(dfd, data, record, started) and staged() is None:
+            elif make_newest(dfd, data, record, started) and not os.path.exists(STAGED):
                 record.settled("start")
         except Refused as e:
-            record.problem("start", str(e))
+            if not isinstance(e, Interrupted):
+                record.problem("start", str(e))
             raise
         for p, _ in pieces:
             if p["class"] == "machine":
@@ -868,37 +919,56 @@ def cmd_start():
 
 
 def cmd_shutdown():
-    s = staged()
-    if not s or not s[1]:
-        say("no image waits to be finalized: nothing is written")
-        return 0
-    verity = s[0]
+    """Held back first, released only once the bundle is there: whatever
+    stops this run leaves a deployment that is not finalized without it."""
+    guard, verity = None, "?"
     try:
-        with deployment_tree(verity) as root:
-            new = bundle_of(root)
-            if new is None:
-                say(f"image {verity[:12]} is staged and declares no boot bundle: nothing to do")
-                return 0
-            started = chosen("rouge,stage2-seq")
-            if not started:
-                say("no selector started this machine (/chosen/rouge,stage2-seq): nothing is written", 4)
-                return 0
-            _, piece, data, _ = new
+        s = read_staged()
+        if s is None or s.get("finalization_locked") is True or not finalize_pending():
+            say("no image waits to be finalized: nothing is written")
+            return 0
+        if not selector_there():
+            say("no selector started this machine (/chosen/rouge,stage2-seq): nothing is written", 4)
+            return 0
+        guard = running_bundle()[0]
+        if guard:
+            set_locked(True)
+        verity = str(s.get("depl_id"))
+        if not re.fullmatch(VERITY, verity):
+            raise Refused(f"{STAGED} names no deployment: {s}")
+        with locked(LOCK_WAIT):
             say(f"image {verity[:12]} is staged and will be finalized: its boot bundle first")
             record = Record()
-            with bundle_folder(piece["folder"]) as (mnt, dfd):
-                if make_newest(dfd, data, record, started[0], at_shutdown=True):
-                    record.settled("update")
-            return 0
+            if bring(verity, record):
+                record.settled("update")
+        if guard:
+            set_locked(False, verity)
+        return 0
     except Exception as e:  # noqa: BLE001 - whatever went wrong, decide below
         say(f"FAILED to write the boot bundle of the staged image {verity[:12]}: {e!r}", 3)
-        if not running_declares():
+        if guard is None:
+            guard = selector_there() and running_bundle()[0]
+        if not guard:
             say("the running image declares no boot bundle: the update goes on", 3)
             return 1
-        hold_back(verity)
-        say(f"the staged image {verity[:12]} is held back: this machine starts the running image again", 3)
+        try:
+            set_locked(True)
+            say(f"the staged image {verity[:12]} is held back: this machine starts the running image again", 3)
+        except (Refused, OSError) as err:
+            say(f"the staged image {verity[:12]} could NOT be held back: {err}", 3)
         Record().problem("update", f"the update to {verity[:12]} was held back: {e}")
         return 1
+
+
+def cmd_ready(verity):
+    if not re.fullmatch(VERITY, verity):
+        raise Refused(f"{verity[:140]!r} is not a deployment's digest")
+    if selected() is None:
+        say("no selector started this machine: nothing to make ready")
+        return 0
+    with locked(LOCK_WAIT):
+        bring(verity, Record())
+    return 0
 
 
 def cmd_put(src, folder):
@@ -939,7 +1009,8 @@ def private_namespace():
 
 
 def main(argv):
-    cmds = {"start": ((0,), cmd_start), "shutdown": ((0,), cmd_shutdown), "put": ((2,), cmd_put), "check": ((1,), cmd_check)}
+    cmds = {"start": ((0,), cmd_start), "shutdown": ((0,), cmd_shutdown), "ready": ((1,), cmd_ready),
+            "put": ((2,), cmd_put), "check": ((1,), cmd_check)}
     if len(argv) < 2 or argv[1] not in cmds or len(argv) - 2 not in cmds[argv[1]][0]:
         print(__doc__.split("Commands (root):")[1].split("Exit status")[0], file=sys.stderr)
         return 2
@@ -952,13 +1023,13 @@ def main(argv):
     private_namespace()
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, on_signal)
-    with open(LOCK, "w") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
-        try:
+    try:
+        # shutdown and ready take the lock themselves, for a bounded time.
+        with locked() if argv[1] in ("start", "put") else contextlib.nullcontext():
             return cmds[argv[1]][1](*argv[2:])
-        except (Refused, OSError, subprocess.CalledProcessError) as e:
-            say(f"{argv[1]}: {e}", 3)
-            return 1
+    except (Refused, OSError, subprocess.CalledProcessError) as e:
+        say(f"{argv[1]}: {e}", 3)
+        return 1
 
 
 if __name__ == "__main__":
