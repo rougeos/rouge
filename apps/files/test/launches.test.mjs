@@ -1636,6 +1636,69 @@ test("only the current pin of a draft can win, and a slow check keeps Cancel ava
   assert.deepEqual(released, [1]);
 });
 
+test("a Save timeout keeps the original evidence available for a deliberate retry", { timeout: 5000 }, async t => {
+  const identify = t.mock.fn(async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { session } = await windowlessSession(t, identify);
+  const { server, get } = fileRequestServer(session);
+  const { pins, turn, next } = chooserTurn();
+  const result = server.choose({ kind: "save", name: "note", id: "a", filters: [] }, turn);
+  const { dialog } = get()[0];
+  const shown = await listed(dialog);
+  assert.equal(await dialog.confirm(shown), "askReplace");
+  const started = next();
+  const pending = dialog.confirm(shown, "replace");
+  (await started)({ kind: "noAnswer" });
+  await pending;
+  assert.equal(get()[0].check.kind, "noAnswer");
+  assert.equal(dialog.get(), shown);
+  assert.equal(dialog.reviewFor(shown), undefined);
+  assert.equal(pins.length, 1);
+  const second = next();
+  const retry = dialog.confirm(shown, "replace");
+  (await second)({ kind: "pinned", choice: {} });
+  await retry;
+  assert.equal((await result).kind, "chosen");
+  assert.equal(identify.mock.callCount(), 1);
+  assert.equal(pins[1].items[0].identity, pins[0].items[0].identity);
+});
+
+test("a changed Save retires Replace before reload and respects an edit or caller loss", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { server, get } = fileRequestServer(session);
+  for (const id of ["edit", "cancel"]) {
+    const { caller, turn, next, pins, released } = chooserTurn();
+    const result = server.choose({ id, kind: "save", name: "note", filters: [] }, turn);
+    const { dialog } = get()[0];
+    const shown = await listed(dialog);
+    assert.equal(await dialog.confirm(shown), "askReplace");
+    const started = next();
+    const pending = dialog.confirm(shown, "replace");
+    const pin = await started;
+    const entered = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    const refresh = t.mock.method(session.cache, "prepareForOpen", () => { entered.resolve(); return gate.promise; });
+    pin({ kind: "changed", items: [0] });
+    await entered.promise;
+    refresh.mock.restore();
+    await dialog.confirm(shown, "replace");
+    assert.equal(pins.length, 1);
+    if (id === "edit") dialog.update(dialog.get(), { name: "other" });
+    else caller.abort();
+    const current = dialog.get();
+    gate.resolve();
+    await pending;
+    assert.equal(dialog.get(), current);
+    assert.equal(get()[0]?.check, undefined);
+    if (id === "edit") {
+      assert.equal(current.name, "other");
+      assert.equal(dialog.reviewFor(current), undefined);
+      dialog.cancel();
+    }
+    assert.deepEqual(await result, { kind: "canceled" });
+    assert.deepEqual(released, []);
+  }
+});
+
 test("caller loss, local Cancel and shutdown retire pins without confusing the next request", { timeout: 5000 }, async t => {
   const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
   const { server, get } = fileRequestServer(session);
