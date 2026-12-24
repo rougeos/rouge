@@ -9,6 +9,7 @@ Task T373. Which fonts each image carries, where the preferences that choose amo
 - **In the image** the file is `/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf`, under `/usr` so that it is verified with the rest of the system. The link `/etc/fonts/conf.d/52-rouge-fonts.conf` points at it; fontconfig reads that folder. `/etc` is made again from the image at every start, so an update brings the link with it.
 - **Its number**, 52, puts it after `50-user.conf` and `51-local.conf`: a person's own preferences (`fontconfig/fonts.conf` in their configuration folder) and the machine's `/etc/fonts/local.conf` come before ours, as long as they bind their families as strongly as ours does (`binding="same"` or `"strong"`). A plain `<alias><prefer>` binds weakly and loses to ours.
 - **The font caches** are built when the image is made (`include/oci-image.yml`), against the folder times that the image keeps, so no program builds its own at its first call.
+- **Each font folder's time follows from its content** (`os/files/oci/font-dates.py`, T1147). fontconfig holds a cache valid when the folder's time is exactly the one written in it, and of several valid ones takes the newest file. With one time for every folder of every image, a cache that a person or an app had made under an older image stayed valid after an update, won over the image's own, and hid the new fonts. The times are odd dates between 1977 and 2011; the same content gives the same time in every build. `normalize-layers` writes them into the layer, because `build-oci` gives every entry one time.
 
 ## Checking them
 
@@ -24,7 +25,7 @@ A Han or script case needs one of its characters (`:charset=`), as a program dra
 
 To try a change to the file without building an image, copy it over the link on the VM (`/etc` is writable there, and the change is gone at the next start): `cp 52-rouge-fonts.conf /etc/fonts/conf.d/52-rouge-fonts.conf`.
 
-Integration test F1 (`os/tests/integrity.py`, memory group; its guest side is `os/tests/fonts-guest.sh`) asks fc-match for every generic family, for a Han character in ja, ko, zh-cn, zh-tw, zh-hk and bare zh under each generic, and for an Arabic, Hebrew, Thai and Devanagari letter, and compares with what the file means. It also checks the link, that fontconfig writes nothing on stderr or in the journal, and that a first call builds no cache. `base.yml`'s lint job checks the link, a clean read and the caches in every image, the product images included.
+Integration test F1 (`os/tests/integrity.py`, memory group; its guest side is `os/tests/fonts-guest.sh`) asks fc-match for every generic family, for a Han character in ja, ko, zh-cn, zh-tw, zh-hk and bare zh under each generic, and for an Arabic, Hebrew, Thai and Devanagari letter, and compares with what the file means. It also checks the link, that fontconfig writes nothing on stderr or in the journal, and that a first call builds no cache. With an old cache, made against other fonts (`os/tests/fonts-old-cache.sh`), it asks as a person, as a sandboxed app, and as an app whose fontconfig reads only its own caches: every font of the image is found and none that is gone. `base.yml`'s lint job checks the link, a clean read and the caches in every image, the product images included.
 
 ## Known limits
 

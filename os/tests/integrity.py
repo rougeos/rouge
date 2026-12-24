@@ -6091,7 +6091,9 @@ def t_fonts():
     """F1 (task T373): the image's font preferences give each generic family,
     each script and each Han variant by language the family the file means;
     the file is read without a word from fontconfig; the font caches the
-    image carries are valid, so that no program builds its own."""
+    image carries are valid, so that no program builds its own; and a cache
+    made under an older image, with other fonts, hides none of this image's
+    and names none that is gone (T1147)."""
     crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
             "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; for a Han character with "
             "the language ja, ko, zh-cn, zh-tw, zh-hk, bare zh (and zh-Hant-HK, zh-Hans), with no family, sans-serif, "
@@ -6100,12 +6102,17 @@ def t_fonts():
             "file's serif (Noto Naskh Arabic, Noto Serif Hebrew, Thai, Devanagari) with serif. "
             f"{F1_CONF} leads to {F1_FILE} and fc-conflist lists it as read; no fontconfig call writes anything on "
             "stderr; a first fontconfig call with an empty cache folder writes no cache (every cache in the image is "
-            "valid); no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
+            "valid); with an old cache, made under an older image with other fonts, a person's fontconfig and a "
+            "sandboxed app's give every font of this image and none that is gone; "
+            "no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
             "listed")
     d = overlay("F1")
     with vm(d, "F1") as v:
         v.login(300)
-        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts-guest.sh"), "/run/f1.sh")
+        here = os.path.dirname(os.path.abspath(__file__))
+        push_file(v, os.path.join(here, "fonts-guest.sh"), "/run/f1.sh")
+        push_file(v, os.path.join(here, "fonts-old-cache.sh"), "/run/f1-old.sh")
+        push_file(v, os.path.join(here, "..", "files", "oci", "font-dates.py"), "/run/font-dates.py")
         # The families first, for system-ui's case; the queries then go in
         # a file (one line each, through the console).
         _, fam_out = v.run("fc-list : family 2>/dev/null | tr ',' '\\n' | sort -u", timeout=60)
@@ -6117,8 +6124,9 @@ def t_fonts():
         for q in F1_RECORDED:
             v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
         _, out = v.run("bash /run/f1.sh /run/f1.q", timeout=300)
+        _, old = v.run("bash /run/f1-old.sh /run/font-dates.py 2>&1", timeout=300)
         v.poweroff()
-    ok, ev = f1_verdict(out, cases, families)
+    ok, ev = f1_verdict(out + "\n" + old, cases, families)
     record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
            "file's family; the file is read cleanly; the font caches are valid", crit, ok, ev)
 
@@ -6130,6 +6138,8 @@ def f1_verdict(out, cases, families):
     other = {r[0] + " " + r[1]: (r[2] if len(r) > 2 else "") for r in rows if r[0] in ("cache", "stderr")}
     val = {r[0]: (r[1] if len(r) > 1 else "") for r in rows if r[0] in ("link", "journal_lines")}
     conf = [r[1] for r in rows if r[0] == "conf"]
+    # With an old cache: who asked -> (fonts found, hidden, named but gone).
+    old = {r[1]: tuple(r[2:5]) for r in rows if r[0] == "old" and len(r) == 5}
     ev, ok = [], True
     for q, want in cases:
         fam, err = got.get(q, ("(not asked)", ""))
@@ -6145,6 +6155,8 @@ def f1_verdict(out, cases, families):
         "fc-conflist lists it as read": read,
         "nothing on stderr (fc-conflist, fc-list)": not other.get("stderr fc-conflist") and not other.get("stderr fc-list"),
         "a first call wrote no cache": other.get("cache written") == "0",
+        "an old cache hides no font and names none that is gone (a person, an app, an app with only its own caches)":
+            all(who in old and old[who][0] != "0" and old[who][1:] == ("0", "0") for who in ("person", "app", "app-own")),
         "no journal line names fontconfig": val.get("journal_lines") == "0",
     }
     for name, good in checks.items():
@@ -6152,6 +6164,8 @@ def f1_verdict(out, cases, families):
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
     ev.append(f"cache files a first call wrote: {other.get('cache written')}; folders it rebuilt: "
               f"{other.get('cache rebuilt') or 'none'}")
+    ev.append("with an old cache (found, hidden, gone): " + (", ".join(f"{w} {' '.join(n)}" for w, n in old.items()) or "not read")
+              + "; the folders' dates: " + next((r[1] for r in rows if r[0] == "dates"), "not read"))
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "fonts", "52-rouge-fonts.conf")
     named = re.findall(r"<(?:family|string)>([^<]+)</(?:family|string)>", open(src).read()) if os.path.exists(src) else []
     named = sorted({n for n in named if n not in ("sans-serif", "serif", "monospace", "system-ui", "emoji")

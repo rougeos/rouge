@@ -19,7 +19,13 @@ those changes alone was tested and is not needed for the fix). Ownership,
 modes, mtimes, links and extended attributes (file capabilities included)
 are kept. The manifest, config and index are updated to the new digests.
 
+--folder-dates ROOT PATH is not about that bug and outlives it: build-oci
+writes SOURCE_DATE_EPOCH on every entry, and with this option the folders at
+and under PATH get the date they have in ROOT (the font folders, whose date
+follows from their content: font-dates.py, task T1147).
+
 Usage: normalize-layers.py LAYOUT_DIR [--keep-checksum] [--keep-dot-names]
+                           [--folder-dates ROOT PATH]
 Layers must be uncompressed (build-oci with gzip: disabled).
 """
 import hashlib
@@ -49,7 +55,13 @@ def strip_dot(name):
     return name
 
 
-def rewrite_layer(src, dst, keep_checksum, keep_dot):
+def folder_dates(root, path):
+    """{name in the layer: date} of the folders at and under root/path."""
+    return {os.path.relpath(d, root): int(os.stat(d).st_mtime)
+            for d, _, _ in os.walk(os.path.join(root, path.lstrip("/")))}
+
+
+def rewrite_layer(src, dst, keep_checksum, keep_dot, dates):
     with open(src, "rb") as fin, open(dst, "wb") as fout:
         tin = tarfile.open(fileobj=fin, mode="r:")
         tout = tarfile.open(fileobj=fout, mode="w:", format=tarfile.PAX_FORMAT)
@@ -65,6 +77,8 @@ def rewrite_layer(src, dst, keep_checksum, keep_dot):
                     k: v for k, v in member.pax_headers.items()
                     if not k.startswith(CUSTOM_PAX_PREFIX)
                 }
+            if member.isdir():
+                member.mtime = dates.pop(strip_dot(member.name), member.mtime)
             if member.isreg():
                 tout.addfile(member, tin.extractfile(member))
             else:
@@ -82,6 +96,10 @@ def main():
     layout = sys.argv[1]
     keep_checksum = "--keep-checksum" in sys.argv
     keep_dot = "--keep-dot-names" in sys.argv
+    dates = {}
+    if "--folder-dates" in sys.argv:
+        at = sys.argv.index("--folder-dates")
+        dates = folder_dates(*sys.argv[at + 1:at + 3])
     index_file = os.path.join(layout, "index.json")
     with open(index_file) as f:
         index = json.load(f)
@@ -97,7 +115,7 @@ def main():
                 raise SystemExit(f"unsupported layer media type {ldesc['mediaType']}")
             src = blob_path(layout, ldesc["digest"])
             tmp = os.path.join(layout, "blobs", "sha256", "new-layer.tmp")
-            digest, size = rewrite_layer(src, tmp, keep_checksum, keep_dot)
+            digest, size = rewrite_layer(src, tmp, keep_checksum, keep_dot, dates)
             os.rename(tmp, blob_path(layout, digest))
             old_blobs.add(ldesc["digest"])
             old_blobs.discard(digest)
@@ -110,6 +128,8 @@ def main():
         mdesc["digest"], mdesc["size"] = mdigest, msize
         old_blobs.difference_update([cdigest, mdigest])
         print(f"manifest: {mdigest}")
+    if dates:
+        raise SystemExit(f"folders with a date, and in no layer: {sorted(dates)}")
     with open(index_file, "w") as f:
         json.dump(index, f)
     for digest in old_blobs:
