@@ -127,7 +127,7 @@ export function prepareSearch(
   locale?: string,
 ) {
   const rows = catalogs.flatMap(catalog => catalog.rowsFor(store));
-  return searchRows(store, rows, [...rows].sort(displayOrder(locale)), locale);
+  return searchRows(store, searchKeys(rows, locale), [...rows].sort(displayOrder(locale)), locale);
 }
 
 function displayOrder(locale?: string) {
@@ -139,7 +139,7 @@ function displayOrder(locale?: string) {
  *  order, even when a later source finishes first. */
 export function catalogSearch(store: StoreInventoryController, locale?: string) {
   const sources = store.inventory?.sources ?? [];
-  const batches = sources.map<readonly Listing[]>(() => []);
+  const batches = sources.map<ReturnType<typeof searchKeys>>(() => []);
   let previous: readonly Listing[] = [];
 
   return (catalog: ReturnType<typeof prepareListings>) => {
@@ -159,24 +159,36 @@ export function catalogSearch(store: StoreInventoryController, locale?: string) 
         ordered[k] = first ? previous[i++] : incoming[j++];
       }
     }
-    const all = batches.flatMap((batch, i) => i === index ? rows : batch);
+    // Each publication gets its own order. Reuse only the comparison
+    // keys of earlier sources within this reading and language.
+    const keys = searchKeys(rows, locale);
+    const all = previous.length ? batches.flatMap((batch, i) => i === index ? keys : batch) : keys;
     const search = searchRows(store, all, ordered, locale);
-    if (index >= 0) batches[index] = rows;
+    if (index >= 0) batches[index] = keys;
     previous = ordered;
     return search;
   };
 }
 
-function searchRows(store: StoreInventoryController, rows: readonly Listing[], alphabetical: readonly Listing[], locale?: string) {
-  const inventory = store.inventory;
-  // Normalize only the comparison keys. Keep spelling and bundle identity
-  // intact, and keep accents significant.
-  const fold = (text: string) => text.normalize("NFC").toLocaleLowerCase(locale).normalize("NFC");
-  const search = rows.map(row => ({
+// Normalize only the comparison keys. Keep spelling and bundle identity
+// intact, and keep accents significant.
+function fold(text: string, locale?: string) {
+  return text.normalize("NFC").toLocaleLowerCase(locale).normalize("NFC");
+}
+
+function searchKeys(rows: readonly Listing[], locale?: string) {
+  return rows.map(row => ({
     row,
-    name: fold(row.name || row.id),
-    words: fold([row.name, row.id, row.summary, row.publisher, row.description, row.categoryLabel].join(" ")),
+    name: fold(row.name || row.id, locale),
+    words: fold([row.name, row.id, row.summary, row.publisher, row.description, row.categoryLabel].join(" "), locale),
   }));
+}
+
+function searchRows(
+  store: StoreInventoryController, search: ReturnType<typeof searchKeys>, alphabetical: readonly Listing[], locale?: string,
+) {
+  const inventory = store.inventory;
+  const rows = search.map(item => item.row);
   const isCurrent = (current: StoreInventoryController) => !current.isStale && current.inventory === inventory;
 
   return {
@@ -187,7 +199,7 @@ function searchRows(store: StoreInventoryController, rows: readonly Listing[], a
       if (!isCurrent(current)) {
         return [];
       }
-      const needle = fold(query).trim();
+      const needle = fold(query, locale).trim();
       if (!needle) {
         return rows;
       }

@@ -2422,8 +2422,8 @@ function catalogSession(t) {
     });
     return promise.finally(() => { active--; });
   }
-  function Probe({ store, architecture, reader }) {
-    views.push(useStoreCatalogs(store, architecture, reader, "fr"));
+  function Probe({ store, architecture, reader, locale }) {
+    views.push(useStoreCatalogs(store, architecture, reader, locale));
     return null;
   }
   let root;
@@ -2435,9 +2435,9 @@ function catalogSession(t) {
   return {
     calls,
     get current() { return views.at(-1); },
-    async show(store, architecture = "x86_64", reader = read) {
+    async show(store, architecture = "x86_64", reader = read, locale = "fr") {
       const before = views.length;
-      const tree = createElement(StrictMode, {}, createElement(Probe, { store, architecture, reader }));
+      const tree = createElement(StrictMode, {}, createElement(Probe, { store, architecture, reader, locale }));
       await act(() => { if (root) root.update(tree); else root = create(tree); });
       return views[before];
     },
@@ -2499,6 +2499,30 @@ test("late catalogs match a full sort and preserve every earlier result", async 
   }
   assert.deepEqual(c.current.search.matchesFor(store, "éditeur").map(row => row.source),
     ["first", "first", "middle", "middle", "last", "last"]);
+});
+
+test("a new language prepares all search keys again without changing an earlier search", async t => {
+  const c = catalogSession(t);
+  const sources = [source, { ...source, name: "second" }];
+  const store = { inventory: appsService.list.read({ apps: [], sources }), isStale: false };
+  const rows = [{ ...entry("stable", "Édition"), name: "ISPARTA" }];
+  await c.show(store);
+  await c.calls[1].answer(rows);
+  const partial = c.current.search;
+  await c.calls[0].answer(rows);
+  const first = c.current.search;
+  const matches = (search, text) => search.matchesFor(store, text).map(row => row.source);
+  assert.deepEqual(matches(partial, "isparta"), ["second"]);
+  assert.deepEqual(matches(first, "isparta"), ["store", "second"]);
+
+  assert.equal((await c.show(store, "x86_64", undefined, "tr")).search, undefined);
+  await c.calls[2].answer(rows);
+  await c.calls[3].answer(rows);
+  assert.deepEqual(matches(c.current.search, "isparta"), []);
+  assert.deepEqual(matches(c.current.search, "ısparta e\u0301dition"), ["store", "second"]);
+  assert.deepEqual(matches(c.current.search, "edition"), []);
+  assert.deepEqual(matches(partial, "isparta"), ["second"]);
+  assert.deepEqual(matches(first, "ısparta"), []);
 });
 
 test("page and icon use the offered branch while query and selection changes reuse the catalogs", async t => {
