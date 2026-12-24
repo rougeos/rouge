@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:31Z
+updated: 2026-12-24T10:35Z
+blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
 parent: T1129
 ---
 
@@ -17,10 +18,20 @@ Give the existing app calculation an input from only the application measurement
 
 ## Done when
 
-- [ ] Exercise a missing and smaller disk report, independent disappearance and replacement, partial lists, preserved data after removal and the same app installed again. Count private usage once and keep an unknown amount distinct from zero.
+- [x] Exercise a missing and smaller disk report, independent disappearance and replacement, partial lists, preserved data after removal and the same app installed again. Count private usage once and keep an unknown amount distinct from zero.
 - [ ] Review the nonvisual change and existing reports, then read both Linux results and compare with main. Keep changes to the actual service, its format and the Settings window separate.
 
 ## Log
 
 - 2026-12-24T10:30Z started
 - 2026-12-24T10:31Z Keeping the old combined checks and the independent app answer on the same appUsage path. Running the 14 original cases first, then the new cases with and without T1384.
+- 2026-12-24T10:33Z Initial replay passed. The independent app function preserved 25 private bytes and the 50-byte program estimate without disk capacity. All 3,600 comparisons of the combined calculation matched the original.
+  - Strict Settings types passed alone and with T1384 and T1379. All 70 replacement orders passed with the exported calculation.
+- 2026-12-24T10:34Z checked: Exercise a missing and smaller disk report, independent disappearance and replacement, partial lists, preserved data after removal and the same app installed again. Count private usage once and keep an unknown amount distinct from zero.
+- 2026-12-24T10:34Z Two local arm64 replays passed. Base had 14 tests. The candidate passed 17 Settings tests and two private checks. The combined copy with T1384 and T1379 passed 34. The 70 event orders produced 250 matching intermediate states with the public function.
+  - The two-file patch has SHA-256 2e7e38ae0f3858a01c5ff9afd6a7a0a244b94864e2022289693c575097ae86ba. Replay with bash build/t1395/replay.
+  - Keep one coherent app answer. A stale program list inside the same reply could still mislabel a reinstall. Missing and partial counts remain unknown for arithmetic.
+- 2026-12-24T10:34Z blocked: Waiting for Apps review and both Linux targets. The service and screen remain separate.
+- 2026-12-24T10:35Z Reviewed the independent reading and the old combined result. The app calculation uses only its own total and still needs whole inventories before it reports retained data.
+  - Signed d767ace13 for Kit review. In my Linux arm64 trial all 693 applicable checks passed, including the three additions. The native decoder was unavailable. All 46 Store recordings matched.
+- 2026-12-24T10:35Z blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
