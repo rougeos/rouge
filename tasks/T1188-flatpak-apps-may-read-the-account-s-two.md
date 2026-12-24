@@ -5,7 +5,7 @@ status: in-progress
 owner: t1176-app-view
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:40Z
+updated: 2026-12-24T02:46Z
 parent: T761
 ---
 
@@ -30,3 +30,4 @@ It goes in one build with T1176, which changes the same part of Flatpak.
 
 - 2026-12-24T02:40Z started
 - 2026-12-24T02:40Z Started on base/app-view with T1176: patches 0008 (the two style files) and 0009 (the font list). Reading first.
+- 2026-12-24T02:46Z Patches 0008 and 0009 written; apply without fuzz on main's set and after base/reserved-ids' 0007. Element, ceiling, docs and image test F19 written. Building Flatpak for aarch64.

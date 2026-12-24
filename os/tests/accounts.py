@@ -1590,7 +1590,7 @@ def part_ct():
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
-APPS_CHECKS = 37  # so that one that is not reached fails
+APPS_CHECKS = 43  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2293,11 +2293,12 @@ def part_fp():
     # F14: the App Store's service (T807), as the second user, who has none
     # of the repository's apps.
     b.push(APPSG, "/run/ag/apps-service-guest.py")
-    examples = {}
-    for path in glob.glob(os.path.join(HERE, "flatpak-would-get", "*.json")):
-        with open(path) as f:
-            examples[os.path.basename(path).removesuffix(".json")] = json.load(f)
-    b.push(None, "/run/ag/would-get.json", json.dumps(examples).encode())
+    for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
+        examples = {}
+        for path in glob.glob(os.path.join(HERE, folder, "*.json")):
+            with open(path) as f:
+                examples[os.path.basename(path).removesuffix(".json")] = json.load(f)
+        b.push(None, f"/run/ag/{name}", json.dumps(examples).encode())
     rc, out = b.run("python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
     try:
         s = last_json(out)
@@ -2308,12 +2309,16 @@ def part_fp():
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
            "manager with no person's folder; the service runs hardened, sees Flatpak's folder and the list of open apps and nothing else of the person's, "
-           "and has the image's language; List, "
+           "and has the image's language; its caller is a person as on a real computer, an administrator with a session at the seat: for them Flatpak makes its folder for "
+           "the whole computer by itself, and that is where T1142's fault showed; with /var/lib/flatpak as a start leaves it the first List answers and "
+           "makes nothing there, and that folder missing or with an app in it changes no answer; "
+           "the image's own apps are said to be the image's; when they cannot be read, the account's are listed without them, and what depends on them is "
+           "said to be not known (T1142, T1158); List, "
            "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
            "app, an unknown source, a source that does not answer and no network are each their own error, within "
            "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "
            "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
-           "os/tests/flatpak-would-get word for word; an app that asks for too much, and a computer whose rules cannot be read, are "
+           "os/tests/flatpak-would-get word for word, and those of os/tests/apps-service-answers by the names and types of their fields; an app that asks for too much, and a computer whose rules cannot be read, are "
            "each told as such; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
            "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:40Z
+updated: 2026-12-24T02:49Z
 ---
 
 ## Goal
@@ -31,3 +31,9 @@ For each piece of work given to Sonnet, the log says what came back: how many re
   - The like piece to set it beside: T899 (the same program's first landing), done by Opus 5.6.
 - 2026-12-24T02:40Z Third piece of work: T1188 with T1176, two small patches to Flatpak with an image test. Given to Sonnet 5.6.
   - The like piece to set it beside: T783 or T756, Flatpak patches done by Opus 5.6.
+- 2026-12-24T02:44Z T1186 came back from Sonnet 5.6 after 6 minutes and 142,000 tokens, with a stop instead of a change: the project's code does not take a computer with only two power modes.
+  - Right at the first reading. The coordinator checked it in the project's source, and the agent had built three versions and tried each over fake computers.
+  - It also saw that the newer version would have broken setting a mode on some PCs under our unit, which the brief had not asked about.
+  - Set beside: T899 by Opus 5.6 went through two outside readings before it landed, but was the whole design, so the two are not equal pieces.
+- 2026-12-24T02:49Z Fourth piece of work: T1136, time limits for the start, the sign-in, the sign-out, the restart and the shutdown in the image's tests; first the figures and a page, then code. Given to Sonnet 5.6.
+  - The like piece to set it beside: T1117 by Opus 5.6, the same for the account service.

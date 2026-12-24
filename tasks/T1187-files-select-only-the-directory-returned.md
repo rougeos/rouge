@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T02:44Z
+updated: 2026-12-24T02:50Z
 blocked: Waiting for the shared Kit checks on both Linux architectures and landing.
 parent: T634
 ---
@@ -45,3 +45,6 @@ Keep the immediate Save operation unchanged. The visible command stays in T634.
   - The coordinator repeated 29 cases and 15 controls on fresh Btrfs, ext4 and FAT images. All matched. The arm64 Files tests passed 195 checks in 11.38 seconds. The permissions case skipped. A change that arrives after the last observation can still replace the name.
   - Asked Kit to include the change in the next available shared check.
 - 2026-12-24T02:44Z blocked: Waiting for the shared Kit checks on both Linux architectures and landing.
+- 2026-12-24T02:49Z Kit included the change at 5064ce351 in its next combined tree. Verified that all Apps files match the signed 9121cc15d. Both Linux checks are still pending.
+- 2026-12-24T02:49Z Taken into the seventh tree (kit/joint-g0 at 5064ce351). Types clean, Files' plain tests 425 pass.
+- 2026-12-24T02:50Z Verified that 5064ce351 in kit/joint-g0 carries the reviewed 9121cc15d change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:29Z
+updated: 2026-12-24T02:50Z
 blocked: Awaiting combined Kit checks on both Linux targets and landing. The gain is measured in generated catalog preparation.
 parent: T508
 ---
@@ -65,3 +65,4 @@ Keep the prior order private to this read. Avoid storing extra snapshots, keepin
 - 2026-12-24T02:29Z checked: Repeat the multi-source measurement, check the one-source path and review memory. Run Store tests, scoped types and structure checks, then review the patch.
 - 2026-12-24T02:29Z blocked: Awaiting combined Kit checks on both Linux targets and landing. The gain is measured in generated catalog preparation.
 - 2026-12-24T02:29Z Unit correction to my review. The two retained heap medians were 18.43 and 18.45 MiB (18,875 and 18,891 KiB).
+- 2026-12-24T02:50Z Verified that c2f428451 in kit/joint-g0 carries the reviewed bdb5b9bc0 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.

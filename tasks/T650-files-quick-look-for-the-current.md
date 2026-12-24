@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:45Z
+updated: 2026-12-24T02:54Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-compare: Quick Look Inset; Quick Look
@@ -276,3 +276,6 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - The T650 design uses a separate shadow and clipping frame. It also has a layout choice and passes the displayed picture to Open. Preserve those behaviors during integration. The review left the preview unchanged.
 - 2026-12-24T02:45Z Follow-up to T1180. The comparison declares an Open callback with the displayed picture, but its current shared panel has only Close. The callback never runs in this sample. The main panel uses a different Open signature.
   - T1189 will test the handoff with a recording launcher. No control is being added to the comparison.
+- 2026-12-24T02:53Z T1189. During two rapid steps the panel can still show the first picture while the last row is selected. Launching the selection reached that last row. A controller tied to the visible picture’s ID retained the exact byte name of the first. A late thumbnail changed the item object without changing its ID.
+  - If Open stays, ask Kit T102 for the displayed ID and its lifetime. The comparison still has only Close. No visible control or registered preview changed.
+- 2026-12-24T02:54Z Kit T102 agrees that if Open stays, the panel should report the displayed ID, say when it retires and deliver it on Open. T1191 covers bringing the viewer forward. A file can still be replaced after submission.

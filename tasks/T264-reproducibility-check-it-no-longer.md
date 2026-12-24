@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T02:15Z
+updated: 2026-12-24T02:54Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - [x] Where the 312 minutes go is measured per element (kernel, Node, the module, the rest), and why two builds of the same thing differ by two hours
 - [ ] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
   - a run on main is green with Node and the module in it
-- [ ] os/docs/ci.md says how long it takes and when it runs
+- [x] os/docs/ci.md says how long it takes and when it runs
 
 ## Log
 
@@ -77,3 +77,13 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - freedesktop-sdk's part: 185 of 185, 156 minutes on a Xeon 8573C. 184 were built; cryptsetup its own cache serves again, so that copy was compared.
   - bootc and the framework: 4 of 5, 50 minutes on an EPYC 9V74, red for the one known file.
   - The 245 verdicts are saved in one file of 12 kB for the next run.
+- 2026-12-24T02:50Z Ready to land: base/repro-split, code at 5b6a67daa, the docs after it. The second run on that code, 51489851023, took 34 minutes and 65 of runner time.
+  - The verdicts carry over: kernel, Node and freedesktop-sdk's part had nothing new and ended in a minute and a half each.
+  - The image job built the 29 of 60 elements that had moved, all identical, and found every planted difference. The framework's module is red for the one known file.
+  - Built two times by hand works on a hosted runner: run 51489855353, 3 minutes, test/cargo-vendor.bst, identical.
+  - os/docs/ci.md says when it runs (every day at 18:17 UTC and by hand), what it costs a day, what to do when a job is red, and what is lost: nobody builds the whole chain from nothing any more.
+- 2026-12-24T02:54Z checked: os/docs/ci.md says how long it takes and when it runs
+- 2026-12-24T02:54Z Read whole by the coordinator and landed on main. What cannot be compared is never called identical, and every run shows with a planted element that a difference is found.
+  - The daily run is read by the coordinator with the day's report. A red run holds nothing up, so nobody else would see it.
+  - Left: the first green run on main with Node and the module in it. It needs the desktop's next pin (T1110), so it is started by hand once that is on main.
+  - How a release compares what it signs is written as open in the boot integrity spec.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
+updated: 2026-12-24T02:57Z
 blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
 parent: T856
 ---
@@ -65,3 +65,4 @@ This prepares the existing nonvisual session for T856. Keep transfer commands, t
 - 2026-12-24T02:25Z blocked: Awaiting x86_64 in run 51486420154 on 584242e90. All arm64 checks have passed.
 - 2026-12-24T02:26Z Kit landed bb303d555 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
 - 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T02:57Z At 02:57 UTC the x86_64 build, conformance and groups one, three and four had passed. Group two and unit pictures were still running. Asked Kit once for the final counts at the deadline.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:42Z
+updated: 2026-12-24T02:48Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -45,7 +45,7 @@ A firmware update being written always holds a restart, whatever you choose here
 
 ## Done when
 
-- [ ] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- [x] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
 - [ ] The owner has said what a restart does while another person is signed in
 - [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
 
@@ -149,3 +149,9 @@ A firmware update being written always holds a restart, whatever you choose here
   - LV1: the folder is closed 5.9 s after a restart is asked for. The slowest stop of a user manager in the guard's part was 3.2 s, its mark is 4.5 s.
   - On aarch64 the image is built and linted; the timing tests run on x86_64 only.
   - It merges into today's main without a conflict. Waiting for the coordinator to land it.
+- 2026-12-24T02:44Z checked: One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- 2026-12-24T02:48Z The three limits, LV1 and the guard are on main (0dec41368).
+  - base/leave has merged main (ec2e7d056, not pushed) and holds the service alone: the service, its rights, its user number and LV2.
+  - Checked after the merge: the service builds, its 21 tests pass, and LV2's script gives every line as wanted in a container with a stand-in for the account service.
+  - Not run on an image since the merge: that is the full run, after the owner's answer.
+  - At the service's landing, base.yml's branch line goes back to main alone.

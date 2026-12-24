@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:54Z
+updated: 2026-12-24T02:50Z
 blocked: Waiting for Kit to check the new Store cases on both Linux targets with T1159.
 parent: T931
 ---
@@ -36,3 +36,4 @@ Adopt the agreed public type in the current Store controllers. Keep account acce
   - Requested both Linux results with Kit T1159. No live installation or design checks ran.
 - 2026-12-24T01:50Z blocked: Waiting for Kit to check the new Store cases on both Linux targets with T1159.
 - 2026-12-24T01:54Z Kit confirmed 27948c9c3 and 3e1c137cd together for its seventh shared build. The two Linux results will come from that run.
+- 2026-12-24T02:50Z Verified that 801f41ee6 in kit/joint-g0 carries the reviewed 3e1c137cd change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
