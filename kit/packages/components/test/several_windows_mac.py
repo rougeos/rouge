@@ -7,7 +7,8 @@ apps/tasks/test/macpointer.swift):
 
 - `os.mac.several.open`: each is on the screen at its own size, with buttons of its own.
 - `os.mac.several.buttons`: `b` that may not be closed has its close button off, and `a` all three on,
-  whichever of the two is in front; and once `b` may be closed, both have all three.
+  whichever of the two is in front, and after `b` has drawn a change; and once `b` may be closed, both have
+  all three.
 - `os.mac.several.front`: `bringForward` puts `a` in front of `b`, and `b` in front of `a`.
 - `os.mac.several.own-first`: a press on `a`'s close button closes `a` alone, told of `a`. `b` stays, draws
   what changes, and its close button goes off and on as before.
@@ -20,7 +21,7 @@ macOS only, with a display and a session that takes posted input (the workflow's
     KIT_ADDON=… python3 packages/components/test/several_windows_mac.py   # after building the bundle
 
 Exit status: 1 with a failure, 2 when a check could not be judged, else 0."""
-import json, os, subprocess, sys, tempfile, time
+import json, os, socket, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -52,6 +53,7 @@ class App:
     def __init__(self, work, pointer):
         # Relative to KIT, the app's folder too: macOS holds a socket's path to 104 bytes.
         self.inspect, self.sock = (inspect_path(os.path.relpath(os.path.join(work, n), KIT)) for n in ("i.sock", "a.sock"))
+        self.unread = []
         self.err_path, self.out_path, self.pointer = os.path.join(work, "app.err"), os.path.join(work, "out.jsonl"), pointer
         env = dict(os.environ, KIT_INSPECT=self.inspect, SEVERAL_SOCK=self.sock, SEVERAL_OUT=self.out_path, SEVERAL_IDS="a")
         # With no `--size`: it would go over the size that the app gives `a`.
@@ -70,6 +72,22 @@ class App:
 
     def cmd(self, cmd, **more):
         return line_call(self.sock, {"cmd": cmd, **more}, 10)
+
+    def ask(self, cmd, **more):
+        """A command that the app answers once the display has confirmed a frame, which a virtual machine's may
+        never do (T843): the answer is not read, and what the command does is looked at instead."""
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(self.sock)
+        s.sendall((json.dumps({"cmd": cmd, **more}) + "\n").encode())
+        self.unread.append(s)
+
+    def draws_a_change(self, id):
+        """The text of that window changes, and it draws a frame."""
+        line = lambda: find(self.asked("tree", id), f"line-{id}") or {}
+        text = lambda: line().get("value") or line().get("label")
+        was, frames = text(), self.asked("frames", id)
+        self.ask("tick", id=id)
+        return bool(was and wait_for(lambda: text() != was and self.asked("frames", id) > frames, 5))
 
     def asked(self, op, id):
         r = line_call(self.inspect, {"op": op, "surface": id}, 30)
@@ -129,23 +147,24 @@ def judge(app):
     if not app.is_ready():
         check(f"{at}.open", False, seen(status=app.p.poll()))
         return
-    app.cmd("set", ids=["a", "b"])
+    app.ask("set", ids=["a", "b"])
     both = wait_for(lambda: sorted(app.names()) == ["a", "b"], 5)
     places = {id: len(app.asked("window", id)["controls"]) for id in "ab"}
     first = app.buttons("a", "b")
     check(f"{at}.open", both and places == {"a": 3, "b": 3} and first == {"a": ALL, "b": ALL},
           {"on_screen": app.on_screen(), "controls": places, "buttons": first})
 
-    fronts, held = {}, {}
+    fronts, held, drawn = {}, {}, []
     app.cmd("fixed", id="b", to=True)
     for id in "aba":
         app.cmd("bring", id=id)
         fronts[f"{len(fronts)} {id}"] = bool(wait_for(lambda: app.names()[:1] == [id], 5))
-        app.cmd("tick", id="b")
+        drawn.append(app.draws_a_change("b"))
         held[f"{len(held)} {id} in front"] = app.buttons("a", "b")
     app.cmd("fixed", id="b", to=False)
     freed = wait_for(lambda: app.buttons("a", "b") == {"a": ALL, "b": ALL}, 5)
-    check(f"{at}.buttons", all(v == {"a": ALL, "b": NO_CLOSE} for v in held.values()) and freed, {"b not closable": held, "freed": app.buttons("a", "b")})
+    check(f"{at}.buttons", all(v == {"a": ALL, "b": NO_CLOSE} for v in held.values()) and all(drawn) and freed,
+          {"b not closable": held, "b drew": drawn, "freed": app.buttons("a", "b")})
     check(f"{at}.front", all(fronts.values()), fronts)
 
     # `a`, the app's first, is in front.
@@ -154,15 +173,15 @@ def judge(app):
     if stopped or not (gone or app.closed()):
         not_judged(f"{at}.own-first", "no press reached the window", {"stopped": stopped, "on_screen": app.on_screen()})
         return
-    app.cmd("tick", id="b")
+    goes_on = app.draws_a_change("b")
     app.cmd("fixed", id="b", to=True)
     off = wait_for(lambda: app.buttons("b") == {"b": NO_CLOSE}, 5)
     app.cmd("fixed", id="b", to=False)
     on = wait_for(lambda: app.buttons("b") == {"b": ALL}, 5)
-    check(f"{at}.own-first", gone and app.closed() == ["a"] and not app.events("closing") and off and on,
-          {"on_screen": app.on_screen(), "closed": app.closed(), "closing": app.events("closing"), "off": bool(off), "on": bool(on)})
+    check(f"{at}.own-first", gone and app.closed() == ["a"] and not app.events("closing") and goes_on and off and on,
+          {"on_screen": app.on_screen(), "b drew": goes_on, "closed": app.closed(), "closing": app.events("closing"), "off": bool(off), "on": bool(on)})
 
-    app.cmd("set", ids=["a", "b"])
+    app.ask("set", ids=["a", "b"])
     back = wait_for(lambda: sorted(app.names()) == ["a", "b"], 5)
     check(f"{at}.again", back and app.buttons("a", "b") == {"a": ALL, "b": ALL}, {"on_screen": app.on_screen(), "buttons": app.buttons("a", "b")})
 
@@ -194,6 +213,8 @@ def main():
         app = App(work, pointer)
         try:
             judge(app)
+        except (OSError, RuntimeError) as e:
+            check("os.mac.several.ran", False, {"error": f"{type(e).__name__}: {e}"[:600], "log": app.log()[-1500:]})
         finally:
             app.end()
     return 1 if failures else 2 if unjudged else 0
