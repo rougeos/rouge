@@ -101,7 +101,8 @@ export const useStoreInventory = controller(function useStoreInventory(
   // Look uses the network. A Refresh finishes with local reads only, until
   // the person opens another page or explicitly asks for this one again.
   const [isLocalOnly, setLocalOnly] = useState(false);
-  useEffect(() => setLocalOnly(false), [selection?.id, selection?.offer?.source]);
+  // Reset before a returning page asks for a local reread in the same commit.
+  useLayoutEffect(() => setLocalOnly(false), [selection?.id, selection?.offer?.source]);
   const rereadLocal = useCallback(() => {
     setLocalOnly(true);
     reread();

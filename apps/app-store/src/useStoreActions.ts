@@ -66,6 +66,41 @@ export const useStoreActions = controller(function useStoreActions(
   const jobId = request?.reply.kind === "done" ? request.reply.value.job : undefined;
   const job = jobId ? jobs?.find(item => item.job === jobId) : undefined;
   const isBusy = !id || !jobs || busy(jobs, id);
+
+  // A completion may be the first we hear about work from another window.
+  // Compare only the last Watch and collect affected apps until List starts.
+  const ended = useRef<Set<string> | undefined>(undefined);
+  const affected = useRef<Set<string> | { except?: string }>(new Set());
+  const reconcile = useCallback(() => {
+    affected.current = new Set();
+    rereadLocal();
+  }, [rereadLocal]);
+  useLayoutEffect(() => {
+    if (!jobs) {
+      // A job could finish and disappear during the gap.
+      if (ended.current || snapshot.kind === "noService") affected.current = {};
+      return;
+    }
+    const pending = affected.current;
+    const next = new Set<string>();
+    for (const item of jobs) {
+      if (!finished(item) || item.appId.kind !== "value") continue;
+      next.add(item.job);
+      if (ended.current?.has(item.job)) continue;
+      if (pending instanceof Set) pending.add(item.appId.value);
+      else if (pending.except === item.appId.value) pending.except = undefined;
+    }
+    ended.current = next;
+    const needsCheck = id && (pending instanceof Set ? pending.has(id) : pending.except !== id);
+    if (needsCheck && !request?.isPending && isCurrent?.()) {
+      reconcile();
+    } else if (pending instanceof Set && pending.size > (inventory?.apps.length ?? jobs.length)) {
+      // New installs need not be in our inventory. Bound the set by that
+      // inventory, keeping only an unaffected current page on overflow.
+      affected.current = { except: needsCheck ? undefined : id };
+    }
+  }, [snapshot.kind, jobs, id, inventory, request, isCurrent, reconcile]);
+
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.
   const reading = useMemo(() => ({}), [snapshot.kind, id, inventory, job?.job]);
@@ -74,7 +109,7 @@ export const useStoreActions = controller(function useStoreActions(
     if (!request?.isPending || request.reply.kind === "sending" || !isCurrent?.()) return;
     const finish = () => {
       revise(request, { isPending: false });
-      rereadLocal();
+      reconcile();
     };
     if (request.reply.kind === "unknown" || isMissing) {
       // A reply can be lost or a job expire during a disconnect. Identical
@@ -90,7 +125,7 @@ export const useStoreActions = controller(function useStoreActions(
     }
     // Watch can report the end before the start call answers.
     if (!jobId || (job && finished(job))) finish();
-  }, [request, jobId, job, isBusy, isMissing, source, call, rereadLocal, isCurrent, revise]);
+  }, [request, jobId, job, isBusy, isMissing, source, call, reconcile, isCurrent, revise]);
 
   // Taking either Update or Remove must also retire the other action
   // before React renders the pending request.

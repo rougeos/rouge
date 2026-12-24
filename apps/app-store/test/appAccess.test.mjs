@@ -990,9 +990,145 @@ test("two readers and the action owner share setting changes without reopening W
   await next.progress({ jobs, updates: "off" });
   await watch.progress({ jobs, updates: "on" });
   for (const log of s.readers) assert.deepEqual(log.at(-1).snapshot, off);
+  // Matching jobs cannot rule out an installation that changed during the gap.
+  assert.equal(s.current.update, undefined);
+  assert.equal(s.current.remove, undefined);
+  await s.calls.at(-1).answer(currentList);
   await act(() => { stale.update(); stale.remove(); });
   assert.equal(typeof s.current.update, "function");
-  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Watch"]);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Watch", "List", "Access"]);
+});
+
+test("a service missing before the first Watch answer can also hide a change", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = await session(t, useStoreActions);
+  await s.select({ id });
+  await s.calls[0].answer(currentList);
+  await s.calls[1].finish({ kind: "notSent", reason: "noService" });
+  await act(() => t.mock.timers.tick(1_000));
+  await s.calls.at(-1).progress(snapshot());
+  assert.equal(s.current.remove, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Watch", "List"]);
+});
+
+const automatic = { ...updating, job: "automatic", by: "itself" };
+const updated = { ...automatic, step: "done", changed: true, restart: true };
+const nextBuild = { ...updatable, commit: "next", restart: true, update: false };
+
+test("an automatic update retires the old permissions and reads the running builds locally", async t => {
+  const s = await installedPage(t, currentList, page);
+  await s.calls[2].answer({ ...listing, can: "AlreadyInstalled" });
+  await s.calls[3].answer({ ...account, access: { gets: given(network), refused: [] } });
+  assert.equal(s.current.store.page.access.value.hasRequests, true);
+  const old = s.current;
+  const watch = s.calls[1];
+  await watch.progress(snapshot(automatic));
+  assert.equal(s.current.remove, undefined);
+  await watch.progress(snapshot(updated));
+  await act(() => { old.update(); old.remove(); });
+  assert.equal(s.current.store.page, undefined);
+  assert.equal(s.current.update, undefined);
+  await s.calls.at(-1).answer({ ...available, apps: [nextBuild] });
+  await s.calls.at(-1).answer({ ...nextBuild, access: empty });
+  const { installed, access } = s.current.store.page;
+  assert.equal(installed.openBuilds.value[0].commit.value, account.commit);
+  assert.equal(installed.needsRestart.value, true);
+  assert.equal(access.value.commit, nextBuild.commit);
+  assert.equal(access.value.hasRequests, false);
+  assert.equal(s.current.update, undefined);
+  assert.equal(typeof s.current.remove, "function");
+  await watch.progress(snapshot(updated));
+  await watch.progress({ jobs: [updated], updates: "off" });
+  await watch.progress(snapshot());
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "List", "Access"]);
+});
+
+test("another window removes the app while List is pending, including a return to its page", async t => {
+  const s = await installedPage(t, { ...available, apps: [{ ...updatable, in_image: false }] });
+  const old = s.current;
+  const watch = s.calls[1];
+  await watch.progress(snapshot(updated));
+  const pending = s.calls.at(-1);
+  assert.equal(pending.method, "List");
+  await s.select({ id: "other" });
+  await s.select({ id });
+  const removed = { ...removal, step: "done", changed: true, restart: false };
+  await watch.progress(snapshot({ ...updated, job: "another" }, updated));
+  await watch.progress(snapshot(removed, updated));
+  await act(() => { old.update(); old.remove(); });
+  assert.equal(s.calls.at(-1), pending);
+  assert.equal(s.current.remove, undefined);
+  await pending.answer({ ...available, apps: [{ ...nextBuild, in_image: false }] });
+  assert.equal(s.current.store.page, undefined);
+  assert.equal(s.current.remove, undefined);
+  const late = s.calls.at(-2);
+  assert.equal(late.method, "Access");
+  assert.ok(late.signal.aborted);
+  await s.calls.at(-1).answer(available);
+  await late.answer({ ...nextBuild, access: empty });
+  assert.equal(s.current.store.page.installed, undefined);
+  assert.equal(s.current.store.page.access, undefined);
+  assert.equal(s.current.remove, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List", "Access", "List"]);
+});
+
+test("a completion on another page keeps this offer and adds no Look on return", async t => {
+  for (const count of [1, 100]) {
+    const other = { ...updatable, id: "other" };
+    const s = await installedPage(t, { ...available, apps: [updatable, other] }, { id: other.id, offer });
+    await s.calls[2].answer({ ...listing, id: other.id, can: "AlreadyInstalled" });
+    await s.calls[3].answer({ ...other, access: empty });
+    const previous = s.current.store.page;
+    const jobs = Array.from({ length: count }, (_, i) => ({ ...updated, id: i ? "app" + i : id, job: "j" + i }));
+    await s.calls[1].progress(snapshot(...jobs));
+    await s.calls[1].progress(snapshot());
+    assert.equal(s.current.store.page.offered, previous.offered);
+    assert.equal(s.current.store.page.access, previous.access);
+    const returning = await s.select(page);
+    await act(() => { returning.update?.(); returning.remove?.(); });
+    assert.equal(s.current.update, undefined);
+    assert.equal(s.current.remove, undefined);
+    assert.equal(s.calls.at(-1).method, "List");
+    await s.calls.at(-1).answer({ ...available, apps: [nextBuild, other] });
+    assert.equal(s.current.store.page.installed.commit, nextBuild.commit);
+    assert.equal(s.current.store.page.isLookDeferred, true);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "Look", "Access", "List", "Access"]);
+    await s.unmount();
+  }
+});
+
+test("an empty inventory still catches an external install after unrelated work", async t => {
+  const s = await installing(t);
+  const watch = s.calls[1];
+  const other = { ...completed, id: "other", job: "other" };
+  await watch.progress(snapshot(other));
+  const install = s.current.install;
+  assert.equal(typeof install, "function");
+  await act(() => {
+    watch.deliver(snapshot(completed, other));
+    install();
+  });
+  assert.equal(s.current.install, undefined);
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer(currentList);
+  assert.equal(s.current.store.page.installed.commit, account.commit);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "List", "Access"]);
+});
+
+test("a first retained completion needs one check, even when that local check fails", async t => {
+  const s = await session(t, useStoreActions);
+  await s.select({ id });
+  await s.calls[1].progress(snapshot(updated));
+  await s.calls[0].answer(currentList);
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).finish(offline);
+  await s.calls[1].progress(snapshot(updated));
+  await s.calls[1].progress({ jobs: [updated], updates: "off" });
+  assert.equal(s.current.store.isStale, true);
+  assert.equal(s.current.store.page, undefined);
+  assert.equal(s.current.update, undefined);
+  assert.equal(s.current.remove, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List"]);
 });
 
 test("a new setting retires old Install and Cancel presses before the next render", async t => {
