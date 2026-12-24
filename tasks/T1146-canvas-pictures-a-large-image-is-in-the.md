@@ -1,12 +1,11 @@
 ---
 id: T1146
 title: Canvas pictures: a large image is in the first off-screen shot
-status: in-progress
+status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:20Z
-blocked: waits for the seventh tree's landing
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -163,3 +162,8 @@ Drawn with `kit-canvas snapshot FOLDER --scale 2`, several times.
 - 2026-12-24T03:29Z checked: The example has its image in both appearances on macOS: in 20 runs of 20 at 2x, and in 5 of 5 at 1x, where the old code had no blank picture either
 - 2026-12-24T03:29Z Read and accepted by the coordinator; in the seventh joint tree (kit/joint-g1). Its full run judges x86_64 and the whole suites.
 - 2026-12-24T04:20Z blocked: waits for the seventh tree's landing
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 315f7c431; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

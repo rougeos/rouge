@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:39Z
+updated: 2026-12-24T05:05Z
 blocked: The power service (T601) is not on main yet. Once it is: try the switch's value and a change against the real service, and share the result with T498 and T372.
 parent: T498
 ---
@@ -40,3 +40,4 @@ On supported hardware, subscribe to the value, turn it off and see an acknowledg
 - 2026-12-24T02:10Z checked: Coordinate availability, current value and writes with T601. Expose the smallest interface a Settings page needs. Keep brightness policy and saved values with the power service.
 - 2026-12-24T02:39Z Accepted by the coordinator, D237's second step included, and in the joint tree (d2bd2d65c) unchanged; its tests pass there.
 - 2026-12-24T02:39Z blocked: The power service (T601) is not on main yet. Once it is: try the switch's value and a change against the real service, and share the result with T498 and T372.
+- 2026-12-24T05:05Z The reader and the stand-in are on main in 057d1b9e4. Left: the real service (T601) and a page of Settings.

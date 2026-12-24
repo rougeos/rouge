@@ -1,11 +1,11 @@
 ---
 id: T1198
 title: Open a file after a delayed check without taking focus from a later press
-status: queued
+status: in-progress
 owner: t1191-launch-token
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:08Z
+updated: 2026-12-24T05:06Z
 parent: T1191
 ---
 
@@ -25,3 +25,5 @@ Agree on a public way to open a checked document without taking focus from an un
 ## Log
 
 - 2026-12-24T04:08Z assigned: t1191-launch-token
+- 2026-12-24T05:02Z Ten lines of design sent to the Kit coordinator (not started). Checked in activation.rs: a token asked for an older press opens nothing, so a kept press behaves as wanted without new compositor or renderer work.
+- 2026-12-24T05:06Z started

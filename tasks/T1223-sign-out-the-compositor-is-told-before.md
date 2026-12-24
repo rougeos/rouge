@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:50Z
+updated: 2026-12-24T05:10Z
 parent: T426
 ---
 
@@ -29,3 +29,8 @@ At a restart or a shutdown the login service gives that word already. At a sign-
 - 2026-12-24T04:42Z started
 - 2026-12-24T04:42Z Started on base/signout-word. Design: a system template unit run as the person calls the socket with varlinkctl; the service waits at most 1 s for it.
 - 2026-12-24T04:50Z Written: the look, the call's unit, unit test, image test LV3 and its stand-in; specs 26 and 34 say it. Account tests: the new one passes; 39 others fail on the build machine, the same as on main.
+- 2026-12-24T05:01Z Committed (not pushed). On an aarch64 VM with the branch's parts laid over a TEST image, LV3 passes; the login service accepts the delay line from the person's manager. Waiting for the coordinator's reading.
+- 2026-12-24T05:03Z Read by the coordinator and accepted, one point: the test also holds the answered case to a second in all. In a VM the word costs a sign-out about a tenth of a second when it is answered, and one second when the compositor is silent.
+  - Both outside readings of the account service's part are under way.
+  - It lands after T617, which changes the same function.
+- 2026-12-24T05:10Z The first outside reading is in. Four small points went to the agent. The one to try: whether the word's unit can be started while the computer shuts down.

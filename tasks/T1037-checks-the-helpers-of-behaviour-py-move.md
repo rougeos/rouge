@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-24T05:06Z
 blocked: Finished and reported; d6e6bf302 is in the fifth tree. Waits for the tree's full run and its landing, which are the coordinator's, and for the apps to change two import lines.
 ---
 
@@ -45,3 +45,5 @@ The coordinator, 2026-12-23: "the shared helpers out of behaviour.py into tests/
 - 2026-12-23T22:02Z In the fifth tree, with the check of soft hyphens moved over too (it was written meanwhile). Two of the apps' own checks still take the helpers from behaviour.py, which hands them on: they work as before.
 - 2026-12-23T22:02Z blocked: Finished and reported; d6e6bf302 is in the fifth tree. Waits for the tree's full run and its landing, which are the coordinator's, and for the apps to change two import lines.
 - 2026-12-23T22:44Z On main in 42340973e. The first item is ticked once two apps' checks take the names from their new place; the painter's helpers are T1076.
+- 2026-12-24T05:06Z started
+- 2026-12-24T05:06Z Read again on main: beside the two files of Apps, four newer checks of kit take check and failures by way of behaviour.py. Moved in 886d88a0a on kit/t1037-last-imports: import lines only. The four parts before and after: gh-51514720373.

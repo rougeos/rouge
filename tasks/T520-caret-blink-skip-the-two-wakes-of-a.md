@@ -5,7 +5,7 @@ status: in-progress
 owner: t520-caret-blink
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T04:36Z
+updated: 2026-12-24T04:59Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Small, and it only improves a brick: behind the bricks. Fewer than eight frames 
 
 ## Done when
 
-- [ ] A proposed fork patch with a test: eight frames a cycle, the pictures of a blink unchanged
+- [x] A proposed fork patch with a test: eight frames a cycle, the pictures of a blink unchanged
 - [ ] Read on a run, pushed to the fork, on main
 
 ## Log
@@ -26,3 +26,9 @@ Small, and it only improves a brick: behind the bricks. Fewer than eight frames 
 - 2026-12-24T04:33Z assigned: t520-caret-blink
 - 2026-12-24T04:36Z started
 - 2026-12-24T04:36Z Cause as the task says (the renderer's sample_phase wakes at each fade's first step, which holds the drawn opacity). Patch written and applying to the pin: kit/patches/rune/proposed/caret-blink-unchanged-wakes.patch; check caret.frames-a-cycle added. Branch kit/t520-caret-blink. Next: hosted job, today against patched.
+- 2026-12-24T04:59Z Read on hosted job gh-51510473455 (arm64, one runner, behaviour part main three times each).
+  - Today's renderer: caret.frames-a-cycle FAIL 10.0 (50 frames in 5 s) in all three; PASS 136, FAIL 1, UNJUDGED 0.
+  - With the patch: PASS 8.0 (40 frames) in all three; PASS 137, FAIL 0, UNJUDGED 0.
+  - The other caret checks pass in all six, with the same opacities at the same times.
+  - Head 6d512b7166 on kit/t520-caret-blink. Handed to kit-coordinator for the next pin.
+- 2026-12-24T04:59Z checked: A proposed fork patch with a test: eight frames a cycle, the pictures of a blink unchanged

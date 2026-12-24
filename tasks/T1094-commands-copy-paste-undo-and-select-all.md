@@ -1,12 +1,11 @@
 ---
 id: T1094
 title: Commands: Copy, Paste, Undo and Select All from a menu reach the text field with the focus
-status: in-progress
+status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:20Z
-blocked: waits for the seventh tree's landing
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -135,3 +134,8 @@ It comes after T741's design round.
   - It was not in this task's run before: it came with the merge of the joint tree (T1173). It runs on Linux only, so a pass on macOS says nothing of it.
   - It is still not of this task: nothing here touches Files. The apps coordinator has the log's section.
 - 2026-12-24T04:20Z blocked: waits for the seventh tree's landing
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 20bb8baff; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:52Z
+updated: 2026-12-24T05:03Z
 ---
 
 ## Goal
@@ -59,3 +59,6 @@ For each piece of work given to Sonnet, the log says what came back: how many re
   - One more Sonnet piece begun: T1223 with T1228.
 - 2026-12-24T04:45Z T276's first stage (Sonnet): accepted at the third reading, all of it. Thirteen points came from the two outside readers and were all put in at the first try; one thing I had asked for myself was wrong, and the agent found that by trying it. About 199,000 tokens in its last context.
 - 2026-12-24T04:52Z T516's second half (Opus), after the reading: three small points, all in at the first try, and a narrowing of its own that was worth taking. About 268,000 tokens in its last context. It pushed before its last trial had ended, by reading an older result, and said so itself.
+- 2026-12-24T04:59Z T783's repairs (Sonnet), after the outside readings: accepted at the first reading, all points in. It tightened a check and found that the earlier one had tested nothing. It called a refused mount flakiness that needed a cause; the coordinator sent it back for that. About 323,000 tokens in its last context.
+  - T617's correction (Opus): a power-cut test that could only fail, found and repaired by its own agent.
+- 2026-12-24T05:03Z T1223 with T1228 (Sonnet): accepted at the first reading, three points and one the coordinator had wrong in the brief. It left out one unit on a branch in flight, and said itself that no real update was run under the change. About 310,000 tokens.

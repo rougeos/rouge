@@ -319,7 +319,7 @@ const Calendar = tiwi(Column)`
   w-[276px]
   gap-3
   ps-4
-  border-l-hairline
+  border-s-hairline
   border-line-1
 `;
 

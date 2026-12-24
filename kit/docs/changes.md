@@ -58,6 +58,13 @@ Each entry says what changed, and one of:
     so it is for the person's own word alone.
   - `noService` in a Flatpak and on a Mac. No other app needs either.
 
+- **New. Borders and corners take start and end** (T154). `border-s` and `border-e` (with widths,
+  as `border-e-2`), `rounded-s`, `rounded-e`, `rounded-ss`, `rounded-se`, `rounded-es` and `rounded-ee`
+  are accepted in TSX and in Rust; they were errors. As `ps-` and `pe-`, they are the left and right
+  classes under another name, and a right-to-left element draws them on the other side.
+  - Use them where the edge means start or end, such as the divider at the end of a pane. Keep
+    `border-l` and `rounded-r` only where a side of the screen is meant.
+  - A color for one side is still an error, at either end as at left and right.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T04:52Z
+updated: 2026-12-24T05:10Z
 ---
 
 ## Goal
@@ -137,3 +137,13 @@ The part that only reads (what is installed, what an app would get) is being bui
   - One more narrowing goes in after it: the half that downloads may write only the parts of the repository that hold what it brings, no longer the sources' settings and keys. So a server that takes it over cannot turn the check of signatures off for later.
   - Not taken: a second check of each build's signature by the half that installs. Wrong contents under a right name would pass it.
   - Both outside readings are started, on the text with the narrowing.
+- 2026-12-24T04:56Z The first half can no longer change the sources' keys and settings: it writes only where a download goes. A local commit, not pushed.
+  - The first way of writing it would have refused the first install in a new account; found in the VM and repaired before the commit.
+  - Seen in the VM: a new account's first download is an install through the service, then an update, both from Flathub.
+- 2026-12-24T04:59Z The first outside reading is in: 19 points on correctness; it declined the part on security. The coordinator checked each against the code.
+  - Taken: ten or so small ones, and one that a person would notice: a person's install could wait behind the service's own large download.
+  - Not taken: refusing a job that cannot be written down, since a removal must work on a full disk; and four that need two rare faults at once.
+  - The second reading is under way. The agent gets one list after it.
+- 2026-12-24T05:10Z Both outside readings are in, each point checked by the coordinator against the code. One list of sixteen went to the agent: seven on the order and the end of jobs, eight on the two halves, one on the first half's unit.
+  - The largest for a person: an install that they ask for waited behind the service's own download. It goes first now.
+  - After the repairs: one push, one full run.

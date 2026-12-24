@@ -1,12 +1,11 @@
 ---
 id: T1141
 title: List — Give individual rows a filled icon and a choice of tint
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:21Z
-blocked: finished, waits for the landing (kit/t1141-list-icons, d11758fef)
+updated: 2026-12-24T05:05Z
 parent: T1126
 ---
 
@@ -46,3 +45,8 @@ Table already accepts iconTone and isIconFilled. ListItem has an icon field and 
 - 2026-12-24T01:21Z All pictures on Linux (gh-51480289249, arm64, both scales): exit 0, 1122 pass, 0 fail, with 108 of the list's icon ink. Looked at the new entry there in light: as on macOS.
   - Ready for landing: kit/t1141-list-icons, d11758fef, two commits. Not run: x86_64.
 - 2026-12-24T01:21Z blocked: finished, waits for the landing (kit/t1141-list-icons, d11758fef)
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in ac4c8853f; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).
