@@ -48,7 +48,7 @@ The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) a
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
-One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
+One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics,play]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
 
 ## The x86_64 product images, in a job of their own
 
@@ -83,19 +83,9 @@ Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is 
 
 ## The accounts jobs after a build
 
-After a base run's build, `accounts.yml` runs five jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. A new part goes in the shortest, or in a job of its own when it would make that job the longest.
+After a base run's build, `accounts.yml` runs ten jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. Which part runs in which job is the table in `os/tests/accounts.py` (`TABLE`), with each part's time. A job is kept at about 15 minutes, of which 5 to 7 are preparation (the image loaded, sealed and installed): a new part goes in the shortest job, or in a new one. Two parts are longer than that alone and are not split: P-power (13 minutes) and FP (11).
 
-| Job | Parts | Measured |
-| --- | --- | --- |
-| `O` | O, FP | 24.4 min (base run 50960151244) |
-| `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
-| `short-2` | B-power, F, B-frontend, AD | 22.7 min (base run 50960151244) |
-| `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
-| `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: 173 s, two boots included (run 51475495138) |
-| `CT` too | TR, the two layouts of a folder (task T783): TR1 to TR3 and F21 | |
-| `CT` too | GB, what a sign-out gives back (task T617): four boots or more, one for each power cut | 327 s, four boots included (base run 51506429826) |
-
-With `mode=full`, `O` also runs F4, SV, CT, GB, AD, HC and TR. `parts=["CT"]` runs the containers, the hard conditions, GB and TR, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC7, TR1 to TR3, F21 and GB1 to GB7 whenever they ran, since they write no stress line.
+With `mode=full`, `O` runs every part that writes no stress line. Asked for by name (`parts=["CT"]`, `["HC"]`, `["GB"]`), a part runs alone. The verdict requires a stress line from each stress part that ran, and a result for each test ID of every other one (the same table).
 
 ### No request may become slow
 
@@ -145,7 +135,7 @@ The 15 others (8 in `folder.rs`, 6 in `session.rs`, 1 in `record.rs`) do not run
 
 ## The integrity graphics job
 
-The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6, and G7 (the play set of the dev/TEST image, the desktop's gate). A new step in G7 says what it adds here.
+The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6; the group `play` for G7 (the play set of the dev/TEST image, the desktop's gate), in a job of its own since T1491. A new step in G7 says what it adds here. The times below were measured when the four ran in one job.
 
 | Job, or step | Measured |
 | --- | --- |
