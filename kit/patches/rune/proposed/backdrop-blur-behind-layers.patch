@@ -453,10 +453,10 @@ index cc41a2255..788b0cc1e 100644
          dst_factor: rune_gpu::BlendFactor::OneMinusSrcAlpha,
 diff --git a/crates/rune-render-fx/src/backdrop_blur/through.rs b/crates/rune-render-fx/src/backdrop_blur/through.rs
 new file mode 100644
-index 000000000..af1021d91
+index 000000000..7fa6cdfbc
 --- /dev/null
 +++ b/crates/rune-render-fx/src/backdrop_blur/through.rs
-@@ -0,0 +1,636 @@
+@@ -0,0 +1,641 @@
 +//! What is behind a layer that fades or moves, blurred where a backdrop blur inside that layer is.
 +//!
 +//! A `Kind::BackdropBlur` inside a layer drawn into a target of its own (an ancestor below full
@@ -467,10 +467,11 @@ index 000000000..af1021d91
 +//! So, just before such a layer is laid down, the pass splits as it does for any blur, and what is
 +//! behind the layer is blurred there first, in the blur's own shape and through the layer's own
 +//! transform. The layer itself is drawn as it always was, and laid down on top. With `o` the
-+//! layer's opacity (its clip's coverage in it), `t` its own coverage at a pixel and `a` the blur's,
-+//! what is behind is replaced by its blur by `o (a - t) / (1 - o t)`: over it, the layer lets
-+//! `1 - o t` through, so that the blur ends up with `o (a - t)` of the pixel and what is sharp with
-+//! `1 - o a`. Those are the shares of a blur inside a window that fades as one.
++//! layer's opacity (its clip's coverage in it), `t` its own coverage at a pixel, `i` the opacities
++//! between it and the blur and `a` the blur's coverage, what is behind is replaced by its blur by
++//! `o a (i - t) / (1 - o t)`. The layer then lets `1 - o t` through, so that `o a (i - t)` of the
++//! pixel is the blur: `o i` times what a blur leaves under what is drawn over it. A layer that
++//! fades is then, at every pixel, that much of the picture it has at rest.
 +//!
 +//! When the pass can't split (a caller's own pass, a target that can't be copied), nothing is drawn
 +//! here and the blur reads its layer alone.
@@ -511,7 +512,9 @@ index 000000000..af1021d91
 +    clip: [f32; 4],
 +    /// The clip and fade the layer is laid down with (`Layer::clip`, `Layer::fade`).
 +    layer_clip: ([f32; 4], [u32; 4]),
-+    /// The opacities between the blur and the layer.
++    /// The blur's own opacity.
++    strength: f32,
++    /// The opacities of the layers between the blur and the layer.
 +    inner: f32,
 +    /// The layer's own.
 +    opacity: f32,
@@ -587,7 +590,7 @@ index 000000000..af1021d91
 +    let own = meet([r[0], r[1], r[0] + r[2], r[1] + r[3]], blur.clip);
 +    // The blur's place in the pass the walk has reached, and the clips on the way: `clip` in the
 +    // blur's own pixels, `clips` in the pass's.
-+    let (mut to_pass, mut clip, mut clips, mut inner) = (IDENTITY, NO_CLIP, Clips::NONE, blur.fill[3]);
++    let (mut to_pass, mut clip, mut clips, mut inner) = (IDENTITY, NO_CLIP, Clips::NONE, 1.0);
 +    // What is found for a layer waits here for the pass that layer is laid down in.
 +    let mut found: Option<Through> = None;
 +    while let Some(index) = next {
@@ -602,7 +605,7 @@ index 000000000..af1021d91
 +                    t.target = Some(index);
 +                    each(t);
 +                }
-+                if !(inner > 0.0) || !only_fades_or_moves(l) {
++                if !(blur.fill[3] > 0.0) || !only_fades_or_moves(l) {
 +                    return;
 +                }
 +                let turn = l.turn.map_or(IDENTITY, |t| t.to_homography().map(f64::from));
@@ -632,7 +635,8 @@ index 000000000..af1021d91
 +                    read.rect = [bounds[0], bounds[1], bounds[2] - bounds[0], bounds[3] - bounds[1]];
 +                    found = plan_region(&read, viewport).map(|plan| Through {
 +                        layer: index, target: None, at, bounds, plan, to_blur, to_layer, held: *rect, clip,
-+                        layer_clip: clips.soft.unwrap_or((NO_CLIP, [0; 4])), inner, opacity: l.opacity,
++                        layer_clip: clips.soft.unwrap_or((NO_CLIP, [0; 4])),
++                        strength: blur.fill[3], inner, opacity: l.opacity,
 +                    });
 +                }
 +                inner *= l.opacity;
@@ -694,6 +698,7 @@ index 000000000..af1021d91
 +    /// Beside the rows: the opacities inside the layer, the layer's own, and 1 when the matrix
 +    /// below is applied.
 +    to_blur: [[f32; 4]; 3],
++    /// Beside the first row: the blur's own opacity.
 +    to_layer: [[f32; 4]; 3],
 +    held: [f32; 4],
 +    clip: [f32; 4],
@@ -717,7 +722,7 @@ index 000000000..af1021d91
 +        Self {
 +            place,
 +            to_blur: rows(t.to_blur, [t.inner, t.opacity, if matrix.is_some() { 1.0 } else { 0.0 }]),
-+            to_layer: rows(t.to_layer, [0.0; 3]),
++            to_layer: rows(t.to_layer, [t.strength, 0.0, 0.0]),
 +            held: t.held,
 +            clip: t.clip,
 +            layer_clip: t.layer_clip.0,
@@ -801,7 +806,7 @@ index 000000000..af1021d91
 +    let dp = max(fwidth(p), vec2<f32>(1e-4));
 +    let edge = min((p - u.clip.xy) / dp, (u.clip.zw - p) / dp);
 +    var a = clamp(0.5 - d / px, 0.0, 1.0) * clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
-+    a = a * clip_alpha_stops(p, i.clip, i.fade, g.flags.zw) * u.to_blur[0].w;
++    a = a * clip_alpha_stops(p, i.clip, i.fade, g.flags.zw) * u.to_layer[0].w;
 +
 +    let l = vec3<f32>(dot(u.to_layer[0].xyz, s), dot(u.to_layer[1].xyz, s), dot(u.to_layer[2].xyz, s));
 +    if (b.z <= 1e-6 || l.z <= 1e-6) { return 0.0; }
@@ -815,7 +820,7 @@ index 000000000..af1021d91
 +        f.y,
 +    );
 +    let o = u.to_blur[1].w * clip_alpha_stops(screen, u.layer_clip, u.layer_fade, g.flags.zw);
-+    return clamp(o * max(a - t, 0.0) / max(1.0 - o * t, 1e-4), 0.0, 1.0);
++    return clamp(o * a * max(u.to_blur[0].w - t, 0.0) / max(1.0 - o * t, 1e-4), 0.0, 1.0);
 +}
 +
 +fn encode(v: vec3<f32>) -> vec3<f32> {
