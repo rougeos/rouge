@@ -39,6 +39,9 @@ export interface ServiceMethod<P extends object, R> {
   readonly read: (parameters: unknown) => R;
   /** The longest wait: for the answer (10 s), or, when followed, for each next one (30 s). */
   readonly timeoutMs?: number;
+  /** It answers each time something changes, which may be never: followed, only its first answer is
+   *  waited for. A source reads it (serviceSource.ts). */
+  readonly isSubscription?: boolean;
   /** The longest answer taken: 1 MiB. */
   readonly maxBytes?: number;
 }
@@ -172,7 +175,8 @@ function exchange<P extends object, R>(
         return lose("unreadable");
       }
       if (isLast) return finish({ kind: "done", value });
-      wait.refresh();
+      if (method.isSubscription) clearTimeout(wait);
+      else wait.refresh();
       try {
         onProgress?.(value);
       } catch (error) {

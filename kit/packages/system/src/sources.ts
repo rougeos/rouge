@@ -2,6 +2,8 @@
 // the helper's family that serves it and turns the helper's JSON into its type, or, where the
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
+import type { WriteResult } from "./family.ts";
+import { automaticBrightness } from "./powerService.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
@@ -13,15 +15,15 @@ export type SystemValue<T> =
 
 export type Source<T> = HelperSource<T> | OwnSource<T>;
 
-/** A source read in the app's own process, from files alone: no helper. */
+/** A source read in the app's own process, from files or a service of ours: no helper. */
 export interface OwnSource<T> {
   /** A family of its own: it holds this source and no other. */
   readonly family: string;
   readonly name: string;
   /** Calls `onValue` with the value once it is read, never at once, and with each new one, until
-   *  the returned function is called; `onNoService` where what it reads is not there, until a next
-   *  `onValue`. */
-  readonly observe: (onValue: (value: T) => void, onNoService: () => void) => () => void;
+   *  the returned function is called; `onNoService` where what it reads is not there, and
+   *  `onUnknown` where what was read may be so no longer, until a next `onValue`. */
+  readonly observe: (onValue: (value: T) => void, onNoService: () => void, onUnknown: () => void) => () => void;
 }
 
 export interface HelperSource<T> {
@@ -38,9 +40,16 @@ export interface HelperSource<T> {
 }
 
 /** A source that takes writes of `W`: a request, whose answer is the value read back. */
-export interface WritableSource<T, W> extends HelperSource<T> {
+export type WritableSource<T, W> = WritableHelperSource<T, W> | WritableOwnSource<T, W>;
+
+export interface WritableHelperSource<T, W> extends HelperSource<T> {
   /** The write as the helper's JSON. */
   readonly write: (value: W) => unknown;
+}
+
+export interface WritableOwnSource<T, W> extends OwnSource<T> {
+  /** Asks for `value`. A `done` comes once the source has the value it led to. */
+  readonly request: (value: W) => Promise<WriteResult>;
 }
 
 export type BatteryState = "charging" | "discharging" | "empty" | "full" | "notCharging";
@@ -325,7 +334,10 @@ const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
 
-const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: observeRunningApps };
+const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: (onValue, onNoService) => observeRunningApps(onValue, onNoService) };
+
+/** The brightness family: whether the light around the computer sets it. */
+export const brightness = { automatic: automaticBrightness } as const;
 
 /** The names and the icons of the apps installed, by a helper; and the apps that run in the person's session, with
  *  what each uses, read in the app's own process. */

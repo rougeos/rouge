@@ -43,10 +43,23 @@ The third.
 - A call has a time limit, written in its definition, and an answer has a largest size.
 - A fake service for tests is part of the package.
 
+### The second step: a value that changes by itself
+
+Added on 2026-12-24 by the kit coordinator (task T1137). The first need was the one switch for automatic brightness in Settings, whose choice the power service keeps, and which another app or a sign-in elsewhere may change while the page is open.
+
+- A service that tells its whole state at once, and again at each change, can feed a **typed source** (D228). An app reads and sets it with the same two hooks as the battery and the sound. No socket, method or error name shows in the app.
+- One subscription serves the whole process, from the first reader to the last.
+- **When the subscription is lost, the value is unknown at once**, since a change may have been missed. It is asked for again after a second, then more and more slowly, up to every 30 seconds. A service that is still not there after the first second is said to be missing.
+- An answer that cannot be read makes the value unknown. It never stands for "off".
+- **A write is one call, and the value shown stays the confirmed one.** The write is over once the service has told the value it led to. Writes go one at a time, and of those that wait only the last is sent.
+
+This is not the framework sending a request again, which it still never does: a subscription only reads.
+
 ## Why
 
 - **The first question after a fault is whether anything happened.** An install that may have run must not be shown as one that failed. Four outcomes say it; a thrown error would not.
 - **A helper protects the app from a library that could fault.** Here there is none: a socket and JSON are read by the runtime itself. So the reason for D228's helper does not hold, and the process would only cost memory.
+- **A lost subscription is unknown, and not the last value.** A switch that shows an old choice as today's is wrong without saying so. An app may keep its row in place, disabled, until the value is back.
 - **Two copies of the same types drift apart.** One file, tested against the service's own interface, makes a change of the service visible in the framework's checks.
 
 ## What it costs, and what is accepted
@@ -54,4 +67,5 @@ The third.
 - **A sandboxed app with no access cannot tell "not allowed" from "not there".** It sees no socket at all. The service gives an app its access through the image.
 - **When a connection ends early, an app may only know that it does not know.** For a request that only reads, asking again is safe. For one that changes something, the service's page says so call by call.
 - **The framework names the services it has types for.** A new service that two apps use is a change in the framework.
-- **Not settled:** how a list that changes by itself (the installed apps, while an install runs) is watched, and what is shown while it is out of date. It is designed as a second step, with the screens that need it.
+- **Each app that watches a service holds one of its places.** The power service takes eight for a person. One app too many is told that the value is not known, and asks again.
+- **Not settled:** how a long list that changes by itself (the installed apps, while an install runs) is watched. The second step above suits a small state told whole each time. It is designed with the screens that need it.
