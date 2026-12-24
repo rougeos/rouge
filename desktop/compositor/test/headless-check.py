@@ -3820,6 +3820,27 @@ def windows_come_back(renderer, target, work):
         end()
         says(marks() == (False, False) and on_disk() == [(*e[:2], e[1] == "two" and e[0] == "Film", False) for e in FIVE], f"the next time they are written as they are: {on_disk()}")
 
+        # One that the person opens from the shell meanwhile, and that shows no token (T1396).
+        fills()
+        begin()
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f2 " + OPEN + "two")
+        now["desk"]("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        ask(now["ctl"], {"cmd": "test_click", "x": SIZE[0] // 2, "y": 10})
+        now["desk"]("pointer")
+        now["desk"](f"token last {TERM}")
+        box = Sandbox(rt, "term", os.path.join(rt, now["name"]), engine="org.example.Sandbox", app=TERM, instance="1")
+        term = Program(target, dict({k: v for k, v in now["env"].items() if k != "PROBE_CONTROL"}, WAYLAND_DISPLAY=box.path))
+        term.says = TERM
+        probes.append(term)
+        coming = [e["app"] for e in places()["restore"]["coming"]]
+        term("s open t1 300 200 aa5533 server")
+        r = TERM in coming, [e["app"] for e in places()["restore"]["coming"]].count(TERM), shown()
+        says(r == (True, 0, (["t1", "f2"], "t1")), f"one that the person opened from the shell comes back in front, with the keyboard: {r}")
+        end()
+        box.close()
+
         # A fault while they come back, and one after.
         fills()
         begin()
