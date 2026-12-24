@@ -1,6 +1,7 @@
 import { constants, fstat, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
 import {
@@ -9,7 +10,7 @@ import {
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
-import { folderIndex } from "./folderRows.ts";
+import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -68,6 +69,7 @@ type TransferRefusal = { kind: "staleListing" | "canceled" | "unsupported" } | {
 const MAX_FOLDERS = 16;
 const MAX_ENTRIES = 20_000;
 const MAX_READS = 3;
+const TRANSFER_BATCH = 4096;
 const RETRY_MS = 2_000;
 
 class Folder {
@@ -305,7 +307,7 @@ export class FolderCache {
     destination: TransferDestination,
     signal: AbortSignal,
   ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
-    if (signal.aborted) return { kind: "canceled" };
+    if (signal.aborted || !this.transfers.canEnqueue) return { kind: "canceled" };
     if (process.platform !== "linux") return { kind: "unsupported" };
 
     const { path, listing } = source;
@@ -319,19 +321,45 @@ export class FolderCache {
     const current = () => this.folders.get(path) === origin && !origin.isStale && origin.snapshot === listing
       && origin.stamp === sourceStamp && this.folders.get(target) === arrival && !arrival.isStale
       && arrival.snapshot === shown && arrival.stamp === targetStamp;
+    const interrupted = (): TransferRefusal | undefined => {
+      if (signal.aborted || !this.transfers.canEnqueue) return { kind: "canceled" };
+      return current() ? undefined : stale;
+    };
     if (!current()) return stale;
-    const listed = folderIndex(listing);
+
+    // The caller can change its selection while the index or proofs are
+    // being prepared. Keep the original rows, order and chosen directory.
+    const chosen = destination.chosenIdentity && new Uint8Array(destination.chosenIdentity);
+    const isGroup = Array.isArray(selection);
+    const entries: readonly FolderEntry[] = isGroup ? selection.slice() : [selection];
+    if (!entries.length) return { kind: "failed", code: "EINVAL" };
+    let listed = listing.entries.length <= TRANSFER_BATCH ? folderIndex(listing) : cachedFolderIndex(listing);
+    if (!listed) {
+      const index = new Map<string, FolderEntry>();
+      for (const entry of listing.entries) {
+        index.set(entry.name, entry);
+        if (index.size % TRANSFER_BATCH === 0) {
+          await nextTurn();
+          const stopped = interrupted();
+          if (stopped) return stopped;
+        }
+      }
+      listed = index;
+    }
+
     const names = new Set<string>();
     // An individual move can also rename a folder. A selection is files only.
-    const isGroup = Array.isArray(selection);
-    const entries: readonly FolderEntry[] = isGroup ? selection : [selection];
     for (const entry of entries) {
       if (!entry || listed.get(entry.name) !== entry) return stale;
       if ((operation === "copy" || isGroup) && entry.kind !== "file") return { kind: "unsupported" };
       if (names.has(entry.name) || !isNameKey(entry.name)) return { kind: "failed", code: "EINVAL" };
       names.add(entry.name);
+      if (names.size % TRANSFER_BATCH === 0) {
+        await nextTurn();
+        const stopped = interrupted();
+        if (stopped) return stopped;
+      }
     }
-    if (!names.size) return { kind: "failed", code: "EINVAL" };
 
     let from: FileHandle | undefined;
     let to: FileHandle | undefined;
@@ -340,50 +368,56 @@ export class FolderCache {
       if (!from) return stale;
       to = path === target ? from : await this.pinFolder(target).catch(missingFolder);
       if (!to) return stale;
-      if (signal.aborted) return { kind: "canceled" };
-      const selected = identifyEntries(from, Array.from(names, entryBytes));
-      const [originProof, targetProof] = await Promise.all([
-        selected, from === to ? selected : identifyEntries(to, []),
-      ]);
+      const beforeRead = interrupted();
+      if (beforeRead) return beforeRead;
+      const group = this.transfers.beginGroup();
+      const ordered = [...names];
+      let sourceIdentity: Uint8Array | undefined;
+      let targetRead: Promise<DirectoryIdentities> | undefined;
+      for (let offset = 0; offset < ordered.length; offset += TRANSFER_BATCH) {
+        const part = ordered.length <= TRANSFER_BATCH ? ordered : ordered.slice(offset, offset + TRANSFER_BATCH);
+        const selected = identifyEntries(from, part.map(entryBytes));
+        targetRead ??= from === to ? selected : identifyEntries(to, []);
+        const [originProof, targetProof] = await Promise.all([selected, targetRead]);
+        const stopped = interrupted();
+        if (stopped) return stopped;
+        if (originProof.directory.kind === "failed") return originProof.directory;
+        if (targetProof.directory.kind === "failed") return targetProof.directory;
+        if (originProof.directory.kind !== "identified" || !originProof.directory.identity.length
+          || targetProof.directory.kind !== "identified" || !targetProof.directory.identity.length
+          || originProof.entries.length !== part.length) return { kind: "unsupported" };
+
+        // Even a fresh listing and both stamps can belong to a replacement.
+        if (chosen && Buffer.compare(targetProof.directory.identity, chosen) !== 0) return stale;
+        sourceIdentity ??= originProof.directory.identity;
+        if (Buffer.compare(originProof.directory.identity, sourceIdentity) !== 0) return stale;
+
+        for (const [index, name] of part.entries()) {
+          const item = originProof.entries[index];
+          if (item?.kind === "missing") return stale;
+          if (item?.kind === "failed") return item;
+          if (item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+          group.add({ operation, source: path, destination: target, name }, {
+            sourceParent: sourceIdentity,
+            destinationParent: targetProof.directory.identity,
+            item: item.identity,
+          });
+        }
+      }
+
       // A delayed watch can still show the old listing. Reopen both paths,
       // including their ancestors, after the identity reads finish.
       const checked = this.currentStamp(path, from);
       const [seenSource, seenTarget] = await Promise.all([
         checked, from === to ? checked : this.currentStamp(target, to),
       ]);
-      if (signal.aborted) return { kind: "canceled" };
-      if (!current() || seenSource !== sourceStamp || seenTarget !== targetStamp) return stale;
-      if (originProof.directory.kind === "failed") return originProof.directory;
-      if (targetProof.directory.kind === "failed") return targetProof.directory;
-      if (originProof.directory.kind !== "identified" || !originProof.directory.identity.length
-        || targetProof.directory.kind !== "identified" || !targetProof.directory.identity.length
-        || originProof.entries.length !== names.size) return { kind: "unsupported" };
-
-      // A fresh listing and both stamps can all belong to a replacement.
-      // Compare the open directory with the original choice before admission.
-      if (destination.chosenIdentity !== undefined
-        && Buffer.compare(targetProof.directory.identity, destination.chosenIdentity) !== 0) return stale;
-
-      const jobs = [];
-      let index = 0;
-      for (const name of names) {
-        const item = originProof.entries[index++];
-        if (item?.kind === "missing") return stale;
-        if (item?.kind === "failed") return item;
-        if (item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
-        jobs.push({
-          request: { operation, source: path, destination: target, name },
-          binding: {
-            sourceParent: originProof.directory.identity,
-            destinationParent: targetProof.directory.identity,
-            item: item.identity,
-          },
-        });
-      }
-      const ids = this.transfers.enqueueAll(jobs);
+      const beforeAdmission = interrupted();
+      if (beforeAdmission) return beforeAdmission;
+      if (seenSource !== sourceStamp || seenTarget !== targetStamp) return stale;
+      const ids = group.admit();
       return ids === undefined ? { kind: "canceled" } : { kind: "queued", ids };
     } catch (error) {
-      if (signal.aborted) return { kind: "canceled" };
+      if (signal.aborted || !this.transfers.canEnqueue) return { kind: "canceled" };
       return { kind: "failed", code: (error as NodeJS.ErrnoException).code ?? "EIO" };
     } finally {
       await Promise.allSettled([from?.close(), from === to ? undefined : to?.close()]);
