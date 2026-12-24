@@ -69,6 +69,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1175 checks that Files stops before copying its own output. The destination or one of its children can move into the source after the first check. Include a child that Files has already finished and closed.
    - T1182 repeats that trial on disk with Kit’s T1164 operation. Check whether the open directory it returns can also prevent selecting a different folder after New Folder in T1177.
    - T1219 fills the destination partway through a folder copy. Check what remains when Retry encounters a file that already arrived.
+   - T1225 checks what speed and progress to show after retrying a failed file when the copy has yet to reach the next file in the folder.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.

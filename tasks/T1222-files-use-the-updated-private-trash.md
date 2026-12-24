@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:28Z
+updated: 2026-12-24T04:30Z
 blocked: Waiting on shared Kit verification on both Linux targets and landing. Real account migration remains with OS T783.
 parent: T1200
 ---
@@ -38,3 +38,4 @@ Keep one production location. A session can lack Trash, even in the new layout. 
 - 2026-12-24T04:28Z Spec 16 is on main in 87aacd830. Coordinator reproduced use of the old location before the patch. On the patch each disk passed 60 focused checks, five moves and five fresh restores. No records were left behind. The missing and malformed layouts left ordinary Home alone.
   - The combined Linux arm64 trial with T1220 passed 574 checks and skipped one for an absent helper. It waited 107 seconds for a slot and ran for 20 seconds. Signed b9d9fdca1 on kit/t1222-trash after T1220 and sent both coordinators the result.
 - 2026-12-24T04:28Z blocked: Waiting on shared Kit verification on both Linux targets and landing. Real account migration remains with OS T783.
+- 2026-12-24T04:30Z Kit accepted T1214, T1216, T1220 and T1222 in that order for the next shared tree. The current workflow 51506102329 precedes all four.
