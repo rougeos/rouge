@@ -1,0 +1,22 @@
+# What this branch tries: see mac-trial beside this file. T949: a press or a key that comes too early
+# confirms nothing. The check runs three times as it is, then with the half second taken out of the
+# rule, where both of its lines must fail.
+keep=(kit/packages/components/test/app/dist/severalWindows.mjs)
+without_the_rule() {
+  local out line
+  perl -pi -e 's/const SETTLED: Duration = Duration::from_millis\(500\)/const SETTLED: Duration = Duration::from_millis(0)/' kit/crates/backend-rune/src/signals.rs
+  git diff --stat -- kit/crates
+  CARGO_BUILD_JOBS=3 KIT_ADDON=$logs/fault.node kit/crates/node-host/build-addon.sh >"$logs/fault.log" 2>&1 || { tail -20 "$logs/fault.log"; failed=1; say "FAIL fault-seen: the module with the fault does not build"; return; }
+  out=$(KIT_ADDON=$logs/fault.node perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 180 python3 kit/packages/components/test/several_windows_mac.py 2>"$logs/fault-check.log") || true
+  printf '%s\n' "$out" | sed 's/^/with the fault: /' | cut -c1-1500
+  for line in early first-click; do
+    if printf '%s\n' "$out" | grep -q "^FAIL os.mac.several.$line"; then say "PASS fault-seen: $line fails without the half second"; else failed=1; say "FAIL fault-seen: $line did not fail without the half second"; fi
+  done
+}
+parts() {
+  bundle severalWindows.tsx severalWindows.mjs
+  part os.mac.several-1 180 python3 kit/packages/components/test/several_windows_mac.py
+  part os.mac.several-2 180 python3 kit/packages/components/test/several_windows_mac.py
+  part os.mac.several-3 180 python3 kit/packages/components/test/several_windows_mac.py
+  without_the_rule
+}
