@@ -243,6 +243,19 @@ around it.
 
 Checked by `table-open.*` in the behaviour suite.
 
+### Results under a field, for assistive technology
+
+Where the arrow keys choose a row while the focus stays in a field above it, as in a launcher, the field
+names the chosen row with `aria-activedescendant`: the `testID` of the row's element. The row has the role
+`option`, in a `listbox`, and `aria-selected`.
+
+- VoiceOver says the row and its place at each arrow key, and the new first result after a letter. On Linux
+  the row is told as focused. Without the name VoiceOver says nothing of it.
+- While a row is named the reader follows the row, so on macOS a letter typed is not repeated by VoiceOver.
+  Name no row while none is chosen.
+
+Checked by `assistive.chosen` and `os.mac.reader-rows.chosen` (T1122).
+
 ### Three rows in the template form
 
 ```tsx

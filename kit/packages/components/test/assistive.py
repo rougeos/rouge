@@ -20,6 +20,10 @@ reading (tests/lib/session.sh assistive on):
   MOST_ROWS, and each says its true place and the true number of rows (`posinset`, `setsize`), the
   sidebar's headings and the table's header not counted. A client that scrolls the last row it is told
   into view is told the next ones, on to the last row of all, and back up the same way.
+- `assistive.chosen`: test/app/chosenResult.tsx, a field with its results under it, as the launcher is
+  made (T1122). An arrow key that chooses the next result tells that result as focused, which is what a
+  reader says, while the field keeps the app's focus. A letter typed tells the field's text and then
+  the new first result.
 
 A stored tree differs on any change of the renderer's accessibility or of its bridge. A renderer
 move lists each difference and judges it before the file moves
@@ -219,10 +223,39 @@ def rows():
         a.stop()
 
 
+def chosen():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "chosenResult.mjs"), size="700x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        names = {n["path"]: n["name"] for n in c.walk()}
+
+        def does(act):
+            """What an act tells: the elements that got the focus, and those whose text changed."""
+            with c.events() as e:
+                act()
+                a.inspect.idle(5)
+            lines = [(names.get(l.split(":")[0].strip(), "?"), l) for l in e.lines]
+            return [n for n, l in lines if "StateChanged ('focused', 1" in l], [n for n, l in lines if "TextChanged" in l]
+
+        def focused(n):
+            return ([n.get("id")] if "focused" in n.get("states", []) else []) + [i for k in n.get("children", []) for i in focused(k)]
+
+        down, letter = does(lambda: key("Down")), does(lambda: typed("l"))
+        has = focused(a.inspect.call("tree"))
+        check("assistive.chosen", down[0] == ["Bravo"] and letter == (["Alpha"], ["Search"]) and has == ["field"],
+              {"down": down, "l": letter, "focused": has})
+    finally:
+        a.stop()
+
+
 def main():
     assistive(True)
     try:
-        for part in (controls, tables, rows):
+        for part in (controls, tables, rows, chosen):
             try:
                 part()
             except Exception as e:  # noqa: BLE001

@@ -9,6 +9,8 @@
 //   macrows PID press NAME ROW      presses the row, in a table by its first cell, where VoiceOver's
 //                                   cursor is; "pressed", or the answer
 //   macrows PID watch NAME SECONDS  "watching", then the name of each notification told of it
+//   macrows PID focus NAME SECONDS  "watching", then the name of each element the app says has the
+//                                   focus, which is what VoiceOver says next
 //   macrows PID walk NAME INDEX STEPS  goes as VoiceOver's cursor does in a table and an outline: to
 //                                   the row that states INDEX, then to the next index (the one before,
 //                                   with STEPS below zero), each row asked to scroll into view. As
@@ -23,7 +25,7 @@ import Foundation
 
 let args = CommandLine.arguments
 guard args.count >= 4, let pid = Int32(args[1]) else {
-    print("usage: macrows PID read|press|watch|walk NAME [ROW|SECONDS|INDEX STEPS]")
+    print("usage: macrows PID read|press|watch|focus|walk NAME [ROW|SECONDS|INDEX STEPS]")
     exit(2)
 }
 guard AXIsProcessTrusted() else { exit(3) }
@@ -78,6 +80,14 @@ case "watch":
     for told in [kAXSelectedRowsChangedNotification, kAXSelectedChildrenChangedNotification] {
         AXObserverAddNotification(observer, app, told as CFString, Unmanaged.passUnretained(holder).toOpaque())
     }
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
+    print("watching")
+    CFRunLoopRunInMode(.defaultMode, args.count > 4 ? Double(args[4]) ?? 5 : 5, false)
+case "focus":
+    var made: AXObserver?
+    let answer = AXObserverCreate(pid, { _, element, _, _ in print(name(element)) }, &made)
+    guard answer == .success, let observer = made else { print("no observer: \(answer.rawValue)"); exit(5) }
+    AXObserverAddNotification(observer, app, kAXFocusedUIElementChangedNotification as CFString, nil)
     CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
     print("watching")
     CFRunLoopRunInMode(.defaultMode, args.count > 4 ? Double(args[4]) ?? 5 : 5, false)
