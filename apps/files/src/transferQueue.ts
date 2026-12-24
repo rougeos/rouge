@@ -48,7 +48,7 @@ export type TransferResult =
   | { readonly kind: "invalidName"; readonly name: "from" | "to" }
   | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" };
 
-// A failure or conflict can follow whole copies. Count only the writes
+// Stop, failure or conflict can follow whole copies. Count only the writes
 // that committed across attempts, even when no progress poll reached us.
 type AttemptResult = TransferResult & { readonly committedBytes?: number };
 
@@ -513,16 +513,16 @@ export class TransferQueue {
     } catch {
       result = { kind: "failed" };
     }
-    // Cancel may lose to a commit. It must never leave a new prompt.
-    if (controller.signal.aborted && result.kind === "exists") result = { kind: "canceled" };
     if (result.committedBytes !== undefined) {
       const { committedBytes, ...outcome } = result;
-      if (operation === "copy" && (outcome.kind === "exists" || resultPhase(outcome) === "failed")
+      if (operation === "copy" && resultPhase(outcome) !== "completed"
         && Number.isSafeInteger(committedBytes) && committedBytes > (job.committedBytes ?? 0)) {
         job.committedBytes = committedBytes;
       }
       result = outcome;
     }
+    // Cancel may lose to a commit. It must never leave a new prompt.
+    if (controller.signal.aborted && result.kind === "exists") result = { kind: "canceled" };
     job.controller = undefined;
     this.running--;
     this.finish(job, result);
