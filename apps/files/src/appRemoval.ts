@@ -27,8 +27,10 @@ export function removalSession(
   read: (signal: AbortSignal) => Promise<ServiceResult<InstalledApps>>,
   sendAndReconcile: Send,
 ) {
+  type Evidence = { order: number; target: ReturnType<typeof candidate> };
+  let order = 0;
   const pending = new Set<string>();
-  const visits = new Set<(id: string) => void>();
+  const visits = new Set<(id: string, evidence?: Evidence) => void>();
 
   async function send(target: RemovalTarget, choice: Choice): Promise<RemovalReply> {
     if (pending.has(target.id)) return "refused";
@@ -45,8 +47,15 @@ export function removalSession(
     const model = appRemoval(send);
     let reading: AbortController | undefined;
 
-    function invalidate(changed: string) {
+    // Keep a later reading even if the window that supplied it has closed.
+    let latest: Evidence | undefined;
+    function invalidate(changed: string, evidence?: Evidence) {
       if (changed !== id) return;
+      if (evidence) {
+        if (!sameTarget(latest?.target, evidence.target)) model.observe(undefined);
+        latest = evidence;
+        return;
+      }
       model.observe(undefined);
       reading?.abort();
       reading = undefined;
@@ -61,19 +70,33 @@ export function removalSession(
       if (!visits.has(invalidate) || pending.has(id) || reading) return;
       const controller = new AbortController();
       reading = controller;
-      const accept = model.beginList();
+      const ticket = ++order;
       let result: ServiceResult<InstalledApps>;
       try {
         result = await read(controller.signal);
       } catch {
-        accept(undefined);
+        if (!controller.signal.aborted) model.observe(undefined);
         return;
       } finally {
         if (reading === controller) reading = undefined;
       }
       if (controller.signal.aborted) return;
-      const app = result.kind === "done" && result.value.apps.find(item => item.id === id);
-      accept(app ? { ...app, isInstalled: true, isSystemApp: false } : undefined);
+      if (result.kind !== "done") {
+        model.observe(undefined);
+        return;
+      }
+      const app = result.value.apps.find(item => item.id === id);
+      const row = app && { ...app, isInstalled: true, isSystemApp: false };
+      const target = candidate(row);
+      // Request order protects a later question. Only the sender's fresh
+      // List and the service can verify what remains installed.
+      if (latest && latest.order > ticket) {
+        if (!sameTarget(latest.target, target)) return;
+      } else {
+        const evidence = { order: ticket, target };
+        for (const visit of visits) visit(id, evidence);
+      }
+      model.beginList()(row);
       return model.ask();
     }
 
@@ -95,11 +118,7 @@ export function appRemoval(send: Send) {
   // Observe every selection and inventory change, including disappearance.
   function observe(row: RemovalSelection | undefined) {
     const next = candidate(row);
-    const previous = selected;
-    if (!next || !previous || next.id !== previous.id || next.source !== previous.source
-      || next.publisher !== previous.publisher || next.hasData !== previous.hasData
-      || next.installations.length !== previous.installations.length
-      || next.installations.some((id, index) => id !== previous.installations[index])) {
+    if (!sameTarget(selected, next)) {
       read++;
       close?.();
     }
@@ -157,6 +176,13 @@ export function appRemoval(send: Send) {
   }
 
   return { observe, beginList, ask };
+}
+
+function sameTarget(a: ReturnType<typeof candidate>, b: ReturnType<typeof candidate>) {
+  return a !== undefined && b !== undefined && a.id === b.id && a.source === b.source
+    && a.publisher === b.publisher && a.hasData === b.hasData
+    && a.installations.length === b.installations.length
+    && a.installations.every((id, index) => id === b.installations[index]);
 }
 
 // Snapshot the whole set. List order, size, display date and build are not identity.
