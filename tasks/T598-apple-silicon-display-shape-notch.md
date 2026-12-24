@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T23:06Z
+updated: 2026-12-24T08:43Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Coordinate with kit-coordinator so desktop/compositor consumes these Linux inter
 
 ## Done when
 
-- [ ] Public Linux DRM/sysfs UAPI for screen shape, camera privacy indicator, and built-in Display P3 verified on our kernel and handed to kit-coordinator
+- [x] Public Linux DRM/sysfs UAPI for screen shape, camera privacy indicator, and built-in Display P3 verified on our kernel and handed to kit-coordinator
 - [ ] Compositor and menu bar consume screen shape and corner geometry cleanly on bare-metal M1 (and notch-equipped Apple Silicon laptops when tested)
 - [ ] Built-in Display P3 and camera privacy indicator verified end to end on bare-metal M1
 
@@ -41,3 +41,9 @@ Coordinate with kit-coordinator so desktop/compositor consumes these Linux inter
   - Documentation/ABI/testing/sysfs-module-capture-privacy
   - Documentation/ABI/testing/sysfs-platform-apple-isp
   - Verified live on M1 (card1-eDP-1): panel_geometry, camera_above_active_area, corner_radius, capture_indicator, and capture_privacy_indicator are all 0444 (readable by ordinary session users); Rouge currently boots with capture_privacy.mode=0 (off).
+- 2026-12-24T08:43Z Verified live apple-drm public DRM UAPI on bare-metal M1 (main 1291708fd, 7.4.0-rouge-apple) using compositor control socket {"cmd":"display_properties"} (T537) and libdrm plane formats, and sent the Apple Silicon column to os-coordinator (T529) and kit-coordinator (T531/T606):
+  - The built-in screen's own color readings are in the private notes; the desktop has them.
+  - CRTC: ACTIVE, CTM (mutable 3x3 matrix blob), MODE_ID, OUT_FENCE_PTR, VRR_ENABLED — no DEGAMMA_LUT or GAMMA_LUT (so ICC/tone-curve color management belongs in compositor shaders, matching T529/T531).
+  - Primary plane: supports 10-bit and half-float scanout (AB4H/ABGR16161616F, XR30/XRGB2101010, AR30/ARGB2101010) plus XR24/AR24/XB24/AB24 and NV12/16/24/P010/P210/P030/P230; COLOR_ENCODING (BT.601/709/2020), COLOR_RANGE, pixel blend mode; no per-plane COLOR_PIPELINE.
+  - External DP-1/DP-2: expose Colorspace (including DCI-P3_RGB_D65, BT2020_RGB, RGB_WIDE_FIXED, RGB_WIDE_FLOAT), max bpc (8..12, default 12), Broadcast RGB, color format (AUTO/RGB/YUV 4:4:4/4:2:2/4:2:0), and HDR_OUTPUT_METADATA.
+- 2026-12-24T08:43Z checked: Public Linux DRM/sysfs UAPI for screen shape, camera privacy indicator, and built-in Display P3 verified on our kernel and handed to kit-coordinator

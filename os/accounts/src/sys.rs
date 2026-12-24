@@ -147,11 +147,12 @@ pub fn stat_path(path: &str, follow: bool) -> std::io::Result<libc::stat> {
 
 /// syncfs(2) on the file system of `fd`.
 pub fn syncfs(fd: RawFd) -> std::io::Result<()> {
-    // SAFETY: a plain call on an open descriptor.
-    if unsafe { libc::syncfs(fd) } != 0 {
-        return Err(last_err());
-    }
-    Ok(())
+    // SAFETY: a plain call on an open descriptor. Its error is read inside the
+    // step, whose end makes calls of its own.
+    crate::slow::timed("syncing a file system", || match unsafe { libc::syncfs(fd) } {
+        0 => Ok(()),
+        _ => Err(last_err()),
+    })
 }
 
 const BTRFS_SUPER_MAGIC: i64 = 0x9123_683E;

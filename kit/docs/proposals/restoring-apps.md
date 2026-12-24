@@ -393,7 +393,8 @@ is opened, a picture unpacked or an app started. If it cannot be written, nothin
 | An app's old program is still ending then | its start waits for that, as any start does. If it is still there after 10 s, its windows failed. We never end it ourselves |
 | The compositor dies during a restore, or the machine does | everything is set aside, and the menu bar offers it |
 | A picture is missing or cannot be read | the frame alone |
-| The record cannot be read, or is of a newer version after going back to an older system | nothing comes back. The file is put aside, and the log says so |
+| The record is not understood, or is of a newer version after going back to an older system | nothing comes back. The file is put aside, and the log says so |
+| The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next |
 | The disk is full | the last record that was written stays. The next change tries again |
 
 ## Other makers' apps

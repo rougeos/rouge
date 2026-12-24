@@ -85,10 +85,6 @@ use crate::start::{self, NotStarted, Program};
 
 mod dialogs;
 
-/// Where a launch carries the token of the person's press: a call's platform data, and a program's
-/// environment.
-const TOKEN_IN_CALL: &str = "activation-token";
-const TOKEN_VARIABLE: &str = "XDG_ACTIVATION_TOKEN";
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
 /// How long a forwarded launch may wait for the owner's answer: past it, the owner is taken to
@@ -1593,10 +1589,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
             None => Forward::Done(Claim::Refused(format!("the user manager did not say whether {id} has started: it may run"))),
         };
     };
-    let mut platform_data = VarDict::new();
-    if let Some(token) = crate::command_token::get() {
-        platform_data.insert(TOKEN_IN_CALL.into(), Value::Str(token));
-    }
+    let platform_data = platform_data(crate::command_token::get());
     let Some(path) = object_path(id) else { return Forward::Done(Claim::First) };
     hold_before_send();
     // An open answered `Busy` (the app judges another open's slow paths) is sent again to the
@@ -1840,10 +1833,7 @@ impl Deliver for Apps {
         if is_image && unit.is_none() {
             return not_started("its entry is the system's, which has no unit for it");
         }
-        let mut platform_data = VarDict::new();
-        if let Some(token) = handing.press_token() {
-            platform_data.insert(TOKEN_IN_CALL.into(), Value::Str(token));
-        }
+        let platform_data = platform_data(handing.press_token());
         let mut deadline = Instant::now() + UNIT_WITHIN;
         // Of an app too whose processes each end as they are asked, however long each takes to say so.
         let last = deadline + FORWARD_OPEN_WITHIN;
@@ -1959,7 +1949,8 @@ impl Deliver for Apps {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| eprintln!("kit: no user manager on the session bus: an app started from here is started by this process"));
         let mut command = command.clone();
-        command.env.extend(handing.press_token().map(|token| (TOKEN_VARIABLE.into(), token.into())));
+        let given = launch::token_environment(handing.press_token().as_deref());
+        command.env.extend(given.into_iter().map(|(name, token)| (name.into(), token.into())));
         let Some(program) = Program::new(&command) else { return not_started("its command line holds a zero byte") };
         if handing.is_given_up() {
             return Handed::NotHanded;
@@ -2011,9 +2002,10 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
         // Gone with its last process, however that one ended.
         ("CollectMode".into(), text("inactive-or-failed")),
     ];
-    if let Some(token) = handing.press_token() {
+    let given = launch::token_environment(handing.press_token().as_deref());
+    if !given.is_empty() {
         // Beside the manager's own variables.
-        properties.push(("Environment".into(), array("s", vec![text(&format!("{TOKEN_VARIABLE}={token}"))])?));
+        properties.push(("Environment".into(), array("s", given.iter().map(|(name, token)| text(&format!("{name}={token}"))).collect())?));
     }
     let auxiliary: Vec<(String, Vec<(String, Value)>)> = Vec::new();
     let unit = launch::start_unit_name(id, std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), id));
@@ -2600,9 +2592,18 @@ impl Interface for Application {
     }
 }
 
+/// The platform data of a call to an app: the token of the person's press, under each of its names.
+fn platform_data(token: Option<String>) -> VarDict {
+    let mut data = VarDict::new();
+    if let Some(token) = token {
+        data.extend(launch::TOKENS_IN_CALL.map(|name| (name.into(), Value::Str(token.clone()))));
+    }
+    data
+}
+
 /// The activation token in a call's platform data, when it is one.
 fn token(platform_data: &VarDict) -> Option<String> {
-    [TOKEN_IN_CALL, "desktop-startup-id"].into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
+    launch::TOKENS_IN_CALL.into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
         Some(Value::Str(s)) => launch::token(&s).map(str::to_string),
         _ => None,
     })

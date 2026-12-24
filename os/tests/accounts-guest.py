@@ -29,6 +29,7 @@ last line.
 Every request goes through the account service's client (rouge-accounts).
 The checks read the kernel's view (mounts, device-mapper).
 """
+import collections
 import contextlib
 import errno
 import hashlib
@@ -239,9 +240,9 @@ def condition(name):
 
 
 def log_entries(text):
-    """The entries of the service's log; what cannot be read, as text. The
-    service writes an entry and its line's end one after the other, so two
-    written at once can share a line, with an empty one after it."""
+    """The entries of the service's log; what cannot be read, as text. An
+    image from before T1117's second stage can have two on a line, with an
+    empty one after it."""
     for line in text.splitlines():
         while line:
             try:
@@ -252,33 +253,70 @@ def log_entries(text):
             line = line[end:]
 
 
-def cmd_requests(start):
-    """The service's log of requests from byte `start` on: the ends, as
-    [started, op, user, ok, seconds, error], and the starts with no end yet,
-    as [started, op, user]. The host judges the times: the log is in memory
-    and goes with the machine."""
+def ops_log(start=0):
+    """The service's log from byte `start` on; a line still being written is
+    for the next time."""
     try:
         with open(OPS_LOG, "rb") as f:
             f.seek(start)
             text = f.read()
     except FileNotFoundError:
-        text = b""
-    text = text[:text.rfind(b"\n") + 1]  # a line still being written is for the next time
+        return b""
+    return text[:text.rfind(b"\n") + 1]
+
+
+def cmd_requests(start):
+    """The service's log of requests from byte `start` on: the ends, as
+    [started, op, user, ok, seconds, error, longest step], and the starts with
+    no end yet, as [started, op, user]. The host judges the times: the log is
+    in memory and goes with the machine."""
+    text = ops_log(start)
     ends, begun = [], {}
     for e in log_entries(text.decode("utf-8", "replace")):
         if isinstance(e, str):
-            ends.append([0, "a line that cannot be read", "", False, 0, e[:100]])
+            ends.append([0, "a line that cannot be read", "", False, 0, e[:100], None])
         elif e.get("event") == "start":
             begun[e["t"]] = [int(e["t"]), e["op"], e["user"]]
         elif e.get("event") == "end":
             begun.pop(e["started"], None)
-            ends.append([int(e["started"]), e["op"], e["user"], e["ok"], round(e["seconds"], 3), (e.get("error") or "")[:80]])
+            ends.append([int(e["started"]), e["op"], e["user"], e["ok"], round(e["seconds"], 3), (e.get("error") or "")[:80],
+                         max(e.get("steps", {}).items(), key=lambda s: s[1], default=None)])
     try:
         with open(NOTES) as f:
             notes = [json.loads(line) for line in f]
     except FileNotFoundError:
         notes = []
     return {"next": start + len(text), "ends": ends, "begun": list(begun.values()), "notes": notes}
+
+
+def journal_of_slow():
+    """The lines in which the service names a slow request (os/accounts/src/slow.rs)."""
+    out = subprocess.run(["sh", "-c", "journalctl --sync && journalctl -b -u rouge-accounts -p warning -o cat --no-pager"],
+                         capture_output=True, text=True, timeout=10, check=True).stdout
+    return [line for line in out.splitlines() if ": slow, " in line]
+
+
+def unsaid():
+    """What is wrong with those lines. Both logs are read again before it
+    counts: a request can end between the two readings."""
+    for pause in (0, 1, 1, 1):
+        time.sleep(pause)
+        try:
+            wrong = differ(ops_log().decode("utf-8", "replace"), journal_of_slow())
+        except subprocess.SubprocessError as e:
+            wrong = [f"the journal was not read: {e} {e.stderr or ''}"]
+        if not wrong:
+            break
+    return wrong
+
+
+def differ(log, journal):
+    """Each request of `log` over the limit in its entry has a line in
+    `journal`, and no other has."""
+    want = collections.Counter(f'"{e["op"]}" "{e["user"]}": slow, {e["seconds"]:.1f} s (limit {e["limit"]} s)' for e in log_entries(log)
+                               if isinstance(e, dict) and e.get("limit") and e["seconds"] > e["limit"])
+    said = collections.Counter(": ".join(line.split(": ")[:2]) for line in journal)
+    return [f"not in the journal: {x}" for x in want - said] + [f"in the journal only: {x}" for x in said - want]
 
 
 def frozen(cgroup, timeout=2.0):
@@ -2208,6 +2246,8 @@ def cmd_gb_off(user):
     (after gb-ready)."""
     def off():
         mark(f"GB OFF running={int(_shrinking())} end")
+        with open("/dev/console", "w") as f:  # the machine's own: its time is judged from here (person_times.py)
+            f.write("\nperson-times: order off\n")
         subprocess.run(["systemctl", "poweroff"], check=False)
         time.sleep(120)
     return _while_leaving(user, off)
@@ -2224,6 +2264,17 @@ def cmd_gb_after(user):
     j = subprocess.run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager"], capture_output=True, text=True).stdout
     res["kernel"] = [l for l in j.splitlines() if re.search(r"BTRFS (error|critical)|I/O error|forced readonly|Transaction aborted", l)][:10]
     return res
+
+
+def cmd_gb_wipe(user):
+    """USER, signed in to a folder of the second layout, wiped with another
+    account on the machine."""
+    volume = f"/home/.volume/{S['users'][user]['uid']}"
+    res = {"open": is_open(user), "accounts": sorted(n for n in os.listdir(IMAGES) if n.endswith(".home")),
+           "second mount": [os.path.ismount(volume)]}
+    ok, reply, secs = fe("wipe", user)
+    res["second mount"].append(os.path.lexists(volume))
+    return {**res, "ok": ok, "client_seconds": round(secs, 2), "error": reply.get("error"), "shrink": reply.get("shrink")}
 
 
 def cmd_imagesize():
@@ -3491,7 +3542,8 @@ def main():
     elif cmd == "largedisk":
         res = cmd_largedisk(args[0])
     elif cmd.startswith("gb-"):
-        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-off": cmd_gb_off, "gb-after": cmd_gb_after}[cmd](*args)
+        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-off": cmd_gb_off, "gb-after": cmd_gb_after,
+               "gb-wipe": cmd_gb_wipe}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "crossuser":
@@ -3520,6 +3572,7 @@ def main():
         res = cmd_empty_records()
     elif cmd == "requests":
         res = cmd_requests(int(args[0]))
+        res["unsaid"] = unsaid()
     elif cmd == "space":
         res = space()
     elif cmd == "probe-report":

@@ -181,6 +181,21 @@ jobs:
         VARIANT_ONLY: ${{ inputs.variant-only }}
       run: python3 -I os/tools/ci-plan plan
 
+  # What can be read from the repository's files of the services' rules, said
+  # in the first minutes and not after the image build (os/tools/service-check
+  # sources, task T1347). It needs no job and no job needs it: the check of
+  # what the elements installed, in the image job, is the one that counts.
+  lint-sources:
+    name: lint (sources)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Self-test of the services checker
+      run: python3 -I os/tools/service-check-test
+    - name: The services' units and users, as the repository holds them
+      run: python3 -I os/tools/service-check sources
+
   # One job per architecture, so that the x86_64 tests start as soon as the
   # x86_64 image is built; a failed aarch64 image still fails the run. The
   # steps are written once (the anchor image-steps) and shared by both.
@@ -527,7 +542,9 @@ jobs:
           sudo -E os/tools/own-cache export-keys fdsdk-new /tmp/built-keys | tail -1 | tee -a "$f"
           echo "raw_bytes=$(sudo du -sb fdsdk-new | cut -f1)" | tee -a "$f"
           mkdir -p fdsdk-cache/buildstream
-          sudo cp -an fdsdk-new/buildstream/. fdsdk-cache/buildstream/
+          # Over what is there: a ref that was saved without one of its objects
+          # is mended by the element's new artifact (T264).
+          sudo cp -a fdsdk-new/buildstream/. fdsdk-cache/buildstream/
           sudo rm -rf fdsdk-new
           echo "raw_bytes_with_restored=$(sudo du -sb fdsdk-cache | cut -f1)" | tee -a "$f"
           awk '{ print "ref", $2 }' /tmp/built-refs >> "$f"

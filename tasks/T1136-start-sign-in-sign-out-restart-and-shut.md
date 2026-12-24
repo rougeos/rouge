@@ -1,11 +1,11 @@
 ---
 id: T1136
 title: Start, sign-in, sign-out, restart and shut-down: none may become slow without a test failing
-status: in-progress
+status: done
 owner: t1136-start-times
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:29Z
+updated: 2026-12-24T09:22Z
 parent: T1117
 ---
 
@@ -66,3 +66,9 @@ What T1117 found in the image's tests:
 - 2026-12-24T07:28Z checked: The same five are measured on the lab PC once, beside the test machine's figures
 - 2026-12-24T07:29Z The limit of an ordinary start, from the kernel's first line, is 18 s and no longer 15. Of 280 starts three took 14.9 to 15.0 s, and a full run makes about ninety, so 15 would have failed by chance now and then.
   - The middle is 10.6 s: a start twice as slow fails, and so does one held up by 8 s.
+- 2026-12-24T09:09Z Its work is on main (0f6d); what is left is the reading of main's run 51541895231, which is testing now, and the figures of the test PC after that. Nobody works on it meanwhile.
+- 2026-12-24T09:22Z done
+
+## Result
+
+On main and its full run is green (51541895231, 224 passed, none failed). A start, a sign-in, a sign-out, a restart or a shut-down that becomes slow now fails a test. The figures of the test PC follow with its next update.

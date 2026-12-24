@@ -32,10 +32,19 @@ Each entry says what changed, and one of:
 - **Note.** Opening a file at the moment its app crashes starts the app again (T1304). `openFile`, `startApp` and a
   second start of the app could answer that it was not started, when they came in the last moment of the crashed
   process. Nothing to change.
+
+- **New. Apps' icons that are there the first time they are shown** (T972;
+  [proposals/app-icons.md](proposals/app-icons.md), section 7). `readAppIconsAhead(icons, side)` in
+  `@rouge-kit/components` has the icons of many apps read while no icon that is shown is waited for, up to the
+  16 MiB that are kept: call it in a controller, with all of them, and call what it returns to stop.
+  `<AppIcon decodedSize={48} size={22} …>` draws the picture of a larger place that shows the same apps, so
+  that each is decoded once. Nothing to change where neither is used.
+
 - **Note. The desktop's own programs find the person's Flatpak apps** (T1284). `startApp`, `openFile`, the list of
   apps for a file and saving a default app answered `appMissing`, or left the app out, in a program that the
   compositor starts (the launcher, the menu bar): it has no `XDG_DATA_DIRS`. They now find Flatpak's folders without
   it, by the rule that `apps.names` has. An app started by the session had them already; nothing to change.
+
 - **Note. A selection a `List` or `Table` refuses leaves no trace** (T1217). With `selected` given, an
   `onSelectionChange` that throws leaves the selection, its cursor and its anchor as they were: the next
   Shift-press or Shift-arrow no longer takes in the refused row. The error goes on as before, so the Open of
@@ -46,6 +55,10 @@ Each entry says what changed, and one of:
 - **New. A command's menu item can be destructive** (T468; [commands.md](commands.md), "Controls and
   menus"). `item(Delete, { isDestructive: true })` is drawn in the danger color, as a `Menu` entry with
   `isDestructive` is.
+
+- **Note. An app on GTK 3 comes to the front too when a person starts it** (T1296). What
+  `launchEnvironment()` gives now has the press's token under two names, as GTK 3 reads only the older one:
+  pass on all of it, never one variable by its name. `startApp`, `openFile` and the rest do so themselves.
 
 - **New. Open something after a check, without taking the keyboard from what came since** (T1198;
   [packages/apps/README.md](../packages/apps/README.md)). `const press = takePress()` in the press's handler,
@@ -80,6 +93,13 @@ Each entry says what changed, and one of:
 - **Note. Work under way can be said around each save** (T1257;
   [app-structure.md](app-structure.md#work-under-way)). Work is on the login service's list only from its
   100th ms, so a short save never reaches the service, and a series of them uses one thread. A Quit asks as before.
+- **New. The apps service: installing, updating, removing, jobs and the switch for updates** (T1254;
+  [packages/system/README.md](../packages/system/README.md#calling-a-service-of-the-systems)). `appsService` has
+  `watch`, `install`, `update`, `updateAll`, `remove`, `cancel` and `setUpdates`. An installed app has `builtAt`,
+  `installedAt`, `installation`, `otherBranches`, `openBuilds` and `needsRestart`, and `installationsOf(app)` gives
+  what `remove` takes. From a service that does not tell them, each is `not-known`, never "none".
+  - **Act** only for code that handles every name of `AppsServiceError`, or that builds an `InstalledApp` by hand:
+    there are new names and new fields.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.

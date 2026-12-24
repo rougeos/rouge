@@ -66,7 +66,7 @@
 //! that put itself in the unit's group (a unit of the same name in the person's own folders).
 //! On such a system a start from outside the unit goes through it ([`route`]).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStringExt;
 use std::path::Path;
@@ -1264,6 +1264,26 @@ pub fn token(s: &str) -> Option<&str> {
     (!s.is_empty() && s.len() <= MAX_TOKEN_BYTES && s.bytes().all(|b| b.is_ascii_graphic())).then_some(s)
 }
 
+/// The environment variables in which a program started for a person's press is given its token.
+/// Toolkits differ in which one they read, and GTK 3 reads the second alone
+/// (desktop/compositor/docs/activation.md, "Other toolkits"), so a start gives both. Our own apps
+/// read the first alone: the second may have been left to them by a program that does not know it.
+pub const TOKEN_VARIABLES: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
+
+/// The names of the same in the platform data of a call on the session bus.
+pub const TOKENS_IN_CALL: [&str; 2] = ["activation-token", "desktop-startup-id"];
+
+/// What a program started now is given for its window to come forward with the keyboard: `token`
+/// under each of its names, or nothing without one.
+pub fn token_environment(token: Option<&str>) -> BTreeMap<&'static str, String> {
+    token.into_iter().flat_map(|t| TOKEN_VARIABLES.map(|name| (name, t.to_string()))).collect()
+}
+
+/// The token this process was started with.
+pub fn own_token() -> Option<String> {
+    std::env::var(TOKEN_VARIABLES[0]).ok().as_deref().and_then(token).map(str::to_string)
+}
+
 /// How long a launch's token waits for the window it is for: as long as the compositor counts the
 /// press it stands for (desktop/compositor/docs/activation.md). A window shown later was not asked
 /// for by that press.
@@ -1773,6 +1793,13 @@ mod tests {
         for bad in ["", &"a".repeat(4097), "a b", "a\nb", "a\0b", "caf\u{e9}"] {
             assert_eq!(token(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_program_is_given_the_token_under_each_name_or_none() {
+        let both = [("DESKTOP_STARTUP_ID", "t".to_string()), ("XDG_ACTIVATION_TOKEN", "t".to_string())];
+        assert_eq!(token_environment(Some("t")), BTreeMap::from(both));
+        assert!(token_environment(None).is_empty());
     }
 
     #[test]

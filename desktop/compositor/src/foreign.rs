@@ -60,7 +60,7 @@ const PER_APP: usize = 64;
 const LETTERS: &[u8; 62] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
 /// A handle nobody can guess; None when the kernel gives nothing random.
-fn new_handle() -> Option<String> {
+pub fn new_handle() -> Option<String> {
     let mut handle = String::with_capacity(LENGTH);
     while handle.len() < LENGTH {
         let mut bytes = [0u8; 2 * LENGTH];
