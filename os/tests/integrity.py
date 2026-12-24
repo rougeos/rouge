@@ -1695,6 +1695,85 @@ def screendump(qsock, name):
     return w, h, px
 
 
+def t_greeter():
+    """G20 (task T1306): the TEST image's sign-in screen and the base's half of
+    it, in a VM with a virtio display and no key: the greeter is what the start
+    shows, it comes back, a session's end and a sign-out bring it back, and its
+    helper signs in and undoes what does not come to a frame. The image's
+    compositor has no sign-in words yet, so os/tests/greeter-guest.py plays it
+    for the helper's checks. Then a VM with only the firmware's framebuffer."""
+    title = "The sign-in screen: what the start shows, how it comes back, and its helper (TEST image)"
+    crit = ("With no developer key and no card driver beyond the firmware's, the sign-in screen is on terminal 1, "
+            "in a greeter's session of a user with no capability, with no text login; it comes back after ten kills "
+            "within 12 s each; a session that ends, one killed past its limit and a sign-out each leave it in front; "
+            "a sign-out waits 2 s more at most with the screen's unit hanging; its helper answers its compositor "
+            "alone, signs in up to a shown frame, and leaves no folder, session or permission where it fails.")
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g20-"), "qmp.sock")
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "greeter-guest.py")
+    qmp = ["-qmp", f"unix:{qsock},server=on,wait=off"]
+    ev, checks = [], {}
+
+    def cover(name, limit):
+        """Whether the screen is the sign-in screen's cover: one dark ground
+        with the lock's sign in its middle and nothing else lit."""
+        end = time.time() + limit
+        while True:
+            w, h, px = screendump(qsock, name)
+            lit = [(i % w, i // w) for i in range(w * h) if px[3 * i + 1] > 0x80]
+            middle = [p for p in lit if abs(p[0] - w // 2) < 40 and abs(p[1] - h // 2) < 40]
+            if len(middle) > 100 and len(middle) == len(lit):
+                return True
+            if time.time() > end:
+                ev.append(f"--- {name}: {w}x{h}, {len(lit)} lit pixels, {len(middle)} of them in the middle")
+                return False
+            time.sleep(1)
+
+    def phase(v, name):
+        _, out = v.run(f"python3 /run/g20/greeter-guest.py {name}", timeout=600)
+        got = re.findall(r"^check (.+?): (True|False) ?(.*)$", out.replace("\r", ""), re.M)
+        for n, ok, _ in got:
+            checks[n] = ok == "True"
+        checks[f"{name}: its checks ran"] = bool(got)
+        ev.append(f"--- {name}\n{out[-5000:]}")
+
+    d = overlay("G20")
+    v = vm(d, "G20", greeter=True, extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"] + qmp)
+    try:
+        v.start()
+        v.login(300)
+        if v.run("test -e /usr/lib/systemd/system/rouge-greeter.service")[0] != 0:
+            v.poweroff()
+            record("G20", title, crit, "recorded", "this image has no sign-in screen")
+            return
+        v.run("mkdir -p /run/g20 && chmod 755 /run/g20", check=True)
+        push_file(v, guest, "/run/g20/greeter-guest.py")
+        v.run("chmod 644 /run/g20/greeter-guest.py", check=True)
+        phase(v, "start")
+        checks["the screen shows it"] = cover("G20-start", 10)
+        for name in ("kills", "leaving", "helper"):
+            phase(v, name)
+        checks["the screen shows it at the end"] = cover("G20-end", 10)
+        v.poweroff()
+
+        # A computer whose card has no driver: the firmware's framebuffer.
+        v = vm(overlay("G20-fb"), "G20-fb", greeter=True, extra_args=["-vga", "none", "-device", "ramfb"] + qmp)
+        v.start()
+        v.login(300)
+        checks["firmware framebuffer only: the sign-in screen within the timer's time and 10 s"] = \
+            v.run("for i in $(seq 100); do systemctl -q is-active rouge-greeter && exit 0; sleep 0.2; done; exit 1",
+                  timeout=60)[0] == 0
+        checks["firmware framebuffer only: the screen shows it"] = cover("G20-fb", 15)
+        _, out = v.run("journalctl -b -u rouge-screen-late -u rouge-greeter -o short-monotonic --no-pager | tail -15")
+        ev.append(f"--- firmware framebuffer\n{out}")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    record("G20", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_graphics():
     """G1 and G2 (task T069): graphics in the TEST image, in a VM with no
     graphics card (a virtio display, software rendering). G1: Smithay's
@@ -7521,6 +7600,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
+TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657) and G14 (the picture of the song that plays, T882)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)

@@ -37,6 +37,8 @@ Is a plain file on the ESP acceptable for a dev image? Yes. It is public keys on
 
 "Baked-in public keys", the alternative the owner named: a list of keys built into the image. Costs: anyone who wants in needs their own image build; the published lab image would carry the lab's access with it; and a key list would have to come from somewhere other than a tracked file (the repository is public, and a key's comment often names a person). Kept instead, for the lab's disk only: `lab.yml` writes the public keys in the `lab-signing` environment's variable `LAB_SSH_AUTHORIZED_KEYS` (type and key, comments dropped) to the ESP of the published lab disk. That variable does not exist yet; with none, the disk carries no key and `lab/ssh.sh install-key` puts one there once.
 
+A machine that was given a key shows no sign-in screen (spec 34 section 2.1): the text login of terminal 1 comes, as before.
+
 ## The host key
 
 The SSH server's host key is kept in the machine area (`/var/lib/rouge/area/dev/ssh_host_ed25519_key`): the encrypted image on the disk's `@machine` subvolume, opened at every start with a secret derived from this machine's TPM (spec 04 sections 1.3 and 3.6). `rouge-dev host-key` (the SSH server's `ExecStartPre`) makes it at the first start and copies it to `/run/rouge-dev` at every start. Only on a machine given a key: the TEST image's other boots in CI get a key for that start only and write nothing to their machine area (the account tests check what the area holds). So the key is the same at every start of a disk on the same TPM, and a new disk, a cleared TPM or a VM started with a new TPM state gives a new one. Without a machine area (no TPM) the key lasts one start, and the console says so.

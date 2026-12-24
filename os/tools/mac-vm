@@ -636,7 +636,8 @@ def cmd_status(args):
 # with a screen and need nothing else of the CI job (a second disk, the product
 # images, Secure Boot keys). Each records the ids after it.
 MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
-             "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session"}
+             "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session",
+             "G20": "the sign-in screen and its helper (starts with no developer key)"}
 
 
 def cmd_test(args):
