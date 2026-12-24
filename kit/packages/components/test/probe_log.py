@@ -53,7 +53,7 @@ def app_threads(pid):
     while todo:
         p = todo.pop()
         try:
-            names |= {t["name"] for t in threads(p).values()}
+            names |= {name for name, _, _ in threads(p).values()}
             for tid in os.listdir(f"/proc/{p}/task"):
                 todo += [int(c) for c in open(f"/proc/{p}/task/{tid}/children").read().split()]
         except OSError:
