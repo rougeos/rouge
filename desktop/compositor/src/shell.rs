@@ -358,7 +358,8 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
             return Err(std::io::Error::other(format!("could not watch the process ({e}): killed")));
         }
     };
-    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { shell: Some(i), shell_run: generation, ..ClientState::default() })) {
+    let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
+    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, ..ClientState::default() })) {
         state.handle.remove(watch);
         abandon(child);
         return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
