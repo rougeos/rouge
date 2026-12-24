@@ -39,7 +39,7 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
     }
     let (is_tracked, dragged) = (p.listens(listen::TRACK), p.handle_of);
     if (is_tracked || dragged.is_some()) && !p.disabled {
-        e = e.on_drag_any(move |d: &mut Drag, tx: &mut Tx| {
+        e = e.on_drag(move |h: &mut Host, d: &mut Drag, tx: &mut Tx| {
             let phase = match d.phase {
                 Phase::Down => "down",
                 Phase::Move => "move",
@@ -59,7 +59,9 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
                 emit(event);
             }
             if is_tracked {
-                emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input });
+                // Let go: a menu held open chooses by it.
+                let early = if phase == "up" { crate::signals::early(h, tx, 1) } else { None };
+                emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input, early });
             }
             tx.live_only();
         });

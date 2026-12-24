@@ -21,9 +21,14 @@
 //   {"cmd":"place","id":"a"}           where the focus is in that window: "place", with none left out
 //   {"cmd":"state"}                    the names of the windows it renders
 //
+// A window whose name begins with `d` or `q` asks a question (test/may_confirm.py): a default button, a
+// cancel button, a field whose Return confirms, a menu and the key Y, each of which asks `mayConfirm()`. A
+// `q` goes once it is confirmed.
+//
 // What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
 // resized by them, a key that no element used and which window heard it, a press, a menu's choice, a
-// launch, a quit asked, `closing`, and what each window tells of itself (`signal`).
+// launch, a quit asked, `closing`, what each window tells of itself (`signal`, and `on-shown` as an app
+// hears it), and in a question `confirm`, with the answer of `mayConfirm()`, and `cancel`.
 //
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
 // SEVERAL_LAYOUT=unified: each frame is the material of its window.
@@ -34,7 +39,7 @@ import { basename } from "node:path";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { Button, Draggable, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
 import {
-  addKeyListener, addWindowSignalListener, axis, bringForward, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, within, type HostNode, type WindowSize,
+  addKeyListener, addWindowSignalListener, axis, bringForward, isWindowlessStart, mayConfirm, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, within, type HostNode, type WindowSize,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -47,7 +52,7 @@ const SOCK = process.env.SEVERAL_SOCK ?? "";
 const LAYOUT = process.env.SEVERAL_LAYOUT === "unified" ? "unified" : "divided";
 const START = (process.env.SEVERAL_IDS ?? "").split(",").filter(Boolean);
 /** Each its own, so that one window's cannot pass for another's (several_windows.py has them too). */
-const SIZES: Record<string, WindowSize> = { a: { width: 420, height: 300 }, b: { width: 520, height: 360 }, c: { width: 460, height: 330 } };
+const SIZES: Record<string, WindowSize> = { a: { width: 420, height: 300 }, b: { width: 520, height: 360 }, c: { width: 460, height: 330 }, d1: { width: 480, height: 320 } };
 const MINIMUMS: Record<string, WindowSize> = { a: { width: 300, height: 200 }, b: { width: 340, height: 240 }, c: { width: 320, height: 220 } };
 const ENTRIES = [{ value: "one", label: "One" }, { value: "two", label: "Two" }];
 
@@ -67,6 +72,11 @@ interface ContentProps {
 
 interface EarProps {
   readonly id: string;
+}
+
+interface QuestionProps {
+  readonly id: string;
+  readonly onConfirm: () => void;
 }
 
 interface OneProps {
@@ -155,6 +165,26 @@ const Content: FC<ContentProps> = props => {
   );
 };
 
+/** Asks something that is confirmed or canceled. */
+const Question: FC<QuestionProps> = props => {
+  const { id, onConfirm } = props;
+  const confirm = (by: string) => {
+    const isConfirmed = mayConfirm();
+    note({ event: "confirm", id, by, isConfirmed });
+    if (isConfirmed) onConfirm();
+  };
+  const surface = useContext(SurfaceContext);
+  useEffect(() => addKeyListener(({ key }) => void (key === "y" && confirm("key")), surface), [id, surface]);
+  return (
+    <Page>
+      <Button testID={`save-${id}`} isDefault onPress={() => confirm("press")}>Save</Button>
+      <Button testID={`cancel-${id}`} isCancel onPress={() => note({ event: "cancel", id })}>Cancel</Button>
+      <TextInput testID="field" label={`Field of ${id}`} onSubmit={() => confirm("submit")} />
+      <Menu testID="menu" label={`Menu of ${id}`} entries={ENTRIES} onAction={() => confirm("menu")} trigger={<Button>Menu</Button>} />
+    </Page>
+  );
+};
+
 /** Hears what its window tells of itself, also while nothing else is in it. */
 const Ear: FC<EarProps> = props => {
   const { id } = props;
@@ -176,11 +206,12 @@ const One: FC<OneProps> = props => {
   return (
     <Window id={id} title={title} isClosable={!isFixed} initialSize={SIZES[id]} minSize={MINIMUMS[id]}
       onClose={() => { note({ event: "window-closed", id }); onClose(); }}
+      onShown={() => note({ event: "on-shown", id })}
       onResizeEnd={(size) => note({ event: "resized", id, size: [size.width, size.height] })}>
       <Ear id={id} />
       {!isBlank && (
         <WindowFrame title={title} isAppWindow layout={LAYOUT} testID={`frame-${id}`}>
-          <Content id={id} />
+          {/^[dq]/.test(id) ? <Question id={id} onConfirm={() => id.startsWith("q") && onClose()} /> : <Content id={id} />}
         </WindowFrame>
       )}
     </Window>
