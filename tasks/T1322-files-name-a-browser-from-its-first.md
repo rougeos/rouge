@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:51Z
+updated: 2026-12-24T07:54Z
 parent: T118
 ---
 
@@ -25,3 +25,5 @@ A new window may reserve an opaque key, but only a successful visit creates a sa
 - 2026-12-24T07:49Z started
 - 2026-12-24T07:51Z Kit confirmed that the new desktop launch files in T1315 are independent of the browser ID. No competing change to Files. Use the original request order.
 - 2026-12-24T07:51Z The current launcher takes a restored key only on first Activate. A first Open creates a separate row. Checking the initial frame and both requests with a recording Kit host and generated folders.
+- 2026-12-24T07:53Z The current branch reproduced 11 changed-ID warnings across 10 cases using Kit’s step 2 React changes in a private archive. Visible Activate and early Open both started unnamed. A windowless start already had the correct ID when it first showed a browser.
+- 2026-12-24T07:54Z The added launch assertions failed in all five visible-start cases against the old Files code. Both windowless controls passed. The first correction passed the scoped TypeScript and structure checks and 129 Mac tests with 21 skips. Checking the recorded first commits against both Kit versions.

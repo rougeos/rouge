@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:51Z
+updated: 2026-12-24T07:55Z
 parent: T118
 ---
 
@@ -25,3 +25,10 @@ Start with Files, then check the other apps. Include relevant previews without c
 - 2026-12-24T07:50Z started
 - 2026-12-24T07:51Z Files is the only manifest under apps with a Kit app ID on this main revision. The live browser navigates folders. The document-opening controller and guarded portal adapter are present but separate from that route.
   - I am comparing service-files output for all five manifests with the proposed T1315 launcher, then checking the design source inventory without opening any samples.
+- 2026-12-24T07:53Z Real service-files generated Files on both revisions and declined the other four id-less manifests. Files retains --files %F, inode/directory, the bus service and the unit. The proposed desktop entry uses X-Rouge-OnBus=true.
+  - On 986308427, the Files element still demands DBusActivatable=true, and the OS desktop key check rejects the proposed entry. I reproduced both in isolation and notified the coordinator. No app manifest change is needed.
+- 2026-12-24T07:54Z I checked the exact Files line and allowed key list at 986308427. T1325 asks OS to change both with the pin that takes T1315. Kit and OS have the reproduction. The current image pin stays on the current checks.
+- 2026-12-24T07:54Z I replayed generation for both versions. The two results matched the independent run byte for byte, including both refusals. The parser retained five paths, a non-UTF-8 input and the empty argument case.
+- 2026-12-24T07:55Z OS accepted T1325 for the first desktop pin with T1315. The image test will exercise both an immediately exiting caller and a direct bus request. No change needed for the eighth group.
+- 2026-12-24T07:55Z Main contains T1235 at 45ee72ce7 and T1266 at a59edc9e3. The eight reviewed files still match the original signed work. The live table accepts folders only. The separate desktop chooser calls mayConfirm before checking or pinning and keeps Cancel immediate. The delayed file command takes the original press before layout.
+  - All 18 registrations and 387 sampled source paths still match T1269. Comparing 17 draft manifests gave 14 desktop entries with only the bus key changed and three without an ID. The Open With design is a Kit prototype.
