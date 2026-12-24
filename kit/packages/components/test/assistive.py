@@ -19,7 +19,11 @@ reading (tests/lib/session.sh assistive on):
   the table, 60 in the sidebar (T1121). Only the rows near the view are told, never more than
   MOST_ROWS, and each says its true place and the true number of rows (`posinset`, `setsize`), the
   sidebar's headings and the table's header not counted. A client that scrolls the last row it is told
-  into view is told the next ones, on to the last row of all, and back up the same way.
+  into view is told the next ones, on to the last row of all, and back up the same way. The list
+  itself states its size too, which Orca says on the way in (T1213).
+- `assistive.grid`: apps/shell/test/app/launcherHeard.tsx, the launcher's panel over five made-up apps.
+  Its grid is a table of one row and five columns, each tile a button in a cell, and an arrow key
+  still tells the chosen tile as focused (T1213).
 - `assistive.chosen`: test/app/chosenResult.tsx, a field with its results under it, as the launcher is
   made (T1122). An arrow key that chooses the next result tells that result as focused, which is what a
   reader says, while the field keeps the app's focus. A letter typed tells the field's text and then
@@ -188,6 +192,7 @@ def rows():
         for kind, size in (("list", 12000), ("table", 12000), ("sidebar", 60)):
             holder = c.find(f"Long {kind}")
             seen, wrong = [], []
+            stated = holder and c.call(holder["path"], "org.a11y.atspi.Accessible.GetAttributes")
 
             def read():
                 now = told(c, holder["path"])
@@ -221,7 +226,9 @@ def rows():
                     ask(now[0])
                     now = read()
                     goes_on = goes_on and bool(now) and now[0][0] < first
-            check(f"assistive.rows.{kind}", begins and goes_on and ends and not wrong, {"told": seen, "of": size, "goes_on": goes_on, "wrong": wrong[:4]})
+            sized = kind != "list" or f"'setsize': '{size}'" in stated
+            check(f"assistive.rows.{kind}", begins and goes_on and ends and sized and not wrong,
+                  {"told": seen, "of": size, "goes_on": goes_on, "wrong": wrong[:4], "the_list_states": stated})
     finally:
         a.stop()
 
@@ -255,6 +262,27 @@ def chosen():
         a.stop()
 
 
+def grid():
+    a = App(bundle=os.path.join(KIT, "apps", "shell", "test", "app", "dist", "launcherHeard.mjs"), size="760x700")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        nodes = c.walk()
+        names = {n["path"]: n["name"] for n in nodes}
+        path = next(n["path"] for n in nodes if n["name"] == "Apps")
+        size = [c.prop(path, "Table", k) for k in ("NRows", "NColumns")]
+        with c.events() as e:
+            key("Right")
+            a.inspect.idle(5)
+        focused = [names.get(l.split(":")[0].strip(), "?") for l in e.lines if "StateChanged ('focused', 1" in l]
+        check("assistive.grid", size == ["(<1>,)", "(<5>,)"] and focused == ["Files"], {"rows_columns": size, "focused": focused})
+    finally:
+        a.stop()
+
+
 def table():
     a = App(bundle=os.path.join(HERE, "app", "dist", "chosenResult.mjs"), size="700x400")
     try:
@@ -283,7 +311,7 @@ def table():
 def main():
     assistive(True)
     try:
-        for part in (controls, tables, rows, chosen, table):
+        for part in (controls, tables, rows, chosen, table, grid):
             try:
                 part()
             except Exception as e:  # noqa: BLE001

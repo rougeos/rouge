@@ -3,7 +3,8 @@
 // element's own name, in the process PID.
 //   macrows PID read NAME           one JSON line: its role, how many columns it names, the names of
 //                                   its selected rows and of all its rows, its header's role and the
-//                                   name of the first element there, and its children, each with its
+//                                   name of the first element there, that element's role and subrole,
+//                                   and its children, each with its
 //                                   role, its name and the first element inside it, or if there is none
 //                                   the words for its role, which VoiceOver then says after the name
 //   macrows PID press NAME ROW      presses the row, in a table by its first cell, where VoiceOver's
@@ -54,7 +55,11 @@ case "read":
     var line: [String: Any] = ["role": role(holder), "selected": (elements(holder, kAXSelectedRowsAttribute) ?? []).map(name)]
     line["rows"] = (elements(holder, kAXRowsAttribute) ?? []).map(name)
     if let columns = elements(holder, kAXColumnsAttribute) { line["columns"] = columns.count }
-    if let header = read(holder, kAXHeaderAttribute) { line["header"] = [role(header as! AXUIElement), elements(header as! AXUIElement, kAXChildrenAttribute)?.first.map(name) ?? ""] }
+    if let header = read(holder, kAXHeaderAttribute) {
+        let first = elements(header as! AXUIElement, kAXChildrenAttribute)?.first
+        line["header"] = [role(header as! AXUIElement), first.map(name) ?? ""]
+        line["headerCell"] = first.map { [role($0), read($0, kAXSubroleAttribute) as? String ?? ""] } ?? []
+    }
     line["children"] = (elements(holder, kAXChildrenAttribute) ?? []).map { child -> [String: Any] in
         var c: [String: Any] = ["role": role(child), "name": name(child)]
         if let first = elements(child, kAXChildrenAttribute)?.first {
