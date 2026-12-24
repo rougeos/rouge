@@ -50,6 +50,9 @@ depends:
 # light or dark, the accent and the fonts. TEST/dev image only, with the
 # desktop (os/files/product-absent).
 - services/portal/portal.bst
+# Unprivileged per-user power and brightness session service (task T601, D300):
+# TEST/dev image only for now (os/files/product-absent).
+- services/power/power.bst
 # The framework's native module and fonts (task T257, stage 1), built
 # without the renderer's spell checking (the owner's open licence question):
 # TEST/dev image only, never in a product image (the lint job checks).

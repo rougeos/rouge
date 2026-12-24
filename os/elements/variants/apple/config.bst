@@ -37,3 +37,6 @@ sources:
 - kind: local
   path: files/variants/apple/ucm2
   directory: usr/share/alsa/ucm2
+- kind: local
+  path: files/variants/apple/power
+  directory: usr/share/rouge/variants/apple/power

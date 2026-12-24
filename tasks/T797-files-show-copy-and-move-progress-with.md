@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:16Z
+updated: 2026-12-24T05:20Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
@@ -95,3 +95,5 @@ Compare a compact summary, a window with all transfers and a separate window for
   - The child queue cleared its work signal before every file had arrived. T1237 keeps the folder active through final checks. Naming and stopping remain T1163 and T1170.
 - 2026-12-24T05:16Z T1242 replay held one job through the last directory check. After a full disk it retained 32,780 bytes and only copied the remaining files on explicit Retry. The paced copy reached 3.73 MB/s.
   - A conflict reported the sizes of the nested file under its parent folder’s name. T1244 checks that Keep Both would apply to the exact child before enabling folder transfers.
+- 2026-12-24T05:20Z T1244 reproduced the wrong target on the second request. For a nested conflict, carry its folder and exact attempted name with the question. Pass the proposal only to the pending file. Leave the folder target unchanged.
+  - Two subscriptions saw the same question. The trial preserved competing files, ignored stale choices and counted all 37 bytes. This is a private comparison for the future folder producer.

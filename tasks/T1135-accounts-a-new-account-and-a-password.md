@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:59Z
+updated: 2026-12-24T06:11Z
 parent: T1117
 ---
 
@@ -124,3 +124,4 @@ The way: the numbers are written down once, in place of being measured at every 
   - On hosted runners half of the new accounts take under 3.7 s, the slowest of 66 took 4.6 s beside heavy writing. A password change takes about 5 s.
   - The tests' limits went down with it: a new account 7 s (was 10), a password change 8 s (was 10), so that a doubling fails.
   - Left: the times on the lab PC, which I take after its next update.
+- 2026-12-24T06:11Z On main's own run 51511315071: a new account in 3.42 s in the middle and 4.50 s at most, of 66. Left: the times on the lab PC.

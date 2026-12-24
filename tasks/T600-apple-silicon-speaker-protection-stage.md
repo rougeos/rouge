@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T05:05Z
+updated: 2026-12-24T06:13Z
 ---
 
 ## Goal
@@ -263,3 +263,6 @@ Nothing stays on the laptop.
 - 2026-12-24T03:24Z OS coordinator: on main (ebc2a0dcc), run 51490883944 green. Speakers on for the one model that was tried, 30 dB under full level; every other Mac stays silent.
 - 2026-12-24T03:25Z Merged on main at ebc2a0dcc (run 51490883944: 163 pass, 6 recorded, 0 fail). Cleaned up mac/t600-t603-audio-avd, worktrees, and branch caches. Next bare-metal M1 boot will verify rouge-audio-dsp auto-start on J313 from main's image; ceiling stays at -30 dB and headphones stay untested until owner approves.
 - 2026-12-24T05:05Z Waiting for main's combined post-T601 Apple variant image build to boot-verify rouge-audio-dsp auto-start on bare-metal M1 (Stage 1 already merged at ebc2a0dcc).
+- 2026-12-24T06:13Z Verified cold-boot on bare-metal M1 from main 1291708fd (run 51519473138):
+  - 72-audio-rouge-apple.rules automatically loaded snd-aloop (RougeSpkLoop) and started rouge-audio-dsp.service cleanly: 'active profile=j313 guard=alsa_signal_path_lease hw=AppleJ313 dev=1 loopback=RougeSpkLoop rate=48000Hz ch=2 period=256 buf=2048 ceiling_cdb=-3000'.
+  - /dev/snd/pcmC1D1p ACL verified: group rouge-audio-dsp rw-, zero uaccess for seat user.

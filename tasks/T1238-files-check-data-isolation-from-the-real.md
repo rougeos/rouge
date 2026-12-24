@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:11Z
+updated: 2026-12-24T06:04Z
 blocked: Awaiting an OS development image with the updated Files pin and an installable account trial plus matching extension for both Linux targets. T245 currently packages TestSample only.
 parent: T891
 ---
@@ -39,3 +39,6 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T05:10Z OS confirmed its upcoming image update to 3687a4105 will include a side-by-side account trial on both processors and T1183. Sent the tested account ID org.example.FilesTrial and the disposable comparison steps.
 - 2026-12-24T05:11Z Ran the account comparison through all seven stages with generated rows. Comparing only the entire row missed a reused window key after a resize. The revised comparison checks the key independently. All six controls were refused, including a database shared by both apps, a missing Close and a stale key after reopen. Sent the correction to OS.
 - 2026-12-24T05:11Z OS T1240 will take the comparison reader and the seven steps into the actual delivery checks, with the standard permissions only. A refusal to see the generated Home marker will be a result to investigate.
+- 2026-12-24T06:02Z Found a second blocker before the next OS rerun. The delivery test calls its condition again when it first succeeds. The reader records a step on success, so baseline then failed with FileExistsError in my isolated reproduction. Sent OS a correction.
+  - The first build at 0d7203130 also stopped on a missing tool in the framework build. No installed Files checks ran.
+- 2026-12-24T06:04Z The repaired OS wait in 4f9997b20 returned success on the first accepted baseline in my reproduction. OS also checked all seven steps with simulated windows. The installed comparison now runs in 51523003288.
