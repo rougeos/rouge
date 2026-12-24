@@ -35,9 +35,9 @@
 //!   ended, and no app: those go through the person's service manager. The
 //!   signal goes through the kernel's descriptor of the process that opened the
 //!   connection, taken then, so never to another that has its number since (nor
-//!   to one that was handed the connection). It is told to
-//!   stop, and killed `KILL_AFTER` later if it still runs. The piece could do
-//!   as much itself, as could any program outside a sandbox.
+//!   to one that was handed the connection). It is told to stop, and killed
+//!   `KILL_AFTER` later if it still runs. The piece could do as much itself, as
+//!   could any program outside a sandbox.
 
 use std::{
     cell::RefCell,
@@ -172,7 +172,7 @@ fn rows<C: Clone>(members: &[Member<C>], who: &[Which]) -> BTreeMap<Which, Row<C
         of.entry(w).or_default().push(m);
     }
     let row = |its: Vec<&Member<C>>| {
-        let windows = its.iter().map(|m| m.says.len()).sum();
+        let windows: usize = its.iter().map(|m| m.says.len()).sum();
         let is_asked = |m: &&&Member<C>| if windows > 0 { !m.says.is_empty() } else { !(m.is_opening || m.is_new) };
         let asked = || its.iter().filter(is_asked);
         // Of an app with no window one is enough: another connection may be one
@@ -510,7 +510,9 @@ impl Comp {
         };
         let timer = self.handle.insert_source(Timer::from_duration(time), look);
         let old = std::mem::replace(&mut self.apps.launches[n].timer, timer.ok());
-        old.into_iter().for_each(|t| self.handle.remove(t));
+        if let Some(t) = old {
+            self.handle.remove(t);
+        }
         // (Without its end it is none.)
         if self.apps.launches[n].timer.is_none() {
             self.launch_ends(n);
@@ -518,8 +520,10 @@ impl Comp {
     }
 
     fn launch_ends(&mut self, n: usize) -> Launch {
-        let mut l = self.apps.launches.remove(n);
-        l.timer.take().into_iter().for_each(|t| self.handle.remove(t));
+        let l = self.apps.launches.remove(n);
+        if let Some(t) = l.timer {
+            self.handle.remove(t);
+        }
         l
     }
 
