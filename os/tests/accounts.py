@@ -1403,7 +1403,8 @@ HC_CONDITIONS = {
     "HC6": ("start", "the first request is made as soon as the machine's console answers, the others at once after it, all "
             "within 60 s of the service's start"),
     "HC7": ("many", "eight accounts are tried at once with wrong passwords, then three of them again and again, while a fourth "
-            "signs in and out; the service stays the same process, none of it is ended for memory and it never holds 900 MiB"),
+            "signs in, and all of them while it signs out; the service stays the same process, none of it is ended for memory "
+            "and it never holds 1000 MiB"),
 }
 
 

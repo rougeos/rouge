@@ -8,7 +8,16 @@
 //! A request waits with its account's lock held, so the turn is the last
 //! lock: whoever holds it only derives, and takes no other lock of the
 //! service. A sign-out or a wipe of the same account, which wants that lock,
-//! first moves the account's checks to the front (`hurry`).
+//! first moves the account's checks to the front (`hurry`). Each check the
+//! account still has to do then waits for at most one check of another
+//! account: up to three for a password change. Several accounts signed out
+//! at once go in their own order. A wipe or a change of administrators also
+//! waits for a creation under way, since both hold the administrators' lock.
+//!
+//! A request is given up only before its first turn (its caller gone, or
+//! `LONGEST_WAIT`). That is an ordinary failure of the request, undone by the
+//! same recovery as any other: a creation or a repair has written its intent
+//! by then. An account in need of repair stays so, and its recovery key works.
 
 use std::cell::Cell;
 use std::os::fd::{AsRawFd, RawFd};
@@ -21,7 +30,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// How often a waiting request looks whether its caller is still there.
 const LOOK: Duration = Duration::from_millis(100);
 
-const BUSY: &str = "Busy: too many passwords are being checked; try again";
+pub(crate) const BUSY: &str = "Busy: too many passwords are being checked; try again";
 const GONE: &str = "Busy: the caller went away while its password check waited";
 
 #[derive(Default)]
@@ -64,6 +73,9 @@ impl Drop for Hurry<'_> {
         if let Some(i) = s.hurried.iter().position(|a| *a == self.1) {
             s.hurried.remove(i);
         }
+        drop(s);
+        // Who is next may have changed, and a waiter may sleep until told.
+        self.0.moved.notify_all();
     }
 }
 
@@ -76,8 +88,14 @@ impl Queue {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn sleep<'a>(&self, s: MutexGuard<'a, State>) -> MutexGuard<'a, State> {
-        self.moved.wait_timeout(s, LOOK).unwrap_or_else(|e| e.into_inner()).0
+    /// Until something in the queue moves; with `look`, for `LOOK` at most,
+    /// for a waiter that may be given up.
+    fn sleep<'a>(&self, s: MutexGuard<'a, State>, look: bool) -> MutexGuard<'a, State> {
+        if look {
+            self.moved.wait_timeout(s, LOOK).unwrap_or_else(|e| e.into_inner()).0
+        } else {
+            self.moved.wait(s).unwrap_or_else(|e| e.into_inner())
+        }
     }
 
     /// Wait for the turn. `give_up`: the longest to wait, and whether the
@@ -95,7 +113,7 @@ impl Queue {
             if let Some(why) = over() {
                 return Err(why.into());
             }
-            s = self.sleep(s);
+            s = self.sleep(s, give_up.is_some());
         }
         let ticket = s.next;
         s.next += 1;
@@ -109,7 +127,7 @@ impl Queue {
                 s.taken = true;
                 break Ok(Turn(self));
             }
-            s = self.sleep(s);
+            s = self.sleep(s, give_up.is_some());
         };
         s.waiting.retain(|(t, _)| *t != ticket);
         drop(s);
@@ -134,8 +152,7 @@ pub fn hurry(account: &str) -> Hurry<'static> {
 thread_local! {
     /// The connection of the request this thread serves.
     static CALLER: Cell<Option<RawFd>> = const { Cell::new(None) };
-    /// Whether this request has had a turn: from then on a change may be
-    /// under way, and it is not given up.
+    /// Whether this request has had a turn: from then on it is not given up.
     static BEGUN: Cell<bool> = const { Cell::new(false) };
 }
 

@@ -233,18 +233,31 @@ def two():
 
 # --- many passwords at once (T1178) ------------------------------------------------
 
-# A check takes 512 MiB, so the service makes one at a time.
+# A check takes 512 MiB, so the service makes one at a time. The limit also
+# has room for the page cache; two checks at once are above 1024 MiB.
 MANY = [f"hc-many-{i}" for i in range(1, 9)]
-MOST_MIB = 900
+MOST_MIB = 1000
 
 
-def wrong(user):
-    """A sign-in with a wrong password, on the socket itself (ag.fe would
-    pace it): the error it got."""
+def asked_of_service(message, timeout):
+    """One request on the socket itself (ag.fe would pace it): the reply."""
     with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(timeout)
         s.connect("/run/rouge/accounts/socket")
-        s.sendall(json.dumps({"op": "signin", "user": user, "password": "not it"}).encode() + b"\n")
-        return json.loads(s.makefile().readline() or "{}").get("error", "no answer")
+        s.sendall(json.dumps(message).encode() + b"\n")
+        return json.loads(s.makefile().readline())
+
+
+def answering():
+    """Wait until the service answers a ping, 30 s at most."""
+    end = time.time() + 30
+    while True:
+        with contextlib.suppress(OSError, ValueError):
+            if asked_of_service({"op": "ping"}, 5)["ok"]:
+                return
+        if time.time() > end:
+            raise RuntimeError("the service did not answer a ping within 30 s of its restart")
+        time.sleep(0.05)
 
 
 def memory():
@@ -258,71 +271,104 @@ def memory():
         return peak, int(dict(line.split() for line in f)["oom_kill"])
 
 
-def many():
-    """Eight accounts are all tried at once with wrong passwords. Then three
-    of them are tried again and again, four requests each at a time, while a
-    fourth person signs in and out."""
-    for u in MANY:
-        r = request("create", u)
-        if not r["ok"]:
-            raise RuntimeError(f"create of {u}: {r}")
-    # A new start: the most memory held is that of what follows.
-    subprocess.run(["systemctl", "restart", "rouge-accounts.service"], check=True)
-    while True:
-        with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX) as s:
-            s.connect("/run/rouge/accounts/socket")
-            break
-        time.sleep(0.05)
-    pid = of_service("MainPID")
-    t0 = time.time_ns()
-    replies, asked, stop = [], {}, threading.Event()
+class Wrong:
+    """Sign-ins with wrong passwords, each on a thread of its own."""
 
-    def once(user):
+    def __init__(self):
+        self.replies, self.faults, self.asked, self.threads = [], [], {}, []
+        self.stop = threading.Event()
+
+    def once(self, user):
         me = threading.get_ident()
-        asked[me] = time.time()
+        self.asked[me] = user
         try:
-            replies.append(wrong(user))
-        except OSError as e:
-            replies.append(f"no answer: {e}")
-        del asked[me]
+            self.replies.append((user, asked_of_service({"op": "signin", "user": user, "password": "not it"}, 60).get("error", "no error")))
+        except Exception as e:  # noqa: BLE001 (a thread that dies must fail the part)
+            self.faults.append(f"{user}: {e!r}")
+        finally:
+            del self.asked[me]
 
-    def again(user):
-        while not stop.is_set():
-            once(user)
+    def again(self, user):
+        while not self.stop.is_set() and not self.faults:
+            self.once(user)
 
-    def run(target, users):
+    def start(self, target, users):
         ts = [threading.Thread(target=target, args=(u,)) for u in users]
         for t in ts:
             t.start()
-        return ts
+        self.threads += ts
 
-    for t in run(once, MANY):
-        t.join()
-    right, other = MANY[-1], MANY[:3]
-    # Left out of the times by name: some wait behind seven checks, and are
-    # there to fill the queue. The right sign-in comes after these notes.
-    def left_out(users):
-        for u in users:
-            ag.note(t0, op="signin", user=u, what="a wrong password, many at once")
-    left_out(MANY[len(other):])
-    ts = run(again, other * 4)
-    try:
-        time.sleep(3)
-        under_way = len(asked)
-        signin, signout = request("signin", right), request("signout", right)
-    finally:
-        stop.set()
-        for t in ts:
+    def join(self):
+        for t in self.threads:
             t.join()
-        left_out(other)
+
+    def accounts_under_way(self):
+        return len(set(list(self.asked.values())))
+
+
+def many():
+    """Eight accounts are all tried at once with wrong passwords. Then three
+    of them are tried again and again, four requests each at a time, while a
+    fourth person signs in. Then that account is tried with a wrong password
+    too, all others keep being tried, and it is signed out."""
+    made = []
+    try:
+        for u in MANY:
+            r = request("create", u)
+            if not r["ok"]:
+                raise RuntimeError(f"create of {u}: {r}")
+            made.append(u)
+        return at_once()
+    finally:
+        failed = [r for r in [request("wipe", u) for u in made] if not r["ok"]]
+        if failed:
+            raise RuntimeError(f"wipes: {failed}")
+
+
+def at_once():
+    # A new start: the most memory held is that of what follows.
+    subprocess.run(["systemctl", "restart", "rouge-accounts.service"], check=True)
+    answering()
+    pid = of_service("MainPID")
+    t0 = time.time_ns()
+    right, other, rest = MANY[-1], MANY[:3], MANY[3:-1]
+
+    # Left out of the times by name: they wait behind up to seven checks, and
+    # are there to fill the queue.
+    def left_out(users, since=t0):
+        for u in users:
+            ag.note(since, op="signin", user=u, what="a wrong password, many at once")
+
+    w = Wrong()
+    w.start(w.once, MANY)
+    w.join()
+    first = sorted(u for u, _ in w.replies)
+    # Before the right sign-in, which these notes must not cover.
+    left_out(MANY[len(other):])
+    try:
+        w.start(w.again, other * 4)
+        time.sleep(3)
+        under_way = w.accounts_under_way()
+        signin = request("signin", right)
+        # Enough others that the sign-out would pass its limit if it waited
+        # for one check of each.
+        t1 = time.time_ns()
+        w.start(w.again, rest + [right])
+        time.sleep(3)
+        checking = right in list(w.asked.values())
+        signout = request("signout", right)
+    finally:
+        w.stop.set()
+        w.join()
+        left_out(other + rest)
+    left_out([right], t1)
     peak, ooms = memory()
-    refused = sum(e.startswith("BadPassword") for e in replies)
-    held = {"wrong passwords tried": len(replies), "refused as wrong": refused, "others": sorted({e[:80] for e in replies if not e.startswith("BadPassword")}),
-            "under way at the sign-in": under_way, "most memory, MiB": peak, "ended for memory": ooms,
-            "the same service": of_service("MainPID") == pid}
-    shown = (under_way >= 3 and refused == len(replies) and peak < MOST_MIB and ooms == 0 and held["the same service"])
-    for u in MANY:
-        request("wipe", u)
+    others = sorted({f"{u}: {e[:80]}" for u, e in w.replies if not e.startswith("BadPassword")})
+    held = {"wrong passwords tried": len(w.replies), "first wave": len(first), "not refused as wrong": others, "faults": w.faults,
+            "accounts under way at the sign-in": under_way, "checked at the sign-out": checking, "most memory, MiB": peak,
+            "ended for memory": ooms, "the same service": of_service("MainPID") == pid}
+    shown = (first == sorted(MANY) and not others and not w.faults and under_way >= 3 and checking and peak < MOST_MIB and ooms == 0
+             and held["the same service"])
     signin.update(held, shown=shown)
     signout["shown"] = shown
     return [signin, signout]

@@ -100,7 +100,7 @@ The account service writes the time of every request to its own log. Every part 
 
 - What a test did to a request itself (held it, killed the service, cut the power) is left out by name, and counted in the table.
 - A test that makes a request wait on purpose gives the condition a name (`condition` in `accounts-guest.py`), and the condition a row of its own with its reason, rather than a wider limit for all.
-- HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service; and a person signs in while many passwords are tried at once (HC7, T1178). Each request says what shows that the condition held.
+- HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service; and a person signs in and out while many passwords are tried at once (HC7, T1178). Each request says what shows that the condition held.
 - Not read: the sign-out of everybody at a shutdown, whose line goes with the machine.
 
 ## The account service's root tests

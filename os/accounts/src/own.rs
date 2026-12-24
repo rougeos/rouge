@@ -568,10 +568,16 @@ fn adopt(name: &str) -> Res<u64> {
 }
 
 fn op_signout(req: &Value) -> R {
-    let name = user_of(req)?;
-    // Here, in a wipe and in signout-all: the account's password checks that
-    // wait for their turn go first, since its lock is waited for.
+    signout_hurried(user_of(req)?)
+}
+
+/// A sign-out under the account's lock. Here and in a wipe: the account's
+/// password checks that wait for their turn go first, since its lock is
+/// waited for.
+fn signout_hurried(name: &str) -> R {
     let _hurry = turns::hurry(name);
+    // Despite NeedsRepair: such a user may be signed in with the recovery key
+    // (crash re-check, finding 4).
     with_user_as(name, true, || signout_locked(name))
 }
 
@@ -595,12 +601,7 @@ fn op_signout_all(_req: &Value) -> R {
         let hs: Vec<_> = users
             .iter()
             .map(|u| {
-                // Despite NeedsRepair: such a user may be signed in with the
-                // recovery key (crash re-check, finding 4).
-                let job = move || {
-                    let _hurry = turns::hurry(u);
-                    with_user_as(u, true, || signout_locked(u))
-                };
+                let job = move || signout_hurried(u);
                 (u.clone(), std::thread::Builder::new().spawn_scoped(sc, job))
             })
             .collect();
@@ -609,7 +610,7 @@ fn op_signout_all(_req: &Value) -> R {
                 let r = match h {
                     Ok(h) => h.join().unwrap_or_else(|_| Err("the sign-out panicked".into())),
                     // No thread: done here, in turn.
-                    Err(_) => with_user_as(&u, true, || signout_locked(&u)),
+                    Err(_) => signout_hurried(&u),
                 };
                 (u, r)
             })
