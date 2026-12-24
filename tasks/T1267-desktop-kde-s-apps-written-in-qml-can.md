@@ -1,11 +1,11 @@
 ---
 id: T1267
 title: Desktop: KDE's apps written in QML can scroll six times too far
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:40Z
+updated: 2026-12-24T20:02Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ First the cause and how many apps it touches, then a rule only if a mark tells t
 
 ## Done when
 
-- [ ] The distance of at least four of KDE's QML apps is measured, by touchpad and by wheel, and the reason for the difference is known from public documentation and behavior.
-- [ ] Either a mark that tells them apart is built and checked, or the page says why there is none.
+- [x] The distance of at least four of KDE's QML apps is measured, by touchpad and by wheel, and the reason for the difference is known from public documentation and behavior.
+- [x] Either a mark that tells them apart is built and checked, or the page says why there is none.
 
 ## Log
 
@@ -43,3 +43,18 @@ First the cause and how many apps it touches, then a rule only if a mark tells t
 - 2026-12-24T18:40Z built program measured (gh-51643286055): Koko, Marknote, Kongress, Elisa, Falkon, Angelfish 100 for 100 (600 before); faults put back are all seen red (gh-51643328375)
   - docs and README written; head 25ad6ea4d
   - running: the compositor's checks on both architectures (51643257043), the unit cases and clippy (gh-51645745922)
+- 2026-12-24T19:05Z The checks of d16ddfe54 passed (run 51646302475, 4 of 4 parts on arm64 and x86_64).
+  - Now cca21c63e: what goes before the stop is four pairs of half a point forward and back, after the coordinator's two points (measured in gh-51646434462). Its faults and clippy run in gh-51648045069, the built program in gh-51648056556.
+- 2026-12-24T19:27Z cca21c63e is checked:
+  - compositor checks, run 51650452628: 4 of 4 parts on arm64 and x86_64
+  - gh-51648045069: 349 unit tests, the toolkits and glides checks (94 lines) and clippy clean; with no slow frames 3 fail, with one-way frames 10 fail, the lift of fingers at rest among them (44 points for 40)
+  - gh-51648056556, as built: Koko, Marknote, Kongress, Elisa, Falkon and Angelfish move 100 for 100; a bare list 88 and nothing after the lift
+- 2026-12-24T19:34Z Kit coordinator: taken into the thirteenth build at cca21c63e. Desktop run 51650452628 read on every job: green on both processor types.
+- 2026-12-24T20:02Z checked: The distance of at least four of KDE's QML apps is measured, by touchpad and by wheel, and the reason for the difference is known from public documentation and behavior.
+- 2026-12-24T20:02Z checked: Either a mark that tells them apart is built and checked, or the page says why there is none.
+- 2026-12-24T20:02Z done
+
+## Result
+
+On main in ea58462a1: KDE's apps are told apart and scroll as far as the others; kit run 51653501697 on arm64 and macOS, and desktop run 51653505813 on both processor types, read job by job.
+In the desktop run two lines of another check failed once on arm64: it looked at a file while that was being written (T426 repairs the check).
