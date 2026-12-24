@@ -47,6 +47,9 @@ Each entry says what changed, and one of:
   `<AppIcon decodedSize={48} size={22} …>` draws the picture of a larger place that shows the same apps, so
   that each is decoded once. Nothing to change where neither is used.
 
+- **Note.** Opening a file at the moment its app crashes starts the app again (T1304). `openFile`, `startApp` and a
+  second start of the app could answer that it was not started, when they came in the last moment of the crashed
+  process. Nothing to change.
 - **Note. The desktop's own programs find the person's Flatpak apps** (T1284). `startApp`, `openFile`, the list of
   apps for a file and saving a default app answered `appMissing`, or left the app out, in a program that the
   compositor starts (the launcher, the menu bar): it has no `XDG_DATA_DIRS`. They now find Flatpak's folders without
