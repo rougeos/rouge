@@ -1,8 +1,9 @@
 # A sideways swipe that goes back or forward
 
-A design, nothing built (T548, 2026-12-23). The mouse's two buttons are built
-([commands.md](../commands.md)). The framework's coordinator reads this first. How it looks is the
-owner's to choose, in a design round.
+**State: open** (T548). Nothing of it is built. How it looks is the owner's to choose, in a design
+round (T973).
+
+The mouse's two buttons are built ([commands.md](../commands.md)).
 
 **In short**
 

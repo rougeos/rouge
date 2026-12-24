@@ -3,6 +3,6 @@
 # Escape, a press on the window, on the desktop, rows added while open, the window closing with
 # it open, a submenu (T535). The popup's path runs with KIT_OVERLAY_SURFACES=1 (the backend's
 # feature is built by default). All of it is UNJUDGED without the compositor's binary.
-part overlay-surfaces 2
+part overlay-surfaces 3
 build() { (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry overlaySurfaces.tsx --css app.css --out dist/overlay_surfaces.mjs); }
 run() { OS_PART=1 timeout 300 python3 packages/components/test/overlay_surfaces.py; }

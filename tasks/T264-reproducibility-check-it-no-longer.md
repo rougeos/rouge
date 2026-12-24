@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T23:26Z
+updated: 2026-12-24T03:14Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - [x] Where the 312 minutes go is measured per element (kernel, Node, the module, the rest), and why two builds of the same thing differ by two hours
 - [ ] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
   - a run on main is green with Node and the module in it
-- [ ] os/docs/ci.md says how long it takes and when it runs
+- [x] os/docs/ci.md says how long it takes and when it runs
 
 ## Log
 
@@ -56,3 +56,35 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - On the slowest processor the same job is worked out at 100 to 110 minutes; its limit is 200.
   - The trial is over. The other jobs are not started: the coordinator reads this first.
 - 2026-12-23T23:26Z The coordinator accepts the form. Steps 2 and 3 begin: the other jobs, the lint, repro.yml off pushes, the docs. Main is merged into base/repro-split.
+- 2026-12-23T23:39Z The whole check is written and runs once from the branch, by hand: run 51465304482, against main's run 51365989487.
+  - Five jobs: kernel; Node; bootc with the framework's module and tools; freedesktop-sdk's elements that its public cache does not serve; our other elements with the three images.
+  - An element is built only when its key has no verdict yet. The verdicts are one small file that each run hands to the next, 90 days a verdict.
+  - An image's layers are paired by their place before a file in them is named. The planted element now holds an image with one layer that changes.
+  - own-elements check, in base.yml's lint, refuses an element in no group; proven on three planted ones.
+  - Read from the old check on main (51354768752, cut again: one build ended after 291 minutes, the other was cut at 330 in the middle of Node). Fast processor and slowest, in minutes: kernel 46 and 87, bootc 18 and 31, Node 81 and not finished, freedesktop-sdk's 184 elements 89 and 146 for 173 of them.
+- 2026-12-24T00:31Z The new check's first real finding, run 51465304482: kit/node-host.bst does not come out the same twice.
+  - One file differs, /usr/share/rouge-kit/build/memory.txt: the memory and the seconds its compile took, which the element installs. The module itself and its 129 other files are identical.
+  - It is in the TEST and dev images only. The old check never got far enough to see it: the module was added after its last finished run.
+  - Two jobs have ended. image: 60 of 60 identical, the three images among them, and every planted difference found, in 51 minutes. bootc and the framework: 4 of 5, red for this file, in 50 minutes.
+  - The kernel, Node and freedesktop-sdk's part are still building.
+- 2026-12-24T00:32Z The coordinator's answer on kit/node-host.bst: both files go out of the element, memory.txt and settings.txt, with the next desktop pin (T1110), which moves the module's key anyway, so its compile is paid once.
+  - Cause: the element installs the memory and seconds its own compile took, and the processor count, which are the build machine's and not the source's.
+  - Until then the rust job is red for that one file, and that is the right answer. This branch lands with it known.
+  - The first daily run after the pin is the green run on main this task asks for.
+- 2026-12-24T02:15Z Run 51465304482 has ended after 156 minutes, every job far from its limit. 246 elements were built again; 245 are identical to what main ships.
+  - A correction to the entry above: the image job compared 53 elements, not 60. I had counted today's list; main's run is some commits older and does not have seven of them. All 53 are identical, the three images among them.
+  - Kernel: 3 of 3, 105 minutes on an EPYC 7763, the slowest processor. Node: 1 of 1, 87 minutes on an EPYC 9V45.
+  - freedesktop-sdk's part: 185 of 185, 156 minutes on a Xeon 8573C. 184 were built; cryptsetup its own cache serves again, so that copy was compared.
+  - bootc and the framework: 4 of 5, 50 minutes on an EPYC 9V74, red for the one known file.
+  - The 245 verdicts are saved in one file of 12 kB for the next run.
+- 2026-12-24T02:50Z Ready to land: base/repro-split, code at 5b6a67daa, the docs after it. The second run on that code, 51489851023, took 34 minutes and 65 of runner time.
+  - The verdicts carry over: kernel, Node and freedesktop-sdk's part had nothing new and ended in a minute and a half each.
+  - The image job built the 29 of 60 elements that had moved, all identical, and found every planted difference. The framework's module is red for the one known file.
+  - Built two times by hand works on a hosted runner: run 51489855353, 3 minutes, test/cargo-vendor.bst, identical.
+  - os/docs/ci.md says when it runs (every day at 18:17 UTC and by hand), what it costs a day, what to do when a job is red, and what is lost: nobody builds the whole chain from nothing any more.
+- 2026-12-24T02:54Z checked: os/docs/ci.md says how long it takes and when it runs
+- 2026-12-24T02:54Z Read whole by the coordinator and landed on main. What cannot be compared is never called identical, and every run shows with a planted element that a difference is found.
+  - The daily run is read by the coordinator with the day's report. A red run holds nothing up, so nobody else would see it.
+  - Left: the first green run on main with Node and the module in it. It needs the desktop's next pin (T1110), so it is started by hand once that is on main.
+  - How a release compares what it signs is written as open in the boot integrity spec.
+- 2026-12-24T03:14Z The agent's worktree, local branch and scratch files are removed; the logs of the runs named here are kept. The remote branch and its caches are the coordinator's.

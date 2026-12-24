@@ -1,11 +1,11 @@
 ---
 id: T510
 title: Touchpad: the framework-level probe app and its log (split from stage 1)
-status: queued
-owner: coordinator
+status: in-progress
+owner: t510-touch-probe
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:42Z
+updated: 2026-12-24T03:27Z
 ---
 
 ## Goal
@@ -21,3 +21,22 @@ Starts after T478's first parts and the held input (T444) are on main, since bot
 - [ ] A probe app of the framework shows and logs what it receives for a scroll, a glide, a pointer move, a button and a pinch, in the same format as the macOS probe's log (the log's first line names its writer and level, "framework")
 - [ ] The log writer is off unless asked for, costs nothing when off, and writes nothing of the machine or the person
 - [ ] A check feeds a replayed trace to the headless compositor with the probe running and reads the probe's log; read by the coordinator and on main
+
+## Log
+
+- 2026-12-24T02:35Z assigned: t510-touch-probe
+- 2026-12-24T02:37Z started
+- 2026-12-24T02:37Z Plan (no renderer change needed: its window hook already gives moves, buttons, wheel with phase and pinch):
+  - writer: kit/crates/backend-rune/src/probe_log.rs, beside scroll_record.rs, sharing its writer thread
+  - asked for by KIT_PROBE_LOG=FILE (kit/docs/environment.md); off: no hook added, one OnceLock read an event; a Rust variable, so no entry in the interface lists
+  - move, button, scroll (phase), pinch lines: the window events (the hook platform.rs already uses)
+  - glide lines: the onScroll event sent to the app after a finger lift (momentum begin/change, dy from the offsets)
+  - not given by the framework, so left out: hold, swipe, source of a point scroll, pinch angle and fingers
+  - app: kit/apps/demo/src/touchpadProbe.tsx, an entry of the demo (no new workspace or lock change)
+  - check: kit part probe-log 2; rouge-touchpad-trace makes replay-check and rouge-touchpad-replay sends it to the headless compositor; kit.yml compositor job builds both tools beside the compositor
+- 2026-12-24T02:40Z af75fe8a5 pushed: the writer, the app, the check (part probe-log) and the workflow's two added tools. Hosted job gh-51493580014 builds it, runs the part and its neighbours, and puts three faults back.
+- 2026-12-24T02:57Z First hosted job gh-51493580014: native module, clippy of the backend, typecheck, flick, pinch, held-scroll (31 pass) and lists (115 pass) fine; the probe app did not build (a message held an expression, D217), so probe-log and its faults judged nothing. Fixed in 0639b50ef; job gh-51495970410 runs.
+- 2026-12-24T03:27Z Hosted job gh-51498164200 (8a2f122ab, arm64): clippy of the backend and typecheck clean; probe-log 10 PASS, 0 FAIL.
+  - Three faults put back, each seen caught: no window events (probe-log.ready), no glide (probe-log.glide), a writer thread while off (probe-log.off).
+  - The two touchpad tools build from nothing in 5 to 8 s there.
+  - Head is 8ddc64ce9 (docs only since). Started a kit run of it (ci all), for the workflow change, x86_64 and macOS.

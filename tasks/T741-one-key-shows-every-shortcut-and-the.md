@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:14Z
+updated: 2026-12-24T02:26Z
 waiting: the owner
 preview: canvas kit/t741-shortcuts: Launcher: an app's commands
 ---
@@ -60,3 +60,4 @@ What to settle in the design: how an app hands its commands to the desktop (ours
   - Not tried by hand: no window was opened, so the keys and the presses are for the round.
   - The three questions are in the post, D151's last.
 - 2026-12-23T23:14Z The launcher's rows always show the shortcut, the check before it when the command is on (the coordinator's remark; the same entry, no new iteration). Looked at in a picture. The page says the same.
+- 2026-12-24T02:26Z The page is on main in 1216500c4.

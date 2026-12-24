@@ -1,7 +1,8 @@
 # How a TSX app reads and sets system values (T556)
 
-**Status: a study for the kit coordinator, 2026-12-22, kept for its reasons. What was decided from it
-is D228, and what is built is `@rouge-kit/system` ([its README](../../packages/system/README.md)).** D224 holds: an app is all TSX or all Rust. So the third way
+**State: built** (T556, D228), as [`@rouge-kit/system`](../../packages/system/README.md).
+
+A study for the kit coordinator of 2026-12-22, kept for its reasons. D224 holds: an app is all TSX or all Rust. So the third way
 below, an app's own Rust, is described and costed, not built.
 
 **How claims are marked.**

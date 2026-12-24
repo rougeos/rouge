@@ -62,7 +62,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
+  ref: b6fe0bf4eb3ba2e8456ca5e5f0b20c40c34b4742
 - kind: cargo-vendor
   manifest: kit/system/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
@@ -99,8 +99,8 @@ config:
     fi
     echo "helper and module both at commit $h"
   # rust-toolchain.toml names the toolchain rustup would fetch; the element
-  # builds with freedesktop-sdk's Rust. The stand-ins (fake-power, fake-player
-  # and fake-artwork) are for kit's checks only and are not built.
+  # builds with freedesktop-sdk's Rust. The stand-ins (fake-power, fake-player,
+  # fake-artwork and fake-helper) are for kit's checks only and are not built.
   - |
     cd kit/system
     rm -f rust-toolchain.toml

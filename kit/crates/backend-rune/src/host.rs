@@ -209,6 +209,9 @@ pub struct Host {
     pub window_in_use: bool,
     /// What the app calls the window, as the renderer was last told. None: by the app's name.
     pub title: Option<String>,
+    /// The other program's window that it belongs to, and whether it holds that one, as the
+    /// renderer was last told.
+    pub belongs: (Option<String>, bool),
     /// The environment of the last view run, for the review requests.
     pub env: Cell<Option<Env>>,
 }
@@ -466,6 +469,7 @@ impl Host {
             changed = self.take_share(tx);
             if changed {
                 crate::window::call_by_its_name(self, tx);
+                crate::window::belong_as_it_says(self);
             }
         }
         let has_content = self.tree().has_content();

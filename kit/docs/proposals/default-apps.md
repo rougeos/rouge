@@ -1,9 +1,12 @@
 # Which app opens a kind of file, and how the person changes it
 
-A proposal (T558, its second part): design only, nothing built. Accepted by the kit, apps and OS
+**State: partly built** (T558, T625; D506). Opening a file in its app and saving the person's choice
+are built: [packages/apps/README.md](../../packages/apps/README.md). The chooser and the portal's
+part are not.
+
+The second part of T558. Accepted by the kit, apps and OS
 coordinators as the design to build from (2026-12-22, third draft), what is marked untried staying
-so until it is tried on the image. Nothing of it is built before T558's first part is on `main`
-and T572 is answered. It stands on T558's first part,
+so until it is tried on the image. It stands on T558's first part,
 in which an app declares the kinds it opens (`kit.opens`) and an open launch for any other kind is
 refused before the app runs ([opens.md](opens.md)). It is written from the apps coordinator's
 needs for Files and Settings and the OS coordinator's for the base system and sandboxed apps

@@ -77,6 +77,9 @@ depends:
 # the socket and the unit of the framework's kit-artwork, which kit/system.bst
 # builds. dev/TEST image only, with the framework.
 - services/now-playing/now-playing.bst
+# The power modes of the battery menu (task T899, os/docs/power-modes.md).
+# TEST/dev image only until a mode has been seen to reach a real processor.
+- rouge/power-modes.bst
 # Files, the first app of ours in the image (task T519, D203, D225), started
 # at sign-in with no window, and the list of our own system apps that may
 # run with no window (Files alone). TEST/dev image only for now, as the

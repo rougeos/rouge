@@ -5,10 +5,10 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:06Z
+updated: 2026-12-24T04:37Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
+preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
 ---
 
 ## Goal
@@ -30,6 +30,10 @@ Compare a compact summary, a window with all transfers and a separate window for
   - Six sample transfers now show two conflicts. Next switches between them. Details shows both names and sizes. Skip and Keep Both stay visible while the other rows scroll.
   - Quit Files offers to finish or stop safely. This is a simulation. The locked window still draws active-looking buttons while Kit works on T858. No files change.
   - Is it clear how to get back to all transfers and deal with each conflict?
+- 2026-12-24T01:43Z agent, iteration 3: Pop Out the archive. Its speed stays in its own window, the group shows the remaining rate, and the strip in Files shows both speeds added together.
+  - Try Collapse and then Close Browser. The last transfer window keeps Close and Minimize disabled while it has unfinished work. Rejoin brings a separate copy back.
+  - Keep Both shows the original filename and the new destination. All seven transfers are simulated. No files change.
+  - Should a new transfer start in the shared window or in the compact strip?
 
 ## Done when
 
@@ -81,3 +85,9 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T20:33Z In T1024 the exact byte name and the escaped text both named legal, different files. The same question could also offer two names before a queue retry. T1027 will share one current proposal across windows and ignore answers withdrawn before a retry.
 - 2026-12-23T23:06Z T1096 verified the shared meter in four runs. Use the all-job reading for the total. For a group, exclude the jobs in separate windows. Each separate window reads only its own job.
   - Closing the browser preserved the displayed group rates in the headless trial. Slow writes were paced. Real window handoff and a slow device remain open.
+- 2026-12-24T01:43Z preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
+- 2026-12-24T01:43Z Reviewed and registered iteration 3 at 6c1aa5d18. The separate archive reads 41 MB/s, the group reads 123.5 MB/s and the full strip reads 164.5 MB/s. The empty file has no rate. Corrected a clipped unit in the group.
+  - The comparison shows the last window after closing the browser, plus a compact sample. At 680 × 360 the popped-out window can cover the group title. Its own speed, Rejoin and the bottom strip remain visible. Offscreen drawings used controlled states. Native window behavior and physical input are still open.
+- 2026-12-24T03:37Z A short copy can run out of space before the first speed sample. T1203 measured 1 MiB written and then discarded. Keep the destination error visible without showing a completed byte count or a speed for that failed operation. Only Retry starts a new attempt.
+- 2026-12-24T04:37Z T1225 verified that retrying one failed file can leave the next file untouched. Keep the folder unfinished until traversal ends and every child succeeds.
+  - Preserve the queue’s attempt check and reset failed samples before reducing the count. Keep an unknown rate blank and show zero only for a measured stall.

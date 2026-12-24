@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:32Z
-blocked: Waiting for T1112 to correct first Open and for a Linux session with a screen reader. The public action list and selection checks passed.
+updated: 2026-12-24T04:37Z
+blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
 parent: T118
 ---
 
@@ -37,3 +37,10 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-23T23:32Z On Linux arm64 gh-51463933150, both first Open attempts with a document selected only selected the folder. Starting with the folder selected entered it and one Back returned. Tracked in T1112. The session had no Orca, speech dispatcher or braille service.
 - 2026-12-23T23:32Z checked: Read the actions and names for files and folders with an assistive client. Confirm a selectable document has no Open, a folder offers it once and a change of kind updates the actions. Keep keyboard and ordinary selection usable.
 - 2026-12-23T23:32Z blocked: Waiting for T1112 to correct first Open and for a Linux session with a screen reader. The public action list and selection checks passed.
+- 2026-12-23T23:49Z With the T1112 trial on Linux arm64, public Open and one Back succeeded in all three cases in gh-51466578287. The changed row kind, keyboard and pointer checks passed. No screen reader was available.
+- 2026-12-23T23:49Z blocked: Waiting on an actual Linux screen reader and an installed image. The trial verified the public actions and selection. Speech and braille remain unverified.
+- 2026-12-24T04:26Z unblocked
+- 2026-12-24T04:26Z Kit T1122 has since run Orca in an isolated hosted job. Prepare the Files case with the unchanged T1112 folder activation and the new table header support. Read what the actual reader would announce through its text output only.
+  - Keep the earlier AT-SPI checks and installed-image requirements separate. No changes to the preview or the owner’s session.
+- 2026-12-24T04:26Z blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
+- 2026-12-24T04:37Z T1224 ran Orca with text output only. It identified the rows and restored selection on Back, but it announced three rows in a one-file folder. T1226 tracks the count with Kit. No physical device was exercised.

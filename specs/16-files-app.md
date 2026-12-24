@@ -1,6 +1,6 @@
 # 16. The Files app
 
-The owner chose Files as the first app in T118 on 2026-12-22. The first read-only window in `apps/files/` starts from the [prototype](../kit/apps/prototypes/files/). T117 tracks delivery.
+The owner chose Files as the first app in T118 on 2026-12-22. The first read-only window in `apps/files/` starts from the [prototype](../kit/apps/prototypes/files/). T117 tracks delivery. The [comparison of seven file managers](files-comparison.md) ranks proposed work against the current browser and design samples.
 
 ## Decided
 
@@ -20,7 +20,7 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 - **Large icons.** Try a grid in sort order that fits as many items on each row as the window allows. Keep the selected item in view on resize. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
 - **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
-- **Columns.** Try adjacent lists along the current folder path. Selecting a folder shows its contents to the right. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
+- **Columns.** Try adjacent lists along the current folder path without a heading over each list. Selecting a folder shows its name in the window title and its contents to the right. Selecting a file keeps the containing folder in the title. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
 
 Restore the window’s working view with its other saved state ([D501](../decisions/D501-restoring-work-in-apps.md)). T786 asks whether to remember a view for one folder in this window or across windows (Q517). [Folder sort options](#folder-sort-options) covers the separate question of sort order.
 
@@ -42,7 +42,20 @@ T659 starts with attaching a picture. Check the dialog above the caller with Fil
 
 **Decided in [D521](../decisions/D521-file-dialog-portal.md) (T692).** The shared desktop portal service forwards Open and Save requests to Files. If Files stops responding, the service returns an error to the caller without killing Files or interrupting a transfer. Keep a responsive dialog open as long as the person needs.
 
-**Open in [Q529](open-questions.md) (T1082).** An app can save in its own sandbox without ever asking Files. In the hosted arm64 trial in T935, gedit showed the new name and exited normally, but the file vanished. T1071 checks the actual image. Should Files offer a way to recover these documents after the app closes, or should saving to a temporary home fail visibly? Preserving private files would also affect how Settings reports storage and what removing the app can erase (T771).
+**Open in [Q529](open-questions.md) (T1082).** An app can save in its own sandbox without ever asking Files. OS reproduced the hosted trial (T935) on the arm64 test image in T1071. In gedit 51.1’s own dialog, saving to the default Home appeared successful. After two normal exits and a forced stop, only the names remained in Recent. A document saved under `user/Documents` through the same dialog survived.
+
+KWrite and LibreOffice also lost documents saved in their temporary Home on normal exit. OS tried two alternatives with a stand-in for the sandbox launcher on the arm64 image. Neither gave an app more access to the person’s Home.
+
+| Trial | Documents in gedit, KWrite and LibreOffice | App compatibility |
+| --- | --- | --- |
+| Keep a private Home on disk | All three documents survived. | All six apps started. GIMP retained its settings. |
+| Refuse writes at the top of the temporary Home | All three apps reported the failed save and kept the text open. | GIMP could not start. |
+
+After a brief first launch, the private Home held 313 KB of GIMP settings. The other five apps left only empty folders once test documents were excluded. These figures measure file contents. Directory overhead and growth over time remain unknown.
+
+The LibreOffice test used a launch workaround (T1138). With gedit, removing the app and retaining its data kept the document through reinstall. Erasing the data deleted it.
+
+The choice remains open. A persistent private Home can contain both documents and files the app intended to discard. Files cannot label every file reliably. In that design, Files would warn that erasing app data can delete documents and let people inspect and copy files out first (T771). Settings would count the folder once in the app’s storage, including when the data remains after removal (T802).
 
 Kit handles routing and the parent window (T340, T625, T664). OS wires the service into the image (T341). In Files (T659), measure time to the first usable listing, memory and cancellation while another window is busy. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
 
@@ -80,6 +93,10 @@ Renaming an unrelated file should leave the selected picture visible. In the T65
 
 The listing records names and kinds. The first open establishes the file’s identity. If the file was already replaced and no notification arrived, Quick Look reads the current file at that name.
 
+**Open during the design round (T650, T102).** The comparison panel has only Close. If it keeps an Open action, that action should open the picture on screen. With the first picture still visible after two steps, opening the selected row in T1189 sent the third file. A separate action tied to the displayed picture’s ID and original row sent the first file. The displayed title can contain escapes and cannot supply the filename.
+
+The trial used real image reads and recorded the path instead of starting a viewer. Checking the original file again caught a replacement before submission. A change after submission still reached the recorder because the receiving app opens a path. T1191 covers bringing the viewer forward when an ordinary window starts it.
+
 When the person moves to another item or dismisses the panel, Kit signals Files to stop opening the old item. Files closes handles it still owns. Kit closes any file handed to it, even if it arrives after dismissal.
 
 Quick Look compares the open file’s size, modification time and metadata change time before and after decoding. If they change, keep any thumbnail while retrying once from the beginning of the same file. If the file changes again, stop loading and show the ordinary icon and unavailable message until the item changes or the panel reopens.
@@ -91,6 +108,8 @@ Before keeping a thumbnail (T524), Files also checks that the directory entry st
 [Files can change a default](../decisions/D506-choosing-default-apps.md) for a file type. Opening a document once with another app leaves the saved choice alone. Make changing the default a separate, explicit action. Files and Settings must agree on the current choice.
 
 T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
+
+A downloaded AppImage or executable cannot be launched from Files ([D413](../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md)). Explain the restriction when someone tries to start one. Never offer Run Anyway. Opening a document in an installed app is a separate action. The base system tracks enforcement in T276.
 
 **Open (Q524, T929).** A file can be replaced after the person chooses Open and before the receiving app gets access. The current opener passes the requested path. Should Files and the Open dialog stop if the file at that path has been replaced, or accept a regular file of the same type at the same name in the same folder? An editor can replace a file during a normal save. This question concerns the initial grant. D239 still governs what the app can do after that grant.
 
@@ -133,6 +152,24 @@ T726 and T727 cover a move on one volume without replacing an existing file. T84
 
 Cross-volume source removal remains open.
 
+### Choosing a destination
+
+In the T1168 trial, a new folder took the place of the one chosen for Copy To or Move To. By the time Files opened it, even a fresh listing described the replacement. Using just the name sent both files to the wrong folder.
+
+The T1173 trial keeps the chosen folder’s identity inside Files. Before adding the group to the queue, Files compares that identity with the open destination. If the chooser refreshes first, the old confirmation no longer applies. If the change arrives late, the comparison still stops the group. Canceling before this point leaves the queue untouched. Afterward the queue owns the jobs. The desktop dialog reply stays the same.
+
+### Copying folders
+
+In T1175, Files finished copying a subfolder and closed it. Moving that output into an unread branch of the source caused Files to copy its contents again. Checking only the folders still open missed it. The trial kept the identity of every folder it created until the walk ended, and checked each source folder before listing it. With 97 output folders it held at most five directory handles.
+
+Moving a finished subfolder into a branch already read left a gap at the destination. Checking the names and identities of the expected children again before leaving their parent caught that change. Another move can still happen after the check.
+
+T1175 simulated folder creation. T1182 repeated the walk on Btrfs and ext4 with Kit’s actual directory creation and file copying operations. Keeping only the open folders’ identities copied three files from two originals. Keeping every output folder’s identity stopped the walk before it reentered the moved folder. FAT could not supply the identity and the trial stopped before writing.
+
+**Open in Q532 (T1163).** A folder could appear under its requested name as soon as copying starts, or keep an explicitly unfinished name until all its contents arrive. The latter requires a final rename that can encounter a new conflict. Either name is visible under D90. The current queue accepts regular files for copying. T1160 found that the folder needs its own progress across those files, including empty folders and files that can share storage without writing all their bytes.
+
+**Open in Q533 (T1170).** If a person presses Stop, some files may already have arrived. Another app may have added files to the same folder. Moving the whole folder to Trash would include those additions. Should Files leave the folder in place, offer a separate action to move it to Trash, or ask each time? Recovery after a crash is a separate question in T881.
+
 ## Restoring a selection
 
 **Decided in [D517](../decisions/D517-restoring-files-selection.md) (T739).** Highlight only the same item at the saved location. Check each selection independently. Keep the saved window recoverable when the folder is unavailable. When it is available, clear a highlight if the item is missing, replaced or uncertain.
@@ -151,17 +188,33 @@ An edit in place can preserve the highlight. Some editors replace the item on sa
 
 **Decided in [D516](../decisions/D516-private-home-trash.md) (T723).** A sandboxed app’s general access to Home excludes discarded items and their original locations in Trash. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
 
-In T724 the stock image at `c972fac7a` refused the move. With a trial mount option, the standard `.Trash-<uid>` directory on the Home volume worked. A rename took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. The proposed Home listing would show that directory as Trash, keeping the entry visible to the person (D90).
+**Home volume layout agreed with OS in T783.** The volume holds `files` and `trash` side by side. Home (`~/user`) shows only `files`. A person can still use any ordinary name there, including `trash` and `.Trash-<uid>`.
 
-The trial sandbox rule concealed the contents from the test app only when the directory existed before the app started. Writes into the app’s view of that directory went to temporary storage and could be lost. Unsandboxed programs retained access. The portal could not move a file opened through a document grant alone. These limits remain to be addressed.
+Files uses the second mount at `/home/.volume/<uid>` for both ends of a move (T1200, T1222). Keeping this mount under `/home` also keeps it out of reach of services that cannot see home folders.
+
+Trash is available only when both `trash/files` and `trash/info` are directories on that mount. A session can lack Trash even after the account has migrated. Report it as unavailable in that case. Never create a substitute in Home.
+
+For `~/user/X`, check that `files/X` through that mount refers to the listed item. Write the record in `trash/info` first, with `Path=` relative to Home. Then rename the item from `files/X` into `trash/files` without replacing anything. Use the same mount for Put Back. Never follow a link when resolving the folders. Kit T784 supplies the reversible operations.
+
+OS will first support both layouts. A later migration of an old account starts with an empty Trash and can change file identities. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
+
+**Earlier trial (T724).** A rename on the Home volume took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. Covering a directory inside Home to hide it from apps allowed writes that could then disappear. The separate mount avoids that problem. The timing came from the earlier trial.
 
 T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
 
-OS T783 covers the Home volume and sandbox rule. Kit T784 covers a reversible move without overwriting. The exact storage layout, permanent deletion, automatic cleanup and other volumes remain open.
+Permanent deletion, automatic cleanup and other volumes remain open. A sandboxed app’s own request to send a file to Trash remains unsupported pending Q179.
 
 ## Apps location under review
 
-The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar entry that lists installed apps by their localized names and icons. A double-click would start the app. Include built-in apps even before they have saved any data. T778 asks whether a person should be able to browse an app’s saved data, settings and state and what they may change.
+The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar entry that lists installed apps by their localized names and icons. A double-click would start the app. Include built-in apps even before they have saved any data.
+
+**Decided in [D525](../decisions/D525-show-app-data.md) (T778).** Choosing Show App Data opens a warning for the selected app. Only after confirmation may the person browse and copy out their saved data, settings and state. This includes data kept after removal. The view is read-only by default. An advanced setting for administrators can enable writing. Keep the warning in both modes.
+
+Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
+
+**Open in Q530 (T1115).** Apps and OS propose limiting the setting to the administrator’s own account. Check that the person still has that role and that the app is closed before allowing changes. The scope and duration of the option are under review.
+
+**Open in Q531 (T1155).** A person might start copying a document out of saved app data, then remove the app and its data or reinstall it. Should the copy finish from the original open file, or should the system stop it before the document appears? In T1154 the last progress report could arrive after the copy already had its name. Stopping the copy reliably would require coordination between the file operation and the app service.
 
 The owner also suggested keeping removed apps visible when the person chose to keep their data. Try dimming these rows below the installed apps, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
 
@@ -200,7 +253,13 @@ In T1057 an isolated Quick Look trial used the same reader as Preview to decode 
 
 All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. T1062 asks whether to include PDFs and how far to navigate them. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
 
-T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. The interaction and implementation are still under review.
+T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
+
+In T1182, another empty directory took the new folder’s name while Files refreshed the listing. T1177 highlighted the replacement. Comparing the refreshed entry with the directory still open from creation caught the swap on both Btrfs and ext4. T1187 takes that check into New Folder. The result describes the instant of the check. A later operation still has to verify what it will act on.
+
+**Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
+
+**Under review (T634).** Try the wording and the return to editing in the sample. The rule above applies with either display choice. Which extensions the list hides by default remains open.
 
 ## Cache trial
 

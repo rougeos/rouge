@@ -30,6 +30,8 @@ for scale in 1 2; do
   limited 60 node packages/components/test/toolbar-size.mjs "$out/scale-$scale" "$scale"
   # Every shadow token, in light and dark, against the values before T142.
   limited 60 node packages/components/test/shadows-elevation.mjs "$out/scale-$scale" "$scale"
+  # A box that clips its content keeps its own shadow, in every arrangement (T1047).
+  limited 60 node packages/components/test/clipped-shadow.mjs "$out/scale-$scale" "$scale"
   # The window shadow against macOS's, measured (T155).
   limited 60 node packages/components/test/shadows-window-macos.mjs "$out/scale-$scale" "$scale"
   # Every gradient direction against a browser's drawing of the same CSS (T151).

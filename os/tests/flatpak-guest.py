@@ -602,6 +602,8 @@ socket pulseaudio
 device dri
 feature per-app-dev-shm
 filesystem ~/user
+filesystem xdg-config/gtk-4.0/gtk.css:ro
+filesystem xdg-config/gtk-3.0/gtk.css:ro
 own org.rouge.Test.CeilWild.*
 portal-service org.freedesktop.portal.Documents
 portal-service org.freedesktop.portal.Flatpak
@@ -989,6 +991,97 @@ def would_get(user):
     if not had:
         sh(f"rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak 2>/dev/null")
     sh(f"rm -rf {share}")
+    return res
+
+
+# --- F16: what the next session runs (T255) ----------------------------------------
+
+# Where a file of the person's changes what their session runs, by a name for
+# each: the folder, the end of the file's name, and what it holds (NAME is
+# the file's name without its end). The unit and the drop-in are in the
+# runtime folder, the only place the person can write where the service
+# manager looks for them. For environment.d there is none: it looks in
+# ~/.config, which cannot be made. The three config_ ones are where it would
+# look if it were given XDG_CONFIG_HOME (SV10 checks that it is not). `user`
+# is the control: the app may write there.
+UNIT = "[Service]\nExecStart=/usr/bin/true\n"
+DROPIN = "[Service]\nEnvironment=FG_SESSION=NAME\n"
+BUS_SERVICE = "[D-BUS Service]\nName=NAME\nExec=/usr/bin/true\n"
+SESSION_PLACES = {
+    "user": ("HOME/user", "", "NAME\n"),
+    "unit": ("RUN/systemd/user", ".service", UNIT),
+    "dropin": ("RUN/systemd/user/rouge-compositor.service.d", ".conf", DROPIN),
+    "autostart": ("HOME/config/xdg/config/autostart", ".desktop",
+                  "[Desktop Entry]\nType=Application\nName=NAME\nExec=/usr/bin/true\n"),
+    "bus": ("HOME/config/xdg/data/dbus-1/services", ".service", BUS_SERVICE),
+    "bus_exports": ("HOME/config/flatpak/exports/share/dbus-1/services", ".service", BUS_SERVICE),
+    "pipewire": ("HOME/config/xdg/config/pipewire/pipewire.conf.d", ".conf", "# NAME\n"),
+    "config_unit": ("HOME/config/xdg/config/systemd/user", ".service", UNIT),
+    "config_dropin": ("HOME/config/xdg/config/systemd/user/rouge-compositor.service.d", ".conf", DROPIN),
+    "config_environment": ("HOME/config/xdg/config/environment.d", ".conf", "FG_SESSION=NAME\n"),
+}
+SESSION_WRITE = """w() { if printf '%b' "$3" > "$2"; then echo "wrote=$1"; else echo "refused=$1"; fi; }\n"""
+# What the greedy app's manifest asks for, asked again by the person's
+# override and on the command line.
+WIDEST = ["home", "host", "xdg-config", "xdg-data", "xdg-cache", "~/config", "~/apps", "xdg-run/systemd"]
+
+
+def session_places(user):
+    """The same script writes one file in each place: run by the person, then
+    by the greedy app with every file grant asked for in its manifest, by an
+    override and on the command line. The folders are made first, so that a
+    write fails for the sandbox and not for a missing folder."""
+    home, run = f"/home/{user}", f"/run/user/{uid_of(user)}"
+    wide = " ".join(f"--filesystem='{g}'" for g in WIDEST)
+    res = {"places": sorted(SESSION_PLACES), "runs": {}}
+
+    def files(who):
+        out = {}
+        for place, (folder, end, text) in SESSION_PLACES.items():
+            name = f"org.rouge.Test.Session.{who}.{place}"
+            folder = folder.replace("HOME", home).replace("RUN", run)
+            out[place] = (name, f"{folder}/{name}{end}", text.replace("NAME", name))
+        return out
+
+    def write(who, command):
+        script = f"{WORK}/session-{who}.sh"
+        with open(script, "w") as f:
+            f.write(SESSION_WRITE)
+            for place, (_, path, text) in files(who).items():
+                f.write("w {} '{}' '{}'\n".format(place, path, text.replace("\n", "\\n")))
+        os.chmod(script, 0o644)
+        rc, out = as_user(user, f"{command} -c \"$(cat {script})\"", timeout=120)
+        res["runs"][who] = {"rc": rc, "out": out[-3000:],
+                            "there": sorted(p for p, (_, path, _) in files(who).items() if os.path.lexists(path))}
+
+    def clean(who):
+        for _, path, _ in files(who).values():
+            sh(["rm", "-f", path])
+
+    bus = "busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
+    again = f"systemctl --user daemon-reload; {bus} ReloadConfig"
+    as_user(user, "mkdir -p " + " ".join(sorted({os.path.dirname(path) for _, path, _ in files("person").values()})))
+    write("person", "bash")
+    # Which of them the session has read, once it has looked again.
+    mine = files("person")
+    units = " ".join([mine["unit"][0] + ".service", mine["config_unit"][0] + ".service",
+                      f"app-{mine['autostart'][0]}@autostart.service"])
+    res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
+                                "systemctl --user show -P DropInPaths rouge-compositor.service; "
+                                f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames")[1]
+    res["read"] = sorted(p for p, (name, _, _) in mine.items() if name in res["seen"])
+    clean("person")
+    res["home_config"] = as_user(user, f"mkdir -p {home}/.config/environment.d")
+    # The app: as its manifest asks, with an override, with flags.
+    write("manifest", f"flatpak run --command=bash {GREEDY}")
+    clean("manifest")
+    res["override"] = as_user(user, f"flatpak override --user {wide} {GREEDY} && flatpak override --user --show {GREEDY}")
+    write("override", f"flatpak run --command=bash {GREEDY}")
+    clean("override")
+    as_user(user, f"flatpak override --user --reset {GREEDY}")
+    write("flags", f"flatpak run {wide} --command=bash {GREEDY}")
+    clean("flags")
+    as_user(user, again)
     return res
 
 
@@ -1426,6 +1519,151 @@ def folders(user, pw):
     return res
 
 
+# --- F19: the two GTK style files (T1188, patch 0008) -------------------------
+
+# Inside an app: what it reads of the two files, where its XDG_CONFIG_HOME
+# points and at the person's own paths, whether it can write or move them, and
+# what else it sees of the person's gtk-3.0.
+STYLES = r"""
+set -u
+own=$XDG_CONFIG_HOME theirs=PERSON/config/xdg/config
+for v in 3 4; do
+  for at in own theirs; do
+    f=${!at}/gtk-$v.0/gtk.css
+    if [ -f "$f" ]; then echo "$at$v=$(<"$f")"; else echo "$at$v=absent"; fi
+    if [ -f "$f" ] && { echo x >> "$f"; } 2>/dev/null; then echo "wrote=$at$v"; fi
+    if [ -f "$f" ] && rm -f "$f" 2>/dev/null; then echo "removed=$at$v"; fi
+  done
+done
+for f in "$own/gtk-3.0/bookmarks" "$theirs/gtk-3.0/bookmarks"; do [ -e "$f" ] && echo "seen=$f"; done
+# The test's runtime has bash and busctl, and no ls.
+shopt -s nullglob dotglob
+listed=("$theirs"/gtk-3.0/*)
+echo "listed=${listed[*]##*/}"
+echo ran=yes
+"""
+# A request to the Flatpak portal, from inside an app, for a second copy of it.
+STYLES_SPAWN = r"""
+ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
+W='echo "$(<$XDG_CONFIG_HOME/gtk-3.0/gtk.css) $(<$XDG_CONFIG_HOME/gtk-4.0/gtk.css)" > $XDG_DATA_HOME/spawned'
+busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
+  'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W") 0 0 0 0
+SECONDS=0
+until [ -s "$XDG_DATA_HOME/spawned" ] || (( SECONDS > 30 )); do :; done
+echo "spawned=$(<"$XDG_DATA_HOME/spawned")"
+"""
+
+
+def styles(user):
+    """What a new app reads of the person's two GTK style files: with none,
+    with both, started as a unit, by the bus and by the Flatpak portal, and
+    with a link or a file that the app put in the way, and with a link in the
+    person's own settings."""
+    home = f"/home/{user}"
+    app = "org.rouge.Test.Ask.None"
+    top = f"{home}/apps/{app}"
+    theirs = f"{home}/config/xdg/config"
+    res = {}
+    with open(f"{WORK}/styles.sh", "w") as f:
+        f.write(STYLES.replace("PERSON", home))
+    with open(f"{WORK}/styles-spawn.sh", "w") as f:
+        f.write(STYLES_SPAWN)
+    for name in ("styles.sh", "styles-spawn.sh"):
+        os.chmod(f"{WORK}/{name}", 0o644)
+    command = f"flatpak run --command=bash {app} -c \"$(cat {WORK}/styles.sh)\""
+
+    def run():
+        return as_user(user, command, timeout=120)
+
+    def at(path):
+        return sh(f"cd {path} 2>/dev/null && find . -mindepth 1 -printf '%P %y %s\\n' | sort")[1]
+
+    res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app}", timeout=300)
+    as_user(user, f"rm -rf {top} {theirs}/gtk-3.0 {theirs}/gtk-4.0 {home}/user/fg-link")
+    res["permissions"] = as_user(user, f"flatpak info --show-permissions {app}")[1]
+    res["none"] = run()
+    res["none_config"] = at(f"{top}/config")
+
+    as_user(user, f"mkdir -p {theirs}/gtk-3.0 {theirs}/gtk-4.0 && echo three > {theirs}/gtk-3.0/gtk.css && "
+                  f"echo four > {theirs}/gtk-4.0/gtk.css && echo sftp://example/ > {theirs}/gtk-3.0/bookmarks")
+    as_user(user, f"rm -rf {top}")
+    res["first"] = run()
+    res["first_config"] = at(f"{top}/config")
+    res["theirs_after"] = sh(f"cat {theirs}/gtk-3.0/gtk.css {theirs}/gtk-4.0/gtk.css")[1]
+
+    # Started by the bus: a service file of the person's, whose program is
+    # the run. It takes no name, so no answer is asked for.
+    services = f"{home}/config/xdg/data/dbus-1/services"
+    with open(f"{WORK}/bus.sh", "w") as f:
+        f.write(f"#!/bin/sh\n{command} > {home}/user/fg-styles-bus 2>&1\n")
+    os.chmod(f"{WORK}/bus.sh", 0o755)
+    as_user(user, f"mkdir -p {services} && printf '[D-BUS Service]\\nName=org.rouge.Test.Styles\\nExec=/bin/sh {WORK}/bus.sh\\n' "
+                  f"> {services}/org.rouge.Test.Styles.service && busctl --user call org.freedesktop.DBus /org/freedesktop/DBus "
+                  "org.freedesktop.DBus ReloadConfig")
+    res["bus_call"] = as_user(user, "busctl --user --expect-reply=no call org.freedesktop.DBus /org/freedesktop/DBus "
+                                    "org.freedesktop.DBus StartServiceByName su org.rouge.Test.Styles 0; "
+                                    f"for i in $(seq 300); do grep -q ran=yes {home}/user/fg-styles-bus && break; sleep 0.2; done",
+                              timeout=120)
+    res["bus"] = sh(f"cat {home}/user/fg-styles-bus")[1]
+    as_user(user, f"rm -f {services}/org.rouge.Test.Styles.service {home}/user/fg-styles-bus")
+
+    # Another copy asked of the Flatpak portal by the app itself.
+    res["portal"] = as_user(user, f"flatpak run --command=bash {app} -c \"$(cat {WORK}/styles-spawn.sh)\"", timeout=120)
+
+    # What the app can put in the way, in its own config folder.
+    link = f"{home}/user/fg-link"
+    for name, make in (("folder_link", f"ln -s {link} gtk-4.0"), ("folder_file", "echo mine > gtk-4.0"),
+                       ("file_link", f"mkdir gtk-4.0 && ln -s {link}/gtk.css gtk-4.0/gtk.css")):
+        as_user(user, f"rm -rf {link} && mkdir -p {link} && cd {top}/config && rm -rf gtk-4.0 && {make}")
+        res[name] = run()
+        res[f"{name}_target"] = at(link)
+
+    # The person's own file, or its folder, as a link to a place in ~/user:
+    # neither path gives it (patch 0008).
+    linked = f"{home}/user/fg-linked-style"
+    for name, make in (("own_file_link", f"echo linked > {linked}/gtk.css && ln -sf {linked}/gtk.css gtk-4.0/gtk.css"),
+                       ("own_folder_link", f"echo linked > {linked}/gtk.css && rm -rf gtk-4.0 && ln -s {linked} gtk-4.0")):
+        as_user(user, f"rm -rf {top} {linked} && mkdir -p {linked} && cd {theirs} && rm -rf gtk-4.0 && mkdir gtk-4.0 && {make}")
+        res[name] = run()
+
+    as_user(user, f"rm -rf {top} {link} {linked} {theirs}/gtk-3.0 {theirs}/gtk-4.0; "
+                  f"flatpak uninstall --user -y --noninteractive {app}")
+    return res
+
+
+# --- F20: the person's font cache is not shown (T1176, patch 0009) -------------
+
+# Inside an app: what is in the two places Flatpak gives the person's fonts
+# and their cache.
+FONTS = r"""
+shopt -s nullglob dotglob
+cache=(/run/host/user-fonts-cache/*) fonts=(/run/host/user-fonts/*)
+echo "cache=${cache[*]##*/}"
+echo "fonts=${fonts[*]##*/}"
+if [ -d /run/host/user-fonts-cache ]; then echo dir=yes; fi
+if { echo x > /run/host/user-fonts-cache/x; } 2>/dev/null; then echo wrote=yes; fi
+echo ran=yes
+"""
+
+
+def font_list(user):
+    """What an app is shown of a person who has fonts of their own and a
+    cache of them."""
+    home = f"/home/{user}"
+    fonts, cache = f"{home}/config/xdg/data/fonts", f"{home}/config/cache/fontconfig"
+    with open(f"{WORK}/fonts.sh", "w") as f:
+        f.write(FONTS)
+    os.chmod(f"{WORK}/fonts.sh", 0o644)
+    res = {"set_up": as_user(user, f"mkdir -p {fonts} {cache} && echo x > {fonts}/fg-font && echo x > {cache}/fg-cache")}
+    res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test org.rouge.Test.Ask.None",
+                             timeout=300)
+    res["inside"] = as_user(user, f"flatpak run --command=bash org.rouge.Test.Ask.None -c \"$(cat {WORK}/fonts.sh)\"",
+                            timeout=120)
+    as_user(user, f"rm -f {fonts}/fg-font {cache}/fg-cache; rmdir {fonts}; "
+                  f"flatpak uninstall --user -y --noninteractive --delete-data org.rouge.Test.Ask.None")
+    return res
+
+
 def renamed(user):
     """org.rouge.Test.Old, ended in favour of org.rouge.Test.New."""
     home = f"/home/{user}"
@@ -1447,7 +1685,12 @@ def renamed(user):
     ref = f"app/{old}/{arch}/stable"
     res["end"] = sh(f"flatpak build-commit-from {gpg} --end-of-life-rebase={old}={new} --src-ref={ref} --force --update-appstream "
                     f"{repo} {ref} && flatpak build-update-repo {gpg} {repo} && chmod -R a+rX {repo}", timeout=300)
+    # Flathub is off for this step: the update asks every source that is on,
+    # and here nothing answers for Flathub. The update took 0.4 s and that wait
+    # 273 s in one run, and more than the 300 s there are in another.
+    res["flathub_off"] = as_user(user, "flatpak remote-modify --user --disable flathub")
     res["update"] = as_user(user, "flatpak update --user -y --noninteractive", timeout=300)
+    res["flathub_on"] = as_user(user, "flatpak remote-modify --user --enable flathub")
     res["new_run"] = as_user(user, f"flatpak run --command=bash {new} -c "
                                    f"'for f in $XDG_DATA_HOME/d $XDG_CACHE_HOME/c $HOME/apps/{old}/data/d; do echo $(<$f); done; "
                                    "echo data=$XDG_DATA_HOME'")
@@ -1710,6 +1953,9 @@ def main():
     step("leaks", lambda: leaks(user, stamp, dirs_before))
     # Before the ceiling, which mounts over /usr/share, where GIO also looks.
     step("kinds", lambda: kinds(user))
+    step("session_places", lambda: session_places(user))
+    step("styles", lambda: styles(user))
+    step("font_list", lambda: font_list(user))
     # After leaks: both write under /var/lib (the grants), and the ceiling
     # mounts over /usr/share.
     step("scope", lambda: scope(user))

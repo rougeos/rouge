@@ -5,7 +5,8 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:10Z
+updated: 2026-12-24T03:22Z
+blocked: the run of kit/tests/bench/launcher_lab.py on the test PC, by the base system's coordinator (the kit coordinator asks for it)
 ---
 
 ## Goal
@@ -23,12 +24,12 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 ## Done when
 
 - [x] One page on how it is built: the part, the surface, the key and who hears it, where it stands with and without a dock, what is kept warm, and how the time from the key to the picture is measured. Read by the coordinator before code
-- [ ] The key opens the panel with the field ready to type; Escape, the key again and a press outside close it
-- [ ] The grid and the results show the real installed apps, and an app installed or removed while it is open appears or goes
-- [ ] Return and a click start the app with the press's token, so that its window comes forward, and an app that cannot start says so
-- [ ] A list on the screen never changes under a selection the person has moved (D175)
+- [x] The key opens the panel with the field ready to type; Escape, the key again and a press outside close it
+- [x] The grid and the results show the real installed apps, and an app installed or removed while it is open appears or goes
+- [x] Return and a click start the app with the press's token, so that its window comes forward, and an app that cannot start says so
+- [x] A list on the screen never changes under a selection the person has moved (D175)
 - [ ] Measured on the CPU painter and on a GPU: from the key to the first picture, and from a letter to its results, with 40 and with 500 apps
-- [ ] Checks under our compositor, each seen to fail first
+- [x] Checks under our compositor, each seen to fail first
 
 ## Log
 
@@ -85,3 +86,41 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-23T23:10Z On that head, one thing more, as the coordinator asked: a double click on an app in the launcher.
   - The second press falls on the window behind today, since the panel has gone. It takes the keyboard there, and the app opens behind. Now it reaches nothing, by the rule that a bar's double press has: half a second, and less than 4 points away. A press farther off or later counts as always.
   - Its checks run now.
+- 2026-12-23T23:20Z Two rules are written and proven on a hosted runner, each a commit of its own.
+  - The second press of a double click on an app in the launcher reaches nothing, nor does its release (gh-51460552815).
+  - Escape is no typing: a dialog asked for right after it has the keyboard (gh-51460898120).
+  - They are pushed once two repairs where T455 and T664 meet are in the head below.
+- 2026-12-23T23:29Z Pushed: ee09c6e93 on kit/t972-framework, on T455's last head, with the double click and Escape.
+  - The one full desktop run on it is under way (51463737468), and the launcher's five parts with its pictures.
+- 2026-12-23T23:37Z The launcher's five parts pass on ee09c6e93 (gh-51463758999), and its pictures are the same as before.
+  - From the key to the screen: 17 ms at the median, 18 at the most, with 40 and with 500 apps. The first letter's results are there after 39 and 40 ms, a later letter's after 14 and 15.
+- 2026-12-23T23:42Z The full desktop run on ee09c6e93 is green: 158 of 158 steps, 0 failed (51463737468). With it T455, T1059, the double click and Escape are ready to land.
+  - Above it are two small commits, a sentence on a page and a measured time.
+- 2026-12-24T01:22Z Waiting for the coordinator to land it; nothing is left to do on this side. The tested head is ee09c6e93.
+  - A trial merge onto today's main, on no branch: one conflict, in the list of changes, where both sides stay.
+  - Main changed nothing in the compositor since the fifth tree. It did change the framework's window code (T820), and the launcher's five parts have not run with that yet.
+- 2026-12-24T01:24Z In the sixth joint tree already, so nothing is to be merged from its own branch. The entry before this one had missed that.
+- 2026-12-24T02:26Z The first real launcher is on main in 75fefd574: the desktop's own panel, opened by a key. From the key to the screen 17 to 18 ms with 40 and with 500 apps, without a card; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS). It reaches an image with the next pin.
+- 2026-12-24T02:26Z checked: The key opens the panel with the field ready to type; Escape, the key again and a press outside close it
+- 2026-12-24T02:26Z checked: The grid and the results show the real installed apps, and an app installed or removed while it is open appears or goes
+- 2026-12-24T02:26Z checked: Return and a click start the app with the press's token, so that its window comes forward, and an app that cannot start says so
+- 2026-12-24T02:26Z checked: A list on the screen never changes under a selection the person has moved (D175)
+- 2026-12-24T02:26Z checked: Checks under our compositor, each seen to fail first
+- 2026-12-24T02:26Z On main (f05e85419), with the same files as the trees that were tested.
+  - One item is open: the times with a graphics card, with 40 and with 500 apps. They need the test PC, which is the coordinator's to run; asked.
+- 2026-12-24T02:26Z Corrected: the times on the test PC are the base system's coordinator's to run, by the launcher's page. The kit coordinator is asked who sends the request.
+- 2026-12-24T02:35Z The coordinator asked for one script that measures the launcher with a graphics card, with 40 and with 500 apps, in a session of the image. Writing it.
+- 2026-12-24T02:40Z The script for a real screen is written: `kit/tests/bench/launcher_lab.py`, b2cdde1d8 on kit/t972-lab.
+  - One command as root, one table for 40 and 500 apps. It presses a keyboard of its own, and takes away the apps it puts there.
+  - Its trial runs on a hosted runner, under a compositor with no screen: a whole run, a signal, a kill, its own time limit, and apps that are not listed.
+  - What that trial cannot reach is the kernel's keyboard and a real screen.
+- 2026-12-24T02:52Z The first trial of the script for a real screen (gh-51493581902): a whole run takes 88 s, and its figures agree with those before.
+  - One fault, in the script: ended by a signal in the middle of an answer, it took its apps away but left the panel open. Repaired in 62f05397c.
+  - The second trial ends it at twelve different moments.
+- 2026-12-24T03:05Z The second trial (gh-51495253646) found one more moment: ended while Command-Space was still down, the script could not close the panel. Repaired.
+  - The next trial ends the script right before and right after each key that it presses or lets go, so that no moment is left to luck.
+- 2026-12-24T03:22Z The script for a real screen is ready and with the coordinator: ae3087044 on kit/t972-lab.
+  - Its third trial passed whole (gh-51497208325). It leaves nothing behind wherever it is ended: right before and after each of 22 key events, at 6 other moments, and at its own time limit.
+  - Not tried anywhere yet: its keyboard, the change from root to the signed-in user, and a real screen.
+  - Next: the base system's coordinator runs it on the test PC, and the figures go in the launcher's page.
+- 2026-12-24T03:22Z blocked: the run of kit/tests/bench/launcher_lab.py on the test PC, by the base system's coordinator (the kit coordinator asks for it)

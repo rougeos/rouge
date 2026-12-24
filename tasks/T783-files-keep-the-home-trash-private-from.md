@@ -1,11 +1,11 @@
 ---
 id: T783
 title: Files — Keep the Home Trash private from sandboxed apps
-status: queued
-owner: coordinator
+status: in-progress
+owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:05Z
+updated: 2026-12-24T04:38Z
 parent: T723
 ---
 
@@ -19,3 +19,29 @@ Keep payloads and their original locations inaccessible through an app’s gener
 
 - [ ] Support same-volume moves and ensure the per-account Trash exists before apps start on a new account and on sign-in.
 - [ ] Check the Home grant and read-only cover with the image. Confirm Files can put an item back. Keep portal policy in Q179 separate.
+
+## Log
+
+- 2026-12-24T03:03Z assigned: t783-home-trash
+- 2026-12-24T03:03Z started
+- 2026-12-24T03:08Z Design page written (build/t783/design.md), waiting for the coordinator's word. Tried on the build machine: GLib trashes on the bind only with x-gvfs-trash set by a remount; the person can remove a folder another namespace has mounted over. No code yet.
+- 2026-12-24T03:09Z The first design kept the Trash inside the folder that apps are given and hid it there. It is not taken: the Trash is to stand outside that folder, beside the person's files on the same volume, so nothing has to be hidden.
+  - What must hold: a move stays one rename, an older account is carried over, and going back to the previous version still opens it.
+  - Kit and Apps are told not to build on the path ~/user/.Trash-<uid>.
+- 2026-12-24T03:11Z The first design (a cover) is replaced by a trash that stands outside the folder apps are given, because that needs no guard.
+- 2026-12-24T03:11Z Kernel checks done on a small btrfs image. Going back to the previous version does not hold for the new shape as described, so the page is not rewritten; the coordinator is told.
+- 2026-12-24T03:13Z Decided: two steps, so that going back to the previous version always opens the account. First the account service opens both layouts and changes none; the move of older accounts comes in a later landing, once the version before it knows the new layout.
+  - Tried on a small test disk: a move to the trash is one rename and refuses to replace, and a program that held the folder sees nothing else of the trash.
+- 2026-12-24T03:15Z New design page written (two steps, so that going back keeps working), waiting for the coordinator's word. Tried on a small btrfs image: the new layout can be built in a snapshot and swapped in with one rename. No code yet.
+- 2026-12-24T03:16Z Design agreed; step 1's code started on base/home-trash.
+- 2026-12-24T03:16Z Coordinator: the page with the format is agreed, with four corrections. The person's volume holds the files and the trash side by side; the home shows the files only; the person's own programs reach both through a second mount that no sandboxed app is given.
+  - An older account is moved in a later landing: a complete copy is prepared (without copying data) and swapped in at once, so the account is always wholly in the old form or wholly in the new one.
+  - Kit and Apps have the paths. Now: the code of the first landing.
+- 2026-12-24T03:24Z Step 1's code is written in the worktree; unit and root tests of the account service pass in rouge-base. Now: the guest tests (TR1 to TR3, F21) on a TEST image in a VM.
+- 2026-12-24T04:09Z Step 1 committed on base/home-trash, not pushed: diff with the coordinator. In a VM (aarch64 TEST image of a green main run, the branch's service bound over it) TR1, TR2, TR3 and F21 pass; an old account's mounts and modes are the same as under main's service. Unit tests and the root tests of folder.rs and session.rs pass in rouge-base. Not run yet: the workflow (needs the push), x86_64, the request-time rows.
+- 2026-12-24T04:11Z OS coordinator: the first half is read whole and accepted with two small points: a mount left over from another folder is never taken for this person's Trash, and the service's other tests that need root run in the workflow too.
+  - Both outside reviews run now. Then one push for the account tests, and a full run before it lands. No folder changes its layout with this half.
+- 2026-12-24T04:20Z OS coordinator: both outside reviews of the first half are read. Folders as they are today were found sound by both.
+  - A change of place, before anything uses it: the person's volume is mounted a second time at /home/.volume/<uid>, not at /run/rouge/volume/<uid>. A service that is told to keep out of /home would have reached the files through the old place.
+  - Six small repairs go with it. Then one run of the account tests, and the full run.
+- 2026-12-24T04:38Z After the readings: second mount moved to /home/.volume/<uid>, the top's owner and mode checked, a foreign mount there left alone, flush through the second mount, test checks tightened; the workflow of root tests now takes every ignored test. Unit and root tests pass in rouge-base. Now: TR and F21 again in a VM, then one push.

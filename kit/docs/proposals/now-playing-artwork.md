@@ -1,8 +1,10 @@
 # Now playing: the picture of what is playing
 
-Status: a design for T677. Two outside readers have read its first form, and this one holds what the
-framework's coordinator took from them on 2026-12-23. The first step is built
-([The order of building](#the-order-of-building)); the second is not.
+**State: partly built** (T677). The first step is built, and its place in the image is T882's; the
+second is not ([The order of building](#the-order-of-building)).
+
+Two outside readers have read its first form, and this one holds what the
+framework's coordinator took from them on 2026-12-23.
 
 **To check** marks what comes from public documentation or from memory and has not been tried on
 our image.

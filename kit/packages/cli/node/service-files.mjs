@@ -24,8 +24,7 @@
 //   through the unit hands over, is the app's first launch, checked before any of the app's code
 //   runs; with none (the unit started by hand, at sign-in, after a crash) it goes on as a start
 //   with none. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
-//   (`--windowless`) and the allocator's two pools (MALLOC_ARENA_MAX=2, which saves the
-//   launcher's new start), and is started again after a crash, more and more slowly when it
+//   (`--windowless`), and is started again after a crash, more and more slowly when it
 //   crashes again, and it follows the graphical session (T574): ordered after its target, stopped
 //   with it; an app without the field starts with its window and ends with it, and is not
 //   restarted. No unit has a start limit (T693). A start that ends before it owns its name has the
@@ -140,7 +139,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // After a crash: started again 1 s later, then after longer and longer, up to 30 s, in five
       // steps. A call does not wait for that: it has the unit started at once (measured by the base
       // system on the lab machine, 2026-12-23: 32 to 36 ms after each of six crashes).
-      ...(kept ? ["Environment=MALLOC_ARENA_MAX=2", "Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"] : []),
+      ...(kept ? ["Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"] : []),
       "TimeoutStopSec=5",
       "",
     ].join("\n"),

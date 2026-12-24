@@ -13,6 +13,8 @@ kind: manual
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
+# For the unit tests of a folder's real LUKS2 header (below).
+- freedesktop-sdk.bst:components/cryptsetup.bst
 
 # libcryptsetup (loaded at run time), btrfs-progs, util-linux and
 # linux-pam come with rouge/system.bst, which lists this element.
@@ -28,8 +30,9 @@ config:
   # The crate's unit tests (the crash and recovery ones spec 26 leans on),
   # here only: test/accounts-test-hook.bst builds the same crate with a
   # feature and does not run them again. Those that need root, dm-crypt or
-  # btrfs are ignored by the tests themselves.
-  - cargo test --release --frozen --jobs "${MAXJOBS}"
+  # btrfs are ignored by the tests themselves. Those that need only
+  # libcryptsetup fail here if it cannot be loaded, instead of being skipped.
+  - ROUGE_NEED_CRYPTSETUP=1 cargo test --release --frozen --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 target/release/rouge-accounts "%{install-root}%{bindir}/rouge-accounts"
   - install -Dm644 -t "%{install-root}%{unitdir}" own/rouge-accounts.service

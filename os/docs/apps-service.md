@@ -2,9 +2,9 @@
 
 `rouge-apps` tells the App Store what is installed, what an app of a source is, and fetches a source's catalogue (task T807). Later it also installs, updates and removes apps.
 
-**Being built.** The calls and answers below are settled and can be coded against. No image has the service yet.
+**Being built.** The image has the first half, the calls below. They are settled and can be coded against.
 
-The names and types are in the interface file, [`os/services/apps/io.rouge.Apps.varlink`](../services/apps/io.rouge.Apps.varlink), and the service's tests hold its code to it. This page explains them.
+The names and types are in the interface file, [`os/services/apps/com.rougeos.Apps.varlink`](../services/apps/com.rougeos.Apps.varlink), and the service's tests hold its code to it. This page explains them.
 
 This first half changes nothing for an app. Its four calls:
 
@@ -22,16 +22,18 @@ It runs for each person, and starts at the first call. The socket is `$XDG_RUNTI
 The messages are Varlink's, as for every service of ours: one JSON object and a zero byte, each way. One call per connection.
 
 ```
-→ {"method": "io.rouge.Apps.Look", "parameters": {"id": "org.gnome.Maps", "source": "flathub"}}
+→ {"method": "com.rougeos.Apps.Look", "parameters": {"id": "org.gnome.Maps", "source": "flathub"}}
 ← {"parameters": { … }}
-← {"error": "io.rouge.Apps.UnknownApp", "parameters": {}}
+← {"error": "com.rougeos.Apps.UnknownApp", "parameters": {}}
 ```
 
 From a terminal of a development image:
 
 ```
-varlinkctl call "unix:$XDG_RUNTIME_DIR/rouge-apps/apps" io.rouge.Apps.List '{}'
+varlinkctl call "unix:$XDG_RUNTIME_DIR/rouge-apps/apps" com.rougeos.Apps.List '{}'
 ```
+
+The service's first name was `io.rouge.Apps`. For now it answers that name too, with the errors under it, until every program in the image asks by the new one (T534). New code uses `com.rougeos.Apps`.
 
 **Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. The App Store as a sandboxed app gets its own line later (T516).
 
@@ -67,6 +69,7 @@ It reads only what is on the machine, so it also answers offline.
       "update": true
     }
   ],
+  "image_apps": "known",
   "shared_disk": 2469606195,
   "sources": [
     {
@@ -105,11 +108,23 @@ It reads only what is on the machine, so it also answers offline.
 | `not-offered` | the source no longer has the app |
 | `unknown-source` | the app's source is not one of `sources` |
 | `source-off` | the app's source is turned off or removed in this account |
-| `not-known` | the source has another build, and the service cannot tell yet whether it is newer |
+| `not-known` | the source has another build, and the service cannot tell whether it is newer |
 
 For an app with `in_image: true`, `update` is true only when the source has something **newer** than the copy that runs. Another build is not enough. The store compares no versions itself.
 
 Only Flatpak apps are listed. Files, Settings and the other parts of the desktop are not.
+
+An app that someone installed for the whole computer (`flatpak install --system`) is not listed either: apps are installed for an account.
+
+**`image_apps`** is `known`, also on a system that comes without apps, or `not-known`: the system's own apps could not be read. That is a fault of the computer, and the journal says why. The account's apps are listed all the same. While it is `not-known`:
+
+- Apps that only the system has are not in `apps`.
+- `in_image: false` means "not seen". Do not show it as "not part of the system".
+- An app of which the source has another build has `update_missing: "not-known"`.
+- `Look` leaves `can` out for an app that the account does not have.
+- `Access` gives `Failed`, not `UnknownApp`, for one that the account does not have.
+
+For a reader written before this field, `can` is a field that is missing with its reason beside it (rule 1), and `image_apps` is a new one (rule 2). It then takes `in_image: false` for a fact, so read `image_apps` too.
 
 **`shared_disk`** is what the runtimes and extensions installed in this account take, all together, in bytes. Two versions of a runtime both count.
 
@@ -132,9 +147,13 @@ Only Flatpak apps are listed. Files, Settings and the other parts of the desktop
 
 ### The catalogue's folder
 
-It is AppStream's: `appstream.xml.gz` with every app's texts, and `icons/64x64/<id>.png` and `icons/128x128/<id>.png`. The store reads it itself. Its texts come from strangers: show them as text, never as markup or code.
+It is AppStream's: `appstream.xml.gz` with every app's texts, and PNG icons in `icons/64x64/` and `icons/128x128/`. The store reads it itself. Its texts come from strangers: show them as text, never as markup or code.
 
 **An app can be in it more than once**, one entry for each branch. Show one of them: the one that `Look` describes and an install takes. It is that of the source's `branch`, else of `stable`, else of the first by name. An entry is of the build that its `<bundle type="flatpak">` names, `app/ID/ARCH/BRANCH`, whole. Do not go by its `<id>`: many end in `.desktop`, and a source could lend one app's name to another. `Look` goes by the same, and says `not-listed` when no entry fits.
+
+**An icon is the file that the entry's `<icon type="cached">` names**, in the folder of its size, at scale 1. Do not make the name from the app's id: Flatpak names the file after the entry's `<id>`, so some are `ID.desktop.png`. Only the two sizes are ever there, whatever else an entry declares (48, or a scale of 2), and a declared file can be missing: show the app without it.
+
+**Nothing says which build an icon is from.** The builds of one app that use the same file name share one file, the last in the source's own order. So an icon is a picture of the app, never a sign of a build or of its commit.
 
 A refresh replaces the folder whole. Read it again after a `Refresh` that says `changed`, and open a file again if it vanished while you read.
 
@@ -171,7 +190,7 @@ It asks the source, so that what it says is what an install would bring now.
 | `version` | the newest one in that catalogue, so it can be older than `commit`. Show it, never compare it. Missing: the same two, or `not-given` (the newest one is listed without a version) |
 | `download`, `disk` | bytes, for the app alone. `download` is the most it can be: files the machine has already are not fetched again |
 | `brings` | what else comes with it because the machine lacks it: the runtime, translations, graphics drivers. The same two sizes for each. `partial` means that only the person's languages are fetched, so far less than the sizes say: leave it out of a sum. Empty when nothing comes |
-| `can` | `yes`, or why an install would be refused |
+| `can` | `yes`, or why an install would be refused. Missing: `not-known`, while the system's own apps cannot be read (`image_apps` in `List`) and the account does not have the app. Offer no install then |
 | `permissions` | what the app would get here, and what it asks for and is refused: see [Permissions](#permissions). Something granted earlier to the same id counts |
 
 The person's languages are what `LANG` says in their service manager: today `en_US.UTF-8`, the image's `/etc/locale.conf`. When Settings gets a choice of language, it must reach Flatpak too, there or as Flatpak's own `xa.languages`.
@@ -203,7 +222,7 @@ For an app that is installed: what the copy that runs gets here now, with what w
 
 `branch` and `commit` are the installed build's, and `source` is where it came from. `access` has the same form as `permissions` in `Look`.
 
-An app that is not installed gives `UnknownApp`.
+An app that is not installed gives `UnknownApp`, or `Failed` while the system's own apps cannot be read.
 
 ## Permissions
 
@@ -229,7 +248,7 @@ An app that is not installed gives `UnknownApp`.
 - **`refused`** is each thing as the app asks for it. `part` is what it gets of it all the same, also in `gets`. An empty `part` is "nothing of it".
 - `what` has a `kind`, a `name`, for some kinds a `level`, and sometimes `only_if`. The interface file lists them. Names are Flatpak's: show one you do not know as it is.
 
-Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](../tests/flatpak-would-get/README.md). The image test holds the service to them.
+Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](../tests/flatpak-would-get/README.md). The image test holds the service to them. Whole answers of every call, its errors too, are in [`os/tests/apps-service-answers/`](../tests/apps-service-answers/README.md); the image test compares the names and types of their fields.
 
 **When there is no answer**, `permissions_missing` or `access_missing` is one of:
 
@@ -249,7 +268,7 @@ The first time it takes about 20 seconds and 114 MB for Flathub (measured on the
 **To show how far it is**, add `"more": true` to the call. The answers then come one after the other, and each but the last has `"continues": true`:
 
 ```
-→ {"method": "io.rouge.Apps.Refresh", "parameters": {"source": "flathub"}, "more": true}
+→ {"method": "com.rougeos.Apps.Refresh", "parameters": {"source": "flathub"}, "more": true}
 ← {"parameters": {"step": "asking"}, "continues": true}
 ← {"parameters": {"step": "fetching", "percent": 12}, "continues": true}
 ← {"parameters": {"step": "fetching", "percent": 57}, "continues": true}
@@ -270,7 +289,7 @@ Without `more`, only the last one comes, when it is over.
 
 ## Errors
 
-All are `io.rouge.Apps.<name>`, with empty parameters. The details are in the journal (`journalctl --user -u rouge-apps`).
+All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the journal (`journalctl --user -u rouge-apps`).
 
 | Error | From | What it means | What to show |
 | --- | --- | --- | --- |
@@ -289,7 +308,7 @@ All are `io.rouge.Apps.<name>`, with empty parameters. The details are in the jo
 
 For `Look`, `Offline`, `SourceDown` and `BadSignature` can also be about another source: the app's own has no runtime for it, and the others had to be asked. The journal says which.
 
-A method that does not exist gives `org.varlink.service.MethodNotFound`.
+Two errors are Varlink's own. A method that does not exist gives `org.varlink.service.MethodNotFound`. A call to another interface gives `org.varlink.service.InterfaceNotFound`, with the name asked for in `interface`.
 
 ## An example, on Node
 
@@ -301,7 +320,7 @@ type Reply = { parameters: Record<string, unknown>; continues?: true; error?: st
 /** Calls the service, and gives each answer as it comes. */
 export async function* callApps(method: string, parameters: object, more = false): AsyncGenerator<Reply["parameters"]> {
   const socket = createConnection(`${process.env.XDG_RUNTIME_DIR}/rouge-apps/apps`);
-  socket.write(JSON.stringify({ method: `io.rouge.Apps.${method}`, parameters, ...(more && { more }) }) + "\0");
+  socket.write(JSON.stringify({ method: `com.rougeos.Apps.${method}`, parameters, ...(more && { more }) }) + "\0");
   let rest = Buffer.alloc(0);
   for await (const piece of socket) {
     rest = Buffer.concat([rest, piece]);
