@@ -21,6 +21,14 @@ setup() {
 suite() {
 case "$1" in
 build)
+  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
+  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
+  # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
+  # Built beside the stages below, giving way to them: the job ends 18 to 27 s earlier (T1127, docs/ci.md).
+  # Its output is in its log and comes after theirs.
+  stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd system && cargo build --release --locked -q \
+    && install -m 755 target/release/kit-system ../target/addon/kit-system && ls -la ../target/addon/kit-system" >/dev/null 2>&1 &
+  helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
   # largest single process's memory (the renderer's main crate).
@@ -38,11 +46,8 @@ build)
   # left as it is. The renderer's own tests are never built.
   stage backend-tests "cargo test --release --locked -p kit-backend-rune --lib \
     --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
-  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
-  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
-  # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
-  stage system-helper "cd system && cargo build --release --locked -q && install -m 755 target/release/kit-system ../target/addon/kit-system \
-    && ls -la ../target/addon/kit-system" || failed=1
+  wait "$helper" || failed=1
+  cat "$KIT_CI_LOGS/system-helper.log"
   # What the unit job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;

@@ -67,7 +67,7 @@ started from the prepared image when there is one.
 
 | Job | What it runs |
 | --- | --- |
-| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper (stage `system-helper`: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the four files to the other jobs |
+| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the four files to the other jobs |
 | unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are in the helper's only), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
 | behaviour-1 to -5 | the behaviour checks in five shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
@@ -910,6 +910,21 @@ The headless scrolling tool (`scroll_trace`) is linked the same way since T959: 
 all 289 traces those checks ask for: the output was the same, byte for byte (8.2 MB). It takes
 4.4 s for all of them, against 2.4 s. The file is 77 MB, against 34. The native module is not linked so:
 its speed is what the checks time.
+
+The system helper is compiled beside the native module since T1127, at a lower priority, and the
+stages after the module go on beside it. Every test job waits for the whole build job, so what it
+does after the module counts in every verdict. Timed on hosted runners, two rounds each (runs
+51480069711 and 51480106437), until everything was built:
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| one after the other | 220 s | 217 s |
+| the system helper beside the module | 193 s | 200 s |
+| the scrolling tool and the backend's tests beside it too, in a copy of the target folder | 184 s | 198 s |
+
+The runner's four processors are the limit: the module alone keeps three of them busy. The third
+way is not taken, for its second target folder and the few seconds it gives. Both runners were slow
+ones: the module took 120 s there, and takes 70 to 75 s on others.
 
 ## The prepared image
 
