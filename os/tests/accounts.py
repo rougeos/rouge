@@ -16,7 +16,7 @@ Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
-os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC6,
+os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
@@ -1402,11 +1402,13 @@ HC_CONDITIONS = {
             "kill, which leaves the folder open"),
     "HC6": ("start", "the first request is made as soon as the machine's console answers, the others at once after it, all "
             "within 60 s of the service's start"),
+    "HC7": ("many", "eight accounts are tried at once with wrong passwords, then three of them again and again, while a fourth "
+            "signs in and out; the service stays the same process, none of it is ended for memory and it never holds 900 MiB"),
 }
 
 
 def part_hc():
-    """HC1 to HC6: what a person waits for, at the moments when it is most
+    """HC1 to HC7: what a person waits for, at the moments when it is most
     likely to be slow, each made on purpose and shown to have been."""
     b = Box("HC")
     b.boot()
@@ -1429,7 +1431,8 @@ def part_hc():
             record(tid, f"Hard condition: {cond} (harness error)", "-", "error", out[-2000:] + "\n" + err)
             continue
         slow = [q for q in r["requests"] if not q["ok"] or q["seconds"] > request_times.limit(q["op"], r["condition"])]
-        record(tid, f"An account is made, signed in to, its password changed, signed out of and wiped {r['condition']}",
+        what = "A person signs in and out while" if cond == "many" else "An account is made, signed in to, its password changed, signed out of and wiped"
+        record(tid, f"{what} {r['condition']}",
                f"{how}; every request succeeds, within its limit as its caller sees it (os/tests/request_times.py)",
                r["shown"] and not slow, "\n".join(json.dumps(q) for q in r["requests"]) + f"\n{time.time() - t0:.0f} s in all")
     b.crashscan("0")

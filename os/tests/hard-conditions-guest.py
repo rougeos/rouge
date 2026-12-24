@@ -4,7 +4,7 @@ password changed, signed out of and wiped, each at a moment that is made to
 be hard and shown to have been. Runs as root in the booted TEST image, on
 top of accounts-guest.py (/run/ag/ag.py):
 
-    hard-conditions-guest.py commit | writing | full | two | start | restart
+    hard-conditions-guest.py commit | writing | full | two | start | restart | many
 
 Prints one JSON object: `requests`, each with the seconds its caller waited
 and what shows the condition, and `shown`, whether every one had it. The
@@ -30,7 +30,8 @@ ag.S = {"users": {}, "pace": {}, "events": []}
 STEPS = ("create", "signin", "passwd", "signout", "wipe")
 START_SYNC = 0x80089418
 NAMES = {"commit": "right after another commit began", "writing": "beside heavy writing", "full": "on a nearly full partition",
-         "two": "two accounts at once", "start": "right after a start", "restart": "right after a restart of the service"}
+         "two": "two accounts at once", "start": "right after a start", "restart": "right after a restart of the service",
+         "many": "many passwords at once"}
 
 
 def request(op, user, *more):
@@ -228,6 +229,103 @@ def two():
     for t in ts:
         t.join()
     return out["hc-one"] + out["hc-two"]
+
+
+# --- many passwords at once (T1178) ------------------------------------------------
+
+# A check takes 512 MiB, so the service makes one at a time.
+MANY = [f"hc-many-{i}" for i in range(1, 9)]
+MOST_MIB = 900
+
+
+def wrong(user):
+    """A sign-in with a wrong password, on the socket itself (ag.fe would
+    pace it): the error it got."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect("/run/rouge/accounts/socket")
+        s.sendall(json.dumps({"op": "signin", "user": user, "password": "not it"}).encode() + b"\n")
+        return json.loads(s.makefile().readline() or "{}").get("error", "no answer")
+
+
+def memory():
+    """(the most memory the service has held since its start, MiB; how often
+    the kernel ended one of its processes for memory)."""
+    r = subprocess.run(["systemctl", "show", "-P", "ControlGroup", "rouge-accounts.service"], capture_output=True, text=True, check=True)
+    cg = f"/sys/fs/cgroup{r.stdout.strip()}"
+    with open(f"{cg}/memory.peak") as f:
+        peak = int(f.read()) >> 20
+    with open(f"{cg}/memory.events") as f:
+        return peak, int(dict(line.split() for line in f)["oom_kill"])
+
+
+def many():
+    """Eight accounts are all tried at once with wrong passwords. Then three
+    of them are tried again and again, four requests each at a time, while a
+    fourth person signs in and out."""
+    for u in MANY:
+        r = request("create", u)
+        if not r["ok"]:
+            raise RuntimeError(f"create of {u}: {r}")
+    # A new start: the most memory held is that of what follows.
+    subprocess.run(["systemctl", "restart", "rouge-accounts.service"], check=True)
+    while True:
+        with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX) as s:
+            s.connect("/run/rouge/accounts/socket")
+            break
+        time.sleep(0.05)
+    pid = of_service("MainPID")
+    t0 = time.time_ns()
+    replies, asked, stop = [], {}, threading.Event()
+
+    def once(user):
+        me = threading.get_ident()
+        asked[me] = time.time()
+        try:
+            replies.append(wrong(user))
+        except OSError as e:
+            replies.append(f"no answer: {e}")
+        del asked[me]
+
+    def again(user):
+        while not stop.is_set():
+            once(user)
+
+    def run(target, users):
+        ts = [threading.Thread(target=target, args=(u,)) for u in users]
+        for t in ts:
+            t.start()
+        return ts
+
+    for t in run(once, MANY):
+        t.join()
+    right, other = MANY[-1], MANY[:3]
+    # Left out of the times by name: some wait behind seven checks, and are
+    # there to fill the queue. The right sign-in comes after these notes.
+    def left_out(users):
+        for u in users:
+            ag.note(t0, op="signin", user=u, what="a wrong password, many at once")
+    left_out(MANY[len(other):])
+    ts = run(again, other * 4)
+    try:
+        time.sleep(3)
+        under_way = len(asked)
+        signin, signout = request("signin", right), request("signout", right)
+    finally:
+        stop.set()
+        for t in ts:
+            t.join()
+        left_out(other)
+    peak, ooms = memory()
+    refused = sum(e.startswith("BadPassword") for e in replies)
+    held = {"wrong passwords tried": len(replies), "refused as wrong": refused, "others": sorted({e[:80] for e in replies if not e.startswith("BadPassword")}),
+            "under way at the sign-in": under_way, "most memory, MiB": peak, "ended for memory": ooms,
+            "the same service": of_service("MainPID") == pid}
+    shown = (under_way >= 3 and refused == len(replies) and peak < MOST_MIB and ooms == 0 and held["the same service"])
+    for u in MANY:
+        request("wipe", u)
+    signin.update(held, shown=shown)
+    signout["shown"] = shown
+    return [signin, signout]
 
 
 # --- right after a start of the machine, and of the service --------------------------

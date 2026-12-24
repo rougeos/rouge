@@ -14,6 +14,7 @@ use crate::procs;
 use crate::space;
 use crate::record::Record;
 use crate::subid;
+use crate::turns;
 use crate::steps::Hook;
 use crate::steps::{self, Ctx, Images, NewAccount, Res};
 use crate::store::Area;
@@ -568,6 +569,9 @@ fn adopt(name: &str) -> Res<u64> {
 
 fn op_signout(req: &Value) -> R {
     let name = user_of(req)?;
+    // Here, in a wipe and in signout-all: the account's password checks that
+    // wait for their turn go first, since its lock is waited for.
+    let _hurry = turns::hurry(name);
     with_user_as(name, true, || signout_locked(name))
 }
 
@@ -593,7 +597,10 @@ fn op_signout_all(_req: &Value) -> R {
             .map(|u| {
                 // Despite NeedsRepair: such a user may be signed in with the
                 // recovery key (crash re-check, finding 4).
-                let job = move || with_user_as(u, true, || signout_locked(u));
+                let job = move || {
+                    let _hurry = turns::hurry(u);
+                    with_user_as(u, true, || signout_locked(u))
+                };
                 (u.clone(), std::thread::Builder::new().spawn_scoped(sc, job))
             })
             .collect();
@@ -686,6 +693,7 @@ fn op_admin(req: &Value) -> R {
 fn op_wipe(req: &Value) -> R {
     let name = user_of(req)?;
     let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let _hurry = turns::hurry(name);
     with_user_as(name, true, || {
         // A record that cannot be read is no account (nothing signs in with
         // it): it is wiped as it is.
@@ -1021,6 +1029,7 @@ fn serve_one(mut stream: UnixStream) {
     let parsed = serde_json::from_slice::<Value>(&line[..end]);
     let mut hold: Option<space::Hold> = None;
     util::zero_bytes(&mut line);
+    turns::serving(&stream);
     let (mut resp, op, user) = match parsed {
         Ok(mut req) => {
             let op = s(&req, "op").unwrap_or("").to_string();

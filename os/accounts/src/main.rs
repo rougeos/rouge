@@ -45,6 +45,8 @@ mod subid;
 #[cfg(not(feature = "homed"))]
 mod sys;
 #[cfg(not(feature = "homed"))]
+mod turns;
+#[cfg(not(feature = "homed"))]
 mod userdb;
 
 fn main() {

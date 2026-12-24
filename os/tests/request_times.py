@@ -26,6 +26,7 @@ SAME = "beside another request of the same account"
 STAY = "programs that do not end when asked"
 NEVER = "a write that never ends"
 GIVEN = "an emptied folder given back"
+MANY = "many passwords at once"
 LIMITS = {
     ("create", ""): (7, "4.7 s, beside heavy writing; half are under 3.7 s"),
     ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
@@ -53,8 +54,13 @@ LIMITS = {
     # for the first. Passwords are checked at the same time, on the same four
     # processors.
     ("create", AT_ONCE): (10, "7.3 s"),
-    ("passwd", AT_ONCE): (15, "11.0 s, beside a busy program; above 10 s until T1178 limits how many passwords are checked at once"),
-    ("signin", AT_ONCE): (8, "4.7 s, beside a busy program; the same reason"),
+    # Both measured before T1178, with the checks side by side; since then they
+    # take turns. To be measured again before either is lowered.
+    ("passwd", AT_ONCE): (15, "11.0 s, beside a busy program"),
+    ("signin", AT_ONCE): (8, "4.7 s, beside a busy program"),
+    # A check at a time (T1178): behind one check of each of three other
+    # accounts.
+    ("signin", MANY): (8, "not measured on a runner yet; four checks of 1.0 to 1.65 s"),
     # Above 10 s: the sign-out waits for the write, twice 5 s, before it takes
     # the key away under it.
     ("signout", NEVER): (15, "10.2 s"),

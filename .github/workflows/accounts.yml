@@ -238,7 +238,7 @@ jobs:
           for q in $ct_in; do if [ "$p" = "$q" ]; then ct_ran=1; fi; done
         done
         if [ -n "$ct_ran" ]; then
-          for t in CT1 CT2 CT3 CT4 CT5 CT6 CT7 CT8 CT9 HC1 HC2 HC3 HC4 HC5 HC6; do
+          for t in CT1 CT2 CT3 CT4 CT5 CT6 CT7 CT8 CT9 HC1 HC2 HC3 HC4 HC5 HC6 HC7; do
             grep -q "^$t " out/all-results.txt || missing="$missing $t"
           done
         fi
