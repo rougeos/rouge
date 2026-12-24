@@ -3,12 +3,10 @@ patches=(backdrop-blur-behind-layers.patch)
 with_bench=1
 keep=(build/ci-logs/through_cost-main build/ci-logs/through_cost-patched)
 parts() {
-  echo "reduce transparency was: $(defaults read com.apple.universalaccess reduceTransparency 2>&1 | head -1)"
   defaults write com.apple.universalaccess reduceTransparency -bool false
-  part cost 240 bash -c 'for i in 1 2; do for b in main patched; do build/ci-logs/through_cost-$b 8 | sed "s/^/$b $i /"; done; done'
+  part start 240 bash -c 'for i in 1 2 3 4 5 6; do for b in main patched; do build/ci-logs/through_cost-$b start | sed "s/^/$b $i /"; done; done'
+  part cost 240 bash -c 'for i in 1 2 3; do for b in main patched; do build/ci-logs/through_cost-$b 8 | sed "s/^/$b $i /"; done; done'
   bundle blurLayers.tsx blurLayers.mjs
   KIT_ADDON=$PWD/build/ci-logs/main.node part blur-layers-main 180 bash -c 'python3 kit/packages/components/test/blur_layers.py | sed "s/^/on main: /"'
-  mkdir -p build/ci-logs/blur-layers-main; cp kit/tests/results/blur-layers/*.png build/ci-logs/blur-layers-main/
   part blur-layers 180 python3 kit/packages/components/test/blur_layers.py
-  mkdir -p build/ci-logs/blur-layers; cp kit/tests/results/blur-layers/*.png build/ci-logs/blur-layers/
 }

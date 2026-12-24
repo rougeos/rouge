@@ -100,11 +100,42 @@ fn one(how: &'static str, rounds: usize) {
     );
 }
 
+/// How long the first frames of a window's motion take, after some at rest: what is compiled when
+/// the motion starts shows here. Nothing is warmed at rest, as in our apps.
+fn start() {
+    let gpu = Gpu::headless();
+    let size = ((DESKTOP.0 * SCALE) as u32, (DESKTOP.1 * SCALE) as u32);
+    let target = Offscreen::new(&gpu.device, size.0, size.1);
+    let mut rt = Runtime::new(Desk { how: "rest", tick: 0 }, view, DESKTOP, Env::new(false, SCALE));
+    let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+    let mut took = Vec::new();
+    for tick in 0..40 {
+        rt.update(|s, _| { s.tick = tick; s.how = if tick < 30 { "rest" } else { "fade" }; });
+        rt.frame(tick as f64 / 60.0);
+        let begun = std::time::Instant::now();
+        renderer.set_fade_stops(rt.fade_stops());
+        let paint = rt.paint_buffers_mut();
+        renderer.upload_images(&gpu.device, &gpu.queue, paint.images);
+        renderer.prepare(&gpu.device, &gpu.queue, paint.atlas, paint.instances, size);
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        renderer.draw(&mut encoder, &target.view, rt.clear_color());
+        let cpu = begun.elapsed().as_secs_f64() * 1e3;
+        renderer.submit(&gpu.queue, encoder);
+        gpu.device.poll(rune_gpu::PollType::wait_indefinitely()).expect("the GPU answers");
+        took.push((cpu, begun.elapsed().as_secs_f64() * 1e3));
+    }
+    let ms = |r: std::ops::Range<usize>| took[r].iter().map(|(c, w)| format!("{c:.1}/{w:.1}")).collect::<Vec<_>>().join(" ");
+    println!("start: at rest {} | moving {}", ms(27..30), ms(30..34));
+}
+
 fn main() {
     // As an app's start does.
     rune_render_core::register_wgsl_compiler();
     let args: Vec<String> = std::env::args().collect();
     let rounds: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(12);
+    if args.get(1).is_some_and(|a| a == "start") {
+        return start();
+    }
     let all = ["plain", "rest", "fade", "tilt"];
     if let Some(how) = args.get(2).and_then(|a| all.into_iter().find(|h| h == a)) {
         return one(how, rounds);

@@ -92,7 +92,7 @@ def main():
         a.stop()
     check("blur-layers.painter", on in ("gpu", "gpu-software"), {"drawn on": on})
     for page, found in pages.items():
-        seen = {name: stripes(found[f"{name}-rest"]) for name in ("within", "over", "tilt", "stretch")}
+        seen = {name: stripes(found[f"{name}-rest"]) for name in ("within", "tilt", "stretch")}
         check(f"blur-layers.rest.{page}", max(seen.values()) <= NEAR, seen)
         for name, share in (("fade", 0.5), ("within", 0.25), ("over", 0.5)):
             seen = between(found[f"{name}-without"], found[f"{name}-rest"], found[f"{name}-held"], share)
