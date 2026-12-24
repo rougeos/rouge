@@ -29,6 +29,54 @@ pub enum WaylandIdleEvent {
     Resumed,
 }
 
+/// Testable abstraction over `ext_idle_notifier_v1` notification creation and
+/// destruction.
+pub trait IdleNotifierBackend {
+    type Handle;
+    fn destroy(&mut self, handle: Self::Handle);
+    fn create(&mut self, timeout_ms: u32) -> Self::Handle;
+}
+
+/// Replace any existing idle notification when `keyboard_idle_timeout_sec`
+/// changes (including changing between two non-zero timeouts or disabling with
+/// `0`). Always emits `WaylandIdleEvent::Resumed` so the keyboard never stays
+/// stuck dark after the old notification is destroyed.
+pub fn update_idle_notification<B: IdleNotifierBackend>(
+    backend: &mut B,
+    active: &mut Option<B::Handle>,
+    timeout_sec: u32,
+    events_tx: &mpsc::Sender<WaylandIdleEvent>,
+) {
+    if let Some(old) = active.take() {
+        backend.destroy(old);
+    }
+    *active = if timeout_sec == 0 {
+        None
+    } else {
+        Some(backend.create(timeout_sec.saturating_mul(1_000)))
+    };
+    let _ = events_tx.try_send(WaylandIdleEvent::Resumed);
+}
+
+struct LiveIdleBackend<'a> {
+    notifier: &'a ExtIdleNotifierV1,
+    seat: &'a wl_seat::WlSeat,
+    qh: &'a QueueHandle<IdleClientState>,
+}
+
+impl IdleNotifierBackend for LiveIdleBackend<'_> {
+    type Handle = ExtIdleNotificationV1;
+
+    fn destroy(&mut self, handle: Self::Handle) {
+        handle.destroy();
+    }
+
+    fn create(&mut self, timeout_ms: u32) -> Self::Handle {
+        self.notifier
+            .get_input_idle_notification(timeout_ms, self.seat, self.qh, ())
+    }
+}
+
 struct IdleClientState {
     tx: mpsc::Sender<WaylandIdleEvent>,
 }
@@ -180,13 +228,12 @@ async fn run_wayland_idle(
                     }
                     return Ok(());
                 };
-                if let Some(old) = active_notif.take() {
-                    old.destroy();
-                }
-                active_notif = create_notification(&notifier, &seat, &qh, timeout_sec);
-                if timeout_sec == 0 {
-                    let _ = events_tx.try_send(WaylandIdleEvent::Resumed);
-                }
+                let mut backend = LiveIdleBackend {
+                    notifier: &notifier,
+                    seat: &seat,
+                    qh: &qh,
+                };
+                update_idle_notification(&mut backend, &mut active_notif, timeout_sec, &events_tx);
                 conn.flush()
                     .map_err(|e| format!("flush on timeout update: {e}"))?;
             }

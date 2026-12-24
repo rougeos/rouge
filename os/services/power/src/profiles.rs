@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Strict declarative hardware profile schema, validation, machine discovery,
-//! and generic linear fallback.
+//! Strict declarative hardware profile schema (pure whole-number JSON),
+//! validation, machine discovery, and generic linear fallback.
 //!
-//! Hardware profiles live under `/usr/share/rouge/variants/*/power` and
-//! `/usr/share/rouge/power/profiles`. Per-user preferences stay strictly
+//! Hardware profiles (`*.json`) live under `/usr/share/rouge/variants/*/power`
+//! and `/usr/share/rouge/power/profiles`. Per-user preferences stay strictly
 //! outside hardware profiles.
 
 use std::collections::HashSet;
@@ -12,7 +12,8 @@ use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use crate::toml::{self, TomlTable};
+use serde::de::{self, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 
 pub const MAX_PROFILE_BYTES: usize = 64 * 1024;
 pub const MAX_DT_BYTES: usize = 64 * 1024;
@@ -21,57 +22,20 @@ pub const MAX_SYSFS_NAME_LEN: usize = 64;
 pub const MAX_CURVE_POINTS: usize = 32;
 pub const BPS_MAX: u16 = 10_000;
 pub const MLUX_PER_LUX: u64 = 1_000;
+/// Generic display minimum brightness floor (5.00% == 500 bps) used when no
+/// hardware profile display section specifies a higher floor.
+pub const GENERIC_DISPLAY_MIN_BPS: u16 = 500;
 
 pub const DEFAULT_VARIANTS_ROOT: &str = "/usr/share/rouge/variants";
 pub const DEFAULT_PROFILES_DIR: &str = "/usr/share/rouge/power/profiles";
 pub const SYSFS_DT_COMPATIBLE: &str = "/sys/firmware/devicetree/base/compatible";
 pub const SYSFS_DMI_PRODUCT_NAME: &str = "/sys/class/dmi/id/product_name";
 
-const TOP_FIELDS: &[&str] = &[
-    "id",
-    "model_name",
-    "compatibles",
-    "devices",
-    "sampling",
-    "keyboard",
-    "display",
-];
-const DEVICE_FIELDS: &[&str] = &["kbd_led_name", "panel_backlight_name", "als_iio_name"];
-const SAMPLING_FIELDS: &[&str] = &[
-    "poll_interval_ms",
-    "als_smoothing_num",
-    "als_smoothing_den",
-    "lux_hysteresis_pct",
-    "lux_hysteresis_min_lux",
-    "min_change_interval_ms",
-];
-const KEYBOARD_FIELDS: &[&str] = &[
-    "bright_off_lux",
-    "bright_on_lux",
-    "default_idle_timeout_sec",
-    "fade_in_ms",
-    "fade_out_ms",
-    "ramp_ms",
-    "min_visible_pct",
-    "curve",
-];
-const DISPLAY_FIELDS: &[&str] = &[
-    "enabled_by_default",
-    "fade_ms",
-    "min_brightness_pct",
-    "max_brightness_pct",
-    "lux_hysteresis_pct",
-    "lux_hysteresis_min_lux",
-    "min_change_interval_ms",
-    "curve",
-];
-const CURVE_POINT_FIELDS: &[&str] = &["lux", "brightness_pct"];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CurvePoint {
-    /// Ambient illuminance in millilux (`1 lux = 1000 mlux`).
+    /// Ambient illuminance in integer millilux (`1 lux = 1000 mlux`).
     pub lux_mlux: u64,
-    /// Target brightness in basis points (`0..=10_000`, where `10_000 == 100.00%`).
+    /// Target brightness in integer basis points (`0..=10_000`, where `10_000 == 100.00%`).
     pub brightness_bps: u16,
 }
 
@@ -130,6 +94,146 @@ pub struct HardwareProfile {
     pub display: Option<DisplayCurveConfig>,
 }
 
+/// Generate a strict object-only `serde::Deserialize` implementation that
+/// rejects unknown fields, duplicate keys, array-form structs, null values,
+/// and missing required fields.
+macro_rules! impl_strict_json_object {
+    (
+        $ty:ident, $expecting:literal {
+            req: [ $( $req_field:ident : $req_ty:ty ),* $(,)? ],
+            opt: [ $( $opt_field:ident : $opt_ty:ty ),* $(,)? ]
+        }
+    ) => {
+        impl<'de> Deserialize<'de> for $ty {
+            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                struct V;
+                impl<'de> Visitor<'de> for V {
+                    type Value = $ty;
+
+                    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                        f.write_str($expecting)
+                    }
+
+                    fn visit_map<A: MapAccess<'de>>(
+                        self,
+                        mut map: A,
+                    ) -> Result<$ty, A::Error> {
+                        const FIELDS: &[&str] = &[
+                            $( stringify!($req_field), )*
+                            $( stringify!($opt_field), )*
+                        ];
+                        $( let mut $req_field: Option<$req_ty> = None; )*
+                        $( let mut $opt_field: Option<$opt_ty> = None; )*
+
+                        while let Some(key) = map.next_key::<String>()? {
+                            match key.as_str() {
+                                $(
+                                    stringify!($req_field) => {
+                                        if $req_field.is_some() {
+                                            return Err(de::Error::duplicate_field(stringify!($req_field)));
+                                        }
+                                        $req_field = Some(map.next_value::<$req_ty>()?);
+                                    }
+                                )*
+                                $(
+                                    stringify!($opt_field) => {
+                                        if $opt_field.is_some() {
+                                            return Err(de::Error::duplicate_field(stringify!($opt_field)));
+                                        }
+                                        $opt_field = Some(map.next_value::<$opt_ty>()?);
+                                    }
+                                )*
+                                _ => return Err(de::Error::unknown_field(&key, FIELDS)),
+                            }
+                        }
+
+                        Ok($ty {
+                            $(
+                                $req_field: $req_field.ok_or_else(|| {
+                                    de::Error::missing_field(stringify!($req_field))
+                                })?,
+                            )*
+                            $( $opt_field, )*
+                        })
+                    }
+                }
+                d.deserialize_map(V)
+            }
+        }
+    };
+}
+
+impl_strict_json_object!(CurvePoint, "a curve point JSON object" {
+    req: [
+        lux_mlux: u64,
+        brightness_bps: u16,
+    ],
+    opt: []
+});
+
+impl_strict_json_object!(DeviceNames, "a devices JSON object" {
+    req: [],
+    opt: [
+        kbd_led_name: String,
+        panel_backlight_name: String,
+        als_iio_name: String,
+    ]
+});
+
+impl_strict_json_object!(SamplingConfig, "a sampling JSON object" {
+    req: [
+        poll_interval_ms: u64,
+        als_smoothing_num: u32,
+        als_smoothing_den: u32,
+        lux_hysteresis_pct: u16,
+        lux_hysteresis_min_mlux: u64,
+        min_change_interval_ms: u64,
+    ],
+    opt: []
+});
+
+impl_strict_json_object!(KeyboardCurveConfig, "a keyboard curve JSON object" {
+    req: [
+        bright_off_mlux: u64,
+        bright_on_mlux: u64,
+        default_idle_timeout_sec: u32,
+        fade_in_ms: u64,
+        fade_out_ms: u64,
+        ramp_ms: u64,
+        min_visible_bps: u16,
+        curve: Vec<CurvePoint>,
+    ],
+    opt: []
+});
+
+impl_strict_json_object!(DisplayCurveConfig, "a display curve JSON object" {
+    req: [
+        enabled_by_default: bool,
+        fade_ms: u64,
+        min_brightness_bps: u16,
+        max_brightness_bps: u16,
+        lux_hysteresis_pct: u16,
+        lux_hysteresis_min_mlux: u64,
+        min_change_interval_ms: u64,
+        curve: Vec<CurvePoint>,
+    ],
+    opt: []
+});
+
+impl_strict_json_object!(HardwareProfile, "a hardware profile JSON object" {
+    req: [
+        id: String,
+        model_name: String,
+        compatibles: Vec<String>,
+        devices: DeviceNames,
+        sampling: SamplingConfig,
+    ],
+    opt: [
+        keyboard: KeyboardCurveConfig,
+        display: DisplayCurveConfig,
+    ]
+});
+
 pub fn validate_sysfs_name(name: &str, field: &str) -> Result<(), String> {
     if name.is_empty() || name.len() > MAX_SYSFS_NAME_LEN {
         return Err(format!("{field} must be 1..={MAX_SYSFS_NAME_LEN} bytes"));
@@ -146,34 +250,31 @@ pub fn validate_sysfs_name(name: &str, field: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn parse_curve_points(tbl: &TomlTable, ctx: &str) -> Result<Vec<CurvePoint>, String> {
-    let rows = tbl.get_table_array("curve")?;
-    let mut points = Vec::with_capacity(rows.len());
-    for (i, row) in rows.iter().enumerate() {
-        row.require_known_fields(CURVE_POINT_FIELDS, &format!("{ctx}.curve[{i}]"))?;
-        points.push(CurvePoint {
-            lux_mlux: row.get_fixed_u64("lux", 3)?,
-            brightness_bps: row.get_fixed_u16("brightness_pct", 2, BPS_MAX)?,
-        });
-    }
-    Ok(points)
-}
-
 impl HardwareProfile {
-    pub fn from_toml_str(src: &str) -> Result<Self, String> {
+    pub fn from_json_str(src: &str) -> Result<Self, String> {
         if src.len() > MAX_PROFILE_BYTES {
             return Err(format!("profile exceeds {MAX_PROFILE_BYTES} bytes"));
         }
-        let root = toml::parse(src).map_err(|e| e.to_string())?;
-        Self::from_toml_table(&root)
+        let profile: Self =
+            serde_json::from_str(src).map_err(|e| format!("invalid profile JSON: {e}"))?;
+        profile.validate()?;
+        Ok(profile)
     }
 
-    pub fn from_toml_file(path: &Path) -> Result<Self, String> {
+    pub fn from_json_file(path: &Path) -> Result<Self, String> {
         let bytes = read_regular_file_bounded(path, MAX_PROFILE_BYTES)?;
         let text =
             String::from_utf8(bytes).map_err(|_| format!("{} not UTF-8", path.display()))?;
-        Self::from_toml_str(&text)
+        Self::from_json_str(&text)
             .map_err(|e| format!("invalid profile {}: {e}", path.display()))
+    }
+
+    /// Minimum display brightness floor in basis points (never black screen).
+    pub fn display_min_brightness_bps(&self) -> u16 {
+        self.display
+            .as_ref()
+            .map(|d| d.min_brightness_bps)
+            .unwrap_or(GENERIC_DISPLAY_MIN_BPS)
     }
 
     /// Generic linear fallback when no hardware-specific profile matches.
@@ -199,7 +300,7 @@ impl HardwareProfile {
         let display = panel_backlight_name.as_ref().map(|_| DisplayCurveConfig {
             enabled_by_default: false,
             fade_ms: 800,
-            min_brightness_bps: 600,
+            min_brightness_bps: GENERIC_DISPLAY_MIN_BPS,
             max_brightness_bps: BPS_MAX,
             lux_hysteresis_pct: 18,
             lux_hysteresis_min_mlux: 5_000,
@@ -233,76 +334,7 @@ impl HardwareProfile {
         }
     }
 
-    fn from_toml_table(root: &TomlTable) -> Result<Self, String> {
-        root.require_known_fields(TOP_FIELDS, "profile")?;
-
-        let dev_tbl = root.get_table("devices")?;
-        dev_tbl.require_known_fields(DEVICE_FIELDS, "devices")?;
-        let devices = DeviceNames {
-            kbd_led_name: dev_tbl.get_optional_str("kbd_led_name")?,
-            panel_backlight_name: dev_tbl.get_optional_str("panel_backlight_name")?,
-            als_iio_name: dev_tbl.get_optional_str("als_iio_name")?,
-        };
-
-        let samp_tbl = root.get_table("sampling")?;
-        samp_tbl.require_known_fields(SAMPLING_FIELDS, "sampling")?;
-        let sampling = SamplingConfig {
-            poll_interval_ms: samp_tbl.get_u64("poll_interval_ms")?,
-            als_smoothing_num: samp_tbl.get_u32("als_smoothing_num")?,
-            als_smoothing_den: samp_tbl.get_u32("als_smoothing_den")?,
-            lux_hysteresis_pct: samp_tbl.get_u16("lux_hysteresis_pct")?,
-            lux_hysteresis_min_mlux: samp_tbl.get_fixed_u64("lux_hysteresis_min_lux", 3)?,
-            min_change_interval_ms: samp_tbl.get_u64("min_change_interval_ms")?,
-        };
-
-        let keyboard = match root.get_optional_table("keyboard")? {
-            Some(kt) => {
-                kt.require_known_fields(KEYBOARD_FIELDS, "keyboard")?;
-                Some(KeyboardCurveConfig {
-                    bright_off_mlux: kt.get_fixed_u64("bright_off_lux", 3)?,
-                    bright_on_mlux: kt.get_fixed_u64("bright_on_lux", 3)?,
-                    default_idle_timeout_sec: kt.get_u32("default_idle_timeout_sec")?,
-                    fade_in_ms: kt.get_u64("fade_in_ms")?,
-                    fade_out_ms: kt.get_u64("fade_out_ms")?,
-                    ramp_ms: kt.get_u64("ramp_ms")?,
-                    min_visible_bps: kt.get_fixed_u16("min_visible_pct", 2, BPS_MAX)?,
-                    curve: parse_curve_points(kt, "keyboard")?,
-                })
-            }
-            None => None,
-        };
-
-        let display = match root.get_optional_table("display")? {
-            Some(dt) => {
-                dt.require_known_fields(DISPLAY_FIELDS, "display")?;
-                Some(DisplayCurveConfig {
-                    enabled_by_default: dt.get_bool("enabled_by_default")?,
-                    fade_ms: dt.get_u64("fade_ms")?,
-                    min_brightness_bps: dt.get_fixed_u16("min_brightness_pct", 2, BPS_MAX)?,
-                    max_brightness_bps: dt.get_fixed_u16("max_brightness_pct", 2, BPS_MAX)?,
-                    lux_hysteresis_pct: dt.get_u16("lux_hysteresis_pct")?,
-                    lux_hysteresis_min_mlux: dt.get_fixed_u64("lux_hysteresis_min_lux", 3)?,
-                    min_change_interval_ms: dt.get_u64("min_change_interval_ms")?,
-                    curve: parse_curve_points(dt, "display")?,
-                })
-            }
-            None => None,
-        };
-
-        let profile = Self {
-            id: root.get_str("id")?.to_string(),
-            model_name: root.get_str("model_name")?.to_string(),
-            compatibles: root.get_string_array("compatibles")?,
-            devices,
-            sampling,
-            keyboard,
-            display,
-        };
-        profile.validate()?;
-        Ok(profile)
-    }
-
-    /// Strict validation for loaded TOML hardware profiles (requires at least
+    /// Strict validation for loaded JSON hardware profiles (requires at least
     /// one configured channel).
     pub fn validate(&self) -> Result<(), String> {
         self.validate_common()?;
@@ -310,7 +342,7 @@ impl HardwareProfile {
             return Err("profile must define kbd_led_name and/or panel_backlight_name".into());
         }
         if self.keyboard.is_none() && self.display.is_none() {
-            return Err("profile must define [keyboard] and/or [display]".into());
+            return Err("profile must define keyboard and/or display".into());
         }
         Ok(())
     }
@@ -372,10 +404,10 @@ impl HardwareProfile {
 
         if let Some(ref k) = self.keyboard {
             if self.devices.kbd_led_name.is_none() {
-                return Err("[keyboard] requires devices.kbd_led_name".into());
+                return Err("keyboard requires devices.kbd_led_name".into());
             }
             if k.bright_off_mlux == 0 || k.bright_on_mlux >= k.bright_off_mlux {
-                return Err("keyboard requires 0 <= bright_on_lux < bright_off_lux".into());
+                return Err("keyboard requires 0 <= bright_on_mlux < bright_off_mlux".into());
             }
             if k.default_idle_timeout_sec > 3_600 {
                 return Err("keyboard.default_idle_timeout_sec exceeds 3600".into());
@@ -384,14 +416,14 @@ impl HardwareProfile {
                 return Err("keyboard fade/ramp durations exceed 10000 ms".into());
             }
             if k.min_visible_bps > 5_000 {
-                return Err("keyboard.min_visible_pct exceeds 50%".into());
+                return Err("keyboard.min_visible_bps exceeds 5000".into());
             }
             validate_curve(&k.curve, "keyboard.curve", false, 0, BPS_MAX)?;
         }
 
         if let Some(ref d) = self.display {
             if self.devices.panel_backlight_name.is_none() {
-                return Err("[display] requires devices.panel_backlight_name".into());
+                return Err("display requires devices.panel_backlight_name".into());
             }
             if d.fade_ms > 10_000 {
                 return Err("display.fade_ms exceeds 10000 ms".into());
@@ -401,7 +433,7 @@ impl HardwareProfile {
                 || d.max_brightness_bps > BPS_MAX
             {
                 return Err(
-                    "display brightness bounds must satisfy 1.0% <= min <= max <= 100.0%".into(),
+                    "display brightness bounds must satisfy 100 <= min <= max <= 10000 bps".into(),
                 );
             }
             if d.lux_hysteresis_pct > 100 || d.lux_hysteresis_min_mlux > 100_000_000 {
@@ -443,11 +475,11 @@ fn validate_curve(
         if i > 0 {
             let prev = points[i - 1];
             if p.lux_mlux <= prev.lux_mlux {
-                return Err(format!("{ctx} lux values must be strictly ascending"));
+                return Err(format!("{ctx} lux_mlux values must be strictly ascending"));
             }
             if require_non_decreasing && p.brightness_bps < prev.brightness_bps {
                 return Err(format!(
-                    "{ctx} brightness values must be monotonically non-decreasing"
+                    "{ctx} brightness_bps values must be monotonically non-decreasing"
                 ));
             }
         }
@@ -564,13 +596,13 @@ pub fn load_profiles_from_dirs(
         let mut paths = Vec::new();
         for e in fs::read_dir(dir).map_err(|e| format!("list {}: {e}", dir.display()))? {
             let p = e.map_err(|e| format!("read {}: {e}", dir.display()))?.path();
-            if p.extension().and_then(|s| s.to_str()) == Some("toml") {
+            if p.extension().and_then(|s| s.to_str()) == Some("json") {
                 paths.push(p);
             }
         }
         paths.sort();
         for p in paths {
-            let loaded = HardwareProfile::from_toml_file(&p)?;
+            let loaded = HardwareProfile::from_json_file(&p)?;
             if !seen.insert(loaded.id.clone()) {
                 return Err(format!(
                     "duplicate profile id '{}' in {}",

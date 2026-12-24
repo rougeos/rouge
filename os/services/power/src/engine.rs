@@ -28,6 +28,9 @@ use crate::state::PersistedState;
 pub const FADE_STEP_MS: u64 = 25;
 /// Minimum rate-limiting interval for automatic ALS updates (`>= 1200 ms`).
 pub const MIN_RATE_LIMIT_MS: u64 = 1_200;
+/// Maximum time at startup with `auto_brightness == true` to hold the display's
+/// initial sysfs brightness waiting for the first calibrated ALS reading.
+pub const INITIAL_ALS_WAIT_MS: u64 = 3_000;
 
 /// Evaluates a validated piecewise-linear lux-to-brightness curve using exact
 /// integer arithmetic (zero floats).
@@ -339,6 +342,8 @@ pub struct PowerEngine {
     lid_closed: bool,
     keyboard_idle: bool,
     kbd_bright_suppressed: bool,
+    awaiting_initial_als: bool,
+    startup_ms: u64,
 }
 
 impl PowerEngine {
@@ -353,11 +358,10 @@ impl PowerEngine {
         profile.validate_for_runtime()?;
         persisted.validate()?;
         let prefs = persisted.preferences().sanitized();
-        let kbd_initial_target = if lid_closed {
-            0
-        } else {
-            persisted.keyboard_manual_bps
-        };
+        let disp_min = profile.display_min_brightness_bps();
+        let display_manual_bps = persisted.display_manual_bps.clamp(disp_min, BPS_MAX);
+        let keyboard_manual_bps = persisted.keyboard_manual_bps.min(BPS_MAX);
+        let kbd_initial_target = if lid_closed { 0 } else { keyboard_manual_bps };
         let kbd = ChannelRuntime::new(
             "leds",
             profile.devices.kbd_led_name.clone(),
@@ -366,19 +370,35 @@ impl PowerEngine {
             kbd_initial_target,
             start_ms,
         );
+
+        // When auto_brightness is enabled at startup and we know the panel's
+        // current sysfs level, hold that initial level untouched until either
+        // the first calibrated ALS reading arrives or ALS reports no_data /
+        // unavailable / 3 s elapses.
+        let panel_available = profile.devices.panel_backlight_name.is_some()
+            && caps.panel_max_brightness.is_some_and(|m| m > 0);
+        let awaiting_initial_als =
+            prefs.auto_brightness && panel_available && caps.panel_initial_raw.is_some();
+        let disp_initial_target = if awaiting_initial_als {
+            let max_b = caps.panel_max_brightness.unwrap();
+            let raw = caps.panel_initial_raw.unwrap().min(max_b);
+            raw_to_bps(raw, max_b)
+        } else {
+            display_manual_bps
+        };
         let disp = ChannelRuntime::new(
             "backlight",
             profile.devices.panel_backlight_name.clone(),
             caps.panel_max_brightness,
             caps.panel_initial_raw,
-            persisted.display_manual_bps,
+            disp_initial_target,
             start_ms,
         );
         Ok(Self {
             profile,
             prefs,
-            display_manual_bps: persisted.display_manual_bps.min(BPS_MAX),
-            keyboard_manual_bps: persisted.keyboard_manual_bps.min(BPS_MAX),
+            display_manual_bps,
+            keyboard_manual_bps,
             kbd,
             disp,
             sensor_state: SensorState::Unavailable,
@@ -387,7 +407,42 @@ impl PowerEngine {
             lid_closed,
             keyboard_idle: false,
             kbd_bright_suppressed: false,
+            awaiting_initial_als,
+            startup_ms: start_ms,
         })
+    }
+
+    pub fn display_min_bps(&self) -> u16 {
+        self.profile.display_min_brightness_bps()
+    }
+
+    pub fn clamp_level(&self, target: Target, level_bps: u16) -> u16 {
+        match target {
+            Target::Display => level_bps.clamp(self.display_min_bps(), BPS_MAX),
+            Target::Keyboard => level_bps.min(BPS_MAX),
+        }
+    }
+
+    /// Deadline (in `now_ms` units) after which startup stops holding the
+    /// initial sysfs display level if no ALS event arrived. Returns `None` once
+    /// resolved so there is zero periodic timer at rest.
+    pub fn initial_als_deadline_ms(&self) -> Option<u64> {
+        if self.awaiting_initial_als {
+            Some(self.startup_ms.saturating_add(INITIAL_ALS_WAIT_MS))
+        } else {
+            None
+        }
+    }
+
+    /// Called if `INITIAL_ALS_WAIT_MS` elapses at startup without any ALS
+    /// reading or unavailability notice: fades smoothly to `display_manual_bps`.
+    pub fn on_initial_als_timeout(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
+        if !self.awaiting_initial_als {
+            return Vec::new();
+        }
+        self.awaiting_initial_als = false;
+        self.apply_als_fallback(now_ms);
+        self.flush_writes(now_ms)
     }
 
     pub fn preferences(&self) -> Preferences {
@@ -538,6 +593,8 @@ impl PowerEngine {
     }
 
     /// Precedence 4: User sets explicit brightness via Varlink `SetBrightness`.
+    /// Display brightness is always clamped to `[display_min_bps, 10000]` so
+    /// the screen never goes black; keyboard brightness may still reach `0`.
     /// Returns the resulting effective level in basis points and any immediate
     /// hardware writes.
     pub fn set_brightness(
@@ -546,9 +603,10 @@ impl PowerEngine {
         level_bps: u16,
         now_ms: u64,
     ) -> (u16, Vec<BrightnessWrite>) {
-        let level = level_bps.min(BPS_MAX);
+        let level = self.clamp_level(target, level_bps);
         match target {
             Target::Display => {
+                self.awaiting_initial_als = false;
                 self.display_manual_bps = level;
                 if self.prefs.auto_brightness && self.display_auto_capable() {
                     self.disp.override_active = true;
@@ -584,19 +642,21 @@ impl PowerEngine {
     }
 
     /// Preview the target basis-point level that `step_brightness` will apply,
-    /// allowing callers to persist `state.json` BEFORE mutating in-memory state.
+    /// clamping display to `[display_min_bps, 10000]` and keyboard to `0..=10000`.
     pub fn preview_step_level(&self, target: Target, delta_bps: i16) -> u16 {
-        let base = match target {
-            Target::Display => self.disp.fade_target_bps,
+        let (base, min_bps) = match target {
+            Target::Display => (self.disp.fade_target_bps, self.display_min_bps()),
             Target::Keyboard => {
-                if self.lid_closed || self.keyboard_idle {
+                let b = if self.lid_closed || self.keyboard_idle {
                     self.compute_keyboard_awake_target()
                 } else {
                     self.kbd.fade_target_bps
-                }
+                };
+                (b, 0)
             }
         };
-        (i32::from(base) + i32::from(delta_bps)).clamp(0, i32::from(BPS_MAX)) as u16
+        (i32::from(base) + i32::from(delta_bps))
+            .clamp(i32::from(min_bps), i32::from(BPS_MAX)) as u16
     }
 
     /// Precedence 4: Relative brightness adjustment (`StepBrightness`).
@@ -619,11 +679,16 @@ impl PowerEngine {
     ) -> Vec<BrightnessWrite> {
         if let Some(enabled) = auto_brightness {
             self.prefs.auto_brightness = enabled;
+            if !enabled {
+                self.awaiting_initial_als = false;
+            }
             self.disp.override_active = false;
             self.disp.override_anchor_mlux = None;
-            let fade = self.profile.display.as_ref().map(|d| d.fade_ms).unwrap_or(0);
-            let disp_target = self.compute_display_target();
-            self.disp.set_target(disp_target, fade, now_ms);
+            if !self.awaiting_initial_als {
+                let fade = self.profile.display.as_ref().map(|d| d.fade_ms).unwrap_or(0);
+                let disp_target = self.compute_display_target();
+                self.disp.set_target(disp_target, fade, now_ms);
+            }
 
             self.kbd.override_active = false;
             self.kbd.override_anchor_mlux = None;
@@ -639,8 +704,12 @@ impl PowerEngine {
             }
         }
         if let Some(timeout) = keyboard_idle_timeout_sec {
+            let prev_timeout = self.prefs.keyboard_idle_timeout_sec;
             self.prefs.keyboard_idle_timeout_sec = timeout.min(MAX_IDLE_TIMEOUT_SEC);
-            if self.prefs.keyboard_idle_timeout_sec == 0 && self.keyboard_idle {
+            if (self.prefs.keyboard_idle_timeout_sec == 0
+                || self.prefs.keyboard_idle_timeout_sec != prev_timeout)
+                && self.keyboard_idle
+            {
                 self.keyboard_idle = false;
                 if !self.lid_closed {
                     let fade_in = self
@@ -659,6 +728,7 @@ impl PowerEngine {
 
     /// Precedence 5: Ambient light sensor delivered a calibrated millilux reading.
     pub fn on_als_lux_mlux(&mut self, raw_mlux: u64, now_ms: u64) -> Vec<BrightnessWrite> {
+        self.awaiting_initial_als = false;
         let smoothed = smooth_ema_mlux(
             self.smoothed_mlux,
             raw_mlux,
@@ -674,6 +744,7 @@ impl PowerEngine {
 
     /// Ambient light sensor timed out or returned no data (`ReleaseLight` done).
     pub fn on_als_no_data(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
+        self.awaiting_initial_als = false;
         self.sensor_state = SensorState::NoData;
         self.smoothed_mlux = None;
         self.kbd_bright_suppressed = false;
@@ -683,6 +754,7 @@ impl PowerEngine {
 
     /// No ambient light sensor present (`HasAmbientLight == false`).
     pub fn on_als_unavailable(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
+        self.awaiting_initial_als = false;
         self.sensor_state = SensorState::Unavailable;
         self.smoothed_mlux = None;
         self.kbd_bright_suppressed = false;
@@ -697,7 +769,9 @@ impl PowerEngine {
         if let Some(w) = self.kbd.advance_fade(now_ms, self.session_active) {
             writes.push(w);
         }
-        if let Some(w) = self.disp.advance_fade(now_ms, self.session_active) {
+        if !self.awaiting_initial_als
+            && let Some(w) = self.disp.advance_fade(now_ms, self.session_active)
+        {
             writes.push(w);
         }
         writes
@@ -717,7 +791,9 @@ impl PowerEngine {
 
     fn apply_als_fallback(&mut self, now_ms: u64) {
         let fade = self.profile.display.as_ref().map(|d| d.fade_ms).unwrap_or(0);
-        self.disp.set_target(self.display_manual_bps, fade, now_ms);
+        let disp_floor = self.display_min_bps();
+        self.disp
+            .set_target(self.display_manual_bps.clamp(disp_floor, BPS_MAX), fade, now_ms);
         if !self.lid_closed && !self.keyboard_idle {
             let ramp = self
                 .profile
@@ -888,6 +964,7 @@ impl PowerEngine {
                 .unwrap_or(0);
             return self.compute_display_auto_target(cfg, lux);
         }
-        self.display_manual_bps.min(BPS_MAX)
+        self.display_manual_bps
+            .clamp(self.display_min_bps(), BPS_MAX)
     }
 }

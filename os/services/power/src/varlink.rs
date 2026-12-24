@@ -46,7 +46,7 @@ pub const READ_TIMEOUT: Duration = Duration::from_secs(5);
 pub const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const PER_UID_SLOTS: usize = 16;
 pub const TOTAL_SLOTS: usize = 32;
-pub const MAX_SUBSCRIBERS: usize = 16;
+pub const MAX_SUBSCRIBERS: usize = 8;
 pub const SUBSCRIBE_MIN_INTERVAL: Duration = Duration::from_millis(100);
 
 pub const NOT_ALLOWED_JSON: &str =
@@ -798,10 +798,18 @@ pub async fn serve_subscriber(
     }
     let mut last_sent = tokio::time::Instant::now();
     let mut last_snapshot = initial;
+    let mut scratch = [0u8; 16];
 
     loop {
         tokio::select! {
             _ = shutdown_rx.changed() => return,
+            read_res = stream.read(&mut scratch) => {
+                // Any EOF (Ok(0)), error (Err(_)), or unexpected client bytes
+                // after Subscribe ends the stream immediately so both the
+                // subscriber permit and Slots guard are released at once.
+                let _ = read_res;
+                return;
+            }
             changed = state_rx.changed() => {
                 if changed.is_err() {
                     return;
@@ -816,6 +824,10 @@ pub async fn serve_subscriber(
             let wait = min_interval - elapsed;
             tokio::select! {
                 _ = shutdown_rx.changed() => return,
+                read_res = stream.read(&mut scratch) => {
+                    let _ = read_res;
+                    return;
+                }
                 _ = tokio::time::sleep(wait) => {}
             }
         }

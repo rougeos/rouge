@@ -11,7 +11,7 @@ use std::path::Path;
 use crate::profiles::validate_sysfs_name;
 
 const SYS_CLASS_ROOT: &str = "/sys/class";
-const MAX_SYSFS_INT_BYTES: usize = 64;
+const MAX_SYSFS_LINE_BYTES: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscoveredChannel {
@@ -27,8 +27,10 @@ pub struct DiscoveredDevices {
 }
 
 /// Discover display backlight and keyboard LED devices from `/sys/class`.
-/// Matches profile device names first, then falls back to deterministic sorted
-/// generic discovery (`backlight/*`, `leds/*kbd_backlight`).
+/// Matches profile device names first, then falls back to deterministic
+/// discovery (`backlight/*` ranked by `type`: `firmware` < `platform` < `raw`
+/// < other/missing, tie-broken alphabetically; `leds/*kbd_backlight` sorted
+/// alphabetically).
 pub fn discover(
     preferred_panel: Option<&str>,
     preferred_kbd: Option<&str>,
@@ -46,19 +48,36 @@ pub fn discover_in(
         &sys_class_root.join("backlight"),
         preferred_panel,
         |_| true,
+        backlight_type_rank,
     );
     let keyboard = discover_channel(
         &sys_class_root.join("leds"),
         preferred_kbd,
         |name| name.ends_with("kbd_backlight"),
+        |_, _| 0,
     );
     DiscoveredDevices { panel, keyboard }
+}
+
+/// Rank `/sys/class/backlight/<name>/type`:
+/// `firmware` (0) < `platform` (1) < `raw` (2) < other/missing (3).
+fn backlight_type_rank(class_dir: &Path, name: &str) -> u8 {
+    let Some(kind) = read_trimmed_file(&class_dir.join(name).join("type")) else {
+        return 3;
+    };
+    match kind.as_str() {
+        "firmware" => 0,
+        "platform" => 1,
+        "raw" => 2,
+        _ => 3,
+    }
 }
 
 fn discover_channel(
     class_dir: &Path,
     preferred: Option<&str>,
     generic_filter: impl Fn(&str) -> bool,
+    rank_fn: impl Fn(&Path, &str) -> u8,
 ) -> Option<DiscoveredChannel> {
     if let Some(name) = preferred
         && validate_sysfs_name(name, "preferred_device").is_ok()
@@ -68,17 +87,18 @@ fn discover_channel(
     }
 
     let entries = fs::read_dir(class_dir).ok()?;
-    let mut names = Vec::new();
+    let mut candidates: Vec<(u8, String)> = Vec::new();
     for entry in entries.flatten() {
         if let Some(name) = entry.file_name().to_str()
             && validate_sysfs_name(name, "sysfs_device").is_ok()
             && generic_filter(name)
         {
-            names.push(name.to_string());
+            let rank = rank_fn(class_dir, name);
+            candidates.push((rank, name.to_string()));
         }
     }
-    names.sort();
-    for name in names {
+    candidates.sort();
+    for (_, name) in candidates {
         if let Some(ch) = probe_device(class_dir, &name) {
             return Some(ch);
         }
@@ -100,15 +120,19 @@ fn probe_device(class_dir: &Path, name: &str) -> Option<DiscoveredChannel> {
     })
 }
 
-fn read_u32_file(path: &Path) -> Option<u32> {
+fn read_trimmed_file(path: &Path) -> Option<String> {
     let file = File::open(path).ok()?;
     let mut buf = Vec::new();
-    file.take(MAX_SYSFS_INT_BYTES as u64 + 1)
+    file.take(MAX_SYSFS_LINE_BYTES as u64 + 1)
         .read_to_end(&mut buf)
         .ok()?;
-    if buf.len() > MAX_SYSFS_INT_BYTES {
+    if buf.len() > MAX_SYSFS_LINE_BYTES {
         return None;
     }
     let text = std::str::from_utf8(&buf).ok()?.trim();
-    text.parse::<u32>().ok()
+    Some(text.to_string())
+}
+
+fn read_u32_file(path: &Path) -> Option<u32> {
+    read_trimmed_file(path)?.parse::<u32>().ok()
 }

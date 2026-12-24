@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! `rouge-power` binary entry point.
 //!
-//! Runs on a single-threaded Tokio `current_thread` runtime with an on-demand
-//! fade timer (zero periodic wakeups while steady), clean SIGTERM/SIGINT
-//! shutdown, and Varlink socket cleanup on exit.
+//! Runs on a single-threaded Tokio `current_thread` runtime with on-demand
+//! timers only (zero periodic wakeups while steady, zero busy-spin when
+//! optional event channels close), debounced non-blocking brightness saves,
+//! clean SIGTERM/SIGINT shutdown with state flush, and Varlink socket cleanup.
 
 #![forbid(unsafe_code)]
 
@@ -15,19 +16,19 @@ use std::time::{Duration, Instant};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, watch};
 
-use rouge_power::engine::{
-    BrightnessWrite, HardwareCapabilities, PowerEngine, Target,
-};
+use rouge_power::engine::{BrightnessWrite, HardwareCapabilities, PowerEngine};
 use rouge_power::logind::{
     LiveBrightnessSink, LogindEvent, LogindWriter, NoopSink, WriteOutcome, connect_logind,
 };
 use rouge_power::policy::{self, MAX_IDLE_TIMEOUT_SEC, Preferences};
 use rouge_power::profiles::{
-    self, BPS_MAX, HardwareProfile, default_profile_dirs, load_profiles_from_dirs, match_profile,
+    self, HardwareProfile, default_profile_dirs, load_profiles_from_dirs, match_profile,
     read_system_machine_ids,
 };
 use rouge_power::sensor::{SensorEvent, spawn_sensor_task};
-use rouge_power::state::{CommitError, PersistedState, StateStore, resolve_state_dir};
+use rouge_power::state::{
+    CommitError, DebouncedStateSaver, PersistedState, StateStore, resolve_state_dir,
+};
 use rouge_power::sysfs;
 use rouge_power::varlink::{
     self, INTERFACE, IncomingCommand, VarlinkRequest, bind_socket, effective_reply_json,
@@ -45,6 +46,13 @@ fn main() -> ExitCode {
     runtime.block_on(run())
 }
 
+async fn recv_opt<T>(rx: &mut Option<mpsc::Receiver<T>>) -> Option<T> {
+    match rx {
+        Some(r) => r.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
 async fn run() -> ExitCode {
     let start_instant = Instant::now();
     let now_ms = || start_instant.elapsed().as_millis() as u64;
@@ -59,7 +67,8 @@ async fn run() -> ExitCode {
         }
     };
 
-    // 2. Load or initialize persisted state strictly from $XDG_STATE_HOME/rouge-power/state.json.
+    // 2. Load or initialize persisted state from $XDG_STATE_HOME/rouge-power/state.json.
+    //    Unreadable state files are moved to state.json.unreadable with defaults.
     let state_dir = match resolve_state_dir() {
         Ok(d) => d,
         Err(e) => {
@@ -68,18 +77,25 @@ async fn run() -> ExitCode {
         }
     };
     let default_prefs = Preferences::default();
+    let default_display_bps = policy::initial_manual_bps(
+        caps.panel_initial_raw,
+        caps.panel_max_brightness,
+    )
+    .max(profile.display_min_brightness_bps());
     let default_state = PersistedState::from_parts(
         default_prefs,
-        policy::initial_manual_bps(caps.panel_initial_raw, caps.panel_max_brightness),
+        default_display_bps,
         policy::initial_manual_bps(caps.kbd_initial_raw, caps.kbd_max_brightness),
     );
-    let mut store = match StateStore::load_or_init(state_dir, default_state) {
+    let store = match StateStore::load_or_init(state_dir, default_state) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("rouge-power: refusing to start with unreadable state.json: {e}");
+            eprintln!("rouge-power: failed to initialize state store: {e}");
             return ExitCode::FAILURE;
         }
     };
+    let initial_persisted = store.current();
+    let mut saver = store.into_debounced();
 
     // 3. Connect to org.freedesktop.login1 for Session.SetBrightness, Session.Active,
     //    and Manager.LidClosed. Degrade gracefully if logind is unavailable.
@@ -89,18 +105,17 @@ async fn run() -> ExitCode {
                 LogindWriter::new(init.sink, init.initial_active),
                 init.initial_active,
                 init.initial_lid_closed,
-                init.events_rx,
+                Some(init.events_rx),
             ),
             Err(e) => {
                 eprintln!(
                     "rouge-power: logind unavailable ({e}); continuing with noop brightness sink"
                 );
-                let (_tx, rx) = mpsc::channel(1);
                 (
                     LogindWriter::new(LiveBrightnessSink::Noop(NoopSink), true),
                     true,
                     false,
-                    rx,
+                    None,
                 )
             }
         };
@@ -108,7 +123,7 @@ async fn run() -> ExitCode {
     // 4. Construct the pure integer-math state machine.
     let mut engine = match PowerEngine::new(
         profile,
-        store.current(),
+        initial_persisted,
         caps,
         initial_active,
         initial_lid_closed,
@@ -121,7 +136,8 @@ async fn run() -> ExitCode {
         }
     };
 
-    // Apply remembered levels once at startup (when session is active and hardware differs).
+    // Apply remembered levels once at startup (when session is active and hardware differs;
+    // when auto_brightness == true, display holds its initial sysfs level until ALS or 3 s).
     let startup_writes = engine.flush_writes(now_ms());
     apply_writes(&mut writer, &mut engine, &startup_writes, now_ms()).await;
 
@@ -147,9 +163,11 @@ async fn run() -> ExitCode {
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let (state_tx, state_rx) = watch::channel(engine.snapshot());
     let (cmd_tx, mut cmd_rx) = mpsc::channel::<IncomingCommand>(64);
-    let (sensor_tx, mut sensor_rx) = mpsc::channel::<SensorEvent>(32);
-    let (idle_tx, mut idle_rx) = mpsc::channel::<WaylandIdleEvent>(16);
+    let (sensor_tx, sensor_rx) = mpsc::channel::<SensorEvent>(32);
+    let (idle_tx, idle_rx) = mpsc::channel::<WaylandIdleEvent>(16);
     let (idle_timeout_tx, idle_timeout_rx) = mpsc::channel::<u32>(16);
+    let mut sensor_rx = Some(sensor_rx);
+    let mut idle_rx = Some(idle_rx);
 
     let my_uid = rustix::process::geteuid().as_raw();
     spawn_varlink_server(listener, my_uid, cmd_tx, state_rx, shutdown_rx.clone());
@@ -187,10 +205,23 @@ async fn run() -> ExitCode {
 
     let mut exit_code = ExitCode::SUCCESS;
 
-    // 6. Main event loop: ZERO periodic timer while steady.
+    // 6. Main event loop: ZERO periodic timer while steady and ZERO busy-spin
+    //    when optional event channels close.
     loop {
         let fade_fut: Pin<Box<dyn Future<Output = ()>>> = match engine.next_fade_delay_ms() {
             Some(ms) => Box::pin(tokio::time::sleep(Duration::from_millis(ms))),
+            None => Box::pin(std::future::pending()),
+        };
+        let init_als_fut: Pin<Box<dyn Future<Output = ()>>> = match engine.initial_als_deadline_ms()
+        {
+            Some(deadline_ms) => {
+                let wait = deadline_ms.saturating_sub(now_ms());
+                Box::pin(tokio::time::sleep(Duration::from_millis(wait)))
+            }
+            None => Box::pin(std::future::pending()),
+        };
+        let save_debounce_fut: Pin<Box<dyn Future<Output = ()>>> = match saver.debounce_deadline() {
+            Some(deadline) => Box::pin(tokio::time::sleep_until(deadline)),
             None => Box::pin(std::future::pending()),
         };
 
@@ -209,8 +240,33 @@ async fn run() -> ExitCode {
                 apply_writes(&mut writer, &mut engine, &writes, t).await;
                 publish_snapshot(&state_tx, engine.snapshot());
             }
-            ev = logind_rx.recv() => {
-                let Some(ev) = ev else { continue };
+            _ = init_als_fut => {
+                let t = now_ms();
+                let writes = engine.on_initial_als_timeout(t);
+                apply_writes(&mut writer, &mut engine, &writes, t).await;
+                publish_snapshot(&state_tx, engine.snapshot());
+            }
+            _ = save_debounce_fut => {
+                saver.start_save_if_due();
+            }
+            res = saver.wait_in_flight(), if saver.has_in_flight() => {
+                match res {
+                    Ok(()) => {}
+                    Err(CommitError::NotSaved(e)) => {
+                        eprintln!("rouge-power: failed to save state.json: {e}");
+                    }
+                    Err(CommitError::Unsure(e)) => {
+                        eprintln!("rouge-power: unsure state.json save ({e}); exiting cleanly to restart from disk");
+                        exit_code = ExitCode::FAILURE;
+                        break;
+                    }
+                }
+            }
+            ev = recv_opt(&mut logind_rx), if logind_rx.is_some() => {
+                let Some(ev) = ev else {
+                    logind_rx = None;
+                    continue;
+                };
                 let t = now_ms();
                 let writes = match ev {
                     LogindEvent::SessionActive(active) => {
@@ -222,8 +278,11 @@ async fn run() -> ExitCode {
                 apply_writes(&mut writer, &mut engine, &writes, t).await;
                 publish_snapshot(&state_tx, engine.snapshot());
             }
-            ev = sensor_rx.recv() => {
-                let Some(ev) = ev else { continue };
+            ev = recv_opt(&mut sensor_rx), if sensor_rx.is_some() => {
+                let Some(ev) = ev else {
+                    sensor_rx = None;
+                    continue;
+                };
                 let t = now_ms();
                 let writes = match ev {
                     SensorEvent::LuxMlux(mlux) => engine.on_als_lux_mlux(mlux, t),
@@ -233,8 +292,11 @@ async fn run() -> ExitCode {
                 apply_writes(&mut writer, &mut engine, &writes, t).await;
                 publish_snapshot(&state_tx, engine.snapshot());
             }
-            ev = idle_rx.recv() => {
-                let Some(ev) = ev else { continue };
+            ev = recv_opt(&mut idle_rx), if idle_rx.is_some() => {
+                let Some(ev) = ev else {
+                    idle_rx = None;
+                    continue;
+                };
                 let t = now_ms();
                 let writes = match ev {
                     WaylandIdleEvent::Idled => engine.set_keyboard_idle(true, t),
@@ -249,7 +311,7 @@ async fn run() -> ExitCode {
                 let should_restart = handle_varlink_command(
                     cmd,
                     &mut engine,
-                    &mut store,
+                    &mut saver,
                     &mut writer,
                     &state_tx,
                     &idle_timeout_tx,
@@ -265,6 +327,11 @@ async fn run() -> ExitCode {
         }
     }
 
+    if !saver.is_broken()
+        && let Err(e) = saver.flush_on_shutdown().await
+    {
+        eprintln!("rouge-power: failed to flush pending state.json on shutdown: {e}");
+    }
     let _ = shutdown_tx.send(true);
     remove_socket(&socket_path);
     exit_code
@@ -309,13 +376,18 @@ fn publish_snapshot(
     });
 }
 
-/// Handle one Varlink request, updating `state.json` BEFORE mutating in-memory
-/// state. Returns `true` when `SaveError::Unsure` requires exiting so the
-/// compositor restarts the service from disk.
+/// Handle one Varlink request:
+/// - `SetBrightness` / `StepBrightness` apply and reply IMMEDIATELY and
+///   schedule a 1 s debounced background save (`DebouncedStateSaver`).
+/// - `SetPreferences` saves to disk BEFORE mutating in-memory preferences and
+///   replying (serialized after any in-flight debounced save).
+///
+/// Returns `true` when `SaveError::Unsure` requires exiting so the compositor
+/// restarts the service from disk.
 async fn handle_varlink_command(
     cmd: IncomingCommand,
     engine: &mut PowerEngine,
-    store: &mut StateStore,
+    saver: &mut DebouncedStateSaver,
     writer: &mut LogindWriter<LiveBrightnessSink>,
     state_tx: &watch::Sender<rouge_power::engine::PowerStateSnapshot>,
     idle_timeout_tx: &mpsc::Sender<u32>,
@@ -327,58 +399,20 @@ async fn handle_varlink_command(
             false
         }
         VarlinkRequest::SetBrightness { target, level_bps } => {
-            let level = level_bps.min(BPS_MAX);
-            let mut candidate = engine.persisted_state();
-            match target {
-                Target::Display => candidate.display_manual_bps = level,
-                Target::Keyboard => candidate.keyboard_manual_bps = level,
-            }
-            match store.commit(candidate) {
-                Ok(()) => {
-                    let (effective, writes) = engine.set_brightness(target, level, now_ms);
-                    apply_writes(writer, engine, &writes, now_ms).await;
-                    publish_snapshot(state_tx, engine.snapshot());
-                    let _ = cmd.reply_tx.send(effective_reply_json(effective));
-                    false
-                }
-                Err(CommitError::NotSaved(e)) => {
-                    eprintln!("rouge-power: failed to save state.json: {e}");
-                    let _ = cmd.reply_tx.send(error_json(&format!("{INTERFACE}.Failed")));
-                    false
-                }
-                Err(CommitError::Unsure(e)) => {
-                    eprintln!("rouge-power: unsure state.json save: {e}");
-                    let _ = cmd.reply_tx.send(error_json(&format!("{INTERFACE}.Failed")));
-                    true
-                }
-            }
+            let (effective, writes) = engine.set_brightness(target, level_bps, now_ms);
+            apply_writes(writer, engine, &writes, now_ms).await;
+            publish_snapshot(state_tx, engine.snapshot());
+            let _ = cmd.reply_tx.send(effective_reply_json(effective));
+            saver.schedule_brightness(engine.persisted_state());
+            false
         }
         VarlinkRequest::StepBrightness { target, delta_bps } => {
-            let next_level = engine.preview_step_level(target, delta_bps);
-            let mut candidate = engine.persisted_state();
-            match target {
-                Target::Display => candidate.display_manual_bps = next_level,
-                Target::Keyboard => candidate.keyboard_manual_bps = next_level,
-            }
-            match store.commit(candidate) {
-                Ok(()) => {
-                    let (effective, writes) = engine.set_brightness(target, next_level, now_ms);
-                    apply_writes(writer, engine, &writes, now_ms).await;
-                    publish_snapshot(state_tx, engine.snapshot());
-                    let _ = cmd.reply_tx.send(effective_reply_json(effective));
-                    false
-                }
-                Err(CommitError::NotSaved(e)) => {
-                    eprintln!("rouge-power: failed to save state.json: {e}");
-                    let _ = cmd.reply_tx.send(error_json(&format!("{INTERFACE}.Failed")));
-                    false
-                }
-                Err(CommitError::Unsure(e)) => {
-                    eprintln!("rouge-power: unsure state.json save: {e}");
-                    let _ = cmd.reply_tx.send(error_json(&format!("{INTERFACE}.Failed")));
-                    true
-                }
-            }
+            let (effective, writes) = engine.step_brightness(target, delta_bps, now_ms);
+            apply_writes(writer, engine, &writes, now_ms).await;
+            publish_snapshot(state_tx, engine.snapshot());
+            let _ = cmd.reply_tx.send(effective_reply_json(effective));
+            saver.schedule_brightness(engine.persisted_state());
+            false
         }
         VarlinkRequest::SetPreferences(p) => {
             let prev_timeout = engine.preferences().keyboard_idle_timeout_sec;
@@ -389,7 +423,7 @@ async fn handle_varlink_command(
             if let Some(v) = p.keyboard_idle_timeout_sec {
                 candidate.keyboard_idle_timeout_sec = v.min(MAX_IDLE_TIMEOUT_SEC);
             }
-            match store.commit(candidate) {
+            match saver.commit_preferences(candidate).await {
                 Ok(()) => {
                     let writes = engine.set_preferences(
                         p.auto_brightness,
@@ -448,7 +482,10 @@ fn load_profile_and_hardware() -> Result<(HardwareProfile, HardwareCapabilities)
 
     let mut profile = match matched {
         Some(p) => {
-            eprintln!("rouge-power: matched hardware profile '{}' ({})", p.id, p.model_name);
+            eprintln!(
+                "rouge-power: matched hardware profile '{}' ({})",
+                p.id, p.model_name
+            );
             p.clone()
         }
         None => {
@@ -469,7 +506,6 @@ fn load_profile_and_hardware() -> Result<(HardwareProfile, HardwareCapabilities)
         profile.devices.panel_backlight_name = Some(p.name.clone());
     }
 
-    // Ensure profile stays consistent if a matched profile has no discovered device.
     let _ = profiles::MAX_PROFILE_BYTES;
     let _ = varlink::INTERFACE;
     Ok((profile, caps))

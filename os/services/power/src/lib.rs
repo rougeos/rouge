@@ -11,6 +11,5 @@ pub mod profiles;
 pub mod sensor;
 pub mod state;
 pub mod sysfs;
-pub mod toml;
 pub mod varlink;
 pub mod wayland;

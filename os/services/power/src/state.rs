@@ -6,8 +6,14 @@
 //! - Bounded at `STATE_MAX` (4 KiB) for both writer and reader.
 //! - Strict schema parsing: rejects unknown fields, missing fields, duplicate
 //!   keys, non-object JSON, out-of-range values, and unknown schema versions.
-//! - Memory is updated ONLY after `save` succeeds.
-//! - `SaveError::NotSaved` keeps prior in-memory state intact.
+//! - Unreadable `state.json` (corrupt JSON, unknown version, unknown fields,
+//!   oversized, symlink) is moved atomically to `state.json.unreadable` with
+//!   one log line and defaults are used so the service still starts cleanly.
+//! - `SetPreferences` is save-then-reply (memory updated only after save succeeds).
+//! - `SetBrightness` / `StepBrightness` apply immediately and flush to disk
+//!   after `SAVE_DEBOUNCE` (1 s) of rest via `spawn_blocking`, serialized with
+//!   at most one save in flight and flushed synchronously on clean shutdown.
+//! - `SaveError::NotSaved` keeps prior on-disk state intact.
 //! - `SaveError::Unsure` marks the store broken so nothing more is ever saved,
 //!   and the service exits cleanly so the compositor restarts it from disk.
 
@@ -16,17 +22,22 @@ use std::fs::{self, DirBuilder};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use rouge_peer::state::{self, SaveError};
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use crate::policy::{MAX_IDLE_TIMEOUT_SEC, Preferences};
 use crate::profiles::BPS_MAX;
 
 pub const STATE_FILE: &str = "state.json";
+pub const STATE_UNREADABLE_FILE: &str = "state.json.unreadable";
 pub const STATE_MAX: usize = 4096;
 pub const STATE_VERSION: u32 = 1;
+pub const SAVE_DEBOUNCE: Duration = Duration::from_secs(1);
 
 /// On-disk state schema (`$XDG_STATE_HOME/rouge-power/state.json`).
 /// Deliberately excludes transient idle/override state and excludes any
@@ -260,6 +271,26 @@ pub fn ensure_state_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
+fn quarantine_unreadable_state(dir: &Path, reason: &str) -> Result<(), String> {
+    let src = dir.join(STATE_FILE);
+    let dst = dir.join(STATE_UNREADABLE_FILE);
+    // Atomic rename replaces any previous .unreadable and moves a symlink
+    // itself without following it.
+    if let Err(e) = fs::rename(&src, &dst)
+        && e.kind() != io::ErrorKind::NotFound
+    {
+        return Err(format!(
+            "failed to move unreadable {} to {}: {e}",
+            src.display(),
+            dst.display()
+        ));
+    }
+    eprintln!(
+        "rouge-power: moved unreadable {STATE_FILE} to {STATE_UNREADABLE_FILE} ({reason}); starting with defaults"
+    );
+    Ok(())
+}
+
 #[derive(Debug)]
 pub enum CommitError {
     /// Save failed before replacing `state.json`; prior in-memory and on-disk
@@ -291,16 +322,27 @@ pub struct StateStore {
 }
 
 impl StateStore {
-    /// Load `state.json` strictly from `dir`, or initialize in-memory with
-    /// `default_state` if no file exists yet. Never silently resets corrupt,
-    /// unknown-version, symlinked, or oversized state files.
+    /// Load `state.json` from `dir`, or initialize in-memory with
+    /// `default_state` if no file exists yet. If `state.json` is unreadable
+    /// (corrupt JSON, unknown version, unknown fields, oversized, or symlink),
+    /// atomically renames it to `state.json.unreadable`, logs ONE line to
+    /// stderr, and starts cleanly with `default_state`.
     pub fn load_or_init(dir: PathBuf, default_state: PersistedState) -> Result<Self, String> {
         default_state.validate()?;
         ensure_state_dir(&dir).map_err(|e| format!("state dir {}: {e}", dir.display()))?;
         let current = match state::load(&dir, STATE_FILE, STATE_MAX) {
             Ok(None) => default_state,
-            Ok(Some(bytes)) => parse_state(&bytes)?,
-            Err(e) => return Err(format!("load {STATE_FILE}: {e}")),
+            Ok(Some(bytes)) => match parse_state(&bytes) {
+                Ok(parsed) => parsed,
+                Err(reason) => {
+                    quarantine_unreadable_state(&dir, &reason)?;
+                    default_state
+                }
+            },
+            Err(e) => {
+                quarantine_unreadable_state(&dir, &e.to_string())?;
+                default_state
+            }
         };
         Ok(Self {
             dir,
@@ -328,6 +370,26 @@ impl StateStore {
         self.broken.is_some()
     }
 
+    /// Convert into an async debounced persistence coordinator.
+    pub fn into_debounced(self) -> DebouncedStateSaver {
+        self.into_debounced_with_debounce(SAVE_DEBOUNCE)
+    }
+
+    /// Convert into an async debounced persistence coordinator with a custom
+    /// debounce interval (useful for deterministic tests).
+    pub fn into_debounced_with_debounce(self, debounce: Duration) -> DebouncedStateSaver {
+        DebouncedStateSaver {
+            dir: self.dir,
+            save_fn: self.save_fn,
+            debounce,
+            last_saved: self.current,
+            desired: self.current,
+            debounce_deadline: None,
+            in_flight: None,
+            broken: self.broken,
+        }
+    }
+
     /// Persist `next` to disk before updating memory.
     /// - `Ok(())`: memory updated to `next`.
     /// - `Err(CommitError::NotSaved(_))`: memory stays at prior `self.current`.
@@ -350,6 +412,232 @@ impl StateStore {
             Err(e @ SaveError::Unsure(_)) => {
                 let msg = e.to_string();
                 self.broken = Some(msg.clone());
+                Err(CommitError::Unsure(msg))
+            }
+        }
+    }
+}
+
+type BackgroundSaveResult = (PersistedState, Result<(), SaveError>);
+
+/// Async serialized persistence coordinator:
+/// - `SetBrightness` / `StepBrightness` schedule a non-blocking debounced save
+///   (`SAVE_DEBOUNCE`, default 1 s) executed via `tokio::task::spawn_blocking`,
+///   with at most ONE save in flight at a time.
+/// - `SetPreferences` awaits any in-flight save first (so disk never moves
+///   backward) and then saves before returning (`save-then-reply`).
+/// - `flush_on_shutdown` waits for any in-flight save and synchronously flushes
+///   any remaining dirty brightness state before process exit.
+pub struct DebouncedStateSaver {
+    dir: PathBuf,
+    save_fn: SaveFn,
+    debounce: Duration,
+    last_saved: PersistedState,
+    desired: PersistedState,
+    debounce_deadline: Option<Instant>,
+    in_flight: Option<JoinHandle<BackgroundSaveResult>>,
+    broken: Option<String>,
+}
+
+impl DebouncedStateSaver {
+    pub fn last_saved(&self) -> PersistedState {
+        self.last_saved
+    }
+
+    pub fn desired(&self) -> PersistedState {
+        self.desired
+    }
+
+    pub fn is_broken(&self) -> bool {
+        self.broken.is_some()
+    }
+
+    pub fn has_in_flight(&self) -> bool {
+        self.in_flight.is_some()
+    }
+
+    /// Returns the next debounce wakeup instant ONLY when idle (no save in
+    /// flight and not broken). Returns `None` at rest for zero wakeups.
+    pub fn debounce_deadline(&self) -> Option<Instant> {
+        if self.in_flight.is_none() && self.broken.is_none() {
+            self.debounce_deadline
+        } else {
+            None
+        }
+    }
+
+    /// Record a new manual brightness target and (re)arm the debounce timer
+    /// without blocking the caller.
+    pub fn schedule_brightness(&mut self, next: PersistedState) {
+        if self.broken.is_some() {
+            return;
+        }
+        self.desired = next;
+        if self.desired == self.last_saved && self.in_flight.is_none() {
+            self.debounce_deadline = None;
+        } else {
+            self.debounce_deadline = Some(Instant::now() + self.debounce);
+        }
+    }
+
+    /// Called when `debounce_deadline()` fires: starts a single background
+    /// `spawn_blocking` save if `desired != last_saved` and no save is in flight.
+    pub fn start_save_if_due(&mut self) {
+        if self.broken.is_some() || self.in_flight.is_some() {
+            return;
+        }
+        self.debounce_deadline = None;
+        if self.desired == self.last_saved {
+            return;
+        }
+        self.launch_background_save(self.desired);
+    }
+
+    /// Cancel-safe await for the currently in-flight background save.
+    /// Call only when `has_in_flight()` is true (e.g. guarded in `tokio::select!`).
+    pub async fn wait_in_flight(&mut self) -> Result<(), CommitError> {
+        let join_res = match self.in_flight.as_mut() {
+            Some(handle) => handle.await,
+            None => return Ok(()),
+        };
+        self.in_flight = None;
+        self.handle_completed_save(join_res, true)
+    }
+
+    /// Save-then-reply persistence for `SetPreferences`, cleanly serialized
+    /// after any in-flight debounced brightness save so disk never moves
+    /// backward.
+    pub async fn commit_preferences(&mut self, candidate: PersistedState) -> Result<(), CommitError> {
+        if let Some(ref why) = self.broken {
+            return Err(CommitError::Unsure(why.clone()));
+        }
+        if let Some(handle) = self.in_flight.take() {
+            let join_res = handle.await;
+            if let Err(CommitError::Unsure(e)) = self.handle_completed_save(join_res, false) {
+                return Err(CommitError::Unsure(e));
+            }
+        }
+        if candidate == self.last_saved {
+            self.desired = candidate;
+            self.debounce_deadline = None;
+            return Ok(());
+        }
+        let bytes = format_state(&candidate).map_err(CommitError::NotSaved)?;
+        let dir = self.dir.clone();
+        let save_fn = self.save_fn;
+        let res = tokio::task::spawn_blocking(move || save_fn(&dir, STATE_FILE, &bytes, STATE_MAX))
+            .await
+            .map_err(|e| {
+                let msg = format!("state save task failed: {e}");
+                self.broken = Some(msg.clone());
+                CommitError::Unsure(msg)
+            })?;
+        match res {
+            Ok(()) => {
+                self.last_saved = candidate;
+                self.desired = candidate;
+                self.debounce_deadline = None;
+                Ok(())
+            }
+            Err(SaveError::NotSaved(e)) => Err(CommitError::NotSaved(e.to_string())),
+            Err(SaveError::Unsure(e)) => {
+                let msg = e.to_string();
+                self.broken = Some(msg.clone());
+                self.debounce_deadline = None;
+                Err(CommitError::Unsure(msg))
+            }
+        }
+    }
+
+    /// Flush any in-flight or dirty pending brightness state synchronously
+    /// before clean shutdown (`SIGTERM` / `SIGINT`).
+    pub async fn flush_on_shutdown(&mut self) -> Result<(), CommitError> {
+        if let Some(handle) = self.in_flight.take() {
+            let join_res = handle.await;
+            if let Err(CommitError::Unsure(e)) = self.handle_completed_save(join_res, false) {
+                return Err(CommitError::Unsure(e));
+            }
+        }
+        if let Some(ref why) = self.broken {
+            return Err(CommitError::Unsure(why.clone()));
+        }
+        self.debounce_deadline = None;
+        if self.desired == self.last_saved {
+            return Ok(());
+        }
+        let target = self.desired;
+        let bytes = format_state(&target).map_err(CommitError::NotSaved)?;
+        match (self.save_fn)(&self.dir, STATE_FILE, &bytes, STATE_MAX) {
+            Ok(()) => {
+                self.last_saved = target;
+                Ok(())
+            }
+            Err(SaveError::NotSaved(e)) => Err(CommitError::NotSaved(e.to_string())),
+            Err(SaveError::Unsure(e)) => {
+                let msg = e.to_string();
+                self.broken = Some(msg.clone());
+                Err(CommitError::Unsure(msg))
+            }
+        }
+    }
+
+    fn launch_background_save(&mut self, target: PersistedState) {
+        let bytes = match format_state(&target) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("rouge-power: failed to serialize state.json: {e}");
+                return;
+            }
+        };
+        let dir = self.dir.clone();
+        let save_fn = self.save_fn;
+        self.in_flight = Some(tokio::task::spawn_blocking(move || {
+            let res = save_fn(&dir, STATE_FILE, &bytes, STATE_MAX);
+            (target, res)
+        }));
+    }
+
+    fn handle_completed_save(
+        &mut self,
+        join_res: Result<BackgroundSaveResult, tokio::task::JoinError>,
+        allow_followup: bool,
+    ) -> Result<(), CommitError> {
+        let (saved_target, save_res) = match join_res {
+            Ok(pair) => pair,
+            Err(e) => {
+                let msg = format!("state save task failed: {e}");
+                self.broken = Some(msg.clone());
+                self.debounce_deadline = None;
+                return Err(CommitError::Unsure(msg));
+            }
+        };
+        match save_res {
+            Ok(()) => {
+                self.last_saved = saved_target;
+                if self.desired == self.last_saved {
+                    self.debounce_deadline = None;
+                } else if allow_followup {
+                    // If a newer target arrived while saving and its debounce
+                    // already elapsed (or was cleared), save once more now.
+                    let due_now = match self.debounce_deadline {
+                        None => true,
+                        Some(dl) => dl <= Instant::now(),
+                    };
+                    if due_now {
+                        self.debounce_deadline = None;
+                        self.launch_background_save(self.desired);
+                    }
+                }
+                Ok(())
+            }
+            Err(SaveError::NotSaved(e)) => {
+                self.debounce_deadline = None;
+                Err(CommitError::NotSaved(e.to_string()))
+            }
+            Err(SaveError::Unsure(e)) => {
+                let msg = e.to_string();
+                self.broken = Some(msg.clone());
+                self.debounce_deadline = None;
                 Err(CommitError::Unsure(msg))
             }
         }
