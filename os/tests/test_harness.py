@@ -11,6 +11,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import pwd
 import re
 import subprocess
 import sys
@@ -89,6 +90,28 @@ class Answers(unittest.TestCase):
 
     def test_a_dollar_inside_the_output_stays(self):
         self.assertEqual(vmtest.answer("a\r\n$ b\r\n$ \r\n__END20__ 0", "__END20__"), "a\n$ b")
+
+
+class SongsNumber(unittest.TestCase):
+    """now-playing-guest.py's copy of what a request for a picture says (T882), against the two
+    examples given with the program's own (kit/system/artwork/src/song.rs, T677)."""
+
+    def setUp(self):
+        # It reads its user and app from its arguments.
+        with unittest.mock.patch.object(sys, "argv", ["", pwd.getpwuid(os.getuid()).pw_name, "org.example.App"]):
+            self.guest = load("now_playing_guest", "now-playing-guest.py")
+
+    def test_a_request(self):
+        self.assertEqual(self.guest.wanted(("/org/mpris/MediaPlayer2/Track/1", "A", None, None, None), "file:///tmp/a.png"),
+                         "0ec33d40d4eef432c64a052cbc2dae622577894a221b29880fb4cd5df7f1f800")
+
+    def test_a_song_with_all_five(self):
+        self.assertEqual(self.guest.digest("/a/1", "A", ["B"], "C", "file:///m/1.flac"), "6cff92428e74dfc12d8a98c90b03eeed")
+
+    def test_a_long_text_by_its_length_and_its_start(self):
+        song = lambda title: self.guest.digest("/a/1", title, None, None, None)
+        self.assertEqual(song("x" * 4096 + "1"), song("x" * 4096 + "2"))
+        self.assertNotEqual(song("x" * 4096 + "1"), song("x" * 4096 + "22"))
 
 
 class FirstFrameLines(unittest.TestCase):

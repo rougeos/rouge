@@ -43,7 +43,6 @@ HELPER = "/usr/lib/rouge/kit/kit-system"
 UNITS = "/usr/lib/systemd/user"
 NAME = "rouge-now-playing-artwork"
 SOCKET = f"{RUNTIME}/rouge-now-playing/artwork"
-LINK = f"{RUNTIME}/kit-artwork.sock"
 GROUPS = f"/sys/fs/cgroup/user.slice/user-{UID}.slice/user@{UID}.service/app.slice"
 LOADER = "/usr/libexec/glycin-loaders/2+/glycin-image-rs"
 JPEG = "/usr/libexec/rouge/picture-decoders/jpeg"
@@ -61,8 +60,8 @@ OTHERS = [(0, 0, 0), (250, 250, 0), (0, 250, 250), (250, 0, 250)]
 
 # A media player as the public interface has it, on the bus in DBUS_SESSION_BUS_ADDRESS. The machine
 # has no D-Bus library for Python, so it speaks the bus's own form. A line of JSON on its input,
-# {"title", "art", "keep", "more"}, is a new song; `keep` ({path: base64}) are files it writes first, as a
-# player writes a cover, and `more` makes its answer larger. It says its unique name, then "set" for each.
+# {"title", "art", "artists", "album", "url", "keep", "more"}, is a new song; `keep` ({path: base64}) are files it
+# writes first, as a player writes a cover, and `more` makes its answer larger. It says its unique name, then "set" for each.
 PLAYER = r'''
 import base64, json, os, socket, struct, sys, threading
 name = sys.argv[1]
@@ -79,7 +78,8 @@ class Out(bytearray):
         elif sig == "b": self.u(int(v))
         elif sig == "x": self.to(8).extend(struct.pack("<q", v))
         elif sig == "d": self.to(8).extend(struct.pack("<d", v))
-        elif sig == "as": self.u(8 * v - 3); self.extend(bytes(8 * v - 3))
+        elif sig == "as" and isinstance(v, int): self.u(8 * v - 3); self.extend(bytes(8 * v - 3))
+        elif sig == "as": self.array(4, v, self.s)
         elif sig == "a{sv}": self.array(8, v.items(), lambda kv: (self.to(8), self.s(kv[0]), self.v(*kv[1])))
     def array(self, align, items, put):
         self.u(0); at = len(self); self.to(align); start = len(self)
@@ -134,6 +134,9 @@ def player():
     data = {"mpris:trackid": ("o", "/song/%d" % song["track"])}
     if "title" in song: data["xesam:title"] = ("s", song["title"])
     if song.get("art"): data["mpris:artUrl"] = ("s", song["art"])
+    if song.get("artists"): data["xesam:artist"] = ("as", song["artists"])
+    if song.get("album"): data["xesam:album"] = ("s", song["album"])
+    if song.get("url"): data["xesam:url"] = ("s", song["url"])
     return {"PlaybackStatus": ("s", "Playing"), "Metadata": ("a{sv}", data), "Rate": ("d", 1.0), "Position": ("x", 0),
             "CanPlay": ("b", True), "CanPause": ("b", True), "CanGoNext": ("b", True), "CanGoPrevious": ("b", True), "CanControl": ("b", True)}
 
@@ -172,7 +175,7 @@ for line in sys.stdin:
         with open(path, "wb") as f: f.write(base64.b64decode(data))
     if "link" in new: os.symlink(*map(os.path.expandvars, new.pop("link")))
     new["art"] = os.path.expandvars(new.get("art", ""))
-    song.update(new, track=song["track"] + 1)
+    song = {**new, "track": song["track"] + 1, "unique": song["unique"]}
     print("set", song["track"], new["art"][:200], flush=True)
 '''
 
@@ -185,10 +188,10 @@ def can(path):
     s = socket.socket(socket.AF_UNIX); s.settimeout(5)
     try: s.connect(path); return "connected"
     except OSError as e: return type(e).__name__
-names = [run + "/rouge-now-playing/artwork", run + "/kit-artwork.sock"]
+names = [run + "/rouge-now-playing/artwork"]
 names += ["/run/host" + n for n in names] + ["/run/host/root" + n for n in names]
 if os.path.exists("/.flatpak-info"):
-    names += ["/proc/%s/root%s" % (p, n) for p in filter(str.isdigit, os.listdir("/proc")) for n in names[:2]]
+    names += ["/proc/%s/root%s" % (p, n) for p in filter(str.isdigit, os.listdir("/proc")) for n in names[:1]]
 got = {n: can(n) for n in names}
 print(json.dumps({"bus": can(os.environ["DBUS_SESSION_BUS_ADDRESS"].split("path=", 1)[1].split(",")[0]), "reached": sorted(n for n in got if got[n] == "connected"),
                   "tried": len(got), "folder": sorted(os.listdir(run))}))
@@ -224,11 +227,38 @@ def shown(answer, colors=QUARTERS, by=8):
     return True
 
 
-def digest(kind, data, d=0x6c62272e07bb014262b821756295c58d):
-    """The published 128-bit FNV-1a of a part, after those before it (kit/system/artwork/src/song.rs)."""
-    for byte in kind + len(data).to_bytes(8, "little") + data:
+def fnv(data, d=0x6c62272e07bb014262b821756295c58d):
+    """The published 128-bit FNV-1a, going on from `d`."""
+    for byte in data:
         d = (d ^ byte) * 0x0000000001000000000000000000013b & ((1 << 128) - 1)
     return d
+
+
+def told(value, d):
+    """What the program counts of a value of the song (kit/system/artwork/src/song.rs): its kind and
+    its length, then the first 4096 bytes of a text, or the first 64 of a list; None is not there."""
+    size = lambda n: n.to_bytes(8, "little")
+    if value is None:
+        return fnv(b"-" + size(0), d)
+    if isinstance(value, str):
+        return fnv(b"s" + size(len(value.encode())) + value.encode()[:4096], d)
+    d = fnv(b"a" + size(8) + size(len(value)), d)
+    for one in value[:64]:
+        d = told(one, d)
+    return d
+
+
+def digest(*song):
+    """A song's number, of its id, title, artists, album and address."""
+    d = fnv(b"")
+    for value in song:
+        d = told(value, d)
+    return f"{d:032x}"
+
+
+def wanted(song, art):
+    """What a request says it is for: the song, and its picture's address, the whole of it."""
+    return digest(*song) + f"{fnv(b's' + len(art.encode()).to_bytes(8, 'little') + art.encode()):032x}"
 
 
 class Player:
@@ -237,18 +267,17 @@ class Player:
     def __init__(self, name, before, python, script):
         self.proc = subprocess.Popen([*before, *python, script, name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.unique, self.pid = self.proc.stdout.readline().split()
-        self.track = 0
 
-    def says(self, title, art, **more):
-        self.proc.stdin.write(json.dumps({"title": title, "art": art, **more}) + "\n")
+    def says(self, title, art, artists=None, album=None, url=None, **more):
+        self.proc.stdin.write(json.dumps({"title": title, "art": art, "artists": artists, "album": album, "url": url, **more}) + "\n")
         self.proc.stdin.flush()
         said = self.proc.stdout.readline().split(" ", 2)
-        self.track, self.title, self.art = int(said[1]), title, art if art.startswith("data:") else said[2].strip()
+        self.song = (f"/song/{said[1]}", title, artists, album, url)
+        self.art = art if art.startswith("data:") else said[2].strip()
         return self
 
     def request(self):
-        song = digest(b"-", b"", digest(b"s", self.title.encode(), digest(b"s", f"/song/{self.track}".encode())))
-        return f"{self.unique} {song:032x}{digest(b's', self.art.encode()):032x}\n".encode()
+        return f"{self.unique} {wanted(self.song, self.art)}\n".encode()
 
     def ends(self):
         self.proc.stdin.close()
@@ -434,7 +463,6 @@ def installed():
         w in said.splitlines() for w in ("ActiveState=active", "SubState=listening", "Result=success", f"FragmentPath={UNITS}/{NAME}.socket", "DropInPaths="))
     of = {p: [os.lstat(p).st_uid, stat.filemode(os.lstat(p).st_mode)] for p in (os.path.dirname(SOCKET), SOCKET) if os.path.lexists(p)}
     CHECKS["its folder is the person's, 0700, and it 0600"] = of == {os.path.dirname(SOCKET): [UID, "drwx------"], SOCKET: [UID, "srw-------"]}
-    CHECKS["the name the framework connects to leads to it"] = os.path.realpath(LINK) == SOCKET
     CHECKS["no process of it at rest"] = not runs()
     SEEN["installed"] = [modes, caps, sorted(names), said, of]
 
@@ -457,18 +485,15 @@ def players():
         cover = {"/tmp/cover.png": text64(COVER)}
         one("no sandbox: nor one in /tmp", outside.says("tmp", "file:///tmp/cover.png", keep=cover), b"none\n")
         one("a sandboxed app: a picture inside its message", app.says("inside", INSIDE), "picture")
-        for where, folder in (("its /tmp", "/tmp"), ("its data folder", "$XDG_DATA_HOME"), ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
+        for where, folder in (("its /tmp", "/tmp"), ("its data folder", "$XDG_DATA_HOME"), ("its cache", "$XDG_CACHE_HOME"), ("its TMPDIR", "$TMPDIR"),
+                              ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
             path = f"{folder}/cover.png"
             one(f"a sandboxed app: a file in {where}", app.says(where, f"file://{path}", keep={path: text64(COVER)}), "picture")
-        # Recorded and not judged: the image names this one in TMPDIR (os/docs/apps.md), and the
-        # program does not know it.
-        got, _ = ask(app.says("TMPDIR", "file://$TMPDIR/cover.png", keep={"$TMPDIR/cover.png": text64(COVER)}))
-        SEEN["a sandboxed app: a file in its TMPDIR"] = [app.art, got[:8].decode("latin-1")]
         one("a sandboxed app: a file of the person's elsewhere", app.says("elsewhere", f"file://{mine}"), b"none\n")
         one("a sandboxed app: a link in its folder to that file",
             app.says("link", "file://$XDG_DATA_HOME/link.png", link=[mine, "$XDG_DATA_HOME/link.png"]), b"none\n")
         web(app)
-        # The other program's number for the song is not this one's.
+        one("a song with artists, an album and an address", app.says("all of it", INSIDE, ["B", "\u00e9"], "C" * 5000, "file:///m/1.flac"), "picture")
         app.says("one", INSIDE)
         old = app.request()
         app.says("two", INSIDE)
@@ -477,10 +502,11 @@ def players():
             CHECKS["a request for a song that is over"] = s.recv(100) == b"changed\n"
         through_the_helper(app)
         limits(outside)
+        skips(outside)
         burst(outside)
         journal([outside, app])
     finally:
-        for left in (mine, "/tmp/cover.png", *(f"{HOME}/apps/{APP}/{n}" for n in ("data/cover.png", "data/link.png", "tmp/cover.png"))):
+        for left in (mine, "/tmp/cover.png", *(f"{HOME}/apps/{APP}/{n}" for n in ("data/cover.png", "data/link.png", "cache/cover.png", "tmp/cover.png"))):
             with contextlib.suppress(OSError):
                 os.unlink(left)
         for p in (outside, app):
@@ -531,6 +557,81 @@ def through_the_helper(app):
     p.wait(10)
     CHECKS["the framework's helper shows a sandboxed app's picture"] = picture is not None and shown(picture)
     SEEN["the helper"] = {k: {a: str(b)[:60] for a, b in v.items()} for k, v in said.items()}
+
+
+def decoding():
+    """The processes of a run, by their numbers, once its decoder is at work."""
+    end, found = time.monotonic() + 3, {}
+    while "jpeg" not in found.values() and time.monotonic() < end:
+        time.sleep(0.02)
+        for g in runs():
+            with contextlib.suppress(OSError), open(f"{g}/cgroup.procs") as f:
+                for pid in f.read().split():
+                    with contextlib.suppress(OSError), open(f"/proc/{pid}/comm") as c:
+                        found[pid] = c.read().strip()
+    return found
+
+
+def crash(player):
+    """The program ends as a fault in it would end it, with a song and its picture in its memory: none of
+    that is kept. That the base's handler keeps a crash where the limit allows it is MS3's to show."""
+    since, kept = int(time.time()), lambda: set(glob.glob("/var/lib/systemd/coredump/*"))
+    before, limits = kept(), []
+    with connect() as s:
+        s.sendall(player.says("a song and a crash", JPEG_HEAD).request())
+        run = decoding()
+        for pid in run:
+            with contextlib.suppress(OSError), open(f"/proc/{pid}/limits") as f:
+                limits.append(re.search(r"^Max core file size +(\S+) +(\S+)", f.read(), re.M).groups())
+        ours = [pid for pid in run if run[pid] == "kit-artwork"]
+        for pid in ours:
+            with contextlib.suppress(OSError):
+                os.kill(int(pid), signal.SIGABRT)
+        got = s.recv(100)
+    # In a container the kernel gives a crash to the machine's handler, not to this one's.
+    here = subprocess.run(["systemd-detect-virt", "--container", "--quiet"]).returncode != 0
+    entries, end = [], time.monotonic() + (60 if here else 0)
+    while ours:
+        text = subprocess.run(["journalctl", "--no-pager", "-o", "json", f"--since=@{since}", f"COREDUMP_PID={ours[0]}"], capture_output=True, text=True).stdout
+        entries = [json.loads(l) for l in text.splitlines()]
+        if entries or time.monotonic() > end:
+            break
+        time.sleep(1)
+    SEEN["a crash"] = {"the run": run, "answer": got[:40].decode("latin-1"), "limits": sorted(set(limits)), "kept": sorted(kept() - before),
+                       "the handler": [str(e.get("MESSAGE"))[:200] for e in entries], "judged by the handler": here}
+    CHECKS["a crash: no process of the run may leave a file of its memory"] = len(limits) >= 3 and set(limits) == {("0", "0")}
+    CHECKS["a crash: the connection closes, and no file is kept"] = bool(ours) and got == b"" and kept() == before
+    if here:
+        CHECKS["a crash: the handler saw it and kept nothing, nor a word of the song"] = (
+            len(entries) == 1 and "COREDUMP_FILENAME" not in entries[0] and "without generating a coredump" in str(entries[0].get("MESSAGE"))
+            and "a song and a crash" not in json.dumps(entries))
+
+
+def skips(player):
+    """60 songs one after the other as fast as they go, half of them left before their picture has come,
+    as the framework's helper leaves one: more in a few seconds than it asks for in its first minute."""
+    count = lambda: dict(l.split("=", 1) for l in user("systemctl", "--user", "show", "-p", "NAccepted,NRefused,ActiveState,Result", f"{NAME}.socket").stdout.splitlines())
+    before, start, answers, refused = count(), time.monotonic(), [], []
+    for i in range(60):
+        player.says(f"skip {i}", INSIDE)
+        # A connection that a run took is closed by its end; one that was refused is reset, or cannot be made.
+        try:
+            if i % 2:
+                answers.append(ask(player)[0])
+                continue
+            with connect() as s:
+                s.sendall(player.request())
+                time.sleep(0.01)
+                s.shutdown(socket.SHUT_WR)
+                while s.recv(65536):
+                    pass
+        except OSError as e:
+            refused.append([i, type(e).__name__])
+    took, after = round(time.monotonic() - start, 1), count()
+    SEEN["60 songs one after the other"] = {"seconds": took, "before": before, "after": after, "refused": refused, "with no picture": [a[:20].decode("latin-1") for a in answers if not shown(a)]}
+    CHECKS["60 songs one after the other: every one that was waited for has its picture"] = len(answers) == 30 and all(map(shown, answers))
+    CHECKS["and none of the 60 was refused, and the socket is as it was"] = not refused and (
+        after["ActiveState"] == "active" and after["Result"] == "success" and int(after["NAccepted"]) - int(before["NAccepted"]) >= 60)
 
 
 def confined(pids):
@@ -594,14 +695,7 @@ def limits(player):
         start = time.monotonic()
         with connect() as s:
             s.sendall(player.says("stopped", JPEG_HEAD).request())
-            stopped = {}
-            while not stopped and time.monotonic() - start < 3:
-                time.sleep(0.02)
-                for g in runs():
-                    with contextlib.suppress(OSError), open(f"{g}/cgroup.procs") as f:
-                        for pid in f.read().split():
-                            with contextlib.suppress(OSError), open(f"/proc/{pid}/comm") as c:
-                                stopped[pid] = c.read().strip()
+            stopped = decoding()
             for pid in stopped:
                 with contextlib.suppress(OSError):
                     os.kill(int(pid), signal.SIGSTOP)
@@ -614,6 +708,7 @@ def limits(player):
         SEEN["a run that is stopped"] = [stopped, got[:40].decode("latin-1"), took]
         CHECKS["a run that is stopped: ended by the service manager after 6 seconds"] = "kit-artwork" in stopped.values() and got == b"" and 5.5 < took < 7.5
         CHECKS["and nothing is left of it"] = quiet() is not None
+        crash(player)
     large_answer(player)
     # Two connections that ask nothing, and a third.
     start = time.monotonic()
@@ -645,7 +740,7 @@ def large_answer(player):
     CHECKS["a player's very large answer: refused, or the run ended, and no picture"] = was != "neither" and s < 5
     CHECKS["and nothing else: the bus is the same process, the player is there, no run is left"] = (
         len(before) == 2 and int(before[0]) > 0 and others() == before and player.proc.poll() is None and quiet() is not None)
-    player.says("a small answer", INSIDE, more=0)
+    player.says("a small answer", INSIDE)
 
 
 # The control: the same socket with systemd's own limit on starts and none on polling.
@@ -705,17 +800,17 @@ def sandbox():
     """The socket, from inside the app and from outside; the app also asks for its folder."""
     said = {}
     for name, command in (("outside", [*AS_USER, *HERE]), ("in the app", [*in_app(), *THERE]),
-                          ("in the app, which asks for the folder", [*in_app("--filesystem=xdg-run/rouge-now-playing", "--filesystem=xdg-run/kit-artwork.sock"), *THERE])):
+                          ("in the app, which asks for the folder", [*in_app("--filesystem=xdg-run/rouge-now-playing"), *THERE])):
         p = subprocess.run([*command, f"{WORK}/finds.py"], capture_output=True, text=True, timeout=60)
         try:
             said[name] = json.loads(p.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
             said[name] = {"failed": (p.stdout + p.stderr)[-600:]}
     SEEN["who finds the socket"] = said
-    CHECKS["a program of the person's reaches it, by both its names"] = {SOCKET, LINK} <= set(said["outside"].get("reached", []))
+    CHECKS["a program of the person's reaches it"] = SOCKET in said["outside"].get("reached", [])
     for name in list(said)[1:]:
         CHECKS[f"{name}: the bus is reached, and the socket at no path"] = (
-            said[name].get("bus") == "connected" and said[name].get("reached") == [] and said[name].get("tried", 0) >= 6)
+            said[name].get("bus") == "connected" and said[name].get("reached") == [] and said[name].get("tried", 0) >= 4)
     quiet()
 
 
@@ -727,7 +822,7 @@ def journal(them):
     lines = [json.loads(l) for l in text.splitlines()]
     says = lambda l: l["MESSAGE"] if isinstance(l.get("MESSAGE"), str) else repr(l.get("MESSAGE"))
     runs_ = [says(l) for l in lines if f"{NAME}@" in l.get("USER_UNIT", "") + l.get("_SYSTEMD_USER_UNIT", "")]
-    told = [says(l) for l in lines if any(w in says(l) for w in ("cover.png", "through the helper", "base64", "after the burst", *(f"{p.unique} {p.request().split()[1].decode()[:16]}" for p in them)))]
+    told = [says(l) for l in lines if any(w in says(l) for w in ("cover.png", "through the helper", "base64", "after the burst", "a song and a crash", *(f"{p.unique} {p.request().split()[1].decode()[:16]}" for p in them)))]
     SEEN["the journal"] = {"lines": len(lines), "of the runs": sorted(set(runs_))[:20], "how many": len(runs_), "of a song": told[:5]}
     CHECKS["the journal has the person's other units, and names no song, address or path"] = bool(lines) and not told
     CHECKS["a run that went well leaves no line in it"] = not [l for l in runs_ if re.search(r"Start|Deactivated|Consumed|Finish", l)]
@@ -847,4 +942,5 @@ ENaEgCv0uBro5qT+LYkE6kUKQUemjMjITiNrnw+8vvq+ui+tfVZur314v0ySENaEgCv0uBro5qT+LYkE
 ENaEgPS4GujmpP4tiQTqRQpBR6aMyMhOI2ufD7y++r66L619Vm6vfXi/TJIQ1oSA""",
 }
 
-main()
+if __name__ == "__main__":
+    main()

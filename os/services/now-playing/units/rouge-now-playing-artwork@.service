@@ -38,6 +38,8 @@ TasksMax=128
 # When the kernel ends the decoder for its memory, the program lives on and answers that there is no
 # picture.
 OOMPolicy=continue
+# A crash leaves no file of its memory, which holds the song and its picture. The program ends itself
+# that way at any fault it finds.
 LimitCORE=0
 NoNewPrivileges=yes
 UMask=0077

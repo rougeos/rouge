@@ -6,7 +6,6 @@ The program and its design are the framework's: `kit/system/artwork`, [kit/syste
 
 - `rouge-now-playing-artwork.socket` listens on `$XDG_RUNTIME_DIR/rouge-now-playing/artwork`, 0600 in a folder of 0700, from the person's sign-in.
 - `rouge-now-playing-artwork@.service` is one run: `/usr/lib/rouge/kit/kit-artwork` with the connection as its standard input.
-- `$XDG_RUNTIME_DIR/kit-artwork.sock` is a link to the socket. The framework's helper connects by that name today; the line goes when it uses the other.
 
 It is not a service as the others are ([service.md](../../docs/service.md)): it has no user of its own and speaks no Varlink. The program is installed with the framework (`os/elements/kit/system.bst`), since it and the helper are one build and share the code that says what a song is. The two units are `os/elements/services/now-playing/now-playing.bst`.
 
@@ -55,4 +54,10 @@ So the last two rows could be added without losing a picture today. They are not
 
 A picture made to take more is ended by the kernel, and the answer is `none`.
 
-A player can make this program run into the limit with a very large answer; the run ends and nothing outside it is touched (G14).
+A player's very large answer is refused before it is opened, and the answer is `none`. A run that went past the limit all the same would end, and nothing outside it is touched (G14 takes either and says which it was).
+
+No start limit is in the way of the framework's helper, which asks for 60 pictures in a first minute at most and 30 a minute after that, one after the other. Each run is a unit of its own, so none has a count of starts, and of 60 as fast as they go none is refused (G14).
+
+A crash leaves no file of the program's memory, where the song and its picture are: `LimitCORE=0` holds for the program and its decoder. The program ends itself that way at any fault it finds.
+
+The system's crash handler still writes one entry to the journal: the program's name, its limits, its environment, and what it had open. Asked about a run that was held while it decoded a file, it named no title, address or path (2026-12-23, in a container). The file itself is open only while it is copied, before that; a crash in that moment would name it.

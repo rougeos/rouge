@@ -3724,19 +3724,20 @@ def t_play():
     crit14 = ("os/tests/now-playing-guest.py, as root in the signed-in user's second session, with two made-up players on the session bus: one in a "
               "unit with an app's name, outside a sandbox, and one inside the tests' Flatpak app (this machine's Python, lent to it read-only by a grant "
               "for this run). Installed: the program root's, 0755, no capability, linked to glibc and libgcc_s only; the socket listening since the "
-              "manager's start, the user's, 0600 in a folder of 0700. A program of the user's reaches it by both its names; the sandboxed app, "
+              "manager's start, the user's, 0600 in a folder of 0700. A program of the user's reaches it; the sandboxed app, "
               "also when it asks for its folder, reaches it at no path, while it reaches the bus. Pictures (128 by 128, the colors of the four quarters "
-              "within 8 of 255): both players' inside their message; the sandboxed one's file in its /tmp, its data folder and its runtime folder. "
+              "within 8 of 255): both players' inside their message; a song with artists, an album and an address; the sandboxed one's file in its /tmp, its data and cache folders, its TMPDIR and its runtime folder. "
               "`none`: a file of the user's named by either player, a link to it in the app's folder, a file in /tmp of the player outside, and http: and https: addresses of "
               "this machine, whose port nobody but the test then reached. `changed`: a request for a song that is over. The framework's helper, "
               "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
               "unit's memory and half of its tasks to spare; a loader that takes all the memory is ended by the kernel and the answer is `none`; a player's very "
               "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; a JPEG decoder "
               "that never ends gives `none` in under 5 s; a run stopped by a signal is ended by the manager after 6 s; after each no process and no unit "
-              "is left. The program itself has no system-call filter and the manager's own namespaces, and no way to new privileges. A third connection at "
+              "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, the base's handler has it and kept nothing, and says no word of the song. "
+              "60 songs one after the other, as fast as they go and every second one left early: none is refused, and the 30 that were waited for all have their picture. The program itself has no system-call filter and the manager's own namespaces, and no way to new privileges. A third connection at "
               "once is closed, and one that asks nothing after a second. 300 connections at once leave the socket listening and a picture is given "
               "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for a run "
-              "that went well. Recorded, not judged: a file in the app's TMPDIR")
+              "that went well")
     checks14, ev14 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included

@@ -140,7 +140,7 @@ An app that reads a system value (the battery, the sound output: `@rouge-kit/sys
 
 The menu bar gets it through the same helper (`player.artwork`), which asks a second program of the framework's, `/usr/lib/rouge/kit/kit-artwork`: one run for one picture, started by a socket of the person's service manager (task T882). `kit/system.bst` builds both, from the same workspace and at the same commit. The socket, the unit, its limits and the threat list are the service `rouge-now-playing`: [os/services/now-playing/README.md](../services/now-playing/README.md). Its check is integrity G14.
 
-A sandboxed player's picture may be a file in its `/tmp`, its data folder or its runtime folder. A player outside a sandbox, an app of ours included, sends the picture inside its message (`data:`).
+A sandboxed player's picture may be a file in its `/tmp`, in `data`, `cache` or `tmp` (its `TMPDIR`) of `~/apps/<id>`, or in its runtime folder. A player outside a sandbox, an app of ours included, sends the picture inside its message (`data:`).
 
 ## Pictures and PDF pages an app does not trust
 
