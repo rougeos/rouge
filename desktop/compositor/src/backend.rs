@@ -212,14 +212,15 @@ impl Backend {
         }
     }
 
-    /// How long until a blur is tried again while it is off (schedule.rs, `Health`), if it is.
-    pub fn material_retry_in(&self) -> Option<Duration> {
+    /// How long until the materials want a frame with nothing changed, if they do (blur.rs,
+    /// `Cache::wakes_in`).
+    pub fn material_wakes_in(&self) -> Option<Duration> {
         let shrink = match self {
             Backend::Headless(h) => &h.shrink,
             Backend::Udev(u) => &u.shrink,
         };
         let now = Instant::now();
-        match (shrink.blur_gles.retry_in(now), shrink.blur_pixman.retry_in(now)) {
+        match (shrink.blur_gles.wakes_in(now), shrink.blur_pixman.wakes_in(now)) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         }
