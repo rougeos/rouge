@@ -1008,6 +1008,19 @@ sys.stdin.read()
 """
 
 
+def sockets(comp):
+    """How many sockets the compositor holds, each once however many
+    descriptors are on it (its watch of a client is a second one on the
+    same)."""
+    d, held = f"/proc/{comp.pid}/fd", set()
+    for f in os.listdir(d):
+        try:
+            held.add(os.readlink(os.path.join(d, f)))
+        except FileNotFoundError:
+            pass  # closed since it was listed
+    return sum(name.startswith("socket:") for name in held)
+
+
 def behind(renderer, target, work):
     """T1486 (behind.rs): an app that stops reading for a while under a
     moving pointer stays, is sent no more movements after a few hundred, and
@@ -1056,23 +1069,12 @@ def behind(renderer, target, work):
         wait_for(look, 2)
         return got[0]
 
-    def sockets():
-        """How many sockets it holds, each once however many descriptors
-        are on it (its watch of a client is a second one on the same)."""
-        d, held = f"/proc/{comp.pid}/fd", set()
-        for f in os.listdir(d):
-            try:
-                held.add(os.readlink(os.path.join(d, f)))
-            except FileNotFoundError:
-                pass  # closed since it was listed
-        return sum(name.startswith("socket:") for name in held)
-
     def settle():
         """Waits, with nothing asked of the compositor, until it has closed
         the connections of the requests above: closing them wakes it, and it
         sends what it holds at every turn."""
-        if not wait_for(lambda: sockets() <= rest, 5):
-            raise RuntimeError(f"{sockets()} sockets, {rest} at rest")
+        if not wait_for(lambda: sockets(comp) <= rest, 5):
+            raise RuntimeError(f"{sockets(comp)} sockets, {rest} at rest")
 
     def stop_it(pr):
         pr.p.send_signal(signal.SIGSTOP)
@@ -1099,7 +1101,7 @@ def behind(renderer, target, work):
         desk = (SIZE[0] - 3, SIZE[1] - 3)
         move(pa(100, 100))
         time.sleep(1.5)
-        rest = sockets()
+        rest = sockets(comp)
 
         was = until(a, lambda h: h["presses"] == 1)
         for k in range(3):
@@ -1235,8 +1237,8 @@ def behind(renderer, target, work):
         other.sync()
         other.close()
         check(wait_for(lambda: window(ctl, "behind.a") is None, 3), f"{renderer}: a client that never reads is cut off")
-        check(wait_for(lambda: sockets() == rest - 1, 5),
-              f"{renderer}: nothing of ours keeps its connection open: {sockets()} sockets, {rest} at rest with it")
+        check(wait_for(lambda: sockets(comp) == rest - 1, 5),
+              f"{renderer}: nothing of ours keeps its connection open: {sockets(comp)} sockets, {rest} at rest with it")
     finally:
         for pr in (a, b):
             pr.p.send_signal(signal.SIGCONT)
@@ -11545,7 +11547,8 @@ def display_props(renderer, target, work):
 def control_file(renderer, target, work):
     """T303: the control socket's file. A stale one (its compositor died
     and left it) is taken over at start; the compositor's own goes at a
-    clean stop and when it dies of a fatal signal."""
+    clean stop and when it dies of a fatal signal. And a connection to it
+    that has ended goes at once."""
     rt = os.path.join(work, renderer + "-control-file")
     os.mkdir(rt, 0o700)
     name = renderer
@@ -11564,6 +11567,28 @@ def control_file(renderer, target, work):
     comp, _, _, log = start(renderer, target, rt, tag)
     ok = wait_for(ready, 10)
     check(ok, f"{name}: a stale control socket left at the path is taken over at start (the task's list)")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as kept:
+        kept.settimeout(10)
+        kept.connect(path)
+        lines = kept.makefile("rwb", buffering=0)
+
+        def held():
+            """Its sockets, once it has looked at every connection that
+            ended before this: it may answer the first request ahead of
+            that, in the same turn of its loop, the second only in a later."""
+            for _ in range(2):
+                lines.write(b'{"cmd":"info"}\n')
+                if not json.loads(lines.readline()).get("ok"):
+                    raise RuntimeError("info: not answered")
+            return sockets(comp)
+
+        rest = held()
+        for _ in range(40):
+            if not ask(path, {"cmd": "info"}).get("ok"):
+                raise RuntimeError("info: not answered")
+        now = held()
+        check(now == rest, f"{name}: a connection that has ended is let go of at once: {now} sockets after 40 of them, {rest} before")
+        lines.close()
     comp.send_signal(signal.SIGTERM)
     try:
         rc = comp.wait(10)
