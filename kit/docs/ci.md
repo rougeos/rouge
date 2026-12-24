@@ -220,6 +220,7 @@ workflow's own token, not the agents' shared budget). Its lists:
   and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
   `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
   its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`;
+  of its `blur-layers` (T1123): `packages/components/test/blur_layers.py`, `app/blurLayers.tsx`, `tests/lib/png.py`;
   and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
@@ -542,6 +543,9 @@ by a real pointer) and `scroll-place` (T549: scroll views that open where they w
 hosted runner) are in shard 1.
 `description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
 runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
+`blur-layers` (T1123: a blurred panel stays blurred in a group that fades, tilts or stretches) takes
+6 s on a hosted runner (gh-51488955998), beside its app's bundle, and is in shard 4. It is drawn by the GPU painter
+over the software driver.
 
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
 the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
@@ -661,7 +665,8 @@ there: `scroll.mac-flick.glides` (T457; `tests/conformance/mac_flick.py`, its wi
 the system's momentum after the lift, which must glide on our physics. It needs the runner's
 session to take posted input with its times, and Reduce Motion off: GitHub's macOS runners
 have it on, under which a lift makes no glide by design, so the step turns it off first (and the
-check reads it again). The runner draws on the CPU (its GPU refuses the renderer's shaders) and
+check reads it again). The renderer draws this window on the CPU there. (Asked with
+`RUNE_CPU_FIRST=off`, it draws on the runner's own GPU too, a paravirtual one: T1123.) The runner
 merges posted movements, so the check judges against the launch the window measured from the
 events it took. Where the session does not let it judge, it says UNJUDGED with the
 reason, as a warning on the run and in its summary, and the job stays green: UNJUDGED is not a
@@ -737,6 +742,11 @@ it runs, so they are not checked; x86_64 Macs are not built for. A patched rende
 `scroll-into-view` (T779) runs there too, the same script and app as the Linux part of that name: it
 drives the app through the inspect interface and posts no input, so it is never UNJUDGED. Its one check
 that needs real keys, the focus ring's, is Linux's only.
+
+`blur-layers` (T1123) runs there too, the same script and app as the Linux part of that name, on the
+runner's own GPU. It takes the backend's own pictures, posts no input and is never UNJUDGED. About 4 s
+(run 51488983904). GitHub's runners have Reduce Transparency on, and the renderer then draws no blur in
+any window: the step turns it off first, and the check asks that its panel is blurred at rest.
 
 `description` (T544) runs there too, the same script and app as the Linux part of that name: an element's
 name and description, and a window's name (T376), read from outside the app, there through the system's

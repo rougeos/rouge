@@ -27,6 +27,15 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-24
+
+- **Note. Something frosted stays blurred while it fades, tilts or stretches** (T1123). A panel with a
+  `backdrop-*` class, inside anything below full opacity or in a move, showed what is behind it sharp for
+  as long as the move took. Now it shows it blurred, as at rest.
+  - Only where a graphics card draws the window. Drawn in software it is as before.
+  - Nothing to change. Taking the frosted panels out of a large part that grows or shrinks is still right:
+    with one in it, the whole is drawn again at every size.
+
 ## 2026-12-23
 
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
