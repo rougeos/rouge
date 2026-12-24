@@ -311,11 +311,13 @@ fn to_bus(member: &'static str, is_unanswered: bool, body: &(impl serde::Seriali
 }
 
 /// The connection that a request's path names: `:1.42` is `1_42` there. The bus gives no name twice.
+/// The rest is the app's own word, and one more of the front end's where it still has a request of
+/// that path.
 fn connection_of(path: &str) -> Option<String> {
     let (name, word) = path.strip_prefix(REQUESTS)?.split_once('/')?;
     let (first, second) = name.split_once('_')?;
     let is_number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
-    (is_number(first) && is_number(second) && !word.is_empty() && !word.contains('/')).then(|| format!(":{first}.{second}"))
+    (is_number(first) && is_number(second) && !word.is_empty()).then(|| format!(":{first}.{second}"))
 }
 
 /// An app's id, as the compositor takes it: elements of letters, digits, `_` and `-`, two at the
@@ -338,8 +340,9 @@ mod tests {
     #[test]
     fn a_path_names_its_connection() {
         assert_eq!(connection_of(&path(42, "word")).as_deref(), Some(":1.42"));
+        assert_eq!(connection_of(&path(42, "word/1234")).as_deref(), Some(":1.42"));
         for other in ["", "/", "/org/freedesktop/portal/desktop/request/", "/org/freedesktop/portal/desktop/request/1_42", "/org/freedesktop/portal/desktop/request/1_42/",
-            "/org/freedesktop/portal/desktop/request/1_42/a/b", "/org/freedesktop/portal/desktop/request/142/a", "/org/freedesktop/portal/desktop/request/_42/a",
+            "/org/freedesktop/portal/desktop/request/142/a", "/org/freedesktop/portal/desktop/request/_42/a",
             "/org/freedesktop/portal/desktop/request/1_4_2/a", "/org/freedesktop/portal/desktop/request/org_example/a", "/org/freedesktop/portal/desktop/session/1_42/a"] {
             assert_eq!(connection_of(other), None, "{other}");
         }

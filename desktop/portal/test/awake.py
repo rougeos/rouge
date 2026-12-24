@@ -279,6 +279,12 @@ def holds(desk):
     check("its last request closed, it asks no longer", desk.are(TALK), desk.compositor.apps())
     desk.close(first)
     check("and nothing is left", desk.are(), desk.compositor.apps())
+    again = desk.app.path("word"), desk.app.path("word/1234")
+    taken = [desk.ask(path) for path in again]
+    desk.close(again[0])
+    check("a word used again, to which the front end adds one of its own, is a request too", taken == [True, True] and desk.settled(FILM), (taken, desk.compositor.apps()))
+    desk.close(again[1])
+    desk.are()
     seen = {flags: desk.ask(desk.app.path(), "org.example.Flags", flags) for flags in range(16)}
     check("only the screen: sign-out, switching user and sleep are not taken, alone or together", seen == {flags: flags >= IDLE for flags in range(16)}, seen)
     monitor = [desk.call("CreateMonitor", GLib.Variant("(ooss)", (desk.app.path(), PATH + "/session/1_1/s", FILM, ""))) for _ in range(2)]
