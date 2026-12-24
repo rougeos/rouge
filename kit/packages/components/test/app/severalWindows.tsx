@@ -52,7 +52,7 @@ const SOCK = process.env.SEVERAL_SOCK ?? "";
 const LAYOUT = process.env.SEVERAL_LAYOUT === "unified" ? "unified" : "divided";
 const START = (process.env.SEVERAL_IDS ?? "").split(",").filter(Boolean);
 /** Each its own, so that one window's cannot pass for another's (several_windows.py has them too). */
-const SIZES: Record<string, WindowSize> = { a: { width: 420, height: 300 }, b: { width: 520, height: 360 }, c: { width: 460, height: 330 }, d1: { width: 480, height: 320 } };
+const SIZES: Record<string, WindowSize> = { a: { width: 420, height: 300 }, b: { width: 520, height: 360 }, c: { width: 460, height: 330 }, d1: { width: 480, height: 400 } };
 const MINIMUMS: Record<string, WindowSize> = { a: { width: 300, height: 200 }, b: { width: 340, height: 240 }, c: { width: 320, height: 220 } };
 const ENTRIES = [{ value: "one", label: "One" }, { value: "two", label: "Two" }];
 
