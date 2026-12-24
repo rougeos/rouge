@@ -19,7 +19,7 @@ const reinstalled = listed({ installation: "second" });
 const updated = listed({ installed: record.installed - 1, commit: "b" });
 const target = { id: app.id, source: app.source, place: app.place, installations: ["first"] };
 
-function trial(selected, receive = async () => "accepted") {
+function trial(selected, receive = async () => "completed") {
   const calls = [];
   const removal = appRemoval((target, choice) => {
     calls.push({ target, choice });
@@ -38,7 +38,7 @@ test("require a choice even at unknown or zero size, and deliver only that choic
         assert.equal(question.canDeleteData, true);
         assert.equal(await question.confirm(), "choose");
         assert.equal(await question.confirm("remove"), "choose");
-        assert.equal(await question.confirm(choice), "accepted");
+        assert.equal(await question.confirm(choice), "completed");
         assert.deepEqual(calls, [{ target, choice }]);
       }
     }
@@ -50,7 +50,7 @@ test("known empty only permits keeping data", async () => {
   assert.equal(question.canDeleteData, false);
   assert.equal(await question.confirm("delete"), "choose");
   assert.deepEqual(calls, []);
-  assert.equal(await question.confirm("keep"), "accepted");
+  assert.equal(await question.confirm("keep"), "completed");
   assert.deepEqual(calls, [{ target, choice: "keep" }]);
 });
 
@@ -117,7 +117,7 @@ function receive(expected, current) {
   if (!current.installation || !current.otherBranches) return "changed";
   const ids = installationsOf(current);
   return ids && ids.length === expected.installations.length
-    && expected.installations.every(id => ids.includes(id)) ? "accepted" : "changed";
+    && expected.installations.every(id => ids.includes(id)) ? "completed" : "changed";
 }
 
 test("an update can proceed but an unseen same-second reinstall or lost record cannot", async () => {
@@ -129,7 +129,7 @@ test("an update can proceed but an unseen same-second reinstall or lost record c
         receive(expected, await gate.promise));
       const pending = question.confirm(choice);
       gate.resolve(next);
-      assert.equal(await pending, next === updated ? "accepted" : "changed");
+      assert.equal(await pending, next === updated ? "completed" : "changed");
       assert.equal(await question.confirm(choice), "closed");
       removal.observe(next);
       assert.equal(removal.ask(), undefined);
@@ -173,7 +173,7 @@ test("a List started for an older selection cannot restore it or unlock another 
   removal.observe(mail);
   old(app);
   assert.equal(question.isOpen, false);
-  assert.equal(await removal.ask().confirm("keep"), "accepted");
+  assert.equal(await removal.ask().confirm("keep"), "completed");
   assert.deepEqual(calls, [{ target: { ...target, id: mail.id }, choice: "keep" }]);
 
   const stale = removal.beginList();
@@ -196,7 +196,7 @@ test("different branch order retains both choices and sends the complete set onc
   for (const choice of ["keep", "delete"]) {
     const { removal, question, calls } = trial(several, async expected => receive(expected, reordered));
     removal.beginList()(reordered);
-    assert.equal(await question.confirm(choice), "accepted");
+    assert.equal(await question.confirm(choice), "completed");
     assert.deepEqual(calls, [{ target: { ...target, installations: ["first", "second", "third"] }, choice }]);
   }
 });
@@ -223,7 +223,7 @@ test("a branch added, removed or reinstalled invalidates the question and any pe
       const fresh = removal.ask();
       assert.equal(await fresh.confirm(), "choose");
       assert.equal(calls.length, 1);
-      assert.equal(await fresh.confirm(choice), "accepted");
+      assert.equal(await fresh.confirm(choice), "completed");
       assert.equal(calls.length, 2);
     }
   }
@@ -269,7 +269,7 @@ test("an incomplete or older List cannot authorize either removal choice", async
       gate = Promise.withResolvers();
       const accepted = fresh.confirm(choice);
       gate.resolve(app);
-      assert.equal(await accepted, "accepted");
+      assert.equal(await accepted, "completed");
       assert.equal(calls.length, 2);
     }
   }
