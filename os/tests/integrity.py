@@ -3699,27 +3699,50 @@ def launcher_steps(state, press, shot, app, name):
     checks["Command-Space again closes it, with nothing left over"] = ok and closed and ids(s2) == ids(s) and bool(keyboard(s))
     note("Command-Space twice", s2)
 
-    the_key()
-    s3, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + 4)
-    strokes(*"zebra")
-    time.sleep(1)
-    shot("G7-launcher-flatpak")
-    entered = time.time()
-    strokes("ret")
-    s3, opened = until(lambda s: is_kept(s) and any((w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland" for w in s["windows"]), 60)
-    checks["an installed Flatpak app's name typed and Return: a window of that app opens from its sandbox, and the panel is gone"] = ok and opened
-    note("'zebra' typed and Return", s3)
+    def is_sandboxed(w):
+        return (w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland"
 
-    # The test's client uses no activation token, so no window has the keyboard
-    # until the compositor's wait for one is over (desktop/compositor/src/
-    # opening.rs, OPENING, 5 s): then the window that had it has it again.
+    def started(name, opening):
+        """The launcher opened, `name` typed there and Return; the reading in
+        which the panel is gone and a new window of the Flatpak app is there."""
+        the_key()
+        was, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + opening)
+        before = set(ids(was))
+        strokes(*name)
+        time.sleep(1)
+        shot(f"G7-launcher-{name}")
+        entered = time.time()
+        strokes("ret")
+
+        def new(n):
+            return [w for w in n.get("windows") or [] if is_sandboxed(w) and w["id"] not in before]
+        n, opened = until(lambda n: is_kept(n) and new(n), 60)
+        note(f"{name!r} typed and Return, {round(time.time() - entered, 2)} s after that Return", n)
+        return n, ok and opened, new, entered
+
+    # An app that does nothing with its token: no window has the keyboard until
+    # the compositor's wait for one is over (desktop/compositor/src/opening.rs,
+    # OPENING, 5 s); then the window that had it has it again.
+    n, opened, new, entered = started("quagga", 4)
+    checks["an installed Flatpak app's name typed and Return: a window of that app opens from its sandbox, and the panel is gone"] = opened
+
     def is_given_back(n):
         had = [w for w in n["windows"] if w["focused"] and w["active"]]
-        return (len(had) == 1 and had[0]["app_id"] == app
-                and any((w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland" for w in n["windows"]))
+        return len(had) == 1 and had[0]["app_id"] == app and bool(new(n))
     s4, back = until(is_given_back, max(0, entered + 8 - time.time()))
-    checks["within 8 s of that Return the window that had the keyboard has it again, and the client's has not"] = opened and back
+    checks["an app that ignores its token: within 8 s of that Return the window that had the keyboard has it again, and the new one has not"] = opened and back
     note(f"{round(time.time() - entered, 2)} s after that Return", s4)
+
+    # One that presents it, as GTK, Qt and the browsers do: its window has the
+    # keyboard as it opens.
+    n, opened, new, _ = started("zebra", 5)
+
+    def has_it(n):
+        had = [w["id"] for w in n["windows"] if w["focused"] and w["active"]]
+        return len(had) == 1 and had == [w["id"] for w in new(n)]
+    s5, has = until(lambda n: has_it(n), 1)
+    checks["an app that presents its token: its window has the keyboard as it opens"] = opened and has
+    note("within 1 s of its window", s5)
     if (s2.get("launcher") or {}).get("open"):
         strokes("esc", "esc")
     return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
@@ -3818,9 +3841,12 @@ def t_play():
             "the launcher (T972): its panel is kept off the screen with a picture; Command-Space on the VM's keyboard puts it on the "
             "screen (ours counts its first frame) with the keyboard in no window, and Escape takes it away; 'files' typed there "
             "and Return opens a window of Files, which has the keyboard; Command-Space twice opens and closes it, with the same windows "
-            "and the keyboard in the same one; 'zebra' typed there and Return opens a window of the tests' Flatpak app, installed for the person "
-            "and not running, from its sandbox, and within 8 s of that Return the window of Files has the keyboard and is drawn active again, and the client's is not (that client uses no activation token, T455); with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
-            "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-flatpak.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "and the keyboard in the same one; 'quagga' typed there and Return opens a window of the tests' Flatpak app, installed for the person "
+            "and not running, from its sandbox, by an entry whose client does nothing with its activation token: within 8 s of that Return "
+            "the window of Files has the keyboard and is drawn active again, and the new one has not (T455); 'zebra' typed there, the "
+            "same app by the entry whose client presents its token (T1397): its new window has the keyboard within 1 s of being there; "
+            "with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
+            "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
