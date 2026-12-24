@@ -262,6 +262,82 @@ test("Undo keeps the exact numbered move through refresh, a new selection and re
   assert.equal(await readFile(join(home.volume, files, "note"), "utf8"), "old");
 });
 
+for (const [arrival, kind] of [
+  ["different", "trashChanged"], ["missing", "trashChanged"],
+  ["failed", "trashUnverified"], ["rejected", "trashUnverified"], ["lost folder", "trashUnverified"],
+]) {
+  test(`a committed Trash move with no confirmed arrival retires the earlier Undo (${arrival})`, async t => {
+    const home = await fixture(t);
+    const app = await browser(t, home);
+    const folder = join(home.volume, files);
+    const saved = join(folder, target.key);
+    const next = join(folder, "note 3");
+    const io = home.trash.fs;
+    io.moveToTrash = async () => {
+      await rename(home.note, saved);
+      return { kind: "trashed", name: Buffer.from(target.key) };
+    };
+    await act(() => app.current.move());
+    assert.equal(app.current.canUndo, true);
+    const oldUndo = app.current.undo;
+    await writeFile(home.note, "second", { flag: "wx" });
+    await home.cache.preload("Work");
+    await app.render();
+
+    const checks = [];
+    io.moveToTrash = t.mock.fn(async () => {
+      await rename(home.note, next);
+      if (arrival === "lost folder") await rename(folder, folder + "-aside");
+      io.identifyEntries = async (handle, names) => {
+        checks.push({ handle, names });
+        if (arrival === "rejected") throw new Error("no answer");
+        const entry = arrival === "different" ? identified(Buffer.of(3))
+          : arrival === "missing" ? { kind: "missing" } : { kind: "failed", code: "EACCES" };
+        return { directory: identified(parent), entries: [entry] };
+      };
+      return { kind: "trashed", name: Buffer.from("note 3") };
+    });
+    const read = t.mock.method(io, "readTrashRecord");
+    await act(() => app.current.move());
+    assert.deepEqual(app.current.answer, { kind, key: "note 3" });
+    assert.equal(app.current.canUndo, false);
+    assert.equal(app.current.canMove, false);
+    await act(() => oldUndo());
+    await act(() => app.current.undo());
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(io.moveToTrash.mock.callCount(), 1);
+    assert.deepEqual(home.cache.get("Work").entries, []);
+    if (arrival === "lost folder") {
+      assert.deepEqual(checks, []);
+      await rename(folder + "-aside", folder);
+    } else {
+      assert.deepEqual(checks.map(check => check.names), [[Buffer.from("note 3")]]);
+      assert.equal(checks[0].handle.fd, -1);
+    }
+    assert.equal(await readFile(saved, "utf8"), "new");
+    assert.equal(await readFile(next, "utf8"), "second");
+  });
+}
+
+test("the arrival check uses the returned byte name on the Trash files directory", async t => {
+  const { cache, trash, volume, listing } = await fixture(t);
+  const raw = Buffer.of(0xff, 32, 50);
+  let check;
+  trash.fs.moveToTrash = async () => {
+    trash.fs.identifyEntries = async (handle, names) => {
+      check = { handle, names, ino: (await handle.stat({ bigint: true })).ino };
+      return { directory: identified(parent), entries: [identified(item)] };
+    };
+    return { kind: "trashed", name: raw };
+  };
+  const result = await cache.moveToTrash(trash, "Work", listing, "note");
+  assert.deepEqual(result, { kind: "trashed", undo: { ...target, key: "\0ff2032" } });
+  assert.ok(check);
+  assert.deepEqual(check.names, [raw]);
+  assert.equal(check.ino, fs.statSync(join(volume, files), { bigint: true }).ino);
+  assert.equal(check.handle.fd, -1);
+});
+
 test("an absent private mount has no fallback", async t => {
   const cache = new FolderCache(build);
   const attempts = [];

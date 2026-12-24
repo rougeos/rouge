@@ -666,6 +666,7 @@ export class FolderCache {
     trash: HomeTrash, path: string, listing: FolderSnapshot, name: string, isCurrent?: () => boolean,
   ): Promise<
     Exclude<TrashResult, { kind: "trashed" }> | { kind: "trashed"; undo: TrashItem }
+    | { kind: "trashChanged" | "trashUnverified"; key: string }
   > {
     const original = originalPath(path, name);
     if (!original) return { kind: "invalidName" };
@@ -696,8 +697,18 @@ export class FolderCache {
       );
       if (result.kind !== "trashed") return result;
       const key = nameKey(Buffer.from(result.name));
-      await this.refreshEdit(path, name, path, name);
-      return { kind: "trashed", undo: { key, path, name, parent: directory.identity, item: item.identity } };
+      // The move committed. Its record describes the source before rename,
+      // so check the actual arrival under the name Kit chose before offering Undo.
+      await this.refreshEdit(path, name, path, name).catch(() => {});
+      const files = await this.pinFolder("trash/files", trash.volume).catch(() => undefined);
+      if (!files) return { kind: "trashUnverified", key };
+      try {
+        const status = await movedItem({ directory: files, name: result.name }, item.identity, trash.fs.identifyEntries);
+        if (status !== "confirmed") return { kind: status === "changed" ? "trashChanged" : "trashUnverified", key };
+        return { kind: "trashed", undo: { key, path, name, parent: directory.identity, item: item.identity } };
+      } finally {
+        await files.close().catch(() => {});
+      }
     } finally {
       await parent.close().catch(() => {});
     }
