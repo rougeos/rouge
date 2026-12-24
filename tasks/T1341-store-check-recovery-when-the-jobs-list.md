@@ -5,7 +5,7 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:41Z
+updated: 2026-12-24T08:43Z
 parent: T851
 ---
 
@@ -25,3 +25,5 @@ Use a generated recipient on the actual Store session and Kit methods. Keep busy
 - 2026-12-24T08:40Z started
 - 2026-12-24T08:41Z The service publishes the full list on change and repeats it after seven seconds. It samples under a lock, so a job can go straight from unseen to finished for a followed reader. Finished jobs are kept for ten minutes.
   - A healthy followed connection cannot report ten minutes of only empty lists while the same service retains that job. I will compare an active one-shot check followed directly by completion with delivery in two reads and in one buffered message.
+- 2026-12-24T08:43Z Confirmed a reachable missed recovery with generated input on 193b23671. The start reply is lost. A one-time Watch sees the active job. The followed Watch then shows its end directly, or both rows reach Kit in one read. The app detail stays pending through ten minutes of retained completion and expiry.
+  - Update All usually recovers on that first end. If the older busy reply arrives after the end and the local List it triggered, the group can stay pending too. Both recover when the active and ended rows reach separate renders.

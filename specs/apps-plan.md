@@ -283,6 +283,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1337 follows a single Update All request across readers. T1338 asks whether to offer a way to take over an automatic update that has already started.
   - T1340 addresses the two Update requests from separate Store windows in T1332. Keep one pending action for an app while each window follows its own selection. Other apps can still proceed.
   - T1341 checks recovery if the jobs list stays empty after a lost reply. Compare the controlled timing with OS job retention and a fresh read before changing the Store.
+  - T1344 recovers the app and group actions when the first update the window sees is a finished job. A lost reply still leaves the result unknown.
   - T1261 connects Store to the shared job list. Follow one stream across Store pages, keep each visible failure with its app, and take progress directly from the latest reading.
   - T1264 starts one installation for the offer on the current Store page. A changed build needs a new press. After a lost reply read the jobs and local inventory before offering Retry.
   - In T1268 follow Cancel from that installation to its exact job. If installing has already started, keep showing the actual outcome.
