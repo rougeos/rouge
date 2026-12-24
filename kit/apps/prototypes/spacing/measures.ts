@@ -5,7 +5,7 @@
 // is followed by a column 3 pt wider than the icon on each side.
 import { createContext, useContext } from "react";
 
-export type Side = "today" | "proposed" | "edge16";
+export type Side = "today" | "proposed" | "other";
 
 export interface Measures {
   /** What a field adds to a control's side padding: its border is outside the padding. */
@@ -50,11 +50,11 @@ const PROPOSED: Measures = {
   tableIcon: 6,
   tableIconGap: 6,
   tableCell: 6,
-  menuIconGap: 6,
-  dialogTop: 20,
-  dialogEdge: 20,
+  menuIconGap: 9,
+  dialogTop: 16,
+  dialogEdge: 16,
   dialogFields: 12,
-  dialogActions: 20,
+  dialogActions: 16,
   popoverGap: 2,
   quickLookEdge: 8,
   quickLookGap: 8,
@@ -96,8 +96,9 @@ export const MEASURES: Record<Side, Measures> = {
     barStart: 12,
   },
   proposed: PROPOSED,
-  // The dialog's other edge: 16, today's sides, on every side.
-  edge16: { ...PROPOSED, dialogTop: 16, dialogEdge: 16, dialogActions: 16 },
+  // The other answer to the two questions: a dialog's edge as a page's, and a menu's icon as far
+  // from its label as in every other row.
+  other: { ...PROPOSED, menuIconGap: 6, dialogTop: 20, dialogEdge: 20, dialogActions: 20 },
 };
 
 export const SideContext = createContext<Side>("today");

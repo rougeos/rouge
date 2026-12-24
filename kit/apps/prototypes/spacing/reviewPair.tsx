@@ -1,6 +1,6 @@
-// One control of the spacing review (T454), drawn twice: as the library draws it and by the
-// recipes, the same content in both, each under a line that says what to look at; and, where there is
-// a second answer to give, once more.
+// One control of the spacing review (T454), drawn as the library draws it and by the recipes, the
+// same content in both, each under a line that says what to look at. A question has another answer
+// to give, drawn last; where the pick is to change nothing, there is only that one beside today.
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Tr, type Text } from "@rouge-kit/intl";
@@ -14,8 +14,8 @@ import { SideContext } from "./measures.ts";
 interface ReviewPairProps {
   readonly title: Text;
   readonly today: Text;
-  readonly proposed: Text;
-  /** What to look at in the other answer (the `edge16` side), drawn third. */
+  readonly proposed?: Text;
+  /** What to look at in the other answer to a question. */
   readonly other?: Text;
   readonly children: ReactNode;
 }
@@ -47,7 +47,8 @@ const Drawing = tiwi(Column)`
   ${{
     width: {
       half: "w-[620px]",
-      third: "w-[405px]",
+      // A dialog, and more than the reach of its shadow (80 pt) to the next one with the gap.
+      third: "w-[444px]",
     },
   }}
 `;
@@ -74,7 +75,7 @@ const Note = tiwi.text`
 
 export const ReviewPair: FC<ReviewPairProps> = props => {
   const { title, today, proposed, other, children } = props;
-  const width = other === undefined ? "half" : "third";
+  const width = proposed === undefined || other === undefined ? "half" : "third";
   return (
     <Layout>
       <Title role="heading">{title}</Title>
@@ -85,14 +86,16 @@ export const ReviewPair: FC<ReviewPairProps> = props => {
             {children}
           </Drawing>
         </SideContext.Provider>
-        <SideContext.Provider value="proposed">
-          <Drawing $width={width}>
-            <Line><Name><Tr>Proposed</Tr></Name><Note>{proposed}</Note></Line>
-            {children}
-          </Drawing>
-        </SideContext.Provider>
+        {proposed === undefined ? undefined : (
+          <SideContext.Provider value="proposed">
+            <Drawing $width={width}>
+              <Line><Name><Tr>Proposed</Tr></Name><Note>{proposed}</Note></Line>
+              {children}
+            </Drawing>
+          </SideContext.Provider>
+        )}
         {other === undefined ? undefined : (
-          <SideContext.Provider value="edge16">
+          <SideContext.Provider value="other">
             <Drawing $width={width}>
               <Line><Name><Tr>Or</Tr></Name><Note>{other}</Note></Line>
               {children}

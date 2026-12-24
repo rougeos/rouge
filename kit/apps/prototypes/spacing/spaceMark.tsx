@@ -28,8 +28,9 @@ interface SpaceMarkProps {
   readonly bottom?: number;
   readonly width?: number;
   readonly height?: number;
-  /** Where the number is, from the mark. */
-  readonly number: "above" | "below" | "start" | "end";
+  /** Where the number is, from the mark. None where there is no room for it: another mark, with no
+   *  height of its own, has it then. */
+  readonly number?: "above" | "below" | "start" | "end";
 }
 
 //
@@ -83,16 +84,18 @@ export const SpaceMark: FC<SpaceMarkProps> = props => {
   }
   const middle = ((width ?? 0) - NUMBER.width) / 2;
   const level = ((height ?? 0) - NUMBER.height) / 2;
-  const at = {
+  const places = {
     above: [middle, -NUMBER.height, null, null],
     below: [middle, null, null, -NUMBER.height],
     start: [-NUMBER.width - 2, level, null, null],
     end: [null, level, -NUMBER.width - 2, null],
-  }[number];
+  };
   const changed = isChanged && shown === "changes" ? "yes" : "no";
   return (
     <Mark role="none" $changed={changed} style={{ abs: [left ?? null, top ?? null, right ?? null, bottom ?? null], w: width, h: height }}>
-      <Number role="none" $changed={changed} $number={number} style={{ abs: at, w: NUMBER.width }}>{String(value)}</Number>
+      {number === undefined ? undefined : (
+        <Number role="none" $changed={changed} $number={number} style={{ abs: places[number], w: NUMBER.width }}>{String(value)}</Number>
+      )}
     </Mark>
   );
 };

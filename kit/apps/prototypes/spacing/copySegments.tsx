@@ -107,8 +107,8 @@ export const CopySegments: FC<CopySegmentsProps> = props => {
           </Segment>
         ))}
       </Track>
-      <SpaceMark value={edge} change="segmentExtra" left={0} top={0} width={edge} height={m.height} number="above" />
-      <SpaceMark value={edge} change="segmentExtra" right={0} top={0} width={edge} height={m.height} number="above" />
+      <SpaceMark value={edge} change="segmentExtra" left={0} top={0} width={edge} height={m.height} number={isOnMaterial ? undefined : "above"} />
+      <SpaceMark value={edge} change="segmentExtra" right={0} top={0} width={edge} height={m.height} number={isOnMaterial ? undefined : "above"} />
     </Box>
   );
 };

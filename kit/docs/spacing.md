@@ -29,7 +29,8 @@ All values are in points. The same table, drawn, is the canvas entry "Spacing: t
 | A list's ends, above its first row and below its last | 4 | `py-1` | The first row does not touch the edge. |
 | A bar of controls | 8 | `p-2`, `gap-2` | The same on every side and between its items. |
 | A panel or a card | 12 | `p-3` | A popover, a card, a floating panel. The same on every side. |
-| A dialog or a page | 20 | `p-5` | macOS's space from a window's edge. The same on every side. |
+| A dialog | 16 | `p-4` | Less than a page: it has an edge and a shadow of its own around it. |
+| A page | 20 | `p-5` | A window's whole width, such as Settings: macOS's space from its edge. |
 | A box of text | 12 at its sides, 8 above and below | `px-3 py-2` | A line of text brings room of its own above and below. |
 | A popup to what opened it | 2 | the popup's own | A menu, a popover, a tooltip: near enough to show where it came from. |
 | A count, a tag, a key cap, at its sides | 4 | `px-1` | 16 pt tall, and 8 after the text before it. |

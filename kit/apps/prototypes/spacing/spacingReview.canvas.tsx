@@ -163,7 +163,7 @@ const lists = (isShown: boolean) => (
     <ReviewPair
       title={t`A question: the menu`}
       today={t`9 pt from the icon to its label, as you settled it (T337). It stays, unless you say so.`}
-      proposed={t`6 pt, as in every other row. The menu could be 3 pt narrower.`}
+      other={t`6 pt, as in every other row. The menu could be 3 pt narrower.`}
     >
       <CopyMenu />
     </ReviewPair>
@@ -187,8 +187,8 @@ const panels = (isShown: boolean) => (
     <ReviewPair
       title={t`Dialog`}
       today={t`14 pt at its top, 16 at its sides and bottom.`}
-      proposed={t`20 on every side, macOS's edge: 22 pt taller.`}
-      other={t`16 on every side: 10 pt taller.`}
+      proposed={t`16 on every side, fields 12 apart: 10 pt taller.`}
+      other={t`20 on every side, macOS's edge: 22 pt taller.`}
     >
       <CopyDialog />
     </ReviewPair>
@@ -251,7 +251,7 @@ export const Buttons = entry("Spacing review: buttons and fields", () => buttons
 export const Choices = entry("Spacing review: choices", () => choices(false), { ...PAGE, size: [1312, 290] });
 export const Lists = entry("Spacing review: menus and lists", () => lists(false), { ...PAGE, size: [1312, 720] });
 export const Tables = entry("Spacing review: tables", () => tables(false), { ...PAGE, size: [1312, 310] });
-export const Panels = entry("Spacing review: panels and dialogs", () => panels(false), { ...PAGE, size: [1312, 1030] });
+export const Panels = entry("Spacing review: panels and dialogs", () => panels(false), { ...PAGE, size: [1428, 1030] });
 export const Toolbars = entry("Spacing review: toolbars", () => toolbars(false), { ...PAGE, size: [1312, 370] });
 export const Feedback = entry("Spacing review: feedback", () => feedback(false), { ...PAGE, size: [1312, 190] });
 
@@ -259,6 +259,6 @@ export const ButtonsShown = entry("Spaces shown: buttons and fields", () => butt
 export const ChoicesShown = entry("Spaces shown: choices", () => choices(true), { ...LAB, size: [1312, 290] });
 export const ListsShown = entry("Spaces shown: menus and lists", () => lists(true), { ...LAB, size: [1312, 720] });
 export const TablesShown = entry("Spaces shown: tables", () => tables(true), { ...LAB, size: [1312, 310] });
-export const PanelsShown = entry("Spaces shown: panels and dialogs", () => panels(true), { ...LAB, size: [1312, 1030] });
+export const PanelsShown = entry("Spaces shown: panels and dialogs", () => panels(true), { ...LAB, size: [1428, 1030] });
 export const ToolbarsShown = entry("Spaces shown: toolbars", () => toolbars(true), { ...LAB, size: [1312, 370] });
 export const FeedbackShown = entry("Spaces shown: feedback", () => feedback(true), { ...LAB, size: [1312, 190] });

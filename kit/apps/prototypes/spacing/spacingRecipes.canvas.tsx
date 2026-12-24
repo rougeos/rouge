@@ -128,7 +128,13 @@ export const Recipes = entry("Spacing: the recipes", () => (
             <Sizes><MarkedButton size="small" /><MarkedButton size="regular" /><MarkedButton size="large" /></Sizes>
           </RecipeCard>
           <RecipeCard place={t`An icon to its label`} value="6" why={t`Close enough to read as one thing. After a picture of 32 pt or more: 8.`}>
-            <MarkedButton size="regular" />
+            <Sizes>
+              <MarkedButton size="regular" />
+              <Marked>
+                <Checkbox isInitiallyChecked>Include comments</Checkbox>
+                <SpaceMark value={6} left={14} top={0} width={6} height={24} number="below" />
+              </Marked>
+            </Sizes>
           </RecipeCard>
           <RecipeCard place={t`Controls that belong together`} value="4" why={t`Half the space to the others: Back and Forward, one group.`}>
             <Joined>
@@ -199,15 +205,18 @@ export const Recipes = entry("Spacing: the recipes", () => (
           <RecipeCard place={t`A panel or a card`} value="12" why={t`A popover, a card, a floating panel. The same on every side.`}>
             <RecipeEdge sides={12} ends={12} text={t`Shown to everyone who opens the folder.`} />
           </RecipeCard>
-          <RecipeCard place={t`A dialog or a page`} value="20" why={t`macOS's space from a window's edge. The same on every side.`}>
-            <RecipeEdge sides={20} ends={20} text={t`“Quarterly Report” will be saved as a copy.`} />
+          <RecipeCard place={t`A dialog`} value="16" why={t`Less than a page: it has an edge and a shadow of its own around it.`}>
+            <RecipeEdge sides={16} ends={16} text={t`“Quarterly Report” will be saved as a copy.`} />
+          </RecipeCard>
+          <RecipeCard place={t`A page`} value="20" why={t`A window's whole width, such as Settings: macOS's space from its edge.`}>
+            <RecipeEdge sides={20} ends={20} text={t`Dark appearance follows the time of day.`} />
           </RecipeCard>
           <RecipeCard place={t`A box of text`} value="12, 8" why={t`Sides 12, top and bottom 8: a line of text brings room of its own above and below.`}>
             <RecipeEdge sides={12} ends={8} text={t`This folder is shared. Changes are seen at once.`} />
           </RecipeCard>
 
           <RecipeCard place={t`A menu`} value="4, 10, 9" why={t`Settled in its own round: 4 around the rows, 10 inside them, 9 after an icon.`}>
-            <SideContext.Provider value="today"><CopyMenu /></SideContext.Provider>
+            <CopyMenu />
           </RecipeCard>
           <RecipeCard place={t`A popup to what opened it`} value="2" why={t`A menu, a popover, a tooltip: near enough to show where it came from.`}>
             <CopyTooltip />
@@ -222,14 +231,8 @@ export const Recipes = entry("Spacing: the recipes", () => (
               <Shortcut shortcut="Mod+S" />
             </Sizes>
           </RecipeCard>
-          <RecipeCard place={t`A choice to its label`} value="6" why={t`A checkbox, a radio button and a switch are the icon of their label.`}>
-            <Marked>
-              <Checkbox isInitiallyChecked>Include comments</Checkbox>
-              <SpaceMark value={6} left={14} top={0} width={6} height={24} number="below" />
-            </Marked>
-          </RecipeCard>
         </Cards>
-        <Foot><Tr>A place that is not here takes the nearest one that is. No other number: 2, 4, 6, 8, 10, 12, 20 and 24 draw everything on this page, but for the menu's 9.</Tr></Foot>
+        <Foot><Tr>A place that is not here takes the nearest one that is. No other number: 2, 4, 6, 8, 10, 12, 16, 20 and 24 draw everything on this page, but for the menu's 9.</Tr></Foot>
       </Page>
     </SideContext.Provider>
   </SpacesShownContext.Provider>

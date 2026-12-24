@@ -15,8 +15,8 @@ The question asked of each control: does it follow the recipes in [spacing.md](.
   switches, sliders, tooltips and key caps do not change.
 - **The most visible fault is in rows.** An icon starts 16 pt from the edge in a sidebar, 19 in a
   list and 21 in a table. Proposed: 16 in all three, with names at 38.
-- **Everything gets tighter or stays, but three.** The dialog grows, because the scale's edge for
-  it is 20; the list and the code view's note grow by 2 and 4 pt.
+- **Everything gets tighter or stays, but three.** A dialog with a short form is 10 pt taller, of
+  which 8 are between its fields; the list and the code view's note grow by 2 and 4 pt.
 - **No control gets shorter than its height** in `scale.ts`. The narrowest target that shrinks is a
   toolbar's icon segment, from 36 to 32 pt wide, still 28 tall.
 
@@ -35,13 +35,13 @@ The question asked of each control: does it follow the recipes in [spacing.md](.
 | Popover | 4 from its button | 2, as a menu and a tooltip | same | same |
 | Quick Look's header | 10 around its buttons | 8, as a toolbar | −4 | same |
 | Code view | Copy 6 from the end; tag 18 tall with 6 at its sides; note 6 above and below; code 20 from its numbers | 8; 16 tall with 4; 8; 12 | +4 with a note | tag −4; code 8 pt nearer |
-| Dialog | 14 at its top, 16 elsewhere; fields 8 apart | 20 on every side; fields 12 apart | +22 for a short form, +14 with no fields | same, 8 pt less for its content |
+| Dialog | 14 at its top, 16 elsewhere; fields 8 apart | 16 on every side; fields 12 apart | +10 for a short form, +2 with no fields | same |
 
 ## Questions for the owner
 
-1. **A dialog's edge: 20 or 16?** The pick is 20, macOS's, and the value in the scale that was
-   chosen. 16 is drawn beside it: +10 for the same form instead of +22. It is the tighter answer,
-   and nearly today's.
+1. **A dialog's edge: 16 or 20?** The pick is 16: it is the tighter answer, and nearly today's. 20
+   is drawn beside it. It is macOS's space from a window's edge and the value a page has, and it
+   makes the same form 22 pt taller instead of 10.
 2. **A menu's icon to its label: 9 or 6?** The pick is to keep 9, as settled in T337. 6 is what
    every other row would have.
 

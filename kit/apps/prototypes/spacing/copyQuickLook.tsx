@@ -76,6 +76,8 @@ const Stage = tiwi(Row)`
   justify-center
   w-full
   h-[72px]
+  rounded-b-xl
+  corner-continuous
   bg-fill-1
   text-tertiary
 `;
