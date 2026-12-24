@@ -199,7 +199,7 @@ pub(crate) fn view(e: El, id: NodeId, content: El) -> El {
         v.built = v.view.laid();
         (v.built, v.fix.clone())
     };
-    let sized = el().key("zoom-box").shrink(0.0).min_w_frac(1.0).min_h_frac(1.0).motion(Spring::NONE).live_offset(&fix);
+    let sized = el().key("zoom-box").shrink_by(0.0).min_w_frac(1.0).min_h_frac(1.0).motion(Spring::NONE).live_offset(&fix);
     let sized = match laid[0] {
         Some(w) => sized.w(w),
         None => sized.w_full(),
