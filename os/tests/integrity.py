@@ -1022,10 +1022,15 @@ NET_NAME, NET_WORD = "rouge-test-wifi", "correct horse battery staple"
 # Two virtual radios of the kernel's (mac80211_hwsim), which hear each other:
 # the second is a base station with a password (wpa_supplicant's own access
 # point mode, a process of the test's), the first is the computer's.
+# NetworkManager is told to leave the second alone before it exists: told
+# after, it takes the radio down when it lets go, sometimes once the base
+# station is up (run 51482816710).
 NET_RADIOS = (
+    "mkdir -p /run/NetworkManager/conf.d; printf '[keyfile]\\nunmanaged-devices=interface-name:wlan1\\n' "
+    "> /run/NetworkManager/conf.d/99-rouge-test-ap.conf; nmcli general reload conf; "
     "modprobe mac80211_hwsim radios=2; for i in $(seq 40); do r=$(ls -d /sys/class/net/*/phy80211 2>/dev/null | cut -d/ -f5 | sort | tr '\\n' ' '); "
     "[ $(echo $r | wc -w) = 2 ] && break; sleep 0.25; done; set -- $r; echo \"radios $r\"; "
-    "for i in $(seq 40); do nmcli device set $2 managed no 2>/dev/null && break; sleep 0.25; done; "
+    "for i in $(seq 40); do s=$(nmcli -g GENERAL.STATE device show $2 2>/dev/null) && break; sleep 0.25; done; echo \"left alone $2 $s\"; "
     f"printf 'ctrl_interface=/run/rouge-test-ap\\nnetwork={{{{\\nssid=\"{NET_NAME}\"\\nmode=2\\nfrequency=2412\\nkey_mgmt=WPA-PSK\\nproto=RSN\\n"
     f"pairwise=CCMP\\npsk=\"{NET_WORD}\"\\n}}}}\\n' > /run/rouge-test-ap.conf; "
     "systemd-run --quiet --collect --unit=rouge-test-ap wpa_supplicant -i $2 -D nl80211 -c /run/rouge-test-ap.conf; "
@@ -1088,6 +1093,12 @@ def t_network():
     title3 = "A cable works with a machine area that does not open"
     crit3 = ("The same disk started with another TPM: the area is closed, NetworkManager runs with its folder in memory, the "
              "saved network is not known, and the cable works as in NW1")
+
+    def joined(x):
+        return (x.get("wifi", "").startswith("100 (") and x.get("wifi", "").split()[-1:] == [NET_NAME] and x.get("heard") == "1"
+                and x.get("folder") == "700:root btrfs" and x.get("saved", "").split() == [f"600:root:{NET_NAME}.nmconnection"]
+                and x.get("elsewhere") == "")
+
     d = overlay("NW1")
     with vm(d, "NW1") as v:
         v.login(300)
@@ -1106,17 +1117,14 @@ def t_network():
             v.run(f"for i in $(seq 90); do nmcli -g GENERAL.STATE,GENERAL.CONNECTION device | grep -q . ; "
                   f"nmcli -t -f NAME,STATE connection show --active | grep -qx '{NET_NAME}:activated' && break; sleep 1; done", timeout=150)
             _, two = v.run(NET_STATE)
+            if not joined(esp_fields(two)):
+                two += "\n[the service's journal]\n" + v.run("journalctl -b -u NetworkManager -u rouge-test-ap -o short-monotonic --no-pager | grep -E 'wlan|ap\\[' | tail -40")[1]
             v.poweroff()
     z, f, g = esp_fields(first), esp_fields(one), esp_fields(two)
     c = esp_fields(clock)
     record("NW1", title, crit, cable_ok(esp_fields(cable)) and z.get("service") == "active success" and z.get("saved") == ""
            and c.get("clock-client") == "active" and (c.get("clock-try") == "online" or c.get("clock-set") == "yes"),
            f"{cable}\n{first}\n{clock}")
-
-    def joined(x):
-        return (x.get("wifi", "").startswith("100 (") and x.get("wifi", "").split()[-1:] == [NET_NAME] and x.get("heard") == "1"
-                and x.get("folder") == "700:root btrfs" and x.get("saved", "").split() == [f"600:root:{NET_NAME}.nmconnection"]
-                and x.get("elsewhere") == "")
     record("NW2", title2, crit2,
            again and "join rc=0" in join and joined(f) and joined(g) and g.get("people", "").split() == ["root"]
            and cable_ok(esp_fields(cable2)),

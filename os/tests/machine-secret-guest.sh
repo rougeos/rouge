@@ -25,7 +25,9 @@ must() { "$@" || { echo "== set-up step failed: $*"; result setup no; exit 1; };
 slots() { cryptsetup luksDump "$I" | sed -n '/^Keyslots:/,/^Tokens:/p' | grep -E '^  [0-9]+: ' | awk '{printf "%s", $1}'; echo; }
 is_slots() { [ "$(slots)" = "$1" ] || { echo "== slots are $(slots), not $1"; return 1; }; }
 area_open() { mountpoint -q /var/lib/rouge/area && echo open || echo closed; }
-stop_area() { systemctl stop rouge-accounts.service rouge-machine-area.service && [ ! -e /dev/mapper/rouge-machine-area ]; }
+# What keeps files in the area is stopped first: the accounts, and the network's
+# saved networks (T897).
+stop_area() { systemctl stop NetworkManager.service rouge-accounts.service rouge-machine-area.service && [ ! -e /dev/mapper/rouge-machine-area ]; }
 start_area() { systemctl reset-failed rouge-machine-area.service 2>/dev/null; systemctl start rouge-machine-area.service; }
 journal() { journalctl -o cat --no-pager -u rouge-machine-area.service --since "@$1" | grep 'rouge-machine-area:'; }
 
