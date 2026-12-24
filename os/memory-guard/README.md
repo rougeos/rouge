@@ -47,7 +47,7 @@ The service runs as root. With pausing off it has no capability, writes nothing 
 | `CAP_DAC_OVERRIDE` | `cgroup.freeze`, `cgroup.kill` and `memory.reclaim` of a person's units are that person's files |
 | `CAP_SETUID` | A person's bus takes the person alone: one thread takes their effective user ID while it connects |
 
-Who can reach the socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader and the account service is closed before anything is read. Refusals are logged once in a hundred.
+Who can reach the socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader and the account service is closed before anything is read. Refusals are logged once in a hundred. A program that connects without end costs the service processor time, as it would cost any service.
 
 | From | To it | Through it |
 | --- | --- | --- |

@@ -131,7 +131,7 @@ impl Tree {
 
     fn unit_at(&self, base: &OwnedFd, uid: u32, path: String) -> Option<Unit> {
         let dir = open_at(base, &path, libc::O_RDONLY | libc::O_DIRECTORY).ok()?;
-        if !read_in(&dir, "cgroup.events")?.lines().any(|l| l == "populated 1") {
+        if !read_in(&dir, "cgroup.events").ok()?.lines().any(|l| l == "populated 1") {
             return None;
         }
         let bytes = memory(&dir);
@@ -161,7 +161,7 @@ impl Tree {
     /// Whether the unit's own `cgroup.freeze` says frozen.
     pub fn is_frozen(&self, uid: u32, path: &str, id: u64) -> io::Result<bool> {
         let dir = self.folder(uid, path, id)?;
-        read_in(&dir, "cgroup.freeze").map(|s| s.trim() == "1").ok_or_else(|| io::ErrorKind::NotFound.into())
+        read_in(&dir, "cgroup.freeze").map(|s| s.trim() == "1")
     }
 
     pub fn freeze(&self, uid: u32, path: &str, id: u64, frozen: bool) -> io::Result<()> {
@@ -180,14 +180,20 @@ impl Tree {
 }
 
 fn memory(dir: &OwnedFd) -> u64 {
-    let number = |f: &str| read_in(dir, f).and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
+    let number = |f: &str| read_in(dir, f).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
     number("memory.current").saturating_add(number("memory.swap.current"))
 }
 
-fn read_in(dir: &OwnedFd, file: &str) -> Option<String> {
+fn read_in(dir: &OwnedFd, file: &str) -> io::Result<String> {
     let mut s = String::new();
-    File::from(open_at(dir, file, libc::O_RDONLY).ok()?).take(4096).read_to_string(&mut s).ok()?;
-    Some(s)
+    File::from(open_at(dir, file, libc::O_RDONLY)?).take(4096).read_to_string(&mut s)?;
+    Ok(s)
+}
+
+/// Whether an error says that the control group is no longer there, and not
+/// only that it could not be looked at just now.
+pub fn is_gone(e: &io::Error) -> bool {
+    e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENODEV)
 }
 
 /// A new empty folder for a test.

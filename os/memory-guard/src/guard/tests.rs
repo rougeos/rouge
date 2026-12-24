@@ -60,7 +60,22 @@ fn a_new_unit_is_frozen_and_a_thawed_one_frozen_again() {
     g.sweep(s(2));
     assert_eq!(file(&g.tree, 1000, "app.slice/d.scope", "cgroup.freeze"), "1");
     assert_eq!(file(&g.tree, 1000, A, "cgroup.freeze"), "1");
-    assert_eq!(g.manager.0, [(1000, Verb::Freeze, vec!["d.scope".into()])]);
+    assert_eq!(g.manager.0, [(1000, Verb::Freeze, vec!["a.scope".into()]), (1000, Verb::Freeze, vec!["d.scope".into()])]);
+}
+
+#[test]
+fn a_unit_that_cannot_be_looked_at_stays_listed() {
+    let mut g = guard("unreadable");
+    g.pause(s(1));
+    let f = fake::dir(&g.tree, 1000, A).join("cgroup.freeze");
+    fs::remove_file(&f).unwrap();
+    // Not "gone": a folder where the file was cannot be read.
+    fs::create_dir(&f).unwrap();
+    g.sweep(s(2));
+    assert_eq!(g.units().len(), 3);
+    fs::remove_dir_all(fake::dir(&g.tree, 1000, A)).unwrap();
+    g.sweep(s(3));
+    assert_eq!(g.units().len(), 2);
 }
 
 #[test]

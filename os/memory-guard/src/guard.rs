@@ -1,7 +1,7 @@
 //! What is paused: freezing apps' units, going on, ending one, and the list
 //! in /run that says what to thaw after a crash.
 
-use crate::cgroups::{Tree, Unit};
+use crate::cgroups::{is_gone, Tree, Unit};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -85,16 +85,24 @@ impl<M: Manager> Guard<M> {
         // D225, point 3 (stage two): a system app that the compositor says
         // has no window is ended here, before anything is asked.
         let tree = &self.tree;
+        let mut again: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+        // Forgotten only when it is gone: one that cannot be looked at just
+        // now is still to be thawed.
         self.frozen.retain(|_, u| match tree.is_frozen(u.uid, &u.path, u.id) {
-            Err(_) => false,
+            Err(e) => !is_gone(&e),
             Ok(frozen) => {
-                if !frozen {
-                    let _ = tree.freeze(u.uid, &u.path, u.id, true);
+                if !frozen && tree.freeze(u.uid, &u.path, u.id, true).is_ok() {
+                    again.entry(u.uid).or_default().push(u.name().to_string());
                 }
                 u.bytes = tree.bytes(u.uid, &u.path, u.id).unwrap_or(u.bytes);
                 true
             }
         });
+        // Whatever thawed it may have been its manager, which now believes
+        // it runs.
+        for (uid, names) in again {
+            self.manager.tell(uid, Verb::Freeze, names);
+        }
         let mut new: Vec<Unit> = Vec::new();
         for uid in self.tree.people() {
             if self.leaving.contains_key(&uid) {
@@ -124,6 +132,10 @@ impl<M: Manager> Guard<M> {
                 for u in &new {
                     if self.tree.freeze(u.uid, &u.path, u.id, true).is_ok() {
                         tell.entry(u.uid).or_default().push(u.name().to_string());
+                    } else {
+                        // Not frozen, so not listed: tried again at the
+                        // next look.
+                        self.frozen.remove(&(u.uid, u.path.clone()));
                     }
                 }
                 for (uid, names) in tell {
@@ -191,10 +203,16 @@ fn thaw(tree: &Tree, manager: &mut impl Manager, units: &[Unit]) {
     let mut tell: BTreeMap<u32, Vec<String>> = BTreeMap::new();
     for u in units {
         // The file first: it works with a manager that does not answer.
-        if let Err(e) = tree.freeze(u.uid, &u.path, u.id, false) {
-            if e.kind() != io::ErrorKind::NotFound {
-                eprintln!("uid {}: a unit could not be thawed: {e}", u.uid);
+        let mut tries = 0;
+        while let Err(e) = tree.freeze(u.uid, &u.path, u.id, false) {
+            tries += 1;
+            if is_gone(&e) || tries == 3 {
+                if !is_gone(&e) {
+                    eprintln!("uid {}: a unit could not be thawed: {e}", u.uid);
+                }
+                break;
             }
+            std::thread::sleep(Duration::from_millis(10));
         }
         tell.entry(u.uid).or_default().push(u.name().to_string());
     }
