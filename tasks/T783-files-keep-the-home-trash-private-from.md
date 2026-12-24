@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T06:09Z
+updated: 2026-12-24T06:50Z
 parent: T723
 ---
 
@@ -60,3 +60,4 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-24T06:09Z Run 51513597772 is read by the coordinator: 77 account checks pass, none fails, TR1 to TR3 and F21 among them.
   - Seen in the evidence: an app with every grant for the person's folder finds nothing of the Trash, also not from a folder that it held open while it was deleted; an account that a newer version changed is refused in plain words, and nothing of it stays open.
   - It waits for the cheaper sign-out (T617) on main, then one merge and one last full run.
+- 2026-12-24T06:50Z main merged (T617 in). The second mount is now set aside before the sign-out's resizes and put back if the close stops. GB covers both layouts and a poweroff during a give-back (GB6). Unit 135 and space root 40 pass here; the two longest run in CI. Pushed for the full run.

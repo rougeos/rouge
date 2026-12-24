@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:33Z
+updated: 2026-12-24T07:05Z
 blocked: Waiting for the end of 23 December on the local calendar. Refresh the draft before publishing.
 ---
 
@@ -34,3 +34,4 @@ Use the report format in reports/README.md and refresh the evidence at the end o
 - 2026-12-24T06:00Z Refreshed the draft with the Files selection correction, Store and Settings tests using generated replies and the interval before Sign Out sees new work. All three integration changes still await a shared run.
 - 2026-12-24T06:16Z Added the separate Settings storage measurements and OS response, the two pending divider changes and Store cancellation and removal checks. The latter used generated services only.
 - 2026-12-24T06:33Z Refreshed the draft with the single shared Store subscription, guarded Update and the separate delay before a second transfer appears at sign-out. Keep the T1281 external update result and T1278 reader trial open for the final pass.
+- 2026-12-24T07:05Z Rechecked the board and shortened the draft. All 37 outstanding questions are in order. Recorded the Store lab result, the failed reopening test, Orca limitation and seven canceled transfers with incorrect totals. Keep the new controller checks and installed launches separate from landings.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:49Z
+updated: 2026-12-24T07:12Z
 blocked: Waiting for Kit T1254 and the shared check on both Linux targets before landing.
 parent: T771
 ---
@@ -36,3 +36,4 @@ Keep the preview unchanged. Preserve T1239 and all existing checks on system app
   - Use only on a tree with Kit T1254 including 58dc1475c. The receiving service is simulated. Both Linux runs and landing remain.
 - 2026-12-24T05:44Z blocked: Waiting for Kit T1254 and the shared check on both Linux targets before landing.
 - 2026-12-24T05:49Z Kit accepted the dependency at 58dc1475c and will take c9332cfbf with it once OS T516 lands. T1263 checks the handoff from the desktop app list to the question.
+- 2026-12-24T07:12Z Updated the Files spec for the full installation set required by T516 and Kit T1254. The earlier single-identifier wording could permit a request on an incomplete list. Distinguish missing branch information from missing data association and an unknown data size.
