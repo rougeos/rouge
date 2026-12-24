@@ -45,7 +45,8 @@ only a token brings an app forward:
   menu opened by a secondary press.
 - `launch-token.window-file`: `openFile` of a file whose app does not run and is found from the
   file's kind: its window comes to the front, and it was shown as opening by its name.
-- `launch-token.window-closes`: a button that starts the app and closes its own window.
+- `launch-token.window-closes`: a button that starts the app and closes its own window, the other
+  one of the two staying; `.window-last`: its only window, so that it ends.
 
 - `launch-token.log`: the compositor's log and the apps' hold no line with a token in it (the
   variable's name, or the text a second start was given).
@@ -480,6 +481,16 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         s = wait_for(lambda: window_of(FIRST_TOO["id"]), 30, 0.02)
         first = bus_owner(FIRST_TOO["id"])
         check("launch-token.window-first", s and s["focused"] and named() == before + 1, {"good_tokens": [before, named()], "window": s})
+
+        # Last of the window's cases: the other app ends with it.
+        ready = person_in_other()
+        with open(named_app, "w") as f:
+            f.write(APP["id"])
+        click(*in_other("sw-leaves"))
+        gone = wait_for(lambda: all(w.get("app_id") == APP["id"] for w in windows()), 10, 0.02)
+        wait_for(lambda: state()["front"] == "app" and state()["keyboard"] == ["app"], 10, 0.02)
+        time.sleep(STILL_S)
+        check("launch-token.window-last", ready and gone and state() == came, {"gone": gone, "state": state(), "wanted": came})
 
         # What each start was given, in turn: a command is given none, and asks for its own.
         wanted = [False] + [True] * (ROUNDS + 1) + [False, True] * COMMANDS + [False, True, True] + [True] * (ROUNDS + 3)

@@ -5,7 +5,8 @@
 // whose id the file SHELL_TEST_APP holds (`startApp`), sw-file opens the file SHELL_TEST_FILE names
 // (`openFile`), Return in the field and the item of the menu on a secondary press on sw-area are as
 // sw-app. sw-more opens
-// a second window, whose button sw-closes starts that app and closes the window in the same turn.
+// a second window, whose button sw-closes starts that app and closes the window in the same turn;
+// sw-leaves does the same with the app's only window, which ends this app.
 // What became of an app's start is a line on standard error ("shell-started: JSON").
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -69,14 +70,20 @@ const open = async () => said(await openFile(readFileSync(process.env.SHELL_TEST
 
 const Starter: FC = () => {
   const [hasMore, setHasMore] = useState(false);
+  const [isGone, setIsGone] = useState(false);
   const startAndClose = () => {
     void startNamed();
     setHasMore(false);
   };
 
+  const startAndLeave = () => {
+    void startNamed();
+    setIsGone(true);
+  };
+
   return (
     <>
-      <Window id="starter" initialSize={{ width: 600, height: 500 }}>
+      {!isGone && <Window id="starter" initialSize={{ width: 600, height: 500 }}>
         <Page>
           <Field testID="sh-field" onSubmit={startNamed} />
           <Button testID="sh-press" role="button" aria-label="command" onPress={startChild} />
@@ -87,8 +94,9 @@ const Starter: FC = () => {
             <Area />
           </ContextMenu>
           <Button testID="sw-more" role="button" aria-label="more" onPress={() => setHasMore(true)} />
+          <Button testID="sw-leaves" role="button" aria-label="start and leave" onPress={startAndLeave} />
         </Page>
-      </Window>
+      </Window>}
       {hasMore && (
         <Window id="more" initialSize={{ width: 300, height: 120 }} onClose={() => setHasMore(false)}>
           <Page>
