@@ -1,11 +1,12 @@
 ---
 id: T1239
 title: Files — Refuse removal if the system inventory becomes uncertain after confirmation
-status: queued
+status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:07Z
+updated: 2026-12-24T05:13Z
+blocked: Awaiting the shared Kit verification on both architectures and landing.
 parent: T771
 ---
 
@@ -17,6 +18,20 @@ Carry the current public type into the selection. Test both choices when the lis
 
 ## Done when
 
-- [ ] Compare confirmed account, system and unknown inventory at selection, confirmation and receipt. A late unknown or a newer listing must not authorize removal or erasure. Show what a fresh list can enable.
-- [ ] Check against the Kit reader, including an older reply. Keep a missing installation distinct from a known unrecorded one. Run Files checks and review the result with OS T770.
+- [x] Compare confirmed account, system and unknown inventory at selection, confirmation and receipt. A late unknown or a newer listing must not authorize removal or erasure. Show what a fresh list can enable.
+- [x] Check against the Kit reader, including an older reply. Keep a missing installation distinct from a known unrecorded one. Run Files checks and review the result with OS T770.
 - [ ] Read the combined checks on both Linux architectures and land the reviewed change.
+
+## Log
+
+- 2026-12-24T05:09Z started
+- 2026-12-24T05:10Z OS confirmed the T770 service should refuse both choices when it cannot establish whether the image carries the app. Existing Files selection already requires a definite answer.
+- 2026-12-24T05:10Z Reproduced both failures against d6af6c8f1 in a scratch copy. The public List reader returned unknown image status for an incomplete inventory. The controlled T836 recipient accepted a delayed choice instead of returning changed. A missing installation field also caused a TypeError.
+  - Files already suppresses the question when selection is uncertain. Keeping the product change to type alignment and exercising receipt only in the test recipient.
+- 2026-12-24T05:12Z Review patch 504a601764db on d6af6c8f1 uses Kit InstalledApp for the four shared selection fields. No runtime change to Files. The test recipient rejects either choice unless the system copy is known absent. Missing evidence stays distinct from explicit not-recorded, which permits keeping data only.
+  - Tested the public reader on incomplete, older, account-over-image and image records. A stale List could not unlock the action. A fresh complete List permitted a new choice with matching generated proof.
+  - Replay with bash build/t1239/replay. Types and the recorded Kit answers passed. All 11 removal tests passed within 444 Files passes and 89 skips on macOS. OS confirmed this refusal for T770. Live removal still needs all installation evidence and a real service. Joint Linux checks remain open.
+- 2026-12-24T05:12Z checked: Compare confirmed account, system and unknown inventory at selection, confirmation and receipt. A late unknown or a newer listing must not authorize removal or erasure. Show what a fresh list can enable.
+- 2026-12-24T05:12Z checked: Check against the Kit reader, including an older reply. Keep a missing installation distinct from a known unrecorded one. Run Files checks and review the result with OS T770.
+- 2026-12-24T05:12Z Reviewed the two-file change on the shared tree at 6aeada33b. Verified both file digests and signed 06dcf6c0a. The Linux arm64 run passed Files types, structure and 585 Files and Store access checks. Only the missing-decoder case skipped. Receipt is simulated. T770 still controls real removal.
+- 2026-12-24T05:13Z blocked: Awaiting the shared Kit verification on both architectures and landing.

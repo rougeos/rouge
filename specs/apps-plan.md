@@ -73,6 +73,8 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1225 checks what speed and progress to show after retrying a failed file when the copy has yet to reach the next file in the folder.
    - In T1236 resume the folder walk after Retry. Check that the next file actually arrives before the meter finishes. Keep a changed destination intact.
    - T1237 keeps a single transfer active between files and until the folder passes its last check. T1236 found that the queue could otherwise tell the desktop it was safe to quit too early.
+   - T1242 uses one queue entry for the T1236 folder walk. Check that a real full disk leaves a visible error and a later Retry accounts for the remaining files before reporting success.
+   - In T1244 keep the conflict name, sizes and Keep Both action together on the same child file. T1242 showed a child's sizes under the name of the whole folder.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.
@@ -266,6 +268,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T805 the owner chose one Other People total for ordinary accounts and individual totals for administrators ([D526](../decisions/D526-storage-by-account.md)). Check both replies with OS T803.
   - In T1129 check incomplete readings of Other People. Keep an unknown amount distinct from zero, and keep the previous administrator’s detail out of an ordinary account’s answer.
   - In T1097 follow the same app through removal, retained data and reinstall. Compare a late program list with current storage readings before labeling data as retained.
+  - T1243 checks Large Files against sparse files, hard links, clones and snapshots on disk. Find what Settings can say about shared space without promising how much a deletion would free.
   - In T1040 a folder name from Storage opened the wrong folder. Ask OS T803 for the exact entry and Kit T1041 for the result from Files. T1042 tries selecting the measured file when a search would hide it. Check Back and restore, and keep the existing window intact on refusal (D504).
 - Settings (T498) connects battery and power status to the layout Kit is designing in T372. T793 covers a subscription race when the pane reopens. T852 adds the automatic app updates setting from the OS service. It includes the Store itself.
   - With Kit T1137, show one Automatic brightness switch for display and keyboard where the power service offers it (T601). The service remembers each person’s manual keyboard level. Turning off automatic adjustment leaves the brightness keys and idle dimming working.
