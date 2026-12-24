@@ -102,6 +102,25 @@ The account service writes the time of every request to its own log. Every part 
 - HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service. Each request says what shows that the condition held.
 - Not read: the sign-out of everybody at a shutdown, whose line goes with the machine.
 
+## The account service's root tests
+
+The image's build runs `cargo test` for the account service, and that leaves out the tests that need root, dm-crypt and btrfs: they are listed as "ignored", so a green base run says nothing about them (found on 2026-12-23, task T617; until then they had run on one build machine only).
+
+`accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on hosted runners when a push changes `os/accounts`. It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
+
+Its jobs run side by side, one test at a time in each. The longest tests are named in the workflow (`ALONE`) and have a job each; every other test, a new one too, is in the part `others`. A name there that is no test fails the run.
+
+| Part | Its tests, measured (run 51489069485) |
+| --- | --- |
+| `others`, 35 tests | 471 s |
+| `two_folders_share_and_hand_back` | 692 s |
+| `a_full_partition_cannot_reach_an_open_folder` | 560 s |
+| Each job's setup, the build included | 47 s (run 51377534470) |
+
+The runners differ: another run (51388073962) took 576 s (31 tests then), 805 s and 426 s.
+
+The 15 others (8 in `folder.rs`, 6 in `session.rs`, 1 in `record.rs`) do not run there yet.
+
 ## The integrity graphics job
 
 The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6, and G7 (the play set of the dev/TEST image, the desktop's gate). A new step in G7 says what it adds here.

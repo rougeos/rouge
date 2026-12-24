@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T02:23Z
+updated: 2026-12-24T03:23Z
 ---
 
 ## Goal
@@ -76,3 +76,4 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
   - Added build-only variants/apple/arm-none-eabi-gcc.bst (binutils 2.45 + C-only GCC 16.2.0 matching fdsdk 26.08 GMP/MPFR/MPC, cached in VARIANT_TOOLS_KEY / own-elements vtools) and variants/apple/avd-fw.bst (MIT 47902511aa2f, host queue-test, all 8 literal paths in allowed-paths).
   - Held locally to bundle into the next variant push.
 - 2026-12-24T02:23Z Bundled T603 Stage 1 (d967175e8) onto mac/t600-t603-audio-avd and dispatched full base.yml run 51490883944 with variant=apple.
+- 2026-12-24T03:23Z Full base.yml + variant=apple CI run 51490883944 on mac/t600-t603-audio-avd (d967175e8) passed 100% GREEN (32/32 jobs passed, 0 failed). variant apple (aarch64) built arm-none-eabi-gcc.bst + avd-fw.bst cleanly, saved VARIANT_TOOLS_KEY cache own-aarch64-vtools-apple-94f9e97caa43412f5717 (0.07 GB), and passed variant-check apple with zero toolchain files in runtime owners. Handed to os-coordinator for merge onto main.

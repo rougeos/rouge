@@ -2600,9 +2600,9 @@ itself and running one part of the check (`--shard K/N`, the job's place in the 
 same four on x86_64; the unit
 tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in 10 to
 12 minutes when runners are free (run 51417908541 on 2026-12-23; about 7 when the four parts were
-made, T365). Both architectures pass the same 4,107 checks, in 677 to 683 s a job on x86_64 and 608
-to 699 s on arm64. A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
-even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
+made, T365). Both architectures pass the same 4,880 checks, in 691 to 756 s a job on x86_64 and 710
+to 783 s on arm64 (`main`'s first run with both, 51491335189, on 2026-12-24). A new step's time is
+printed by the check: add it to `STEP_SECONDS` so that the parts stay even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
 a window and then a background over the whole output, and takes a picture of each (it checks
 nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the
 whole output compiles a variant of its own (about 68 ms on a runner, against the 50 ms that

@@ -58,7 +58,6 @@ Each entry says what changed, and one of:
   [interface-number.md](interface-number.md), "Before the download"): `kit-react package` writes it into the
   Flatpak metadata, so that the apps service can refuse an app before anything is downloaded. Nothing to
   change. Package an app again to have it: the service will refuse one that does not say it.
-
 - **New. Making a folder and having it open: `createFolder` of `@rouge-kit/fs`** (T1164;
   [packages/fs/README.md](../packages/fs/README.md#createfolderdirectory-name--mode-)), for an app that copies
   a folder with all it holds.
@@ -93,6 +92,13 @@ Each entry says what changed, and one of:
     after its menu, as it did: a test that looked for it there looks for the field.
   - Corrected in the page: the Copy key in a field with nothing selected does nothing. It never went on
     to the window's Copy.
+- **Note. A full run of the checks answers in about 19 minutes instead of 32** (T1127;
+  [ci.md](ci.md), "The behaviour shards").
+  - The behavior checks run in five shards. `unit-pictures` is now two jobs, `unit` and `pictures`: those are the
+    names in `ci status` and of the logs to download.
+  - A branch that adds a part to the behavior checks merges `main` first. A part may be in any shard, also one
+    that needs our compositor.
+  - `kit/tests/tools/ci wait` ends at the first red job and says what still runs. `ci wait --rest` reads the others.
 
 ## 2026-12-23
 

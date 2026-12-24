@@ -5,7 +5,7 @@ status: in-progress
 owner: t1136-start-times
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:57Z
+updated: 2026-12-24T03:10Z
 parent: T1117
 ---
 
@@ -36,3 +36,5 @@ What T1117 found in the image's tests:
 - 2026-12-24T02:55Z Found: two shut-downs of 6.5 s in the accounts part CT are systemd-timesyncd taking 5 s to stop
 - 2026-12-24T02:55Z Design page written (build/t1136/design.md) and sent to the OS coordinator; waiting for its word before code
 - 2026-12-24T02:57Z Coordinator accepted the design with five remarks; writing the code on base/start-times
+- 2026-12-24T03:04Z Code written on base/start-times (local commit on today's main, not pushed): os/tests/person_times.py with its tests, wired into the three programs; 100 machine-less checks pass; lab/person-times.sh rehearsed with stand-ins only. Sent to the coordinator to read; the trial run comes after
+- 2026-12-24T03:10Z Coordinator's three points done (timing errors keep the console, PT-<part> ids in updates, person-times.json is in each job's out/). Pushed base/start-times with a trial commit: delays in the guest, [integrity] only; to be reverted.

@@ -40,6 +40,7 @@ host = load("accounts_host", "accounts.py")
 sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own folder
 integ = load("integrity_host", "integrity.py")
 vmtest = load("vmtest_host", "../tools/vmtest.py")
+upd = load("updates_host", "updates.py")
 
 
 class Replies(unittest.TestCase):
@@ -497,6 +498,58 @@ class InFlight(unittest.TestCase):
     def test_a_torn_last_line_is_ignored(self):
         text = self.log({"t": "150", "event": "start", "op": "passwd", "user": "u1"}) + '{"t": "190", "started": "15'
         self.assertTrue(guest.inflight(text, "passwd", "u1", 100))
+
+
+class Scrub(unittest.TestCase):
+    """R3's reading of a scrub (task T1199)."""
+    GOOD = "Error summary:    no errors found"
+    TOLD = "Error summary:    super=2\n  Corrected:      0\n  Uncorrectable:  0\n  Unverified:     0\n"
+    LINE = ("[   41.2] BTRFS error (device dm-1): scrub: super block at physical {} devid 1 has bad generation {} "
+            "expect {}\n")
+
+    def ahead(self):
+        return self.TOLD + self.LINE.format(65536, 121, 120) + self.LINE.format(67108864, 121, 120)
+
+    def test_clean(self):
+        self.assertTrue(upd.scrubbed([self.GOOD])[0])
+
+    def test_one_commit_away_then_clean(self):
+        behind = self.TOLD.replace("super=2", "super=1") + self.LINE.format(67108864, 119, 120)
+        for first in (self.ahead(), behind):
+            clean, why = upd.scrubbed([first])
+            self.assertFalse(clean)
+            self.assertTrue(why.endswith("scrub again"))
+            self.assertTrue(upd.scrubbed([first, self.GOOD])[0])
+
+    def test_twice_is_not_clean(self):
+        self.assertFalse(upd.scrubbed([self.ahead(), self.ahead()])[0])
+
+    def test_real_faults(self):
+        for said in (self.TOLD,  # no line of the kernel's to say which
+                     self.TOLD + self.LINE.format(67108864, 118, 120),  # an old copy
+                     self.TOLD + self.LINE.format(65536, 121, 120) + "scrub: super block at physical 67108864 devid 1 has bad csum",
+                     self.ahead().replace("super=2", "super=2 csum=1"),
+                     self.TOLD.replace("super=2", "csum=3").replace("Corrected:      0", "Corrected:      3"),
+                     "ERROR: scrubbing /home/dev/user failed", ""):
+            clean, why = upd.scrubbed([said, self.GOOD])
+            self.assertFalse(clean, said)
+            self.assertFalse(why.endswith("scrub again"), said)
+
+    def test_it_scrubs_again_once_and_keeps_both(self):
+        class V:
+            def __init__(self, answers):
+                self.answers = list(answers)
+
+            def run(self, cmd, timeout):
+                return 0, self.answers.pop(0)
+        v = V([self.ahead(), self.GOOD, "not asked for"])
+        clean, _, said = upd.scrub(v, "/x")
+        self.assertTrue(clean)
+        self.assertIn("super=2", said)
+        self.assertEqual(v.answers, ["not asked for"])
+        v = V([self.TOLD, "not asked for"])
+        self.assertFalse(upd.scrub(v, "/x")[0])
+        self.assertEqual(v.answers, ["not asked for"])
 
 
 if __name__ == "__main__":

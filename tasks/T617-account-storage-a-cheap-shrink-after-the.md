@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:24Z
+updated: 2026-12-24T03:17Z
 ---
 
 ## Goal
@@ -328,3 +328,7 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Correction to the last entry: the space set aside beyond a folder's end is there only when its last resize was a shrink. A folder that last grew has none: four repairs of one took 4 MiB of new space. So the wait for room on a nearly full partition stays possible, and the texts for the landing and for spec 26 say both
 - 2026-12-24T02:24Z Hosted root tests 51489069485 on 9da02af67: green, 37 of 37 in the three parts (471 s for 35 tests, 692 s, 560 s)
   - T1107's two, started in CI for the first time: a_commit_that_was_not_heard_is_asked_for_again 2.6 s (50 of 50 asked for again, the longest commit 0.20 s; on the Mac 0.6 to 0.7 s); a_creation_and_a_sign_in_beside_a_commit_that_was_not_heard 7.1 s (signed in after 1.6 s, 8 further requests by the passes; on the Mac 2.2 to 2.5 s, 14.1 s once)
+- 2026-12-24T03:17Z Full run 51489069716 on 9da02af67: green, every job. 171 entries: 165 pass, 6 only recorded (O27, F8, T10, G4, D2, V1), as on main. F4, which was red on the last run of this branch, passes
+  - In part C, with 0 bytes free on the partition, a folder's shrink was refused; it had last grown and had no piece set aside, so its repair waited, said so once, and the sign-in 1 s later cleared it
+  - Part C took 173 s for 127 s in T1107's run: 33 s of it are the test's own 20,000 synced files in a full folder, on a slower disk. That stretch takes 38 to 85 s in main's runs
+  - Ready for the coordinator's reading. The text for spec 26 and ci.md, and the text for the landing, are with the branch's other local files
