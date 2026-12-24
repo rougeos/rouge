@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:22Z
+updated: 2026-12-24T01:27Z
+blocked: Waiting for Kit to run the integrated rename checks on both Linux architectures and land them. The live browser remains read-only.
 parent: T634
 ---
 
@@ -37,3 +38,9 @@ Apply the findings of T1143 to the nonvisual writer only. Keep the T634 design i
 - 2026-12-24T01:21Z checked: Cover a completed change whose result cannot be confirmed. Keep it completed without an automatic retry or undo. Document the final limits of the check.
 - 2026-12-24T01:22Z Reviewed the writer, window state and regression cases. Signed local 80a23785f. The joint build has also changed the folder constructor and window tests. Reconcile those two files before submitting to Kit.
 - 2026-12-24T01:22Z Applying the reviewed Files delta from 80a23785f in a separate worktree based on cce66ee2b. Preserving TransferHost and the newer window checks.
+- 2026-12-24T01:25Z Integrated only the five reviewed Files paths on cce66ee2b. Kept the joint TransferHost constructor argument, selection and data-folder tests, and checked all FolderCache callers.
+  - Files types and staged whitespace passed. Four focused test files ran in 12.4 s. 120 passed, 52 skipped, none failed.
+  - The joint tree has no matching local Mac module. The APFS case passed only on the earlier base. Linux directory pins and native byte-name cases still need both target architectures.
+- 2026-12-24T01:26Z Reviewed the integrated patch against the first version. It preserves the shared transfer handling, restored window cases and stable error listing. Signed local 34c13e606 on cce66ee2b and sent that version to Kit for both Linux targets.
+- 2026-12-24T01:26Z blocked: Waiting for Kit to run the integrated rename checks on both Linux architectures and land them. The live browser remains read-only.
+- 2026-12-24T01:27Z Kit included 34c13e606 in the seventh shared tree, with T891. Kit also saw clean types and passing focused checks with 52 skips on macOS. Both Linux architectures follow the sixth tree.
