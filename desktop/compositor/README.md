@@ -457,9 +457,9 @@ shares no build with the renderer.
     - An order to lock and a sleep end it. One that is more than 60 s ahead, or is neither, is left aside with a
       line in the log.
     - What the compositor starts does not get the variable.
-  - **Not yet**: the password (step 3 of the page), a sleep (step 6), the lock program (step 5) and the moves of the
-    approved look (step 9). So nothing in a real session gives the order, and nothing could open it: until step 3 a session starts with
-    `--start open`. Then an order alone locks it, and the control socket opens it.
+  - **Not yet**: the password (step 3 of the page), the lock program (step 5), a sleep (step 6) and the moves
+    of the approved look (step 9). Nothing in a session gives the order, and nothing could open it again. So
+    until step 3 a session starts with `--start open`: an order alone locks it, and the control socket opens it.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -2327,15 +2327,16 @@ And the lock (task T1360), in four steps, each started as on a screen, with a pe
 - `lock_input`: one of each thing a person can do reaches a window while it is open, and none of them from the
   order on, while the cover comes and under it. What was held, a menu, a drag and a window's move end. A key pressed
   before the lock or during it is in no keyboard enter after it. A window and a layer surface that come under the
-  lock wait. A token from before it opens nothing.
+  lock wait. A token from before it opens nothing, nor does a press on the bar. An order while an app opens.
 - `lock_cover`, on both renderers: over a red window that draws all the time, then over one that has stopped
   answering, the cover is whole within its time, and from then on no pixel is anything but the cover's. No frame
-  is drawn under it. The desktop is the same after it, to the pixel. Then at scales 2 and 1.5, and the shrink way.
+  is drawn under it, and no material is blurred. The pointer goes with the order. The desktop is the same after
+  it, to the pixel. Then at scales 2 and 1.5, and the shrink way.
 - `lock_starts`: with no permission, `none`, a good one, one that has passed, one too far ahead, and something else.
   Killed while open and while locked. What it starts has no `CREDENTIALS_DIRECTORY`. `--start open`.
 
 A permission that lapses before the session is in front is a unit test: without a screen a session is in front
-from its start.
+from its start. The lock over a real change of terminals was tried by hand on a virtual card (T1360's log).
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
