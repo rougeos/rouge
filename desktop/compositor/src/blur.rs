@@ -2155,6 +2155,10 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                 gl.BindTexture(ffi::TEXTURE_2D, d.src.tex_id());
                 gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
                 gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
+                // Past its edge a picture has the edge's own pixels: left as they are made, they
+                // repeat, and the bottom of the screen showed in the blur at its top.
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
                 gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
             }
             gl.BindTexture(ffi::TEXTURE_2D, 0);

@@ -22627,6 +22627,14 @@ def material_move(renderer, target, work):
             ask(ctl, {"cmd": "set_alignment", "hold": 0})
             ask(ctl, {"cmd": "set_material", "on": True, "freeze": "off"})
             window((760, 560), (20, 20))
+            # By each side of the output, far from any other color: that side's
+            # own, and nothing of the side across.
+            rows, seen = png_rgba(picture())[2], []
+            for at, color in (((200, 26), (255, 0, 0)), ((700, 26), (0, 255, 255)), ((26, 150), (255, 0, 0)), ((774, 150), (0, 255, 255)),
+                              ((100, 574), (255, 255, 0)), ((700, 574), (255, 255, 0))):
+                got, own = pixel(rows, round(at[0] * scale), round(at[1] * scale)), over(CLEAR, saturate(color))
+                seen.append((at, got, own, close(got, own, 4)))
+            check(all(ok for *_, ok in seen), f"{name}: the blur by the output's sides has that side's own color (at, seen, want): {[s[:3] for s in seen]} (edges)")
             spot, _ = window((90, 70), (330, 260), "2060c0", material=False)
 
             def fresh(size, at):
