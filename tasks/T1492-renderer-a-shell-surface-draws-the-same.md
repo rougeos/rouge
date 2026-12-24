@@ -5,7 +5,7 @@ status: in-progress
 owner: t1492-shell-frames
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T20:01Z
+updated: 2026-12-24T20:33Z
 parent: T1377
 ---
 
@@ -52,3 +52,7 @@ The check is `packages/components/test/presented.py` (T1377), its part `presente
   - In a shell surface, as pinned and with the patch alike: a focused field's caret 32 frames in 4 s, a 3 s fade 120 frames in its first 2 s, 0 frames at rest before and after.
   - The shell surfaces' behaviour parts with the patch: 893 PASS, 0 FAIL, 0 UNJUDGED.
   - Not run: x86_64, macOS, a real graphics card, the whole kit workflow (waits for the pin).
+- 2026-12-24T20:04Z Kit coordinator: patch and check read and accepted. The renderer's pin is moved (707e8c59, tag pin-2026-12-24n), and the branch is in the fourteenth build's tree as one commit with it.
+  - A full kit run on both processor types and macOS is started on that tree (kit/joint-n0, 9b52cf3ad). Nothing is left for the agent to do.
+- 2026-12-24T20:33Z Kit coordinator: the new pin's whole run on arm64 is read (51658190825). The four checks of the menu bar's strip pass (one frame for each that is asked, 30 for 30, 16.7 ms apart), the window's as before, macOS 181 with no failure.
+  - One job was red for a cause of its own: the launcher's test read a file while a line was being written to it, at a page's end. It reads whole lines now, and three more tests allow for the same. The next run of the fourteenth's tree shows it, x86_64 too.

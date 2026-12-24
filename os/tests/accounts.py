@@ -1444,8 +1444,40 @@ def part_hc():
         record(tid, f"{what} {r['condition']}",
                f"{how}; every request succeeds, within its limit as its caller sees it (os/tests/request_times.py)",
                r["shown"] and not slow, "\n".join(json.dumps(q) for q in r["requests"]) + f"\n{time.time() - t0:.0f} s in all")
+    lock_checks(b)
     b.crashscan("0")
     b.poweroff()
+
+
+LK = {
+    "LK1": ("The lock screen's password check says right or wrong and changes nothing", "asked by the leader of a session "
+            "of rouge-signin: the right password and the recovery key are right, another is wrong, signed out and signed "
+            "in; the image's header, the area, the mapping and loop devices are as they were, with either header copy "
+            "damaged too; the service killed during a check leaves no loop device"),
+    "LK2": ("Only that leader is answered", "closed with no answer: a child of the leader, a sandbox, a second "
+            "connection, the leader of another PAM service's session, root, the person's other programs; another account's "
+            "leader is told the password is wrong; the leader is answered still"),
+    "LK3": ("A flood and silence do not keep the lock screen out", "1,000 connections of another program are closed with "
+            "no thread for them; the leader connects and checks during a flood, one from inside its session too; "
+            "its silent connection stays; half a "
+            "password and silence ends the connection after 10 s"),
+    "LK4": ("An accent typed composed or separate is one password", "after creation, a change and a repair, a check "
+            "takes all three ways of writing it, with another space too"),
+    "LK5": ("Too little memory is said, and no program is ended for a check", "without swap and with less free than a "
+            "check needs: not available, memory; the recovery key is right; the kernel ended nothing; free again, the password is right"),
+    "LK6": ("A check beside other requests", "two accounts at once are both answered; a sign-out that comes during a "
+            "check waits for that check and no longer"),
+}
+
+
+def lock_checks(b):
+    """LK1 to LK6 (task T1305), on part HC's machine."""
+    try:
+        got = b.ag("lock")["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in LK}
+    for tid in LK:
+        record(tid, *LK[tid], *got.get(tid, (False, "not run")))
 
 
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------

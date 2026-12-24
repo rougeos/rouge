@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T18:49Z
+updated: 2026-12-24T21:25Z
 ---
 
 ## Goal
@@ -173,3 +173,13 @@ Lean: 1
   - What holds an old computer to the release in between is not built: a task of its own.
 - 2026-12-24T18:49Z Review round 2 done in one commit, main merged, not pushed yet: 54 unit tests and the updater's self-test pass.
   - waiting for the run on 46796cfec to end, also for part E's measured time
+- 2026-12-24T20:25Z Run 51643604558 on 46796cfec (stage 3, before the reviews): all green, VM test of the bundle included. Part E 14.3 min, its test step 6 min.
+  - round 2 is not pushed yet: told the coordinator the expected time of part E first
+- 2026-12-24T20:25Z Run 51643604558 is green: 241 tests pass, 6 recorded as always, none failed. The new part E takes 14 minutes with its preparation, less than the other groups, so it stays one part. The second round is read by the OS coordinator and accepted; it goes up next with one full run. The merge waits for T1487.
+- 2026-12-24T20:26Z Round 2 pushed (37dd54795), full run 51661288065 started.
+- 2026-12-24T21:05Z Run 51661288065: part E is red in E4 and E7 to E10; E1 to E3, E5, E6 and the power cuts pass. With its agent.
+- 2026-12-24T21:05Z Run 51661288065 part E red. E4 is the test (the stand-in selector was not seen by rouge-update's call), fixed locally. E7 to E10 are one fault of the program: a start deletes the bundle it started on, then refuses every write until the next restart.
+  - rule sent to the coordinator; nothing pushed
+- 2026-12-24T21:07Z Rule of the deleted-under-us bundle built as approved: local commit 568154a33, for the second outside reading (T1487) too; 61 unit tests pass, the new ones seen red without the change.
+- 2026-12-24T21:09Z 568154a33 (the note about a bundle a start deleted under itself) is read by the OS coordinator and accepted. It goes into the second outside reading with the rest. Next: the agent's own trial, one push, a full run.
+- 2026-12-24T21:25Z Tried in VMs on the Mac (aarch64 under HVF): E1 to E10 all pass with 568154a33. Pushed; full run started.

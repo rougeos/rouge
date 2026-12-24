@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:45Z
+updated: 2026-12-24T21:22Z
 parent: T1335
 ---
 
@@ -27,3 +27,7 @@ It also brings the renderer's next version and the second step of restoring wind
 - 2026-12-24T18:42Z started the pin at 443b9a1d7 on base/desktop-pin12
 - 2026-12-24T18:45Z Pushed base/desktop-pin12 at b55d5b170 (main at ca125b66a merged in; pins at 443b9a1d7; node-host's new crate digest; --start open in the pin's commit), full run 51646520176. Local: os/tests test_*.py and own-elements check pass.
   - T426 has no image check: in the code, Files drops a window's saved row when the window is closed and gives the next one a new random id, so a closed and reopened Files window comes back as a new one (read in apps/files/src/startFiles.tsx at the pin, not run). A one-window app would need a pointer drag in G7.
+- 2026-12-24T21:17Z Run 51646520176: all green but the graphics group. G3 asks the compositor for the lock's stage under a name its answer does not have; G19 finds no place kept for the named window yet. With its agent.
+- 2026-12-24T21:18Z Both faults are read as the tests' own: the lock's answer is one level deeper than G3 looks, and G19 reads the file of places before its next write (at most every 2 s). The repair goes with the graphics group's word, and the merge rests on both runs.
+- 2026-12-24T21:19Z The graphics failures are the tests' own (read in the run's report): G3 read ["stage"] where the answer is ["lock"]["stage"]; G19 read windows.json before the named window was in it. Fixed in one commit under os/tests, held until run 51646520176 has ended.
+- 2026-12-24T21:22Z Run 51646520176: all jobs green but integrity graphics (G3, G19), CT and machine included. The tests' fix is pushed (9453df6dd, os/tests only, [integrity:graphics]).
