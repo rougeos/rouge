@@ -1719,8 +1719,11 @@ What a client can and cannot do today:
     Buttons, keys, drops, a scroll's stop, enters and leaves are never held. The place it has not
     been told goes first, as a press or a drop carries none. A window the pointer has left is owed
     nothing.
-  - It has the present place once it reads again and the loop turns (its commit or its pong does
-    that). Nothing wakes the loop for it.
+  - While its socket is full it is watched for room, once at a time, so that what was done
+    reaches it, with the present place, as soon as it reads again. Nothing wakes the loop
+    meanwhile.
+  - What it asked for and has not read that is a descriptor of ours (a keymap, a format table)
+    counts with what its process or app holds (`src/clients.rs`, `relieve`).
 - Floods. A client that never reads is disconnected when its store is full. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
   an app's 512 connections, 16 MiB of store. Commits to surfaces that are not shown draw

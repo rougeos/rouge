@@ -2394,6 +2394,9 @@ pub struct ClientState {
     pub shell: Option<usize>,
     /// Which start of it (`ShellProc::generation`).
     pub shell_run: u64,
+    /// The number of its socket, which is the library's and open for as long
+    /// as the client is there (behind.rs, `watch_for_room`).
+    pub socket: Option<std::os::fd::RawFd>,
     /// The process or the app it is of, for a connection taken from a
     /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,

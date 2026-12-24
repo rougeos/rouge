@@ -439,6 +439,7 @@ impl Under {
     /// The place held back from its client, sent as a frame of its own.
     fn tell_place(&self, seat: &Seat<Comp>, data: &mut Comp) {
         let Some((location, time)) = data.behind.untold_place(&self.0) else { return };
+        let location = div(location, of(&self.0));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         PointerTarget::<Comp>::motion(&self.0, seat, data, &MotionEvent { location, serial, time });
         PointerTarget::<Comp>::frame(&self.0, seat, data);
@@ -453,8 +454,9 @@ impl PointerTarget<Comp> for Under {
         PointerTarget::<Comp>::enter(&self.0, seat, data, &event)
     }
     fn motion(&self, seat: &Seat<Comp>, data: &mut Comp, event: &MotionEvent) {
+        let place = Some((event.location, event.time));
         let event = MotionEvent { location: div(event.location, of(&self.0)), ..event.clone() };
-        if data.behind.movement(&self.0, MOTION_BYTES, Some((event.location, event.time))) {
+        if data.behind.movement(&self.0, MOTION_BYTES, place) {
             PointerTarget::<Comp>::motion(&self.0, seat, data, &event)
         }
     }
@@ -536,9 +538,8 @@ impl DndFocus<Comp> for Under {
         location: Point<f64, Logical>,
         time: InputTime,
     ) {
-        let location = div(location, of(&self.0));
         if data.behind.movement(&self.0, MOTION_BYTES, Some((location, time))) {
-            DndFocus::<Comp>::motion(&self.0, data, offer, seat, location, time)
+            DndFocus::<Comp>::motion(&self.0, data, offer, seat, div(location, of(&self.0)), time)
         }
     }
     fn leave<S: Source>(&self, data: &mut Comp, offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
@@ -547,7 +548,7 @@ impl DndFocus<Comp> for Under {
     }
     fn drop<S: Source>(&self, data: &mut Comp, mut offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
         if let Some((location, time)) = data.behind.untold_place(&self.0) {
-            DndFocus::<Comp>::motion(&self.0, data, offer.as_deref_mut(), seat, location, time);
+            DndFocus::<Comp>::motion(&self.0, data, offer.as_deref_mut(), seat, div(location, of(&self.0)), time);
         }
         DndFocus::<Comp>::drop(&self.0, data, offer, seat)
     }

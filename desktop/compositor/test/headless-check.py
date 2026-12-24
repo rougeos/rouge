@@ -1042,15 +1042,14 @@ def behind(renderer, target, work):
                     drops=v[8], dropped=(v[9], v[10]))
 
     def until(pr, ok):
-        """What the client has heard once `ok` of it, a turn of the
-        compositor's loop before each look (it wakes for nothing of this)."""
+        """What the client has heard once `ok` of it, with nothing asked of
+        the compositor meanwhile."""
         got = [heard(pr)]
 
         def look():
-            do("info")
             got[0] = heard(pr)
             return ok(got[0])
-        wait_for(look, 5)
+        wait_for(look, 2)
         return got[0]
 
     def stop_it(pr):
@@ -1084,8 +1083,11 @@ def behind(renderer, target, work):
         stop_it(a)
         flood(pa(100, 120), pa(321, 222))
         button(pa(321, 222))
+        for _ in range(20):
+            do("test_key", code=30)
         go_on(a)
-        now = until(a, lambda h: h["presses"] == was["presses"] + 1)
+        now = until(a, lambda h: h["presses"] == was["presses"] + 1 and h["keys"] == was["keys"] + 20)
+        check(now["keys"] == was["keys"] + 20, f"{renderer}: the 20 keys after that press come with nothing else happening: {now['keys'] - was['keys']:.0f}")
         check(now["presses"] == was["presses"] + 1 and now["pressed"] == (321, 222),
               f"{renderer}: stopped under 4,000 movements and a press: it reads the press where it was made: {now['pressed']} (want (321, 222))")
         got = now["moves"] - was["moves"]
@@ -1116,6 +1118,8 @@ def behind(renderer, target, work):
         now = until(a, lambda h: h["stops"] > was["stops"])
         check(now["stops"] == was["stops"] + 1, f"{renderer}: a scroll's stop is not held: {now['stops'] - was['stops']:.0f}")
 
+        # (Keys alone fill a socket too, the pointer on the desktop.)
+        move(desk)
         was = heard(a)
         stop_it(a)
         for _ in range(600):
@@ -1190,9 +1194,15 @@ def behind(renderer, target, work):
         check(window(ctl, "behind.a") is not None and a("pointer").startswith("enter "),
               f"{renderer}: with four pointers, scrolled faster than it reads, it is not cut off")
 
+        def sockets():
+            d = f"/proc/{comp.pid}/fd"
+            return sum(os.readlink(os.path.join(d, f)).startswith("socket:") for f in os.listdir(d) if os.path.islink(os.path.join(d, f)))
+
         # One that never reads is still cut off.
         move(pa(100, 100))
         button(pa(100, 100))
+        time.sleep(0.5)
+        connected = sockets()
         stop_it(a)
         for _ in range(4000):
             do("test_key", code=30)
@@ -1200,6 +1210,8 @@ def behind(renderer, target, work):
         other.sync()
         other.close()
         check(wait_for(lambda: window(ctl, "behind.a") is None, 3), f"{renderer}: a client that never reads is cut off")
+        check(wait_for(lambda: sockets() == connected - 1, 3),
+              f"{renderer}: nothing of ours keeps its connection open: {sockets()} sockets, {connected} with it")
     finally:
         for pr in (a, b):
             pr.p.send_signal(signal.SIGCONT)
@@ -1208,37 +1220,78 @@ def behind(renderer, target, work):
 
 
 def asked_unread(renderer, target, work):
-    """T1486: a client that asks and does not read is disconnected."""
+    """T1486: what a client that does not read has asked for is counted with
+    what its process holds, and ends nobody until room runs out."""
     rt = os.path.join(work, renderer + "-asked-unread")
     os.mkdir(rt, 0o700)
-    comp, _, _, log = start(renderer, target, rt, "wayland-unread")
-    path = os.path.join(rt, "wayland-unread")
+    name = "wayland-unread"
+    LIMIT, CEILING = 1600, 1600 - 256
+    comp, _, cenv, log = start(renderer, target, rt, name, None, (),
+                               lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (LIMIT, LIMIT)))
+    path = os.path.join(rt, name)
+    other = Probe(target, cenv)
+
+    def full(wires):
+        """Their sockets filled with small answers, each sent by itself."""
+        for _ in range(320):
+            for w in wires:
+                w.send(1, 0, struct.pack("<I", w.new_id()))
+            time.sleep(0.005)
 
     def keyboards(wire, n):
         seat = wire.bind("wl_seat")
-        for _ in range(n):
-            wire.send(seat, 1, struct.pack("<I", wire.new_id()))
+        made = [wire.new_id() for _ in range(n)]
+        for k in made:
+            wire.send(seat, 1, struct.pack("<I", k))
+        return made
 
     try:
-        reads, silent, other = Wire(path), Wire(path), Wire(path)
-        for _ in range(3):
-            keyboards(reads, 40)
-            check(reads.sync(), f"{renderer}: a client that reads may ask 40 times over")
-        keyboards(silent, 400)
-        other.sync()
-        silent.s.settimeout(3)
+        other("toplevel 200 150 00ff00 server")
+        one = Wire(path)
+        full([one])
+        made = keyboards(one, 40)
+        time.sleep(0.5)
+        # It reads again, and then asks something, which turns the loop for
+        # what was stored: it has no pointer or keyboard to be watched for.
+        one.s.settimeout(0.3)
         try:
-            while silent.s.recv(1 << 16):
-                pass
-            ended = True
-        except socket.timeout:
-            ended = False
+            while chunk := one.s.recv(1 << 16):
+                one.buf += chunk
         except OSError:
-            ended = True
-        check(ended, f"{renderer}: a client that asks and does not read is disconnected")
-        for w in (reads, silent, other):
+            pass
+        one.s.settimeout(5)
+        ok = one.sync()
+        got = sum(k in one.heard for k in made)
+        check(ok and got == 40, f"{renderer}: 40 asked for at once by a client that is behind: it lives, and has {got} answers")
+        one.close()
+
+        many = [Wire(path) for _ in range(10)]
+        full(many)
+        for w in many:
+            keyboards(w, 150)
+        time.sleep(0.5)
+        Wire(path).close()
+
+        def ended(w):
+            w.s.settimeout(3)
+            try:
+                while w.s.recv(1 << 16):
+                    pass
+            except socket.timeout:
+                return False
+            except OSError:
+                pass
+            return True
+
+        gone = sum(ended(w) for w in many)
+        with open(os.path.join(rt, name + ".log")) as f:
+            said = "it holds up to" in f.read()
+        check(gone == 10 and said, f"{renderer}: with room run out, the one that holds what it has not read is disconnected ({gone} of 10 connections)")
+        check(other("pointer").startswith("enter "), f"{renderer}: another client lives")
+        for w in many:
             w.close()
     finally:
+        other.close()
         stop(comp, log)
 
 
@@ -1314,7 +1367,7 @@ def buffers_held(renderer, target, work):
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True))
         back = wait_for(lambda: 0 <= held() < base + 1600, 5)
         text = open(os.path.join(rt, name + ".log"), errors="replace").read()
-        check((made, told) == (near, "-") and f"process {quiet}: its buffers hold" in text and bool(back),
+        check((made, told) == (near, "-") and f"process {quiet}: it holds up to" in text and bool(back),
               f"{renderer}: one quiet with {made} pools is disconnected when a connection finds no room: {held()} descriptors after (T609)")
         last = Probe(target, cenv)
         probes.append(last)
@@ -1327,13 +1380,13 @@ def buffers_held(renderer, target, work):
             each = [keep("pools", 850, app.path) for _ in range(3)]
             back = wait_for(lambda: 0 <= held() < base + 1600, 5)
             text = open(os.path.join(rt, name + ".log"), errors="replace").read()
-            check(all(m <= 850 for m, _ in each) and 'app "org.example.Keeper" of "org.example.Sandbox": its buffers hold' in text and bool(back),
+            check(all(m <= 850 for m, _ in each) and 'app "org.example.Keeper" of "org.example.Sandbox": it holds up to' in text and bool(back),
                   f"{renderer}: an app in a sandbox with three processes of up to 850 pools is disconnected as one: {each}; {held()} descriptors after (T609)")
         finally:
             app.close()
         r = [k.pid for k in keepers[:2]]
         text = open(os.path.join(rt, name + ".log"), errors="replace").read()
-        gone = re.findall(r"process (\d+): its buffers hold up to (\d+)", text)
+        gone = re.findall(r"process (\d+): it holds up to (\d+)", text)
         check(not {str(p) for p in r} & {p for p, _ in gone} and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and len(gone) >= 4,
               f"{renderer}: the log names each, and neither the client with 1,500 pools nor the one with 2,500 buffers of one: {gone} (T609)")
     finally:
@@ -1355,6 +1408,8 @@ class Wire:
         self.s.settimeout(5)
         self.s.connect(path)
         self.buf, self.next_id, self.error = b"", 3, None
+        # Objects that have had their first event.
+        self.heard = set()
         # What it is offered: a global's name -> its number.
         self.globals = {}
         self.send(1, 1, struct.pack("<I", 2))
@@ -1395,6 +1450,8 @@ class Wire:
                     self.error = (struct.unpack("<I", b[4:8])[0], b[12:11 + n].decode())
                 elif obj == done:
                     return True
+                elif op == 0:
+                    self.heard.add(obj)
             try:
                 chunk = self.s.recv(1 << 16)
             except OSError:

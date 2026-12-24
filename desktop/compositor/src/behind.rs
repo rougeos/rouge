@@ -9,16 +9,24 @@
 //! goes first, as a press or a drop carries none. A client that reads is
 //! never behind, and gets every movement as it comes.
 
-use std::{collections::HashMap, io};
+use std::{
+    collections::HashMap,
+    io,
+    os::fd::{BorrowedFd, RawFd},
+    sync::atomic::Ordering,
+};
 
 use smithay::{
     backend::input::InputTime,
     input::pointer::AxisFrame,
-    reexports::wayland_server::{DisplayHandle, Resource, backend::ClientId, protocol::wl_surface::WlSurface},
+    reexports::{
+        calloop::{Interest, LoopHandle, Mode, PostAction, RegistrationToken, generic::Generic},
+        wayland_server::{DisplayHandle, Resource, backend::ClientId, protocol::wl_surface::WlSurface},
+    },
     utils::{Logical, Point},
 };
 
-use crate::state::Comp;
+use crate::state::{ClientState, Comp};
 
 /// What is kept for a client beyond the kernel's buffer, once it has had the
 /// pointer or the keyboard (the library's own is 4 KiB). One that fills it is
@@ -35,10 +43,11 @@ pub const MOTION_BYTES: u32 = 28;
 /// moves its value, its wheel's steps and its direction.
 pub fn scroll_bytes(frame: &AxisFrame) -> u32 {
     let axes = u32::from(frame.axis.0 != 0.0) + u32::from(frame.axis.1 != 0.0);
-    20 + axes * if frame.v120.is_some() { 48 } else { 32 }
+    20 + axes * if frame.v120.is_some() { 52 } else { 36 }
 }
 
-/// Where a client's pointer or drag is, in its own points.
+/// Where a client's pointer or drag is, in our points on its surface: made
+/// its own as it is sent, so that a change of its scale meanwhile is in it.
 pub type Place = (Point<f64, Logical>, InputTime);
 
 struct Of {
@@ -50,6 +59,9 @@ struct Of {
     place: Option<Place>,
     /// Something was sent to it since the last end of a frame.
     told: bool,
+    /// The watch for room in its socket, once: it wakes the loop, whose end
+    /// sends what is stored for it.
+    watch: Option<RegistrationToken>,
 }
 
 #[derive(Default)]
@@ -112,6 +124,26 @@ impl Behind {
     }
 }
 
+/// Wakes the loop once, when there is room in the socket of a client that a
+/// flush has just found full.
+fn watch_for_room(events: &LoopHandle<'static, Comp>, id: ClientId, socket: RawFd) -> Option<RegistrationToken> {
+    // SAFETY: the flush said that it would block, so the library holds the
+    // socket open, and it is borrowed no longer than it takes to copy it.
+    let socket = unsafe { BorrowedFd::borrow_raw(socket) }.try_clone_to_owned();
+    let watched = socket.map_err(|e| e.to_string()).and_then(|socket| {
+        let source = Generic::new(socket, Interest::WRITE, Mode::OneShot);
+        events
+            .insert_source(source, move |_, _, state| {
+                if let Some(of) = state.behind.clients.get_mut(&id) {
+                    of.watch = None;
+                }
+                Ok(PostAction::Remove)
+            })
+            .map_err(|e| e.to_string())
+    });
+    watched.map_err(|e| tracing::warn!("a client that is behind is not watched for room: {e}")).ok()
+}
+
 /// The surface's client has the pointer or the keyboard: more is kept for it.
 pub fn keep_more(dh: &DisplayHandle, surface: &WlSurface) {
     if let Some(client) = surface.client() {
@@ -121,23 +153,38 @@ pub fn keep_more(dh: &DisplayHandle, surface: &WlSurface) {
 
 impl Comp {
     /// Once a turn of the loop, before its flush: who is behind, and who has
-    /// caught up. Nothing wakes the loop for it: a client that runs again
-    /// commits or answers, or has the present place with the next movement.
+    /// caught up. One that is full is watched for room, so that what the person
+    /// did reaches it as soon as it reads again, with nothing else happening.
     pub fn behind_look(&mut self) {
+        let keyboard = self.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| f.client()).map(|c| c.id());
         let mut handle = self.dh.backend_handle();
         let mut is_full = |id: &ClientId| handle.flush(Some(id.clone())).is_err_and(|e| e.kind() == io::ErrorKind::WouldBlock);
-        if let Some(id) = self.behind.latest.take()
-            && !self.behind.clients.contains_key(&id)
-            && is_full(&id)
-        {
-            let mut pointers = 0;
-            let _ = self.dh.backend_handle().with_all_objects_for(id.clone(), |o| pointers += u32::from(o.interface().name == "wl_pointer"));
-            self.behind.clients.insert(id, Of { pointers: pointers.max(1), bytes: 0, place: None, told: false });
+        for id in [self.behind.latest.take(), keyboard].into_iter().flatten() {
+            if !self.behind.clients.contains_key(&id) && is_full(&id) {
+                let mut pointers = 0;
+                let _ = self.dh.backend_handle().with_all_objects_for(id.clone(), |o| pointers += u32::from(o.interface().name == "wl_pointer"));
+                self.behind.clients.insert(id, Of { pointers: pointers.max(1), bytes: 0, place: None, told: false, watch: None });
+            }
         }
         let mut owed = false;
+        let (clients, events) = (self.dh.backend_handle(), self.handle.clone());
         self.behind.clients.retain(|id, of| {
-            let full = is_full(id);
-            owed |= !full && of.place.is_some();
+            let data = clients.get_client_data(id.clone()).ok();
+            let data = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>());
+            // One disconnected is let go of now: our watch's descriptor would
+            // keep its connection open.
+            let full = data.is_some_and(|d| !d.gone.load(Ordering::Relaxed)) && is_full(id);
+            if !full {
+                if let Some(d) = data {
+                    d.unread.store(0, Ordering::Relaxed);
+                }
+                if let Some(watch) = of.watch.take() {
+                    events.remove(watch);
+                }
+                owed |= of.place.is_some();
+            } else if of.watch.is_none() {
+                of.watch = data.and_then(|d| d.socket).and_then(|socket| watch_for_room(&events, id.clone(), socket));
+            }
             full
         });
         if owed {
