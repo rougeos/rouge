@@ -2388,7 +2388,8 @@ impl Comp {
     }
 
     /// Render again after `delay` (if still wanted). False if the timer
-    /// could not be made.
+    /// could not be made. No frame asked for meanwhile is drawn sooner: for a refresh, or for
+    /// the wait after a frame that failed.
     pub fn render_after(&mut self, delay: Duration) -> bool {
         if self.render_queued {
             return true;
@@ -2440,9 +2441,20 @@ impl Comp {
             self.material_global.off_for_failure = false;
             self.material_global.set_drawn(true);
         }
-        if let Some(wait) = self.backend.material_retry_in() {
-            self.dirty = true;
-            self.render_after(wait.max(frame));
+        // On a timer of its own: `render_after`'s would hold back every frame asked for until then.
+        // (None while the session is away: its return draws, and comes here again.)
+        if !self.material_timer
+            && self.is_in_front()
+            && let Some(wait) = self.backend.material_retry_in()
+        {
+            self.material_timer = self
+                .handle
+                .insert_source(Timer::from_duration(wait.max(frame)), |_, _, state| {
+                    state.material_timer = false;
+                    state.schedule_redraw();
+                    TimeoutAction::Drop
+                })
+                .is_ok();
         }
     }
 
