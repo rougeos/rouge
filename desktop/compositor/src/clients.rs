@@ -613,14 +613,14 @@ mod tests {
     #[test]
     fn a_process_has_its_share_and_gets_it_back() {
         let mut peers = Peers::new(1024);
-        let mut held: Vec<_> = (0..PER_PROCESS).map(|_| peers.one_more(Key::Process(7)).unwrap()).collect();
-        assert!(peers.one_more(Key::Process(7)).is_none());
-        assert!(peers.one_more(Key::Process(8)).is_some());
+        let mut held: Vec<_> = (0..PER_PROCESS).map(|_| peers.one_more(Key::Process(7), || None).unwrap()).collect();
+        assert!(peers.one_more(Key::Process(7), || None).is_none());
+        assert!(peers.one_more(Key::Process(8), || None).is_some());
         held.pop();
-        held.push(peers.one_more(Key::Process(7)).unwrap());
-        assert!(peers.one_more(Key::Process(7)).is_none());
+        held.push(peers.one_more(Key::Process(7), || None).unwrap());
+        assert!(peers.one_more(Key::Process(7), || None).is_none());
         held.clear();
-        assert!(peers.one_more(Key::Process(9)).is_some());
+        assert!(peers.one_more(Key::Process(9), || None).is_some());
         assert!(!peers.known.contains_key(&Key::Process(7)));
     }
 
@@ -667,15 +667,15 @@ mod tests {
         let mut peers = Peers::new(1024);
         // Two contexts of one app, turn about: its share is one.
         let two = [app("s", Some("a")), app("s", Some("a"))];
-        let _held: Vec<_> = (0..PER_APP).map(|i| peers.one_more(two[i % 2].clone()).unwrap()).collect();
-        assert!(peers.one_more(two[0].clone()).is_none());
-        assert!(peers.one_more(two[1].clone()).is_none());
-        assert!(peers.one_more(app("s", Some("b"))).is_some());
-        assert!(peers.one_more(app("t", Some("a"))).is_some());
+        let _held: Vec<_> = (0..PER_APP).map(|i| peers.one_more(two[i % 2].clone(), || None).unwrap()).collect();
+        assert!(peers.one_more(two[0].clone(), || None).is_none());
+        assert!(peers.one_more(two[1].clone(), || None).is_none());
+        assert!(peers.one_more(app("s", Some("b")), || None).is_some());
+        assert!(peers.one_more(app("t", Some("a")), || None).is_some());
         // With no id, each context is one of its own.
         let (c, d) = (app("s", None), app("s", None));
-        let _held: Vec<_> = (0..PER_APP).map(|_| peers.one_more(c.clone()).unwrap()).collect();
-        assert!(peers.one_more(c).is_none());
-        assert!(peers.one_more(d).is_some());
+        let _held: Vec<_> = (0..PER_APP).map(|_| peers.one_more(c.clone(), || None).unwrap()).collect();
+        assert!(peers.one_more(c, || None).is_none());
+        assert!(peers.one_more(d, || None).is_some());
     }
 }

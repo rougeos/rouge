@@ -20643,7 +20643,7 @@ STEP_SECONDS = {
     "nobody_there": (17, 17),
     # T868: 12.3 s with each renderer on a hosted arm64 runner.
     "kept_awake": (13, 13),
-    # T662: not yet measured.
+    # T662: 24.0 s with each renderer on a hosted arm64 runner (gh-51485313355).
     "app_states": (24, 24),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
