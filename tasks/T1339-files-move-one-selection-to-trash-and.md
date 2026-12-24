@@ -1,12 +1,11 @@
 ---
 id: T1339
 title: Files — Move one selection to Trash and keep its exact Undo
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:03Z
-blocked: Waiting for both Linux results, including the occupied-name case, and landing by Kit.
+updated: 2026-12-24T10:26Z
 parent: T819
 ---
 
@@ -19,7 +18,7 @@ A changed window, folder or selection while opening Trash must not send a move f
 ## Done when
 
 - [x] Check single selection, repeated presses, old handlers, changed rows and closing while opening Trash. Exercise a missing mount and prove that each opened handle closes on success, refusal and error.
-- [ ] Check restore with the recorded identity and refusal when a different file occupies the name. Keep the existing user interface and run the controller checks on both Linux targets.
+- [x] Check restore with the recorded identity and refusal when a different file occupies the name. Keep the existing user interface and run the controller checks on both Linux targets.
 
 ## Log
 
@@ -40,3 +39,11 @@ A changed window, folder or selection while opening Trash must not send a move f
   - Signed the reviewed code as ab898fbd2. There is no new window action. The account mount, user interface and controls are separate.
 - 2026-12-24T08:41Z blocked: Waiting for both Linux results, including the occupied-name case, and landing by Kit.
 - 2026-12-24T09:03Z On the combined change through d7ea8942f I ran the real Linux arm64 tests with private generated folders. The occupied-name case preserved the file and kept the exact Undo. All 396 tests passed with no skips. Both hosted checks and landing are still outstanding.
+- 2026-12-24T10:26Z unblocked
+- 2026-12-24T10:26Z Verified a361d12ac on main at 076c9059f. The Apps tree matches de37be97c. The x86_64 checks finished after landing. T1354 records the jobs and Files window checks on both Linux targets.
+- 2026-12-24T10:26Z checked: Check restore with the recorded identity and refusal when a different file occupies the name. Keep the existing user interface and run the controller checks on both Linux targets.
+- 2026-12-24T10:26Z done
+
+## Result
+
+The Files controller can move a selected item to Trash and refuse Undo if the original name is occupied. T1355 separately checks the identity that actually arrived in Trash. Landed in a361d12ac.

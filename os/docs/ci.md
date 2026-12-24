@@ -42,7 +42,7 @@ A push to a work branch runs every job (about 27, 45 to 60 minutes) unless its h
 
 Words add up: `[updates] [accounts]` runs both. With no word, everything runs, so a forgotten word never gives a green run that tested less. A word the plan does not know changes nothing and shows as a warning on the run; a word that only talks about these jobs is written without brackets. `[dev]` keeps its meaning (the dev image's jobs, rehearsed on the branch, [install.md](install.md)); alone it names no job and everything runs, and with other words it adds what the dev jobs wait for (both images and both lints). On `main`, on pull requests and on runs started by hand the words do nothing: every job runs, and the lab and dev tags still wait for all of them.
 
-One job runs whatever the words say: `lint (sources)`, which reads the service units and users from the repository's files before anything is built ([service.md](service.md), "What the build checks").
+One job runs whatever the words say, and says a fault in the run's first minute: `lint (sources)`. It has every check that needs no image: the service units and users as the repository holds them ([service.md](service.md), "What the build checks"), the lists every element must be in (`os/tools/own-elements check`), and the tools' own tests. All but the first are written once in `base.yml` and run again in the lint job after the images.
 
 The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give.
 
@@ -113,7 +113,7 @@ Every machine of the image tests times itself, so no test starts one for this (t
 | --- | --- | --- |
 | Start, from power on to the login | 30 s | 23.1 s; 6 to 9 s of it is the test machine's firmware |
 | Start, from the kernel's first line | 18 s | 15.0 s of 280; 10.6 s in the middle |
-| A disk's first start, which makes the machine area and the test account | 28 s | 18.5 s |
+| The start that makes the test account: a disk's first, or the next one where the first was cut short | 28 s | 19.5 s |
 | Restart | 35 s | 26 s, with a program that ignores the order to end |
 | Shut-down | 10 s | 7.4 s |
 | Sign-in to the desktop | 10 s | 3.8 s |

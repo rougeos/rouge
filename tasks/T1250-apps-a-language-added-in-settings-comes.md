@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:50Z
+updated: 2026-12-24T10:03Z
 parent: T516
 ---
 
@@ -36,3 +36,6 @@ Found by T516's agent in a virtual machine on 2026-12-24, with Maps from Flathub
   - The kept test (an app that does not say which framework it needs) is the branch's first commit.
 - 2026-12-24T08:50Z Pushed as base/apps-own-source (348d064dd): the full run 51549260689 is on its way.
   - F14 has 66 checks now, and all of them pass in my VM with a silent name server.
+- 2026-12-24T10:03Z Pushed with T1309 as 24dbf5196: updating all apps, the service's own round and List now see a language that was added, for an app and for its runtime.
+  - An app's own translation is named too when it has more. When the languages cannot be read, List says not-known only for an app that has a translation, and updating goes on.
+  - Full run 51561538174.

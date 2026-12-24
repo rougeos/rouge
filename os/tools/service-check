@@ -20,14 +20,17 @@ merges. So it keeps what a service may install small, and reads little.
         debug domain, usr/lib/debug, keeps folders of its own). A link must
         stay in the checkout and point at a path the service may install; a
         link in a .wants/ folder is exactly ../UNIT, UNIT its own name, and
-        a .wants/ folder holds only links. No link under usr/lib/debug. The
+        a .wants/ folder holds only links. No link under usr/lib/debug. A
+        StateDirectory= in the machine area is rouge/area/services/NAME, and
+        usr/lib/rouge/area.d/NAME.conf declares its limit, at most 4M. The
         sysusers.d file holds only the service's own u and g lines, with its
         registered number, no home folder and no login shell. The service's
         own units, read line by line: a system service runs as User=NAME; no
         Alias=, Also= or RequiredBy=; WantedBy= only the targets the bound
         allows; Listen...= only under /run/NAME/, and in a user unit only under
         %t/NAME/ with SocketMode=0600 and DirectoryMode=0700; Service= and
-        Unit= only its own units. A service that the registry says runs as
+        Unit= only its own units; SystemCallFilter= refuses @aio or io_uring's
+        three calls. A service that the registry says runs as
         the person has no system unit and no sysusers.d file; only a service
         that runs as the person may install a shell piece
         (usr/share/rouge/shell.d/NAME.shell, a regular file with only command
@@ -132,6 +135,7 @@ BOUND = [
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.service",
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.socket",
     "usr/lib/sysusers.d/{name}.conf",
+    "usr/lib/rouge/area.d/{name}.conf",
     "usr/share/rouge/shell.d/{name}.shell",
     "usr/share/{name}/**",
     "usr/share/licenses/{name}/**",
@@ -162,10 +166,21 @@ SHELL_DIR = "usr/share/rouge/shell.d/"
 SHELL_MAX = 4096
 SHELL_ORDER_MAX = 999
 SHELL_KEYS = ("command", "order")
+# A service's folder in the machine area, and where its size limit is declared
+# (os/files/machine-area, task T916). check_area reads both.
+AREA_STATE = "rouge/area"
+AREA_DECLARED = "usr/lib/rouge/area.d/"
+AREA_LIMIT_MAX = 4 * 1024 * 1024
 # A person's socket is theirs alone.
 USER_SOCKET = {"SocketMode": "0600", "DirectoryMode": "0700"}
 UNIT_KINDS = (".service", ".socket", ".timer")
 NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
+# One more group of calls is refused in every unit of ours (task T1228):
+# `~@aio`, or, in a unit whose program needs the older calls of that group,
+# these three by name.
+URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
+# The desktop's own units: a filter there reaches every program that the desktop starts.
+NOT_HELD = ("rouge-compositor.service", "rouge-session@.service", "rouge-dev-apps.service")
 
 
 def pattern(p, name):
@@ -479,6 +494,30 @@ def unit_lines(full, bad, p):
     return out
 
 
+def refuses_uring(lines):
+    """Whether a unit's SystemCallFilter= lines, taken in order as systemd
+    takes them, end up refusing URING."""
+    refused = set()
+    for s, k, v in lines:
+        if s != "Service" or k != "SystemCallFilter":
+            continue
+        words = {w.partition(":")[0] for w in v.lstrip("~").split()}
+        named = URING if "@aio" in words else URING & words
+        if not v:
+            refused.clear()
+        elif v.startswith("~"):
+            refused |= named
+        else:
+            refused -= URING if words & {"@system-service", "@known"} else named
+    return refused == URING
+
+
+def check_refused(p, lines, bad):
+    if p.endswith(".service") and os.path.basename(p) not in NOT_HELD and not refuses_uring(lines):
+        bad.append(f"{p}: SystemCallFilter= must refuse @aio (~@aio), or, where the older calls of that group "
+                   f"are needed, {' '.join(sorted(URING))}, with the reason in a comment")
+
+
 def own_unit(value, name):
     """VALUE names one of the service's own units."""
     stem, dot, kind = value.rpartition(".")
@@ -490,6 +529,7 @@ def check_unit(p, full, name, bad):
     where = next((w for w in WANTED_BY if p.startswith(w)), None)
     lines = unit_lines(full, bad, p)
     users = [v for s, k, v in lines if s == "Service" and k == "User"]
+    check_refused(p, lines, bad)
     if where == "usr/lib/systemd/system/" and p.endswith(".service") and users != [name]:
         bad.append(f"{p}: User= must be {name} (it is {users or 'not set'}): a system service runs as its own user")
     is_user = where == "usr/lib/systemd/user/"
@@ -707,6 +747,52 @@ def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
             check_unit(p, full, rules.name, bad)
 
 
+def area_limit(full, p, name, bad):
+    """Whether a service's declaration of its limit in the machine area is in
+    order: comments and one line, `services/NAME SIZE`, SIZE at most 4M. As
+    strict as the script that reads it, which leaves out what it cannot."""
+    try:
+        lines = open(full, encoding="utf-8", errors="replace").read().split("\n")
+    except OSError as e:
+        bad.append(f"{p}: {e}")
+        return False
+    lines = [l for l in lines if not re.match(r"[ \t]*(#|\Z)", l)]
+    m = re.fullmatch(rf"services/{re.escape(name)} ([1-9][0-9]{{0,3}})([KM])", lines[0]) if len(lines) == 1 else None
+    if not m or int(m.group(1)) * (1024 if m.group(2) == "K" else 1024 * 1024) > AREA_LIMIT_MAX:
+        bad.append(f"{p}: must hold one line, 'services/{name} <size>', the size in K or M and at most 4M")
+        return False
+    return True
+
+
+def check_area(name, top, files, bad):
+    """A system unit that keeps state in the machine area keeps it in the
+    service's own folder, and the service declares that folder's limit."""
+    declared = f"{AREA_DECLARED}{name}.conf"
+    full = os.path.join(top, declared)
+    has = declared in files and os.path.isfile(full) and not os.path.islink(full)
+    if has:
+        area_limit(full, declared, name, bad)
+    elif declared in files:
+        bad.append(f"{declared}: is not a regular file")
+    own = f"{AREA_STATE}/services/{name}"
+    for p in sorted(files):
+        where = "usr/lib/systemd/system/"
+        unit = os.path.join(top, p)
+        if not (p.startswith(where) and p.endswith(".service")) or os.path.islink(unit):
+            continue
+        for s, k, v in unit_lines(unit, bad, p):
+            if s != "Service" or k != "StateDirectory":
+                continue
+            for d in (w.strip("\"'").split(":")[0] for w in v.split()):
+                if d != AREA_STATE and not d.startswith(AREA_STATE + "/"):
+                    continue
+                if d != own and not d.startswith(own + "/"):
+                    bad.append(f"{p}: StateDirectory={d}; a service's folder in the machine area is {own}")
+                elif not has:
+                    bad.append(f"{p}: StateDirectory={d} is in the machine area, and no size limit is declared "
+                               f"for it ({declared}: 'services/{name} <size>')")
+
+
 def read_own(path, bad):
     try:
         lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
@@ -753,6 +839,8 @@ def cmd_paths(name, top, element, opts):
     files = [p for p, full in entries if not os.path.isdir(full) or os.path.islink(full)]
     for p, full in entries:
         check_entry(p, full, files, rules, own_list, users, opts, notes, bad)
+    if users.get(name, (0,))[0] is not None:
+        check_area(name, top, files, bad)
     if name == PORTAL:
         check_portal(top, files, bad)
     if not files and os.path.isdir(top):
@@ -875,7 +963,8 @@ def check_module_uids(root, users, bad):
 
 def check_base_units(root, users, reserved, bad):
     """Every rouge-* unit in the image is a registered service's or a
-    reserved name's, so the reserved list cannot fall behind."""
+    reserved name's, so the reserved list cannot fall behind; and each one
+    refuses what every unit of ours refuses."""
     names = list(users) + reserved
     for d in ("usr/lib/systemd/system", "usr/lib/systemd/user", "etc/systemd/system", "etc/systemd/user"):
         for path in sorted(glob.glob(os.path.join(root, d, "rouge-*"))):
@@ -883,6 +972,9 @@ def check_base_units(root, users, reserved, bad):
             if not any(stem == n or stem.startswith(n + "-") for n in names):
                 bad.append(f"{d}/{os.path.basename(path)}: a unit of the base that the reserved list does not cover "
                            "(add its name to os/files/services/users)")
+            # A link is another file's unit, or a masked one.
+            if os.path.isfile(path) and not os.path.islink(path):
+                check_refused(f"{d}/{os.path.basename(path)}", unit_lines(path, bad, path), bad)
 
 
 def check_sysusers_folder(root, users, bad):

@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:25Z
+updated: 2026-12-24T10:21Z
 parent: T516
 ---
 
@@ -48,3 +48,13 @@ A person sees nothing for a minute, or an error about a source that the app has 
   - The first stopped a job that prepares before its first half was asked; two more tests had the same shape and are repaired too. The second read what the service writes down after the cleaning a moment too early.
 - 2026-12-24T09:25Z The early run 51549260689 went red on another chance failure, in jobs_run_one_by_one_and_can_be_cancelled: the script that stands in for the service's program was busy, because another test started a process while it was being written.
   - Now a process of its own writes such a script. Tried apart: 36 of 8,000 could not be started the old way, none of 8,000 the new way.
+- 2026-12-24T09:49Z Two more tests of the service that failed by chance, one cause for both: a program that a test starts has the test process's files and locks open for a moment.
+  - Checked with threads that only start processes beside them: the lock test and what_a_cut_left_goes failed in 3 of 24 repeats. In a trial of the lock's calls alone it was held 8 times in 5,000 with such threads and never without, and the one holder that was seen was such a child.
+  - The tests were wrong, not the service. Two helpers are for it now.
+  - Merged with today's main (T1223, T1228). The whole suite runs 60 times under load before the push.
+- 2026-12-24T10:03Z Pushed as 24dbf5196, with today's main (T1223, T1228, T916) and all nine points of the readings. Full run 51561538174; it replaces 51554846611.
+  - Tests that take locks, beside threads that only start processes: 3 of 24 repeats failed before, none of 48 after.
+  - The whole suite under load, 60 repeats: 59 green. The one that failed is a_refresh_that_is_killed_leaves_the_old_catalogue, of another kind: it gives a refresh 1.5 s, and on the busy processors the time ran out before the download began. Not repaired here.
+- 2026-12-24T10:21Z a_refresh_that_is_killed_leaves_the_old_catalogue is repaired as well: it now kills the refresh once the test's server stands still in the first file, and not after 1.5 s.
+  - Under load, 200 repeats each: 4 failures before, none after. The whole suite passes, 82 tests.
+  - Held as the local commit 444aa8390, not pushed: run 51561538174 goes on. Waiting for that run.

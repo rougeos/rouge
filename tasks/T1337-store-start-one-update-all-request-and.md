@@ -1,12 +1,11 @@
 ---
 id: T1337
 title: Store — Start one Update All request and follow its own result across readers
-status: in-progress
+status: done
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:28Z
-blocked: Awaiting Kit’s next combined run and landing after 51544126181. No installed writes or visual changes.
+updated: 2026-12-24T10:26Z
 parent: T851
 ---
 
@@ -20,7 +19,7 @@ Start only on an explicit press when no group is active. Follow existing automat
 
 - [x] Exercise duplicate and stale actions across two readers, late or missing receipts, disconnect before the first Watch, expiry, failure, a background update and an unrelated app. No repeated submission or cancellation of a different job. Preserve visible app failures.
 - [x] Cover fresh inventory after completion without a refresh loop, and departure of a reader. Run types, controller structure and Store checks with generated answers. Supply the reviewed patch and replay. Keep the design and installed service trials separate.
-- [ ] Review and verify the combined Linux runs with Kit and compare the landed code.
+- [x] Review and verify the combined Linux runs with Kit and compare the landed code.
 
 ## Log
 
@@ -36,3 +35,11 @@ Start only on an explicit press when no group is active. Follow existing automat
   - Verified the signature of 14cb7e2b9 and sent it to Kit.\nAn automatic group can still begin after the last reading and before a press reaches OS.
   - No conditional start is available.
 - 2026-12-24T08:28Z blocked: Awaiting Kit’s next combined run and landing after 51544126181. No installed writes or visual changes.
+- 2026-12-24T10:26Z unblocked
+- 2026-12-24T10:26Z Verified e38d51c4a on main at 076c9059f. The Apps tree matches de37be97c. The x86_64 checks finished after landing. T1354 records the jobs and Files window checks on both Linux targets.
+- 2026-12-24T10:26Z checked: Review and verify the combined Linux runs with Kit and compare the landed code.
+- 2026-12-24T10:26Z done
+
+## Result
+
+One Update All request can be followed from multiple windows. One failure no longer obscures the results of other updates. Landed in e38d51c4a.

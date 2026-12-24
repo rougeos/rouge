@@ -14,7 +14,7 @@ machine area's key comes from it).
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
+service skeleton rouge-example: SV1 to SV14, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -468,9 +468,9 @@ def part_o():
                     "journalctl -b -o cat -u rouge-machine-area --no-pager | tail -5")
     ok = (out.count("active") >= 2 and "btrfs" in out and "accounts" in out and "shared" in out
           and "LUKS2" in out and "600 root" in out and "com.rougeos.Accounts" in out
-          and re.search(r"^area: accounts shared *$", out, re.M) is not None)
+          and re.search(r"^area: accounts crash services shared *$", out, re.M) is not None)
     size_ok = re.search(r"^134217728 ", out, re.M) is not None
-    record("O1", "The machine area: created at first boot, opened through the TPM, holds shared/ and accounts/",
+    record("O1", "The machine area: created at first boot, opened through the TPM, holds shared/, accounts/, crash/ and services/",
            "rouge-machine-area and rouge-accounts active; a 128 MiB LUKS2 image with btrfs inside, mounted; "
            "accounts/ with the root-only signing key; the service's userdb socket present; no cards/ (homed's)",
            ok and size_ok, out)
@@ -1448,7 +1448,7 @@ SG = os.path.join(HERE, "service-guest.py")
 
 
 SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"]
-SV_AFTER = ["SV8", "SV11"]
+SV_AFTER = ["SV8", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
             "syscall filter; systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
@@ -1471,6 +1471,14 @@ SV_TITLES = {
             "user 850; the socket's folder holds exactly the socket, which stays active and starts it again"),
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
+    "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
+             "shared/bluetooth/ 2 MiB and the skeleton's folder 1 MiB, each filled until a write fails with 'Disk quota "
+             "exceeded'; with all of them full an account is made, renamed and given a new password; a folder with room "
+             "again is written and the service answers"),
+    "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "
+             "as before T916; a start killed with a copy made and one killed just after an exchange each leave every "
+             "entry as it was; the next start gives every folder its limit, with owners, modes, times and contents the "
+             "same"),
     "SV9": ("A real Flatpak sandbox", "an app whose id holds a '-' (its scope's name has \\x2d): by default it sees no "
             "socket; given the socket's folder (the flag on the command line and, since the Flatpak ceiling of T277, "
             "a grant file of that app's that allows it: a flag alone no longer widens a sandbox), it makes a real "
@@ -1513,7 +1521,7 @@ def sv_take(out, want, phase):
 
 
 def part_sv():
-    """SV1 to SV12: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV14: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
@@ -1554,7 +1562,7 @@ def part_sv():
         b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
         b.push(SG, "/run/sv/sg.py")
         b.run("chmod 644 /run/sv/sg.py", check=True)
-        rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=300)
+        rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=900)
         if rc != 0:
             raise RuntimeError(f"{phase}: the guest script ended with {rc}")
         res, _ = sv_take(out, SV_AFTER, phase)
@@ -2042,7 +2050,7 @@ def judge_portal(p, after, person="u1"):
         w = s.get("words", "")
         accent = "'accent-color': <(0.0, 0.0, 1.0)>" in w
         return (s.get("rc") == 0 and s["ms"] < within and f"'color-scheme': <uint32 {scheme}>" in w and accent == blue
-                and re.search(r"'font-name': <'Inter( Variable)? 9\.75'>", w) is not None and "'monospace-font-name': <'Fira Code 9'>" in w)
+                and "'font-name': <'Inter Variable 9.75'>" in w and "'monospace-font-name': <'Fira Code 9'>" in w)
 
     def not_there(run, name="file", words=("No such interface", "UnknownMethod", "UnknownInterface")):
         s = said(run, name)
@@ -2080,9 +2088,9 @@ def judge_portal(p, after, person="u1"):
         "defaults": reads("first", 0, within=STARTED),
         "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
                      for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf", "RougeSystemThai.ttf", "RougeSystemKorean.ttf")),
-        # "Inter" is the name of no font here (the files' family is "Inter
-        # Variable"): recorded while the service says it, judged after.
-        "the interface font's name": ui[0] == "Inter" or (ui[0] == "Inter Variable" and "/rouge/InterVariable" in ui[1]),
+        # Whatever name the service says: "Inter" was the name of no font here,
+        # and apps drew in another (T1292).
+        "the interface font's name": bool(ui[0]) and ui[1].endswith("/rouge/InterVariable.ttf"),
         "the code font's name": mono[0] == "Fira Code" and mono[1].endswith("/rouge/FiraCode-VF.ttf"),
         "dark": reads("dark", 1, True),
         "change": any(0 <= t < 1 and "color-scheme" in w and "uint32 2" in w for t, w in signals),
@@ -2468,8 +2476,8 @@ def part_fp():
            "the service starts and stops with graphical-session.target. Asked before that target is up and before the manager "
            "knows the desktop's name, and again while the compositor is down, the front end answers, and the same process "
            "then serves the session with every portal, by name and version, that one started in it offers. Under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
-           "settings portal, and has the three font files; the code font's name leads to its file inside the sandbox, and the interface "
-           "font's too once the service says Inter Variable (recorded while it says Inter); with the person's file replaced, it is told within a second. "
+           "settings portal, and has the font files; the name it is told for the interface font and the one for code each lead to our own "
+           "file inside the sandbox; with the person's file replaced, it is told within a second. "
            "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
            "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
            "The front end runs under a memory limit of 512 MB with no swap; with it ended, the next question starts another "

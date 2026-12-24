@@ -29,7 +29,16 @@ test("an app that runs without a window starts with none, and comes back after a
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
   assert.match(bus, /^SystemdService=app-com\.rougeos\.Files\.service$/m);
-  assert.match(f["applications/com.rougeos.Files.desktop"], /^DBusActivatable=true$/m);
+  // Standard launchers run the Exec (T1315); ours reads our own line and calls the bus.
+  assert.match(f["applications/com.rougeos.Files.desktop"], /^X-Rouge-OnBus=true$/m);
+  assert.doesNotMatch(f["applications/com.rougeos.Files.desktop"], /DBusActivatable/);
+});
+
+test("an app that opens in one place only is called on the bus by everyone, so its caller hears a refusal (D504)", () => {
+  const entry = serviceFiles({ id: "com.rougeos.Files", name: "Files", opens: ["inode/directory"], opensWithin: "home" }, { installed: "/usr/lib/rouge/apps/files" })["applications/com.rougeos.Files.desktop"];
+  assert.match(entry, /^DBusActivatable=true$/m);
+  assert.match(entry, /^X-Rouge-OnBus=true$/m);
+  assert.match(entry, /^Exec=.* --files %F$/m);
 });
 
 test("an app without the field starts with its window, and is not restarted", () => {
@@ -107,7 +116,7 @@ test("an app that only shows files says so in its desktop entry, and changes not
   const [viewer, editor] = [made({ opensReadOnly: true }), made({})];
   const entry = "applications/com.rougeos.Preview.desktop";
   assert.match(viewer[entry], /^MimeType=image\/png;\nX-Rouge-OpensReadOnly=true$/m);
-  assert.doesNotMatch(editor[entry], /X-Rouge/);
+  assert.doesNotMatch(editor[entry], /X-Rouge-OpensReadOnly/);
   assert.deepEqual({ ...viewer, [entry]: viewer[entry].replace("X-Rouge-OpensReadOnly=true\n", "") }, editor);
 });
 
@@ -136,11 +145,13 @@ test("a field that is none of the declaration's is refused, as a package refuses
   }
 });
 
-test("the links an app takes are in its desktop entry's MimeType, and in its Exec there is no place for one (T646)", () => {
+test("the links an app takes are in its desktop entry's MimeType, and its Exec takes addresses (T646, T1315)", () => {
   const entry = (more) => serviceFiles({ id: "com.rougeos.Settings", name: "Settings", links: ["rouge-settings"], ...more }, { installed: "/a" })["applications/com.rougeos.Settings.desktop"];
   assert.match(entry(), /^MimeType=x-scheme-handler\/rouge-settings;$/m);
-  assert.match(entry(), /^Exec=\/usr\/bin\/kit-react start --app \/a --bundle \/a\/dist\/app\.mjs$/m);
-  assert.match(entry({ opens: ["inode/directory"] }), /^MimeType=inode\/directory;x-scheme-handler\/rouge-settings;$/m);
+  assert.match(entry(), /^Exec=\/usr\/bin\/kit-react start --app \/a --bundle \/a\/dist\/app\.mjs --uris %U$/m);
+  const both = entry({ opens: ["inode/directory"] });
+  assert.match(both, /^MimeType=inode\/directory;x-scheme-handler\/rouge-settings;$/m);
+  assert.match(both, /^Exec=.* --uris %U$/m);
   assert.doesNotMatch(entry({ links: [] }), /MimeType/);
 });
 

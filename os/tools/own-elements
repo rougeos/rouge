@@ -43,6 +43,10 @@
 #              x86_64 or aarch64, or named below as not compared, with the
 #              reason. In no group, nobody would ever know whether it comes
 #              out the same.
+#           3. at the one commit of our own repository, if it is built from
+#              it: the desktop, the framework, its apps and the portal speak
+#              to each other, and one left behind goes unseen (task T1292). A
+#              hardware variant's own elements move by themselves.
 #           Exit 1 with the names.
 set -euo pipefail
 if [ "${1:-}" = check ]; then
@@ -75,9 +79,11 @@ if [ "${1:-}" = check ]; then
   grouped="$(for a in x86_64 aarch64; do for w in kernel node rust image; do "$0" "$a" rouge own "again-$w"; done; done | sort -u)"
   refuse "cache list" "$(left "${cached}" "${uncached[@]}")"
   refuse "group of the reproducibility check" "$(left "${grouped}" "${uncompared[@]}")"
+  pins="$(cd "${here}/../elements" && grep -r -A3 --exclude-dir=variants 'url: github:rougeos/rouge\.git' . | sed -n 's#^\./\(.*\.bst\)-  ref: #\1 #p' | sort -k2)"
+  [ "$(cut -d' ' -f2 <<<"${pins}" | sort -u | grep -c .)" = 1 ] || { echo "own-elements: our own repository at more than one commit, or at none:" >&2; sed 's/^/  /' <<<"${pins}" >&2; bad=1; }
   [ "${bad}" = 0 ] || exit 1
   count() { printf '%s\n' "$1" | wc -l | tr -d ' '; }
-  echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}"))"
+  echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}")); $(count "${pins}") are built from our repository, all at ${pins##* }"
   exit 0
 fi
 arch="$1"; kernel="$2"; accounts="$3"; what="${4:-cache}"; variant="${5:-generic}"

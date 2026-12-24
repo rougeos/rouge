@@ -5,7 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:32Z
+updated: 2026-12-24T09:37Z
+blocked: Kit will include the change after T426 in the next joint build. Awaiting both Linux results and the main comparison.
 parent: T1322
 ---
 
@@ -17,9 +18,20 @@ Keep the named Files browser restorable from the first frame as in T1322. Check 
 
 ## Done when
 
-- [ ] Use the existing Preview screen and the Kit API to opt out of saved window placement for a new picture. Check Files with the new Kit launch behavior, identify transient roots and report any remaining changes.
+- [x] Use the existing Preview screen and the Kit API to opt out of saved window placement for a new picture. Check Files with the new Kit launch behavior, identify transient roots and report any remaining changes.
 - [ ] Verify the placement policy and initial size at the actual Window boundary. Check both Linux targets and the landing with Kit. Keep a full native restart and pending owner design work separate.
 
 ## Log
 
 - 2026-12-24T09:32Z started
+- 2026-12-24T09:33Z Reviewed the step-two placement rules and the five app packages at be8139882. Only Files and Preview declare Window roots. Files supplies a saved or reserved browser ID at first render. Preview has an unnamed window and supplies the picture dimensions, so a saved desktop size could override them.
+- 2026-12-24T09:34Z A recording host saw the default placement policy on every frame of three independent Preview opens. It received a proportional content size of 864 by 540 points at both display scales and 180 by 120 for a second picture. Changed only the existing Preview Window to opt out from its first frame.
+- 2026-12-24T09:36Z A recording JS host saw restoration disabled on all nine Preview frames after the change. Content dimensions matched the original. Preview types and component structure passed.
+  - Files from be8139882 with Kit 5d01dc6e1 passed 20 mounted cases and two controlled restore filters. All 18 cases with a final browser ID matched the first frame. No chooser, transfer or Quick Look Window is mounted in these app sources.
+- 2026-12-24T09:36Z checked: Use the existing Preview screen and the Kit API to opt out of saved window placement for a new picture. Check Files with the new Kit launch behavior, identify transient roots and report any remaining changes.
+- 2026-12-24T09:36Z The Preview patch and both offline replays are ready for review. A future stand-alone chooser, transfer or Quick Look window must opt out on creation. Kit excludes windows with a parent automatically. Its two transfer examples in app-structure.md omit the flag.
+  - The JS host capture verifies the request. Both Linux targets, desktop restart, native display bounds and the owner design round are separate.
+- 2026-12-24T09:36Z blocked: Awaiting Apps review and the joint Kit check on both Linux targets.
+- 2026-12-24T09:37Z Reviewed and signed 3e9307e71 on the T426 change 5d01dc6e1. Confirmed the previous and current requests separately. All nine frames now opt out, including the first frame before dimensions arrive. All 18 final Files IDs matched from creation.
+  - Linux arm64 passed Preview types, structure and 26 applicable tests. The unsupported decoder test skips on Linux. Asked Kit to correct both examples for transfer windows.
+- 2026-12-24T09:37Z blocked: Kit will include the change after T426 in the next joint build. Awaiting both Linux results and the main comparison.

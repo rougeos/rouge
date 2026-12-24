@@ -1,12 +1,11 @@
 ---
 id: T1340
 title: Store — Share a pending app action across detail windows
-status: in-progress
+status: done
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:40Z
-blocked: Waiting for both Linux checks and landing by Kit after T1337.
+updated: 2026-12-24T10:26Z
 parent: T851
 ---
 
@@ -20,7 +19,7 @@ Try the smallest way of keeping one action per app for this Store session, even 
 
 - [x] Reproduce and measure the overlap with independent detail readers. Compare the request count and inventory reads before and after, including navigation, a lost reply, a changed selection and the last reader leaving.
 - [x] Exercise generated calls and strict types. Verify one followed Watch, cancellation of the exact acknowledged job only and no automatic second write. Show how to keep pending work through a window closing.
-- [ ] Review the change and verify the combined Linux runs and the code on main.
+- [x] Review the change and verify the combined Linux runs and the code on main.
 
 ## Log
 
@@ -39,3 +38,11 @@ Try the smallest way of keeping one action per app for this Store session, even 
 - 2026-12-24T08:40Z Replayed the 12 generated cases before and after. Install, Update, Remove and Cancel each went from two calls to one. Closing the first window left its pending request with the other window.
   - Strict types, structure and 112 Store checks passed from a clean archive. Signed the same patch as 193b23671 after T1337. T1341 examines a conflicting reading separately.
 - 2026-12-24T08:40Z blocked: Waiting for both Linux checks and landing by Kit after T1337.
+- 2026-12-24T10:26Z unblocked
+- 2026-12-24T10:26Z Verified 143745f4b on main at 076c9059f. The Apps tree matches de37be97c. The x86_64 checks finished after landing. T1354 records the jobs and Files window checks on both Linux targets.
+- 2026-12-24T10:26Z checked: Review the change and verify the combined Linux runs and the code on main.
+- 2026-12-24T10:26Z done
+
+## Result
+
+The Store now shares pending actions for the same app across windows. A different app can still proceed. Landed in 143745f4b.

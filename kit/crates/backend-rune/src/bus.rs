@@ -1004,7 +1004,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     if is_unlisted {
         return Claim::Refused(format!("{id} is held on the session bus by a program that is not a copy of this app: nothing was sent to it"));
     }
-    Claim::Refused(format!("{id} is ending and its name is still held after {} s: start it again", HANDOVER_WITHIN.as_secs()))
+    Claim::Refused(format!("{id} has not let its name go after {} s: start it again", HANDOVER_WITHIN.as_secs()))
 }
 
 /// Whether this process is in a Flatpak's sandbox, from its own root. A root that cannot be read is
@@ -1454,7 +1454,7 @@ fn unit_of_owner(shipped: Option<&str>) -> Option<&str> {
 enum NoOwner {
     /// Nobody holds the name, or its holder has just let it go.
     Gone,
-    /// Its holder runs no more and holds the name until it is gone ([`launch::is_dying`]).
+    /// Its holder is going and holds the name until it is gone ([`launch::is_dying`]).
     Dying,
     /// Its holder is not one to send to.
     Not(OwnerRefusal),
@@ -1469,7 +1469,7 @@ impl NoOwner {
     fn line(&self, id: &str, shipped: Option<&str>) -> String {
         match self {
             NoOwner::Gone => format!("nobody holds {id} on the session bus: nothing was sent"),
-            NoOwner::Dying => format!("{id} has crashed or was killed, and holds its name until it is gone: nothing was sent"),
+            NoOwner::Dying => format!("{id} is held on the session bus by a process that can be sent nothing: nothing was sent"),
             NoOwner::Unsaid(why) => format!("the session bus did not say which process holds {id} ({why}): nothing was sent"),
             NoOwner::Alone => {
                 format!("{id} is held on the session bus, and this start could not list itself for its other copies: it hands nothing over, and ends")
@@ -1513,7 +1513,7 @@ fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &S
         Ok((uid, fd)) => {
             let read = read_process(fd.as_fd(), uid, own_uid(), STUCK.get_or_init(Stuck::in_turn));
             // Last, so that little time is left between this and the call.
-            is_dying = process_is_dying(fd.as_fd());
+            is_dying = process_is_dying(fd.as_fd(), read == Read::Unreadable);
             if has_ended(fd.as_fd()) {
                 is_dying = false;
                 Read::Ended
@@ -1875,7 +1875,7 @@ impl Deliver for Apps {
             }
             if Instant::now() >= deadline {
                 let within = UNIT_WITHIN.as_secs();
-                let why = if is_dying { format!("it has crashed, and is not gone after {within} s") } else { format!("it did not take its name within {within} s") };
+                let why = if is_dying { format!("the process that holds its name can be sent nothing, and has not let the name go after {within} s") } else { format!("it did not take its name within {within} s") };
                 return if asked.is_some() { not_seen(&why) } else { not_started(&why) };
             }
             // As in `through_unit`: a run that ended after it was asked for, never seen to start.
@@ -2649,10 +2649,10 @@ fn read_process(pidfd: BorrowedFd<'_>, uid: u32, own_uid: u32, stuck: &Stuck) ->
 }
 
 /// Whether the process a process descriptor names is still there and runs no more ([`launch::is_dying`]).
-fn process_is_dying(pidfd: BorrowedFd<'_>) -> bool {
+fn process_is_dying(pidfd: BorrowedFd<'_>, is_unreadable: bool) -> bool {
     let Some(pid) = pid_of(pidfd) else { return false };
     let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else { return false };
-    let is_dying = launch::is_dying(threads.filter_map(|thread| std::fs::read_to_string(thread.ok()?.path().join("status")).ok()));
+    let is_dying = launch::is_dying(threads.filter_map(|thread| std::fs::read_to_string(thread.ok()?.path().join("status")).ok()), is_unreadable);
     // Its number was not another's while that was read.
     is_dying && pid_of(pidfd) == Some(pid)
 }

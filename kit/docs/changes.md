@@ -29,12 +29,32 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. `trashed` and `restored` do not prove which item was moved** (T1357;
+  [packages/fs/README.md](../packages/fs/README.md#what-the-two-moves-promise)). The code is as it was; the words
+  promised too much. An item that takes the name between the comparison with `item` and the move is moved in its
+  place. Nothing is ever replaced or deleted. An app that offers Undo compares what arrived first.
+
+- **Act, for the base system and for whoever reads an app's entry; nothing to change in an app** (T1315). An
+  installed app now opens when the program that asked has already ended (`gio launch`, a script).
+  `kit-react service-files` writes `DBusActivatable=true` only for an app with `kit.opensWithin`, so a standard
+  launcher runs the other apps' `Exec`. Our own launcher calls the bus by the new line `X-Rouge-OnBus=true`, in
+  every entry, which the image's check of entries must know. An app with `kit.links` gets `--uris %U` in `Exec`
+  (`kit-react start --uris`), and is given a link that way too. From the call to the window, such a launcher
+  takes about 27 ms more when the app runs and 40 ms more when it does not; `startApp`, `openFile` and the dock
+  are as before. **Known limit:** Files keeps `DBusActivatable=true`, so that a caller that waits still hears
+  that a folder was not opened (D504); `gio launch` of its entry from a program that ends at once is still
+  refused. Packaged (Flatpak) apps: nothing changes.
+
 - **New. Apps' icons that are there the first time they are shown** (T972;
   [proposals/app-icons.md](proposals/app-icons.md), section 7). `readAppIconsAhead(icons, side)` in
   `@rouge-kit/components` has the icons of many apps read while no icon that is shown is waited for, up to the
   16 MiB that are kept: call it in a controller, with all of them, and call what it returns to stop.
   `<AppIcon decodedSize={48} size={22} …>` draws the picture of a larger place that shows the same apps, so
   that each is decoded once. Nothing to change where neither is used.
+
+- **Note.** Opening a file at the moment its app crashes starts the app again (T1304). `openFile`, `startApp` and a
+  second start of the app could answer that it was not started, when they came in the last moment of the crashed
+  process. Nothing to change.
 
 - **Note. The desktop's own programs find the person's Flatpak apps** (T1284). `startApp`, `openFile`, the list of
   apps for a file and saving a default app answered `appMissing`, or left the app out, in a program that the

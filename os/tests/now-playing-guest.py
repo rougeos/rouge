@@ -513,19 +513,12 @@ def players():
                 p.ends()
 
 
-# The folders whose pictures do not come yet, and the task that brings them. With it, take a folder out.
-NOT_YET = {"its data folder": "T1277", "its cache": "T1277", "its TMPDIR": "T1277"}
-
-
 def own_files(app):
     """A sandboxed app's picture as a file in each of its folders."""
     for where, folder in (("its /tmp", "/tmp"), ("its data folder", "$XDG_DATA_HOME"), ("its cache", "$XDG_CACHE_HOME"), ("its TMPDIR", "$TMPDIR"),
                           ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
-        path, task = f"{folder}/cover.png", NOT_YET.get(where)
-        name = f"a sandboxed app: a file in {where}" + (f" (none until {task})" if task else "")
-        got = one(name, app.says(where, f"file://{path}", keep={path: text64(COVER)}), b"none\n" if task else "picture")
-        if task and got.startswith(b"picture\n"):
-            CHECKS[f"{task} is in: a file in {where} is shown. Take it out of NOT_YET in now-playing-guest.py"] = False
+        path = f"{folder}/cover.png"
+        one(f"a sandboxed app: a file in {where}", app.says(where, f"file://{path}", keep={path: text64(COVER)}), "picture")
 
 
 def web(app):
@@ -649,8 +642,8 @@ def skips(player):
 
 
 def confined(pids):
-    """The program itself, while it is held: the two things that would undo the decoder's own sandbox,
-    or hide who the player is, are not there (os/services/now-playing/README.md)."""
+    """The program itself, while it is held: it has the unit's one filter, and the namespaces in which
+    it can see who the player is (os/services/now-playing/README.md)."""
     manager = subprocess.run(["systemctl", "show", "-P", "MainPID", f"user@{UID}.service"], capture_output=True, text=True).stdout.strip()
     spaces = lambda pid: [os.readlink(f"/proc/{pid}/ns/{n}") for n in ("mnt", "user", "pid", "net")]
     said = []
@@ -659,8 +652,8 @@ def confined(pids):
             of = dict(l.split(":", 1) for l in f if ":" in l)
             said.append([of["Seccomp"].strip(), of["NoNewPrivs"].strip(), of["CapEff"].strip(), spaces(pid) == spaces(manager)])
     SEEN["the program: its system-call filter, new privileges, capabilities, the manager's namespaces"] = said
-    CHECKS["the program has no system-call filter and the namespaces of the person's manager, and can gain nothing"] = (
-        bool(said) and all(one == ["0", "1", "0" * 16, True] for one in said))
+    CHECKS["the program has a system-call filter and the namespaces of the person's manager, and can gain nothing"] = (
+        bool(said) and all(one == ["2", "1", "0" * 16, True] for one in said))
 
 
 # In the picture library's loader's place: memory it has written to, up to its own limit of 1 GiB.

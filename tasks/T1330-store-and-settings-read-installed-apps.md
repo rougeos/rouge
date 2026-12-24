@@ -1,12 +1,11 @@
 ---
 id: T1330
 title: Store and Settings — Read installed apps and listen for updates on the new image
-status: in-progress
+status: done
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:30Z
-blocked: Awaiting the aggregate reply from the T1321 arm64 test. The x86_64 trial passed.
+updated: 2026-12-24T10:23Z
 parent: T1274
 ---
 
@@ -19,7 +18,7 @@ The check is for the disposable test account only. Never start a job, change a s
 ## Done when
 
 - [x] Prepare a bounded offline bundle and a single run command for the image operator. Limit the client to List and Watch. Check it against the OS examples, a quiet account, changed readings, interrupted connections and service absence. Verify that failures and timeouts cannot pass.
-- [ ] Review the exact combined sources and the allowed calls before the first installed check. Report each tested image and architecture, observed coverage and limits. Coordinate the test account with OS. Keep app windows, settings writes and installs separate.
+- [x] Review the exact combined sources and the allowed calls before the first installed check. Report each tested image and architecture, observed coverage and limits. Coordinate the test account with OS. Keep app windows, settings writes and installs separate.
 
 ## Log
 
@@ -48,3 +47,13 @@ The check is for the disposable test account only. Never start a job, change a s
 - 2026-12-24T09:29Z OS arranged the arm64 run in the T1321 session before its first installation. Sharing that disposable guest avoids a second VM on the same Mac.
 - 2026-12-24T09:29Z blocked: Awaiting the aggregate reply from the T1321 arm64 test. The x86_64 trial passed.
 - 2026-12-24T09:30Z The current arm64 guest is too old to exercise this service. OS will use the new T1321 image from 51550371743 at 035b7643b once available. It needs about 20 minutes for the download and disk, then a shared VM slot.
+- 2026-12-24T09:43Z OS T1347 now seals each image once. After that, another guest can be cloned in about a second. The first download and seal for T1321 are still needed. The generated T1366 comparison on Linux arm64 and Mac also confirmed that separate Watch subscriptions can briefly show different values.
+- 2026-12-24T10:19Z OS confirmed 51550371743 passed on 035b7643b and landed T1321 at 0fe9d63bd. The installed arm64 read-only trial still needs the guest run with that artifact. This is independent of the writable T1349 image test.
+- 2026-12-24T10:23Z The arm64 operator ran the same bundle before the first installation on the T1321 test image from 51550371743 at 035b7643b. Its checksum matches my reviewed copy. Exit zero with an empty inventory.
+  - One List and two Watches gave two snapshots per reader. Both reported automatic updates on, with zero jobs, groups, failures or unknowns. This checks the empty case. The earlier x86_64 account covered four installed apps.
+- 2026-12-24T10:23Z checked: Review the exact combined sources and the allowed calls before the first installed check. Report each tested image and architecture, observed coverage and limits. Coordinate the test account with OS. Keep app windows, settings writes and installs separate.
+- 2026-12-24T10:23Z done
+
+## Result
+
+The read-only Store and Settings comparison passed in both test accounts. No windows opened, no settings changed and no jobs started. T1349 covers the installed application path.
