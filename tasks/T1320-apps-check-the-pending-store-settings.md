@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:09Z
+updated: 2026-12-24T08:19Z
 blocked: Waiting for the pending service clients to be included in the combined Kit build on both Linux targets. OS T516 is on main.
 parent: T118
 ---
@@ -39,3 +39,7 @@ Account for the changed spelling of grouped updates, the two independent additio
 - 2026-12-24T08:06Z blocked: Waiting for the pending service clients to be included in the combined Kit build on both Linux targets. OS T516 is on main.
 - 2026-12-24T08:09Z The Apps tree on Kit’s 70df137b5 matches the full reconstruction from the 15 reviewed changes. I ran the combined trial again using the actual Kit packages and controlled replies.
   - Strict types passed. All 326 local checks passed with 21 Linux-only skips. The 18 traces including grouped updates matched the earlier run.
+- 2026-12-24T08:17Z Included T1329 using Kit’s actual f652b55b3. The assembled tree matched. Strict types and structure passed, along with 328 local checks with 21 Linux skips and the 23 T1327 cases.
+  - All 18 original mounted traces were identical. Among the next 23 just the delayed selection changed, preserving the new question as intended.
+- 2026-12-24T08:19Z Kit pushed kit/joint-i0 at 424c7cddf. Its Apps tree matches f652b55b3 exactly, including T1319 and T1329. Runs 51544126181 and 51544130785 started at about 08:19 UTC. Kit owns the checks.
+  - Allow the preceding run’s 50 minutes plus ten minutes, to 09:19 UTC. T1330 will compare the exact bundle on this commit.

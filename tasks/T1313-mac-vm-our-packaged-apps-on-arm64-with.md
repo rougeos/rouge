@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:38Z
+updated: 2026-12-24T08:15Z
 parent: T1312
 ---
 
@@ -29,3 +29,8 @@ Apps does the run (T1312).
 - 2026-12-24T07:38Z The command is written: mac-vm test-delivery RUN_ID, on branch base/arm64-apps.
   - It fetches the arm64 image and the app repository of one run by their artifact ids, checks their digests, says both commits, and refuses kept downloads of another run.
   - Its first trial waits for the end of another agent's virtual machine.
+- 2026-12-24T08:15Z The command's first two trials found three faults of the tool, all repaired on the branch.
+  - OrbStack's share cut the app disk short, so it did not mount in the machine.
+  - A kept download was used up by the import; it is now linked first.
+  - The mount of the new disk's first partition could come too early; it is tried again.
+  - No result of DL1 to DL5 on arm64 yet. The third trial runs.

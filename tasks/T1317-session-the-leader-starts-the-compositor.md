@@ -1,27 +1,29 @@
 ---
 id: T1317
-title: Session: the leader starts the compositor itself, in the session's own scope
+title: Session: the system's own unit runs the compositor, with no leader program
 status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:48Z
+updated: 2026-12-24T08:21Z
 parent: T1306
 ---
 
 ## Goal
 
-The session's leader starts the compositor itself, as its child in the logind session's own scope, and starts it again after a crash.
+The session's system unit, rouge-session@USER.service, runs the compositor itself, in the login session that PAM opens. Today a script leads the session and the compositor is a unit of the person's own service manager.
 
-Today the leader is a test script, and the compositor is a unit of the person's service manager. The lock screen (T1276) needs two things handed to the compositor and to nothing else: a connection to the account service, and the permission to open at a sign-in. They can only be handed safely from parent to child.
+The lock screen (T1276) needs it: the account service answers only the leader of a session that our own sign-in opened, and the permission to open at a sign-in must reach the compositor and nothing else.
 
-What the desktop sees stays the same: READY=1, exit 0 at SIGTERM, WAYLAND_DISPLAY set by the compositor, graphical-session.target active only while it is ready, the third death in a minute ends the session. The sign-in screen uses the same leader later.
+The trial on the test PC on 2026-12-24 settled the form: no program of ours is needed between the two.
+
+What the desktop sees stays the same but for one thing: after a crash the login session is a new one, with a new id. The sign-in screen uses the same unit form later (T1306).
 
 ## Done when
 
-- [ ] A page of its design: what systemd does for the compositor's unit today, line by line, and who does it afterwards; agreed by the coordinator before code
-- [ ] The leader is a small Rust program with tests; the script and the compositor's unit in the person's manager are gone
-- [ ] An open descriptor given at every start and one given only at the first start are shown to arrive in the compositor and nowhere else
+- [x] A page of its design: what systemd does for the compositor's unit today, line by line, and who does it afterwards; the form proven on the test PC with Nvidia's driver; agreed by the coordinator before code
+- [ ] The unit runs the compositor; the leader script and the compositor's unit in the person's manager are gone, and everything that named them follows
+- [ ] The permission given at the first start arrives in the compositor once, and not after a crash; a start that dies before it is ready uses it up
 - [ ] G3 to G6 and the limits for sign-in and sign-out pass on it, and sign-in is no slower
 - [ ] Spec 34 sections 1 to 3 and 5 say how it is now; the desktop's coordinator has agreed what the compositor may rely on
 
@@ -32,3 +34,26 @@ What the desktop sees stays the same: READY=1, exit 0 at SIGTERM, WAYLAND_DISPLA
 - 2026-12-24T07:46Z Design page: sources read (spec 34, the session's files, the branches of T1223 and T878, T1305 and T1306). Small trials in a build machine (systemd 259, not the image's 261): a marker unit keeps graphical-session.target's rule, and a system unit can run a program in the session's scope with readiness, restarts and a start limit. Writing the page; it weighs a way with no new program beside the decided one.
 - 2026-12-24T07:47Z The design page is written and waits for the coordinator's reading; nothing built. It puts first a way with no new program (the session's own system unit runs the compositor), which needs a short trial on the image before it can be chosen, and then the decided Rust leader in full.
 - 2026-12-24T07:48Z the coordinator chose the simpler form: the session's own unit runs the compositor; a trial on the test PC decides
+- 2026-12-24T08:09Z Trial script for the test PC is written, at build/t1317/trial.sh, with Kit's five conditions in it.
+  - Rehearsed in a throwaway machine (systemd 259, a stand-in compositor, no virtual terminals); the machine is deleted.
+  - Not run on the test PC. The terminal settings of the unit and the real compositor are not tried yet.
+  - Seen in the rehearsal, to be confirmed there: a restart that leaves no session for over 10 s ends the person's manager unless something holds it; a hung compositor at sign-out needs the unit stopped first.
+- 2026-12-24T08:17Z reworded the title; it was: Session: the leader starts the compositor itself, in the session's own scope
+- 2026-12-24T08:17Z reworded the goal; it was:
+  - The session's leader starts the compositor itself, as its child in the logind session's own scope, and starts it again after a crash.
+  - Today the leader is a test script, and the compositor is a unit of the person's service manager. The lock screen (T1276) needs two things handed to the compositor and to nothing else: a connection to the account service, and the permission to open at a sign-in. They can only be handed safely from parent to child.
+  - What the desktop sees stays the same: READY=1, exit 0 at SIGTERM, WAYLAND_DISPLAY set by the compositor, graphical-session.target active only while it is ready, the third death in a minute ends the session. The sign-in screen uses the same leader later.
+- 2026-12-24T08:17Z reworded item 1 of 'Done when'; it was: A page of its design: what systemd does for the compositor's unit today, line by line, and who does it afterwards; agreed by the coordinator before code
+- 2026-12-24T08:17Z reworded item 2 of 'Done when'; it was: The leader is a small Rust program with tests; the script and the compositor's unit in the person's manager are gone
+- 2026-12-24T08:17Z reworded item 3 of 'Done when'; it was: An open descriptor given at every start and one given only at the first start are shown to arrive in the compositor and nowhere else
+- 2026-12-24T08:17Z checked: A page of its design: what systemd does for the compositor's unit today, line by line, and who does it afterwards; the form proven on the test PC with Nvidia's driver; agreed by the coordinator before code
+- 2026-12-24T08:17Z The trial ran on the test PC (systemd 261, Nvidia). The form holds, so it is the unit.
+  - First run: the compositor died at the moment it was ready. Cause, read in systemd's source: the terminal options TTYReset, TTYVHangup and TTYVTDisallocate are applied again before every helper line of a unit, and the hang-up reaches the compositor. Without them everything passed. They do not go into the unit.
+  - A crash: ready again after 1.5 s, everything that follows the session after 1.8 s; today 2.6 s. A running service of the person lived on, and the login session is a new one.
+  - The environment, the namespaces and the renderer are the same as today. The sign-in screen's stand-in came forward only at the end, never between restarts.
+  - A restart that takes longer than 10 s ends the person's manager, unless something holds it.
+  - A sign-out with a compositor that hangs starts it again, unless the unit is stopped first. With that the sign-out takes 0.6 s.
+  - The compositor's file at mode 0711 runs and draws the same.
+- 2026-12-24T08:21Z Build started on branch base/session-unit, from today's main.
+  - A fault in my trial script: the list of weights along the control group in its evidence printed dashes for every level (a shell quoting bug). The one reading of the session scope's weight (900) was right; today's weights will be read again in a VM.
+  - The sign-out's stop goes into rouge-accounts signout, after T1223's word to the compositor and before the first signal.

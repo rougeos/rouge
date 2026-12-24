@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T08:06Z
+updated: 2026-12-24T08:21Z
 ---
 
 ## Goal
@@ -296,3 +296,7 @@ Nothing stays on the laptop.
   - Verified on bare-metal M1 little cores (taskset -c 0-3, offline, zero sound): subnormal decay (1,800 silent blocks after 1-LSB impulse) BEFORE 56.54 us med / 82.04 us max -> AFTER 65.67 us med / 114.83 us max (2.15% of 5,333 us); full 10k-block DSP chain AFTER 65.79 us med / 144.67 us max (2.71% of 5,333 us), 0 violations; rouge-audio-dsp --check ok (profile=j313, 0 differences).
   - Handed 682715755 to os-coordinator for diff review and bare-metal lab G1 verification (local OrbStack VM jiffies timer hit host macOS load 12-24 preemption after passing A-D, 7/9, 1/9, 15s soak 0 underruns, and 150/200 C2 pauses).
 - 2026-12-24T08:06Z Coordinator: 682715755 is read whole against b79609535 and accepted; the ten points are in it. Before the merge: G1 once more, on the test PC, as soon as the build for it is staged.
+- 2026-12-24T08:20Z The G1 gate passed on the test PC with 682715755: 9 of 9 and the four contract checks, 60 s of sound and 200 random stops, no gap, no block too late, never louder than the ceiling. Merged to main. No profile uses the filters yet, so a Mac sounds as before.
+- 2026-12-24T08:21Z Phase 2 acoustic DSP engine (682715755) passed bare-metal lab PC G1 (9/9 + checks A-D, 60 s soak, 200 C2 pauses, 0 underruns, 0 missing/stale blocks, peak exactly at ceiling, 48 ms first sound) and merged unchanged onto main at cbe19d5e2.
+  - Cleaned up remote/local mac/t600-phase2-dsp, build/worktrees/t600-phase2, build/t600/g1-lab, and branch caches.
+  - Remaining for the manual hardware batch (each gated on its own owner question): J313 acoustic tuning profile values (dsp block), any ceiling raise above -30.00 dB, headphone jack testing, and additional Apple Silicon models.

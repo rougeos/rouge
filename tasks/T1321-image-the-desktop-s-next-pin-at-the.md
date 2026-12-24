@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:47Z
+updated: 2026-12-24T08:17Z
 parent: T704
 ---
 
@@ -29,3 +29,9 @@ It brings the launcher's repair for installed apps (T1284), a player's picture f
 
 - 2026-12-24T07:46Z started
 - 2026-12-24T07:47Z The portal's new answer for apps that keep the screen on (T1119) had both outside readings before it landed, and a second one after the repairs, says the kit coordinator; checked that main has the file that was read, plus one small repair.
+- 2026-12-24T08:15Z All refs and the portal's own are at 6dd6c9db3, and own-elements refuses two commits among them (12 elements).
+  - The tests are written, not run yet: GTK style off and on (G3), a Flatpak app from the launcher (G7), a sandboxed app that keeps the screen on (new id G18), the font by the told name (F15), and no exception for a player's own folders (G14).
+  - The licence steps of the four crate elements pass at the new pin. The portal element was built by itself for arm64, its unit tests included.
+  - Next: these tests in the arm64 machine on the Mac, after T1313's trial and Apps' run.
+- 2026-12-24T08:16Z To take along: the line for DESKTOP_STARTUP_ID in rouge-dev-app (T1296, GTK 3's older name). It does nothing until a pin has Kit's side, so it can go in with this one.
+- 2026-12-24T08:17Z For G8, from the apps coordinator (T1326): one Open over the bus with a folder in Home and /usr together, while a window is open. Expected: NotInHome, and the same window, folder and selection; then a valid single folder as the control.
