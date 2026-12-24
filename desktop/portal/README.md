@@ -20,6 +20,8 @@ The bus name is `org.freedesktop.impl.portal.desktop.rouge` on the session bus, 
 | | `font-name`, `document-font-name`, `monospace-font-name`, `text-scaling-factor`, `font-antialiasing`, `font-rendering`, `font-hinting`, `icon-theme`, `cursor-theme` | fixed: our font and size (D223) |
 | `org.gnome.desktop.wm.preferences` | `button-layout` | fixed: `close,minimize,maximize:`, our side and order (D223) |
 
+**`font-rendering` "manual" and `font-hinting` "none" belong together, and stay** (T761). With any other pair GTK 4 cuts the top row off the words in its buttons at some sizes; `test/letters.py` fails then. Firefox reads the second one too, and draws its letters with slightly softer top and bottom edges, as our own apps do. That was measured and accepted.
+
 The fixed values are not decoration. Once the portal answers a single value, GTK 4 takes all of its settings from the portal, and has values of its own for what is missing. With the four appearance keys alone, a GTK 4 window's text grew from 10 to 11 pt and its minimize and maximize buttons went (seen, GTK 4.22.5).
 
 ## Where the setting lives
