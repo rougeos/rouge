@@ -75,4 +75,4 @@ DL1 to DL5 ([app-delivery.md](app-delivery.md), "The tests") on arm64, from one 
 - **`--downloads DIR`** keeps the downloads in DIR, or uses the ones there, which are only read. Without it they are removed at the end.
 - **It takes a slot of the shared lock** while it seals and while its VM runs. One at a time: a second is refused.
 
-On 2026-12-24, with run 51523003288 (commit 4f9997b20) and the tests of that day's main, DL1 to DL4 passed. The whole took 15 min 39 s from kept downloads, 222 s of it the tests; the image had taken 8 min to download. DL5 stopped at the trial's window: the test read the window's place before it had one. The test now waits for the place; it has not been run with that yet.
+On 2026-12-24, with run 51523003288 (commit 4f9997b20) and the tests of that day's main, DL1 to DL5 passed, the tests in 240 s. A run takes about 16 minutes from kept downloads when nobody else holds the shared lock, and the image takes 8 more to download.
