@@ -602,6 +602,8 @@ socket pulseaudio
 device dri
 feature per-app-dev-shm
 filesystem ~/user
+filesystem xdg-config/gtk-4.0/gtk.css:ro
+filesystem xdg-config/gtk-3.0/gtk.css:ro
 own org.rouge.Test.CeilWild.*
 portal-service org.freedesktop.portal.Documents
 portal-service org.freedesktop.portal.Flatpak
@@ -1517,6 +1519,118 @@ def folders(user, pw):
     return res
 
 
+# --- F19: the two GTK style files (T1188, patch 0008) -------------------------
+
+# Inside an app: what it reads of the two files, where its XDG_CONFIG_HOME
+# points and at the person's own paths, whether it can write or move them, and
+# what else it sees of the person's gtk-3.0.
+STYLES = r"""
+set -u
+own=$XDG_CONFIG_HOME theirs=PERSON/config/xdg/config
+for v in 3 4; do
+  for at in own theirs; do
+    f=${!at}/gtk-$v.0/gtk.css
+    if [ -f "$f" ]; then echo "$at$v=$(<"$f")"; else echo "$at$v=absent"; fi
+    if [ -f "$f" ] && { echo x >> "$f"; } 2>/dev/null; then echo "wrote=$at$v"; fi
+    if [ -f "$f" ] && rm -f "$f" 2>/dev/null; then echo "removed=$at$v"; fi
+  done
+done
+for f in "$own/gtk-3.0/bookmarks" "$theirs/gtk-3.0/bookmarks"; do [ -e "$f" ] && echo "seen=$f"; done
+# The test's runtime has bash and busctl, and no ls.
+shopt -s nullglob dotglob
+listed=("$theirs"/gtk-3.0/*)
+echo "listed=${listed[*]##*/}"
+echo ran=yes
+"""
+# A request to the Flatpak portal, from inside an app, for a second copy of it.
+STYLES_SPAWN = r"""
+ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
+W='echo "$(<$XDG_CONFIG_HOME/gtk-3.0/gtk.css) $(<$XDG_CONFIG_HOME/gtk-4.0/gtk.css)" > $XDG_DATA_HOME/spawned'
+busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
+  'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W") 0 0 0 0
+SECONDS=0
+until [ -s "$XDG_DATA_HOME/spawned" ] || (( SECONDS > 30 )); do :; done
+echo "spawned=$(<"$XDG_DATA_HOME/spawned")"
+"""
+
+
+def styles(user):
+    """What a new app reads of the person's two GTK style files: with none,
+    with both, started as a unit, by the bus and by the Flatpak portal, and
+    with a link or a file that the app put in the way, and with a link in the
+    person's own settings."""
+    home = f"/home/{user}"
+    app = "org.rouge.Test.Ask.None"
+    top = f"{home}/apps/{app}"
+    theirs = f"{home}/config/xdg/config"
+    res = {}
+    with open(f"{WORK}/styles.sh", "w") as f:
+        f.write(STYLES.replace("PERSON", home))
+    with open(f"{WORK}/styles-spawn.sh", "w") as f:
+        f.write(STYLES_SPAWN)
+    for name in ("styles.sh", "styles-spawn.sh"):
+        os.chmod(f"{WORK}/{name}", 0o644)
+    command = f"flatpak run --command=bash {app} -c \"$(cat {WORK}/styles.sh)\""
+
+    def run():
+        return as_user(user, command, timeout=120)
+
+    def at(path):
+        return sh(f"cd {path} 2>/dev/null && find . -mindepth 1 -printf '%P %y %s\\n' | sort")[1]
+
+    res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app}", timeout=300)
+    as_user(user, f"rm -rf {top} {theirs}/gtk-3.0 {theirs}/gtk-4.0 {home}/user/fg-link")
+    res["permissions"] = as_user(user, f"flatpak info --show-permissions {app}")[1]
+    res["none"] = run()
+    res["none_config"] = at(f"{top}/config")
+
+    as_user(user, f"mkdir -p {theirs}/gtk-3.0 {theirs}/gtk-4.0 && echo three > {theirs}/gtk-3.0/gtk.css && "
+                  f"echo four > {theirs}/gtk-4.0/gtk.css && echo sftp://example/ > {theirs}/gtk-3.0/bookmarks")
+    as_user(user, f"rm -rf {top}")
+    res["first"] = run()
+    res["first_config"] = at(f"{top}/config")
+    res["theirs_after"] = sh(f"cat {theirs}/gtk-3.0/gtk.css {theirs}/gtk-4.0/gtk.css")[1]
+
+    # Started by the bus: a service file of the person's, whose program is
+    # the run. It takes no name, so no answer is asked for.
+    services = f"{home}/config/xdg/data/dbus-1/services"
+    with open(f"{WORK}/bus.sh", "w") as f:
+        f.write(f"#!/bin/sh\n{command} > {home}/user/fg-styles-bus 2>&1\n")
+    os.chmod(f"{WORK}/bus.sh", 0o755)
+    as_user(user, f"mkdir -p {services} && printf '[D-BUS Service]\\nName=org.rouge.Test.Styles\\nExec=/bin/sh {WORK}/bus.sh\\n' "
+                  f"> {services}/org.rouge.Test.Styles.service && busctl --user call org.freedesktop.DBus /org/freedesktop/DBus "
+                  "org.freedesktop.DBus ReloadConfig")
+    res["bus_call"] = as_user(user, "busctl --user --expect-reply=no call org.freedesktop.DBus /org/freedesktop/DBus "
+                                    "org.freedesktop.DBus StartServiceByName su org.rouge.Test.Styles 0; "
+                                    f"for i in $(seq 300); do grep -q ran=yes {home}/user/fg-styles-bus && break; sleep 0.2; done",
+                              timeout=120)
+    res["bus"] = sh(f"cat {home}/user/fg-styles-bus")[1]
+    as_user(user, f"rm -f {services}/org.rouge.Test.Styles.service {home}/user/fg-styles-bus")
+
+    # Another copy asked of the Flatpak portal by the app itself.
+    res["portal"] = as_user(user, f"flatpak run --command=bash {app} -c \"$(cat {WORK}/styles-spawn.sh)\"", timeout=120)
+
+    # What the app can put in the way, in its own config folder.
+    link = f"{home}/user/fg-link"
+    for name, make in (("folder_link", f"ln -s {link} gtk-4.0"), ("folder_file", "echo mine > gtk-4.0"),
+                       ("file_link", f"mkdir gtk-4.0 && ln -s {link}/gtk.css gtk-4.0/gtk.css")):
+        as_user(user, f"rm -rf {link} && mkdir -p {link} && cd {top}/config && rm -rf gtk-4.0 && {make}")
+        res[name] = run()
+        res[f"{name}_target"] = at(link)
+
+    # The person's own file, or its folder, as a link to a place in ~/user:
+    # neither path gives it (patch 0008).
+    linked = f"{home}/user/fg-linked-style"
+    for name, make in (("own_file_link", f"echo linked > {linked}/gtk.css && ln -sf {linked}/gtk.css gtk-4.0/gtk.css"),
+                       ("own_folder_link", f"echo linked > {linked}/gtk.css && rm -rf gtk-4.0 && ln -s {linked} gtk-4.0")):
+        as_user(user, f"rm -rf {top} {linked} && mkdir -p {linked} && cd {theirs} && rm -rf gtk-4.0 && mkdir gtk-4.0 && {make}")
+        res[name] = run()
+
+    as_user(user, f"rm -rf {top} {link} {linked} {theirs}/gtk-3.0 {theirs}/gtk-4.0; "
+                  f"flatpak uninstall --user -y --noninteractive {app}")
+    return res
+
+
 def renamed(user):
     """org.rouge.Test.Old, ended in favour of org.rouge.Test.New."""
     home = f"/home/{user}"
@@ -1807,6 +1921,7 @@ def main():
     # Before the ceiling, which mounts over /usr/share, where GIO also looks.
     step("kinds", lambda: kinds(user))
     step("session_places", lambda: session_places(user))
+    step("styles", lambda: styles(user))
     # After leaks: both write under /var/lib (the grants), and the ceiling
     # mounts over /usr/share.
     step("scope", lambda: scope(user))

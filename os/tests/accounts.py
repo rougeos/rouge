@@ -12,7 +12,7 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13 and F15, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15 and F19, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
@@ -1764,6 +1764,49 @@ def judge_would_get(lo):
     }
 
 
+STYLE_FILES = ["xdg-config/gtk-3.0/gtk.css:ro", "xdg-config/gtk-4.0/gtk.css:ro"]
+
+
+def judge_styles(st):
+    """F19's verdicts, by name, from what flatpak-guest.py styles() saw."""
+    def said(run):
+        rc, out = st.get(run) or [1, ""]
+        lines = out.splitlines()
+        return kv_lines(out) if rc == 0 and "ran=yes" in lines else {}
+
+    def read(seen, four="four"):
+        return ([seen.get(k) for k in ("own3", "own4", "theirs3", "theirs4")] == [["three"], [four], ["three"], ["four"]]
+                and seen.get("listed") == ["gtk.css"] and not {"wrote", "removed", "seen"} & set(seen))
+
+    def warned(run):
+        return "is not in org.rouge.Test.Ask.None's own config folder" in (st.get(run) or [1, ""])[1]
+    none = said("none")
+    bus = st.get("bus", "")
+    res = {
+        "the two files are granted, and no folder": all(e in (st.get("permissions") or "") for e in STYLE_FILES)
+            and not re.search(r"xdg-config/gtk-[34]\.0[;:]", st.get("permissions") or ""),
+        "no file is no error": [none.get(k) for k in ("own3", "own4", "theirs3", "theirs4")] == [["absent"]] * 4
+            and not warned("none") and "gtk-" not in st.get("none_config", "gtk-"),
+        "a new app reads both": read(said("first")),
+        "the person's files are as they were": st.get("theirs_after") == "three\nfour",
+        "a start by the bus reads both": read(kv_lines(bus)) and "ran=yes" in bus.splitlines(),
+        "a copy from the portal reads both": "spawned=three four" in (st.get("portal") or [1, ""])[1],
+    }
+    # In the app's place: a link or a file for the folder, a link for the file.
+    for name in ("folder_link", "folder_file", "file_link"):
+        res[f"{name}: left out, said, nothing made at the link"] = (
+            read(said(name), four="absent") and warned(name) and st.get(f"{name}_target") == "")
+    # In the person's settings: a link for the file, or for its folder.
+    line = 'Not sharing "xdg-config/gtk-4.0/gtk.css" with sandbox: a link is not followed'
+    for name in ("own_file_link", "own_folder_link"):
+        seen = said(name)
+        res[f"{name}: at neither path, said once, the other file is read"] = (
+            [seen.get(k) for k in ("own3", "own4", "theirs3", "theirs4")] == [["three"], ["absent"], ["three"], ["absent"]]
+            and seen.get("listed") == ["gtk.css"] and not {"wrote", "removed", "seen"} & set(seen)
+            and (st.get(name) or [1, ""])[1].count(line) == 1)
+    return res
+
+
 def judge_folders(fo, h):
     """F12's verdicts, by name, from what flatpak-guest.py folders() saw."""
     def out(k):
@@ -2063,7 +2106,7 @@ def part_fp():
                 and seen <= {f"{h}/user", f"{h}/apps/org.rouge.Test/data", f"{h}/config"}
                 and {f"{h}/config/xdg", f"{ap}/app.toml", f"{ap}/.ld.so", f"{h}/apps/fg-other-app", f"{h}/.var"} <= hidden
                 and not inside.get("config_file") and inside.get("apps_entry") == [f"{h}/apps/org.rouge.Test"]
-                and granted_filesystems(perms) == ["~/user"])
+                and granted_filesystems(perms) == STYLE_FILES + ["~/user"])
     root_ok = ru.get("root_after") == ["apps", "config", "user"]
     # The second patch: the host's GnuPG home and history files are not
     # passed in (the session sets all four), and an app may still set one.
@@ -2086,12 +2129,12 @@ def part_fp():
                   "./notes/data/n", "./my notes/data", "./org.rouge.Linked/data"} <= after
              and "notes" not in dd_all and "Linked" not in dd_all and dd.get("linked_target", "").strip() == "l"
              and "./org.rouge.Gone" not in after and not any("Greedy" in a for a in after))
-    record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user",
+    record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
            "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
            "what it writes lands in the folder, owned by the user; the system's global override, in the "
            "system installation, applies to the user's installation: the app asked for the whole home folder and "
-           "gets only ~/user (writable), its own data folder, and none of config/xdg, its app.toml, another app's "
+           "gets only ~/user (writable), the two GTK style files (F19), its own data folder, and none else of config/xdg, its app.toml, another app's "
            "folder or ~/.var (config/ appears only as the empty path to Flatpak's own hidden installation, with no "
            "file in it); the folder's root is still apps, config, user; removing the app (spec 03 section 9) "
            "leaves no file that names it (empty directories of the OSTree repository are listed); every malformed "
@@ -2117,19 +2160,19 @@ def part_fp():
     gd = f"{h}/apps/org.rouge.Test.Greedy"
     policy_ok = (g.get("run", [1])[0] == 0 and not reached and len(gin.get("hidden", [])) == 10
                  and set(gin.get("visible", [])) == {f"{h}/user", f"{gd}/data"} and gin.get("wrote_user") == ["yes"]
-                 and granted_filesystems(gperms) == ["~/user"])
+                 and granted_filesystems(gperms) == STYLE_FILES + ["~/user"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
                 and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
                 and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
                 and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset sandbox=yes$", spawned, re.M) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
-    record("F5", "An app that asks for every kind of file access gets only ~/user and its own data; sub-sandboxes keep the layout",
+    record("F5", "An app that asks for every kind of file access gets only ~/user, the two style files and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
            "~/apps, /home, /var and xdg-run/systemd reaches none of ten marker files (config, config/cache, config/flatpak, "
            "config/xdg/config, data and state, another app's data folder, this folder's other app's data folder, "
            "/var/lib, /etc), sees ~/user (and writes there) and its own data folder, and flatpak info shows ~/user "
-           "as its only granted filesystem; three sub-sandboxes started through the Flatpak portal (plain, "
+           "and the two GTK style files as its only granted filesystems; three sub-sandboxes started through the Flatpak portal (plain, "
            "clear-env, and --sandbox with a folder exposed, which is given neither the app's data folder nor a TMPDIR) "
            "start and write where the layout says, and the third alone is a --sandbox one by Flatpak's own record in "
            "it (/.flatpak-info) (each start "
@@ -2216,6 +2259,19 @@ def part_fp():
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
            f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F19: the two GTK style files (patch 0008, T1188).
+    st = r.get("styles", {})
+    f19 = judge_styles(st)
+    record("F19", "A sandboxed app reads the account's two GTK style files, and cannot change them",
+           "with gtk-4.0/gtk.css and gtk-3.0/gtk.css in the person's config, an app started for the first time reads both "
+           "at its own XDG_CONFIG_HOME and at the person's path, started as a unit of the user's manager, by the bus and "
+           "as a copy asked of the Flatpak portal; it can neither write nor remove them, and sees nothing else of gtk-3.0, "
+           "bookmarks included; with no file there is no error and nothing is made. A link or a file that the app puts "
+           "in the place of its gtk-4.0 folder, or a link in the place of gtk.css there, is not followed: that entry is "
+           "left out with a line that says so, and nothing is made where the link leads. The person's own gtk.css as a "
+           "link, or its folder as a link, is given at neither path, said once, and the other file is read",
+           all(f19.values()), ", ".join(f"{k} {v}" for k, v in f19.items()) + "\n" + json.dumps(st, indent=1)[:9000])
 
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})
