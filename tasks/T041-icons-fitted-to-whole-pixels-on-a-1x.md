@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-17
-updated: 2026-12-24T00:33Z
+updated: 2026-12-24T01:20Z
 parent: T034
 preview: page Icons as a 1x display shows them
 ---
@@ -180,3 +180,15 @@ Lean: 1
   - A switch, KIT_ICON_FIT=0, draws as before, for the comparison on a real 1x screen that the owner asked for.
   - Next: the patch, the rule, then the whole icon set compared with the model on a hosted runner.
 - 2026-12-24T00:33Z Written, and on a hosted runner now: the renderer's patch (an icon may bring its own drawing for scale 1), the rule in the core with its tests, the switch, and an entry of 22 icons with a check on its pixels at scales 1, 1.25, 1.5 and 2. The rule is compared with the model over the whole set there.
+- 2026-12-24T00:51Z First trial on a hosted runner: the renderer's patch builds, and the pictures at scales 1.25, 1.5 and 2 are the same with and without it, pixel for pixel.
+  - At scale 1 the calendar, folder, panel, server and trash are sharp; the plus, circle, check, star and x are as before.
+  - The rule agrees with the model on 33,641 of 34,294 drawings. The rest is a fault of the model: a curve whose turning point was written twice was not fitted there. Mended in both. Of the icons the owner compared, only the house changes: the tip of its roof.
+  - The renderer draws a stroke of one pixel or less as a hairline: a circle looked grey, and a server's two lights were gone. A fitted pixel is now drawn as a stroke, which is also closer to the enlarged pictures.
+  - Next: every picture before and after, the pictures' part whole, and the cost of a first frame of 200 icons.
+- 2026-12-24T01:20Z Third trial on a hosted arm64 runner, against pin h with the patch: what was asked for holds.
+  - At scale 1.25, 1.5 and 2 all 224 component pictures are the same as with the module before, byte for byte. At scale 1, 104 of 224 change; in the three looked at (a toolbar, a sidebar, a table) only icons change.
+  - The plus is centered (two equal columns, two equal rows). The calendar's and the folder's stems are on whole columns. Circle, star, check, x and chevron have the pixels they had. A server's two lights are drawn again.
+  - The pictures' part whole: 965 checks pass, 2 failed. Both were my own new check of the plus's balance, with a limit tighter than today's drawing meets. The limit is now a twentieth of a pixel, and the same pictures pass.
+  - Cost: a first frame of 200 different new icons is 27 ms, against 10 ms before. The next frame is 4.6 ms either way. With the switch off it is as before.
+  - The rule and the mended model differ on 17 of 34,294 drawings; 4 are at a size in use (folder-search and guitar at 14 px, receipt-cent and receipt-euro at 12 px).
+  - Running now: four deliberate breaks, each of which the check has to catch.

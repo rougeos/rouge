@@ -5,7 +5,8 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:26Z
+updated: 2026-12-24T01:23Z
+blocked: The coordinator reads the design page before any code is written
 parent: T340
 ---
 
@@ -40,3 +41,18 @@ The rule is the owner's (D241): "Yes, while the app's window can be seen. The me
   - No app names its window. Firefox writes its own name there, the others nothing: so the request can only be tied to the app, not to one of its windows.
   - mpv asks with its window only. Haruna knows the older screen saver name alone. VLC does not start: its package is made for X11 only.
   - Two answers of this run do not count: Epiphany asked nothing because my clip was a loop, and Chromium made no request with its window because my seat had no keyboard. Both repaired; runs gh-51472940017 and gh-51472954666.
+- 2026-12-24T00:56Z Two more jobs read (gh-51472940017 and gh-51472954666): the same apps with no portal for it, with one that refuses, and with the older name beside it
+  - Correction: Epiphany's rows say nothing, in all four modes. Its video never played (its page says NotSupportedError). My earlier word that the looping clip was why is wrong. What it asks for is known from its source only.
+  - Firefox: with no Inhibit in the portal it uses its window's own request. As soon as the portal has it, it uses the portal alone, also when the portal refuses. So the portal's half must do all that the window's request does today.
+  - Chromium: asks through the portal and on its window at once. A refused request is never closed by it: eight stood open until it ended.
+  - Showtime: the first play goes through the portal, after a pause through its window.
+  - Haruna: only the older screen saver name. With nobody there it keeps nothing.
+  - Firefox and Chromium ask the same with and without the older name: for them it is not needed.
+- 2026-12-24T01:01Z The design page is written and pushed: desktop/portal/docs/screen-on.md on kit/t1119-portal-awake (4919c6b85), for the coordinator to read before any code
+  - Its first screen has the essence, the rest is for the readers of the code.
+  - Proposed: only 'idle' is held; 64 requests an app; the older screen saver name left out for now (of the players tried, Haruna alone needs it).
+  - Two questions for the owner are in its section 10: may music hold off sleep, and the older name.
+  - Not known: what Epiphany sends (its player did not take the trial's clip) and VLC (its package is for X11 only).
+- 2026-12-24T01:01Z blocked: The coordinator reads the design page before any code is written
+- 2026-12-24T01:22Z The design page (desktop/portal/docs/screen-on.md on kit/t1119-portal-awake) is read and accepted by the coordinator, with one addition: what happens when the compositor restarts while requests are open. The older bus name stays out for now, the coordinator's decision. The question on music and sleep waits until something puts the machine to sleep by itself.
+- 2026-12-24T01:23Z started: The coordinator read the design page (4919c6b85): build it as written. The older name stays out. To add: what happens when the compositor restarts while requests are open. T761 comes first.

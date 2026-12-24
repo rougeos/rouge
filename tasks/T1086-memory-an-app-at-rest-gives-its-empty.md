@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:43Z
+updated: 2026-12-24T01:10Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
 
 - [x] An app with its window open and nothing to do gets one collection, and no second one until it has worked again
 - [x] How long the rest is comes from a trial: the figures for two or three lengths are on the page, with what the next change of screen costs
-- [ ] It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
+- [x] It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
 - [x] The memory of Tasks, Files and the desktop's program before and after, on both architectures
 
 ## Log
@@ -67,3 +67,18 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
 - 2026-12-24T00:43Z checked: An app with its window open and nothing to do gets one collection, and no second one until it has worked again
 - 2026-12-24T00:43Z checked: How long the rest is comes from a trial: the figures for two or three lengths are on the page, with what the next change of screen costs
 - 2026-12-24T00:43Z checked: The memory of Tasks, Files and the desktop's program before and after, on both architectures
+- 2026-12-24T00:52Z checked: It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
+- 2026-12-24T00:52Z The check fails when the rule is broken (gh-51475667355, arm64), and passes whole again without the faults.
+  - The backend forgetting the person and the motion: moving, scrolling and moves fail, as they should, and with them the two that wait for the collection after.
+  - The app's thread's own work not counted: computes fails, as it should.
+  - Typing and dragging still pass with either fault, because the events that reach the app hold them too; that half is covered by the unit test, which fails for each of nine faults.
+  - Done from my side: kit/t1086-rest at db14f9659, for the seventh tree.
+- 2026-12-24T01:00Z The coordinator asks me to carry it onto the seventh tree so far (kit/joint-g0, 9afc139f0; #8919), where an app has several windows: what counts as a use of the app is said again for any window, with a case in the check.
+- 2026-12-24T01:04Z Carried onto the seventh tree (9afc139f0): kit/t1086-on-g at 7a59949e1, a merge of kit/t1086-rest. Types and 47 plain tests pass on the Mac; the first hosted job runs (gh-51478895128, arm64).
+  - What counts as a use of the app now, with several windows: a key, a press, a move of the pointer, a scroll or a drag in any of its windows, something that moves in any of them, a menu open over any of them, and a change that the app draws in any of them. They have one JavaScript memory, so they rest together or not at all.
+  - Closing a window changes nothing in this, the app's own first one included.
+  - The rule needed no new code for it: the renderer keeps one last input for the thread that serves all windows, and every window's frames pass the same place.
+  - New in the check `rest`, with an app of two windows: the pointer over the second one, and a key pressed there that nothing listens to, hold the rest; once after them. With the first window closed, a ring that turns in the second holds it; once after it.
+  - One line of the tree itself: the shared interface list had not been written again for KIT_FONT_SCRIPTS (T251), so its test fails on 9afc139f0. It is written in this merge.
+- 2026-12-24T01:10Z The first hosted job of the merge (gh-51478895128, arm64) stopped at the compile, in the tree's own popup_exit.rs and not in this work. The core's tests had passed before that, the interface's list with them.
+  - The tree has the repair since (d198bcb43), and the list's missing name too. Both merged: kit/t1086-on-g at 4d54cedc9, second job gh-51479910313.

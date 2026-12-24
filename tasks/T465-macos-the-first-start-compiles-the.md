@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:13Z
+updated: 2026-12-24T01:22Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ Find what regenerating them takes without running the renderer's own tests (whic
 
 ## Done when
 
-- [ ] Measured: a cold and a warm start on macOS with stale and with fresh libraries, same machine, alternated.
-- [ ] A way to regenerate them that does not compile or run the renderer's test suite, written into the fork's steps; or the reason there is none, and what the cold start costs a person (once per update, or more often).
+- [x] Measured: a cold and a warm start on macOS with stale and with fresh libraries, same machine, alternated.
+- [x] A way to regenerate them that does not compile or run the renderer's test suite, written into the fork's steps; or the reason there is none, and what the cold start costs a person (once per update, or more often).
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -49,3 +49,12 @@ Find what regenerating them takes without running the renderer's own tests (whic
   - Pictures at scale 2, 279 entries, light and dark: 552 are the same with both modules, bit for bit. The other 6 differ between two runs of one module and say nothing.
   - Pictures at scale 1: not compared. The snapshot with the new libraries failed there, about 20 s after its start; the reason was not kept.
   - That one failure is not explained. Nothing is proposed until it is: a fourth run repeats it a hundred times with each module and looks at where a stuck one stands.
+- 2026-12-24T00:59Z The one failed start is explained, and it was not the libraries: a hundred more starts, fifty with each module, none failed (run 51470860048).
+  - A canvas over all the entries took 15 to 20 s to load on that runner, with either module, and the snapshot gives up at 20 s. The time is the emoji picker prototype's full catalog, made when its file loads: 10.6 s with Node 22, which the macOS runner has, 0.47 s with Node 26, which the pin and the build container have (hosted run gh-51477920460). That the failed start stopped at this limit is a deduction: its own message was not kept.
+  - The macOS job on main takes no such snapshot, so nothing on main is affected.
+  - Pictures with the new libraries: 279 entries, light and dark, at scales 1 and 2: the same, but for the 5 or 6 pictures that differ between any two runs.
+  - Pushed: kit/t465-metal-libraries at 13d99b386 (the maker, the check, the macOS job's step, the documents) to land; kit/t465-libraries-proposed at cbf9171d2, one commit more, the proposed patch for the fork (1.0 MB, 25 files), which applies to main's pin 24870d5b.
+  - Not measured: a real Mac's cold start. The runner's graphics card is a virtual one.
+- 2026-12-24T01:00Z checked: Measured: a cold and a warm start on macOS with stale and with fresh libraries, same machine, alternated.
+- 2026-12-24T01:00Z checked: A way to regenerate them that does not compile or run the renderer's test suite, written into the fork's steps; or the reason there is none, and what the cold start costs a person (once per update, or more often).
+- 2026-12-24T01:22Z The coordinator's decision: the new Metal libraries go in with the renderer's next move to upstream (T385), not before. They shorten the first start after an update on a Mac from 540 to 756 ms to 226 to 262; the move replaces the shaders, so they would be built twice within three weeks.

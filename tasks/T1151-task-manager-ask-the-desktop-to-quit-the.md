@@ -2,7 +2,7 @@
 id: T1151
 title: Task Manager — Ask the desktop to quit the selected running copies
 status: queued
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
 updated: 2026-12-24T01:25Z
@@ -25,3 +25,5 @@ Example. Two copies are running. The person picks a target, then one copy exits 
 ## Log
 
 - 2026-12-24T01:25Z blocked: T1148 asks how a Task Manager row should target multiple launches. T662 covers the common desktop behavior.
+- 2026-12-24T01:25Z Placed in the plan behind T1148 (the owner's answer) and T662's steps 2 and 3: the same function ends an app for the dock, the bar and the Task Manager.
+- 2026-12-24T01:25Z assigned: kit-coordinator
