@@ -22526,6 +22526,11 @@ def material_move(renderer, target, work):
         def stats():
             return ask(ctl, {"cmd": "material"})["stats"]
 
+        def passes():
+            """The frames drawn, and the passes that found nothing to draw."""
+            f = ask(ctl, {"cmd": "frames"})["frames"]
+            return f["drawn"] + f["empty"]
+
         def settled():
             """No frame for a quarter of a second."""
             return wait_for(lambda: (lambda f: (time.sleep(0.25), frames(ctl) == f)[1])(frames(ctl)), 6, 0)
@@ -22659,13 +22664,13 @@ def material_move(renderer, target, work):
             # At rest: its own picture again, the memory given back, no frame more.
             rests = wait_for(lambda: stats()["wide"] == 0, 6 * REST, 0.05)
             settled()
-            f0 = frames(ctl)
+            f0 = passes()
             time.sleep(2 * REST)
-            f1, whole, held = frames(ctl), picture(), stats()["bytes"]
+            f1, whole, held = passes(), picture(), stats()["bytes"]
             same = png_rgba(whole)[2] == png_rgba(want[C][0])[2]
             check(bool(rests) and same and held == want[C][2]["bytes"] and f1 == f0,
                   f"{name}: at rest after the drag: the wide picture gone {bool(rests)}, the whole output as without a drag {same}, {held} bytes held "
-                  f"(without a drag {want[C][2]['bytes']}), {f1 - f0} frames in a second (at rest)")
+                  f"(without a drag {want[C][2]['bytes']}), {f1 - f0} passes in a second (at rest)")
             if PICTURES[0]:
                 for what, png in (("mid-drag", seen[2][1]), ("put-there", want[C][1]), ("at-rest", whole)):
                     with open(os.path.join(PICTURES[0], f"material-move-{renderer}-{scale}-{what}.png"), "wb") as f:
@@ -22705,17 +22710,21 @@ def material_move(renderer, target, work):
             hand, seen = Held(wid, step), []
             for k, rgb in enumerate(("c06020", "20c060", "2060c0")):
                 hand.to((90 + 20 * k, 80), (100 + 20 * k, 85))
-                was, s0, f0 = picture(hand.at, LARGE), stats(), frames(ctl)
+                was, at = picture(hand.at, LARGE), hand.at
+                hand.to((at[0] + 5, at[1]), at)
+                s0, f0, t0 = stats(), frames(ctl), time.monotonic()
                 said = spot(f"repaint xrgb ff{rgb}")
                 wait_for(lambda: frames(ctl) > f0, 3, 0.004)
+                after = round(1000 * (time.monotonic() - t0))
                 got = picture(hand.at, LARGE)
                 time.sleep(0.1)
                 s1, f1 = stats(), frames(ctl)
-                seen.append((said, s0["wide"], f1 - f0, s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"], apart(got, was),
+                seen.append((said, after, s0["wide"], f1 - f0, s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"], apart(got, was),
                              apart(got, forced(hand.at, LARGE))))
-            check(all((said, wide, n, made, more) == ("ok", int(gles), 1, 1, 0) and moved > 20 and off <= BOUND for said, wide, n, made, more, moved, off in seen),
-                  f"{name}: a window behind changes in mid-drag, three times: said, wide picture, frames, blurs, wide ones, levels changed, levels apart from "
-                  f"every blur made again (want ok, {int(gles)}, 1, 1, 0, over 20, at most {BOUND}): {seen} (change)")
+            check(all((said, wide, n, made, more) == ("ok", int(gles), 1, 1, 0) and after < 400 and moved > 20 and off <= BOUND
+                      for said, after, wide, n, made, more, moved, off in seen),
+                  f"{name}: a window behind changes in mid-drag, three times: said, ms from the last move, wide picture, frames, blurs, wide ones, levels changed, "
+                  f"levels apart from every blur made again (want ok, under 400, {int(gles)}, 1, 1, 0, over 20, at most {BOUND}): {seen} (change)")
             # What changes in every frame: a blur of the box a frame at most, as
             # with no wide picture.
             # (Each change sent by hand: a window wholly behind another is asked
@@ -22738,15 +22747,17 @@ def material_move(renderer, target, work):
                 return
             # What changes past the reach of the window's blur, in the wide
             # picture alone, costs nothing until the window comes near it.
-            pr, wid = window(SMALL, (10, 30))
+            pr, wid = window(SMALL, (10, 230))
+            spot("repaint xrgb ff00ffff")
+            settled()
             hand = Held(wid, 5)
-            hand.to((30, 40))
+            hand.to((30, 230))
             s0, f0 = stats(), frames(ctl)
-            said = spot("repaint xrgb ffffffff")
+            said = spot("repaint xrgb ffff0000")
             wait_for(lambda: frames(ctl) > f0, 3, 0.004)
             time.sleep(0.1)
             s1 = stats()
-            hand.to((80, 70))
+            hand.to((75, 230))
             s2, got = stats(), picture(hand.at, SMALL)
             off = apart(got, forced(hand.at, SMALL))
             hand.release()
@@ -22763,10 +22774,10 @@ def material_move(renderer, target, work):
             hand.release()
             wide, locked = stats()["wide"], ask(ctl, {"cmd": "lock"}).get("ok")
             time.sleep(4 * REST)
-            f0 = frames(ctl)
+            f0 = passes()
             time.sleep(2 * REST)
-            f1 = frames(ctl)
-            check(wide == 1 and locked and f1 == f0, f"{name}: locked {locked} with {wide} wide picture kept: {f1 - f0} frames in a second, two after (want none) (locked)")
+            f1 = passes()
+            check(wide == 1 and locked and f1 == f0, f"{name}: locked {locked} with {wide} wide picture kept: {f1 - f0} passes in a second, two after (want none) (locked)")
         finally:
             for pr in probes:
                 pr.close()
