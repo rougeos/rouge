@@ -73,28 +73,41 @@ The desktop entry, user unit and manual start all read those defaults.
   gets `com.rougeos.Launch.NotInHome` without a path. Kit also refuses
   regular files before delivery. Files still checks the location and
   readability itself and declines multiple paths, links and `..` steps.
-- Closing the window retires only its key. The process keeps the watched
-  listing cache alive. Session end preserves any open window’s state.
+- Closing a browser retires its key and leaves the folder cache running.
+  Quitting or ending the session keeps the saved rows for open browsers.
 
-## Restoring a selection
+## Restoring a window
 
-The v2 window store keeps the exact selected keys, folder and sort order.
+The window store keeps a row per window key in `windows.sqlite`. The
+browser saves the folder, sort direction, exact selected keys and the
+size at the end of a resize. Only a launch with a saved key restores that
+window. Ordinary activation with no window starts fresh. Files can identify
+the window on its first frame, but the desktop still has to return the
+key on a later launch (T423, T426).
+
 A saved name can only become a highlight after checking the identity of
 its parent and the entry in that folder. An unavailable folder retains its
 saved state. An unavailable entry or a replacement stays unselected.
 Linux startup uses Kit’s `identifyEntries` to capture and compare opaque
 identities in one batch per selection. If the volume cannot supply them,
 or the app quits before capture finishes, the folder and sort order can
-still return without a highlight. Only a supplied window key restores a
-window. Ordinary activation starts fresh until the desktop can supply one
-(T423, T426).
+still return without a highlight.
 
-The upgrade adds a nullable proof column and a trigger in one transaction.
-Older rows retain their keys without proof. An existing v1 connection can
-still update a row. Changing the folder or ordered keys clears any proof
-or pending capture, even if the old values later return. Sorting alone
-preserves it. A positional v1 insert fails after upgrade. New inserts name
-their columns, and v2 writers check the schema in each write transaction.
+The [window store](src/windowState.ts) upgrades older databases to
+version 4 in one transaction.
+
+| Version | What happens to an existing window |
+| --- | --- |
+| 2 | Its keys survive. Until Files has evidence of the original selection, no saved name is highlighted. |
+| 3 | The sidebar starts visible with a saved width of 200 points. |
+| 4 | The window uses the manifest size until a resize is saved for its key. |
+
+An already open v1 connection can still update a row. A trigger clears
+an old selection proof or pending capture if the folder or ordered keys
+change, even if the old values later return. Sorting alone preserves it.
+A positional v1 insert fails after upgrade. New inserts name their columns.
+The store refuses a newer schema on open and checks for version 4 inside
+each write transaction.
 
 ## Session activation
 
@@ -108,9 +121,15 @@ node ../../kit/packages/cli/node/cli.mjs service-files --installed /usr/lib/roug
 Install `applications/com.rougeos.Files.desktop` and
 `dbus-1/services/com.rougeos.Files.service` under `/usr/share`, and
 `systemd/user/app-com.rougeos.Files.service` under `/usr/lib`. The
-desktop entry passes paths with `--files %F`. The user unit starts Files
-in `app.slice` with `--windowless --from-bus`. Include the
-ID in the system app list. Install the generated files unchanged.
+desktop entry passes paths with `--files %F`. Keep the generated fields
+unchanged. Files accepts folders in Home, so the entry keeps
+`DBusActivatable=true`. Kit versions with T1315 also set
+`X-Rouge-OnBus=true` for the desktop launcher.
+
+Include the ID in the system app list. The [Files element](../../os/elements/apps/files.bst)
+links the user unit into `graphical-session.target.wants` to start Files at
+sign-in. It runs in `app.slice` with `--windowless --from-bus` and stops
+with the graphical session.
 
 ## Open and Save requests inside Files
 
@@ -124,13 +143,16 @@ the state used for a replacement prompt. Only an explicit Replace passes
 
 The caller's abort signal and the dialog's Cancel both cancel the request.
 Dispose of outstanding requests before closing the shared cache on shutdown.
-Only confirmation returns a target. It is a Home-relative Files key, which
-can contain internal byte names. Never use a display label as a key.
-The cache rechecks the directory identity and timestamps. Changes that
-leave these unchanged can go undetected. The listing check does not pin
-a file or reserve a destination.
+Confirmation returns one or more Home-relative Files keys. They can
+contain internal byte names. Never use a display label as a key. The cache
+rechecks the directory identity and timestamps. Changes that leave these
+unchanged can go undetected. The listing check alone cannot pin a file
+or reserve a destination.
 
-The real dialog windows and caller connection are pending. The portal
-still needs to handle access to a confirmed target, caller loss and
-failure of the Files process. This code neither opens the selected file
-nor writes a destination.
+The [request adapter](src/fileRequests.ts) passes the exact folder and
+entry bytes and their identities to Kit’s `pinChoice`. Connect each
+dialog’s `presented` callback to its own visible window and call the
+adapter’s `confirm` directly from the user action. Kit checks whether
+that action can confirm the choice. Only the winning pinned choice goes
+back to Kit. The shipped browser does not yet present these dialogs or
+serve desktop requests.
