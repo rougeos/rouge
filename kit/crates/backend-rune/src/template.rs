@@ -152,9 +152,6 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
         SCRATCH.with(|s| s.borrow_mut().entry(id).or_default().host.tree_mut().rows_of = tree.mac_list_around(id));
     }
     let count = data.records.len();
-    // On Linux a table tells its reader of rows that come and go only when they are its own children,
-    // and a reader that is not told keeps the old count (T1226): the boxes between say nothing.
-    let is_bare = cfg!(target_os = "linux") && tree.is_in_grid(id);
     let est = tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
     let inh = inh.clone();
     let list_key = key.to_string();
@@ -189,7 +186,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
                         crate::rows::row_root();
                         build(h, c, &inh, env, None)
                     }
-                    None => crate::group_focus::within(&groups, || row(h, id, i, &inh, env, is_bare)).unwrap_or_else(|| el().h(est).w_full().motion(rune::Spring::NONE)),
+                    None => crate::group_focus::within(&groups, || row(h, id, i, &inh, env)).unwrap_or_else(|| el().h(est).w_full().motion(rune::Spring::NONE)),
                 }
             },
         )
@@ -208,7 +205,6 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     let rows = crate::rows::anchoring(rows, id);
     // Answers the `scroll` request with the top before the first scroll.
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
-    let rows = if is_bare { rows.role("none") } else { rows };
     let view = col().scroll(ScrollSpec::default()).min_h(0.0).on_scroll_offset(move |pos| {
         shared().scrolls.insert(id, pos.offset);
         // Whether the list is at its end, for one that follows it (`follow_end`).
@@ -221,12 +217,11 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     // below it grows or shrinks, the window is resized) or its rows' do, in the frame laid out
     // with the change, with no glide (D70). Scrolled up, it keeps its place.
     let view = if follow { view.keep_end_in_view() } else { view };
-    let view = if is_bare { view.role("none") } else { view };
     view.child(rows)
 }
 
 /// Builds row `i` of template list `list` from its record.
-fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env, is_bare: bool) -> Option<El> {
+fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El> {
     let tree = h.tree();
     let data = tree.lists.get(&list)?;
     let t = data.template.as_ref()?;
@@ -257,8 +252,7 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env, is_bare: boo
         crate::rows::row_root();
         let row = build(&sc.host, root, inh, env, None);
         // The slot itself does not move (and, as every element, does not fade: lib.rs).
-        let slot = col().w_full().motion(rune::Spring::NONE).child(row);
-        Some(if is_bare { slot.role("none") } else { slot })
+        Some(col().w_full().motion(rune::Spring::NONE).child(row))
     })
 }
 
