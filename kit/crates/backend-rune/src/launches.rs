@@ -239,8 +239,8 @@ pub(crate) fn ask_token(answer: impl FnOnce(Option<String>) + Send + 'static) {
     });
 }
 
-/// The window the person used last, when one is open, comes forward (the renderer's request collapses
-/// with others).
+/// The window the person used last comes forward, when one is open that is no dialog of another
+/// program's window (the renderer's request collapses with others).
 fn bring_forward() {
     if let Some(app) = windows::for_a_launch() {
         show(&app);

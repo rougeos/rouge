@@ -343,8 +343,9 @@ Under our compositor and on macOS, each seen to fail on today's code first:
 
 ## 9. A dialog over another program's window (T1070)
 
-**Status: accepted by the kit coordinator, 2026-12-23, and being built.** Files shows the Open and Save dialogs of other apps (T935). Each is a window of Files
-that belongs to the window of the app that asked: it stands over that window and, when it is modal, holds it.
+**Status: accepted by the kit coordinator, 2026-12-23, and built.** Files shows the Open and Save dialogs
+of other apps (T935). Each is a window of Files that belongs to the window of the app that asked: it stands
+over that window and, when it is modal, holds it.
 
 ```tsx
 <Window
@@ -390,7 +391,8 @@ inside a window.
   the app has said anything (section 5), and letting go while the app is stuck. That is one small patch.
 - **The core**: two more fields of the element's `window` prop. The backend passes them on in the batch that brings
   them, ahead of the window's first picture. So every window goes the same way, whoever made it.
-- One dialog that is the app's only window needs nothing of step 2. Several, or one beside a browser, do.
+- Each window has a parent and a mark of its own, the app's own window like any other. An app that is stuck
+  lets go with all of them, and holds again what each held.
 
 **Not in it.** A dialog over another window of the same app would be another form of `parent`. A handle of a window of
 ours, for our apps when they are the ones that ask, is a task of its own.
@@ -398,7 +400,8 @@ ours, for our apps when they are the ones that ask, is a task of its own.
 **The checks**, under our compositor, each seen to fail without its line: the dialog as the app's only window, made
 before its code runs and opened later; every way that it lets go, and the hold again once a stuck app answers; every case
 of an ordinary window with its log line, and the next window without a parent; a list with a Quick Look panel, the focus
-in the list, Escape twice; two dialogs for two apps beside a browser (after step 2).
+in the list, Escape twice; two dialogs for two apps beside a window of the app's own, where one changes or
+closes alone and a launch passes over both.
 
 ## Ruled
 
