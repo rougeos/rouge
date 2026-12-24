@@ -5,7 +5,7 @@ status: in-progress
 owner: t454-spacing
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:02Z
+updated: 2026-12-23T23:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T854
@@ -76,3 +76,17 @@ Lean: 1
   - Checked: types, the structure check, four entries rendered with 0 failed, the three pages' pictures read in light and dark. The copies' title, count and sidebar match the library's own window pixel for pixel; the empty text and the search field have the same ink and place. The contrasts read from the pixels agree with the computed ones to within 0.1.
   - Not checked: no workflow run, no Linux render, no real window.
   - Guidance for Apps is in the document and needs no answer: text a person may need is text-secondary, an action's label text-primary, no text-accent on words in light, isDisabled for what cannot be used.
+- 2026-12-23T23:23Z A correction to the numbers of 14:54Z, from the launcher's panel measured in T1068: secondary reads on every opaque surface, but not always on the see-through material in dark.
+  - Secondary there, dark: 5.6 to 5.7 over a dark wallpaper, 4.6 over a light one, 3.8 over a white window. The placeholder's gray: 4.3 to 4.5, 2.9 to 3.0, 2.3. My own computation for a menu over pure white agrees: 3.8 and 2.3.
+  - The proposal helps the launcher's "Search", which is large text and needs 3: 2.9 becomes 4.6, 2.3 becomes 3.8.
+  - It does not mend small secondary text over a white window in dark: the launcher's "Apps" today, a menu's shortcuts and group labels if they take secondary (2.1 today).
+  - In the document, a9d03aea9 on kit/t862-faint-text. The question to the owner stays as asked.
+- 2026-12-23T23:23Z Open, and kept with this task by the coordinator: that small secondary text on the material in dark, over a white window, is 3.8 to 1 and needs 4.5.
+  - Three ways: primary for that text; the second gray at 68% on the material only; the material at 84% in dark and not 76%.
+  - The coordinator's lean is the second gray at 68% on the material only. It keeps the rank between a title and its rows, which primary would lose, and leaves the material's look alone.
+  - Not asked now, because the owner has this task's question open. When they have answered, it is shown in the same entry as one more pair, over a white window, with one sentence.
+- 2026-12-23T23:23Z The pair for the open case is ready and hidden: the launcher over a white window, today and with the second gray at 68% on the material in dark. 7a6340c0d on kit/t862-faint-text, pushed with [skip ci].
+  - Read from the pictures at scale 2, dark: "Apps" 3.84 becomes 4.60, the magnifier 3.98 becomes 4.77, an app's name stays at 6.63. Light is the same on both sides (5.3).
+  - It is a copy of the launcher's panel, cut short under its rows, and shows the launcher only. A menu's shortcuts and group labels have the same case and are named in the document.
+  - Tried in its place under the Settings pair of the second page: it fits, at 1040 points of the 1096 there are. Moving it there is all that is left when the owner has answered.
+  - Checked: types, the structure check, five entries rendered with 0 failed, the pair read in light and dark. No workflow run, no Linux render.
