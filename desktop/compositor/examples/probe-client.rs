@@ -3523,13 +3523,17 @@ fn main() {
                     format!("keys-on {}", if on.is_empty() { "-".to_string() } else { on.join(",") })
                 }
             }
-            ["drag"] => {
+            // `drag copy`: one that a window taking it can be dropped on.
+            ["drag", how @ ..] => {
                 // wl_data_device.start_drag from the window, with the last
                 // press's serial (the press still held).
                 let m: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("data device manager");
                 let source: WlDataSource = m.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
                 cx.more_types(&source);
+                if how == ["copy"] {
+                    source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
+                }
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
                 dev.start_drag(Some(&source), &win.as_ref().unwrap().surface, None, cx.state.input_serial);
                 cx.roundtrip();

@@ -1160,7 +1160,7 @@ def behind(renderer, target, work):
         move(pa(50, 50))
         button(pa(50, 50), "press")
         until(a, lambda h: h["pressed"] == (50, 50))
-        a("drag")
+        a("drag copy")
         move(pb)
         wait_for(lambda: b("dragged").startswith("over 1 "), 3)
         was = heard(b)
