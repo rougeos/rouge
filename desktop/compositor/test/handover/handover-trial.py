@@ -8,7 +8,7 @@ the two change places?
     python3 handover-trial.py            the trial, as root, over the network; about a minute
 
 WHAT IT DOES. It starts a second compositor of ours on a free virtual terminal, in a login session
-of its own, behind the one in front. It switches there and back, ten times more in a row, and kills
+of its own, behind the one in front; if that fails, in front of it. It switches there and back, ten times more in a row, and kills
 the second one (never the first) at the moment of a switch. If no compositor of ours is in front, it
 starts a first one too. A keyboard made in software presses Ctrl+Alt+F-keys and nothing else.
 
@@ -400,13 +400,18 @@ def inside(opts):
         say(f"      {line}")
     ready = second.alive() and second.show("ActiveState") == "active"
     say("   what the second says:")
-    for line in second.lines() if ready else text(second.log).splitlines()[-25:]:
-        say(f"      {line[:230]}")
-    if not ready:
+    for line in second.lines() if ready else text(second.log).splitlines()[-6:]:
+        say(f"      {line[:700]}")
+    front = not ready
+    if front:
         say(f"   it waits in: {text(f'/proc/{second.pid}/wchan') or 'nothing, it has ended'}")
-        say("   Not ready behind the first: the switches are not tried.")
-        return
-
+        order_vt(second.vt)
+        until(lambda: active_vt() == second.vt, 3)
+        say(f"   So from here on it is started in front: {second.start(card if opts.card else None, 'none')}; it holds {second.holds()}")
+        if not second.alive() or not until(lambda: watch.by(second.name), 3):
+            say("   Not in front either: the switches are not tried.")
+            return
+        time.sleep(0.5)
     if active_vt() != first.vt:
         order_vt(first.vt)
         until(lambda: watch.by(first.name), 3)
@@ -446,7 +451,13 @@ def inside(opts):
     trial.head()
     for label, to, wait in (("to it, at the order", second, 0), ("to it, 4 ms after", second, 0.004), ("to it, 12 ms after", second, 0.012), ("away from it, at the order", first, 0)):
         if not second.alive():
+            if front:
+                order_vt(second.vt)
+                until(lambda: active_vt() == second.vt, 3)
             said = second.start(card if opts.card else None, "none")
+            if front:
+                until(lambda: watch.by(second.name), 3)
+                time.sleep(0.3)
             if not second.alive():
                 say(f"   the second did not start again: {said}")
                 break
