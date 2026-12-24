@@ -48,9 +48,29 @@ apart at most, and the apps' folders, read again every five minutes. Between two
 sleep in a read: for power the runtime's on the bus and the input's; for sound the monitor's reader,
 the input's and the main loop's on its channel; for the player and the units the runtime's (which holds its
 loop) and the input's; for the apps one a folder on its watches, the one that writes their names, and the
-input's. The checks below count their wakeups.
+input's; for storage the one on its watch and timer, which the service's renewal wakes every 20 s, and the input's. The checks below count their wakeups.
 
 ## The families
+
+### `storage`
+
+One source, `storage.report`: where the disk's space is, from the file the account service writes
+for the account, `/run/rouge/space/<uid>.json` (T803; the uid is the helper's own). The helper
+takes no writes and works out nothing: the figures, the view and the accounts' keys are passed on.
+
+- **A value or `noService`.** `noService` is "no reading": no file, the folder gone, a file that is
+  a link, not a regular file or not root's, one over 256 KiB, one that is not understood (a version
+  other than 1, a figure with neither a number nor a reason, both, a key twice, `accounts` in an
+  ordinary account's file), or one too old. An unknown reason is `not-known`; an unknown field is
+  passed over. What was told before is replaced at once.
+- **Age.** `taken` is whole seconds of CLOCK_BOOTTIME: at an age of 30 the reading is current, at 31
+  it is gone. A timer on that clock waits for the moment, so a computer that slept says so as it
+  wakes. A `taken` later than now is not understood.
+- **Lines.** `serial` and `taken` are not in them, and a line is written only when it says something
+  else than the last one. The service's renewal every 20 s renews the age and says nothing.
+- **Watching.** The file is opened by its name each time, as it is replaced by a rename. Its folder
+  is watched; with no folder, the nearest parent that is there. So the account must be able to
+  read the folder. Where no watch can be had the helper ends (`unknown`, started again as above).
 
 ### `power`
 
@@ -520,11 +540,12 @@ python3 tests/power.py target/release       # the family against the stand-in, o
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
 python3 tests/units.py target/release       # the units family against a stand-in manager
 python3 tests/apps.py target/release        # the apps family, on folders made for it
+python3 tests/storage.py target/release     # the storage family, on files written as the service writes them
 python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
 python3 tests/licences.py --metadata        # the crates against the list below
 ```
 
-`bash tests/run.sh` does all of it. It runs the six families' checks side by side, each with a bus
+`bash tests/run.sh` does all of it. It runs the families' checks side by side, each with a bus
 and folders of its own, and prints each one whole, in the order above; one that fails, is killed or
 passes no line makes it fail, under its name (`FAIL system.player`). A new check of this kind must
 share no bus, path or process name with another.
@@ -555,6 +576,14 @@ share no bus, path or process name with another.
   rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
 - `fake-helper/` is the helper with stand-in control groups and units, for the player family's checks
   only; it is never shipped, and `kit-system` itself reads no setting that changes them.
+- `tests/storage.py` runs the helper's storage family on files written as the account service writes
+  them (a new file, mode 0440, renamed over the old one), in a folder and with an owner the stand-in
+  helper takes from it (`KIT_FAKE_SPACE`, `KIT_FAKE_SPACE_OWNER`). The cases: no folder, one that
+  comes; the three states of a figure; a replacement at equal totals; a renewal that says nothing and
+  renews the age; an administrator's lines, two with no account, and none left when the role goes;
+  no figure carried over; files it does not understand or must not believe; the file and the folder
+  going and coming back; 400 replacements while it reads; the ages 30 and 31; the timer's clock;
+  and at rest not one wakeup in 3 seconds.
 - `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process
   a player, so that a check can stop one (SIGSTOP) to make a player that never answers, or hold
   its reads from its first moment (`--hold`). `tests/player.py` starts a private session bus and
