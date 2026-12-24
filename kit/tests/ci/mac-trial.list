@@ -1,0 +1,6 @@
+# What this branch tries: see mac-trial beside this file. T1123: a backdrop blur in a layer that moves.
+patches=(backdrop-blur-behind-layers.patch)
+keep=()
+parts() {
+  part held-frames 300 bash kit/tests/ci/t1123-held.sh
+}
