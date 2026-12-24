@@ -9,6 +9,11 @@ the two change places?
     python3 handover-trial.py            the trial, as root, over the network; about a minute
     --unplug FILE                        on a virtual card: its connector's `status` in configfs; the
                                          screen is taken away while the second waits behind
+    --gone DIR --card CARD               another trial (T1511): a virtual card's configfs folder and its
+                                         /dev/dri/cardN. The card itself is taken away under one compositor,
+                                         in front, behind another session, and started behind; each must end,
+                                         and one started on the card that is back must show a picture. The
+                                         last line counts the failures.
 
 WHAT IT DOES. It starts a second compositor of ours on a free virtual terminal, in a login session
 of its own, behind the one in front. If it does not get ready there, that is said, and it is started
@@ -393,6 +398,64 @@ class Trial:
         say(f"{'ms from the order':<26}{'let go':>7}{'taken':>7}{'commit':>7}{'shown':>7}{'neither':>9}  {'sets the mode'[:4]}{'gap':>6}")
 
 
+def shows(c, card):
+    """Whether the card shows a picture of this compositor's, and not a black one."""
+    # Opened while the compositor has the card, and closed again: an open card keeps its number.
+    pictures = Pictures(card)
+    try:
+        def there():
+            now = picture(text(f"/sys/kernel/debug/dri/{re.sub(r'[^0-9]', '', card)}/state"))
+            return now and now[1] and now[4] == c.name and pictures.black(int(now[3])) is False
+        return bool(until(there, 5, 0.05))
+    finally:
+        os.close(pictures.fd)
+
+
+def gone(opts):
+    """The card taken away under the compositor, and one started on the card that comes back."""
+    card, failed = opts.card, 0
+    for state in ("in front", "behind another session", "started behind, before its first frame"):
+        say(f"\nThe card goes, the compositor {state}")
+        c = Compositor("trial-first", FIRST, free_vt())
+        other = free_vt((c.vt,))
+        order_vt(other if state.startswith("started") else c.vt)
+        until(lambda: active_vt() != opts.back, 3)
+        said = c.start(card, "gradient")
+        ready = c.alive() and c.show("ActiveState") == "active"
+        seen = ready and (state.startswith("started") or shows(c, card))
+        say(f"   {card}: {said}; {'its picture is on it' if seen and not state.startswith('started') else 'ready' if seen else 'NOT AS IT SHOULD BE'}")
+        if state.startswith("behind"):
+            order_vt(other)
+            paused = until(lambda: "session paused" in text(c.log), 3)
+            say(f"   {'it is paused' if paused else 'IT WAS NOT PAUSED'}")
+            seen = seen and paused
+        t0 = time.monotonic()
+        put(f"{opts.gone}/enabled", "0")
+        ended = until(lambda: c.show("ActiveState") in ("failed", "inactive"), 6, 0.005)
+        took = time.monotonic() - t0
+        result, status = c.show("Result"), c.show("ExecMainStatus")
+        said_why = "is gone: ending" in text(c.log)
+        say(f"   {f'it ended {took:.2f} s after' if ended else 'IT DID NOT END in 6 s;'} ({result}, {status}); the card {'is still there' if os.path.exists(card) else 'is gone'}")
+        for line in c.lines()[-8:]:
+            say(f"      {line}")
+        out("systemctl", "stop", c.unit)
+        before = set(glob.glob("/dev/dri/card*"))
+        put(f"{opts.gone}/enabled", "1")
+        back = until(lambda: set(glob.glob("/dev/dri/card*")) - before, 5)
+        out("udevadm", "settle")
+        card = back.pop() if back else card
+        order_vt(c.vt)
+        until(lambda: active_vt() == c.vt, 3)
+        said = c.start(card, "gradient")
+        again = bool(back) and shows(c, card)
+        say(f"   started again on {card}: {said}; {'its picture is on it' if again else 'NO PICTURE'}")
+        out("systemctl", "stop", c.unit)
+        if not (seen and ended and took < 1 and (result, status) == ("exit-code", "1") and said_why and again):
+            failed += 1
+            say("   FAILED")
+    say(f"\nthe card gone: {failed} of 3 rounds failed")
+
+
 def look(card):
     """What this machine lacks for the trial."""
     kernel = [f"{TRACE}/events/syscalls/sys_enter_ioctl", f"{TRACE}/events/drm/drm_vblank_event_delivered", f"/sys/kernel/debug/dri/{re.sub(r'[^0-9]', '', card)}/state"]
@@ -413,6 +476,8 @@ def card_of(first):
 
 def inside(opts):
     """The trial itself, in its unit."""
+    if opts.gone:
+        return gone(opts)
     first, back = running(), opts.back
     card = opts.card or card_of(first)
     n = re.sub(r"\D", "", card)
@@ -633,7 +698,8 @@ systemctl reset-failed {FIRST}.service {SECOND}.service 2>/dev/null
     put(f"{RUN}/bin/systemctl", f'#!/bin/sh\necho "$*" >> {RUN}/systemctl.txt\n')
     os.chmod(f"{RUN}/bin/systemctl", 0o700)
     code, said = out("systemd-run", "--quiet", "--collect", f"--unit={TRIAL}", f"-pRuntimeMaxSec={UNIT_LIMIT}", f"-pExecStopPost=/bin/sh {BACK} trial",
-                     f"-pStandardOutput=append:{REPORT}", f"-pStandardError=append:{REPORT}", sys.executable, "-I", LOOP, "--inside", "--back", str(back), *(["--card", opts.card] if opts.card else []), *(["--unplug", opts.unplug] if opts.unplug else []))
+                     f"-pStandardOutput=append:{REPORT}", f"-pStandardError=append:{REPORT}", sys.executable, "-I", LOOP, "--inside", "--back", str(back), *(["--card", opts.card] if opts.card else []), *(["--unplug", opts.unplug] if opts.unplug else []),
+                     *(["--gone", opts.gone] if opts.gone else []))
     if code:
         out("/bin/sh", BACK, "trial")
         sys.exit(f"the trial did not start: {said}")
@@ -655,6 +721,7 @@ def main():
     p.add_argument("--card", help="the card, where the compositor's own choice is not the one meant")
     p.add_argument("--compositor", default=COMPOSITOR)
     p.add_argument("--unplug", metavar="FILE", help="a virtual card's connector's status file (see the head)")
+    p.add_argument("--gone", metavar="DIR", help="a virtual card's configfs folder, with --card (see the head)")
     p.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--back", type=int, help=argparse.SUPPRESS)
     opts = p.parse_args()
@@ -662,6 +729,8 @@ def main():
         sys.exit("as root, please")
     if opts.inside:
         return inside(opts)
+    if opts.gone and (not opts.card or running()):
+        sys.exit("--gone wants --card, the virtual card, and no compositor of ours running")
     first = running()
     card = opts.card or card_of(first)
     lacks = look(card) + ([] if os.path.exists(opts.compositor) else [opts.compositor])
