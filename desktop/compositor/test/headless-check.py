@@ -3480,6 +3480,20 @@ def windows_return(renderer, target, work):
         says(r[0] == was and r[2] == NONE, f"removed while it is open, it stays and is not known the next time: {r}")
         o("s close r")
 
+        # Without its session object a window stays, and its name is another's to have.
+        o("s open n " + OPEN + "freed")
+        drag("n", 60, 90)
+        was = at("n")
+        r = o("s unname n"), at("n"), o("s open n2 " + OPEN + "freed"), at("n2")
+        says(r[0] == "" and r[1] == was and r[2].endswith("window-restored") and r[3] == was, f"named no more, it stays, and another opened by its name is where it was: {r}, was {was}")
+        drag("n2", 30, -40)
+        moved = at("n2")
+        o("s close n2")
+        o("s close n")
+        r = o("s open n " + OPEN + "freed"), at("n")
+        says(moved != was and r[1] == moved, f"the one with the name is the one that is kept: {r}, was {moved}")
+        o("s close n")
+
         # What the protocol forbids ends the connection.
         MANAGER, SESSION = "error xdg_session_manager_v1 ", "error xdg_session_v1 "
         OTHER = {}

@@ -898,6 +898,11 @@ impl Sessions {
                 win.surface.destroy();
                 Self::told(cx)
             }
+            // Its session object goes, and it stays.
+            ["unname", w] => {
+                self.windows.get_mut(*w).unwrap().1.take().unwrap().destroy();
+                Self::told(cx)
+            }
             ["rename", w, name] => {
                 self.windows[*w].1.as_ref().unwrap().rename(name.to_string());
                 Self::told(cx)

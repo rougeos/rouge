@@ -29,6 +29,19 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. A window that is opened again is where it was** (T426, T423; [app-structure.md](app-structure.md), "A
+  window that is opened again is where it was"). The desktop keeps its place, its size, and whether it was
+  maximized, over a restart too. An app with one window has it with nothing to write.
+  - **Act, in an app of several windows:** each `<Window>` has its `id` from its first render on, the same one the
+    next time, and random: never a path or a title, which the desktop would then have in a file.
+  - **Act:** a window that belongs to a moment (a chooser, a Quick Look, a transfer) says
+    `isRestorable={false}`, new. It then opens as a new one each time. One with a `parent` always does.
+  - The size it had goes over `initialSize`, so an app that keeps a size (`onResizeEnd`) changes nothing: on a
+    desktop that keeps none, its own counts as before.
+  - **Act, for a window that opens at the size of what it shows** (`initialContentSize`, a picture's): without an `id`
+    it would open at the size of the last one. It says `isRestorable={false}` too, as Preview does.
+  - On our desktop only so far, for an app with a data folder. To use it: build the native module again.
+
 - **Note. `trashed` and `restored` do not prove which item was moved** (T1357;
   [packages/fs/README.md](../packages/fs/README.md#what-the-two-moves-promise)). The code is as it was; the words
   promised too much. An item that takes the name between the comparison with `item` and the move is moved in its

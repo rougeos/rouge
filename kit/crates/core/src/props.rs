@@ -319,12 +319,15 @@ pub struct WindowProps {
     pub parent: Option<String>,
     /// Whether it holds that window while it is open. Without one, nothing.
     pub modal: bool,
+    /// The desktop keeps its place for when it is opened again (`isRestorable`), by its `id`. One with a
+    /// `parent` has none.
+    pub restorable: bool,
 }
 
 /// Without the handle: whoever has it can hold that window, so it is in no log.
 impl std::fmt::Debug for WindowProps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let WindowProps { id, title, loading, closable, minimizable, first_size, content_size, min_size, tells_late_size, parent, modal } = self;
+        let WindowProps { id, title, loading, closable, minimizable, first_size, content_size, min_size, tells_late_size, parent, modal, restorable } = self;
         f.debug_struct("WindowProps")
             .field("id", id)
             .field("title", title)
@@ -337,6 +340,7 @@ impl std::fmt::Debug for WindowProps {
             .field("tells_late_size", tells_late_size)
             .field("has_parent", &parent.is_some())
             .field("modal", modal)
+            .field("restorable", restorable)
             .finish()
     }
 }
@@ -355,6 +359,7 @@ impl Default for WindowProps {
             tells_late_size: false,
             parent: None,
             modal: false,
+            restorable: true,
         }
     }
 }
