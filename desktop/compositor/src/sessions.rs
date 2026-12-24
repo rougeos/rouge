@@ -12,7 +12,8 @@
 //! - **One window by a name.** A name that an open window has is refused
 //!   (`name_in_use`), and so is adding one that is known: an app restores by
 //!   name, and adds what is new. A window can be restored until its first
-//!   commit.
+//!   commit. Its name is free again as it goes, or as its session object does:
+//!   what is kept is then where it was at that moment, whatever becomes of it.
 //! - **Restored:** with its first configure, a window is offered the size it
 //!   had, in the bounds that it sets itself, and its mode. What it then draws is
 //!   taken as it is, and stands where it was, at the same proportion of the room
@@ -298,7 +299,6 @@ impl Comp {
         if crate::dialogs::parent_of(w).is_some() {
             return;
         }
-        // (Of an object that is destroyed nobody is told.)
         object.restored();
         let size = place.rect.map(|r| self.returns_home(w, rect_from(r), rect_from(place.room)));
         with(w, |s| s.is_returned = size.is_some());
@@ -325,7 +325,7 @@ impl Comp {
         self.sessions.is_changed |= self.sessions.is_unwritten;
     }
 
-    /// A window's toplevel is gone: its name is free.
+    /// A window's toplevel, or its session object, is gone: its name is free.
     pub fn session_window_gone(&mut self, w: &Window) {
         self.session_window_leaves(w);
         let named = with(w, |s| (s.returning.take(), s.named.take()).1).flatten();
@@ -333,6 +333,15 @@ impl Comp {
             && let Some(live) = self.sessions.live.get_mut(&session)
         {
             live.windows.remove(&name);
+        }
+    }
+
+    /// A window's session object is gone: the window stays as it is, its place is
+    /// kept as it is now, and its name is free.
+    fn window_unnamed(&mut self, toplevel: Option<&ToplevelSurface>, object: &XdgToplevelSessionV1) {
+        let Some(w) = toplevel.and_then(|t| self.window_for_surface(t.wl_surface())) else { return };
+        if with(&w, |s| s.named.as_ref().is_some_and(|n| n.object == *object)) == Some(true) {
+            self.session_window_gone(&w);
         }
     }
 
@@ -528,5 +537,9 @@ impl Dispatch2<XdgToplevelSessionV1, Comp> for Toplevel {
         if let Some(session) = state.window_renamed(self.0.as_ref(), res, name) {
             session.post_error(ses::Error::NameInUse, "the session has a toplevel of that name");
         }
+    }
+
+    fn destroyed(&self, state: &mut Comp, _: ClientId, res: &XdgToplevelSessionV1) {
+        state.window_unnamed(self.0.as_ref(), res);
     }
 }

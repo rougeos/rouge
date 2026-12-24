@@ -587,12 +587,15 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
         let tree = h.tree();
         (tree.has_content(h.root), tree.window_props(h.root).cloned().unwrap_or_default())
     };
+    let has_node = ![ROOT, NOWHERE].contains(&h.root);
     let said = match h.program.said.borrow().clone().filter(|_| slot == OWN_WINDOW) {
         Some(beside) => WindowProps { id: said.id, title: said.title, ..beside },
         None => said,
     };
     crate::window::call(h, said.title, tx);
     crate::window::belong_as_it_says(h);
+    // Its first commit waits for which window it is (window_names.rs).
+    crate::window_names::says(slot, has_node || has_content, said.id.as_deref(), said.restorable && said.parent.is_none());
     // Its first content, and the frame that shows it (KIT_TRACE_LAUNCH).
     crate::launches::first_content(slot, has_content, tx);
     // The node in it is told how its window stands (signals.rs).
@@ -767,6 +770,7 @@ fn gone(h: &mut Host) {
     crate::shape::forget(slot);
     crate::material::forget(slot);
     crate::window::forget(slot);
+    crate::window_names::forget(slot);
     crate::content_size::forget(slot);
     crate::resized::forget(slot);
     crate::first_content::forget(slot);
@@ -824,6 +828,7 @@ thread_local! {
 /// A window was made, before its first frame (the renderer's hook, on the drawing thread).
 pub(crate) fn made(slot: Slot, window: &WindowHandle) {
     MADE.with(|m| m.borrow_mut().push((slot, window.clone())));
+    crate::window_names::made(slot);
     crate::shape::window_opened(slot);
     crate::resized::window_opened(slot);
 }
@@ -839,6 +844,7 @@ pub(crate) fn made(slot: Slot, window: &WindowHandle) {
 /// T766).
 pub(crate) fn released(slot: Slot) {
     MADE.with(|m| m.borrow_mut().retain(|(s, _)| *s != slot));
+    crate::window_names::released(slot);
     crate::shape::window_released(slot);
     crate::material::released(slot);
     #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]

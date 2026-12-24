@@ -13,6 +13,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import type { Text } from "@rouge-kit/intl";
 import { newSurface } from "./displayScale.ts";
+import { log } from "./platform.ts";
 import { claimWindow, releaseWindow, showWindow, type HostNode, type WindowClaim } from "./reconciler.ts";
 import { mountSurface, SurfaceContext } from "./surfaces.ts";
 import { closeWindow, WindowActionsContext } from "./unfinishedWork.ts";
@@ -48,7 +49,13 @@ export interface WindowProps {
   /** The app's own name for the window (`browser`, a document's key), the same after a restart. An app
    *  with one window needs none. The same `id` is the same window: a `<Window>` that takes another's
    *  place in one commit, with its `id`, is drawn in the window that is there, which stays where the
-   *  person put it. */
+   *  person put it.
+   *
+   *  By it the desktop knows the window again when the app opens it another time, and puts it back
+   *  where it was, with the size it had. So it says nothing of what the window shows: a random one for
+   *  each window that the app keeps, never a path or a title, and 125 bytes at most. It is given from
+   *  the window's first render on; the desktop does not hear of a later one. The windows without an
+   *  `id` have one place between them, that of the one used last. */
   readonly id?: string;
   /** What the window is called: where the desktop lists windows, in a platform's own title bar, and by
    *  a screen reader. What it shows, as its title bar says it: a folder's or a document's name. Left
@@ -61,6 +68,10 @@ export interface WindowProps {
   /** Whether it holds the window it belongs to while it is open: that one takes no press and no key.
    *  Default false; without a `parent` it holds nothing. */
   readonly isModal?: boolean;
+  /** Whether the desktop puts the window back where it was when the app opens it again; default true.
+   *  False for one that belongs to a moment: a chooser, a Quick Look, a transfer. It opens as a new
+   *  one each time, and no place is kept for it. Nor is one for a window with a `parent`. */
+  readonly isRestorable?: boolean;
   /** Whether the person may close the window; default true. False for a window that has to stay
    *  while it is the one place to see work under way: its close control is disabled, a close by a
    *  key or a menu does nothing, and `onClose` is not called. The app says true again, or removes
@@ -97,7 +108,8 @@ export interface WindowProps {
   /** The size the window is first shown at: the one the app kept from `onResizeEnd`. It goes over
    *  `initialContentSize` and `kit.size`, and is held to the room on the screen and to the smallest
    *  size. The last value given before the window is shown counts; a later one does nothing. Left
-   *  out for a window the person has not resized. */
+   *  out for a window the person has not resized. Where the desktop has a place for the window, the
+   *  size it had there goes over this one. */
   readonly initialSize?: WindowSize;
   /** The smallest the window may be made, by the person or by the app. It may change while the
    *  window is open: a window smaller than its new minimum grows to it. For a window whose minimum
@@ -120,8 +132,8 @@ export interface WindowProps {
 
 export const Window: FC<WindowProps> = props => {
   const {
-    id, title, parent, isModal = false, isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, initialSize,
-    minSize, onClose, onResizeEnd, children,
+    id, title, parent, isModal = false, isRestorable = true, isClosable = true, isMinimizable = true, isShown = true, isLoading = false,
+    initialContentSize, initialSize, minSize, onClose, onResizeEnd, children,
   } = props;
 
   const [isOpen, setOpen] = useState(true);
@@ -129,8 +141,13 @@ export const Window: FC<WindowProps> = props => {
   const claimRef = useRef<WindowClaim | undefined>(undefined);
   const isClosedRef = useRef(false);
   const latest = useRef({ id, isShown, onClose, onResizeEnd });
+  const hasSaidLateRef = useRef(false);
 
   useLayoutEffect(() => {
+    if (process.env.NODE_ENV !== "production" && latest.current.id !== id && !hasSaidLateRef.current) {
+      hasSaidLateRef.current = true;
+      log("[react] <Window id>: another id than at its first render: the desktop knows the window by the first one, and puts it back by that");
+    }
     latest.current = { id, isShown, onClose, onResizeEnd };
     if (claimRef.current) claimRef.current.id = id;
   });
@@ -169,7 +186,7 @@ export const Window: FC<WindowProps> = props => {
 
   if (!isDrawn) return null;
   return (
-    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, initialContentSize, minSize, parent, isModal }}>
+    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, initialContentSize, minSize, parent, isModal, isRestorable }}>
       <SurfaceContext value={surface}>
         <WindowActionsContext value={actions}>{children}</WindowActionsContext>
       </SurfaceContext>

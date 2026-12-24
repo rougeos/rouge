@@ -399,14 +399,16 @@ function wireWindow(w: Props): Props {
     ...(min && { min_size: [min.width, min.height] }),
     // Without a parent it holds nothing.
     ...(w.parent && { parent: w.parent.handle, ...(w.isModal && { modal: true }) }),
+    ...(w.isRestorable === false && { restorable: false }),
   };
 }
 
-/** The start's own size goes over the app's for `node`, a window's element. */
+/** The start's own size goes over the app's for `node`, a window's element, and over the one that the
+ *  desktop has of it. */
 function withAskedSize(node: HostNode, wire: Props): Props {
   if (!askedSizes.has(node) || !wire.window) return wire;
   const { first_size: _first, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
-  return { ...wire, window: rest };
+  return { ...wire, window: { ...rest, restorable: false } };
 }
 
 let saidFragmentRef = false;

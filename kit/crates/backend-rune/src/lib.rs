@@ -85,6 +85,7 @@ mod unfinished;
 mod view;
 mod view_size;
 mod window;
+mod window_names;
 mod windows;
 #[cfg(target_os = "linux")]
 mod work_line;
@@ -430,6 +431,8 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
     // A window presents nothing until it has content (first_content.rs, T590), but under our checks'
     // variable for a window shown before its content.
     let app = if w.shell || w.test_shows_before_content { app } else { app.hold_first_present(None) };
+    // And is asked for its first size once the desktop knows which window it is (window_names.rs).
+    let app = app.hold_first_commit(window_names::holds());
     // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
     // platform's frame hooks then need to know.
     let app = platform::apply(window::apply(app), w.platform, slot);
@@ -501,6 +504,7 @@ fn run_loop(w: WindowSpec) {
     first_content::set_holds(!w.shell && !w.test_shows_before_content);
     first_content::set_opening_size((w.width, w.height));
     first_content::start(w.app_id.clone());
+    window_names::start(w.app_id.as_deref(), !w.shell && !w.test_shows_before_content);
     closing::RUNS_WITHOUT_WINDOW.store(w.runs_without_window, std::sync::atomic::Ordering::Relaxed);
     let w = SPEC.get_or_init(|| w);
     // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the

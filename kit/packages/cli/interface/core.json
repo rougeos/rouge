@@ -387,6 +387,7 @@
       "minimizable": "bool",
       "modal": "bool",
       "parent": "text or null",
+      "restorable": "bool",
       "tells_late_size": "bool",
       "title": "text or null"
     },
