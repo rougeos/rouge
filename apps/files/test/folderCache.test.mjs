@@ -83,6 +83,55 @@ test("watches a folder through deletion and replacement", async t => {
   await eventually(() => cache.get("a")?.entries.length === 0);
 });
 
+test("a missing folder retries quietly until its error changes or it returns", async t => {
+  const { root, cache } = await fixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const seen = [];
+  let next = Promise.withResolvers();
+  cache.subscribe("a", () => {
+    seen.push(cache.get("a"));
+    next.resolve();
+  });
+  await next.promise;
+  assert.equal(seen[0].error, "ENOENT");
+
+  t.mock.timers.tick(2_000);
+  await cache.preload("a");
+  assert.equal(seen.length, 1);
+  assert.equal(cache.get("a"), seen[0]);
+
+  await writeFile(join(root, "a"), "");
+  next = Promise.withResolvers();
+  t.mock.timers.tick(2_000);
+  await next.promise;
+  assert.equal(seen[1].error, "ENOTDIR");
+
+  await rm(join(root, "a"));
+  await mkdir(join(root, "a"));
+  await writeFile(join(root, "a", "new"), "");
+  next = Promise.withResolvers();
+  t.mock.timers.tick(2_000);
+  await next.promise;
+  assert.equal(seen[2].entries[0].name, "new");
+});
+
+test("a reader waiting through a retry receives the same error", async t => {
+  const { cache } = await fixture(t);
+  await cache.preload("missing");
+  const first = cache.get("missing");
+  const current = t.mock.fn();
+  const waiting = t.mock.fn();
+  cache.subscribe("missing", current);
+  const pending = cache.preload("missing");
+  assert.equal(cache.get("missing", true), first);
+  assert.equal(cache.get("missing"), undefined);
+  cache.subscribe("missing", waiting);
+  await Promise.all([pending, cache.prepareForOpen("missing")]);
+  assert.equal(cache.get("missing"), first);
+  assert.equal(current.mock.callCount(), 1);
+  assert.equal(waiting.mock.callCount(), 1);
+});
+
 function disableWatches(t) {
   t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
   syncBuiltinESMExports();

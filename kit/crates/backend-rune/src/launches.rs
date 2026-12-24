@@ -71,8 +71,9 @@ fn launched_at() -> Option<f64> {
     })
 }
 
-/// One of a window's first-content lines (`first-commit`, `release`, `first-frame`), with `ms`
-/// from the launcher's start and the window's hold (first_content.rs): nothing when unset.
+/// One of a window's first-content lines (`first-commit`, `release`, `first-frame`, and `size-told`
+/// at each size told to the app, view_size.rs), with `ms` from the launcher's start and the window's
+/// hold (first_content.rs): nothing when unset.
 pub(crate) fn trace_first(what: &str) {
     if let Some(launched) = launched_at() {
         eprintln!(r#"{{"event":"trace-launch","what":"{what}","ms":{:.1},"hold":"{}"}}"#, crate::now_ms() - launched, crate::first_content::hold());

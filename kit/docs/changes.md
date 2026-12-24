@@ -40,6 +40,19 @@ Each entry says what changed, and one of:
   - Corrected in the page: the Copy key in a field with nothing selected does nothing. It never went on
     to the window's Copy.
 
+- **New. The battery drawn to its level: `batteryLevel(82, isCharging)`** of `@rouge-kit/icons` (T619): the
+  menu bar's own drawing, for an `Icon` or anything that takes one.
+  - It is only filled, so it needs no `isFilled`. Name the level in the icon's `label`.
+  - An app that kept its own copy of the bar's battery should use this one.
+- **Note. A closed menu fades for 0.2 s, and a popover appears and leaves with the standard motion**
+  (T760; [overlays.md](overlays.md), "Leaving"). Menus, context menus and a select's list still open
+  at once. Nothing to change in an app that uses the library's controls.
+  - A closed menu is only a picture: it is out of the tree at once, and the next press and the next
+    key go where they went before.
+  - A test that takes a picture right after a close waits for the window to be idle first.
+  - An overlay of your own can have an exit too (`exit-scale`, `exit-fade`). It is drawn under what
+    opens after it, and goes at once when a menu opens in the same change.
+
 - **Note. `readPicture` and `readPixels` are ready for an app in a Flatpak** (T1016;
   [proposals/pictures.md](proposals/pictures.md), section 5). The calls are the same, and nothing is
   declared for them.
@@ -63,6 +76,19 @@ Each entry says what changed, and one of:
   each: a menu or a dialog over the panel, the panel, Cancel. `onClose` comes once for a panel, however
   fast Escape is pressed.
 - **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
+
+- **Note. An app holds less memory for what it shows** (T566; [lists.md](lists.md), "What an element
+  weighs"): 13 to 15 MB less in Files after some scrolling, 3 to 4 in Tasks, 25 for a list of 1,200 rows scrolled
+  to its end. Nothing to change in an app. Build the native module again.
+
+- **Note. Thai and Korean are drawn in fonts made to stand beside Inter** (T251, D232). They come
+  after Inter and before the system's fonts, so Latin letters and digits in a Thai or Korean line are
+  still Inter's. Each one's file is opened with the first text in its script an app draws, and not
+  before.
+  - Thai letters are drawn without loops, as in the system's font that drew them until now.
+  - Nothing to change in an app: name no font for them. A Thai or Korean line's width changes a
+    little, so a picture or a width measured with such text in it is to be made again.
+
 - **New. An app may show several windows** (T820; [app-structure.md](app-structure.md), "Several windows"):
   each `<Window>` at the top of the tree is a window of its own, with its own `id`, title, sizes, focus,
   menus and close.
@@ -635,6 +661,8 @@ Each entry says what changed, and one of:
     or `unknown`. An empty list is only ever a `done`. Nothing is sent again by itself.
   - `appsService` is the apps service (T807): `list`, `look`, `access` and `refresh`, typed, for the App
     Store, Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+    Its interface is now `com.rougeos.Apps`; one that knows only `io.rouge.Apps` is asked by that name.
+    Name an error with `appsServiceError`, never by its whole text.
   - What an app may do is in `look` (the build the source offers) and in `access` (the
     installed one, as it is now): what it gets without asking the person, what it asked for and is
     refused, and what it gets of that.
@@ -913,8 +941,8 @@ Each entry says what changed, and one of:
   `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).
   - `cache` is `undefined` where the system gives the app none. The app then goes on with memory: it does
     not write such files in `data`, in the person's shared cache or in a folder it makes itself.
-  - On the image `data` and `cache` are both `undefined` until the base names the folders (T756). An app
-    that has a database today keeps opening it as it does until then; the path will be the same.
+  - On the image the base names all three since 2026-12-24 (T756; until then `data` and `cache` were
+    `undefined` there). An app that has a database keeps its path.
   - An app that starts programs: a tool for its own work inherits the folders, another app must not
     ([making-an-app.md](making-an-app.md#writing-it)).
 

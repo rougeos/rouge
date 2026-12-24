@@ -35,6 +35,8 @@ pub struct Program {
     tree: RefCell<Tree>,
     /// States and styles a review tool forces on elements (kit_core::overrides).
     overrides: RefCell<kit_core::overrides::Overrides>,
+    /// The open overlays by when they opened (overlay.rs).
+    pub(crate) overlays: RefCell<crate::overlay::Opened>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Cell<Option<bool>>,
     /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
@@ -185,11 +187,23 @@ impl Program {
         let mut tree = self.tree.borrow_mut();
         let had_nodes = !tree.nodes.is_empty();
         let mut problems = Vec::new();
+        let mut created = Vec::new();
         for op in ops {
+            if let Op::Create { id, .. } = &op {
+                created.push(*id);
+            }
             if let Err(message) = tree.apply(op) {
                 problems.push(message);
             }
         }
+        let mut overlays = self.overlays.borrow_mut();
+        overlays.batch();
+        for (id, n) in created.iter().filter_map(|id| Some((*id, tree.nodes.get(id)?))) {
+            if n.props.overlay.is_some() {
+                overlays.created(id, tree.root_of(id).unwrap_or(ROOT), &n.props);
+            }
+        }
+        drop(overlays);
         let emptied = had_nodes && tree.nodes.is_empty();
         let warnings = tree.take_warnings();
         let (effects, touched) = (tree.take_effects_by_root(), tree.take_touched());
@@ -738,7 +752,10 @@ impl Host {
             }
             // Before the view builds what is bound to the value it drives.
             Effect::Draggable(id) => crate::draggable::declared(id, self.tree().nodes.get(&id).map(|n| &**n)),
-            Effect::Deleted(gone) => self.forget_deleted(&gone),
+            Effect::Deleted(gone) => {
+                self.program.overlays.borrow_mut().deleted(&gone);
+                self.forget_deleted(&gone)
+            }
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run

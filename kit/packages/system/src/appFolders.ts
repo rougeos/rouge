@@ -17,7 +17,8 @@ export interface AppFolders {
   /** What the app can make again: in no history and no backup, and empty after a restore. Undefined
    *  where there is none: the app then keeps such things in memory, and writes them nowhere. */
   readonly cache: string | undefined;
-  /** For files of the moment, gone once the app has ended. */
+  /** For files of the moment: count on none after the app has ended. The system clears the folder
+   *  at sign-in. */
   readonly temporary: string;
 }
 

@@ -21,7 +21,7 @@
 
 use std::collections::HashSet;
 use std::ops::Range;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::Deserialize;
 
@@ -87,7 +87,7 @@ pub struct Icon {
     pub at: usize,
     pub node: NodeId,
     pub key: String,
-    pub glyph: Option<Glyph>,
+    pub glyph: Option<Arc<Glyph>>,
     pub stroke: Option<f32>,
     pub filled: bool,
     /// The text look of the run it sits in: its size is one em of it, its colour that run's.
@@ -221,7 +221,7 @@ impl Builder<'_> {
                         label: n.props.label.clone(),
                         pressed: st.press.as_ref().and_then(|s| s.color),
                         hovered: st.hover.as_ref().and_then(|s| s.color),
-                        ring: st.focus_visible.as_ref().and_then(|f| f.ring.clone()).or_else(|| st.focus.as_ref().and_then(|f| f.ring.clone())),
+                        ring: st.focus_visible.as_ref().and_then(|f| f.ring).or_else(|| st.focus.as_ref().and_then(|f| f.ring)),
                         forced_ring: forced,
                         disabled: n.props.disabled,
                     });
@@ -416,7 +416,7 @@ mod tests {
         }
         fn build(&self, id: NodeId) -> Paragraph {
             let resolve = |n: NodeId| {
-                let st = self.0.nodes[&n].props.tw.clone().unwrap_or_default();
+                let st = self.0.nodes[&n].props.tw.as_deref().cloned().unwrap_or_default();
                 (st, None)
             };
             let look = Inherited::default().with(&self.0.nodes[&id].props.tw.clone().unwrap_or_default());

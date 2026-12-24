@@ -425,8 +425,8 @@ pub fn warnings(id: crate::NodeId, props: &crate::props::Props) -> Vec<String> {
     if props.image.is_none() {
         out.push(format!("image {id}: no `image` prop (its source)"));
     }
-    let styles = [&props.tw, &props.style];
-    let has = |f: fn(&crate::style::Style) -> bool| styles.iter().any(|s| s.as_ref().is_some_and(f));
+    let styles = [props.tw.as_deref(), props.style.as_deref()];
+    let has = |f: fn(&crate::style::Style) -> bool| styles.iter().flatten().any(|s| f(s));
     let (w, h, aspect) = (has(|s| s.w.is_some()), has(|s| s.h.is_some()), has(|s| s.aspect.is_some()));
     if !(w && h || (w || h) && aspect) {
         out.push(format!(

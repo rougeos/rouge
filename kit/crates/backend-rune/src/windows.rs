@@ -659,6 +659,8 @@ pub(crate) fn released(slot: Slot) {
     MADE.with(|m| m.borrow_mut().retain(|(s, _)| *s != slot));
     crate::shape::window_released(slot);
     crate::material::window_released(slot);
+    #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
+    crate::popup_exit::window_released();
 }
 
 /// How it went with the parent a window was given: none before the display server has said, or

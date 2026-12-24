@@ -60,7 +60,8 @@ export const Files: FC<FilesProps> = props => {
   const view = useWindowState();
   const { state, update } = view;
   const { path, direction } = state;
-  const { search, canGoBack, canGoForward, hasParent, go, step, parent, setSearch } = useNavigation(view, onVisit);
+  const { search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } =
+    useNavigation(view, onVisit);
   const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
   const { snapshot: home } = useFolder("", FAVORITE_NAMES);
   const { snapshot, preload, byteTitle } = useFolder(path);
@@ -80,7 +81,6 @@ export const Files: FC<FilesProps> = props => {
   const { rows, byName } = useMemo(() => folderRows(snapshot, direction, search), [snapshot, direction, search]);
   const shown = visibleSelection(state, byName);
 
-  const child = (key: string) => path ? `${path}/${key}` : key;
   const selectedCount = shown.length;
   const count = rows.length;
   const subtitle = snapshot === undefined ? t`Opening…`
@@ -136,13 +136,13 @@ export const Files: FC<FilesProps> = props => {
                   : search ? t`No matches` : t`This folder is empty`}
                 testID={`${testID}-table`}
                 onSelect={keys => {
-                  update({ selected: keys });
+                  select(keys);
                   if (keys.length === 1 && byName.get(keys[0])?.kind === "directory") {
-                    preload(child(keys[0]));
+                    preload(path ? `${path}/${keys[0]}` : keys[0]);
                   }
                 }}
                 onSort={next => update({ direction: next.direction })}
-                onOpen={key => go(child(key))}
+                onOpen={openFolder}
               />
             </CommandScope>
           </WindowContent>

@@ -241,6 +241,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
         Kind::Text | Kind::Raw => {
             let t = p.text.clone().unwrap_or_default();
+            crate::script_fonts::prepare(&t);
             let mut e = text(t.clone()).font(paint::text_style(&ts));
             // An underlined text: the underline in its own colour, under all of it.
             if inh2.ul == Some(true) && !t.is_empty() {
@@ -270,9 +271,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     &fallback
                 }
             };
+            crate::script_fonts::prepare(&edit.text);
+            // What an input method is composing is drawn before it is part of the text.
+            if let Some((composed, _)) = edit.preedit() {
+                crate::script_fonts::prepare(composed);
+            }
             let mut e = text_input(edit, paint::text_style(&ts));
             e = paint::apply_text(e, &st, &inh2, dark);
             if let Some(ph) = &p.placeholder {
+                crate::script_fonts::prepare(ph);
                 let c = match &st.ph {
                     Some(c) => color(c.resolve(dark)),
                     None => color(inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::placeholder_base(dark))).alpha(theme::PLACEHOLDER_ALPHA),
@@ -845,7 +852,10 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
     match overlay {
-        Some(o) => overlay::attach(parent, built, o, c, h.field_under(c), node.is_some_and(|n| n.props.listens(listen::DISMISS))),
+        Some(o) => {
+            let place = h.program.overlays.borrow().place(c);
+            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
+        }
         None => parent.child(built),
     }
 }
@@ -921,7 +931,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = root.child(rim)
     }
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
-    root = root.child(overlay::layer());
+    root = root.child(overlay::window_layer(h));
     if crate::busy::shown() {
         root = root.child(crate::busy::layer(env.dark));
     }

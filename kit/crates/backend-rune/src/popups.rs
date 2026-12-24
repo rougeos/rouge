@@ -87,6 +87,9 @@ struct Wanted {
     parent: Option<NodeId>,
     overlay: Overlay,
     content: El,
+    /// Its element has an exit: the compositor shows it leaving (popup_exit.rs).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    leaves: bool,
 }
 
 /// An overlay shown in a popup.
@@ -137,6 +140,7 @@ struct Popups {
     /// overlay each is inside), not yet applied: a layout can run while the state is borrowed
     /// (the host steps a popup's runtime) or while the host is out being polled.
     laid: RefCell<Vec<(NodeId, [f32; 2])>>,
+    #[allow(clippy::type_complexity, reason = "read once, in the order it was reported")]
     anchored: RefCell<Vec<(NodeId, Option<NodeId>, [f32; 4])>>,
     /// Something was reported since the popups last followed.
     is_dirty: Cell<bool>,
@@ -405,7 +409,7 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false });
     }
     let (at, key) = (popups.at, anchor);
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
@@ -689,6 +693,10 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                     // nothing. When it did install it, this only wraps the same content in the
                     // shadow's inset.
                     let margin = host.effective_shadow_insets(handle.id());
+                    #[cfg(target_os = "linux")]
+                    if w.leaves {
+                        crate::popup_exit::tell(host, handle.id(), true);
+                    }
                     host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None));
                     let size = [fitted.0, fitted.1];
                     let asked = placement(&w.overlay, side, anchor, size, room);
@@ -770,9 +778,19 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         s.window = window;
         // Gone from the tree, or no longer an overlay for a popup: no longer wanted.
         s.wanted.retain(|id, _| still_wanted(h, *id));
+        for (id, w) in &mut s.wanted {
+            w.leaves = h.env.get().is_some_and(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit.is_some());
+        }
         let Some(host) = s.host.as_mut() else { break 'built (None, Vec::new()) };
         // Gone from the tree: closed.
         let gone: Vec<NodeId> = s.shown.keys().filter(|id| !s.wanted.contains_key(id)).copied().collect();
+        // As in the window (overlay.rs): a menu that another replaces, or that goes with its page.
+        #[cfg(target_os = "linux")]
+        if h.program.overlays.borrow().closes_at_once(|root| h.draws(root)) {
+            for sh in gone.iter().filter_map(|id| s.shown.get(id)) {
+                crate::popup_exit::tell(host, sh.popup, false);
+            }
+        }
         for id in gone {
             if let Some(sh) = s.shown.remove(&id) {
                 host.dismiss(sh.popup, PopupDismissReason::Programmatic);
@@ -907,10 +925,8 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                         changed = true;
                     }
                 }
-                PopupNotification::KeyboardFocusChanged { id: popup, focused } => {
-                    if tracing() {
-                        eprintln!("kit: overlay-keyboard popup={popup:?} focused={focused} wall={:.1}", crate::now_ms());
-                    }
+                PopupNotification::KeyboardFocusChanged { id: popup, focused } if tracing() => {
+                    eprintln!("kit: overlay-keyboard popup={popup:?} focused={focused} wall={:.1}", crate::now_ms());
                 }
                 _ => {}
             }
@@ -946,42 +962,6 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
     follow(&popups);
     tell_others(&popups, open_modal(&popups.state.borrow()));
     changed
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{placement, side, surface_to_window};
-    use kit_core::overlay::{Overlay, Side};
-
-    #[test]
-    fn a_submenu_overlapping_its_menu_is_a_valid_placement() {
-        // A positioner's gap may not be negative: the overlap narrows the anchor instead.
-        let o = Overlay { side: Side::End, gap: -4.0, ..Default::default() };
-        let p = placement(&o, o.side, [10.0, 40.0, 150.0, 24.0], [120.0, 90.0], (160.0, 115.0));
-        assert!(p.is_valid());
-        assert_eq!(p.anchor_rect().to_array(), [14.0, 40.0, 142.0, 24.0]);
-    }
-
-    #[test]
-    fn a_menu_out_of_a_surface_at_the_bottom_opens_above_it() {
-        let o = Overlay { side: Side::Bottom, gap: 2.0, ..Default::default() };
-        // A title as tall as its dock: above. The same in a bar at the top: below.
-        let title = [60.0, 0.0, 80.0, 28.0];
-        assert_eq!(side(&o, title, (200.0, 28.0), true), Side::Top);
-        assert_eq!(side(&o, title, (200.0, 28.0), false), Side::Bottom);
-        // Near the top of a tall panel at the bottom there is room under it.
-        assert_eq!(side(&o, title, (200.0, 400.0), true), Side::Bottom);
-    }
-
-    #[test]
-    fn a_popup_point_is_moved_by_its_origin_less_its_margin() {
-        // The content's corner, 24 points in from the surface's, is the popup's origin.
-        assert_eq!(surface_to_window([301.0, 230.0], 24.0, [24.0, 24.0]), [301.0, 230.0]);
-        // A point on the first row, in a popup placed past the window's edge.
-        assert_eq!(surface_to_window([301.0, 230.0], 24.0, [104.0, 36.0]), [381.0, 242.0]);
-        // A popup with no margin, placed above and before the window's corner.
-        assert_eq!(surface_to_window([-40.0, -12.5], 0.0, [10.0, 10.0]), [-30.0, -2.5]);
-    }
 }
 
 /// Whether a popup of this window, or shell surface, is open: ours only, the ones this module opened
@@ -1045,4 +1025,40 @@ pub(crate) fn surface_closing(h: &Host) {
         }
     }
     tell_others(&popups, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{placement, side, surface_to_window};
+    use kit_core::overlay::{Overlay, Side};
+
+    #[test]
+    fn a_submenu_overlapping_its_menu_is_a_valid_placement() {
+        // A positioner's gap may not be negative: the overlap narrows the anchor instead.
+        let o = Overlay { side: Side::End, gap: -4.0, ..Default::default() };
+        let p = placement(&o, o.side, [10.0, 40.0, 150.0, 24.0], [120.0, 90.0], (160.0, 115.0));
+        assert!(p.is_valid());
+        assert_eq!(p.anchor_rect().to_array(), [14.0, 40.0, 142.0, 24.0]);
+    }
+
+    #[test]
+    fn a_menu_out_of_a_surface_at_the_bottom_opens_above_it() {
+        let o = Overlay { side: Side::Bottom, gap: 2.0, ..Default::default() };
+        // A title as tall as its dock: above. The same in a bar at the top: below.
+        let title = [60.0, 0.0, 80.0, 28.0];
+        assert_eq!(side(&o, title, (200.0, 28.0), true), Side::Top);
+        assert_eq!(side(&o, title, (200.0, 28.0), false), Side::Bottom);
+        // Near the top of a tall panel at the bottom there is room under it.
+        assert_eq!(side(&o, title, (200.0, 400.0), true), Side::Bottom);
+    }
+
+    #[test]
+    fn a_popup_point_is_moved_by_its_origin_less_its_margin() {
+        // The content's corner, 24 points in from the surface's, is the popup's origin.
+        assert_eq!(surface_to_window([301.0, 230.0], 24.0, [24.0, 24.0]), [301.0, 230.0]);
+        // A point on the first row, in a popup placed past the window's edge.
+        assert_eq!(surface_to_window([301.0, 230.0], 24.0, [104.0, 36.0]), [381.0, 242.0]);
+        // A popup with no margin, placed above and before the window's corner.
+        assert_eq!(surface_to_window([-40.0, -12.5], 0.0, [10.0, 10.0]), [-30.0, -2.5]);
+    }
 }

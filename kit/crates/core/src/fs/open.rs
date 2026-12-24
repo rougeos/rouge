@@ -243,7 +243,7 @@ mod tests {
             Err(OpenError::Other(e)) => assert_eq!(e.raw_os_error(), Some(libc::ENOTDIR)),
             other => panic!("{other:?}"),
         }
-        fs::set_permissions(s.path(b"file"), fs::Permissions::from_mode(0)).unwrap();
+        fs::set_permissions(s.path(b"file"), fs::Permissions::from_mode(0o000)).unwrap();
         // SAFETY: a plain call. The superuser may read any file.
         if unsafe { libc::geteuid() } != 0 {
             match open_in(&s, b"file") {

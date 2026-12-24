@@ -96,6 +96,7 @@ fn laid_out(id: NodeId, size: [f32; 2]) {
 
 fn tell(id: NodeId, size: [f32; 2]) {
     if shared().sizes.insert(id, size) != Some(size) {
+        crate::launches::trace_first("size-told");
         crate::emit(Event::Size { id, w: size[0], h: size[1] });
     }
 }
