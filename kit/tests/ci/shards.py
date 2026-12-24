@@ -16,13 +16,20 @@ behaviour matrix too (the check fails without it).
                                                 them): every shard ran the parts the table gives it,
                                                 every stage passed; prints the summed counts and
                                                 every FAIL line, and appends them to
-                                                $GITHUB_STEP_SUMMARY when set
+                                                $GITHUB_STEP_SUMMARY when set. A shard that took
+                                                over a quarter more than the median of all is named
+                                                (UNEVEN), which fails nothing
+    kit/tests/ci/shards.py even N LOGS... [--write]
+                                                which parts to move so that N shards take the same
+                                                time, by the times in the shards' logs of one run or
+                                                more (a folder for each, as above); --write puts the
+                                                new numbers in the parts' files
 
 The parts are those of packages/components/test/behaviour.sh --list, plus tasks and worker (each
 its own stage); the check also holds that the declarations read here are the parts that script
 lists. Exits 1 when the check fails, 2 on a usage error.
 """
-import glob, os, re, subprocess, sys
+import glob, os, re, statistics, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -30,7 +37,16 @@ PARTS = os.path.join(KIT, "packages", "components", "test", "parts")
 # The stages of their own (tests/ci/suite.sh), and their shards.
 STANDALONE = {"tasks": "3", "worker": "1"}
 DECLARE = re.compile(r"^part\s+(\S+)\s+(\S+)\s*$")
+TOOK = re.compile(r"^behaviour\.sh: part (.+) took (\d+) s$", re.M)
+# While the shards were even the longest took 1.12 times the median at most (39 runs), and from the
+# day they were not, 1.36 times at least (188 runs; T1127).
+UNEVEN = 1.25
 LINE = re.compile(r"^(PASS|FAIL|KNOWN|FIXED|UNJUDGED)\b")
+
+
+def read(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
 
 
 def declarations():
@@ -38,7 +54,7 @@ def declarations():
     stages of their own."""
     out = []
     for f in sorted(glob.glob(os.path.join(PARTS, "*.sh"))):
-        for row in open(f, encoding="utf-8"):
+        for row in read(f).splitlines():
             m = DECLARE.match(row)
             if m:
                 out.append((m.group(1), m.group(2), os.path.relpath(f, KIT)))
@@ -80,8 +96,72 @@ def expected_stages(parts):
     return (["components"] if comp else []) + [p for p in STANDALONE if p in parts]
 
 
+def uneven(took):
+    """A line for each shard that took over UNEVEN times the median. TOOK: its seconds, by its name."""
+    middle = statistics.median(took.values()) if took else 0
+    clock = lambda s: f"{int(s) // 60}m{int(s) % 60:02d}s"
+    return [f"UNEVEN shards.even: shard {n} took {clock(s)}, {s / middle:.1f} times the median of the {len(took)} ({clock(middle)}): "
+            "it holds back every verdict. kit/docs/ci.md, \"Evening the shards\"" for n, s in took.items() if s > UNEVEN * middle]
+
+
+def times(folders):
+    """{(a part's file, its shard): its median seconds}, by the logs in FOLDERS. A file whose parts are in
+    several shards runs once in each. tasks and worker, which have no file, are there by their names."""
+    seen, label = {}, {}
+    for part, _, where in declarations():
+        label.setdefault(where, []).append(part)
+    of = {", ".join(parts): where for where, parts in label.items()}
+    for d in folders:
+        for f in glob.glob(os.path.join(d, "kit-logs-behaviour-*", "components.log")):
+            shard = os.path.basename(os.path.dirname(f)).split("-")[3]
+            for name, s in TOOK.findall(read(f)):
+                if name in of:
+                    seen.setdefault((of[name], shard), []).append(int(s))
+            for row in read(os.path.join(os.path.dirname(f), "stages.tsv")).splitlines():
+                stage, _, s = row.split("\t")
+                if stage in STANDALONE:
+                    seen.setdefault((stage, shard), []).append(int(s))
+    return {k: statistics.median(v) for k, v in seen.items()}
+
+
+def even(count, folders, write):
+    """The fewest moves that go on shortening the longest shard: each time one file's parts, from the
+    longest shard to the shortest."""
+    took, shards, moves = times(folders), [str(n + 1) for n in range(count)], []
+    # A part with no time yet (new since those runs) stays where it is; so do tasks and worker, whose
+    # times count.
+    now = {}
+    for part, shard, where in declarations():
+        now.setdefault((part if part in STANDALONE else where, shard), []).append(part)
+    unknown = [p for k, parts in now.items() if k not in took for p in parts]
+    place = {k: k[1] for k in now if k in took}
+    total = lambda: {s: sum(took[k] for k, at in place.items() if at == s) for s in shards}
+    before = total()
+    while True:
+        sums = total()
+        long, short = max(shards, key=sums.get), min(shards, key=sums.get)
+        gap = sums[long] - sums[short]
+        fits = [k for k, at in place.items() if at == long and took[k] < gap and k[0] not in STANDALONE]
+        if not fits:
+            break
+        k = min(fits, key=lambda k: abs(took[k] - gap / 2))
+        place[k] = short
+    for (where, was), to in place.items():
+        if to != was:
+            moves.append((where, was, to, took[where, was]))
+            print(f"{', '.join(now[where, was])}: shard {was} to {to} ({took[where, was]:.0f} s)")
+    print("seconds a shard:", ", ".join(f"{s}: {before[s]:.0f} to {total()[s]:.0f}" for s in shards))
+    if unknown:
+        print("no time in these logs, left where they are:", ", ".join(unknown))
+    if write:
+        for where, was, to, _ in moves:
+            text = re.sub(rf"^(part\s+\S+\s+){was}[ \t]*$", rf"\g<1>{to}", read(os.path.join(KIT, where)), flags=re.M)
+            with open(os.path.join(KIT, where), "w", encoding="utf-8") as f:
+                f.write(text)
+
+
 def check_logs(shards, logs, title, bad):
-    bad, rows, fails = list(bad), [], []
+    bad, rows, fails, took = list(bad), [], [], {}
     total = dict.fromkeys(("PASS", "FAIL", "KNOWN", "FIXED", "UNJUDGED"), 0)
     for name, parts in shards.items():
         found = glob.glob(os.path.join(logs, f"kit-logs-behaviour-{name}-*"))
@@ -104,6 +184,7 @@ def check_logs(shards, logs, title, bad):
                 bad.append(f"FAIL shards.stage-missing: shard {name} has no {s} stage")
                 continue
             code, secs = stages[s]
+            took[name] = took.get(name, 0) + secs
             counts = dict.fromkeys(total, 0)
             log = os.path.join(d, f"{s}.log")
             if os.path.exists(log):
@@ -121,7 +202,11 @@ def check_logs(shards, logs, title, bad):
                         + " | ".join(str(counts[k]) for k in total) + " |")
     line = (f"behaviour, {len(shards)} shards: " + ", ".join(f"{total[k]} {k}" for k in total)
             + ("" if not bad else f"; {len(bad)} shard problems"))
-    out = [f"### {title}", "", line, "", "| shard | stage | result | time | " + " | ".join(total) + " |",
+    # Of a run that is whole: a shard that is missing or stopped early says nothing of the others.
+    slow = uneven(took) if not bad else []
+    for l in slow:
+        print(f"::warning title=The shards are uneven::{l}")
+    out = [f"### {title}", "", line, "", *slow, *([""] if slow else []), "| shard | stage | result | time | " + " | ".join(total) + " |",
            "| --- | --- | --- | --- | " + " | ".join("---" for _ in total) + " |"] + rows
     if bad or fails:
         out += ["", "FAIL lines:", "", "```"] + bad + fails + ["```"]
@@ -152,6 +237,9 @@ def main():
         if not bad:
             print(f"PASS shards.partition: {len(universe())} parts in {len(shards)} shards, each in one")
         return 1 if bad else 0
+    if a[:1] == ["even"] and len(a) > 2 and a[1].isdigit():
+        even(int(a[1]), [d for d in a[2:] if d != "--write"], "--write" in a)
+        return 0
     print(__doc__, file=sys.stderr)
     return 2
 

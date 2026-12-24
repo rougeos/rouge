@@ -19,9 +19,8 @@
 # run's exit status is the part's number of failures; a script that stops before its end adds a
 # FAIL line of its own (`stopped`, below). The files run in their names' order
 # (NNN-NAME.sh): a new part takes a free number below 990, which blur holds (it must run last).
-# Its shard is the shortest by measured time (kit/docs/ci.md, "The behaviour shards"); the parts
-# that use our compositor go in shard 2, the one job that fetches it. tests/ci/shards.py check
-# fails a run where a part is in no shard or in two.
+# Its shard is the shortest by measured time (kit/docs/ci.md, "Evening the shards").
+# tests/ci/shards.py check fails a run where a part is in no shard or in two.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 partdir="$kit/packages/components/test/parts"

@@ -221,9 +221,9 @@ def failed(jobs):
 # test jobs appear in the list only once their build has ended, so "every listed arm64 job has ended"
 # is not enough: these
 # must all be there and ended. `behaviour (arm64)` ends after the behaviour shards.
-# Unit and pictures are one job since T152; a run of an older commit has them apart.
+# Unit and pictures were one job from T152 to T1127; a run of an older commit has that one.
 COUNTED = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)",
-           ("unit-pictures (arm64)", ("unit (arm64)", "pictures (arm64)"))]
+           (("unit (arm64)", "pictures (arm64)"), "unit-pictures (arm64)")]
 
 
 def counted_done(jobs):
@@ -232,14 +232,15 @@ def counted_done(jobs):
     b = by.get("build (arm64)")
     if b and b["status"] == "completed" and b["conclusion"] != "success":
         return done("macos (arm64)")  # nothing else on arm64 will run
-    return all(done(n) if isinstance(n, str) else (done(n[0]) or all(done(m) for m in n[1])) for n in COUNTED)
+    return all(done(n) if isinstance(n, str) else all(done(m) for m in n[0]) or done(n[1]) for n in COUNTED)
 
 
 def to_come(jobs):
     """The jobs that count and have not ended: those listed, and those listed only once the build has ended."""
     names = [j["name"] for j in jobs]
     listed = [j["name"] for j in jobs if j["status"] != "completed" and counts(j)]
-    return listed + [n for n in (c if isinstance(c, str) else c[0] for c in COUNTED) if n not in names]
+    later = [n for c in COUNTED for n in ([c] if isinstance(c, str) else [] if c[1] in names else c[0])]
+    return listed + [n for n in later if n not in names]
 
 
 def module(old):

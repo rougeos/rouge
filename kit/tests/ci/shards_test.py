@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""How the behaviour shards are evened, and what says that they are not (shards.py, T1127), over
+parts and logs made here. No container; Python and bash only.
+
+    python3 kit/tests/ci/shards_test.py
+"""
+import contextlib, io, os, re, sys, tempfile, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+sys.path.insert(0, HERE)
+import shards
+
+
+class Shards(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="kit-shards-")
+        self.addCleanup(folder.cleanup)
+        self.kit = folder.name
+        os.makedirs(os.path.join(self.kit, "parts"))
+        for name, value in ("KIT", self.kit), ("PARTS", os.path.join(self.kit, "parts")), ("STANDALONE", {"tasks": "2"}):
+            self.addCleanup(setattr, shards, name, getattr(shards, name))
+            setattr(shards, name, value)
+
+    def part(self, file, *declared):
+        with open(os.path.join(self.kit, "parts", f"{file}.sh"), "w") as f:
+            f.write("".join(f"part {name} {shard}\n" for name, shard in declared) + "run() { true; }\n")
+
+    def logs(self, run, **took):
+        """The logs of RUN: s1={"a": 10}, a line a file; =tasks a stage of its own."""
+        root = os.path.join(self.kit, run)
+        for shard, parts in took.items():
+            d = os.path.join(root, f"kit-logs-behaviour-{shard[1:]}-ARM64")
+            os.makedirs(d)
+            own = {k[1:]: v for k, v in parts.items() if k.startswith("=")}
+            rest = {k: v for k, v in parts.items() if not k.startswith("=")}
+            with open(os.path.join(d, "components.log"), "w") as f:
+                f.write("".join(f"PASS {k}.check: it\nbehaviour.sh: part {k} took {v} s\n" for k, v in rest.items()))
+            with open(os.path.join(d, "stages.tsv"), "w") as f:
+                f.write("".join(f"{k}\t0\t{v}\n" for k, v in [("components", sum(rest.values())), *own.items()]))
+        return root
+
+    def even(self, count, *folders, write=False):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            shards.even(count, folders, write)
+        return said.getvalue()
+
+    def test_the_longest_shard_gives_to_the_new_one_and_nothing_else_moves(self):
+        for name, shard in ("a", 1), ("b", 2), ("c", 2), ("d", 2):
+            self.part(name, (name, shard))
+        said = self.even(3, self.logs("r", s1={"a": 100}, s2={"b": 100, "c": 90, "d": 5, "=tasks": 0}), write=True)
+        self.assertEqual(said, "b: shard 2 to 3 (100 s)\nseconds a shard: 1: 100 to 100, 2: 195 to 95, 3: 0 to 100\n")
+        self.assertEqual(sorted(s for _, s, _ in shards.declarations()), ["1", "2", "2", "2", "3"])
+
+    def test_a_file_run_in_two_shards_is_weighed_in_each_and_moves_apart(self):
+        self.part("many", ("main", 1), ("menus", 1), ("desktop", 2))
+        self.part("other", ("other", 2))
+        self.logs("r", s1={"main, menus, desktop": 60}, s2={"main, menus, desktop": 40, "other": 60})
+        self.assertIn("desktop: shard 2 to 3 (40 s)", self.even(3, os.path.join(self.kit, "r"), write=True))
+        self.assertEqual({p: s for p, s, _ in shards.declarations() if p != "tasks"}, {"main": "1", "menus": "1", "desktop": "3", "other": "2"})
+
+    def test_a_time_is_the_median_of_the_runs(self):
+        self.part("a", ("a", 1))
+        folders = [self.logs(f"r{i}", s1={"a": s}) for i, s in enumerate((10, 12, 300))]
+        self.assertEqual(shards.times(folders), {("parts/a.sh", "1"): 12})
+
+    def test_a_stage_of_its_own_counts_and_does_not_move(self):
+        for name in "a", "b":
+            self.part(name, (name, 1))
+        said = self.even(2, self.logs("r", s1={"a": 50, "b": 40}, s2={"=tasks": 90}))
+        self.assertEqual(said, "seconds a shard: 1: 90 to 90, 2: 90 to 90\n")
+
+    def test_a_part_with_no_time_is_named_and_left(self):
+        self.part("a", ("a", 1))
+        self.part("new", ("new", 1))
+        self.assertIn("no time in these logs, left where they are: new, tasks", self.even(2, self.logs("r", s1={"a": 50})))
+
+    def test_a_shard_over_a_quarter_above_the_median_is_named_and_none_below(self):
+        self.assertEqual(shards.uneven({"1": 700, "2": 740, "3": 690, "4": 780}), [])
+        (line,) = shards.uneven({"1": 780, "2": 1160, "3": 840, "4": 680})
+        self.assertIn("shard 2 took 19m20s, 1.4 times the median of the 4 (13m30s)", line)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
