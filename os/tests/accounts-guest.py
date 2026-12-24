@@ -254,13 +254,15 @@ def log_entries(text):
 
 
 def ops_log(start=0):
-    """The service's log from byte `start` on."""
+    """The service's log from byte `start` on; a line still being written is
+    for the next time."""
     try:
         with open(OPS_LOG, "rb") as f:
             f.seek(start)
-            return f.read()
+            text = f.read()
     except FileNotFoundError:
         return b""
+    return text[:text.rfind(b"\n") + 1]
 
 
 def cmd_requests(start):
@@ -269,7 +271,6 @@ def cmd_requests(start):
     no end yet, as [started, op, user]. The host judges the times: the log is
     in memory and goes with the machine."""
     text = ops_log(start)
-    text = text[:text.rfind(b"\n") + 1]  # a line still being written is for the next time
     ends, begun = [], {}
     for e in log_entries(text.decode("utf-8", "replace")):
         if isinstance(e, str):
@@ -290,14 +291,28 @@ def cmd_requests(start):
 
 def journal_of_slow():
     """The lines in which the service names a slow request (os/accounts/src/slow.rs)."""
-    out = subprocess.run(["sh", "-c", "journalctl --sync; journalctl -b -u rouge-accounts -p warning -o cat --no-pager"],
-                         capture_output=True, text=True, timeout=30).stdout
+    out = subprocess.run(["sh", "-c", "journalctl --sync && journalctl -b -u rouge-accounts -p warning -o cat --no-pager"],
+                         capture_output=True, text=True, timeout=10, check=True).stdout
     return [line for line in out.splitlines() if ": slow, " in line]
 
 
-def unsaid(log, journal):
-    """What is wrong with those lines: each request of `log` over the limit in
-    its entry has one, and no other has."""
+def unsaid():
+    """What is wrong with those lines. Both logs are read again before it
+    counts: a request can end between the two readings."""
+    for pause in (0, 1, 1, 1):
+        time.sleep(pause)
+        try:
+            wrong = differ(ops_log().decode("utf-8", "replace"), journal_of_slow())
+        except subprocess.SubprocessError as e:
+            wrong = [f"the journal was not read: {e} {e.stderr or ''}"]
+        if not wrong:
+            break
+    return wrong
+
+
+def differ(log, journal):
+    """Each request of `log` over the limit in its entry has a line in
+    `journal`, and no other has."""
     want = collections.Counter(f'"{e["op"]}" "{e["user"]}": slow, {e["seconds"]:.1f} s (limit {e["limit"]} s)' for e in log_entries(log)
                                if isinstance(e, dict) and e.get("limit") and e["seconds"] > e["limit"])
     said = collections.Counter(": ".join(line.split(": ")[:2]) for line in journal)
@@ -3488,7 +3503,7 @@ def main():
         res = cmd_empty_records()
     elif cmd == "requests":
         res = cmd_requests(int(args[0]))
-        res["unsaid"] = unsaid(ops_log().decode("utf-8", "replace"), journal_of_slow())
+        res["unsaid"] = unsaid()
     elif cmd == "space":
         res = space()
     elif cmd == "probe-report":

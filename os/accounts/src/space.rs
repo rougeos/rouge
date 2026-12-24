@@ -924,10 +924,12 @@ pub fn allocate_while(f: &File, from: u64, to: u64, stop: &dyn Fn() -> bool) -> 
 const SETTING_ASIDE: &str = "setting space aside";
 
 fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
-    // SAFETY: fallocate on an open descriptor; mode 0 allocates.
-    if timed(SETTING_ASIDE, || unsafe { libc::fallocate(f.as_raw_fd(), 0, at as libc::off_t, len as libc::off_t) }) != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
+    // SAFETY: fallocate on an open descriptor; mode 0 allocates. Its error is
+    // read inside the step, whose end makes calls of its own.
+    timed(SETTING_ASIDE, || match unsafe { libc::fallocate(f.as_raw_fd(), 0, at as libc::off_t, len as libc::off_t) } {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    })?;
     CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     Ok(())
 }

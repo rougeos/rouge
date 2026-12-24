@@ -79,11 +79,11 @@ pub fn taken() -> Steps {
     v
 }
 
-/// Of the steps of threads that ran side by side and were waited for, those of
-/// the longest one are this thread's.
-pub fn waited(threads: Vec<Steps>) {
-    let longest = threads.into_iter().max_by_key(|s| s.iter().map(|(_, t)| *t).sum::<Duration>());
-    longest.into_iter().flatten().for_each(|(s, t)| count(s, t));
+/// Of threads that ran side by side and were waited for, each with the time it
+/// took, the steps of the one that took longest are this thread's.
+pub fn waited(threads: Vec<(Duration, Steps)>) {
+    let longest = threads.into_iter().max_by_key(|(took, _)| *took);
+    longest.into_iter().flat_map(|(_, steps)| steps).for_each(|(s, t)| count(s, t));
 }
 
 /// The steps for ops.log, in seconds.
@@ -148,6 +148,12 @@ mod tests {
     }
 
     #[test]
+    fn the_error_of_a_call_inside_a_step_is_its_own() {
+        let e = std::thread::spawn(|| crate::sys::syncfs(-1)).join().unwrap().unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(libc::EBADF));
+    }
+
+    #[test]
     fn a_wait_for_a_lock_is_a_step_and_a_poisoned_one_is_taken_over() {
         let m = Mutex::new(7);
         assert!(std::thread::scope(|sc| sc.spawn(|| { let _g = m.lock().unwrap(); panic!("poisons it") }).join()).is_err());
@@ -158,7 +164,8 @@ mod tests {
 
     #[test]
     fn of_threads_side_by_side_the_longest_counts() {
-        waited(vec![vec![("a", s(5))], vec![("a", s(3)), ("b", s(4))], vec![]]);
+        // By the clock: the first has more time under a name.
+        waited(vec![(s(9), vec![("a", s(9))]), (s(20), vec![("a", s(3)), ("b", s(4))]), (s(1), vec![])]);
         assert_eq!(taken(), [("b", s(4)), ("a", s(3))]);
         waited(vec![]);
         assert!(taken().is_empty());

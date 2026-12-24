@@ -602,28 +602,32 @@ fn op_signout_all(_req: &Value) -> R {
         }
     }
     let budget = space::settings().shrink_budget.min(space::SIGNOUT_ALL_BUDGET);
-    let (results, steps): (Vec<(String, R)>, Vec<slow::Steps>) = std::thread::scope(|sc| {
+    let (results, threads): (Vec<(String, R)>, Vec<(std::time::Duration, slow::Steps)>) = std::thread::scope(|sc| {
         let hs: Vec<_> = users
             .iter()
             .map(|u| {
                 // Despite NeedsRepair: such a user may be signed in with the
                 // recovery key (crash re-check, finding 4).
-                let job = move || (with_user_as(u, true, || signout_locked(u, budget)), slow::taken());
+                let job = move || {
+                    let t0 = Instant::now();
+                    let r = with_user_as(u, true, || signout_locked(u, budget));
+                    (r, (t0.elapsed(), slow::taken()))
+                };
                 (u.clone(), std::thread::Builder::new().spawn_scoped(sc, job))
             })
             .collect();
         hs.into_iter()
             .map(|(u, h)| {
-                let (r, steps) = match h {
-                    Ok(h) => h.join().unwrap_or_else(|_| (Err("the sign-out panicked".into()), vec![])),
+                let (r, took) = match h {
+                    Ok(h) => h.join().unwrap_or_else(|_| (Err("the sign-out panicked".into()), Default::default())),
                     // No thread: done here, in turn.
-                    Err(_) => (with_user_as(&u, true, || signout_locked(&u, budget)), vec![]),
+                    Err(_) => (with_user_as(&u, true, || signout_locked(&u, budget)), Default::default()),
                 };
-                ((u, r), steps)
+                ((u, r), took)
             })
             .unzip()
     });
-    slow::waited(steps);
+    slow::waited(threads);
     let (mut out, mut failed, mut lost) = (Vec::new(), Vec::new(), Vec::new());
     for (u, r) in results {
         match r {

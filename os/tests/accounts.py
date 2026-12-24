@@ -1643,8 +1643,9 @@ CT_TITLES = {
             "user inside and ignores SIGTERM, one as root inside); the sign-out succeeds, no process of the account's "
             "ID or range is left, the folder is closed"),
     "CT7": ("An account with container storage is wiped, and its range given to no one this boot", "with an image "
-            "and a running container, the wipe succeeds and leaves no process of its ID or range; its lines leave "
-            "both files; after a restart of the service, an account created gets neither its ID nor its range"),
+            "and a running container, the wipe succeeds and leaves no process of its ID or range, and the journal "
+            "names it as slow (its programs have 5 s to end); its lines leave both files; after a restart of the "
+            "service, an account created gets neither its ID nor its range"),
     "CT8": ("The service's own operations on a folder holding subordinate IDs' files", "a sign-out (its shrink) and a "
             "sign-in (its space steps) succeed; the layer's file keeps its IDs; the image still runs"),
     "CT9": ("The service fails closed on its two files and its list of given IDs", "at a creation's first step "

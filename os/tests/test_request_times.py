@@ -9,6 +9,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -84,9 +85,29 @@ class Machine(unittest.TestCase):
         ops = log((1, "signin", "u1", 1.1), (2, "create", "u2", 34.12), (3, "signout", "u1", 5.04), (4, "signout", "u1", 0.1))
         create = '"create" "u2": slow, 34.1 s (limit 7 s): waiting for the space lock 30.6 s, other 3.5 s'
         signout = '"signout" "u1": slow, 5.0 s (limit 5 s): ending the programs 5.0 s, other 0.0 s'
-        self.assertEqual(guest.unsaid(ops, [create, signout]), [])
-        self.assertEqual(guest.unsaid(ops, [create]), ['not in the journal: "signout" "u1": slow, 5.0 s (limit 5 s)'])
-        self.assertEqual(guest.unsaid(ops, [create, signout, signout]), ['in the journal only: "signout" "u1": slow, 5.0 s (limit 5 s)'])
+        self.assertEqual(guest.differ(ops, [create, signout]), [])
+        self.assertEqual(guest.differ(ops, [create]), ['not in the journal: "signout" "u1": slow, 5.0 s (limit 5 s)'])
+        self.assertEqual(guest.differ(ops, [create, signout, signout]), ['in the journal only: "signout" "u1": slow, 5.0 s (limit 5 s)'])
+
+    def test_a_request_that_ends_between_the_two_readings_is_no_fault(self):
+        self.write(log((1, "create", "u2", 34.12), (2, "signin", "u1", 40.0))[:-1])  # the last line is still being written
+        said = ['"create" "u2": slow, 34.1 s (limit 7 s): other 34.1 s']
+        missing = ['not in the journal: "create" "u2": slow, 34.1 s (limit 7 s)']
+        for readings, result in ([said], []), ([[], [], [], said], []), ([[]] * 4, missing):
+            with self.subTest(readings), mock.patch.object(guest.time, "sleep"), \
+                    mock.patch.object(guest, "journal_of_slow", side_effect=readings) as journal:
+                self.assertEqual(guest.unsaid(), result)
+                self.assertEqual(journal.call_count, len(readings))
+
+    def test_a_journal_that_cannot_be_read_is_not_an_empty_one(self):
+        d = os.path.dirname(guest.OPS_LOG)
+        with open(f"{d}/journalctl", "w") as f:
+            f.write("#!/bin/sh\n[ $1 = --sync ] || { echo no journal >&2; exit 1; }\n")
+        os.chmod(f"{d}/journalctl", 0o755)
+        with mock.patch.object(guest.time, "sleep"), mock.patch.dict(os.environ, PATH=f"{d}:{os.environ['PATH']}"):
+            wrong = guest.unsaid()
+        self.assertEqual(len(wrong), 1)
+        self.assertIn("no journal", wrong[0])
 
     def test_what_the_journal_does_not_say_fails(self):
         self.write(log((1, "signin", "u1", 1.1)))
