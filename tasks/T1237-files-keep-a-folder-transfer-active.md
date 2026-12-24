@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:03Z
+updated: 2026-12-24T05:06Z
 parent: T797
 ---
 
@@ -24,3 +24,7 @@ Give one request the lifetime of the whole operation. Start with the current que
 ## Log
 
 - 2026-12-24T05:03Z started
+- 2026-12-24T05:05Z One promise can keep the existing work and Quit handling active through the last check. A refusal clears all meter samples, which correctly drops unpublished regular-file bytes but also loses earlier successful writes.
+  - Testing the same queue with controlled child boundaries, then the smallest internal way to report cumulative writes independently of optional progress.
+- 2026-12-24T05:06Z Tests alone on 3becc92a1 passed work retention and delayed Finish Then Quit. They reproduced two missing counts on Linux arm64. A full disk showed zero instead of 100 already committed bytes. A failed final check showed zero instead of 305 without a progress callback.
+  - The proposed internal signal belongs on the attempt result, independent of polling. A retry starts with the last confirmed count and a fresh rate history.

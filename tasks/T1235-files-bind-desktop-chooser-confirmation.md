@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:04Z
+updated: 2026-12-24T05:07Z
 blocked: Waiting for the next shared Kit verification on both Linux architectures and landing.
 parent: T948
 ---
@@ -38,3 +38,5 @@ Use the real Kit input and window code with a recording host and generated choic
   - Normal Kit routing separates the windows. A view must bind its handler to the same chooser it draws. The public input guard checks the active gesture and has no window argument.
 - 2026-12-24T05:04Z Signed and verified d6af6c8f1 on 3becc92a1. Sent to Kit for the next shared tree. The excluded Linux case needs a missing image decoder. T659 and the installed desktop trial remain separate.
 - 2026-12-24T05:04Z blocked: Waiting for the next shared Kit verification on both Linux architectures and landing.
+- 2026-12-24T05:07Z Read whole and taken by the kit coordinator at d6af6c8f1, in the next tree.
+- 2026-12-24T05:07Z Kit has picked d6af6c8f1. The complete Apps tree in the next combined branch at 016aeb9ec matches the reviewed change. Both Linux checks still pending.
