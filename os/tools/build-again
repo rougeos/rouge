@@ -259,14 +259,15 @@ def compare(main, again, out):
         return os.path.join(cache, "cas", "objects", contents[:2], contents[2:])
 
     def artifacts(cache):
-        found = {}
-        for folder, _, files in os.walk(os.path.join(cache, "artifacts", "refs")):
+        """{(the element's folder, strong key): Artifact}: two elements can have one key."""
+        found, refs = {}, os.path.join(cache, "artifacts", "refs")
+        for folder, _, files in os.walk(refs):
             for f in files:
                 a = artifact_pb2.Artifact()
                 with open(os.path.join(folder, f), "rb") as ref:
                     a.ParseFromString(ref.read())
                 if a.build_success:
-                    found[a.strong_key] = a
+                    found[os.path.relpath(folder, refs), a.strong_key] = a
         return found
 
     def properties(node):
@@ -301,7 +302,7 @@ def compare(main, again, out):
     with open(os.path.join(out, "elements.json")) as f:
         elements = json.load(f)
     for key, name in elements:
-        a, b, image = theirs.get(key), ours.get(key), os.path.join(out, "main-images", name.replace("/", "-"))
+        a, b, image = theirs.get((refdir(name), key)), ours.get((refdir(name), key)), os.path.join(out, "main-images", name.replace("/", "-"))
         fetched = os.path.isdir(image)
         if b is None or not (fetched or a):
             result[name] = {"missing": "the new artifact" if fetched or a else "main's"}
@@ -349,6 +350,21 @@ def built(log):
     found = [m.groups() for m in map(DONE.search, log.splitlines()) if m]
     return ({e: int(h) * 3600 + int(m) * 60 + int(s) for h, m, s, what, e in found if what == "build"},
             {e for *_, what, e in found if what == "pull"})
+
+
+def refdir(name):
+    """The folder of an element's refs under BuildStream's artifacts/refs."""
+    project = "freedesktop-sdk" if name.startswith(FDSDK) else "rouge"
+    return f"{project}/{os.path.splitext(name.split(':')[-1].replace('/', '-'))[0]}"
+
+
+def incomplete(result, broken, keys):
+    """result, with each element of keys, {name: key}, that own-cache left out
+    as incomplete (its incomplete.json) marked as not comparable."""
+    for name, key in keys.items():
+        if gone := broken.get(f"{refdir(name)} {key}"):
+            result[name] = {"missing": f"part of main's artifact ({', '.join(gone[:3])}{', ...' if len(gone) > 3 else ''})"}
+    return result
 
 
 def report(elements, result, seconds, pulled=()):
@@ -503,7 +519,8 @@ def build_and_compare(tree, arch, out, main_run):
     if not build:
         raise Stop("nothing of main's to compare with: no artifact at the present keys")
     with open(os.path.join(out, "keys"), "w") as f:
-        f.write("".join(keys[n] + "\n" for n in held))
+        # Not only those held: own-cache says what an incomplete one lacks.
+        f.write("".join(keys[n] + "\n" for n in names))
     run(os.path.join(HERE, "own-cache"), "export-keys", os.path.join(out, "main"), os.path.join(out, "keys"))
 
     if held:
@@ -531,6 +548,9 @@ def build_and_compare(tree, arch, out, main_run):
     run("podman", "run", "--rm", "-v", f"{cache}/buildstream:/again:ro", "-v", f"{os.path.realpath(out)}:/out",
         "-v", f"{os.path.realpath(__file__)}:/build-again:ro", image, "python3", "/build-again", "compare", "/out/main/buildstream", "/again", "/out")
     result = read(os.path.join(out, "compare.json"))
+    broken = os.path.join(out, "main", "incomplete.json")
+    if os.path.exists(broken):
+        incomplete(result, read(broken), keys)
     with open(os.path.join(out, "build.log"), errors="replace") as f:
         lines, same = report(elements, result, *built(f.read()))
     for name, r in result.items():
@@ -606,7 +626,9 @@ def merge(out, files):
 
 def self_test():
     import io
+    import runpy
     import tempfile
+    import types
     fails = 0
 
     def expect(what, got, want):
@@ -707,6 +729,44 @@ def self_test():
            "[18:33:07][00:00:03][ab12cd34][    pull:freedesktop-sdk.bst:components/a.bst ] SUCCESS freedesktop-sdk/components-a/ab12cd34-pull.20261223-183307.log\n"
            "[18:33:07][00:00:03][ab12cd34][    pull:freedesktop-sdk.bst:components/b.bst ] SKIPPED Pull\n")
     expect("what a log says was built and pulled", built(log), ({"kernel/linux.bst": 4953}, {"freedesktop-sdk.bst:components/a.bst"}))
+
+    own_cache = runpy.run_path(os.path.join(HERE, "own-cache.py"))
+
+    def digest(h=""):
+        return types.SimpleNamespace(hash=h)
+
+    def art(key="k", files="d0", log="l0"):
+        return types.SimpleNamespace(strong_key=key, build_success=True, files=digest(files), public_data=digest("p0"),
+                                     low_diversity_meta=digest(), high_diversity_meta=digest(),
+                                     logs=[types.SimpleNamespace(name="build.log", digest=digest(log))])
+
+    def folder(files=(), folders=()):
+        def named(pairs):
+            return [types.SimpleNamespace(name=n, digest=digest(h)) for n, h in pairs]
+        return types.SimpleNamespace(files=named(files), directories=named(folders))
+    folders = {"d0": folder([("a", "f0")], [("sub", "d1")]), "d1": folder([("b", "f1")])}
+
+    def picked(refs, *gone):
+        obj = own_cache["obj"]
+        there = {obj(digest(h)) for h in ("d0", "d1", "f0", "f1", "p0", "l0", "l1") if h not in gone}
+        taken, wanted, broken = own_cache["pick"](refs, {"k", "other"}, there.__contains__, lambda o: folders[o.split("/")[2]])
+        return taken, len(wanted), broken
+    two = {"rouge/a/k": art(), "rouge/b/other": art("other", "", "l1")}
+    expect("whole artifacts are copied", picked(two), (["rouge/a/k", "rouge/b/other"], 7, {}))
+    for gone, what in (("f1", "file /sub/b (f1)"), ("d1", "folder /sub (d1)"), ("l0", "log build.log (l0)")):
+        expect(f"without its {what.split()[0]} an artifact is left out and named, the other copied", picked(two, gone),
+               (["rouge/b/other"], 2, {"rouge/a k": [what]}))
+    expect("two elements with one key: the one that lacks its log is left out", picked({"rouge/a/k": art(), "rouge/z/k": art(log="l1")}, "l1"),
+           (["rouge/a/k"], 6, {"rouge/z k": ["log build.log (l1)"]}))
+    expect("an element with another whole ref is not named", picked({"rouge/a/k": art(), "rouge/a/weak": art(log="l1")}, "l1"),
+           (["rouge/a/k"], 6, {}))
+
+    expect("an element's refs", [refdir("kit/node-host.bst"), refdir(FDSDK + "components/_private/x.bst")],
+           ["rouge/kit-node-host", "freedesktop-sdk/components-_private-x"])
+    marked = incomplete({}, {"rouge/e k": ["log build.log (l0)"]}, {"e.bst": "k", "f.bst": "k"})
+    expect("left out as incomplete is red and says what is missing", report([["k", "e.bst"]], marked, {})[0],
+           ["e.bst: NOT COMPARED: part of main's artifact (log build.log (l0)) is missing"])
+    expect("another element with that key is not marked", list(marked), ["e.bst"])
 
     good = {"files": 1, "links": 1, "folders": 1, "lines": [], "same": True, "same_log": False}
 

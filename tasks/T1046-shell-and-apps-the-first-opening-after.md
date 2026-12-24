@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:38Z
+updated: 2026-12-24T06:36Z
 blocked: the readings on the test PC (T808, step 5) and on the laptop, each with the three folders of kept programs removed
 ---
 
@@ -57,3 +57,12 @@ This waits for T808's step 5. A real graphics card compiles its own programs, an
   - On the software driver the driver's folder held 88 files, 2.4 MB, after 37 parts of the checks, and the renderer's own 2 files of 224 bytes. So there the driver's folder is all of it. This says nothing about a real card.
 - 2026-12-23T23:38Z When T756's second half lands, each app of the image has its own XDG_CACHE_HOME (~/apps/<id>/cache), so its own mesa_shader_cache and rune/pipeline-cache, and no longer the shared ones. Read from the code; not measured.
   - Whatever compiles ahead then has to do it in each app's folder too. The desktop's own program has no such folder and keeps using ~/config/cache.
+- 2026-12-24T06:24Z The laptop has an image with the launcher (b6fe0bf4). The Mac coordinator has the commands: the launcher's table once, then its first opening after a start of the session, five times with the kept programs removed and five with them kept, in turn. The two folders are there on the image: mesa_shader_cache and rune, under config/cache.
+  - The bar's waits and the lock screen are not in it: there is no script for them on a real machine yet.
+- 2026-12-24T06:33Z Two more programs that are compiled at their first use, read on the test PC's graphics card with nothing kept (T1123): the renderer's own first blur 66 ms, and a blur that moves with its window 78 ms (1.5 with kept programs). Nobody meets the second one yet: only two prototype pages move something with a blur in it.
+  - Whatever is decided here covers both.
+- 2026-12-24T06:36Z Read on the laptop's graphics card by the Mac coordinator (desktop b6fe0bf4, 2560 x 1600 at 60 Hz), the first opening of the launcher after a start of the session, five and five in turn:
+  - kept programs removed: 25.3 to 33.2 ms, the middle one 33.0;
+  - kept: 18.0 to 38.3, the middle one 23.3. The aim was 100 ms with them removed.
+  - The desktop's program draws its own first frame later with them removed: 478 ms after its start against 190 (middle values). The whole start of the session took about 2.9 s both ways.
+  - Still open on the laptop: how long the bar stands still, and the lock screen. The test PC's reading is to come.

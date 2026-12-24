@@ -13,6 +13,9 @@
 mod client;
 mod mounts;
 mod procs;
+// Its steps are taken in the shared files too; the limits are the new service's.
+#[cfg_attr(feature = "homed", allow(dead_code))]
+mod slow;
 mod util;
 
 #[cfg(feature = "homed")]
@@ -46,6 +49,8 @@ mod subid;
 mod sys;
 #[cfg(not(feature = "homed"))]
 mod userdb;
+#[cfg(not(feature = "homed"))]
+mod volume;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

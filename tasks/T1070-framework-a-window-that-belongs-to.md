@@ -1,12 +1,11 @@
 ---
 id: T1070
 title: Framework — a window that belongs to another program's window, for the file dialogs
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:09Z
-blocked: Waits for the kit coordinator: the renderer's patch goes into the next pin, and kit/t1070-leaves lands in the same commit. Nothing is left to do for the agent.
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -105,3 +104,9 @@ A store app cannot open or save any file until these dialogs are there (tried on
 - 2026-12-24T02:26Z checked: Under our compositor: the dialog stands over the asking window, holds it when it is modal, and lets go when it closes, is taken away by its app, or its app ends; each seen to fail without its line
 - 2026-12-24T02:26Z On main in fc011304b): a window over another app's window, for the file dialogs. The dialog's hold and its letting go are the compositor's, checked there. Left: two dialogs for two apps at once, which needs T820's next step.
 - 2026-12-24T04:09Z blocked: Waits for the kit coordinator: the renderer's patch goes into the next pin, and kit/t1070-leaves lands in the same commit. Nothing is left to do for the agent.
+- 2026-12-24T05:05Z On main in b3f435226, all four items; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). It closes when Files has served one dialog with it (T659).
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in b3f435226; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). Files' own use of it is T659.

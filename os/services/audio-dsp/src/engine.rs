@@ -160,9 +160,17 @@ pub trait SignalPathBackend {
     /// Immediately halt hardware playback PCM (`SNDRV_PCM_IOCTL_DROP`).
     fn drop_hw_playback(&mut self) -> Result<(), String>;
 
-    /// Write one period (`period_frames * channels` `i32` samples) to hardware playback
+    /// Write one verified [`ProcessedBlock`] period to hardware playback
     /// before `block_deadline_ns` (`CLOCK_BOOTTIME`).
-    fn write_hw_period(&mut self, buf: &[i32], block_deadline_ns: u64) -> Result<(), PcmWriteError>;
+    fn write_hw_period(
+        &mut self,
+        block: &ProcessedBlock<'_>,
+        block_deadline_ns: u64,
+    ) -> Result<(), PcmWriteError>;
+
+    /// Write one period of digital zeros (grant prefill) to hardware playback
+    /// before `block_deadline_ns` (`CLOCK_BOOTTIME`).
+    fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError>;
 
     /// Query live hardware playback state (`RUNNING`) and queued delay in frames (`F5`, `P2`).
     fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String>;
@@ -233,19 +241,25 @@ impl EngineState {
     /// Unified fail-safe release (`F1`, `F2`, `F6`, `R2`, `R8`): revokes lease (`write 0`) and
     /// drops `hw_pcm` FIRST; drops loopback capture on every non-silence release (`R2`); updates
     /// `last_rate_shift_raw` cache ONLY when `set_rate_shift_ppm(0)` succeeds (`R8`).
+    /// Propagates any revoke or PCM drop error (preserving revoke error first) so the service
+    /// exits non-zero rather than starting a new grant over un-dropped frames.
     fn release_lease_and_drop<B: SignalPathBackend>(
         &mut self,
         backend: &mut B,
         limiter: &mut SpeakerLimiter,
         drop_capture: bool,
     ) -> Result<(), String> {
-        let mut revoke_err = None;
+        let mut first_err: Option<String> = None;
         if self.granted {
             match backend.revoke_lease() {
                 Ok(()) => self.granted = false,
-                Err(e) => revoke_err = Some(e),
+                Err(e) => first_err = Some(e),
             }
-            let _ = backend.drop_hw_playback();
+            if let Err(e) = backend.drop_hw_playback() {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
             self.last_grant_ns = 0;
             self.last_trim_ns = 0;
             self.grant_sleeps = None;
@@ -257,11 +271,15 @@ impl EngineState {
             }
         }
         if drop_capture && self.loopback_running {
-            let _ = backend.drop_loopback_capture();
+            if let Err(e) = backend.drop_loopback_capture() {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
             self.loopback_running = false;
         }
-        limiter.reset_state();
-        match revoke_err {
+        limiter.reset();
+        match first_err {
             Some(e) => Err(e),
             None => Ok(()),
         }
@@ -368,7 +386,6 @@ fn run_signal_path_loop<B: SignalPathBackend>(
 
     let mut in_buf = vec![0i32; block_samples];
     let mut out_buf = vec![0i32; block_samples];
-    let zero_buf = vec![0i32; block_samples];
 
     loop {
         if backend.stop_requested() {
@@ -388,6 +405,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
 
         if !st.loopback_running {
             backend.prepare_and_start_loopback_capture()?;
+            limiter.reset();
             st.loopback_running = true;
         }
 
@@ -464,10 +482,10 @@ fn run_signal_path_loop<B: SignalPathBackend>(
 
         let starting_new_grant = !st.granted;
         if starting_new_grant {
-            limiter.reset_state();
+            limiter.reset();
         }
 
-        let block: ProcessedBlock = limiter
+        let block: ProcessedBlock<'_> = limiter
             .process_block(&in_buf, &mut out_buf)
             .map_err(|e| format!("limiter processing failed: {e}"))?;
         st.stats.blocks_processed = st.stats.blocks_processed.saturating_add(1);
@@ -539,7 +557,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                     prefill_aborted = true;
                     break;
                 }
-                if let Err(err) = backend.write_hw_period(&zero_buf, block_deadline_ns) {
+                if let Err(err) = backend.write_hw_zero_period(block_deadline_ns) {
                     match handle_hw_write_error(err, backend, limiter, st)? {
                         WriteRecovery::Stop => return Ok(()),
                         WriteRecovery::Continue => {
@@ -578,7 +596,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             continue;
         }
 
-        match backend.write_hw_period(&out_buf, block_deadline_ns) {
+        match backend.write_hw_period(&block, block_deadline_ns) {
             Ok(()) => st.record_healthy_step(),
             Err(err) => match handle_hw_write_error(err, backend, limiter, st)? {
                 WriteRecovery::Stop => return Ok(()),

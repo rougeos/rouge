@@ -150,7 +150,9 @@ T726 and T727 cover a move on one volume without replacing an existing file. T84
 
 **Open (Q521, T881).** After a crash, Files may have published a destination just before it stopped. A missing completion record leaves the outcome uncertain. Should the recovery report identify the source and destination of each affected transfer, or give only counts by operation? Keeping names in the private window database helps a person check the result but can leave names in backups.
 
-Cross-volume source removal remains open.
+**Open in Q534 (T1297).** When someone moves a file from Home to another disk, should Files put the original in Trash, ask first, remove it permanently or offer Copy Instead? Trash gives a way back but leaves the space in use. For now a move between volumes is refused. The person can request a copy separately.
+
+In T1295 the byte count reached the file size before the destination name existed. Moving the destination folder during the copy left the new file in that folder at its new location. Editing the copy before Files received the result changed the contents while preserving the identity, size, permissions and modification time. None of those observations alone establishes that the original can be removed.
 
 ### Choosing a destination
 
@@ -177,6 +179,8 @@ T1175 simulated folder creation. T1182 repeated the walk on Btrfs and ext4 with 
 With an explicit restore key in T737, a different item at the exact same path inherited the selection. Even a folder replacing a file was highlighted. Restoring the highlight did not open the item or change it.
 
 An edit in place can preserve the highlight. Some editors replace the item on save, which clears it. Do not assume every volume offers persistent identifiers. T785 covers older saved windows without enough evidence, large selections and checking the parent as well as the item. The desktop handoff of window keys remains open in T423 and T426.
+
+**Open in Q535 (T1428).** In an open window, a refresh can leave a different item with the same name highlighted (T1424). Should the highlight follow the same rule as on reopening? This choice concerns the refreshed listing. While the old listing is stale, Open should never enter a replacement directory.
 
 **Open for Back and Forward (Q528, T1052).** Returning to a folder in the same window can select a different item at the saved name and remember that replacement on the next launch. In T1049 even a folder replacing a file inherited its highlight. Checking the original identities kept four of seven selected items in a mixed folder. A large selection of 12,000 took a median 16 ms to confirm in a warm local trial. The window could show the folder before highlighting the items.
 
@@ -224,9 +228,13 @@ The owner also suggested keeping removed apps visible when the person chose to k
 
 The OS plan (T770) keeps data, configuration and state for an app removed on its own. It removes the program, menu entry, permissions, cache and temporary files. Files sends the choice to the platform. It never infers permission to delete data from a missing size.
 
-**Planned handoff to the apps service (T818, T807).** The question belongs to the app the person selected. Files closes it if the selection changes or the app disappears. On confirmation the service checks the app ID, source, installation location and the opaque installation identifier. An update keeps that identifier. A reinstall gets a new one, even within the same second. The installation date is for display only.
+**Planned handoff to the apps service (T818, T1258, T1265).** The question belongs to the app the person selected. Files closes it when the selection changes or the app disappears. Before sending a choice, check the account, app ID, source and every installed branch. Stable and beta versions can share one data folder. Kit’s `installationsOf` supplies the complete set of installation identifiers. Updates keep them and a reinstall changes them. The date is only for display.
 
-If the service reports a change, refresh the list and ask again. If the reply is lost, refresh before offering another action. Never repeat the removal automatically. For an app with no installation record the service can remove the program and keep the data. A request to remove both must leave both intact and explain why. This differs from an unknown data size, which still permits both choices for a recorded installation.
+Files cannot offer removal when it cannot rule out a built-in copy or Kit cannot supply the whole set. An older service that omits the other branches leaves the set unknown. Even an app installed from the terminal can have an installation identifier without a separate record linking it to its saved data. In that case only removing the program and keeping the data is possible. An unknown data size alone does not rule out either choice.
+
+**Service trial (T516, T1299, T1301).** The service checks the whole set again when the job runs. If it has changed, refresh and ask again. The current Remove operation always keeps data. A request to remove both must leave both intact until the platform can carry out that choice (T770).
+
+An accepted request can still fail. In a two-window trial with a simulated service, treating acceptance as completion allowed three requests for one pending job. Share pending work across Files windows for that app. Match completion by the job identifier. After a lost answer, refresh the inventory and report what is currently installed. A completed job for the same app alone cannot confirm the request. Never repeat removal automatically.
 
 The [app model](03-app-model.md) separates the installed program from the folder holding its data. Directory names alone cannot tell Files which apps are installed. This proposal leaves the Home limit on requests from other apps unchanged.
 
@@ -321,6 +329,8 @@ Check two windows on the same folder, Back and Forward, revisiting from the side
 ## Open
 
 - **Thumbnail budget (T524, T758, T934, T938).** With a 30 MiB test database and a 4:3 image at 2×, Files could keep 9,392 list thumbnails or 268 large icons. In a separate test with a 2 MiB allowance for compressed images, protecting space for the list kept all 60 list thumbnails and 39 large icons. Keeping only the most recently used images left 41 large icons and no list thumbnails. Returning to the full list took 46 ms with protection and 233 ms without. These are medians of three trials in temporary storage with generated JPEGs. The proposed starting limit is 32 MiB including overhead, with up to a quarter protected for the list and unused space available to either view. The limit and reuse by Quick Look remain open.
+  - T1433 tried the full 32 MiB with the index included. List and Large Icons together occupied about 26.4 MiB for 480 generated pictures. With List protected, returning to Large Icons after 0, 60 or 240 selections in Columns required 0, 97–98 or 480 new decodes. Reading all 480 grid pictures took 248, 556 or 1,633 ms respectively.
+  - Evicting older Columns pictures first kept all 480 grid pictures and took 244 ms on the last return. The cost appeared on an immediate revisit in Columns. Only 31 of 240 pictures could be reused there, down from 170. After reading both listings again, either rule retained 31. These are three-run medians on arm64 in temporary memory-backed storage with simulated scrolling. Which view gets priority remains open.
 - **Thumbnail removal (Q525, T939).** A cached picture can remain after the original disappears. The current proposal drops the entry when Files learns the original was deleted or access was revoked. Temporary absence, such as an unplugged drive, would leave the entry subject to ordinary eviction. The existing check before display applies either way.
 - **Folder views (T637, Q507).** [Compare the options](#folder-sort-options) for how long a local sort should last and what a person can explicitly save as a default.
 

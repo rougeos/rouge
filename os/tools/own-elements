@@ -43,6 +43,10 @@
 #              x86_64 or aarch64, or named below as not compared, with the
 #              reason. In no group, nobody would ever know whether it comes
 #              out the same.
+#           3. at the one commit of our own repository, if it is built from
+#              it: the desktop, the framework, its apps and the portal speak
+#              to each other, and one left behind goes unseen (task T1292). A
+#              hardware variant's own elements move by themselves.
 #           Exit 1 with the names.
 set -euo pipefail
 if [ "${1:-}" = check ]; then
@@ -52,10 +56,11 @@ if [ "${1:-}" = check ]; then
   # elements are its own job's, which keeps its kernel and its build tools
   # only (os/docs/hardware-variant.md), and no check covers them;
   # test/cargo-vendor.bst and test/build-again-plant.bst are in no image, and
-  # the second must come out different each time; the two parts of
+  # the second must come out different each time; the three parts of
   # delivery/repo.bst are in it.
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
-    -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$')
+    -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
+    -e '^delivery/files-trial\.bst$')
   # Not cached: what composes an image.
   uncached=(-e '^oci/')
   # Not compared: what an image is made from (its files are compared in the
@@ -74,9 +79,11 @@ if [ "${1:-}" = check ]; then
   grouped="$(for a in x86_64 aarch64; do for w in kernel node rust image; do "$0" "$a" rouge own "again-$w"; done; done | sort -u)"
   refuse "cache list" "$(left "${cached}" "${uncached[@]}")"
   refuse "group of the reproducibility check" "$(left "${grouped}" "${uncompared[@]}")"
+  pins="$(cd "${here}/../elements" && grep -r -A3 --exclude-dir=variants 'url: github:rougeos/rouge\.git' . | sed -n 's#^\./\(.*\.bst\)-  ref: #\1 #p' | sort -k2)"
+  [ "$(cut -d' ' -f2 <<<"${pins}" | sort -u | grep -c .)" = 1 ] || { echo "own-elements: our own repository at more than one commit, or at none:" >&2; sed 's/^/  /' <<<"${pins}" >&2; bad=1; }
   [ "${bad}" = 0 ] || exit 1
   count() { printf '%s\n' "$1" | wc -l | tr -d ' '; }
-  echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}"))"
+  echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}")); $(count "${pins}") are built from our repository, all at ${pins##* }"
   exit 0
 fi
 arch="$1"; kernel="$2"; accounts="$3"; what="${4:-cache}"; variant="${5:-generic}"
@@ -116,6 +123,8 @@ cache_elements() {
   printf '%s\n' services/example/example.bst services/audio-dsp/audio-dsp.bst test/flatpak-ceiling.bst test/machine-secret-none.bst
   # The App Store's service (task T807), TEST/dev image only for now.
   echo services/apps/apps.bst
+  # The picture of the song that plays (task T882), with the framework.
+  echo services/now-playing/now-playing.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   # Our own compositor (task T240), TEST/dev image only for now.
@@ -123,6 +132,9 @@ cache_elements() {
   # The desktop's portal backend (task T341), TEST/dev image only: a small
   # Rust build.
   echo services/portal/portal.bst
+  # Unprivileged per-user power and brightness session service (task T601),
+  # TEST/dev image only: a small Rust build.
+  echo services/power/power.bst
   # The framework's launcher and the desktop's program (T257, T809), TEST/dev
   # image only; small, so in this entry.
   echo kit/launcher.bst
@@ -141,7 +153,7 @@ cache_elements() {
   # of system apps, TEST/dev image only for now; small, so in this entry.
   printf '%s\n' apps/files.bst apps/system-apps.bst
   # The framework's Flatpak extension and a TEST app in one repository (task
-  # T245), in no image. Only the repository: the two elements it is made of
+  # T245), in no image. Only the repository: the elements it is made of
   # are copies of files kept elsewhere, needed again only to make it again.
   echo delivery/repo.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi

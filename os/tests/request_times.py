@@ -21,10 +21,14 @@ import sys
 # what a test makes happen around a request (accounts-guest.py, `condition`);
 # without a row of its own, it has the limit of the plain kind. None is above
 # 10 s without its reason.
+# The service names a slow request in its journal by the plain rows and `GIVEN`,
+# the one condition it can tell: the same numbers are in
+# os/accounts/src/slow.rs.
 AT_ONCE = "two accounts at once"
 SAME = "beside another request of the same account"
 STAY = "programs that do not end when asked"
 NEVER = "a write that never ends"
+GIVEN = "an emptied folder given back"
 LIMITS = {
     ("create", ""): (7, "4.7 s, beside heavy writing; half are under 3.7 s"),
     ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
@@ -57,6 +61,9 @@ LIMITS = {
     # Above 10 s: the sign-out waits for the write, twice 5 s, before it takes
     # the key away under it.
     ("signout", NEVER): (15, "10.2 s"),
+    # Above 10 s: where the room goes to someone, the sign-out moves the
+    # folder's last blocks down for 10 s at most (T617), then closes it.
+    ("signout", GIVEN): (15, "3.2 s, of three (run 51506429826)"),
 }
 
 
@@ -65,7 +72,7 @@ class Box:
 
     def __init__(self, name):
         self.name = name
-        self.requests, self.faults = [], []
+        self.requests, self.faults, self.unsaid = [], [], []
         self.boot = 0
         self.start()
 
@@ -78,10 +85,11 @@ class Box:
         self.next = res["next"]
         self.notes = res["notes"]
         self.begun.update({b[0]: b for b in res["begun"]})
-        for t, op, user, ok, seconds, error in res["ends"]:
+        self.unsaid = res["unsaid"]
+        for t, op, user, ok, seconds, error, step in res["ends"]:
             self.begun.pop(t, None)
             self.requests.append({"part": self.name, "boot": self.boot, "t": t, "op": op, "user": user, "ok": ok,
-                                  "seconds": seconds, "error": error})
+                                  "seconds": seconds, "error": error, "step": step})
         for r in self.requests:
             if r["boot"] == self.boot:
                 r.update(noted(self.notes, r["t"], r["op"], r["user"], ended=True))
@@ -96,7 +104,8 @@ class Box:
             self.left(op, user, out or "never ended")
         if cut:
             self.left(*cut, "the power cut under it")
-        self.begun = {}
+        self.faults += [f"boot {self.boot}: {x}" for x in self.unsaid]
+        self.begun, self.unsaid = {}, []
 
     def left(self, op, user, why):
         self.requests.append({"part": self.name, "boot": self.boot, "t": 0, "op": op, "user": user, "ok": False,
@@ -165,7 +174,8 @@ def judge(requests, faults=(), limits=None, main=None):
         for r in rs:
             if r.get("out") is None and r["seconds"] > most:
                 bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {most} s ({r['part']}, boot {r['boot']}"
-                           + (f", refused: {r['error']}" if not r["ok"] else "") + ")")
+                           + (f", refused: {r['error']}" if not r["ok"] else "") + ")"
+                           + (f", {r['step'][1]:.1f} s of it {r['step'][0]}" if r.get("step") else ""))
     return bad, lines
 
 

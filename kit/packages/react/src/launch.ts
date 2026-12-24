@@ -19,7 +19,8 @@ export type Launch =
 
 /** Which window comes forward for a launch, with the keyboard: the one with this `id`, at once when it
  *  is open, else as the app opens it; `false`: none, as the app refused what was asked; nothing: the
- *  one that the handler's own changes opened, or else the one the person used last. */
+ *  one that the handler's own changes opened, or else the one the person used last. A window that belongs
+ *  to another (`<Window parent>`) comes forward only by its `id`. */
 export type LaunchAnswer = string | false | void;
 
 /** What an app does with a launch, and its answer. A handler that has to look first (is that folder
@@ -43,7 +44,7 @@ interface Launches {
   /** Held (holdLaunches): they wait, handlers or not, until releaseLaunches. */
   isHeld: boolean;
   /** The callers of launchEnvironment that wait for their answer, by request number. */
-  asked: Map<number, (token: string | undefined) => void>;
+  asked: Map<number, (environment: Readonly<Record<string, string>>) => void>;
   lastAsked: number;
 }
 const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handlers: new Set<LaunchHandler>(), waiting: [], isHeld: false, asked: new Map(), lastAsked: 0 });
@@ -143,29 +144,28 @@ export function releaseLaunches(): void {
  * is good for one window, for a few seconds, and only until the person presses something else;
  * a program started without it opens all the same. Never put it in a command line or a log.
  *
- * For a piece of the shell (`<ShellSurface>`). Empty from an ordinary window for now, and where
- * the desktop has no such thing (macOS).
+ * Empty where the desktop has no such thing (macOS).
  */
 export function launchEnvironment(): Promise<Readonly<Record<string, string>>> {
   const l = launches();
   const req = ++l.lastAsked;
   return new Promise(resolve => {
-    l.asked.set(req, token => resolve(token === undefined ? {} : { XDG_ACTIVATION_TOKEN: token }));
+    l.asked.set(req, resolve);
     try {
       loadHost().request(JSON.stringify({ op: "activationToken", req }));
     } catch (e) {
       log(`[react] no activation token could be asked for: ${(e as Error)?.message ?? e}`);
-      answerLaunchEnvironment(req, undefined);
+      answerLaunchEnvironment(req, {});
     }
   });
 }
 
 /** The backend's `activationtoken`: the caller that asked has its answer, once. */
-export function answerLaunchEnvironment(req: number, token: string | undefined): void {
+export function answerLaunchEnvironment(req: number, environment: Readonly<Record<string, string>>): void {
   const { asked } = launches();
   const answer = asked.get(req);
   asked.delete(req);
-  answer?.(token);
+  answer?.(environment);
 }
 
 /** Calls the handlers, and answers with the first that has something to say. One that fails says nothing,

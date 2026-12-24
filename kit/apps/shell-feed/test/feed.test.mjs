@@ -54,6 +54,10 @@ if (process.argv[2] === "program") {
       // The same state again, for something else that changed: nothing became of the panel.
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "opened", launcherOpenings: 1 },
       { key: "play", repeat: false },
+      { key: "brightnessUp", repeat: false },
+      { key: "brightnessDown", repeat: true },
+      { key: "keyboardLightUp", repeat: false },
+      { key: "keyboardLightDown", repeat: true },
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "closed", launcherOpenings: 1 },
       // It came and went between two lines.
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "closed", launcherOpenings: 2 },
@@ -70,6 +74,10 @@ if (process.argv[2] === "program") {
       ["launcher", "wanted"],
       ["launcher", "opened"],
       ["capsLock", true],
+      ["key", "brightnessUp", false],
+      ["key", "brightnessDown", true],
+      ["key", "keyboardLightUp", false],
+      ["key", "keyboardLightDown", true],
       ["launcher", "closed"],
       ["launcher", "opened"],
       ["launcher", "closed"],

@@ -219,6 +219,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D410](D410-the-store-installs-without-a-system-question.md) | The App Store installs an app without a question from the system, which checks that the request comes from our signed store | decided | 2026-12-23 |
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 | [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
+| [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
 
 ### App state and integrations
 
@@ -388,3 +389,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D237](D237-apps-call-our-services-through-one-client.md) | Apps call our own services through one typed client in the framework | decided | 2026-12-23 |
 | [D238](D238-window-edge-and-wallpaper-tint.md) | Every window has a double line at its edge, and its chrome takes a tint of the wallpaper | decided | 2026-12-23 |
 | [D242](D242-apps-and-windows-come-back.md) | After a restart, the apps and their windows come back, each behind a picture of its window until it is ready | decided | 2026-12-24 |
+| [D243](D243-every-app-may-read-two-gtk-style-files.md) | Every sandboxed app may read the account's two GTK style files, and only read them | decided | 2026-12-24 |

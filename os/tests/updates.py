@@ -85,6 +85,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 sys.path.insert(0, os.path.join(HERE, "..", "files", "update"))
 import vmtest  # noqa: E402
+import person_times  # noqa: E402
 import rouge_version  # noqa: E402
 
 A = None
@@ -1114,10 +1115,14 @@ def t_back(works, left, later, order_tags=()):
         V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
                f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
         idx = publish_index(later, "follow")
-        rc, out = v.run("(rouge-update --auto 2>&1 | tail -4; exit ${PIPESTATUS[0]})", timeout=3600)
+        # Through the unit the timer starts, under the unit's own limits, and
+        # not from this shell (task T1228).
+        _, out = v.run("S=$(date +%s); systemctl start rouge-update.service; "
+                       "echo RESULT=$(systemctl show -P Result rouge-update.service) RC=$?; "
+                       "journalctl -u rouge-update.service --since @$S --no-pager -o cat | tail -8", timeout=3600)
         st = update_status(v)
-        V.note("B5", "later taken", rc == 0 and staged_image(v) == y, f"follow -> {later}, published as an index of two "
-               f"architectures ({idx}); rouge-update --auto: status {rc}, staged {staged_image(v) or 'nothing'} (the updater "
+        V.note("B5", "later taken", "RESULT=success" in out and staged_image(v) == y, f"follow -> {later}, published as an index of two "
+               f"architectures ({idx}); rouge-update.service: staged {staged_image(v) or 'nothing'} (the updater "
                f"reports the platform's manifest {y}, not the index)\n{out}")
         V.note("B5", "still set aside", aside_of(st) == x and kept_of(st) == x and st.get("can_go_back") is False,
                f"until {later} runs, {left} is still the version kept: set aside {aside_of(st)}, kept {kept_of(st)}, "
@@ -1174,7 +1179,7 @@ def t_back(works, left, later, order_tags=()):
                f"(installed again) and {works} kept"),
         "B5": ("Back again, then a later version published",
                f"`back` and a restart: {works} runs, {left} set aside; follow -> {later} (A's image, no longer on the disk): "
-               f"published as an index of two architectures, `rouge-update --auto` stages it (the updater reports the platform's "
+               f"published as an index of two architectures, `rouge-update.service` started stages it (the updater reports the platform's "
                f"manifest), {left} stays set aside and kept until the restart (`back` not offered); after the restart {later} runs, "
                f"the record is closed (a later version), {works} (the version that worked) is kept, and {left} is not among the "
                f"updater's deployments"),
@@ -1476,6 +1481,7 @@ def t_cut_c(n, rnd):
             v.run(CUT_DROPIN.format(delay=delay), check=True)
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
+            person_times.cut(v, "P-c: a reset during the finalize")
             p, mt = v.wait(r"rouge-cut: (during|after) the finalize", 300, since=mk)
             where = f"{mt.group(1)} the finalize" if p else "no cut seen on the console"
             v2, note = started(m, v, since=mk)
@@ -1950,6 +1956,7 @@ def main():
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     A = ap.parse_args()
+    person_times.install(vmtest)
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
@@ -1986,6 +1993,11 @@ def main():
     finally:
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)
+    passed, evidence = person_times.report(A.out)
+    # One id a job (the workflow's parts), so that the merged report keeps each.
+    part = "I" if A.install else "P" if A.cuts else "B" if A.back else "F" if A.fail else "MS"
+    record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
+           "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]
     print(f"{len(RESULTS)} results, {len(bad)} failed")
     sys.exit(1 if bad else 0)

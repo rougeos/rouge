@@ -1,12 +1,11 @@
 ---
 id: T1220
 title: Store — Keep shared GTK styles out of the app permission summary
-status: in-progress
+status: done
 owner: Store access agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:28Z
-blocked: Awaiting both Linux targets in the next shared Kit run and landing. T1142 covers installed service verification.
+updated: 2026-12-24T08:14Z
 parent: T508
 ---
 
@@ -19,7 +18,7 @@ Prepare the offered and installed data in the existing Store controller. Keep th
 ## Done when
 
 - [x] Check the two unconditional read-only image grants. Preserve explicit requests, unknown conditions, grants from other sources, broader access and refusals. An unavailable report must remain different from a confirmed empty list.
-- [ ] Compare the offered build and installation separately. Keep the original replies and T931 counts unchanged. Check the controller with both Linux targets before landing.
+- [x] Compare the offered build and installation separately. Keep the original replies and T931 counts unchanged. Check the controller with both Linux targets before landing.
 
 ## Log
 
@@ -37,3 +36,11 @@ Prepare the offered and installed data in the existing Store controller. Keep th
   - Signed 2596f1310 after T1216 on kit/t1220-access. This prepares data for T508 and leaves the review canvas unchanged.
 - 2026-12-24T04:24Z blocked: Awaiting both Linux targets in the next shared Kit run and landing. T1142 covers installed service verification.
 - 2026-12-24T04:28Z The combined Linux arm64 run with T1222 passed all 45 Store and 529 applicable Files checks. Only the missing-helper check skipped because that helper was present.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:14Z checked: Compare the offered build and installation separately. Keep the original replies and T931 counts unchanged. Check the controller with both Linux targets before landing.
+- 2026-12-24T08:14Z done
+
+## Result
+
+The Store omits the two implicit read-only style grants and preserves explicitly requested access. The original service replies are unchanged.

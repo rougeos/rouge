@@ -379,6 +379,9 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   registry (`command-menu.ts`).
 - An item's value in a drawn menu is readable: the command's id, with the item's own title when it
   has one (`go.place:downloads`); a submenu's is `menu:<title>`. Checks name rows by it.
+- An item that destroys something says so where it is put in the menu, `item(DeleteConversation,
+  { isDestructive: true })`, and is drawn in the danger color, as an entry of `Menu` with
+  `isDestructive` is. The publication carries it.
 - **Roles.** `role("copy")` is the platform's item for an edit or window action (Undo, Redo, Cut,
   Copy, Paste, Select All, Settings, Hide, Quit, Close, Minimize, Zoom). It runs its standard
   command where something handles it: the text field with the focus for the six edits (above), or a
@@ -400,9 +403,9 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   window, under the title bar.
 - **Our desktop** follows the classic macOS guidelines (D63): `Mod` is Command, the macOS entries
   apply, and the shell's global menu bar (D80) draws the key window's menus. The desktop prototype
-  does this now for Files: it makes Files' registry, gives it to the window, and draws
+  does this now for Files and Messages: it makes each app's registry, gives it to its window, and draws
   `CommandMenuBar` from it in the global bar, so the bar, the window's keys and the window's own
-  menu row all come from `files/commands.ts`. The real shell will read the same `cm` document from
+  menu row all come from that app's `commands.ts`. The real shell will read the same `cm` document from
   the core instead of sharing a JavaScript object.
 
 ## The global menu bar (D80), and a window without one

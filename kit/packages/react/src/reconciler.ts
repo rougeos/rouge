@@ -10,6 +10,7 @@ import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
+import { handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
@@ -517,13 +518,15 @@ function claimOf(root: number | undefined): WindowClaim | undefined {
 }
 
 /** What the app answers the launch `ask` with (launch.ts) is sent as the window that comes forward for it:
- *  the one it names, or else the last one it has opened since. It is looked for once what the handlers
- *  changed is drawn: React's own task is due before the second turn from here. */
+ *  the one it names, or else the last one it has opened since that belongs to no other window (`parent`).
+ *  It is looked for once what the handlers changed is drawn: React's own task is due before the second
+ *  turn from here. */
 function launchAnswerer(ask: number) {
   const before = new Set(thread.windows);
   return (said: string | false | undefined) => nextTurn(() => nextTurn(() => {
     const open = [...thread.windows].filter((c) => c.isOpen);
-    const named = said === undefined ? open.filter((c) => !before.has(c)).at(-1) : open.find((c) => c.id === said);
+    const isOpenedForIt = (c: WindowClaim) => !before.has(c) && !c.element.current?.props.window.parent;
+    const named = said === undefined ? open.filter(isOpenedForIt).at(-1) : open.find((c) => c.id === said);
     const window = named ? { root: named.element.current?.id } : typeof said === "string" ? { window: said } : {};
     host.request(JSON.stringify({ op: "launched", ask, ...(said === false ? { refused: true } : window) }));
   }));
@@ -971,7 +974,8 @@ const windowSignalListeners = new Set<WindowSignalListener>();
 const windowSignals = new Map<number, { shown?: WindowSignal; focus?: WindowSignal }>();
 
 /** Listen to what the window of `surface` (`SurfaceContext`) tells of itself; returns the function that
- *  stops listening. One that comes late hears at once how things are. T949 gives apps a form of it. */
+ *  stops listening. One that comes late hears at once how things are. An app has `<Window onShown>` and
+ *  `mayConfirm()`. */
 export function addWindowSignalListener(hear: (signal: WindowSignal) => void, surface: Surface): () => void {
   const listener = { hear, surface };
   windowSignalListeners.add(listener);
@@ -991,7 +995,15 @@ function hearWindowSignal(root: number, signal: WindowSignal) {
   for (const gone of [...windowSignals.keys()].filter((id) => !surfaceOf(id))) windowSignals.delete(gone);
   const said = windowSignals.get(root) ?? {};
   windowSignals.set(root, signal.kind === "shown" ? { ...said, shown: signal } : { ...said, focus: signal });
-  for (const l of [...windowSignalListeners]) if (l.surface === surface) l.hear(signal);
+  const prev = currentPriority;
+  currentPriority = DiscreteEventPriority;
+  try {
+    for (const l of [...windowSignalListeners]) if (l.surface === surface) l.hear(signal);
+  } catch (e) {
+    log(`[react] ${signal.kind} handler error`, (e as Error)?.stack ?? e);
+  } finally {
+    currentPriority = prev;
+  }
 }
 
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
@@ -1041,7 +1053,23 @@ function dispatch(json: string) {
   // the pings that come while the app is behind would undo the merging. A frame's presentation
   // and an error concern no handler.
   if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
-  handle(m, true);
+  handling(inputOf(m), () => handle(m, true));
+}
+
+/** What a person presses, and so may confirm with. */
+const PRESSES = new Set(["press", "dpress", "longpress", "row", "action", "submit", "key", "keydown", "system-menu-closed"]);
+
+/** The press or the key that an event tells of, for `mayConfirm`; undefined for any other event. */
+function inputOf(m: any): Input | undefined {
+  // A menu that is held open chooses as the button is let go.
+  if (!PRESSES.has(m.t) && !(m.t === "track" && m.phase === "up" && !m.canceled)) return undefined;
+  // The system shows its menus over a window alone.
+  if (m.t === "system-menu-closed") return { early: m.early, window: "a menu of the system's" };
+  let top = nodes.get(m.id ?? m.root);
+  while (top?.parent) top = top.parent;
+  if (top?.type !== "window") return { early: m.early };
+  const id = top.props.window?.id;
+  return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}` };
 }
 
 /** The app's handler for a numbered pointer input has run: the batch its commit goes out in, in
@@ -1077,7 +1105,7 @@ function handle(m: any, traced = false) {
   if (m.t === "windowresized") return windowResizedByPerson(m.root, { width: m.width, height: m.height });
   if (m.t === "quitrequest") return runQuitRequest();
   // Before the trace below: what it carries is never written to a log (launch.ts).
-  if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
+  if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "edits") {
@@ -1183,17 +1211,22 @@ function handle(m: any, traced = false) {
       case "input":
         node.nativeValue = m.v;
         node.seq = m.seq;
-        p.onChangeText?.(m.v);
-        p.onChange?.({ type: "change", target: { value: m.v }, nativeEvent: { text: m.v } });
-        if (p.value !== undefined) {
-          pendingInputs.add(node);
-          setTimeout(() => {
-            // A controlled field whose value did not follow the edit (the app rejected it) is
-            // reset to the app's value, as React DOM does.
-            for (const n of pendingInputs) syncInput(n, n.props.value);
-            pendingInputs.clear();
-            flush();
-          }, 0);
+        try {
+          p.onChangeText?.(m.v);
+          p.onChange?.({ type: "change", target: { value: m.v }, nativeEvent: { text: m.v } });
+        } finally {
+          // Also after a handler that threw, which refuses the edit as much as one that keeps the
+          // value does.
+          if (p.value !== undefined) {
+            pendingInputs.add(node);
+            setTimeout(() => {
+              // A controlled field whose value did not follow the edit (the app rejected it) is
+              // reset to the app's value, as React DOM does.
+              for (const n of pendingInputs) syncInput(n, n.props.value);
+              pendingInputs.clear();
+              flush();
+            }, 0);
+          }
         }
         break;
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;

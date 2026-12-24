@@ -66,6 +66,8 @@ fi
 # by its name alone, so that its text is on no command line; systemd-run takes
 # the value from this script's environment. Unset stays unset, not empty.
 [ -z "${XDG_ACTIVATION_TOKEN:-}" ] || setenv+=("--setenv=XDG_ACTIVATION_TOKEN")
+# The same token under the only name GTK 3 reads (T1296).
+[ -z "${DESKTOP_STARTUP_ID:-}" ] || setenv+=("--setenv=DESKTOP_STARTUP_ID")
 
 instance=$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')
 exec systemd-run --user --quiet --collect --slice=app.slice \

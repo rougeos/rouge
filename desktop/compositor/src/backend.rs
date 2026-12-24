@@ -39,6 +39,8 @@ pub enum RendererChoice {
     Pixman,
 }
 
+// One value for the life of the process: boxing a variant buys nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum Backend {
     Headless(Headless),
     Udev(Udev),

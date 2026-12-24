@@ -17,8 +17,8 @@
 //   state line also says `"capsLock"` (true while Caps Lock is on), and each system key pressed
 //   is a line of its own, `{"key":"volumeUp","repeat":false}`: an event, not a state, so every one
 //   comes, in order. A held level repeats (`"repeat":true`), from the compositor. Read here are
-//   Caps Lock, and the volume's three keys (step 2); the other keys change nothing until their
-//   levels come (kit/docs/proposals/bar-center-piece.md).
+//   Caps Lock, the volume's three keys and the four of the lights (T1262); the other keys change
+//   nothing until their levels come (kit/docs/proposals/bar-center-piece.md).
 // - For the piece that has the launcher (`launcherSurface`, `launcher = …`; T972), the state line
 //   also says `"launcher":"closed"` or `"opened"`, from the first on: the compositor keeps its panel
 //   off the screen until its key. `"launcherOpenings":3` beside it is how often it was on the screen:
@@ -49,7 +49,7 @@ import { log, shellFeed } from "@rouge-kit/react/platform";
 //
 
 /** A system key the desktop acts on, by its name on the feed. */
-export type SystemKey = "volumeUp" | "volumeDown" | "mute";
+export type SystemKey = "volumeUp" | "volumeDown" | "mute" | "brightnessUp" | "brightnessDown" | "keyboardLightUp" | "keyboardLightDown";
 
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
@@ -72,7 +72,7 @@ export interface FocusedApp {
 const FEED_VERSION = 1;
 
 /** The keys the desktop acts on; a key line naming another is skipped. */
-const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute"]);
+const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardLightUp", "keyboardLightDown"]);
 
 /** More than this without a line end is not a line of the feed: it is dropped, and said once. */
 const MOST_PENDING = 64 * 1024;

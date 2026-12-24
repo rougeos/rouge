@@ -24,8 +24,9 @@ impl Out {
 }
 
 /// Run `prog args`, with `env` added (PASSWORD and NEWPASSWORD are never
-/// inherited), and kill it after `timeout`.
-pub fn run(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration) -> Result<Out, String> {
+/// inherited), and kill it after `timeout`. Its time counts under its name
+/// (`slow::timed`), so that is one written in the code.
+pub fn run(prog: &'static str, args: &[&str], env: &[(&str, &str)], timeout: Duration) -> Result<Out, String> {
     run_opts(prog, args, env, timeout, false)
 }
 
@@ -34,7 +35,11 @@ pub fn run(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration) -
 /// empty tmpfs, so a request to ask for a password fails at once instead of
 /// waiting for an answer that never comes (homectl asks there after an authentication
 /// error, whatever --no-ask-password says).
-pub fn run_opts(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration, no_prompt: bool) -> Result<Out, String> {
+pub fn run_opts(prog: &'static str, args: &[&str], env: &[(&str, &str)], timeout: Duration, no_prompt: bool) -> Result<Out, String> {
+    crate::slow::timed(prog, || run_now(prog, args, env, timeout, no_prompt))
+}
+
+fn run_now(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration, no_prompt: bool) -> Result<Out, String> {
     let mut cmd = Command::new(program(prog)?);
     if no_prompt {
         let _ = std::fs::create_dir_all(ASK_DIR);
@@ -115,7 +120,7 @@ pub fn run_opts(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Durati
 }
 
 /// Run a program that must succeed; its output is the error otherwise.
-pub fn must(prog: &str, args: &[&str]) -> Result<String, String> {
+pub fn must(prog: &'static str, args: &[&str]) -> Result<String, String> {
     let o = run(prog, args, &[], Duration::from_secs(120))?;
     if o.code != 0 {
         return Err(format!("{prog} {}: exit {}: {}", args.join(" "), o.code, o.text()));
@@ -130,10 +135,18 @@ pub fn now_ns() -> u128 {
 /// Append one line to a log under RUN_DIR and flush it.
 pub fn log_line(file: &str, line: &str) {
     let path = format!("{RUN_DIR}/{file}");
-    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "{line}");
-        let _ = f.sync_data();
-    }
+    crate::slow::timed("writing the log", || {
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+            write_line(&mut f, line);
+            let _ = f.sync_data();
+        }
+    })
+}
+
+/// `line` and its end in one write, so that two written at once by different
+/// threads never share a line. What cannot be written is lost, and no more.
+pub fn write_line(to: &mut impl Write, line: &str) {
+    let _ = to.write_all(format!("{line}\n").as_bytes());
 }
 
 /// Record that the root of `user`'s folder is being opened or closed for
@@ -202,4 +215,27 @@ pub fn stdout_is_journal() -> bool {
         return false;
     }
     dev.parse::<u64>().ok() == Some(st.st_dev) && ino.parse::<u64>().ok() == Some(st.st_ino)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entries_written_at_once_never_share_a_line() {
+        let path = std::env::temp_dir().join(format!("rouge-accounts-log-{}", std::process::id()));
+        let entry = "x".repeat(300);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                // A descriptor each, as `log_line` has.
+                let mut f = OpenOptions::new().create(true).append(true).open(&path).unwrap();
+                let entry = &entry;
+                s.spawn(move || (0..200).for_each(|_| write_line(&mut f, entry)));
+            }
+        });
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(path);
+        assert_eq!(text.lines().count(), 1600);
+        assert!(text.lines().all(|l| l == entry));
+    }
 }

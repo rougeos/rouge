@@ -1,12 +1,11 @@
 ---
 id: T1187
 title: Files — Select only the directory returned by New Folder
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:11Z
-blocked: Waiting for the shared Kit checks on both Linux architectures and landing.
+updated: 2026-12-24T05:06Z
 parent: T634
 ---
 
@@ -20,7 +19,7 @@ Keep the immediate Save operation unchanged. The visible command stays in T634.
 
 - [x] Create the named folder under the original parent, then compare it with the returned handle after refresh. Preserve the edit lifetime, the exact name, conflict retries and cancellation. Close every handle.
 - [x] Exercise replacement by another directory, unproven creation, failure after creation and normal selection. Verify the real disk cases, document the last possible race and do not retry a write that may have succeeded.
-- [ ] Review with T1177 and T1164, then verify the combined work on both Linux targets before landing.
+- [x] Review with T1177 and T1164, then verify the combined work on both Linux targets before landing.
 
 ## Log
 
@@ -49,3 +48,11 @@ Keep the immediate Save operation unchanged. The visible command stays in T634.
 - 2026-12-24T02:49Z Taken into the seventh tree (kit/joint-g0 at 5064ce351). Types clean, Files' plain tests 425 pass.
 - 2026-12-24T02:50Z Verified that 5064ce351 in kit/joint-g0 carries the reviewed 9121cc15d change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
 - 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 36fa58330 on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Review with T1177 and T1164, then verify the combined work on both Linux targets before landing.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Files checks the new directory against the handle returned by Kit before selecting it. A replacement or an unconfirmed creation gets no highlight. The Btrfs, ext4 and FAT trials passed 29 cases and 15 controls.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:13Z
+updated: 2026-12-24T08:26Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ It reads the processor and memory use of this account's running apps from the ke
 - [ ] Task Manager is among the image's apps, with its entry and its icon, in the desktop's pin that first has it
 - [ ] In the image, it shows a running installed app and an app of the image with figures that agree with the service manager's
 - [ ] It cannot read another signed-in account's apps, shown by a test
+
+## Log
+
+- 2026-12-24T08:26Z Waits for Apps: the window is still in its design round (T506); on main there is only the part that reads the figures. Apps says when the program, its entry and its icon are on main; then it goes into the next pin.

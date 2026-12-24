@@ -14,7 +14,7 @@ machine area's key comes from it).
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
+service skeleton rouge-example: SV1 to SV14, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC6,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -54,6 +54,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 import vmtest  # noqa: E402
 sys.path.insert(0, HERE)
 import request_times  # noqa: E402
+import person_times  # noqa: E402
 
 A = None
 RESULTS = []
@@ -388,7 +389,7 @@ def std_counts(evs, crashes):
 # 9.0 s; after: 0.39, 1.5 and 0.2 to 0.45 s (spec 26 section 10, "Pieces").
 # The bounds are about eight times the fixed code's, for a loaded runner.
 LARGE_DISK = 1 << 40
-LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64, "closed_mib": 2048}
+LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64, "closed_mib": 2048, "short_mib": 16}
 
 
 def large_ok(ld):
@@ -405,7 +406,15 @@ def large_ok(ld):
             return False
         if not (num(si, "space_seconds") < LARGE_BOUNDS["space"] and num(si, "seconds") < LARGE_BOUNDS["signin"]):
             return False
-        if (r.get("space_after_signin") or {}).get("machine_level") != "ok" or r.get("rebalances"):
+        # The folder is given all that is above the reserve, so what is left
+        # right after is close to it: 0.3 to 1.2 MiB more in eight runs,
+        # and 0.1 MiB less once (2026-12-24). The service itself corrects
+        # nothing that is smaller than its band, 1 GiB on this partition.
+        after = r.get("space_after_signin") or {}
+        free, reserve = after.get("partition_free"), after.get("reserve")
+        if not (isinstance(free, int) and isinstance(reserve, int) and free >= reserve - (LARGE_BOUNDS["short_mib"] << 20)):
+            return False
+        if r.get("rebalances"):
             return False
         if not (num(so, "seconds") < LARGE_BOUNDS["signout"] and num(so, "rebalance_seconds") < LARGE_BOUNDS["rebalance"]):
             return False
@@ -459,9 +468,9 @@ def part_o():
                     "journalctl -b -o cat -u rouge-machine-area --no-pager | tail -5")
     ok = (out.count("active") >= 2 and "btrfs" in out and "accounts" in out and "shared" in out
           and "LUKS2" in out and "600 root" in out and "com.rougeos.Accounts" in out
-          and re.search(r"^area: accounts shared *$", out, re.M) is not None)
+          and re.search(r"^area: accounts crash services shared *$", out, re.M) is not None)
     size_ok = re.search(r"^134217728 ", out, re.M) is not None
-    record("O1", "The machine area: created at first boot, opened through the TPM, holds shared/ and accounts/",
+    record("O1", "The machine area: created at first boot, opened through the TPM, holds shared/, accounts/, crash/ and services/",
            "rouge-machine-area and rouge-accounts active; a 128 MiB LUKS2 image with btrfs inside, mounted; "
            "accounts/ with the root-only signing key; the service's userdb socket present; no cards/ (homed's)",
            ok and size_ok, out)
@@ -803,7 +812,7 @@ def part_o():
     record("O29", "Sign-in and sign-out stay quick on a 1 TB partition (T188)",
            f"the users' partition grown to about 1 TB and an account made on it (its image the whole partition); two rounds of sign-in, 12 s signed in, an 8 MiB write, sign-out: "
            f"the sign-in's space step under {LARGE_BOUNDS['space']} s and the whole sign-in under {LARGE_BOUNDS['signin']} s; "
-           f"the machine not below its reserve right after it; no rebalance in the next 12 s (nothing changed); "
+           f"the machine at most {LARGE_BOUNDS['short_mib']} MiB below its reserve right after it; no rebalance in the next 12 s (nothing changed); "
            f"the sign-out under {LARGE_BOUNDS['signout']} s, the rebalance after it under {LARGE_BOUNDS['rebalance']} s; "
            f"the closed image at most what the folder used before the sign-out plus {LARGE_BOUNDS['closed_mib']} MiB; "
            f"what the partition holds beyond the image grows by less than {LARGE_BOUNDS['leak_mib']} MiB from the first "
@@ -830,7 +839,8 @@ def record_times(part):
         json.dump(TIMES, f)
     record(f"RT-{part}", f"No request to the account service was slow in part {part}",
            "the slowest request of each kind is within its limit (os/tests/request_times.py, LIMITS), by the service's own "
-           "log; what the test held, killed or cut is left out and counted; every other request that began also ended",
+           "log; what the test held, killed or cut is left out and counted; every other request that began also ended; "
+           "the service's journal names each request over the service's own limit, and no other",
            not bad, "\n".join(bad + lines))
 
 
@@ -1434,7 +1444,7 @@ SG = os.path.join(HERE, "service-guest.py")
 
 
 SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"]
-SV_AFTER = ["SV8", "SV11"]
+SV_AFTER = ["SV8", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
             "syscall filter; systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
@@ -1457,6 +1467,14 @@ SV_TITLES = {
             "user 850; the socket's folder holds exactly the socket, which stays active and starts it again"),
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
+    "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
+             "shared/bluetooth/ 2 MiB and the skeleton's folder 1 MiB, each filled until a write fails with 'Disk quota "
+             "exceeded'; with all of them full an account is made, renamed and given a new password; a folder with room "
+             "again is written and the service answers"),
+    "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "
+             "as before T916; a start killed with a copy made and one killed just after an exchange each leave every "
+             "entry as it was; the next start gives every folder its limit, with owners, modes, times and contents the "
+             "same"),
     "SV9": ("A real Flatpak sandbox", "an app whose id holds a '-' (its scope's name has \\x2d): by default it sees no "
             "socket; given the socket's folder (the flag on the command line and, since the Flatpak ceiling of T277, "
             "a grant file of that app's that allows it: a flag alone no longer widens a sandbox), it makes a real "
@@ -1499,7 +1517,7 @@ def sv_take(out, want, phase):
 
 
 def part_sv():
-    """SV1 to SV12: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV14: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
@@ -1540,7 +1558,7 @@ def part_sv():
         b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
         b.push(SG, "/run/sv/sg.py")
         b.run("chmod 644 /run/sv/sg.py", check=True)
-        rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=300)
+        rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=900)
         if rc != 0:
             raise RuntimeError(f"{phase}: the guest script ended with {rc}")
         res, _ = sv_take(out, SV_AFTER, phase)
@@ -1634,8 +1652,9 @@ CT_TITLES = {
             "user inside and ignores SIGTERM, one as root inside); the sign-out succeeds, no process of the account's "
             "ID or range is left, the folder is closed"),
     "CT7": ("An account with container storage is wiped, and its range given to no one this boot", "with an image "
-            "and a running container, the wipe succeeds and leaves no process of its ID or range; its lines leave "
-            "both files; after a restart of the service, an account created gets neither its ID nor its range"),
+            "and a running container, the wipe succeeds and leaves no process of its ID or range, and the journal "
+            "names it as slow (its programs have 5 s to end); its lines leave both files; after a restart of the "
+            "service, an account created gets neither its ID nor its range"),
     "CT8": ("The service's own operations on a folder holding subordinate IDs' files", "a sign-out (its shrink) and a "
             "sign-in (its space steps) succeed; the layer's file keeps its IDs; the image still runs"),
     "CT9": ("The service fails closed on its two files and its list of given IDs", "at a creation's first step "
@@ -1643,6 +1662,126 @@ CT_TITLES = {
             "cannot be written (a copy bound over it), no account is created, a wipe still goes through and its "
             "line goes at the next refresh; the mode of both files is repaired when only it was wrong"),
 }
+
+
+GB_DISK = "20G"
+
+
+def gb_in(a):
+    return a.get("ok") is True and a.get("files_whole") is True and a.get("rule") is True
+
+
+def gb_out(o):
+    return o.get("ok") is True and o.get("outcome") == "closed" and not (o.get("shrink") or {}).get("error")
+
+
+def gb_alone_ok(r):
+    s = r["signout"].get("shrink") or {}
+    return (r.get("created") is True and len(r.get("accounts") or []) == 1 and gb_in(r["signin"]) and gb_out(r["signout"]) and gb_in(r["again"])
+            and "moved" not in s and s.get("to", 0) == s.get("cut") and s.get("to", 0) > 3 << 30 and s.get("seconds", 1e9) < 3)
+
+
+def gb_back_ok(r):
+    s = r["signout"].get("shrink") or {}
+    return (r.get("created") is True and gb_out(r["signout"]) and gb_in(r["again"]) and s.get("moved", 0) > 0 and s.get("to", 1 << 62) + (1 << 30) <= s.get("cut", 0)
+            and r["signout"].get("image_allocated", 1 << 62) <= s["to"] + (256 << 20) and s.get("seconds", 1e9) < 15
+            and r["signout"].get("words") == ["active", "closing", "inactive"] and r["signout"].get("status") == "closing")
+
+
+def gb_during_ok(r):
+    return (sum(1 for x in r.values() if x.get("running")) >= 2 and all(gb_in(x["again"]) for x in r.values())
+            and gb_in(r["signin"]["result"] or {}) and gb_out(r["signin"]["signout"]) and r["restart"]["result"] is True and r["killed"]["result"] is True)
+
+
+def gb_after_ok(r):
+    return gb_in(r.get("signin") or {}) and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+
+
+def gb_wipe_ok(r):
+    s = r.get("shrink") or {}
+    return r.get("open") is True and len(r.get("accounts", [])) > 1 and r.get("ok") is True \
+        and bool(s.get("skipped")) and "cut" not in s and "moved" not in s and r.get("second mount") == [True, False]
+
+
+def part_gb():
+    """GB1 to GB7: what a sign-out gives back of an emptied folder (T617,
+    D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
+    that a folder of 4 GiB can be emptied beside the reserve."""
+    b = Box("GB")
+    sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
+    b.state["seed"] = A.seed
+    b.boot()
+    r = b.ag("gb-alone", "g1", timeout=900)["result"]
+    record("GB1", "With one account, a sign-out only cuts the folder's empty end",
+           "a folder filled with 4 GiB and emptied to 512 MiB at its end: signed out with no chunk moved, under 3 s for the cut; the same person signs in right after, every file whole",
+           gb_alone_ok(r), json.dumps(r, indent=1))
+    # g1 keeps the first layout; g2 is made one of the second (task T783), so
+    # that one boot has both. From GB3 on, g2 is the one signed out.
+    r = b.ag("gb-back", "g1", "g2", timeout=1800)["result"]
+    record("GB2", "With another account, a sign-out gives back what an emptied folder holds",
+           "the same folder once a second account exists: at least 1 GiB more is given back than by the cut, in under 15 s; the account reads active, closing, inactive meanwhile, "
+           "and nothing else; the same person signs in right after, every file whole; once for a folder of each layout, "
+           "the second with its file in the Trash whole",
+           gb_back_ok(r) and gb_back_ok(r["second"]) and r["second"]["trash"] is True, json.dumps(r, indent=1))
+    r = b.ag("gb-during", "g2", "g1", timeout=1800)["result"]
+    record("GB3", "Another person signs in, or the service is restarted or killed, while a sign-out gives back",
+           "one of each, two at least while a resize runs: the other person's sign-in works and the sign-out ends well; after each, the first person signs in, every file whole",
+           gb_during_ok(r), json.dumps(r, indent=1))
+    cuts, landed = [], 0
+    while landed < 3 and len(cuts) < 6:
+        c = {}
+        b.ag("gb-ready", "g2", timeout=900)
+        offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
+        b.read_times()
+        b.ag("gb-cut", "g2", background=True)
+        c["seen"] = watch_console(b, offset, "GB CUT running=", 300)
+        b.power_cut(under=("signout", "g2"))
+        with open(b.journal, "rb") as f:
+            f.seek(offset)
+            c["running"] = b"GB CUT running=1" in f.read()
+        landed += c["running"]
+        b.boot()
+        c["after"] = b.ag("gb-after", "g2", timeout=900)["result"]
+        cuts.append(c)
+    record("GB4", "The power is cut while a sign-out gives back: the folder opens and every file is whole",
+           "three cuts while a resize runs: at the next start the sign-in works, every file has its checksum, the folder's space is set aside, a scrub of its file system "
+           "finds nothing, and the kernel reports no error",
+           landed >= 3 and all(gb_after_ok(c["after"]) for c in cuts), json.dumps(cuts, indent=1))
+    offs = []
+    while not (offs and offs[-1]["running"]) and len(offs) < 3:
+        o = {}
+        b.ag("gb-ready", "g2", timeout=900)
+        offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
+        b.read_times()
+        b.ag("gb-off", "g2", background=True)
+        o["seen"] = watch_console(b, offset, "GB OFF running=", 300)
+        t0 = time.time()
+        while b.v.alive() and time.time() - t0 < 180:
+            time.sleep(0.5)
+        o["off"], o["seconds"] = not b.v.alive(), round(time.time() - t0, 1)
+        # A machine that did not switch itself off is cut, and fails below.
+        b.power_cut(under=("signout", "g2"))
+        with open(b.journal, "rb") as f:
+            f.seek(offset)
+            o["running"] = b"GB OFF running=1" in f.read()
+        b.boot()
+        o["after"] = b.ag("gb-after", "g2", timeout=900)["result"]
+        offs.append(o)
+    record("GB6", "The machine is switched off while a sign-out gives back: the folder opens and every file is whole",
+           "`systemctl poweroff` while a resize runs: the machine is off within 180 s; at the next start the sign-in works, every file has its checksum, "
+           "the file in the Trash is whole, a scrub of the file system finds nothing, and the kernel reports no error",
+           offs[-1]["running"] and all(o["off"] and gb_after_ok(o["after"]) for o in offs), json.dumps(offs, indent=1))
+    r = b.ag("gb-wipe", "g2", timeout=300)["result"]
+    record("GB7", "A wipe of a signed-in person gives nothing back first",
+           "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
+           "the folder is one of the second layout, whose second mount is gone with it",
+           gb_wipe_ok(r), json.dumps(r, indent=1))
+    b.crashscan("0")
+    crashes = b.crash_hits + b.console_crashes()
+    evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]
+    b.poweroff()
+    record("GB5", "No crash and no failed check during part GB", "no crash line, no event",
+           not crashes and not evs, "\n".join(crashes[:20]) + "\n" + json.dumps(evs)[:4000])
 
 
 def part_ct():
@@ -1690,7 +1829,8 @@ def part_ct():
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
-APPS_CHECKS = 43  # so that one that is not reached fails
+APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
+APPS_CHECKS = 60  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -1906,7 +2046,7 @@ def judge_portal(p, after, person="u1"):
         w = s.get("words", "")
         accent = "'accent-color': <(0.0, 0.0, 1.0)>" in w
         return (s.get("rc") == 0 and s["ms"] < within and f"'color-scheme': <uint32 {scheme}>" in w and accent == blue
-                and re.search(r"'font-name': <'Inter( Variable)? 9\.75'>", w) is not None and "'monospace-font-name': <'Fira Code 9'>" in w)
+                and "'font-name': <'Inter Variable 9.75'>" in w and "'monospace-font-name': <'Fira Code 9'>" in w)
 
     def not_there(run, name="file", words=("No such interface", "UnknownMethod", "UnknownInterface")):
         s = said(run, name)
@@ -1943,10 +2083,10 @@ def judge_portal(p, after, person="u1"):
                                           and same_front("down", "again"),
         "defaults": reads("first", 0, within=STARTED),
         "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
-                     for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf")),
-        # "Inter" is the name of no font here (the files' family is "Inter
-        # Variable"): recorded while the service says it, judged after.
-        "the interface font's name": ui[0] == "Inter" or (ui[0] == "Inter Variable" and "/rouge/InterVariable" in ui[1]),
+                     for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf", "RougeSystemThai.ttf", "RougeSystemKorean.ttf")),
+        # Whatever name the service says: "Inter" was the name of no font here,
+        # and apps drew in another (T1292).
+        "the interface font's name": bool(ui[0]) and ui[1].endswith("/rouge/InterVariable.ttf"),
         "the code font's name": mono[0] == "Fira Code" and mono[1].endswith("/rouge/FiraCode-VF.ttf"),
         "dark": reads("dark", 1, True),
         "change": any(0 <= t < 1 and "color-scheme" in w and "uint32 2" in w for t, w in signals),
@@ -2332,8 +2472,8 @@ def part_fp():
            "the service starts and stops with graphical-session.target. Asked before that target is up and before the manager "
            "knows the desktop's name, and again while the compositor is down, the front end answers, and the same process "
            "then serves the session with every portal, by name and version, that one started in it offers. Under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
-           "settings portal, and has the three font files; the code font's name leads to its file inside the sandbox, and the interface "
-           "font's too once the service says Inter Variable (recorded while it says Inter); with the person's file replaced, it is told within a second. "
+           "settings portal, and has the font files; the name it is told for the interface font and the one for code each lead to our own "
+           "file inside the sandbox; with the person's file replaced, it is told within a second. "
            "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
            "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
            "The front end runs under a memory limit of 512 MB with no swap; with it ended, the next question starts another "
@@ -2469,18 +2609,24 @@ def part_fp():
     # F14: the App Store's service (T807), as the second user, who has none
     # of the repository's apps.
     b.push(APPSG, "/run/ag/apps-service-guest.py")
+    for name in ("appsService.ts", "serviceCall.ts"):
+        b.push(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src", name), f"/run/ag/{name}")
+    b.push(APPS_JOBS, "/run/ag/jobs.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
         for path in glob.glob(os.path.join(HERE, folder, "*.json")):
             with open(path) as f:
                 examples[os.path.basename(path).removesuffix(".json")] = json.load(f)
         b.push(None, f"/run/ag/{name}", json.dumps(examples).encode())
-    rc, out = b.run("python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
+    # Ended a little before the machine's own limit, it still says what it found
+    # and where it was; if it cannot, each check is in what it wrote until then.
+    rc, out = b.run("timeout -s INT -k 30 840 python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
     try:
         s = last_json(out)
     except ValueError:
-        _, err = b.run("tail -c 3000 /run/ag/apps.err", timeout=60)
-        s = {"checks": {}, "evidence": out[-3000:] + "\n" + err}
+        _, err = b.run("cat /run/ag/apps.err", timeout=60)
+        known = [json.loads(line) for line in err.splitlines() if line.startswith('{"check"')]
+        s = {"checks": {k["check"]: k["ok"] for k in known}, "evidence": f"it said no more after: {known[-1:]}\n" + out[-3000:] + "\n" + err[-6000:]}
     bad = [k for k, v in s["checks"].items() if not v]
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
@@ -2488,7 +2634,7 @@ def part_fp():
            "and has the image's language; its caller is a person as on a real computer, an administrator with a session at the seat: for them Flatpak makes its folder for "
            "the whole computer by itself, and that is where T1142's fault showed; with /var/lib/flatpak as a start leaves it the first List answers and "
            "makes nothing there, and that folder missing or with an app in it changes no answer; "
-           "the image's own apps are said to be the image's; when they cannot be read, the account's are listed without them, and what depends on them is "
+           "the image's own apps are said to be the image's, and the desktop's reader lists them so too; when they cannot be read, the account's are listed without them, and what depends on them is "
            "said to be not known (T1142, T1158); List, "
            "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
            "app, an unknown source, a source that does not answer and no network are each their own error, within "
@@ -2608,8 +2754,50 @@ def kv_lines(text):
     return out
 
 
-UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC")  # parts with no stress line
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+TRG = os.path.join(HERE, "trash-guest.py")
+TR_TITLES = {
+    "TR1": ("A folder of the first layout opens as before", "~/user is the volume, the person's, 0700; no mount but the "
+            "folder's four; a second sign-in changes nothing; closed at sign-out"),
+    "TR2": ("A folder of the second layout opens with its Trash", "~/user is `files`; the whole volume is at "
+            "/home/.volume/<uid>, root's, 0750, which another person cannot enter and a unit with ProtectHome= does not see; one rename without replacing moves a "
+            "file to the Trash and back; kept through a killed service and a repair; closed at sign-out with a program in "
+            "the Trash, at an orderly restart and by a wipe"),
+    "TR3": ("A folder of the second layout that is not whole", "a missing Trash is made again, with a line in the journal; a "
+            "mark this version does not know, and a missing `files`, refuse in words and leave nothing open"),
+    "F21": ("A sandboxed app sees no Trash", "with ~/user and every grant the ceiling gives, nothing of the Trash is in its "
+            "view, and a folder it holds open while the folder is moved to the Trash leads nowhere"),
+}
+
+
+def part_tr():
+    """TR1 to TR3 and F21 (task T783): the two layouts of the `user` volume,
+    in one machine; os/tests/trash-guest.py does the checks."""
+    b = Box("TR")
+    b.netdev = ",restrict=on"
+    b.boot()
+    b.run("mkdir -p /run/tr && chmod 755 /run/tr", check=True)
+    b.push(TRG, "/run/tr/trash-guest.py")
+    b.push(FG, "/run/tr/fg.py")
+    b.push(FG_REPO, "/run/tr/flatpak-repo.sh")
+    b.run("chmod 644 /run/tr/*", check=True)
+    rc, out = b.run("python3 /run/tr/trash-guest.py 2>/run/tr/err", timeout=1500)
+    try:
+        r = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/tr/err", timeout=60)
+        record("TR1", "Trash tests (harness error)", "-", "error", out[-3000:] + "\n" + err)
+        b.poweroff()
+        return
+    for tid, (title, criterion) in TR_TITLES.items():
+        t = r.get(tid) or {"checks": {}, "seen": "no result"}
+        bad = [k for k, v in t["checks"].items() if not v]
+        record(tid, title, criterion, bool(t["checks"]) and not bad,
+               f"failed: {bad}\n" + json.dumps(t, indent=1)[:5000])
+    b.poweroff()
+
+
+UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC", "GB", "TR")  # parts with no stress line
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "GB": part_gb, "TR": part_tr, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -2636,6 +2824,7 @@ def main():
     ap.add_argument("--boot-timeout", type=int, default=300)
     ap.add_argument("--work")
     A = ap.parse_args()
+    person_times.install(vmtest)
     COUNTS = SHORT if A.short else FULL
     os.makedirs(A.out, exist_ok=True)
     A.work = A.work or os.path.join("/var/tmp", f"rouge-accounts-{os.getpid()}")
@@ -2659,6 +2848,8 @@ def main():
             stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in UNSTRESSED else None
         if part != "AD":  # it makes no request to the account service
             record_times(part)
+        record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
+               person_times.CRITERION, *person_times.report(A.out))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

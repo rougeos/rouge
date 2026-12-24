@@ -427,7 +427,21 @@ mx-auto
 pointer-events-none
 scale-x-110
 border-s
+border-e
+border-s-2
+border-e-[3px]
+border-s-hairline
+border-s border-line-0 border-dashed
+border-s-red-500
+rounded-s
 rounded-s-lg
+rounded-e-md
+rounded-ss-xl
+rounded-se-[5px]
+rounded-ee-full
+rounded-es-none
+rounded-lg rounded-e-none
+border-e-2 dark:border-s-4
 ps-2
 px-
 bg-nope-500

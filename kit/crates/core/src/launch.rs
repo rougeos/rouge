@@ -51,6 +51,11 @@
 //! file than `/a/x`). One that is not UTF-8 is passed on as its bytes, which the app cannot take
 //! for text ([`Launch::Open`], T663). Nothing on disk is read here.
 //!
+//! So an installed app's desktop entry does not say `DBusActivatable` (T1315): a launcher that
+//! calls the bus and ends at once cannot be identified, and rule 1 stays strict. Such a launcher
+//! runs the entry's `Exec`, our own start, which waits for its answer. An app with
+//! `kit.opensWithin` says it all the same, so that its caller hears a refusal (D504).
+//!
 //! Identity only ever restricts here: it grants no permission. A launch does act on the running
 //! app (its window, its live state), which a start of a process of its own would not reach: what
 //! it may ask is what these rules and the app's exported actions bound. What these rules need of
@@ -66,7 +71,7 @@
 //! that put itself in the unit's group (a unit of the same name in the person's own folders).
 //! On such a system a start from outside the unit goes through it ([`route`]).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStringExt;
 use std::path::Path;
@@ -355,16 +360,24 @@ impl Caller {
 ///   (`CoreDumping: 1`). The kernel stops all its threads before that begins.
 /// - Then its memory is let go, or at once for one that was killed: no thread has the lines of its memory
 ///   any more. One thread without them says nothing: it can have ended alone while the others run.
+/// - In between, the first thread has let its memory go and another still has it, with nothing more being
+///   written. What `/proc` tells of a process is told by its first thread, so from then on it cannot be read:
+///   `is_unreadable` says that reading it failed, and it is then dying too. A live program whose first thread
+///   ended alone looks the same, and could be sent nothing either way.
 ///
 /// What is sent to it now is never read: the bus answers for it once it is gone.
-pub fn is_dying(threads: impl IntoIterator<Item = String>) -> bool {
+pub fn is_dying(threads: impl IntoIterator<Item = String>, is_unreadable: bool) -> bool {
     let mut is_there = false;
     for status in threads {
+        let is_first = !is_there;
         is_there = true;
         let line = |name: &str| status.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(':')).map(str::trim);
         // The memory is one for all of them, and so is what is being done with it.
         if line("VmSize").is_some() {
             return line("CoreDumping") == Some("1");
+        }
+        if is_first && is_unreadable {
+            return true;
         }
     }
     is_there
@@ -1256,6 +1269,26 @@ pub fn token(s: &str) -> Option<&str> {
     (!s.is_empty() && s.len() <= MAX_TOKEN_BYTES && s.bytes().all(|b| b.is_ascii_graphic())).then_some(s)
 }
 
+/// The environment variables in which a program started for a person's press is given its token.
+/// Toolkits differ in which one they read, and GTK 3 reads the second alone
+/// (desktop/compositor/docs/activation.md, "Other toolkits"), so a start gives both. Our own apps
+/// read the first alone: the second may have been left to them by a program that does not know it.
+pub const TOKEN_VARIABLES: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
+
+/// The names of the same in the platform data of a call on the session bus.
+pub const TOKENS_IN_CALL: [&str; 2] = ["activation-token", "desktop-startup-id"];
+
+/// What a program started now is given for its window to come forward with the keyboard: `token`
+/// under each of its names, or nothing without one.
+pub fn token_environment(token: Option<&str>) -> BTreeMap<&'static str, String> {
+    token.into_iter().flat_map(|t| TOKEN_VARIABLES.map(|name| (name, t.to_string()))).collect()
+}
+
+/// The token this process was started with.
+pub fn own_token() -> Option<String> {
+    std::env::var(TOKEN_VARIABLES[0]).ok().as_deref().and_then(token).map(str::to_string)
+}
+
 /// How long a launch's token waits for the window it is for: as long as the compositor counts the
 /// press it stands for (desktop/compositor/docs/activation.md). A window shown later was not asked
 /// for by that press.
@@ -1768,6 +1801,13 @@ mod tests {
     }
 
     #[test]
+    fn a_program_is_given_the_token_under_each_name_or_none() {
+        let both = [("DESKTOP_STARTUP_ID", "t".to_string()), ("XDG_ACTIVATION_TOKEN", "t".to_string())];
+        assert_eq!(token_environment(Some("t")), BTreeMap::from(both));
+        assert!(token_environment(None).is_empty());
+    }
+
+    #[test]
     fn a_units_run_that_started_is_told_from_one_that_never_did() {
         // As it stops: what decides whose a held call is.
         let stops = |left_inactive, became_active, main_began| UnitRun { is_over: false, left_inactive, became_inactive: 50, became_active, main_began };
@@ -1839,13 +1879,15 @@ mod tests {
         };
         let (runs, sleeps) = (thread("R (running)", Some(0)), thread("S (sleeping)", Some(0)));
         let (dumped, freed, ended) = (thread("D (disk sleep)", Some(1)), thread("R (running)", None), thread("Z (zombie)", None));
-        assert!(!is_dying([runs.clone(), sleeps.clone()]));
-        assert!(is_dying([dumped.clone(), dumped.clone()]), "its memory is being written out");
-        assert!(is_dying([freed.clone()]), "its memory is being let go");
-        assert!(is_dying([ended.clone(), freed]), "the same, its first thread gone before");
-        assert!(!is_dying([ended.clone(), sleeps]), "its first thread ended alone");
-        assert!(is_dying([ended, dumped]));
-        assert!(!is_dying([]), "nothing was read");
+        assert!(!is_dying([runs.clone(), sleeps.clone()], false));
+        assert!(is_dying([dumped.clone(), dumped.clone()], false), "its memory is being written out");
+        assert!(is_dying([freed.clone()], false), "its memory is being let go");
+        assert!(is_dying([ended.clone(), freed], false), "the same, its first thread gone before");
+        assert!(!is_dying([ended.clone(), sleeps.clone()], false), "its first thread ended alone");
+        assert!(is_dying([ended.clone(), sleeps.clone()], true), "it cannot be read, its first thread's memory gone");
+        assert!(!is_dying([sleeps, ended.clone()], true), "it cannot be read, and its first thread has its memory");
+        assert!(is_dying([ended, dumped], false));
+        assert!(!is_dying([], false) && !is_dying([], true), "nothing was read");
     }
 
     #[test]

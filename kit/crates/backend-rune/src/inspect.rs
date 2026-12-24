@@ -602,7 +602,9 @@ impl Inspector for RuneInspector {
         // Rune's tree dump lists every drawn element with its presented rectangle, the target
         // when it differs, and its opacity, scale and fill as drawn this frame. One dump answers
         // every id, so they come from the same frame.
-        let r = self.call("tree", target(surface)?.address(json!({})), Duration::from_secs(20))?;
+        let of = target(surface)?;
+        let slot = if let Target::Window(slot) = of { Some(slot) } else { None };
+        let r = self.call("tree", of.address(json!({})), Duration::from_secs(20))?;
         let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
         Ok(ids
             .iter()
@@ -610,7 +612,7 @@ impl Inspector for RuneInspector {
                 let is = |e: &&Value, k: &str| e.get(k).and_then(Value::as_str) == Some(id.as_str());
                 els.iter().find(|e| is(e, "testId")).or_else(|| els.iter().find(|e| is(e, "key"))).map(|e| {
                     let mut d = drawn_of(e);
-                    d.dragging = crate::draggable::dragging(id);
+                    d.dragging = crate::draggable::dragging(id, slot);
                     d
                 })
             })

@@ -1,12 +1,11 @@
 ---
 id: T1068
 title: Framework — a surface of the desktop can have the material, first the launcher
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:39Z
-blocked: The coordinator's landing: the renderer patch on the fork and the pin moved first, then the whole check.
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -23,7 +22,7 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
 
 - [x] A shell surface can take the material, with its shape and its corners, and says so in one place of the page on shell surfaces
 - [x] The launcher uses it; opaque where nothing is blurred, as everywhere
-- [ ] Measured: from the key to the screen, with and without, on a runner without a graphics card, and on the list for the test PC
+- [x] Measured: from the key to the screen, with and without, on a runner without a graphics card, and on the list for the test PC
 
 ## Log
 
@@ -120,3 +119,9 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
 - 2026-12-24T02:39Z Merged the seventh joint tree at d2bd2d65c into kit/t1068-on-g: 2cf05c8d1. One conflict, in the text of the checks' page.
   - Nothing in the merge touches the material. The merged head was not compiled: the types and the plain test of the window's report pass.
   - T1185's agent has the script of the hosted job and the trace of the launcher's fault.
+- 2026-12-24T05:05Z checked: Measured: from the key to the screen, with and without, on a runner without a graphics card, and on the list for the test PC
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 1ff9e9428: a surface of the desktop can have the material, the launcher first; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). The reading on a machine with a graphics card is on the test PC's list.

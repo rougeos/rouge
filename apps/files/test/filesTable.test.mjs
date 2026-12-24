@@ -18,11 +18,16 @@ const bundle = join(dir, "table.mjs");
 await build({
   stdin: {
     contents: `export { FilesTable } from "./src/filesTable.tsx";
+      export { Files } from "./src/files.tsx";
+      export { FilesToolbar } from "./src/filesToolbar.tsx";
+      export { FolderCacheContext } from "./src/useFolder.ts";
+      export { FilesWindowContext } from "./src/useWindowState.ts";
       export { startFiles } from "./src/startFiles.tsx";
       export { FilesWindows } from "./src/windowState.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { FILES_KEYMAP, Open } from "./src/commands.ts";
       export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
+      export { native } from "@rouge-kit/react";
       export { Table } from "@rouge-kit/components";`,
     resolveDir: app,
   },
@@ -36,8 +41,10 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   plugins: [styleCompilerEsbuild()],
 });
-const { FilesTable, FILES_KEYMAP, Open, CommandRegistry, CommandWindow, Table, startFiles, FilesWindows, LiveDb } =
-  await import(pathToFileURL(bundle).href);
+const {
+  Files, FilesTable, FilesToolbar, FolderCacheContext, FilesWindowContext, FILES_KEYMAP, Open,
+  CommandRegistry, CommandWindow, Table, startFiles, FilesWindows, LiveDb, native,
+} = await import(pathToFileURL(bundle).href);
 
 test("Browse Home offers Open on directory rows and only for one selected folder", async t => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -132,4 +139,64 @@ test("one row action opens an unselected folder and Back restores the folder sel
   send({ t: "press", id: back[1] });
   assert.equal(windows.get(key).path, "");
   assert.deepEqual(windows.get(key).selected, ["Study"]);
+});
+
+test("Open refuses a displayed directory while its parent listing is stale or replaced", async t => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const db = await LiveDb.open(":memory:");
+  t.mock.method(native, "publishCommands", () => {});
+  const browser = new FilesWindows(db).open();
+  browser.update({ path: "Project", selected: ["Pictures"] });
+  const original = { entries: [{ name: "Pictures", kind: "directory" }] };
+  const home = { entries: [] };
+  let current = original, notify, tree;
+  const cache = {
+    get(path, displayed) {
+      if (path !== "Project") return home;
+      return current ?? (displayed ? original : undefined);
+    },
+    subscribe(path, listener) {
+      if (path === "Project") notify = listener;
+      return () => {};
+    },
+  };
+  t.after(async () => {
+    await act(() => tree?.unmount());
+    browser.finish("ended");
+    db.raw.close();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+  await act(() => {
+    tree = create(createElement(FolderCacheContext.Provider, { value: cache },
+      createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+  });
+  const table = () => tree.root.findByType(Table).props;
+  const toolbar = () => tree.root.findByType(FilesToolbar).props;
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  const pane = tree.root.findByProps({ name: "table", isFocusScope: true });
+  const focus = pane.find(node => typeof node.type === "string" && node.props.onFocusWithin);
+  await act(() => focus.props.onFocusWithin(true));
+  const shown = browser.get();
+  // A pending read hides the old snapshot from commands. A replacement
+  // can also be ready in the cache before React commits the next rows.
+  const old = table();
+  for (const next of [
+    undefined,
+    { entries: [], error: "ENOENT" },
+    { entries: [{ name: "Pictures", kind: "file" }] },
+    { entries: original.entries },
+  ]) {
+    current = next;
+    await act(() => { assert.equal(registry.invoke(Open), true); });
+    assert.equal(browser.get(), shown);
+    await act(() => table().onOpen(["Pictures"]));
+    assert.equal(browser.get(), shown);
+    assert.equal(toolbar().canGoBack, false);
+  }
+  await act(() => notify());
+  await act(() => old.onOpen(["Pictures"]));
+  assert.equal(browser.get(), shown);
+  await act(() => { assert.equal(registry.invoke(Open), true); });
+  assert.equal(browser.get().path, "Project/Pictures");
+  assert.equal(toolbar().canGoBack, true);
 });

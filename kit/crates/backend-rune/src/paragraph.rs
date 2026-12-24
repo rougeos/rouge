@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use kit_core::NodeId;
 use kit_core::paragraph::{Paragraph, Stretch};
-use kit_core::protocol::{Event, PressMods};
+use kit_core::protocol::Event;
 use kit_core::role::Role;
 use kit_core::style::{Env, Inherited, TextStyle};
 use kit_core::theme;
@@ -94,10 +94,9 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
             // The text's own focus ring is the links' business: the element is focusable only
             // for them.
             .link_menu(false)
-            .on_link(move |_h: &mut Host, key: &str, tx: &mut Tx| {
+            .on_link(move |h: &mut Host, key: &str, tx: &mut Tx| {
                 if let Some(&id) = links.get(key) {
-                    let m = tx.mods();
-                    emit(Event::Press { id, mods: PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: tx.press_clicks() } });
+                    emit(Event::Press { id, mods: crate::view::press_mods(h, tx, tx.press_clicks()) });
                 }
                 tx.live_only();
             });

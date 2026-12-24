@@ -1,12 +1,11 @@
 ---
 id: T1211
 title: Files — Keep the browser alive if opening another folder cannot save the visit
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:11Z
-blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The local replay and combined local run passed.
+updated: 2026-12-24T05:06Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Handle that failure in the existing launch path. Keep ordinary local navigation 
 
 - [x] Prove the failure with the real visit callback, SQLite and a second writer. Include a transfer and a Save draft. Check the current path, selection, search and history as well as the saved row.
 - [x] Release the failed request and let a later valid request work. Check a queued request, explicit close, shutdown and a stale callback. Keep paths out of diagnostics and avoid changes to the design.
-- [ ] Review the change with the current Kit and verify both Linux targets before landing.
+- [x] Review the change with the current Kit and verify both Linux targets before landing.
 
 ## Log
 
@@ -40,3 +39,11 @@ Handle that failure in the existing launch path. Keep ordinary local navigation 
 - 2026-12-24T04:04Z The combined Linux arm64 run passed both new cases, all three Close checks, types, structure and 524 Files checks in all. Only the absent-helper case skipped. The shared branch at 9b1e0d475 matches the reviewed Apps tree.
 - 2026-12-24T04:05Z blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The local replay and combined local run passed.
 - 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as ee97f14cd on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Review the change with the current Kit and verify both Linux targets before landing.
+- 2026-12-24T05:06Z done
+
+## Result
+
+If saving a requested visit fails, Files releases that request and keeps the existing browser, selection, history, search and Save draft. The next valid request can still open. Both immediate and deferred rendering passed.

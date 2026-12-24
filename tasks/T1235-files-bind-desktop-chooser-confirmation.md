@@ -1,12 +1,11 @@
 ---
 id: T1235
 title: Files — Bind desktop chooser confirmation to its own shown window and input
-status: in-progress
+status: done
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:04Z
-blocked: Waiting for the next shared Kit verification on both Linux architectures and landing.
+updated: 2026-12-24T08:14Z
 parent: T948
 ---
 
@@ -20,7 +19,7 @@ Use the real Kit input and window code with a recording host and generated choic
 
 - [x] Expose a stable per-request window identity and its presentation callback. Only the current shown chooser and a current choice can confirm on a valid input, including Replace. Guard before starting any async work. Keep direct internal transfers and cancellation working.
 - [x] Exercise the real public Kit guard, shown events, repeated and stale gestures, caller changes, held input and a pending check. Cover a reused ID, no gesture and quick cancellation. Keep visual approval, native timing and the installed portal check separate.
-- [ ] Review the change and verify the joint tree on both Linux architectures before landing.
+- [x] Review the change and verify the joint tree on both Linux architectures before landing.
 
 ## Log
 
@@ -38,3 +37,13 @@ Use the real Kit input and window code with a recording host and generated choic
   - Normal Kit routing separates the windows. A view must bind its handler to the same chooser it draws. The public input guard checks the active gesture and has no window argument.
 - 2026-12-24T05:04Z Signed and verified d6af6c8f1 on 3becc92a1. Sent to Kit for the next shared tree. The excluded Linux case needs a missing image decoder. T659 and the installed desktop trial remain separate.
 - 2026-12-24T05:04Z blocked: Waiting for the next shared Kit verification on both Linux architectures and landing.
+- 2026-12-24T05:07Z Read whole and taken by the kit coordinator at d6af6c8f1, in the next tree.
+- 2026-12-24T05:07Z Kit has picked d6af6c8f1. The complete Apps tree in the next combined branch at 016aeb9ec matches the reviewed change. Both Linux checks still pending.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:14Z checked: Review the change and verify the joint tree on both Linux architectures before landing.
+- 2026-12-24T08:14Z done
+
+## Result
+
+Open, Save and Replace check a current press in the matching displayed chooser. T1333 follows window events. The portal and design review remain separate.

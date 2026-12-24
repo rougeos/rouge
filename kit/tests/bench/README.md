@@ -31,6 +31,7 @@ task's log, in `tasks/`.
 | `live_writes.mjs` | What a write costs through a live query. Node alone, no session | none kept (T394) |
 | `shell_memory.py` | What the desktop's programs cost in memory, headless, under our compositor | [D236](../../../decisions/D236-the-desktops-parts-are-one-program.md) |
 | `shell_memory_lab.sh`, with `shell_memory_report.mjs` beside it | The same of a real session. It only reads | [D236](../../../decisions/D236-the-desktops-parts-are-one-program.md) |
+| `launcher_lab.py` | The launcher's times, its memory and what its apps' icons take of a processor, in a real session, on a real screen, with 40 and with 500 apps. As root, one command, nothing left behind | [launcher](../../docs/proposals/launcher.md) |
 
 ## Lists
 

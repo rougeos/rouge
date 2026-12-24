@@ -1,12 +1,11 @@
 ---
 id: T1111
 title: Checks: first-size on macOS 27, when a start is too late for the hold
-status: in-progress
+status: done
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:20Z
-blocked: waits for the seventh tree's landing
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -44,3 +43,8 @@ The kit coordinator, 2026-12-23: if it is the runner, the check must not judge a
   - Offered to the kit coordinator: kit/t1111-first-size, 7a4e7be88. No full run was made on it, and no start in the 28 rounds on macOS 27 was slow enough to need the new rule; it was tried on the three red starts recorded before, and takes each as a busy machine.
 - 2026-12-24T00:09Z checked: A start too late for the hold is UNJUDGED with its measured times, and a window that shows its loading state too early is still red
 - 2026-12-24T04:20Z blocked: waits for the seventh tree's landing
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 024ebe2ed. How often the check says not judged is counted in the weekly performance review.

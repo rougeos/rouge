@@ -1,12 +1,11 @@
 ---
 id: T1214
 title: Files — Answer each folder request with the browser that accepted it
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:50Z
-blocked: Waiting for shared checks and landing after the current run. A separate intermittent Mac dialog check is under T1216. Native window focus remains unverified.
+updated: 2026-12-24T08:14Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Keep the present visual design and opening behavior. A queued request can be ans
 
 - [x] Accepted Open and an existing folder return a live browser ID. A failed or dropped visit answers false. Close, local navigation, shutdown and a delayed read cannot hang or answer another request.
 - [x] Cover the real launch handler, a concurrent dialog or transfer, a busy database, a second queued visit and the cold start. Check the existing tests and report the native limits separately.
-- [ ] Coordinator reviews the patch and both Linux results with Kit before landing.
+- [x] Coordinator reviews the patch and both Linux results with Kit before landing.
 
 ## Log
 
@@ -48,3 +47,11 @@ Keep the present visual design and opening behavior. A queued request can be ans
 - 2026-12-24T04:49Z T1227 and T1231 separated the reply naming the window from listing completion. A controlled stale listing kept the correct window while the folder refreshed.
   - A 48,000-entry APFS pair exceeded 500 ms. Linux arm64 tmpfs took at most 71.78 ms across 48 requests. Keep the current limit and check native focus and real storage separately.
 - 2026-12-24T04:50Z T1229 confirmed the current initial window can acquire its name at acceptance. Kit will require the name on the first frame in T426 step 2 and will coordinate that change separately. No current launch API change.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:14Z checked: Coordinator reviews the patch and both Linux results with Kit before landing.
+- 2026-12-24T08:14Z done
+
+## Result
+
+An accepted folder now returns its live browser ID. A rejected visit cannot supply an unrelated window.

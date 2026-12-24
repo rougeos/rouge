@@ -5,7 +5,8 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:53Z
+updated: 2026-12-24T07:44Z
+blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
 preview: page GTK apps at our size
 ---
 
@@ -204,3 +205,10 @@ Lean: 1
 - 2026-12-24T04:53Z reworded item 1 of 'Done when'; it was: One GTK 4 app at three quarters under our compositor: resizing, its menus' places, pointer, touch, text input and dragging it between scales, each with a check
 - 2026-12-24T04:53Z checked: One GTK 4 app at three quarters under our compositor: resizing, its menus' places and the pointer, each with a check. Touch, text input and dragging between scales are converted by the change that brings each of them to the compositor, as its page says: it has no touch screen, no input methods and one screen today
 - 2026-12-24T04:53Z checked: A report with a go or a no, and the next steps placed in the plan
+- 2026-12-24T05:05Z The compositor's part is on main in c865ccf89, behind a start option. The writer of the two GTK files comes with the next tree.
+- 2026-12-24T05:23Z The portal's font name, measured in real sandboxes (hosted job gh-51514729584, arm64): proposal is to keep "Inter Variable"
+  - "Rouge System" is a fontconfig rule, which Flatpak does not pass on: GTK 4, GTK 3 and Qt draw it as a name that does not exist, Latin in DejaVu Sans
+  - a list of our three names gives our Thai and Korean in GTK 4, GTK 3 and Qt, but Firefox takes it as an unknown name and loses Inter
+  - Qt takes no font from the portal: KCalc is the same picture under all three names
+- 2026-12-24T07:03Z blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
+- 2026-12-24T07:44Z The writer of the two files and its unit are on main in 58691c981, D243 with them; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the look at an image, then one word turns it on.

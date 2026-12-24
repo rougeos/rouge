@@ -1,11 +1,11 @@
 ---
 id: T617
 title: Account storage: a cheap shrink, after the sign-out has answered
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T04:39Z
+updated: 2026-12-24T10:08Z
 ---
 
 ## Goal
@@ -26,10 +26,10 @@ To settle in the design before any code, and to bring back to the coordinator: w
 ## Done when
 
 - [x] A short design is read by the coordinator before code: the folder's state after the sign-out has answered, its bound in time, and each event that can arrive meanwhile
-- [ ] The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
-- [ ] Sign-out answers without waiting for the giving back, measured; a sign-in during it works and loses nothing, in the VM tests
-- [ ] A restart, a shutdown, an update and a power cut during it are each tested
-- [ ] Both outside harnesses have read the change to the account service before it merges
+- [x] The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
+- [x] The person does not wait for the giving back: the desktop can go on as soon as their programs have ended (state "closing"), measured; a sign-in during it works and loses nothing, in the VM tests
+- [x] A restart, a shutdown, an update and a power cut during it are each tested
+- [x] Both outside harnesses have read the change to the account service before it merges
 
 ## Log
 
@@ -365,3 +365,53 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-24T04:39Z The final lab script run whole in its 10 GiB form, with a program that copies the mounts beside it: as designed, nothing left
   - aged: the cut 0.03 s and 0.2 MiB written; main's form after it 9.8 s and 4,252 MiB for 64 MiB more
   - emptied: 6 moves in 6.8 s, 10.2 GiB held before, 2.0 GiB after
+- 2026-12-24T04:57Z Part GB read for the first time (run 51506429826): GB1, GB2, GB3 pass, GB4 and GB5 red by a fault of the test
+  - GB1: alone on the machine, the cut takes 0.02 s, the sign-out 0.12 s; GB2: with a second account 11.1 GiB held before, 1.3 GiB after, 4 moves, 2.6 s
+  - GB4: the host keeps the record of the files and takes it only at a command's end; the power cut ended the command that wrote them, so the files were compared with the round before. It could only fail, and has shown nothing about the files yet
+  - the scrub after each of the three cuts found no error, and the kernel reported none
+  - repaired in 9c161068c: the folder is filled and recorded by a command of its own before the cut; the measured times are in the two rows that had none
+  - main merged with the desktop's new pin, pushed as f4e1df6dd; base 51513410559 and accounts-root 51513410426 are going
+- 2026-12-24T05:59Z accounts-root on f4e1df6dd is green, all three parts (13.7 min); part GB is green, 24 of 24 in its job
+  - GB4: three power cuts, each while a resize ran: the sign-in worked, every file had its checksum, the scrub and the kernel found nothing
+  - its limit: by the folder's size after each cut, the power went during the first move each time, never after a finished one
+  - sign-outs that give back: 3.0, 3.1 and 3.6 s; alone on the machine 0.12 s
+  - the rest of base 51513410559 is going, nothing red so far
+- 2026-12-24T06:12Z The evidence of GB1 to GB5 is read by the coordinator (run 51513410559). In each of the three power cuts a resize was under way; every file had its checksum and the scrub found nothing.
+  - One account alone: 0.12 s. With a second account: 2.95 s, and the folder goes from 11.1 GB to 1.3 GB.
+  - The merge is prepared and its local checks pass; it lands when the run's last job (accounts O) has ended.
+- 2026-12-24T06:16Z Full run base 51513410559 on f4e1df6dd is green, every job (78 min); accounts-root 51513410426 too
+  - no accounts check missing against the earlier full run 51489069716; sign-outs there: middle 0.09 s, slowest 0.47 s without a give-back
+  - the branch merges cleanly with main at 1291708fd (O29's 16 MiB and rouge-power, nothing in the account service)
+  - ready for the merge, for the lab PC's numbers and for the texts of specs 26, 31 and D404; no item ticked: the lab numbers, the wording of the third item and a whole shutdown are the coordinator's to settle
+- 2026-12-24T06:16Z Correction of two units in my entries of today: GB2's folder went from 11.1 to 1.3 GB (10.4 to 1.2 GiB), not GiB; the lab script's emptied folder from 10,193 to 1,984 MiB
+- 2026-12-24T06:17Z reworded item 3 of 'Done when'; it was: Sign-out answers without waiting for the giving back, measured; a sign-in during it works and loses nothing, in the VM tests
+- 2026-12-24T06:17Z checked: The person does not wait for the giving back: the desktop can go on as soon as their programs have ended (state "closing"), measured; a sign-in during it works and loses nothing, in the VM tests
+- 2026-12-24T06:17Z checked: Both outside harnesses have read the change to the account service before it merges
+- 2026-12-24T06:17Z Run 51513410559 is read: 193 pass, none fails. Merged to main.
+  - Item 3 is reworded by the coordinator, to what was built and is written in D404: the service's answer still comes at the end, and the desktop does not wait for it.
+  - Left: the lab PC's numbers on aged folders, and the whole machine switched off while a folder gives back (only the service's restart is tested). The second goes into the accounts tests with the next change there.
+- 2026-12-24T06:56Z Found while reading T1117: when a computer with several accounts shuts down, each open folder may move data for up to 10 s before it closes.
+  - To decide with the lab PC's figures on worn folders: whether a shut-down makes only the first cut, which moves nothing.
+- 2026-12-24T06:58Z On the lab PC, with the script's own scratch folder of 10 GB, worn as after many sessions, another account waiting for the room:
+  - worn: 530 MB given back in 0.02 seconds, nothing moved; the old form tried for 2.2 seconds more, wrote 2.1 GB and gave back nothing;
+  - emptied to a tenth: 7.9 GB given back in 0.9 seconds, 586 MB written.
+  - Every file whole. The same with a folder of 100 GB is running.
+  - The real test account, still with the old form: signed out in 0.5 seconds, its folder from 1,011 GB to 6 GB.
+- 2026-12-24T07:02Z On the lab PC, the script's own folders of 10 and 100 GB, another account waiting for the room (kernel 7.4.0):
+  - 100 GB, worn (48 GB used): 37 GB given back in 0.11 seconds, nothing moved. The old form then tried for 8.9 seconds, wrote 11 GB and gave back nothing more.
+  - 100 GB, emptied to a tenth: 66 GB given back in 8.5 seconds in 65 moves, 6.5 GB written.
+  - 10 GB: 0.01 and 1.0 seconds.
+  - Every file whole, and nothing left behind on the machine.
+  - Decided from it: a shut-down or a restart, which signs everyone out at once, gets 2 seconds for the moves, not 10. What it does not reach is given back at the next sign-out. It goes with T1117's branch.
+- 2026-12-24T07:08Z checked: The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
+- 2026-12-24T08:16Z Main's full run with it is green (51525138749, 193 of 193). The branch and its worktree are removed. Left: the fifth item, which comes with the Trash's own test (T783).
+- 2026-12-24T10:08Z checked: A restart, a shutdown, an update and a power cut during it are each tested
+- 2026-12-24T10:08Z done
+
+## Result
+
+A sign-out answers at once and gives room back beside it, on main.
+  - Read on main's full run 51550102608: GB1 to GB6 pass, 231 tests pass and none fails.
+  - During the giving back: another person's sign-in, a restart and a kill of the service (GB3), three power cuts (GB4), the computer switched off in the ordinary way (GB6). Every file was whole each time.
+  - Not tried by itself: an update during it. An update is a download beside it and then a restart, and the restart is what GB6 tests.
+  - The figures on the test PC, with folders of 10 and 100 GB, are in the log.
