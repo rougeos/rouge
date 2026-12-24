@@ -2778,10 +2778,10 @@ def windows_return(renderer, target, work):
         # Its modes, and where it goes back to.
         o("s open m " + OPEN + "mode")
         drag("m", -120, -60)
-        was = at("m")
+        was, modes = at("m"), {}
         for mode, back, told in (("max", "unmax", "max=true full=false"), ("full", "unfull", "max=false full=true")):
             o(f"s mode m {mode}")
-            wide = at("m")
+            wide = modes[mode] = at("m")
             o("s close m")
             r = o("s open m " + OPEN + "mode")
             there = at("m")
@@ -2790,8 +2790,8 @@ def windows_return(renderer, target, work):
         o("s mode m max")
         o("s mode m full")
         o("s close m")
-        r = o("s open m " + OPEN + "mode"), o("s mode m unfull"), at("m")[:2] == wide[:2], o("s mode m unmax"), at("m")
-        says("full=true" in r[0] and r[-1] == was, f"full screen from maximized: {r}")
+        r = o("s open m " + OPEN + "mode"), o("s mode m unfull"), at("m"), o("s mode m unmax"), at("m")
+        says("full=true" in r[0] and r[2] == modes["max"] and r[4] == was, f"full screen from maximized: {r}")
         o("s size m 260 180")
         own = at("m")
         o("s mode m max")
@@ -2873,8 +2873,10 @@ def windows_return(renderer, target, work):
             if k >= 10:
                 q(f"s end s{k}")
         says(len({k["session"] for k in its()}) <= 16 and film == [k for k in places()["places"] if k["app"] == FILM], f"an app has 16 sessions at the most, and loses only its own: {len({k['session'] for k in its()})}")
-        r = q("s drop s0")
-        says(r == "" and q("s open w " + OPEN + "again") != "(probe gone)", f"a session that is removed: {r}")
+        before = {k["session"] for k in its()}
+        r = q("s drop s9")
+        gone = before - {k["session"] for k in its()}
+        says(r == "" and len(gone) == 1 and q("s open w " + OPEN + "again") == NONE, f"a session that is removed goes with its places, and the others stay: {r}, {len(gone)} of {len(before)}")
 
         # A smaller screen, and then the first one again.
         o("s close a")
@@ -2905,7 +2907,7 @@ def windows_return(renderer, target, work):
         bar("layer bar top 0 40 202020 anchor=tlr zone=40")
         low = at("t")
         p("s open u " + OPEN + "under")
-        drag("u", -100, -500)
+        drag("u", -100, -120)
         under = at("u")
         end()
         bar.close()
@@ -2917,12 +2919,14 @@ def windows_return(renderer, target, work):
         early = at("u")
         bar("layer bar top 0 40 202020 anchor=tlr zone=40")
         wait_for(lambda: at("u") == under, 3)
-        says(at("u") == under, f"opened before the bar was there, it is where it was once the bar is: {early}, then {at('u')}, was {under}; one that the person had put higher: {low}")
+        says(early != under and at("u") == under, f"opened before the bar was there, it is where it was once the bar is: {early}, then {at('u')}, was {under}")
+        r = p("s open t 300 200 3355aa in=one server name=top"), at("t")
+        says(r[1] == low, f"one that the person had put higher than the bar allows is there again: {r}, was {low}")
         drag("u", 30, 100)
         moved = at("u")
         bar("layer-destroy bar")
         time.sleep(0.2)
-        says(at("u") == moved, f"moved since, it stays when the room changes: {at('u')}, was {moved}")
+        says(moved != under and at("u") == moved, f"moved since, it stays when the room changes: {at('u')}, was {moved}")
         end()
         bar.close()
 
@@ -20886,6 +20890,8 @@ STEP_SECONDS = {
     "own_size": (2, 2),
     # T879: on a hosted arm64 runner (gh-51373118699).
     "bar_menus": (20, 20),
+    # T426: on a hosted arm64 runner (gh-51518047604).
+    "windows_return": (5, 6),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
