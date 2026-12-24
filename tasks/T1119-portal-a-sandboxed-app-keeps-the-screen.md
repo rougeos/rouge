@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:39Z
+updated: 2026-12-24T03:41Z
 blocked: The coordinator reads the design page before any code is written
 parent: T340
 ---
@@ -76,3 +76,22 @@ The rule is the owner's (D241): "Yes, while the app's window can be seen. The me
 - 2026-12-24T02:39Z Ready for the outside readers: 3b4544bb4 on kit/t1119-portal-awake
   - The full desktop run on that head, arm64: 5,323 checks pass, none fails, none unjudged. The log is read.
   - Waiting for: both readers, whom the coordinator starts.
+- 2026-12-24T02:50Z Both outside readers are done; the coordinator's rulings are with the agent. Repairs under way before it lands.
+- 2026-12-24T02:50Z Both outside readers are done; the repairs are under way
+  - When they are made, the coordinator reads the whole difference, and one reader reads the service's part once more.
+- 2026-12-24T03:02Z The repairs are written and pushed (fb5f71c0c); their first build and checks run on a hosted machine
+  - Each of them has a check that is to fail with the old code; that is shown next.
+  - Read in the front end's source, 1.22.1 and 1.22.2: a new request can never come before the end of an older one with the same path.
+- 2026-12-24T03:12Z First results on the repairs (5f6e5ef82): both programs build without a warning, 55 and 299 unit tests, the service's check but for one line, the compositor's step in both renderers
+  - The one line: a second copy of the service already ended by itself, before the repairs too. The bus library answers a taken name with an error. That change was taken back; its check stays.
+  - Running now: the new checks on the old code, 41 faults put in one at a time, and the full run 51498175061.
+- 2026-12-24T03:25Z The full run 51498175061 on 5f6e5ef82 passes: 5,352 checks, none failed, none unjudged (arm64; x86_64 is not run on a branch)
+  - The service's new checks ran in it, with the real portal front end too, and the compositor's in both renderers.
+  - On the service as it was before the repairs, 11 of the new checks fail, as they should.
+  - Still running: 41 faults put in one at a time, real Firefox and Chromium in their sandboxes, and the time that the compositor's look takes.
+- 2026-12-24T03:41Z 41 faults put in one at a time: 40 are caught by the check meant for each
+  - The one that was missed showed a check that did not reach its case (a watch that the bus refused, asked for again while an older request is still open). The check is mended (f95fd8baf), the program is unchanged.
+  - Real Firefox 162 and Chromium 159 in their sandboxes pass every step on the repaired service.
+  - x86_64, for the first time: both programs build without a warning, 55 and 299 unit tests, the service's check and the compositor's step pass.
+  - The compositor's look at who keeps the screen on takes 9.6 us a frame (median) with 40 windows and one app asking that has none of them, 0.1 us with nobody asking.
+  - The full run 51502076531 on the new head is under way.

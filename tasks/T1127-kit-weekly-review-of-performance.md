@@ -1,11 +1,11 @@
 ---
 id: T1127
 title: Kit: weekly review of performance bottlenecks, the build side, week of 2026-12-21
-status: in-progress
+status: done
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:41Z
+updated: 2026-12-24T03:29Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ The review changes nothing. It ends in a table and three proposals, and the coor
 ## Done when
 
 - [x] A table with counts and medians of where the time from a push to its verdict went, over three days of runs, with how it was taken
-- [ ] The three changes that would take the most out, each with its measurement and what it would save
+- [x] The three changes that would take the most out, each with its measurement and what it would save
 
 ## Log
 
@@ -49,3 +49,18 @@ The review changes nothing. It ends in a table and three proposals, and the coor
   - Added at its word: kit.yml and kit-job.yml fetch the built files and the compositor with os/tools/ci-get-artifact. Tried in two hosted jobs (51484324721, 51484338784): 50 MB in 2.1 and 4.2 s, 14 MB in 1.6 and 2.0 s, the module in place. No stall came in them, so opening one again rests on the tool's own self-test.
   - It asks the API twice a file, about 26 calls in a run's arm64 half; the jobs' shared budget is 15,000 an hour and 385 were used.
   - All four commits wait on kit/t1127-shards, not pushed, for the sixth tree.
+- 2026-12-24T02:56Z The branch is pushed with main and the sixth tree in it: kit/t1127-shards, ec64ef733. The parts were weighed again with the times of runs 51480052907 and 51486420154: nine files moved, 836 s in each of five shards (744, 1536, 1050 and 851 in the four of before).
+  - The OS coordinator has read the workflow lines and says they may land.
+  - One full run for all the changes together, x86_64 and macOS included, is started now.
+- 2026-12-24T03:16Z The branch's full run 51495845202 is green on arm64 and macOS: a verdict after 19.1 min, against 31.6 and 32.0 in the last two runs of the same tree without the change. 19.3 had been worked out.
+  - The five shards took 15.0 to 15.6 min, unit 15.3, pictures 8.8, conformance 11.3, the build 2.9. The shards ran the same checks as main's four, line by line.
+  - The x86_64 half and the macOS 27 job still run.
+  - The review's page is kit/docs/perf-review/2026-12-24.md, at 239e4750d on kit/t1127-shards.
+- 2026-12-24T03:16Z checked: The three changes that would take the most out, each with its measurement and what it would save
+- 2026-12-24T03:29Z done
+
+## Result
+
+On main as 898870e02. The verdict of a full run came after 19.1 minutes (51495845202); the last two before it took 31.6 and 32.0.
+
+What did it: five even behavior shards in place of four, the unit tests apart from the pictures, and the system helper compiled beside the module. A shard that falls behind is named in the run. The review's page is kit/docs/perf-review/2026-12-24.md.

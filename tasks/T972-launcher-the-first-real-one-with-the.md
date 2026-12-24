@@ -5,7 +5,8 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:35Z
+updated: 2026-12-24T03:22Z
+blocked: the run of kit/tests/bench/launcher_lab.py on the test PC, by the base system's coordinator (the kit coordinator asks for it)
 ---
 
 ## Goal
@@ -109,3 +110,17 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - One item is open: the times with a graphics card, with 40 and with 500 apps. They need the test PC, which is the coordinator's to run; asked.
 - 2026-12-24T02:26Z Corrected: the times on the test PC are the base system's coordinator's to run, by the launcher's page. The kit coordinator is asked who sends the request.
 - 2026-12-24T02:35Z The coordinator asked for one script that measures the launcher with a graphics card, with 40 and with 500 apps, in a session of the image. Writing it.
+- 2026-12-24T02:40Z The script for a real screen is written: `kit/tests/bench/launcher_lab.py`, b2cdde1d8 on kit/t972-lab.
+  - One command as root, one table for 40 and 500 apps. It presses a keyboard of its own, and takes away the apps it puts there.
+  - Its trial runs on a hosted runner, under a compositor with no screen: a whole run, a signal, a kill, its own time limit, and apps that are not listed.
+  - What that trial cannot reach is the kernel's keyboard and a real screen.
+- 2026-12-24T02:52Z The first trial of the script for a real screen (gh-51493581902): a whole run takes 88 s, and its figures agree with those before.
+  - One fault, in the script: ended by a signal in the middle of an answer, it took its apps away but left the panel open. Repaired in 62f05397c.
+  - The second trial ends it at twelve different moments.
+- 2026-12-24T03:05Z The second trial (gh-51495253646) found one more moment: ended while Command-Space was still down, the script could not close the panel. Repaired.
+  - The next trial ends the script right before and right after each key that it presses or lets go, so that no moment is left to luck.
+- 2026-12-24T03:22Z The script for a real screen is ready and with the coordinator: ae3087044 on kit/t972-lab.
+  - Its third trial passed whole (gh-51497208325). It leaves nothing behind wherever it is ended: right before and after each of 22 key events, at 6 other moments, and at its own time limit.
+  - Not tried anywhere yet: its keyboard, the change from root to the signed-in user, and a real screen.
+  - Next: the base system's coordinator runs it on the test PC, and the figures go in the launcher's page.
+- 2026-12-24T03:22Z blocked: the run of kit/tests/bench/launcher_lab.py on the test PC, by the base system's coordinator (the kit coordinator asks for it)

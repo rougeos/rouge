@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:58Z
+updated: 2026-12-24T03:41Z
 preview: page GTK apps at our size
 ---
 
@@ -147,3 +147,37 @@ Lean: 1
   - Chromium: page text identical to the pixel.
   - Firefox: all its text is slightly softer. The top and bottom edges of letters are 6 to 11 % less steep at every scale; nothing is cut. Plain when enlarged, faint at true size.
   - It is how our own apps draw text. The portal cannot give GTK 4 one value and Firefox another. Told to the coordinator, whose call it is before an image has it.
+- 2026-12-24T02:39Z The two style files, tried in real Flatpak sandboxes (stock 1.18.6, arm64)
+  - The two entries alone do nothing for a new app, and Flatpak does not say so. It mounts a single file only if the folder around it is already in the app's own data.
+  - With those folders there it works: GTK 3 and GTK 4 take the raised font, Firefox's tabs keep 13 px, the app cannot write the files and sees nothing else of the account's folders.
+  - With entries for the whole folders an app could read the places saved in the file dialog, so it stays with the two files.
+  - What the base has to build is sent to its coordinator: the entries, the folders, and the session's settings folder wherever Flatpak is started from.
+  - Next: the rule for which apps are scaled, as half a page.
+- 2026-12-24T02:40Z Which apps are scaled: the rule is written as a proposal, with no code yet (gtk-three-quarters.md, b57ac14b8)
+  - GTK 4 and GTK 3 apps, known by what their process has loaded (T755), with no list of names. Browsers, Qt, our own apps and unknown ones are left as they are.
+  - The scale and the raised font have one switch, since each alone makes text the wrong size.
+  - Open: whether GNOME Web, a browser that is a GTK app, is scaled like the rest.
+  - The base's half of the two style files is T1188, started.
+  - Waiting for: the coordinator's word on the rule.
+- 2026-12-24T02:49Z The rule for which apps are scaled stands as written (the coordinator, 2026-12-24)
+  - GTK apps that show web pages are scaled like the rest. Two pictures of GNOME Web, scaled and left out, are made before it is on, to see that its text and controls come out at our size and its pages at 75 %.
+  - The code starts now: first the switch and what writes the two style files, then the scale. It stays off until the base's half (T1188) is on main and in an image.
+- 2026-12-24T02:50Z GNOME Web's pictures are being made; the code waits for T1119's repairs, which go first
+- 2026-12-24T02:56Z GNOME Web tried, scaled and left out, in its real sandbox at scale 1 and 2
+  - Scaled: its bar's text is 13 px and its buttons are our size; a box of 200 px in its page is 149 to 149.5 points wide, so pages are at 75 %.
+  - Left out: its text is 17 px and its buttons a third larger than ours; the page keeps its size.
+  - So GTK apps that show web pages are scaled like the rest. The code starts after T1119's repairs.
+- 2026-12-24T03:19Z The first version of the code is written, off, and pushed (kit/t761-gtk-on, 91edecef3)
+  - A small program raises the text of GTK apps in the account's two style files at the session's start, and leaves a switch for the compositor. A person's own text in them stays and wins.
+  - The compositor scales an app by the toolkit that T755 finds, if the switch names it. The trial's list of names is gone.
+  - Its first compile and its checks run on a hosted machine. Nothing is turned on before T1188 is in an image.
+- 2026-12-24T03:26Z First compile and checks on a hosted machine (91edecef3): all pass
+  - 48 unit tests in the portal's crate and 308 in the compositor's, no warning from clippy.
+  - Of the compositor's own check the steps app_scaled and toolkits, in both renderers: 301 pass.
+  - Each kind of app in the rule's table is scaled or left as the table says; the switch counts as it was when an app connected; an app whose toolkit is known too late is not scaled.
+  - 100 points of a finger move a scaled GTK app's content by 99.9 to 100 points of the screen.
+  - Running: 26 faults put in one at a time. Not done yet: real GTK 4, GTK 3, Qt, Firefox and Chromium in Flatpak with this code, and the unit in an image.
+- 2026-12-24T03:41Z The unit that raises the text is checked by a person's own service manager (68af5ca85), 7 of 7
+  - As shipped it is off and makes nothing. On, both style files and the switch are there before a stand-in for the compositor starts.
+  - It can write nowhere else in the home folder. One that hangs is ended after 5 s, and the compositor starts all the same.
+  - Not tried: the unit in an image.
