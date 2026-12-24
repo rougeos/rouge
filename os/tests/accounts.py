@@ -17,7 +17,8 @@ F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC6,
-os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+os/tests/hard-conditions-guest.py), SP (only
+the system's programs outside a sandbox: SP1 to SP6, os/tests/system-programs-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1590,6 +1591,68 @@ def part_ad():
     b.poweroff()
 
 
+# --- Only the system's programs outside a sandbox (D413, task T276) ---------------
+
+SPG = os.path.join(HERE, "system-programs-guest.py")
+SP_IDS = ["SP1", "SP2", "SP3", "SP4", "SP5", "SP6"]
+SP_TITLES = {
+    "SP1": ("The rule is loaded, logging, and the system trips it nowhere", "its two units active, its state log, and "
+            "no line in the journal since the start of the machine and a person's sign-in"),
+    "SP2": ("Log only: everything runs, and what is not the system's is written", "a copy of a program in every place "
+            "a person can write, the loader given a program, a preload, a memfd, a file mapped as code or made into "
+            "code, a script by its path, each run, and the journal names them with their folders"),
+    "SP3": ("Refuse: outside a sandbox only the system's files run", "every way of SP2 refused, a copy run by root "
+            "too; anonymous memory, scripts given to the image's shell, and the known ways past (a mount namespace "
+            "made by hand) still run"),
+    "SP4": ("Refuse: Flatpak apps and containers work as before", "an app installs and runs and runs a program from "
+            "the person's files inside; a container runs what it made, in the project's folder too; the same files "
+            "are refused outside"),
+    "SP5": ("The journal's lines", "one for a file however often it is tried; no line forged by a name; a limit, "
+            "with what was dropped said"),
+    "SP6": ("A rule that does not load", "one line says it is not enforced, programs run, and it loads again"),
+}
+
+
+def part_sp():
+    """SP1 to SP6: outside a sandbox only the system's programs run (D413,
+    os/docs/system-programs.md), in both states; only this machine is ever
+    set to refuse. No outside network: the Flatpak app and the container
+    are made from the image's own programs."""
+    t0 = time.time()
+    b = Box("SP")
+    b.netdev = ",restrict=on"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/sp && chmod 755 /run/sp", check=True)
+        b.push(SPG, "/run/sp/spg.py")
+        b.push(FG_REPO, "/run/sp/flatpak-repo.sh")
+        b.run("chmod 644 /run/sp/spg.py /run/sp/flatpak-repo.sh", check=True)
+        made = b.ag("setup", "u1").get("result", {})
+        if not (isinstance(made.get("u1"), dict) and made["u1"].get("uid")):
+            raise RuntimeError(f"setup: {made}")
+        r = b.ag("prep", "u1", "in").get("result", {})
+        if r.get("ok") is not True:
+            raise RuntimeError(f"prep u1: {r}")
+        b.run("loginctl enable-linger u1 && timeout 60 systemctl -M u1@ --user is-system-running --wait",
+              timeout=90, check=True)
+        rc, out = b.run("python3 -I /run/sp/spg.py u1 2>/run/sp/spg.err", timeout=1500)
+        if rc != 0:
+            raise RuntimeError(f"SP: the guest script ended with {rc}")
+        res, _ = sv_take(out, SP_IDS, "SP")
+        for tid, passed, evidence in res:
+            record(tid, *SP_TITLES[tid], passed, evidence)
+        b.crashscan("0")
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/sp/spg.err", timeout=60)
+        record("SP", "Only the system's programs (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("SP-time", "Part SP's cost", "recorded", True, f"{time.time() - t0:.0f} s, one boot")
+    b.poweroff()
+
+
 # --- Containers (task T215) --------------------------------------------------------
 
 CG = os.path.join(HERE, "containers-guest.py")
@@ -2517,8 +2580,8 @@ def kv_lines(text):
     return out
 
 
-UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC")  # parts with no stress line
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC", "SP")  # parts with no stress line
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "SP": part_sp, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):

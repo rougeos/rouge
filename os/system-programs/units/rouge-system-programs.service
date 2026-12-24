@@ -1,0 +1,46 @@
+# Loads the rule on programs from outside the system (D413,
+# os/docs/system-programs.md), before the first session, and ends; the rule
+# stays in the kernel. A failure does not stop the start: it is one line in
+# the journal and a failed unit.
+[Unit]
+Description=Rouge: only the system's programs outside a sandbox
+DefaultDependencies=no
+RequiresMountsFor=/sys/fs/bpf
+After=systemd-journald.socket
+# Before anyone signs in (user@ and the greeter come after
+# systemd-user-sessions), and not before sysinit.target: loading takes some
+# 100 ms, which the start need not wait for.
+Before=systemd-user-sessions.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# "log" or "refuse". Every image says log (the OS coordinator alone changes
+# it, after readings on real computers).
+ExecStart=/usr/libexec/rouge-system-programs/rouge-system-programs load log
+# Root: loading a security module and reading pid 1's namespace and mounts.
+# With these, systemd-analyze security says 1.8 (over service.md's 1.0).
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_PTRACE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/sys/fs/bpf
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service bpf
+LimitCORE=0
+UMask=0077

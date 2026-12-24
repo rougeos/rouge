@@ -103,6 +103,8 @@ depends:
 - rouge/not-opened.bst
 # The one update command (rouge-update, T262).
 - rouge/update.bst
+# Outside a sandbox only the system's programs run (D413, T276); log only.
+- rouge/system-programs.bst
 
 (?):
 # The account service (spec 26): ours (the default), or the earlier front end
