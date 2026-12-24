@@ -8,7 +8,10 @@ and `src/menuBar.tsx` is what it mounts. What the bar shows is in
 `test/menubar.py`; its canvas entries are in `src/topBar.canvas.tsx`.
 
 The middle shows Caps Lock, from the compositor's feed, and the default sound output's volume and
-mute, from the system's values (`@rouge-kit/system`, `sound.output`), whoever changes them. The
+mute, from the system's values (`@rouge-kit/system`, `sound.output`), whoever changes them. It also
+shows the display's brightness and the keyboard's light after their keys: each key asks the power
+service (`com.rougeos.Power`) for a step, and the pill shows the level it answers. A change that no
+key made shows nothing. The
 volume keys reach the bar on the feed (its piece file says `keys = system`), and the bar sets the
 volume through the system's write; the pill shows the value read back, never the one asked. So the
 bar needs the system helper (`kit/system`), found as `packages/system/README.md` says. In the
