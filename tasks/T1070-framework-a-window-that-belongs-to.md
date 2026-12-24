@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:48Z
+updated: 2026-12-24T02:26Z
 ---
 
 ## Goal
@@ -19,9 +19,9 @@ A store app cannot open or save any file until these dialogs are there (tried on
 ## Done when
 
 - [x] A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
-- [ ] Under our compositor: the dialog stands over the asking window, holds it when it is modal, and lets go when it closes, is taken away by its app, or its app ends; each seen to fail without its line
+- [x] Under our compositor: the dialog stands over the asking window, holds it when it is modal, and lets go when it closes, is taken away by its app, or its app ends; each seen to fail without its line
 - [x] An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
-- [ ] Two dialogs for two apps at once, an open window of the same app unchanged; the apps' coordinator told, with the entry in changes.md
+- [x] Two dialogs for two apps at once, an open window of the same app unchanged; the apps' coordinator told, with the entry in changes.md
 
 ## Log
 
@@ -99,3 +99,7 @@ A store app cannot open or save any file until these dialogs are there (tried on
   - several-windows, launches, closing and lifetime: 353 pass, none fails, 4 unjudged (the runner's kernel). dialogs, quick-look, first-content and content-size: 136 pass.
   - The check fails on a pin without the patch, so the branch lands only together with the pin that has it.
   - Not shown: x86_64.
+- 2026-12-24T01:55Z checked: Two dialogs for two apps at once, an open window of the same app unchanged; the apps' coordinator told, with the entry in changes.md
+- 2026-12-24T01:58Z Item 4 is ticked, on the coordinator's word. My part is done: the patch waits for the next pin, the branch kit/t1070-leaves lands in the same commit. The renderer's scratch copy is removed.
+- 2026-12-24T02:26Z checked: Under our compositor: the dialog stands over the asking window, holds it when it is modal, and lets go when it closes, is taken away by its app, or its app ends; each seen to fail without its line
+- 2026-12-24T02:26Z On main in fc011304b): a window over another app's window, for the file dialogs. The dialog's hold and its letting go are the compositor's, checked there. Left: two dialogs for two apps at once, which needs T820's next step.

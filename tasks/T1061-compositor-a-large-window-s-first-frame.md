@@ -1,11 +1,11 @@
 ---
 id: T1061
 title: Compositor — a large window's first frame takes 26 to 43 ms to the screen
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:00Z
+updated: 2026-12-24T02:26Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ If it is a wait, every app's window comes that much later than it has to.
 ## Done when
 
 - [x] Said with the compositor's own times what the 26 to 43 ms are: painting, a wait for the next refresh, or something else, on both architectures
-- [ ] If it is a wait: repaired, with a check that fails without the repair. If it is painting: what it costs on a machine with a graphics card is on the list for the test PC
+- [x] If it is a wait: repaired, with a check that fails without the repair. If it is painting: what it costs on a machine with a graphics card is on the list for the test PC
 
 ## Log
 
@@ -59,3 +59,9 @@ If it is a wait, every app's window comes that much later than it has to.
 - 2026-12-23T22:44Z The page is on main in c1bdf83fb. The faster blur goes in with the next tree.
 - 2026-12-23T23:00Z Apps read the image's comparison again (T1093): Files' first frame is 36 ms slower there than on the older image, in 38 of 40 turns. That is this blur: on x86_64 with no graphics card it is 42.2 ms with it and 4.3 without, from the frame sent to told shown.
   - The faster blur takes about 17 ms of it away. The OS side measures it again with the sixth tree's pin.
+- 2026-12-24T02:26Z checked: If it is a wait: repaired, with a check that fails without the repair. If it is painting: what it costs on a machine with a graphics card is on the list for the test PC
+- 2026-12-24T02:26Z done
+
+## Result
+
+On main in 6327ce040: it was painting, the blur on the processor; it goes a row at a time now, 3.4 to 4.3 times as fast; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS). A machine with a card is on the list for the test PC.

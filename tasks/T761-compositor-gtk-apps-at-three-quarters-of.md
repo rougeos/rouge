@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:55Z
+updated: 2026-12-24T01:58Z
 preview: page GTK apps at our size
 ---
 
@@ -51,6 +51,7 @@ Lean: 1
   - Open Preview shows both buttons before and after, enlarged, at the top of the page.
   - One small rest: on a machine without OpenGL, at a display scale of 1.25, an unscaled GTK 4 button loses a third of a pixel at the top. Your scaled apps do not.
   - Browsers read one of the two settings as well. I have not looked at what it changes there.
+- 2026-12-24T01:58Z agent: One effect of the repair that you did not see in the pictures. Firefox's letters get slightly softer top and bottom edges, as in our own apps. Chromium's pages do not change. The gain is that GTK 4 buttons no longer lose their top row.
 
 ## Done when
 

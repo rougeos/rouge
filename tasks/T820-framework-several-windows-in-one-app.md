@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:51Z
+updated: 2026-12-24T02:31Z
 ---
 
 ## Goal
@@ -150,3 +150,13 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - The parts: 601 checks pass and none fails (gh-51480080273), and 123 of 123 again on this head with the backend's tests, 61 of 61, the core's, and the compositor's rule, 321 of 321 (gh-51483608352).
   - The first reading of the bench, on a machine without a graphics card: a second and a third window take nothing from the first one's frames, 62 a second with 16.2 ms at worst.
   - The macOS run is started.
+- 2026-12-24T02:08Z The first macOS run (51486110958, ce6900ee6): the macOS code compiles, and its new checks find one fault of the framework's and one of the check's own.
+  - The framework's: on a display that gives no times of its frames, as the runner's, a window at rest drew a frame every second or two, because step 2b asked for its first frame again and again. Found by os.mac.present.shipped.still. Repaired on kit/t820-after, not run on a Mac yet.
+  - The check's: it started its app with a size on the command line, which goes over the size the app gives its first window. Repaired there too. The checks of a press on the close button were not judged because of it.
+  - What windows leave behind was measured as well (gh-51487179841): 300 windows that came and went leave 1 kB each in the allocator, no thread and no open file. It is no leak.
+  - The bench, on a machine without a graphics card: the first window keeps 62 frames a second with a second and a third one moving beside it, 16.1 ms at worst; the program's processor use goes from 5 to 10 and 15 percent.
+- 2026-12-24T02:31Z The second macOS run (51489070698, 0f7928d33): a window at rest stays at rest, and os.mac.several.open, .buttons, .front and .own-first pass. os.mac.several.again fails, and .last is not judged because of it.
+  - The cause: in an app that ends with its last window, a Mac keeps the app's own closed window hidden and shows the same one when the app opens a window again. It has the default smallest size, 420x400, in place of its first size, and is not held for its content. Linux destroys the window, so it does not happen there.
+  - The repair is one line, committed and not compiled yet: such an app lets go of that window as it closes.
+  - The bench again, started as an installed app is, with two memory pools (gh-51489597998, no graphics card): the first window keeps 62 frames a second, 16.3 ms at worst; memory 116 MB with one window, 121 with a second at rest, 127 with a third.
+  - What windows leave behind is settled: 1 kB each, no leak.

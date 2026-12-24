@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:42Z
+updated: 2026-12-24T02:35Z
 ---
 
 ## Goal
@@ -85,3 +85,21 @@ It comes after T741's design round.
   - Repaired in 6e7b9bd44: it is asked one step earlier, where the renderer does tell. `typed` now says what was typed, and a press waits for the element pressed to have the focus.
   - The backend's unit tests did not compile there (the joint tree's fault, repaired in b0a37d6cf, now merged as 01b6e0d73).
   - On 01b6e0d73: types clean, 465 of 465 plain tests. A hosted job is started on it, with the fault put back as one of its breaks.
+- 2026-12-24T02:12Z The hosted job on 01b6e0d73 is green (gh-51484854097, arm64, 28 minutes, our compositor included).
+  - 315 checks pass, none fails and none is unjudged, in the eleven parts that a menu, a field or a window is in.
+  - `edit-menu` passes all 32: the 16 with menus in the window and the same 16 with menus in surfaces of their own.
+  - The core's tests pass, and the backend's 57 unit tests, which did not compile in the job before.
+  - All six breaks are caught by the check named, the fault of the job before among them, and the one that was not proved for surfaces until now.
+  - Not seen yet: macOS, and x86_64. Both are in the full run, which I ask the coordinator for on this head.
+- 2026-12-24T02:14Z The joint tree had moved by 28 commits, with several windows' later steps among them (T820), so it is merged once more before the full run: head b2ea3b42f, pushed.
+  - Five files conflicted; both sides are kept in each. The element with the focus is now looked for with the tree's own `find_key_in`, as T820's agent asked, and my own lookup is gone.
+  - Types clean, 469 of 469 plain tests.
+  - A hosted job is started on it (gh-51489544920): the unit tests, the same eleven parts, and the one break of the line that changed. The other five breaks were proved on code that this merge did not touch.
+  - If it is green, I ask the coordinator for the full run on this head.
+- 2026-12-24T02:29Z The hosted job on b2ea3b42f is green (gh-51489544920, arm64, 14 minutes, our compositor included).
+  - 352 checks pass, none fails and none is unjudged, in the same eleven parts; `edit-menu` passes all 32.
+  - The core's tests and the backend's 61 unit tests pass. The interface's record, merged by hand, is the one the job writes. The break of the line that changed is caught, in the window and in a surface.
+  - The joint tree has not moved since. I ask the coordinator for the full run on this head: macOS and x86_64 are not seen yet.
+- 2026-12-24T02:35Z The coordinator's answer: no full run of its own. The seventh tree gets one with this commit in it, on Linux on both architectures.
+  - What nobody has seen is the macOS step, so only that is asked for: the run with the macOS jobs is started on b2ea3b42f (`ci macos`).
+  - Green, the coordinator takes the head. If the step itself is wrong, it is repaired and run again.

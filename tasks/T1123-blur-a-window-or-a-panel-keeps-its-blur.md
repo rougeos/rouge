@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:39Z
+updated: 2026-12-24T02:10Z
 parent: T146
 ---
 
@@ -83,3 +83,12 @@ The software painter never had it. On our desktop the blur behind a window is th
   - Hosted Linux, the software driver: 245 to 258 ms for the fade, 260 to 275 for the tilt (gh-51481780505), so 6%.
   - My line that asks for a blur at rest was too strict in one case (it read the edge of the panel below, 5.1 where 4 is allowed). Mended.
   - Measured next: the first frame of a motion after a rest, where the renderer compiles what the motion needs.
+- 2026-12-24T02:00Z The check is right on the hosted Mac now (run 51484421105): main's module fails the 15 held cases and passes the 3 at rest, the patched one passes all 19 checks, light, dark and after a partial redraw, in 3 s.
+  - A cost I had not seen: the first frame of the first motion compiles what the change needs.
+  - On the hosted Linux runner that frame takes 91 ms of processor time, in every run, where main takes 0.4 (gh-51484416700).
+  - On the hosted Mac it is 214 ms in the very first run and 3 to 7 after it, as the system keeps compiled shaders. The whole frame is then no slower than main's, which takes about 100 ms there itself.
+  - Frames after the first are not touched.
+  - A job is running that splits those 91 ms into their parts, beside what main's own first blur costs. Then I decide: fewer pieces compiled, or compiled before the motion.
+- 2026-12-24T02:10Z Where the 91 ms go (gh-51487426276): the shader's own translation is 0.6, and each of three pipelines about 30. A motion over an opaque window draws with one of them, over a transparent one with two.
+  - For scale: main's own first blur costs 40 ms in the same run, in the frame that first draws one.
+  - Changed: each pipeline is made when it is first drawn, not all three together. It adds no thread and nothing at rest, and the patch is 14 lines shorter. Its checks, the cost and the hosted Mac are running on that form.

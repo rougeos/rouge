@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:53Z
+updated: 2026-12-24T02:32Z
 ---
 
 ## Goal
@@ -86,3 +86,37 @@ Drawn with `kit-canvas snapshot FOLDER --scale 2`, several times.
   - An upload that never ends still ends in a word: `idle` never waits for ever, and `onLoad` or `onError` comes once. A small picture is as today.
   - Checks seen to fail without the change: `onLoad` not before the frame that has the picture; the old picture stays while the box grows; a picture removed during its upload.
   - In the page: how much later at 24 megapixels, and whether the frame rate moves. An entry in changes.md.
+- 2026-12-24T01:59Z The repair is written on `kit/t1146-image-on-screen` (ec51cdbb9), not compiled yet:
+  - An element keeps what it draws until the new picture can be drawn, or has failed: for another file, and for a larger decode when its box grows.
+  - On a graphics processor, a picture with a side over 512 pixels is asked for there and told as shown once the renderer says it is there. Drawn on the processor, nothing changes.
+  - It is waited for 2 seconds at most, then told all the same, with a line in the log.
+  - `idle` now answers with an error when a picture is still loading at its time limit. Before, it answered as if settled.
+  - The check (`large-images`, in a window drawn by a software graphics processor) samples the window's frames with files of 24 megapixels. One hosted Linux job runs it with the repair and with the base's own code, where it must fail.
+- 2026-12-24T02:10Z The first hosted job (gh-51487304822): the repair compiles, and the checks of images, decoded pixels and the graphics painter pass with it. Two of its results prove nothing and are not counted:
+  - The base's own code was not run: the hosted checkout has no history, and the second half measured the repair again.
+  - The check of `onLoad` against its frame passed on nothing: its mark was never drawn (a wrong style key), and the check did not ask that it is.
+  - Both are corrected: the check fails when the mark never comes, tried on made samples, and the job stops when the base's code is not there. It runs again.
+- 2026-12-24T02:14Z The macOS run at the end is prepared on a trial branch, `kit/t1146-mac-trial` (never to land). It builds the module with the repair and without it on the same machine, and then runs, with each:
+  - the same 20 runs of the unchanged picture tool, and 5 more at 1x;
+  - a window that is given a picture of 24 megapixels twelve times: how much later it is told as shown, and the waits between frames;
+  - the picture tool on the framework's own entries, by turns, timed.
+  - Its scripts are tried on hosted Linux first, so that the one macOS run is not spent on a mistake in them.
+- 2026-12-24T02:21Z The check now fails without the repair and passes with it (hosted Linux arm64, gh-51489032145, a software GPU, six pictures of 6000 by 4000 pixels).
+  - Without the repair:
+  - `onLoad` came before the frame that has the picture, in 2 of 5 changes of picture.
+  - The box was empty between two pictures in all 5 changes, and for a moment while the box grew.
+  - A picture taken away on its way was told as loaded before it was drawn.
+  - With the repair none of these is seen: 0 early, never an empty box, and nothing is told for the picture taken away.
+  - What this job does not prove:
+  - `idle-waits-for-it` passes on both, so on this GPU it does not tell the two apart. The macOS run must show that half.
+  - `one-that-never-comes` fails without the repair only because its test hook is not in that code.
+  - Figures at 24 megapixels:
+  - Told as shown 46 to 67 ms after it was decoded.
+  - Frames in a second while one arrives: 59 with the repair and 59 without. The longest wait is 75 and 73 ms. One sample each.
+- 2026-12-24T02:32Z The macOS trial's scripts were tried on hosted Linux arm64, drawn on a software GPU (gh-51489543116). The blank shot comes there too, so it is not only macOS.
+  - Shots without their picture, from the unchanged picture tool, 25 runs of 6 shots each:
+  - Without the repair: 3, each told as settled.
+  - With the repair: 0.
+  - The framework's own entries (84 pictures), the middle of three runs: 19.2 s with the repair and 19.2 s without.
+  - All but 2 are the same bytes. Those two are of an entry that always moves.
+  - The window part did not run: its session was asked for with a renderer that the hosted machine lacks. Corrected, and that part runs again alone before the macOS run.

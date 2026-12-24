@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:20Z
+updated: 2026-12-24T02:42Z
 parent: T1117
 ---
 
@@ -82,3 +82,13 @@ The way: the numbers are written down once, in place of being measured at every 
 - 2026-12-24T02:20Z reworded item 1 of 'Done when'; it was: The numbers of a password's key derivation are fixed in the code, with the reason for them and what they cost on the lab PC, an M1 and a hosted runner
 - 2026-12-24T02:20Z The figure for an M1 is taken out of item 1: the Mac was never at rest in four tries this evening, so it has no figure worth keeping (the coordinator: not worth a fifth try).
   - The coordinator read the change and found it right. Now, in this order: the accounts run and the times before and after, five each; then main merged in and one full run; the text for spec 26; the two limits of T1117.
+- 2026-12-24T02:29Z The image with the change is built (run 51488384999). In the build itself the unit tests now run against the real libcryptsetup: 124 passed, 0 failed, 44 need root, none skipped for a missing library.
+  - Times before, on the image of main at 87eb2f712, two runs of T1117 tests (51489802524, 51489816902): a creation 5.1 s in the middle, a password change 4.6 and 4.9 s, two creations at once 10.1 and 10.2 s. Both runs are red only where T1107 was not yet in the image. The same two runs on the new image are going (51491865146, 51491879444).
+  - The text for spec 26 is written as a patch and with the coordinator.
+- 2026-12-24T02:42Z Times before and after, with T1117's tests. Only runs on the same processor are compared (AMD EPYC 9V74, the slowest hosted x86_64 one measured for this task): run 51480490219 before, 51491865146 and 51491879444 after.
+  - A creation: 5.1 to 6.6 s before, 3.2 s after. The second of two at once: 11.0 s, now 6.3 and 6.4 s.
+  - A password change: 4.9 s before, 4.25 s after. The slower of two at once: 6.0 s, now 8.4 s.
+  - A sign-in: 1.1 s before, 1.5 s after.
+  - So on this runner a creation takes a bit more than half the time and a password change 13% less: it chose 5 or 6 passes for itself, and now does 12. All are under the limits of this task for a hosted runner.
+  - The runs named before in this log (51489802524, 51489816902) were on Intel processors, so they are no pair for these.
+  - In both runs after, a creation right after another commit is refused after 30 s ("Busy"). Their image has no T1107, whose repair is on main. It is checked again on an image with both.
