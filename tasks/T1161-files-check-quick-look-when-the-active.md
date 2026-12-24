@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:43Z
+updated: 2026-12-24T01:45Z
 parent: T659
 ---
 
@@ -24,3 +24,4 @@ Use generated content and controlled delivery. Keep this independent of the pend
 
 - 2026-12-24T01:43Z started
 - 2026-12-24T01:43Z Combining the Kit request signal and Files chooser adapter with the same folder in two dialogs and a browser. Checking exact selection, draft and picture ownership across a late reply.
+- 2026-12-24T01:45Z Kit creates a fresh AbortController per request. The replay will deliver the native protocol’s ended event to serveFileRequests and mount the chooser list from fileRequestServer. Main has the individual row and Quick Look hooks. I will compare the same cases with the signed combined dialog hook from T1098.

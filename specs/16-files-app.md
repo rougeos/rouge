@@ -135,6 +135,8 @@ T726 and T727 cover a move on one volume without replacing an existing file. T84
 
 Cross-volume source removal remains open.
 
+**Open in Q532 (T1163).** A folder could appear under its requested name as soon as copying starts, or keep an explicitly unfinished name until all its contents arrive. The latter requires a final rename that can encounter a new conflict. Either name is visible under D90. The current queue accepts regular files for copying. T1160 found that the folder needs its own progress across those files, including empty folders and files that can share storage without writing all their bytes.
+
 ## Restoring a selection
 
 **Decided in [D517](../decisions/D517-restoring-files-selection.md) (T739).** Highlight only the same item at the saved location. Check each selection independently. Keep the saved window recoverable when the folder is unavailable. When it is available, clear a highlight if the item is missing, replaced or uncertain.

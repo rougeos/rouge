@@ -1,11 +1,11 @@
 ---
 id: T1162
 title: Store — Keep known account apps when the system list is incomplete
-status: queued
+status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:44Z
+updated: 2026-12-24T01:45Z
 parent: T931
 ---
 
@@ -19,3 +19,8 @@ Adopt the agreed public type in the current Store controllers. Keep account acce
 
 - [ ] Replay current and older replies including empty, account only, duplicate ID, missing system rows and a delayed answer. Check what the controller exposes before and after a refresh.
 - [ ] Verify against the public Kit reader on both Linux targets. Record the limits of the development image check separately under T931.
+
+## Log
+
+- 2026-12-24T01:45Z started
+- 2026-12-24T01:45Z OS shared the two proposed replies from T1158. Compare them with the service on main and the Kit reader in T1159. The service check on the installed image is still pending.
