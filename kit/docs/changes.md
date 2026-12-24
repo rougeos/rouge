@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. A selection a `List` or `Table` refuses leaves no trace** (T1217). With `selected` given, an
+  `onSelectionChange` that throws leaves the selection, its cursor and its anchor as they were: the next
+  Shift-press or Shift-arrow no longer takes in the refused row. The error goes on as before, so the Open of
+  the same double press does not run. Nothing to change; an app needs no way around it.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.
