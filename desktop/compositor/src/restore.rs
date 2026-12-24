@@ -54,7 +54,7 @@ use crate::{
     dialogs,
     entries::{Entries, Entry, Name, Verdict},
     guard::Guard,
-    record::{Kept, Opened},
+    record::{self, Kept, Opened},
     sessions,
     state::Comp,
 };
@@ -222,6 +222,11 @@ impl Comp {
             tracing::info!("the apps of the last session come back");
         } else if !r.entries.offered().is_empty() {
             tracing::info!("the apps of the last session are offered");
+        }
+        // (The session ends already: what is open could not be written before.)
+        if self.restore.pause.is_some() {
+            let kept = self.kept_at_end(false);
+            self.sessions.write(kept);
         }
         self.restore_follow();
     }
@@ -563,6 +568,10 @@ impl Comp {
 
     /// The compositor ends. `is_asked`: it was told to, and has no fault.
     pub fn restore_ends(&mut self, is_asked: bool) {
+        // (A record that is not read yet: it would be written over.)
+        if let Some(opened) = self.sessions.opened(record::LAST) {
+            self.record_opened(opened, true);
+        }
         if self.restore.pause.is_none() {
             let kept = self.kept_at_end(is_asked);
             self.sessions.write(kept);

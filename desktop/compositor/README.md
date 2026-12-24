@@ -1253,6 +1253,12 @@ What a client can and cannot do today:
   that app's places if it knew a session's id: 32 letters and digits from the kernel's generator, in no line of
   the log, and in the compositor's file and the app's own.
 
+- **What an app learns of the last session** (T426, `src/waiting.rs`) is the names of its own windows, in a session
+  whose id it has. Nobody but the piece with `restores = yes` learns which apps there were.
+- **Who can say that the session ends** (T426, `src/ending.rs`): the person's own programs and root. It stops the
+  record for 10 s and starts no app meanwhile, and it ends nothing. A program of the person's could do more by
+  itself.
+
 - **Who a client is** (T609, `src/sandbox.rs`). The compositor offers `wp_security_context_manager_v1`:
   a sandbox hands it a listening socket with its own name, the app's id and the instance's, and
   whoever connects there is that app for as long as the connection lasts, whatever its windows
@@ -1366,7 +1372,7 @@ What a client can and cannot do today:
     windows. The control socket's `built` counts the sends prepared from the idle, not the line
     of an attach.
   - A piece cannot write to it (its side is shut for writing, but for those with `awake = yes`,
-    `apps = yes` or a `launcher`, above) and cannot hold the compositor:
+    `apps = yes`, `restores = yes` or a `launcher`, above) and cannot hold the compositor:
     nothing is written blocking, and a write never raises SIGPIPE (`send` with `MSG_NOSIGNAL`).
     The compositor's own queue for a piece is at most the rest of the line being sent (at the
     start, the version line) and the latest state not yet started; a newer one replaces it, and
@@ -1605,6 +1611,41 @@ What a client can and cannot do today:
     failed is made again at the next change, or at the end. One that was read and not understood is put aside as
     `windows.json.unread` (then `-2`, to `-8`). One that could not be read at all is left alone, and nothing is
     written that time. With no folder, places are known until the compositor ends.
+- **The windows of the last session come back** (T426, D242; `src/restore.rs`, `src/entries.rs`, `src/guard.rs`;
+  [the design](../../kit/docs/proposals/restoring-apps.md), step 3). After every end of a session, and other
+  makers' apps too. The compositor decides, and the shell's piece with `restores = yes` starts the apps.
+  - **What is written** beside the places, in the same file: each open window of an app, from the front to the
+    back, with its place and whether it had the keyboard; and the person's setting. No dialog, and no program
+    that is no app. Of an app that names its windows, those with a name. Of another, the one in front.
+  - **The order:** first the app that had the keyboard, alone, then the others from the front to the back, two at a
+    time. The next one is started as a window of the one before shows, as that one is over, or 3 s after its
+    start. A window that has not shown 60 s after its app's start is given up. An app that nobody has started
+    after 2 minutes is offered.
+  - **A window that comes back** goes under those that were in front of it and all that the person has opened or
+    used since, and asks for no attention. Only the one that had the keyboard may take it: if nobody has it, the
+    person has not pressed elsewhere, and no key is down.
+  - **An app that names none** has its first window where the one was, at a size of its own.
+  - **An app asks which of its windows are to come back** (`protocols/rouge-restore-v1.xml`, `src/waiting.rs`,
+    every app), and says when it has made those that it brings. It has its turn by asking.
+  - **What is offered instead** is told to the same piece, for 7 days: after a fault while they came back, or the
+    third fault within 10 minutes; with Shift held as the person signs in; and when the record was not read 100 ms
+    after the first picture could have been drawn.
+  - **The guard** is `guard.json` beside the record, written and synced before the record is read. One mark in it
+    says that windows come back, until a minute after the last; one that the compositor runs. An end on purpose
+    takes both out. If it cannot be written or read, nothing comes back by itself.
+  - **Shift** (`src/devices.rs`): the kernel is asked which keys are down as the keyboards are opened. It counts
+    only where the permit among the unit's credentials says that a person has just signed in.
+- **The session's end is told to the compositor first** (`src/ending.rs`, `src/login.rs`;
+  [spec 34](../../specs/34-session.md), section 5). What is open then is written, and whoever told it is answered
+  once that is on the disk. Nothing that goes afterwards changes it.
+  - **At a sign-out** the account service calls `com.rougeos.Session.Ending()` on
+    `$XDG_RUNTIME_DIR/rouge-compositor/session` (varlink; the folder is the person's alone). If the compositor
+    is still there 10 s later, it goes on, and offers what went meanwhile.
+  - **At a restart or a shutdown** the login service tells whoever holds a line there ("delay"). It may take that
+    back, and then all goes on.
+  - **When only the compositor is asked to stop,** an app that went in the 5 s before counts as open, but for a
+    window whose close button was pressed.
+  - In a session only (`NOTIFY_SOCKET`): nested and headless there is neither the socket nor the line.
 - A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
   `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
@@ -2628,6 +2669,16 @@ bar has come; its modes, its own sizes and its bounds; dialogs; whose a session 
 connection takes over; each error of the protocol; the shares; and the file: what is in it, that an idle window
 writes nothing, and one that cannot be read. The time between two writes is cut to 0.1 s
 (`ROUGE_COMPOSITOR_TEST_PLACES_MS`, test input only).
+
+Then the windows of the last session (task T426, `windows_come_back`): what is written of them; in which order
+their apps are to be started, and what a program that starts anew is told; where each window goes and who has the
+keyboard; a fault while they come back, three in a row, and the offer after them; Shift; a disk that is slow; an
+app that hangs, one that shows nothing, and nobody who starts any; what an app says that it brings; the setting;
+and each end: told by the account service, by the login service (a bus of the check's own, `LoginBus`) and taken
+back, told by nobody, and one that does not come. Time runs up to 60 times as fast where it is waited for
+(`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`). `ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long, and
+`ROUGE_COMPOSITOR_TEST_SHIFT=1` is Shift held (all three with test input only). That the kernel says so of a real
+keyboard was tried on the test PC, not here.
 
 Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
 passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over

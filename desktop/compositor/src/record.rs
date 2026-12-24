@@ -64,7 +64,7 @@ const VERSION: u32 = 2;
 /// The longest file read.
 const MAX: u64 = 8 << 20;
 /// How long the compositor waits for the last write as it leaves.
-const LAST: Duration = Duration::from_secs(1);
+pub const LAST: Duration = Duration::from_secs(1);
 
 /// What is kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,6 +129,8 @@ struct Slot {
     next: Option<Kept>,
     guard: Option<Guard>,
     is_writing: bool,
+    /// What is being written has the guard with it.
+    is_guarding: bool,
     has_failed: bool,
     has_guard_failed: bool,
     /// The record is not to be written over; the guard is all the same.
@@ -353,7 +355,7 @@ fn writes(dir: &Path, shared: &Shared, tells: &dyn Fn()) {
         if kept.is_none() && guard.is_none() {
             return;
         }
-        slot.is_writing = true;
+        (slot.is_writing, slot.is_guarding) = (true, guard.is_some());
         let (had_failed, had_guard_failed) = (slot.has_failed, slot.has_guard_failed);
         drop(slot);
         let failed = kept.as_ref().map(|k| write_kept(dir, k).err());
@@ -365,7 +367,7 @@ fn writes(dir: &Path, shared: &Shared, tells: &dyn Fn()) {
             tracing::warn!("the guard against a restore that fails cannot be written ({e})");
         }
         shared.set(|s| {
-            s.is_writing = false;
+            (s.is_writing, s.is_guarding) = (false, false);
             s.has_failed = failed.map_or(s.has_failed, |f| f.is_some());
             s.has_guard_failed = guard_failed.map_or(s.has_guard_failed, |f| f.is_some());
         });
@@ -398,7 +400,7 @@ impl Record {
     /// Whether the guard that was given last is written, or could not be.
     pub fn is_guarded(&self) -> bool {
         let slot = self.0.slot();
-        slot.guard.is_none() && !slot.is_writing
+        slot.guard.is_none() && !slot.is_guarding
     }
 
     /// Whether something given is not on the disk yet.

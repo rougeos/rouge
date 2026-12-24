@@ -3330,7 +3330,7 @@ def windows_come_back(renderer, target, work):
 
     def app(who, tab=None):
         """A program in the unit of `who`; None: in no app's."""
-        group = who and f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{who}.scope"
+        group = who and f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{who}-{len(probes)}.scope"
         ask(now["ctl"], {"cmd": "test_units", "entries": entries, "group": group or "/user.slice/user-1000.slice/user@1000.service/background.slice"})
         p = Probe(target, {k: v for k, v in now["env"].items() if k != "PROBE_CONTROL"})
         p("s told")
@@ -4376,7 +4376,7 @@ def windows_return(renderer, target, work):
         says(full - its() == {"w1"}, f"one that is opened and closed where it was is the one used last: {full - its()} made room")
         q.close()
         wait_for(lambda: at("w") is None, 5)
-        says(not places()["on_disk"] and places()["windows"] == 1 and sorted(os.listdir(kept)) == ["windows.json"], "with no folder nothing is written")
+        says(not places()["on_disk"] and places()["windows"] == 1 and sorted(os.listdir(kept)) == ["guard.json", "windows.json"], "with no folder nothing is written")
     finally:
         for p in probes:
             p.close()

@@ -216,7 +216,8 @@ impl Sessions {
 
     /// What the record had, once, if it is read by then (restore.rs).
     pub fn opened(&mut self, within: Duration) -> Option<Opened> {
-        let opened = self.record.as_ref()?.opened(within)?;
+        // (It is had once: nobody waits for it again.)
+        let opened = self.record.as_ref().filter(|_| self.kept.is_none())?.opened(within)?;
         self.kept = Some(opened.kept.clone());
         Some(opened)
     }
@@ -270,9 +271,10 @@ impl Sessions {
         self.record.as_ref().is_none_or(Record::is_guarded)
     }
 
-    /// Something that was given is not on the disk yet.
+    /// What was given is not on the disk yet, or cannot be given before the record
+    /// is read.
     pub fn is_writing(&self) -> bool {
-        self.record.as_ref().is_some_and(Record::is_behind)
+        self.record.as_ref().is_some_and(|r| self.kept.is_none() || r.is_behind())
     }
 
     /// All that was given is waited for.
