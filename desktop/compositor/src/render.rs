@@ -2401,7 +2401,7 @@ impl Comp {
     }
 
     /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
-    /// (pace.rs). The first in a refresh tells the clients that they may draw, drawn now or not.
+    /// (pace.rs). A pass that draws tells the clients that they may, once in a refresh.
     pub fn pass_draws(&mut self) -> bool {
         // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
         // new set, taken up as the pieces shown change) is not undone (T867).
@@ -2458,8 +2458,8 @@ impl Comp {
         self.frames.whole.push_back([at, took.as_micros() as f64]);
     }
 
-    /// A picture came to the screen at `at`, by the screen's own clock or not: the next pass, or,
-    /// with nothing to draw yet, the clients are told that they may.
+    /// A picture came to the screen at `at`, by the screen's own clock or not: where passes wait
+    /// the clients are told that they may draw, and the next pass is asked for.
     pub fn refreshed(&mut self, at: Instant, is_by_clock: bool) {
         let frame = self.frame_duration();
         if self.pace.shown(at, is_by_clock, frame) && self.pace.late.is_power_of_two() {
@@ -2470,10 +2470,11 @@ impl Comp {
             );
         }
         (self.frames.waited, self.frames.late) = (self.pace.waited, self.pace.late);
+        if self.pace.tells(Instant::now(), frame, self.dirty) {
+            self.before_frame();
+        }
         if self.dirty {
             self.render();
-        } else if self.pace.tells(Instant::now(), frame) {
-            self.before_frame();
         }
     }
 

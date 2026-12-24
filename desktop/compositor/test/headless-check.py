@@ -3203,8 +3203,10 @@ def late_pass(renderer, target, work):
         how long after its callback it was shown; and how long after the frame
         before was shown it got that callback."""
         got = json.loads(a(f"pace {ms} 4", 30))
-        return ([shown - told for told, shown in zip(got["told"][1:], got["shown"][1:])],
-                [told - shown for told, shown in zip(got["told"][1:], got["shown"])])
+        # Matched from the end: a frame that was never shown would shift all after it.
+        told, shown = got["told"][::-1], got["shown"][::-1]
+        return ([s - t for t, s in zip(told, shown)][:-1], [t - s for t, s in zip(told, shown[1:])],
+                len(told) - len(shown))
 
     def missed(ms, before=None):
         """While the client paces, or since `before`: pictures whose pass had
@@ -3223,7 +3225,7 @@ def late_pass(renderer, target, work):
         wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
         a = Probe(target, cenv)
         a("toplevel 200 150 3355aa")
-        after, told = paced(3000)
+        after, told, unshown = paced(3000)
         f = frames()
         took = sorted(us / 1000 for _, us in f["whole"])
         print(f"    passes: the middle of the last {len(took)} took {middle(took):.1f} ms, the longest {took[-1]:.1f}; "
@@ -3232,7 +3234,8 @@ def late_pass(renderer, target, work):
         check(len(after) >= 60 and half < 25,
               f"{renderer}: beside a window that moves, an app that answers in 4 ms is on the screen at the next refresh: "
               f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
-        check(middle(told) < 5, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
+        check(abs(middle(told)) < 5, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
+        check(unshown <= 0, f"{renderer}: and none of its frames is drawn over before it is shown: {unshown} were not (T1390)")
         # A pass that is suddenly long, and every one after it.
         before = frames()
         draw_for(6)

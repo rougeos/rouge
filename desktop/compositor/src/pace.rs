@@ -130,24 +130,26 @@ impl Pace {
             self.told = None;
             return Turn { tell: true, wait_until: None };
         };
-        let tell = self.tell(began);
         if now < began + wait {
+            // Not told here: what a client has just committed is not drawn yet, and a client told
+            // now would draw over it. The refresh tells (`tells`), or the pass when it draws.
             self.put_off = Some(began);
-            return Turn { tell, wait_until: Some(began + wait) };
+            return Turn { tell: false, wait_until: Some(began + wait) };
         }
         if self.put_off.take() == Some(began) {
             self.aimed = Some(next);
         }
-        Turn { tell, wait_until: None }
+        Turn { tell: self.tell(began), wait_until: None }
     }
 
-    /// A picture was shown and there is nothing to draw yet: whether the clients are to be told that they
-    /// may, as they are where passes wait, or as was left to the frame just shown.
-    pub fn tells(&mut self, now: Instant, frame: Duration) -> bool {
+    /// A picture was shown: whether the clients are told now that they may draw. Where passes wait they
+    /// are, at each refresh. Else the pass tells them as it draws, at once where there is something to
+    /// draw (`is_dirty`); with nothing, what was left to the frame just shown is told here.
+    pub fn tells(&mut self, now: Instant, frame: Duration, is_dirty: bool) -> bool {
         let owed = std::mem::take(&mut self.owes);
         match (self.wait(now, frame), self.around(now, frame)) {
             (Some(_), Some((began, _))) => self.tell(began) || owed,
-            _ => owed,
+            _ => owed && !is_dirty,
         }
     }
 
@@ -221,13 +223,15 @@ mod tests {
     fn a_pass_draws_as_late_as_it_may() {
         // 3 ms and the margin of 2: three parts of eight, 6 ms before the next refresh.
         let (mut p, r) = after(ms(3));
-        assert_eq!(p.turn(r, FRAME), Turn { tell: true, wait_until: Some(r + ms(10)) });
+        assert_eq!(p.turn(r, FRAME), Turn { tell: false, wait_until: Some(r + ms(10)) });
         assert_eq!(p.turn(r + ms(4), FRAME), Turn { tell: false, wait_until: Some(r + ms(10)) });
-        assert_eq!(p.turn(r + ms(10), FRAME), Turn { tell: false, wait_until: None });
+        // No picture was shown at this refresh to tell them: the pass does, as it draws.
+        assert_eq!(p.turn(r + ms(10), FRAME), Turn { tell: true, wait_until: None });
         assert!(!p.shown(r + ms(16), true, FRAME));
         assert_eq!((p.waited, p.late), (1, 0));
         // The next refresh tells the clients again.
-        assert_eq!(p.turn(r + ms(16), FRAME), Turn { tell: true, wait_until: Some(r + ms(26)) });
+        assert!(p.tells(r + ms(16), FRAME, true));
+        assert_eq!(p.turn(r + ms(16), FRAME), Turn { tell: false, wait_until: Some(r + ms(26)) });
     }
 
     #[test]
@@ -242,15 +246,15 @@ mod tests {
     fn the_clients_are_told_at_each_refresh_and_once() {
         let (mut p, r) = after(ms(3));
         // Nothing to draw as the picture is shown: told then, and not again by the pass.
-        assert!(p.tells(r, FRAME));
-        assert!(!p.tells(r, FRAME));
+        assert!(p.tells(r, FRAME, false));
+        assert!(!p.tells(r, FRAME, false));
         assert_eq!(p.turn(r + ms(4), FRAME), Turn { tell: false, wait_until: Some(r + ms(10)) });
         assert_eq!(p.turn(r + ms(10), FRAME).wait_until, None);
         assert!(p.flip_tells());
         // Too late, so passes draw at once: what the frame owes is still told.
         assert!(p.shown(r + ms(32), true, FRAME));
-        assert!(p.tells(r + ms(32), FRAME));
-        assert!(!p.tells(r + ms(32), FRAME));
+        assert!(p.tells(r + ms(32), FRAME, false));
+        assert!(!p.tells(r + ms(32), FRAME, false));
     }
 
     #[test]
