@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:09Z
+updated: 2026-12-24T09:14Z
 parent: T118
 ---
 
@@ -55,6 +55,8 @@ Account for the changed spelling of grouped updates, the two independent additio
 - 2026-12-24T09:09Z unblocked
 - 2026-12-24T09:09Z checked: Compare the shared Kit tree to the reviewed Apps changes and read the applicable checks on both Linux targets. Keep the actual service and lifetime trials separate.
 - 2026-12-24T09:09Z done
+- 2026-12-24T09:14Z Checked all 32 Kit jobs through the runs API, including the two beyond the first page. Only the x86_64 unit job failed. There were 24 successes and seven skips. All 11 desktop jobs passed.
+  - Kit started at 08:18:52 UTC. Arm64 unit ended at 08:39:08. The x86_64 build followed at 08:40:26 and its unit job ended at 09:03:39. The second target therefore added 24 minutes 31 seconds after the arm64 unit result.
 
 ## Result
 

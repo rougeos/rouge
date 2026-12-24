@@ -32,6 +32,8 @@ T1314 checks Files and Store when both act on the same app. Follow each job sepa
 
 T1320 checks the three apps together before the next Kit build. Include the newer Store reconnect behavior and verify the shared Settings dependency only needs to land once.
 
+T1354 checks the shared Store actions and Files commands together for the following build. Read the individual jobs on both Linux targets and keep the disposable Store test when bringing in main.
+
 T1246 moves the Files and Settings checks to Kit’s shared test helpers (T1037). Check that neither app needs to load the component test suite.
 
 In T1134 keep looking for an unreadable folder while letting the window rest between changes. T1086 found that repeating the same error every two seconds kept Files from releasing idle memory.
@@ -212,6 +214,8 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1222 follows OS T783 to the private mount under /home. Check both Trash directories before use, including on a session where Trash is unavailable.
    - In T1339 connect one selected Home item to the reversible move. Drop a stale request while opening Trash. Keep Undo with the exact move even when the folder refreshes.
    - In T1353 try Trash and a copy or move of the same file in two browsers. Follow the contents and Undo through a replacement at the old name and a window closing.
+   - T1355 checks the item that arrived under the name Kit chose in Trash. Offer Undo only when it matches the selected item. Keep a completed move final if verification fails.
+   - T1356 checks how to prevent two browsers from moving the same item at once without holding up copies or unrelated entries. Kit T1357 covers the guarantees when another program changes the file.
    - Keep thumbnails in Files’ own storage ([D507](../decisions/D507-files-thumbnail-storage.md), T636). Compare how file managers handle local changes and explicit defaults (T637). Take the options back to the owner before changing how sort order is saved. Kit owns atomic rename (T641, [D505](../decisions/D505-rename-without-overwriting.md)). The preview and local creation can proceed independently. T639 covers initial text selection for editing a name. T887 keeps the reason for a rejected name beside the editor.
    - T485 traced the launch path with no open window. In T552 keep the Files cache alive across the last close using Kit T486 ([D225](../decisions/D225-an-app-may-outlive-its-last-window.md)). Change a watched folder while the window is closed and measure to the first presented frame with the correct rows. Check a real second launch when Kit adds activation.
    - T557 follows activation with a desktop request to open a folder in Home. Kit T579 covers launches during shutdown and T558 adds file type declarations and requests through the session bus. Check cold and running launches. Keep the existing view intact on unsupported requests. Visibility outside Home remains open (Q31).

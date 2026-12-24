@@ -5,7 +5,7 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:13Z
+updated: 2026-12-24T09:21Z
 blocked: Awaiting an image with T516 and a disposable test session. Both installed targets are open.
 parent: T1274
 ---
@@ -38,3 +38,6 @@ The check is for the disposable test account only. Never start a job, change a s
 - 2026-12-24T08:21Z Repeated the complete check from 424c7cddf, the commit Kit pushed for both architectures. It produced the same bundle byte for byte and passed all the same controls. OS has the command and checksum.
 - 2026-12-24T08:26Z OS is taking the disposable x86_64 session under T1334 once the image from run 51541895231 is published. No installed result yet.
 - 2026-12-24T09:13Z During a T1352 rerun, two readers saw different values momentarily as a setting changed. The probe refused the result. T1352 is checking the difference between a brief lag and sustained disagreement. Keep the current quiet-account trial and treat a disagreement as inconclusive.
+- 2026-12-24T09:19Z The original comparison could reject briefly different values and count an additional reading during cleanup. The new version freezes the counts when it decides and starts the existing 120 ms interval over on a changed value. Identical heartbeats do not extend it.
+  - I rebuilt the corrected comparison at 246585f2b with both app manifests. It matched the tested 334,725 byte bundle. Same one List, two Watches, call guard and deadline. Sent OS the revised checksum and delivery instructions.
+- 2026-12-24T09:21Z OS accepted the revised probe for the first disposable session in T1334. No live test had started.
