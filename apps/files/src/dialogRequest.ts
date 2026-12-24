@@ -486,8 +486,7 @@ export function dialogRequest(
         // Retire a pending check or Replace before touching the directory.
         publish({ ...shown });
         if (!state || state.selected !== shown.selected) return false;
-        await cache.createFolder(shown.path, name);
-        return true;
+        return { confirmed: await cache.createFolder(shown.path, name) };
       } finally {
         creating = false;
       }
