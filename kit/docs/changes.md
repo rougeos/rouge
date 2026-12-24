@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. Work under way can be said around each save** (T1257;
+  [app-structure.md](app-structure.md#work-under-way)). Work shorter than 250 ms no longer reaches the login
+  service, and a series of short saves uses one thread. A Quit asks as before.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.

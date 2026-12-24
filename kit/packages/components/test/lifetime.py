@@ -83,6 +83,15 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   - `refused`: a service that refuses a new summary leaves the line there was, and is asked again with
     the next one. The log says so once, and a Quit still asks the app.
   - `sandboxed`: an app in a sandbox asks for none.
+  - `short` (T1257): work that ends at once never reaches the service, and a burst of SAVES[0] or a
+    series of SAVES[1] starts one thread at most. The calls' times are in the line.
+  - `lasting`: work that lasts is asked for once, after ASKS_AFTER_S, with the last of its texts; the
+    line goes with the work and not with the thread's wait.
+  - `rest`: the thread stays after the work and then ends; for REST_S after that, none.
+  - `late`: the work ends while a new text's request is on its way: the old line goes before the
+    answer, and the line that comes is let go.
+  - `again`: it ends and begins again meanwhile: the old stretch's line is let go before the new
+    one is asked for.
 - **windowless**: started with `--windowless`, it has no window until it renders one.
 - **refused**: `--windowless` for an app that does not declare it, and the interface thread for
   one that does: the start ends with status 1 and one line saying why.
@@ -940,6 +949,112 @@ def starts_on_sway(work):
             s.stop()
 
 
+# work_line.rs: ASKS_AFTER, and STAYS_FOR, after which the thread ends.
+ASKS_AFTER_S = 0.25
+STAYS_FOR_S = 5.0
+REST_S = 10
+# The pieces of `short`: how many, and how far apart in ms.
+SAVES = ((1000, 0), (96, 20))
+
+
+def line_threads(pid):
+    """The app's threads that ask for its line, by their ids."""
+    found = []
+    for tid in os.listdir(f"/proc/{pid}/task"):
+        try:
+            with open(f"/proc/{pid}/task/{tid}/comm") as f:
+                if f.read().strip() == "kit-work-line":
+                    found.append(tid)
+        except OSError:
+            pass
+    return found
+
+
+def saving_on_sway(work, login, started, a_line):
+    """T1257: `line.short`, `.lasting`, `.rest`, `.late` and `.again`."""
+    s = started("saving", login, {"KIT_TRACE_WINDOW": "1"})
+
+    def threads_started():
+        return sum('"work-line-thread"' in l for l in open(s.a.err_path, errors="replace"))
+
+    def no_thread():
+        return bool(wait_for(lambda: not line_threads(s.pid), STAYS_FOR_S + 10, 0.05))
+
+    try:
+        seen, figures = [], {}
+        for count, gap in SAVES:
+            is_alone = no_thread()
+            threads, came = threads_started(), login.came
+            took = line_call(s.sock, {"cmd": "saves", "count": count, "gap": gap}, 60)
+            # Past the time a piece of work that had stayed would be asked for.
+            time.sleep(4 * ASKS_AFTER_S)
+            figures[f"{count}@{gap}ms"] = {"threads": threads_started() - threads, "requests": login.came - came, "us": [took["median"], took["p95"]]}
+            seen.append(is_alone and threads_started() - threads <= 1 and login.came == came)
+        check("lifetime.sway.line.short", all(seen), figures)
+
+        no_thread()
+        came, before = login.came, len(login.calls)
+        said_at = time.monotonic()
+        line_call(s.sock, {"cmd": "work", "summary": "Copying 214 photos", "then": "Copying 213 photos"})
+        taken = bool(wait_for(lambda: login.lines() == [a_line("Copying 213 photos")], 5, 0.005))
+        there_after = time.monotonic() - said_at
+        asked_after = login.calls[before]["at"] - said_at if len(login.calls) > before else None
+        done_at = time.monotonic()
+        s.cmd("done")
+        over = bool(wait_for(lambda: login.lines() == [], STAYS_FOR_S / 2, 0.002))
+        gone_after = time.monotonic() - done_at
+        check("lifetime.sway.line.lasting", taken and over and login.came - came == 1 and (asked_after or 0) >= ASKS_AFTER_S,
+              {"requests": login.came - came, "asked_after_ms": asked_after and round(asked_after * 1000), "there_after_ms": round(there_after * 1000),
+               "gone_after_ms": round(gone_after * 1000), "lines": login.lines()})
+
+        stayed = bool(line_threads(s.pid))
+        ended = no_thread()
+        ended_after = time.monotonic() - done_at
+        threads, came, woke = threads_started(), login.came, []
+        for _ in range(REST_S * 2):
+            time.sleep(0.5)
+            woke += line_threads(s.pid)
+        check("lifetime.sway.line.rest", stayed and ended and ended_after >= STAYS_FOR_S and woke == [] and threads_started() == threads and login.came == came,
+              {"stayed": stayed, "ended": ended, "ended_after_s": round(ended_after, 2), "threads_at_rest": len(set(woke)) + threads_started() - threads, "requests_at_rest": login.came - came})
+
+        def held(then):
+            """A line, then a new text whose answer is held while `then` runs."""
+            line_call(s.sock, {"cmd": "work", "summary": "Copying 214 photos"})
+            has_line = bool(wait_for(lambda: login.lines() == [a_line("Copying 214 photos")], 5, 0.02))
+            login.answers.clear()
+            came, before = login.came, len(login.calls)
+            line_call(s.sock, {"cmd": "work", "summary": "Copying 213 photos"})
+            is_asked = bool(wait_for(lambda: login.came == came + 1, 5, 0.02))
+            seen = then()
+            login.answers.set()
+            is_answered = bool(wait_for(lambda: len(login.calls) == before + 1, 5, 0.02))
+            return has_line and is_asked and is_answered, seen
+
+        def end():
+            s.cmd("done")
+            return bool(wait_for(lambda: login.lines() == [], 2, 0.02))
+
+        is_staged, is_gone_first = held(end)
+        let_go = bool(wait_for(lambda: login.lines() == [], 2, 0.02))
+        check("lifetime.sway.line.late", is_staged and is_gone_first and let_go,
+              {"staged": is_staged, "gone_before_the_answer": is_gone_first, "late_one_let_go": let_go, "lines": login.lines()})
+
+        def end_and_begin():
+            s.cmd("done")
+            line_call(s.sock, {"cmd": "work", "summary": "Copying 3 photos"})
+
+        before = len(login.calls)
+        is_staged, _ = held(end_and_begin)
+        new = bool(wait_for(lambda: login.lines() == [a_line("Copying 3 photos")], 5, 0.02))
+        opens = [c["open"] for c in login.calls[before:]]
+        # The three: the line, the new text while it is open, and the new work's with none open.
+        check("lifetime.sway.line.again", is_staged and new and opens == [0, 1, 0], {"staged": is_staged, "lines": login.lines(), "open_as_asked": opens})
+        s.cmd("done")
+    finally:
+        login.answers.set()
+        s.stop()
+
+
 def line_on_sway(work):
     """T858: `line`, above."""
     def said(s, summary):
@@ -995,7 +1110,7 @@ def line_on_sway(work):
             said(s, "Copying 214 photos")
             s.cmd("askquit")
             asked = bool(wait_for(lambda: count(s, "quit-request") == 1, 5, 0.02))
-            time.sleep(0.5)
+            time.sleep(4 * ASKS_AFTER_S)
             check("lifetime.sway.line.sandboxed", asked and len(login.calls) == before, {"asked": asked, "calls": len(login.calls) - before})
         finally:
             s.stop()
@@ -1017,6 +1132,8 @@ def line_on_sway(work):
                   {"calls": len(login.calls) - before, "lines": login.lines(), "asked": asked, "alive": s.alive(), "log": lines})
         finally:
             s.stop()
+        login.refuses = False
+        saving_on_sway(work, login, started, a_line)
     finally:
         login.stop()
 

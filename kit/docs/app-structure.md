@@ -428,6 +428,9 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
 - **`summary` is the line the desktop reads before the session ends** (Linux). While it is set, the
   framework keeps it in the login service's list, for the question the desktop is to ask before a
   sign-out, a restart or a shutdown. The app does nothing for it.
+  - The line is asked for once the work has lasted 250 ms without a break. At the end of a session an
+    app has 200 ms to finish anyway, so shorter work, such as a save, needs none and costs the login
+    service nothing. Set it around each save all the same: it is what holds a Quit.
   - A new summary reaches the list within a second, so a count may change as often as it likes.
   - The line goes with the work, and with the app if it ends or crashes. It holds nothing up by itself.
   - A sandboxed app has no line yet; its quit is asked about all the same.
