@@ -2,15 +2,18 @@
 // it has had no work for REST_MS and the backend says that its windows have been still as long, and
 // none again until it has worked and its heap has grown.
 // The reconciler and the rule are compiled together with esbuild and run against a fake native host
-// (`globalThis.__kitHost`), which answers the `rest` request as the test says. The clock, and what
-// the thread is said to have run, are the test's own, so no verdict rests on the machine (T705).
+// (`globalThis.__kitHost`), which answers the `rest` request as the test says. The clock, what the
+// thread is said to have run and how large its heap is are the test's own, so no verdict rests on the
+// machine (T705). The collection is a real one.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import v8 from "node:v8";
 import { createElement as h, useState } from "react";
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
@@ -43,6 +46,10 @@ performance.eventLoopUtilization = (since) => {
   const active = ran - (since?.active ?? 0);
   return { active, idle: now - (since ? since.active + since.idle : 0) - active, utilization: 0 };
 };
+/** How large the app's heap is said to be, in bytes. */
+let heap = 32 * 1024 * 1024;
+v8.getHeapStatistics = () => ({ total_heap_size: heap });
+syncBuiltinESMExports();
 /** Lets `ms` pass, a millisecond at a time: a timer reads the clock as it fires. */
 function pass(ms) {
   for (let i = 0; i < ms; i++) {
@@ -69,8 +76,6 @@ globalThis.__kitHost = {
 };
 const { render, stats, setUnfinishedWork, GROWN_ALONE_BYTES, GROWN_BYTES, RESTING_SHARE, REST_MS } = await import(pathToFileURL(join(dir, "rest.mjs")).href);
 
-/** What makes the app's heap grow, kept from one test to the next. */
-const kept = [];
 let setLabel;
 const App = () => {
   const [label, set] = useState("");
@@ -80,8 +85,8 @@ const App = () => {
 
 /** Makes the heap grow by more than a second collection asks, and the app work once. */
 let count = 0;
-async function work(bytes = GROWN_BYTES * 2) {
-  for (let grown = 0; grown < bytes; grown += 8 * 1024 * 128) kept.push(new Array(128 * 1024).fill(count + 0.5));
+async function work(bytes = GROWN_BYTES) {
+  heap += bytes;
   setLabel(`${++count}`);
   await turns();
 }
@@ -141,7 +146,7 @@ test("what an app does with nobody there, its clock's drawing, has to add more",
   await answer(100 * REST_MS);
   await turns();
   assert.equal(stats.rests, rests, "nobody since the last collection");
-  await work(GROWN_ALONE_BYTES);
+  await work(GROWN_ALONE_BYTES - GROWN_BYTES);
   pass(REST_MS);
   await answer(100 * REST_MS);
   await turns();
@@ -198,7 +203,7 @@ test("an event that waits behind the answer gives it up", async () => {
   assert.equal(stats.rests, rests);
   pass(REST_MS);
   assert.equal(asked.length, 1, "asked again after a rest of its own");
-  deliver({ t: "rest", req });
+  deliver({ t: "rest", req, quiet: REST_MS });
   await turns();
   assert.equal(stats.rests, rests, "an answer to an earlier question counts for nothing");
   await answer(REST_MS);

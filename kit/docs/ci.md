@@ -586,7 +586,7 @@ hosted runner) are in shard 1.
 `description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
 runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
 `rest` (T1086: an app left alone gives its empty JavaScript memory back once, and never while the person
-or the app is at something) took 51 s on a hosted runner (arm64, gh-51463507145), nearly all of it rests
+or the app is at something) took 70 s on a hosted runner (arm64, gh-51479910313), nearly all of it rests
 that have to be waited out, and is in shard 1. Input sent too slowly by the machine is UNJUDGED.
 
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
