@@ -14,6 +14,8 @@ compositor's picture of the screen and from what the program told it (the inspec
   longer where the plate was, and back at its place all is as before;
 - `again`: closed and shown again six times, each time another surface, it is as the first time, and
   nothing is told for one that is gone;
+- `another-surface`: a display named, and named no more, which is the same one here: each time the panel
+  is shown by another surface of its own, and the material is there and follows the plate;
 - `corners-not-drawn`: corners that the compositor does not draw: the opaque form, and one line says so.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
@@ -113,7 +115,7 @@ def run(scale, work):
         while time.monotonic() < end and (len(middles) < 3 or apart(middles[-1], bare[2]) <= 1 or middles[-1] != middles[-3]):
             middles.append(seen([MIDDLE])[0])
         t = comes([PLACE], TINT)
-        check(f"{tag}.told", t == {"rects": [PLACE], "fill": TINT, "drawn": True, "late": 0}, {"told": t})
+        check(f"{tag}.told", {**t, "surface": 0} == {"rects": [PLACE], "fill": TINT, "drawn": True, "late": 0, "surface": 0}, {"told": t})
         check(f"{tag}.never-opaque-first", not any(near(c, CHROME, 1) for c in middles), {"pictures": len(middles), "middles": sorted(set(middles))})
 
         plain = rests()
@@ -168,6 +170,23 @@ def run(scale, work):
             t = comes([PLACE], TINT)
             same.append(bool(gone) and t.get("fill") == TINT and all(apart(a, b) <= 1 for a, b in zip(rests(plain), plain)))
         check(f"{tag}.again", all(same) and pid() == starts and "the surface is gone" not in text(), {"as_the_first": same, "starts": [starts, pid()]})
+
+        numbers, same = [told().get("surface", 0)], []
+        for named in ({"display": "HEADLESS-1"}, {}):
+            say(hasShadow=True, **named)
+            t = wait_for(lambda: (lambda t: t if t.get("surface", 0) > numbers[-1] and t.get("rects") == [PLACE] else None)(told()), 5, 0.03) or told()
+            numbers.append(t.get("surface", 0))
+            there = rests(plain)
+            say(hasShadow=True, isAside=True, **named)
+            aside = comes([ASIDE], TINT, timeout=5)
+            past = rests(points=[(LEFT + 20, 110), (LEFT + WIDE + 20, 110)])
+            say(hasShadow=True, **named)
+            comes([PLACE], TINT, timeout=5)
+            back = rests(plain)
+            same.append({"there": all(apart(a, b) <= 1 for a, b in zip(there, plain)), "aside": aside.get("rects") == [ASIDE] and past[0][1] < 20 and past[1][1] > 190,
+                         "back": all(apart(a, b) <= 1 for a, b in zip(back, plain))})
+        check(f"{tag}.another-surface", numbers == sorted(set(numbers)) and all(all(s.values()) for s in same) and pid() == starts and "the surface is gone" not in text(),
+              {"surfaces": numbers, "as_before": same, "starts": [starts, pid()], "log": [l[-200:] for l in text().splitlines() if "gone" in l or "protocol" in l.lower()][-3:]})
 
         say(isCircular=True)
         t = comes([], None)

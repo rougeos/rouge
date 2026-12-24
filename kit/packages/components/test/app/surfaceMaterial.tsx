@@ -21,6 +21,8 @@ interface State {
   readonly isAside?: boolean;
   /** Corners that are quarter circles, which the compositor does not draw. */
   readonly isCircular?: boolean;
+  /** The display the panel names; none: the main one. */
+  readonly display?: string;
 }
 
 //
@@ -96,7 +98,7 @@ const App: FC = () => {
     const timer = setInterval(() => setState(readState), 50);
     return () => clearInterval(timer);
   }, []);
-  const { isShown, hasShadow = false, isAside = false, isCircular = false } = state;
+  const { isShown, hasShadow = false, isAside = false, isCircular = false, display } = state;
 
   return (
     <>
@@ -107,7 +109,7 @@ const App: FC = () => {
         </Background>
       </ShellSurface>
       {isShown && (
-        <ShellSurface name="panel" level="aboveAll" edge="top" align="center" offset={20}>
+        <ShellSurface name="panel" level="aboveAll" edge="top" align="center" offset={20} display={display}>
           <Room>
             <Gap $wide={isAside} />
             <Plate isWindowMaterial $shadowed={hasShadow} $corners={isCircular ? "circular" : "continuous"} testID="plate" />

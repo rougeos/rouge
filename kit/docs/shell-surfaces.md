@@ -217,8 +217,9 @@ export const Launcher: FC = () => (
 - Nothing opaque of the surface's own may lie under it, as in a window. At most 16 elements of a surface
   are the material.
 - The inspect interface's `window` request has, in `material`, what was told of each surface that has
-  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `late`, and whether the
-  compositor draws the blur (`drawn`).
+  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `late`, whether the
+  compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
+  one each time a surface is made.
 
 How it is asked, and what is the compositor's to paint, is in [protocol.md](protocol.md), "The window's
 material".
