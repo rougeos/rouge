@@ -42,7 +42,7 @@ path, method, parameters, more = sys.argv[1], sys.argv[2], json.loads(sys.argv[3
 s = socket.socket(socket.AF_UNIX); s.connect(path)
 answers, rest, start = [], b"", time.time()
 try:
-    s.sendall(json.dumps({"method": "io.rouge.Apps." + method, "parameters": parameters, **({"more": True} if more else {})}).encode() + b"\0")
+    s.sendall(json.dumps({"method": method if "." in method else "com.rougeos.Apps." + method, "parameters": parameters, **({"more": True} if more else {})}).encode() + b"\0")
     while piece := s.recv(65536):
         rest += piece
 except OSError as e:
@@ -124,7 +124,7 @@ def ask(path, message):
 def kill(units):
     subprocess.run(["systemctl", "--user", "kill", "-s", "KILL", units], check=True)
 apps, rules = sys.argv[1:]
-call, question = b'{"method":"io.rouge.Apps.List"}', b'{"id":"org.example.X","metadata":""}'
+call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":""}'
 said, start = {"apps": [], "rules": []}, time.time()
 for _ in range(6):
     kill("rouge-apps.service"); said["apps"].append(ask(apps, call))
@@ -313,7 +313,7 @@ def grant(app, line):
 def refused(result):
     """Told so, or closed with part of it or nothing said."""
     a = result.get("answers")
-    return "raw" not in result and all(x.get("error") == "io.rouge.Apps.NotAllowed" or "closed" in x for x in a)
+    return "raw" not in result and all(x.get("error") == "com.rougeos.Apps.NotAllowed" or "closed" in x for x in a)
 
 
 def permissions(s, test):
@@ -498,8 +498,10 @@ def run(user):
     note("Look says what an install would bring", look[1] is None and look[0].get("can") == "yes" and look[0].get("branch") == "stable" and len(look[0].get("commit", "")) == 64
          and look[0].get("download", 0) > 0 and [b["id"] for b in look[0].get("brings", [])] == ["org.rouge.Test.Platform"]
          and "permissions" in look[0] and "version" not in look[0] and look[0].get("version_missing") == "no-catalogue", look)
-    note("an unknown app is UnknownApp", s.one("Look", {"id": "org.rouge.Nothing", **test}, keep="look-unknown-app")[1] == "io.rouge.Apps.UnknownApp", "")
-    note("a source the image does not name is UnknownSource", s.one("Look", {"id": APP, "source": "elsewhere"})[1] == "io.rouge.Apps.UnknownSource", "")
+    note("an unknown app is UnknownApp", s.one("Look", {"id": "org.rouge.Nothing", **test}, keep="look-unknown-app")[1] == "com.rougeos.Apps.UnknownApp", "")
+    # Until Kit's package at the image's pin asks by the new name (T534).
+    note("it answers its first name too, with the errors under it", s.one("io.rouge.Apps.Look", {"id": "org.rouge.Nothing", **test})[1] == "io.rouge.Apps.UnknownApp", "")
+    note("a source the image does not name is UnknownSource", s.one("Look", {"id": APP, "source": "elsewhere"})[1] == "com.rougeos.Apps.UnknownSource", "")
 
     # Translations: a runtime with its languages apart, as Flathub's are.
     words = fg.sh(["bash", "-euc", WORDS, "words", f"{WORK}/words", REPO, MANY, BIG], timeout=120)
@@ -566,17 +568,17 @@ def run(user):
     note("Access answers for an installed app only", access[0][1] is None and "access" in access[0][0]
          and {k: access[0][0].get(k) for k in ("id", "place", "source", "branch", "commit")}
          == {"id": APP, "place": "account", "source": SOURCE, "branch": "stable", "commit": look[0].get("commit")}
-         and access[1][1] == "io.rouge.Apps.UnknownApp", access)
+         and access[1][1] == "com.rougeos.Apps.UnknownApp", access)
     permissions(s, test)
 
     # Flathub: a network with nothing behind it, then none at all.
     out = {"id": "org.gnome.Maps", "source": "flathub"}
     r = s.ask("Look", out, keep="look-source-down")
-    note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["io.rouge.Apps.SourceDown"] and r["seconds"] < 31, r)
+    note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.SourceDown"] and r["seconds"] < 31, r)
     routes = fg.sh("ip -4 route show default; ip -6 route show default")
     gone = fg.sh("while ip -4 route del default 2>/dev/null; do :; done; while ip -6 route del default 2>/dev/null; do :; done; ip -4 route show default; ip -6 route show default")
     r = s.ask("Look", out, keep="look-offline")
-    note("no network is Offline", routes[1] != "" and gone[1] == "" and [a.get("error") for a in r["answers"]] == ["io.rouge.Apps.Offline"] and r["seconds"] < 31, (routes, gone, r))
+    note("no network is Offline", routes[1] != "" and gone[1] == "" and [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.Offline"] and r["seconds"] < 31, (routes, gone, r))
     for line in routes[1].splitlines():
         fg.sh(f"ip {'-6' if ':' in line else '-4'} route replace {line}")
 

@@ -1,6 +1,6 @@
 [
   {
-    "error": "io.rouge.Apps.UnknownApp",
+    "error": "com.rougeos.Apps.UnknownApp",
     "parameters": {}
   }
 ]

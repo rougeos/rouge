@@ -2,9 +2,9 @@
 
 `rouge-apps` tells the App Store what is installed, what an app of a source is, and fetches a source's catalogue (task T807). Later it also installs, updates and removes apps.
 
-**Being built.** The calls and answers below are settled and can be coded against. No image has the service yet.
+**Being built.** The image has the first half, the calls below. They are settled and can be coded against.
 
-The names and types are in the interface file, [`os/services/apps/io.rouge.Apps.varlink`](../services/apps/io.rouge.Apps.varlink), and the service's tests hold its code to it. This page explains them.
+The names and types are in the interface file, [`os/services/apps/com.rougeos.Apps.varlink`](../services/apps/com.rougeos.Apps.varlink), and the service's tests hold its code to it. This page explains them.
 
 This first half changes nothing for an app. Its four calls:
 
@@ -22,16 +22,18 @@ It runs for each person, and starts at the first call. The socket is `$XDG_RUNTI
 The messages are Varlink's, as for every service of ours: one JSON object and a zero byte, each way. One call per connection.
 
 ```
-→ {"method": "io.rouge.Apps.Look", "parameters": {"id": "org.gnome.Maps", "source": "flathub"}}
+→ {"method": "com.rougeos.Apps.Look", "parameters": {"id": "org.gnome.Maps", "source": "flathub"}}
 ← {"parameters": { … }}
-← {"error": "io.rouge.Apps.UnknownApp", "parameters": {}}
+← {"error": "com.rougeos.Apps.UnknownApp", "parameters": {}}
 ```
 
 From a terminal of a development image:
 
 ```
-varlinkctl call "unix:$XDG_RUNTIME_DIR/rouge-apps/apps" io.rouge.Apps.List '{}'
+varlinkctl call "unix:$XDG_RUNTIME_DIR/rouge-apps/apps" com.rougeos.Apps.List '{}'
 ```
+
+The service's first name was `io.rouge.Apps`. For now it answers that name too, with the errors under it, until every program in the image asks by the new one (T534). New code uses `com.rougeos.Apps`.
 
 **Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. The App Store as a sandboxed app gets its own line later (T516).
 
@@ -253,7 +255,7 @@ The first time it takes about 20 seconds and 114 MB for Flathub (measured on the
 **To show how far it is**, add `"more": true` to the call. The answers then come one after the other, and each but the last has `"continues": true`:
 
 ```
-→ {"method": "io.rouge.Apps.Refresh", "parameters": {"source": "flathub"}, "more": true}
+→ {"method": "com.rougeos.Apps.Refresh", "parameters": {"source": "flathub"}, "more": true}
 ← {"parameters": {"step": "asking"}, "continues": true}
 ← {"parameters": {"step": "fetching", "percent": 12}, "continues": true}
 ← {"parameters": {"step": "fetching", "percent": 57}, "continues": true}
@@ -274,7 +276,7 @@ Without `more`, only the last one comes, when it is over.
 
 ## Errors
 
-All are `io.rouge.Apps.<name>`, with empty parameters. The details are in the journal (`journalctl --user -u rouge-apps`).
+All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the journal (`journalctl --user -u rouge-apps`).
 
 | Error | From | What it means | What to show |
 | --- | --- | --- | --- |
@@ -293,7 +295,7 @@ All are `io.rouge.Apps.<name>`, with empty parameters. The details are in the jo
 
 For `Look`, `Offline`, `SourceDown` and `BadSignature` can also be about another source: the app's own has no runtime for it, and the others had to be asked. The journal says which.
 
-A method that does not exist gives `org.varlink.service.MethodNotFound`.
+Two errors are Varlink's own. A method that does not exist gives `org.varlink.service.MethodNotFound`. A call to another interface gives `org.varlink.service.InterfaceNotFound`, with the name asked for in `interface`.
 
 ## An example, on Node
 
@@ -305,7 +307,7 @@ type Reply = { parameters: Record<string, unknown>; continues?: true; error?: st
 /** Calls the service, and gives each answer as it comes. */
 export async function* callApps(method: string, parameters: object, more = false): AsyncGenerator<Reply["parameters"]> {
   const socket = createConnection(`${process.env.XDG_RUNTIME_DIR}/rouge-apps/apps`);
-  socket.write(JSON.stringify({ method: `io.rouge.Apps.${method}`, parameters, ...(more && { more }) }) + "\0");
+  socket.write(JSON.stringify({ method: `com.rougeos.Apps.${method}`, parameters, ...(more && { more }) }) + "\0");
   let rest = Buffer.alloc(0);
   for await (const piece of socket) {
     rest = Buffer.concat([rest, piece]);

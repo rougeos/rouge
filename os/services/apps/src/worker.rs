@@ -136,8 +136,8 @@ pub fn work() -> Result<(), String> {
 }
 
 fn said<T: Serialize>(result: Result<T, Reason>) -> Said {
-    match result {
-        Ok(answer) => Said::Answer(String::from_utf8_lossy(&crate::wire::answer(&answer, false)).into_owned()),
+    match result.and_then(|answer| crate::wire::answer(&answer, false)) {
+        Ok(answer) => Said::Answer(String::from_utf8_lossy(&answer).into_owned()),
         Err(reason) => Said::Failed(reason),
     }
 }

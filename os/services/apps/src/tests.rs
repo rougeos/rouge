@@ -411,14 +411,14 @@ odd Broken '[Application]\nname=x\nnonsense\n'"#,
     // last time it was asked.
     let apps = of(&[("down", "hang"), ("good", "ok")]);
     apps.refresh("good", &|_| {}).unwrap();
-    let look = || call(&service(apps.clone(), 5000, 5000), r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#).remove(0).0;
+    let look = || call(&service(apps.clone(), 5000, 5000), r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#).remove(0).0;
     let answer = look();
     assert_eq!((&answer["parameters"]["can"], answer["parameters"]["brings"].as_array().map(Vec::len)), (&json!("yes"), Some(3)), "{answer}");
     // Its old list alone is not enough: what comes with the runtime would be
     // left out without a word.
     sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"good\"' url {others}/broken; flatpak remote-modify --user --disable down"));
     let answer = look();
-    assert_eq!(answer["error"], "io.rouge.Apps.SourceDown", "{answer}");
+    assert_eq!(answer["error"], "com.rougeos.Apps.SourceDown", "{answer}");
 }
 
 #[test]
@@ -492,7 +492,7 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     Arc::new(Service { worker: Arc::new(worker), refreshes: Arc::new(Refreshes::default()), uid: 0, repeat: Duration::from_millis(200) })
 }
 
-const REFRESH: &str = r#"{"method":"io.rouge.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
+const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
 
 // The page's promise: something is heard at least every ten seconds (here,
 // every 200 ms), and the work ends by the service's own limits.
@@ -511,10 +511,10 @@ fn a_source_that_hangs_is_heard_of_and_ends() {
         assert!(answers.iter().all(|(_, wait)| *wait < Duration::from_secs(2)), "{how}: {answers:?}");
         assert_eq!(last.0["continues"], Value::Null);
         let name = last.0["error"].as_str().unwrap_or_default();
-        assert!(["io.rouge.Apps.SourceDown", "io.rouge.Apps.Offline"].contains(&name), "{how}: {last:?}");
+        assert!(["com.rougeos.Apps.SourceDown", "com.rougeos.Apps.Offline"].contains(&name), "{how}: {last:?}");
         assert!(took >= Duration::from_secs(3) && took < Duration::from_secs(6), "{how}: {took:?}");
         if how == "hang" {
-            let answers = call(&service, r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#);
+            let answers = call(&service, r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#);
             assert_eq!(answers.len(), 1);
             assert!(answers[0].1 < Duration::from_secs(4) && answers[0].0["error"].is_string(), "{answers:?}");
         }
@@ -576,12 +576,16 @@ fn calls_over_a_socket() {
     }
     assert_eq!(answers.last().unwrap().0, json!({"parameters": {"step": "done", "changed": true}}));
     assert_eq!(one(&REFRESH.replace(r#","more":true"#, "")), json!({"parameters": {"step": "done", "changed": false}}));
-    assert_eq!(one(r#"{"method":"io.rouge.Apps.List"}"#)["parameters"]["sources"][0]["name"], SOURCE);
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.List"}"#)["parameters"]["sources"][0]["name"], SOURCE);
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.Access","parameters":{"id":"org.example.Editor"}}"#)["error"], "com.rougeos.Apps.UnknownApp");
+    assert_eq!(one(&REFRESH.replace("shop", "none"))["error"], "com.rougeos.Apps.UnknownSource");
+    assert_eq!(one("hello")["error"], "com.rougeos.Apps.BadRequest");
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.Install"}"#)["error"], "org.varlink.service.MethodNotFound");
+    assert_eq!(one(r#"{"method":"org.example.Other.List"}"#), json!({"error": "org.varlink.service.InterfaceNotFound", "parameters": {"interface": "org.example.Other"}}));
+    // By its first name, a call and a refresh: the errors come under it.
     assert_eq!(one(r#"{"method":"io.rouge.Apps.Access","parameters":{"id":"org.example.Editor"}}"#)["error"], "io.rouge.Apps.UnknownApp");
-    assert_eq!(one(&REFRESH.replace("shop", "none"))["error"], "io.rouge.Apps.UnknownSource");
-    assert_eq!(one("hello")["error"], "io.rouge.Apps.BadRequest");
-    assert_eq!(one(r#"{"method":"io.rouge.Apps.Install"}"#)["error"], "org.varlink.service.MethodNotFound");
-    let long = format!(r#"{{"method":"io.rouge.Apps.List"{}}}"#, " ".repeat(5000));
+    assert_eq!(one(&REFRESH.replace("com.rougeos", "io.rouge").replace("shop", "none"))["error"], "io.rouge.Apps.UnknownSource");
+    let long = format!(r#"{{"method":"com.rougeos.Apps.List"{}}}"#, " ".repeat(5000));
     assert!(call(&service, &long).is_empty(), "over the bound: closed without an answer");
 }
 

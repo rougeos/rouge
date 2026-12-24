@@ -8,7 +8,7 @@
 # New fields, and new words, may come.
 #
 # Sizes are bytes. Dates are seconds since 1970.
-interface io.rouge.Apps
+interface com.rougeos.Apps
 
 # The copy that runs: the account's, or the one that comes with the system.
 type Place (account, image)
