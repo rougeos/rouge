@@ -476,14 +476,15 @@ def icons_are_there():
         time.sleep(1)
         check("launcher.icons.only-the-new-app-s", bool(one_more) and [n[0] for n in reads()[60:]] == ["org.example.App60"], {"read": [n[0] for n in reads()[60:]]})
 
-        # Another scale, so all of them anew. Twice the panel is opened before they are: before any is read
-        # ahead, and once the first of them is. Both times only what it shows is read while it is open.
+        # Another scale, so all of them anew. Twice the panel is opened before they are: once the program is at
+        # that scale and waits with those ahead, and once the first of these is read. Both times only what it
+        # shows is read while it is open.
         others = lambda since=0: [n[0] for n in reads(60) if n[2] > since and n[0] not in page]
         ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})
         saw = {}
         for when, seconds in (("before", 2), ("amid", 1)):
             d.is_ready()
-            begun = when == "before" or wait_for(others, 5, 0.005)
+            begun = wait_for(others if when == "amid" else lambda: reads(60), 5, 0.005)
             d.chord()
             opened = wait_for(lambda: d.now()["open"], 3, 0.005)
             # What had begun by then may end.
