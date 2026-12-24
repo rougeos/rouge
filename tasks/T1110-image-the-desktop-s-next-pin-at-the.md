@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:32Z
+updated: 2026-12-24T03:46Z
 ---
 
 ## Goal
@@ -71,3 +71,17 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
 - 2026-12-24T02:32Z The pin is at b6fe0bf4, on main, and base/desktop-pin5 is pushed once: base run 51492199995, a full run.
   - Checked before the push: the three vendored digests worked out again from nothing, all as prepared (the compositor's lock file is the same as at b93445ce6; Kit's changed after it, and not since ad8b82a56). The fetch, the licence steps, the five script elements and the harness tests pass.
   - Files' limit of two memory pools is in the merged kit-react and kit-run, after T756's folders and right before the start.
+- 2026-12-24T03:40Z Base run 51492199995: DL1 fails at one of its fifteen checks, the picture helper's PNG. Its JPEG is read, and both architectures' images, their lint and DL2 to DL4 pass.
+  - The fault is in the test. Its stand-in for the Flatpak platform lacks one file of the MIME database (magic), by which the picture library knows a picture from its first bytes. Tried with the same library: without the file it gives the run's error, with it the PNG is read. The real platform has the whole database.
+  - The fix is committed and waits for the run to end: d6ddf0422.
+- 2026-12-24T03:40Z OS coordinator: the full run 51492199995 has one red check so far, DL1, in the test's own stand-in for the app platform: it lacked the file by which the picture library knows a PNG. The repair (one file name under os/tests/) is read.
+  - If the rest of the run is green, that one test group runs again and the landing rests on both runs.
+- 2026-12-24T03:46Z Base run 51492199995, graphics: G8 is red in two of T756's folder checks. Everything else in the group passes, the launcher's step in G7 included.
+  - The fault is in the test. It calls the framework's opener by hand, and the new tree's module names that call openFiles, for a list of files. It was openFile. No product code calls the old name.
+  - The new call was tried with the real module: the program chosen for folders is opened with the folder. That the program gets the session's own folders is seen only on an image.
+  - The fix is committed, not pushed. The coordinator decides how both fixes are run.
+  - Figures: the launcher's first frame 4 ms after the key, three times. Files' first frame: median 142.1 ms, 138.8 for main's, 1.02 times. It is not faster.
+- 2026-12-24T03:46Z The coordinator agrees: both test fixes go in one push with [integrity:memory] [integrity:graphics], once run 51492199995 has ended with nothing else red.
+  - One condition: G8's folder check must show on the image that the chosen program gets the session's own folders. If it is red, it is a finding, and the test is not changed.
+- 2026-12-24T03:46Z OS coordinator: a second test of the same run is red for a reason of its own: G8's folder check calls the framework by a name that has changed (openFile, now openFiles). The repair, two lines of that test, is read. Both groups run again in one push, once the full run has ended with nothing else red.
+  - The launcher passes on the image: first frame 4 ms after the key. Files' first frame is no faster than before (142 ms against 139), which Kit had expected; they are told.

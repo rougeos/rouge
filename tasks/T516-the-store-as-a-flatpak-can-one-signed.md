@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T03:14Z
+updated: 2026-12-24T03:55Z
 ---
 
 ## Goal
@@ -116,3 +116,6 @@ The part that only reads (what is installed, what an app would get) is being bui
   - The coordinator has the list of names and meanings that differ from the page.
 - 2026-12-24T03:14Z Coordinator: stage B's code is written and its own tests pass; 14 names and meanings that differ from the page are agreed. Added: a pulled build that nobody puts in place is let go within a day, and the small helper that speaks to the session's bus does one of three fixed errands and ends.
   - Next: units, element, image test, documents, then the whole difference is read before the first push, by the coordinator and by both outside readers.
+- 2026-12-24T03:55Z The first install through the service works in the VM (arm64, main's image of run 51481821788 with this branch's service laid over it).
+  - Installed in two halves by a job, seen step by step, and the app starts. One with a script of its maker's too.
+  - The rest of the guest test is not green yet: five checks are being looked at.

@@ -5,7 +5,9 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T03:16Z
+updated: 2026-12-24T03:58Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -15,6 +17,23 @@ Make sure no unauthorized program can run outside a sandbox (the owner, 2026-12-
 D183 makes every unsandboxed program of a person equal to the person, so what may run unsandboxed is now where the security of services rests.
 
 First a measurement, then a proposal for the owner (Q170).
+
+## Choice
+
+May one small file of ours be offered under the GPL as well as MIT?
+
+It is the rule that keeps downloaded programs from running outside a sandbox (your D413). It is about 190 lines, written by us, and runs inside the Linux kernel.
+
+The kernel only loads such a rule if the file declares a license it accepts. MIT alone is not on its list; "MIT or GPL, as you like" is.
+
+Nothing else changes: the file stays MIT, we take no GPL code in, and everything else of ours stays MIT only (your D122). Someone could also use this one file under the GPL's terms, which ask more of them than MIT does.
+
+I recommend yes. The rule is written and is being reviewed; it is not pushed anywhere before your answer. For now it only writes down what it would refuse. I come back to you before it refuses anything.
+
+1. Yes, this one file under both (Recommended)
+2. No, MIT only: look for another way to enforce the rule
+
+Lean: 1
 
 ## Done when
 
@@ -45,3 +64,12 @@ First a measurement, then a proposal for the owner (Q170).
   - Stage 2, later: the system marks the sandboxes it starts itself, when it starts apps and environments itself.
   - First it only writes down what it would refuse, on every image. Refusing is switched on after readings on real computers, one with an Nvidia card among them.
 - 2026-12-24T03:16Z Stage one: the six questions are answered in build/t276/stage1.md, none blocks. The rule and its guest test ran in the VM from a trial build: outside a sandbox refused every file-based way, Flatpak and Podman worked, project folder included. Checking the element builds; nothing pushed.
+- 2026-12-24T03:27Z Stage one is written on base/system-programs and waits for the coordinator to read the difference; nothing is pushed.
+  - The six tests passed in the VM from trial builds, the rule and its guest test included; the program built with freedesktop-sdk's clang and bpftool loads.
+  - Not checked: the element with the image's own kernel, the rule in place from the start of a boot, x86_64, the accounts run. The 7 GB test VM in build/t276/vm is kept until the review is over.
+- 2026-12-24T03:29Z asked: May one small file of ours be offered under the GPL as well as MIT? It is the rule that keeps downloaded programs from running outside a sandbox (your D413). It is about 190 lines, written by us, and runs inside the Linux kernel. The kernel only loads such a rule if the file declares a license it accepts. MIT alone is not on its list; "MIT or GPL, as you like" is. Nothing else changes: the file stays MIT, we take no GPL code in, and everything else of ours stays MIT only (your D122). Someone could also use this one file under the GPL's terms, which ask more of them than MIT does. I recommend yes. The rule is written and is being reviewed; it is not pushed anywhere before your answer. For now it only writes down what it would refuse. I come back to you before it refuses anything. (1: Yes, this one file under both (Recommended); 2: No, MIT only: look for another way to enforce the rule)
+- 2026-12-24T03:58Z The first reading's two faults and six small points are fixed in a local commit on base/system-programs; nothing pushed.
+  - Built into the VM image and run from the root: all six tests pass in one run, and nothing was written since the start.
+  - The old code did write the system's own files made into code; the fixed one does not.
+  - The loader took 96 to 262 ms in three starts, so it is off sysinit's path and only holds back sign-in.
+  - The test VM (7 GB, build/t276/vm) and the trial files are kept until the review is over.

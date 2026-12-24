@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T03:16Z
+updated: 2026-12-24T03:24Z
 parent: T723
 ---
 
@@ -37,3 +37,4 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-24T03:16Z Coordinator: the page with the format is agreed, with four corrections. The person's volume holds the files and the trash side by side; the home shows the files only; the person's own programs reach both through a second mount that no sandboxed app is given.
   - An older account is moved in a later landing: a complete copy is prepared (without copying data) and swapped in at once, so the account is always wholly in the old form or wholly in the new one.
   - Kit and Apps have the paths. Now: the code of the first landing.
+- 2026-12-24T03:24Z Step 1's code is written in the worktree; unit and root tests of the account service pass in rouge-base. Now: the guest tests (TR1 to TR3, F21) on a TEST image in a VM.
