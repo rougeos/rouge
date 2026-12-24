@@ -127,6 +127,13 @@ function shown(item, read = reader().read) {
     show: (it) => act(() => r.update(tree(it))),
     press: (id) => act(() => part(id).props.onPress()),
     escape: () => act(() => { registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false }); }),
+    /** Escape pressed twice before the panel is drawn again, heard as an overlay's and as the command's. */
+    escapeInAHurry: () => act(() => {
+      const panel = r.root.findAll((n) => typeof n.type === "string" && n.props.testID === "ql")[0];
+      panel.props.onDismiss();
+      panel.props.onDismiss();
+      registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false });
+    }),
     /** The text that the picture drawn stands for, or undefined while none is. */
     picture: () => part("picture")?.props.image.source.pixels.text,
     name: () => part("name").children.join(""),
@@ -135,6 +142,14 @@ function shown(item, read = reader().read) {
     unmount: () => act(() => r.unmount()),
   };
 }
+
+test("dismissed more than once before it is drawn again, it says so once", () => {
+  const p = shown(files().item("a"));
+  p.escapeInAHurry();
+  assert.deepEqual(p.said, ["close"]);
+  assert.ok(p.isEmpty());
+  p.unmount();
+});
 
 test("the first frame has the name and the thumbnail; the picture takes its place in the frame that is given it", async () => {
   const f = files();

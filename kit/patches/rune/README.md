@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the name of a Linux application for assistive clients (`linux-app-name.patch`; its note is below), a password field's dots for assistive clients (`password-dots.patch`; its note is below), the hyphen a line draws where it ends at a soft hyphen (`soft-hyphen-drawn.patch`; its note is below), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-23g   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-23h   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -391,6 +391,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | No graphics driver is loaded on a Linux machine with no graphics card (`no-driver-without-a-graphics-card.patch`, `923ba6f9`, in the pin from `24870d5b`): some 30 MB, read from the device files before Vulkan is asked | behaviour `drawn-on` (`drawn-on.no-card`) | T420 |
 | Assistive clients read native popups on macOS (`popup-accessibility-macos.patch`, `67f4b89f`, in the pin from `24870d5b`): an adapter for a popup's view, and its window's view names the popup's element as the focus | `os.mac.reader.menu`, in the macOS job; heard with VoiceOver | T535 |
 | A viewport at its end keeps it when its width and height change in one step (`kept-end-before-layout-shift.patch`, `24870d5b`, in the pin from `24870d5b`) | behaviour `list-ends` | T307 |
+| A window that is there can be given a parent, another program's included, and let go of it (`transient-parent-at-run-time.patch`, `5a8a5e42`, tag `pin-2026-12-23h`): `AppHandle::set_transient_for`, before its first frame or later | behaviour `window-parent`: `window-parent.first-frame`, `.modal-changes`, `.another-parent`, `.next-window`. Without the patch kit does not build (`window.rs`) | T1070 |
 
 ## Worth offering upstream
 
@@ -468,6 +469,7 @@ This is the renderer's part of the running list of patches that their own projec
 | No graphics driver is loaded on a Linux machine with no graphics card (`no-driver-without-a-graphics-card.patch`, `923ba6f9`) | yes | only for a host whose windows may start on the CPU painter |
 | Assistive clients read native popups on macOS (`popup-accessibility-macos.patch`, `67f4b89f`) | yes | with the popups' adapter it stands on; no private interface is used |
 | A viewport at its end keeps it when its width and height change in one step (`kept-end-before-layout-shift.patch`, `24870d5b`) | yes | a plain fault of `keep_end_in_view` with a virtual list |
+| A window that is there can be given a parent, and let go of it (`transient-parent-at-run-time.patch`, `5a8a5e42`) | yes | the builders say it only before the app runs; any program of file dialogs needs it later |
 
 ## The patches
 
@@ -2368,6 +2370,24 @@ size.
   `description.password-typed` with real keys) and `lock-screen` (`lock-told`).
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `48320a4a` (in `24870d5b`, tag `pin-2026-12-23g`), on `df9f0069`.
+
+### Linux: a window's parent, given while the app runs (T1070)
+
+- **What**: `transient-parent-at-run-time.patch`, on `24870d5b`.
+  `AppHandle::set_transient_for(parent, modal)` puts the app's window over another one, another
+  program's by its `wayland:` handle included, and marks it modal to it or takes the mark away. It is
+  done before a show, an open or a `release_first_present` that is asked with it, so the window comes
+  on screen with its parent. With the parent it has, only the mark changes. It is kept for the next
+  window made. `WindowHandle::transient_outcome` says how it went.
+- **Why**: the renderer had `App::transient_for` and `App::modal`, said before the app runs. The window
+  of an app of ours is made, held, before the app's code runs, and only that code knows whose
+  dialog it is.
+- **Not covered**: on X11 it is done the next time the window is made. macOS and Windows: ignored.
+- **With it, in kit**: `backend-rune`'s `window.rs` (`belong_as_it_says`), for `<Window parent
+  isModal>`.
+- **Tests**: none in the renderer. Behaviour `window-parent`, under our compositor.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `5a8a5e42` (tag `pin-2026-12-23h`), on `24870d5b`.
 
 ### Text: a line that ends at a soft hyphen draws a hyphen (T958)
 
