@@ -5,29 +5,52 @@ read per-thread CPU and memory from /proc, and drive the headless session's poin
 Linux only, like the session they run in (tests/lib/session.sh). Nothing here talks to the
 renderer's own sockets.
 """
-import atexit, json, os, re, shutil, socket, statistics, subprocess, sys, time
+import atexit, functools, json, os, re, shutil, socket, statistics, subprocess, sys, time
 
 LIB = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(LIB))  # kit/
-RESULTS = os.path.join(ROOT, "tests", "results")
 # A Unix socket's path is limited to 107 bytes, 103 on macOS (sun_path); the checks put their apps' sockets
 # in RUN (an inspect socket, the renderer's beside it with ".renderer" added, a canvas's control
 # socket), up to about 40 bytes below it. A workspace on a long path (a git worktree's) leaves too
 # little: binding then failed far from the cause. So RUN is tests/run when that leaves the room, and
 # otherwise a short folder of this workspace's own under the temporary directory (printed once).
+#
+# RUN and RESULTS (tests/results: what is kept to look at) are made when a name of theirs is first
+# asked for, `from kitapp import RUN` or `kitapp.RUN`, and when an app starts; not by importing this
+# file, which plain tests do on any machine (T1171). In this file: run_folder(), results_folder().
 SOCKET_PATH_MAX = 103 if sys.platform == "darwin" else 107
 _RUN_ROOM = 48
-RUN = os.path.join(ROOT, "tests", "run")
-if len(RUN) + _RUN_ROOM > SOCKET_PATH_MAX:
-    import zlib
-    RUN = os.path.join("/tmp", f"kit-run-{zlib.crc32(ROOT.encode()):08x}")
-    if len(RUN) + _RUN_ROOM > SOCKET_PATH_MAX:
-        raise SystemExit(f"kitapp: no short folder for the apps' sockets ({RUN})")
-    if not os.environ.get("KIT_RUN_NOTED"):
-        os.environ["KIT_RUN_NOTED"] = "1"
-        print(f"kitapp: run folder {RUN} (the workspace's path is too long for sockets under tests/run)",
-              file=sys.stderr, flush=True)
-os.makedirs(RUN, exist_ok=True)
+
+
+@functools.cache
+def run_folder():
+    run = os.path.join(ROOT, "tests", "run")
+    if len(run) + _RUN_ROOM > SOCKET_PATH_MAX:
+        import zlib
+        run = os.path.join("/tmp", f"kit-run-{zlib.crc32(ROOT.encode()):08x}")
+        if len(run) + _RUN_ROOM > SOCKET_PATH_MAX:
+            raise SystemExit(f"kitapp: no short folder for the apps' sockets ({run})")
+        if not os.environ.get("KIT_RUN_NOTED"):
+            os.environ["KIT_RUN_NOTED"] = "1"
+            print(f"kitapp: run folder {run} (the workspace's path is too long for sockets under tests/run)",
+                  file=sys.stderr, flush=True)
+    os.makedirs(run, exist_ok=True)
+    return run
+
+
+@functools.cache
+def results_folder():
+    results = os.path.join(ROOT, "tests", "results")
+    os.makedirs(results, exist_ok=True)
+    return results
+
+
+def __getattr__(name):
+    """RUN and RESULTS, asked of this module by another."""
+    folder = {"RUN": run_folder, "RESULTS": results_folder}.get(name)
+    if folder is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return folder()
 
 
 def socket_path(path):
@@ -43,7 +66,8 @@ def inspect_path(path):
     for it (hosted macOS run 51274582400)."""
     socket_path(path + ".renderer")
     return path
-os.makedirs(RESULTS, exist_ok=True)
+
+
 NODE = os.environ.get("KIT_NODE") or shutil.which("node") or "node"
 CLI = os.path.join(ROOT, "packages", "cli", "node", "cli.mjs")
 DEMO = os.path.join(ROOT, "apps", "demo")
@@ -159,8 +183,10 @@ class App:
     def __init__(self, tab="basics", size="1000x760", n=0, painter="cpu", bundle=BUNDLE, dev=False,
                  single=False, env=None, db=None, cwd=None, args=(), pass_fds=()):
         check_seat()
-        self.insp_path = inspect_path(os.path.join(RUN, f"inspect-{n}.sock"))
-        self.prob = socket_path(os.path.join(RUN, f"probe-{n}.sock"))
+        run = run_folder()
+        results_folder()  # the checks write their pictures there by its path
+        self.insp_path = inspect_path(os.path.join(run, f"inspect-{n}.sock"))
+        self.prob = socket_path(os.path.join(run, f"probe-{n}.sock"))
         for p in (self.insp_path, self.prob, self.insp_path + ".renderer"):
             if os.path.exists(p):
                 os.remove(p)
@@ -168,7 +194,7 @@ class App:
         # Only the demo opens the probe socket (apps/demo/src/probe.ts); waiting for it from any
         # other app sat out wait_sockets' whole timeout at every start.
         self.has_probe = dev or os.path.realpath(bundle).startswith(os.path.realpath(DEMO) + os.sep)
-        e = dict(os.environ, DEMO_TAB=tab, DEMO_DB=db or os.path.join(RUN, "bench.db"), DEMO_PROBE=self.prob,
+        e = dict(os.environ, DEMO_TAB=tab, DEMO_DB=db or os.path.join(run, "bench.db"), DEMO_PROBE=self.prob,
                  KIT_INSPECT=self.insp_path, DO_NOT_TRACK="1")
         # As the scripts that start an installed app set it (docs/environment.md).
         e.setdefault("MALLOC_ARENA_MAX", "2")
@@ -182,7 +208,7 @@ class App:
                 e.pop(k, None)
             else:
                 e[k] = v
-        self.err_path = os.path.join(RUN, f"app-{n}.err")
+        self.err_path = os.path.join(run, f"app-{n}.err")
         self.err = open(self.err_path, "w")
         # size None: no --size, the app's own (kit.size in its package.json) or kit's default.
         sized = ["--size", size] if size is not None else []
