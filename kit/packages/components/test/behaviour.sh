@@ -73,6 +73,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusring.tsx --css app.css --out dist/focusring.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry longLists.tsx --css app.css --out dist/longLists.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry chosenResult.tsx --css app.css --out dist/chosenResult.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry selection.tsx --css app.css --out dist/selection.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
