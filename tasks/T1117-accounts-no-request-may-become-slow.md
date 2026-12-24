@@ -1,11 +1,11 @@
 ---
 id: T1117
 title: Accounts: no request may become slow without a test failing
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T09:34Z
+updated: 2026-12-24T09:35Z
 parent: T1107
 ---
 
@@ -128,3 +128,9 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
   - Ready for the coordinator; the item about the journal is left for the landing.
 - 2026-12-24T09:34Z checked: The service itself writes a line to the journal when a request passes its limit, with the step that took the time
 - 2026-12-24T09:34Z The full run 51547028745 is read: 232 pass, 6 recorded, none fails. Merged to main. In CT7 the journal names the slow wipe and its longest step (ending the programs, 5.3 s).
+- 2026-12-24T09:35Z done
+
+## Result
+
+On main since 2026-12-24. Every request of every accounts test is judged against a limit for its kind, by the slowest one, also under the hard conditions.
+The service itself names a slow request in the journal with its three longest steps.

@@ -81,8 +81,8 @@ through the entry point. A link from a web page is no worse, since it can only n
   link opened in another way, by a browser or by another program, goes where the person's own list of default
   apps sends it, and that can be another app.
   - The scheme stays in Settings' desktop entry all the same, since every installed app is to be able to ask.
-  - Such a link reaches Settings by the bus alone. Its Exec line has no place for a link, so one is never read
-    from a command line.
+  - Such a link reaches Settings by the bus, and since T1315 by its entry's Exec line too, which ends with `--uris %U`
+    and is judged by the same rules.
 - **"Delivered, or nobody confirmed it"** is about `openSettings`, the public function. The native module under it
   gives the package a finer answer. It runs in the app's own process, which could find out as much by itself.
 - **"Only Settings may declare links"** is about what our own tools accept, as they build an app and start it.

@@ -1,12 +1,11 @@
 ---
 id: T1343
 title: Files — Carry a browser selection into Copy To and Move To
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:03Z
-blocked: Waiting for the two Linux runs and Kit landing. T797 controls and the native window trial are separate.
+updated: 2026-12-24T10:26Z
 parent: T797
 ---
 
@@ -19,7 +18,7 @@ Connect these in a browser controller. Keep the current window, controls, keyboa
 ## Done when
 
 - [x] Confirm an ordered visible selection once with the existing local chooser. Try two rapid presses, an old handler, a changed selection, folder or listing, a cancel and an explicit close before admission. Do not dispatch a partial group.
-- [ ] After admission check that closing a browser or changing its selection leaves the jobs and speeds with the shared queue. Keep other windows independent. Verify types, structure and targeted tests on both Linux targets.
+- [x] After admission check that closing a browser or changing its selection leaves the jobs and speeds with the shared queue. Keep other windows independent. Verify types, structure and targeted tests on both Linux targets.
 
 ## Log
 
@@ -36,3 +35,11 @@ Connect these in a browser controller. Keep the current window, controls, keyboa
   - Signed c1cc6dbac and sent to Kit after T1339. A request uses the current selection in visible order. A queued transfer keeps its own lifetime and rates.
 - 2026-12-24T08:57Z blocked: Waiting for the two Linux runs and Kit landing. T797 controls and the native window trial are separate.
 - 2026-12-24T09:03Z Shared Linux arm64 check on d7ea8942f passed all 396 tests, Files type checks and structure checks across 43 sources. The four group cases used the byte name and its literal spelling on disk. The final move replies came from a controlled host.
+- 2026-12-24T10:26Z unblocked
+- 2026-12-24T10:26Z Verified afc070f36 on main at 076c9059f. The Apps tree matches de37be97c. The x86_64 checks finished after landing. T1354 records the jobs and Files window checks on both Linux targets.
+- 2026-12-24T10:26Z checked: After admission check that closing a browser or changing its selection leaves the jobs and speeds with the shared queue. Keep other windows independent. Verify types, structure and targeted tests on both Linux targets.
+- 2026-12-24T10:26Z done
+
+## Result
+
+A browser can start Copy To and Move To with its current selection. Once accepted the queue owns the transfers, including their speeds. T1381 handles an interrupted choice in the same folder. Landed in afc070f36.

@@ -41,7 +41,7 @@ export const NOT_THE_INTERFACE = {
 
 /** What an app's exported files say to the start script and the launcher. */
 export const START_LINE = {
-  start: ["--app", "--bundle", "--files", "--from-bus", "--windowless"],
+  start: ["--app", "--bundle", "--files", "--from-bus", "--uris", "--windowless"],
   "did-not-start": [],
 };
 

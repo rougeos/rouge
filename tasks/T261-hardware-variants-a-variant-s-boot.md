@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T04:01Z
+updated: 2026-12-24T10:27Z
 ---
 
 ## Goal
@@ -152,3 +152,10 @@ Lean: 1
   - a hang is counted through its loader's boot watchdog, stated as following from the watchdog case;
   - a power cut during a first try is expected to count and is not yet measured (its next hands-on pass, M5).
   - Enough to build our side on: the selector skips a pending bundle once the count is 1 or more, and our OS retries a skipped bundle once before giving it up. Stage 2 still waits for T270
+- 2026-12-24T10:25Z Taken up again. It waited for T270, which has been on main since 2026-12-21; nobody had told this task.
+  - Stage 1 and stage 2 are built on base/esp-pieces and not merged. Loose files of T270's trials are in its folder, and their final form is on main.
+  - The Mac coordinator is asked whether the agreed form still stands, what a Mac lacks without it, and how urgent it is. Then it is placed in the plan.
+- 2026-12-24T10:27Z The Mac coordinator's answer: the agreed form stands. The folder's name on the EFI partition is to be declared by the variant, not fixed, so that newer Macs fit too.
+  - Without it a Mac gets no newer second-stage loader and no newer device tree with an image update.
+  - Nothing of the Mac's is held up by it in the next two days; it is needed before the first Mac that installs to its own disk and updates from there (T474).
+  - Placed in the plan after T905. An agent starts on it when T905 or T1178 has landed.

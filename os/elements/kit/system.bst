@@ -42,8 +42,8 @@
 # request for its picture says). The program kit-artwork is compiled from no
 # crate that the helper is not; the licence step reads both. The lock names 81 crates besides ours; Cargo
 # resolves a lock for every platform, so all 81 are vendored, and 58 are
-# compiled on Linux, the same on x86_64 and aarch64. Moving the commit: with the other five
-# elements, `os/tools/bst source track kit/system.bst`, then the git_repo
+# compiled on Linux, the same on x86_64 and aarch64. Moving the commit: with the others built
+# from our repository, `os/tools/bst source track kit/system.bst`, then the git_repo
 # ref set back to the pin (os/docs/apps.md, "Moving the pin").
 #
 # Licences: the list of record is kit/system/README.md's table of the 58
@@ -62,7 +62,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 3687a4105e18c1ef2558cf5fec5d171ece091974
+  ref: 076c9059fbde2aa08b652790ca69de3180f17a98
 - kind: cargo-vendor
   manifest: kit/system/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f

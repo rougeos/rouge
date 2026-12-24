@@ -1,11 +1,12 @@
 ---
 id: T803
 title: Settings — Account for storage by app, personal files and users
-status: queued
-owner: coordinator
+status: in-progress
+owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:27Z
+updated: 2026-12-24T10:53Z
+blocked: It waits for T1305, which changes the same part of the account service.
 parent: T498
 ---
 
@@ -68,3 +69,21 @@ Start with what the current platform can measure. Never expose another account�
   - So the answer says of each figure whether it is known to be apart from the account's other kinds, or may overlap them. Only the first sort goes into the account's bar.
   - A new reading replaces all earlier details when the account or its rights change, also when the totals are the same.
 - 2026-12-24T07:27Z From Apps (T1303), measured: a detail list of 100,000 rows is 13 MB, the totals with three rows are 906 bytes. Asked of the service: a bound in bytes and not only in rows; whether there are more rows is said apart from whether the reading is whole; totals do not depend on the rows; a stable order with an identity for each row; a new start when the listing, the account or the right to see it changes.
+- 2026-12-24T09:56Z assigned: t803-space
+- 2026-12-24T09:56Z The design of the first piece begins: a page of its own, read by the coordinator and by Apps before anything is built.
+- 2026-12-24T09:58Z started
+- 2026-12-24T09:58Z Design round begun: read spec 26, D526, D404, the space code and Settings' storage report.
+  - Now measuring the arithmetic on a scratch btrfs.
+- 2026-12-24T10:00Z Design of the first piece written, a page in build/t803 of the main checkout, for the coordinator and then Apps.
+  - Recommendation: the account service writes one small file per signed-in account, readable by that account alone, in the form D526 gives it. No new socket.
+  - Measured on a scratch btrfs: the parts add up to the partition to the byte, and a reading takes microseconds. Nothing built, nothing pushed.
+- 2026-12-24T10:00Z The first piece's design is read and accepted by the coordinator; the Apps coordinator reads it next, and nothing is built before.
+  - The account service keeps one small file for each signed-in person, which only that person can read: what they use, what is still open to them, other people, the system, what is kept for updates. The parts add up to the disk. No new socket.
+  - An administrator's file also has a line for each other account (D526).
+  - Each figure is whole, in part, or not measured with the reason. A reader replaces a reading as a whole.
+  - Later pieces: apps' programs and data, what is kept after a removal, large files. One mark over this answer and the apps service's lists is not offered, since two services measure them at different moments; the apps service's own answer gets one over its lists.
+  - Built after T1305, which touches the same file.
+- 2026-12-24T10:02Z Apps accepts the design, with three clarifications taken into it: when a figure is zero and when it is missing, that shared unused space is an upper bound, and what a reader does when the file is gone or renewed. The reader in the framework is a task of area kit, filed by Apps. Built after T1305.
+- 2026-12-24T10:02Z blocked: It waits for T1305, which changes the same part of the account service.
+- 2026-12-24T10:05Z Apps accepted the proposal with the distinctions in section 9. Kit T1379 covers reopening, watching and expiring the report. T1380 checks generated examples for Settings.
+- 2026-12-24T10:53Z T1404 replayed a 25-byte named row after keeping an app’s data and after erasing it and recreating a folder. Missing programs alone cannot tell the cases apart. Name data only on positive association from this reading. Known unrelated bytes can go to unmatched. Withhold an incomplete split if the association read failed. A native app on the image also needs separate evidence of current membership.

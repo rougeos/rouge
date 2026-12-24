@@ -51,6 +51,11 @@
 //! file than `/a/x`). One that is not UTF-8 is passed on as its bytes, which the app cannot take
 //! for text ([`Launch::Open`], T663). Nothing on disk is read here.
 //!
+//! So an installed app's desktop entry does not say `DBusActivatable` (T1315): a launcher that
+//! calls the bus and ends at once cannot be identified, and rule 1 stays strict. Such a launcher
+//! runs the entry's `Exec`, our own start, which waits for its answer. An app with
+//! `kit.opensWithin` says it all the same, so that its caller hears a refusal (D504).
+//!
 //! Identity only ever restricts here: it grants no permission. A launch does act on the running
 //! app (its window, its live state), which a start of a process of its own would not reach: what
 //! it may ask is what these rules and the app's exported actions bound. What these rules need of
@@ -355,16 +360,24 @@ impl Caller {
 ///   (`CoreDumping: 1`). The kernel stops all its threads before that begins.
 /// - Then its memory is let go, or at once for one that was killed: no thread has the lines of its memory
 ///   any more. One thread without them says nothing: it can have ended alone while the others run.
+/// - In between, the first thread has let its memory go and another still has it, with nothing more being
+///   written. What `/proc` tells of a process is told by its first thread, so from then on it cannot be read:
+///   `is_unreadable` says that reading it failed, and it is then dying too. A live program whose first thread
+///   ended alone looks the same, and could be sent nothing either way.
 ///
 /// What is sent to it now is never read: the bus answers for it once it is gone.
-pub fn is_dying(threads: impl IntoIterator<Item = String>) -> bool {
+pub fn is_dying(threads: impl IntoIterator<Item = String>, is_unreadable: bool) -> bool {
     let mut is_there = false;
     for status in threads {
+        let is_first = !is_there;
         is_there = true;
         let line = |name: &str| status.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(':')).map(str::trim);
         // The memory is one for all of them, and so is what is being done with it.
         if line("VmSize").is_some() {
             return line("CoreDumping") == Some("1");
+        }
+        if is_first && is_unreadable {
+            return true;
         }
     }
     is_there
@@ -1866,13 +1879,15 @@ mod tests {
         };
         let (runs, sleeps) = (thread("R (running)", Some(0)), thread("S (sleeping)", Some(0)));
         let (dumped, freed, ended) = (thread("D (disk sleep)", Some(1)), thread("R (running)", None), thread("Z (zombie)", None));
-        assert!(!is_dying([runs.clone(), sleeps.clone()]));
-        assert!(is_dying([dumped.clone(), dumped.clone()]), "its memory is being written out");
-        assert!(is_dying([freed.clone()]), "its memory is being let go");
-        assert!(is_dying([ended.clone(), freed]), "the same, its first thread gone before");
-        assert!(!is_dying([ended.clone(), sleeps]), "its first thread ended alone");
-        assert!(is_dying([ended, dumped]));
-        assert!(!is_dying([]), "nothing was read");
+        assert!(!is_dying([runs.clone(), sleeps.clone()], false));
+        assert!(is_dying([dumped.clone(), dumped.clone()], false), "its memory is being written out");
+        assert!(is_dying([freed.clone()], false), "its memory is being let go");
+        assert!(is_dying([ended.clone(), freed], false), "the same, its first thread gone before");
+        assert!(!is_dying([ended.clone(), sleeps.clone()], false), "its first thread ended alone");
+        assert!(is_dying([ended.clone(), sleeps.clone()], true), "it cannot be read, its first thread's memory gone");
+        assert!(!is_dying([sleeps, ended.clone()], true), "it cannot be read, and its first thread has its memory");
+        assert!(is_dying([ended, dumped], false));
+        assert!(!is_dying([], false) && !is_dying([], true), "nothing was read");
     }
 
     #[test]

@@ -20,6 +20,9 @@ await build({
     contents: `export { useInstalledApps } from "./src/useInstalledApps.ts";
       export { removalJobs } from "./src/removalJobs.ts";
       export { removalSession } from "./src/appRemoval.ts";
+      export { FilesWindowContext } from "./src/useWindowState.ts";
+      export { FilesWindows } from "./src/windowState.ts";
+      export { LiveDb } from "@rouge-kit/live-query";
       export { apps } from "@rouge-kit/system";`,
     resolveDir: app,
   },
@@ -27,11 +30,12 @@ await build({
   platform: "node",
   format: "esm",
   bundle: true,
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
 });
 globalThis.__kitHost = {};
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { apps, useInstalledApps, removalSession, removalJobs } = await import(pathToFileURL(bundle).href);
+const { apps, useInstalledApps, removalSession, removalJobs, FilesWindows, FilesWindowContext, LiveDb } = await import(pathToFileURL(bundle).href);
 const alpha = ["org.example.Alpha", "Maps", 1, 0, "maps.png", "one"];
 const beta = ["org.example.Beta", "Maps", 1];
 const image = ["org.example.System", "System", 3];
@@ -40,7 +44,7 @@ const hidden = ["org.example.Hidden", "Hidden", 5];
 
 // Keep Kit's reader, subscriptions, request and result handling. Replace
 // the source of the lines and the native host before mounting any reader.
-async function browser(t, removal) {
+async function browser(t, removal, owner) {
   const source = apps.names;
   let publish, unavailable;
   t.mock.property(apps, "names", {
@@ -65,26 +69,28 @@ async function browser(t, removal) {
       return promise;
     },
   };
-  async function mount(binding = removal) {
+  async function mount(binding = removal, window) {
     let current, view;
     function Read() {
       current = useInstalledApps(binding);
       return null;
     }
-    await act(() => { view = create(createElement(Read)); });
+    const tree = () => createElement(FilesWindowContext.Provider, { value: window }, createElement(Read));
+    await act(() => { view = create(tree()); });
     const close = () => act(() => { view?.unmount(); view = undefined; });
     t.after(close);
     return {
       get current() { return current; },
       calls, close, mount,
+      reopen: next => act(() => { window = next; view.update(tree()); }),
       list: (...rows) => act(() => publish(rows)),
       publish,
       unavailable: () => act(() => unavailable()),
-      replace: next => act(() => { binding = next; view.update(createElement(Read)); }),
+      replace: next => act(() => { binding = next; view.update(tree()); }),
       start: index => act(() => { void current.start(current.rows.value[index]); }),
     };
   }
-  return mount();
+  return mount(removal, owner);
 }
 
 test("image first, aliases, unlisted entries, namesakes and changed icons use the canonical id", async t => {
@@ -237,6 +243,70 @@ function inventory(receive = async () => "refused") {
     return pending;
   }
   return { removal, reads, sends, answer };
+}
+
+for (const reason of ["closed", "quit", "ended", "delete refused"]) {
+  test(`T1345 retained actions before unmount cannot act after finish, ${reason}`, async t => {
+    const db = await LiveDb.open(":memory:");
+    t.after(() => db.raw.close());
+    const windows = new FilesWindows(db);
+    const first = windows.open();
+    const second = windows.open();
+    const { removal, reads, sends, answer } = inventory();
+    const a = await browser(t, removal, first);
+    const b = await a.mount(removal, second);
+    await a.list(alpha, beta);
+    const row = a.current.rows.value[0];
+    const request = a.current.select(row);
+    const question = await answer(request);
+    const pending = request();
+    const held = reads.at(-1);
+    await a.start(0);
+    const old = a.current;
+    const call = a.calls[0];
+    call.request.onAbort = { kind: "canceled" };
+    if (reason === "delete refused") {
+      db.raw.exec("CREATE TRIGGER keep_row BEFORE DELETE ON open_windows BEGIN SELECT RAISE(ABORT, 'held'); END;");
+      assert.throws(() => first.finish("closed"), /held/);
+    } else first.finish(reason);
+    assert.equal(first.isOpen, false);
+    assert.equal(windows.keys().includes(first.key), reason !== "closed");
+
+    // Invoke retained callbacks directly, before React has removed the view.
+    assert.equal(question.isOpen, false);
+    assert.equal(await question.confirm("keep"), "closed");
+    assert.equal(await question.confirm("delete"), "closed");
+    assert.ok(held.signal.aborted);
+    // The recipient can still deliver an answer despite cancellation.
+    held.resolve(account(record));
+    assert.equal(await pending, undefined);
+    assert.equal(await request(), undefined);
+    assert.equal(old.select(row), undefined);
+    old.launch.result.cancel();
+    await old.start(old.rows.value[1]);
+    assert.equal(a.calls.length, 1);
+    assert.ok(!call.request.aborted);
+    assert.equal(reads.length, 2);
+    assert.deepEqual(sends, []);
+
+    const peer = await answer(b.current.select(b.current.rows.value[0]));
+    assert.ok(peer.isOpen);
+    await b.start(1);
+    const next = windows.open(reason === "closed" ? windows.create("", first.key) : first.key);
+    await a.reopen(next);
+    assert.equal(a.current.launch, undefined);
+    const fresh = await answer(a.current.select(a.current.rows.value[0]));
+    old.select(undefined);
+    assert.ok(fresh.isOpen);
+    await a.start(0);
+    await act(() => call.answer({ kind: "appMissing" }));
+    assert.equal(a.current.launch.result.kind, "starting");
+    assert.equal(b.current.launch.result.kind, "starting");
+    assert.equal(a.calls.length, 3);
+    assert.ok(peer.isOpen);
+    next.finish("quit");
+    second.finish("quit");
+  });
 }
 
 test("only a request for the current exact row reads List and launching does not wait on it", async t => {
@@ -501,6 +571,79 @@ test("a lost reply cannot repeat a choice or block an unrelated app with the sam
 const branch = { branch: "beta", installation: "second", source: record.source };
 const installed = { ...record, others: [branch] };
 const replaced = { ...installed, others: [{ ...branch, installation: "new" }] };
+
+test("a newer conflicting List retires an open question across visits", async t => {
+  const { removal, sends, reads, answer } = inventory();
+  const first = await browser(t, removal);
+  const second = await first.mount();
+  const other = await first.mount();
+  await first.list(alpha, beta);
+  const one = first.current.select(first.current.rows.value[0]);
+  const two = second.current.select(second.current.rows.value[0]);
+  const independent = await answer(other.current.select(other.current.rows.value[1]), account({ ...record, id: beta[0] }));
+  const pending = one();
+  const earlier = reads.at(-1);
+  const later = two();
+  earlier.resolve(account(installed));
+  const old = await pending;
+  assert.equal(old.isOpen, true);
+  reads.at(-1).resolve(account(replaced));
+  const current = await later;
+  assert.equal(old.isOpen, false);
+  assert.equal(await old.confirm("delete"), "closed");
+  assert.equal(current.isOpen, true);
+  assert.deepEqual(sends, []);
+  assert.equal(await current.confirm("keep"), "refused");
+  assert.deepEqual(sends.map(({ target }) => target.installations), [["first", "new"]]);
+  assert.equal(independent.isOpen, true);
+});
+
+for (const action of ["open", "cancel", "close", "unavailable"]) {
+  test(`a late conflicting List stays retired across visits after ${action}`, async t => {
+    const { removal, reads, sends, answer } = inventory();
+    const first = await browser(t, removal);
+    const second = await first.mount();
+    await first.list(alpha);
+    const one = first.current.select(first.current.rows.value[0]);
+    const two = second.current.select(second.current.rows.value[0]);
+    const pending = one();
+    const held = reads.at(-1);
+    const current = await answer(two, action === "unavailable" ? account() : account(replaced));
+    if (action === "cancel") current.cancel();
+    if (action === "close") await second.close();
+    held.resolve(account(installed));
+    assert.equal(await pending, undefined);
+    assert.equal(current?.isOpen ?? false, action === "open");
+    assert.deepEqual(sends, []);
+    const fresh = await answer(one, account(replaced));
+    assert.equal(fresh.isOpen, true);
+    assert.equal(reads.length, 3);
+  });
+}
+
+test("equivalent installation sets keep questions across visits even with overlapping reads", async t => {
+  const { removal, reads, sends, answer } = inventory();
+  const first = await browser(t, removal);
+  const second = await first.mount();
+  await first.list(alpha);
+  const one = first.current.select(first.current.rows.value[0]);
+  const two = second.current.select(second.current.rows.value[0]);
+  const extra = { ...branch, branch: "edge", installation: "third" };
+  const original = account({ ...record, others: [branch, extra] });
+  const old = await answer(one, original);
+  const pending = one();
+  const held = reads.at(-1);
+  const current = await answer(two, account({ ...record, commit: "other", others: [extra, branch] }));
+  held.resolve(original);
+  assert.equal(await pending, undefined);
+  assert.equal(current.isOpen, true);
+  assert.equal(old.isOpen, true);
+  assert.equal(await answer(two, { kind: "unknown", reason: "closed" }), undefined);
+  assert.equal(current.isOpen, false);
+  assert.equal(old.isOpen, true);
+  assert.deepEqual(sends, []);
+});
+
 const finished = {
   job: "job", id: record.id, source: record.source, by: "person", kind: "remove",
   step: "done", changed: true, restart: false,
@@ -540,6 +683,34 @@ function service() {
   const ask = removal.select(record.id).request;
   return { removal, lifetime, calls, sends, streams, state, ask };
 }
+
+test("T1345 a confirmed removal follows the job and rereads inventory after Close", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const first = windows.open();
+  const { removal, calls, sends, state } = service();
+  const b = await browser(t, removal, first);
+  await b.list(alpha);
+  const question = await b.current.select(b.current.rows.value[0])();
+  const before = Promise.withResolvers();
+  state.inventory = before.promise;
+  const result = question.confirm("keep");
+  first.finish("closed");
+  assert.deepEqual(calls, ["List", "List"]);
+  const next = windows.open();
+  await b.reopen(next);
+  const ask = b.current.select(b.current.rows.value[0]);
+  assert.equal(await ask(), undefined);
+  before.resolve(account(installed));
+  state.inventory = account();
+  assert.equal(await result, "completed");
+  assert.deepEqual(calls, ["List", "List", "Remove", "Watch", "List"]);
+  assert.equal(sends.length, 1);
+  assert.equal(await ask(), undefined);
+  assert.equal(calls.length, 6);
+  next.finish("quit");
+});
 
 test("both windows wait for reconciliation even when the job ended before the receipt", async t => {
   const { removal, calls, sends, streams, state } = service();

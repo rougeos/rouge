@@ -57,6 +57,9 @@ TasksMax=1024
 # older slot may take less); the cap leaves room for several at once and
 # bounds a runaway.
 MemoryMax=75%
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

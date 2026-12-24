@@ -5,7 +5,7 @@ status: in-progress
 owner: t1304-flaky-tests
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T08:26Z
+updated: 2026-12-24T10:03Z
 ---
 
 ## Goal
@@ -35,3 +35,13 @@ Two unit tests failed once each in the repeats of T1247, on computers with 2 and
 - 2026-12-24T08:26Z Repair on kit/t1304-flaky-tests (main merged).
   - The dying rule, with 'unreadable and first thread's memory gone', is in launch::is_dying, with unit cases; the folder test asks its own descriptor.
   - Hosted runs started: kit-core on both processors, packages/apps old and new on both.
+- 2026-12-24T08:51Z Runs so far.
+  - arm64 kit-core (gh-51544984852): old 3 red of 100, repaired 0 of 100; three product faults red.
+  - x86_64 packages/apps (gh-51545306929): crashed-app test old 3 red of 92 ('could not be read'), repaired 0 of 93.
+  - arm64 packages/apps (gh-51545279671): old and repaired both about 1 in 10 red, 'not gone after 10 s'. A second cause under my load; measuring how long the core dump takes.
+- 2026-12-24T09:20Z The repair (5862b43ef) is read and taken into the tenth build (kit/joint-j0). What the memory jobs say of the second cause can follow by itself.
+- 2026-12-24T10:01Z Final runs on 0798ff48f4.
+  - arm64 (gh-51557391686): crashed-app test old 0 of 100, repaired 0 of 100; suite 79 pass 1 skipped; kit-core green.
+  - x86_64 (gh-51557411562): old 4 red of 100, repaired 1 red of 100 with 'noAnswer'. That is a third outcome: the open was sent to the dying app. Probing /proc for it.
+- 2026-12-24T10:03Z The repair is on main in 00182e2a0; kit run 51558020255 (arm64 and macOS) and desktop run 51554354837 (both processors), read job by job.
+  - Left: the second cause of the crashed-app test on arm64 under heavy load, about one round in ten, being measured.

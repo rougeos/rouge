@@ -1,11 +1,11 @@
 ---
 id: T1178
 title: Accounts: a limit for password checks at the same time, before the sign-in screen
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:36Z
+updated: 2026-12-24T18:08Z
 parent: T1135
 ---
 
@@ -19,9 +19,9 @@ Found while reading T1135's change.
 
 ## Done when
 
-- [ ] No more password checks run at once than the computer's memory allows; the others wait their turn, in order
-- [ ] A person who signs in while others wait is not held up for longer than the limit in T1117
-- [ ] A test asks for many at once on a small machine, and the service stays up
+- [x] No more password checks run at once than the computer's memory allows; the others wait their turn, in order
+- [x] A person who signs in while others wait is not held up for longer than the limit in T1117
+- [x] A test asks for many at once on a small machine, and the service stays up
 
 ## Log
 
@@ -45,3 +45,15 @@ Found while reading T1135's change.
 - 2026-12-24T08:23Z It builds on T1117's branch as soon as that is pushed, so that both full runs go side by side.
 - 2026-12-24T08:36Z T1117 is pushed: base/slow-requests at bdf82abcc, main's 313230431 merged in. Its full run is under way, so it may still get a fix on top.
   - Its own trigger lines in base.yml and accounts-root.yml go at the merge.
+- 2026-12-24T09:35Z T1117 is on main; merging main into base/password-turns.
+- 2026-12-24T09:43Z Merged main (4f060e410); the wait is logged as 'waiting for a turn'. 157 unit tests, 284 harness tests, HC7 by hand (2 requests an account now). Pushed base/password-turns at 44afaa912 for one full run.
+- 2026-12-24T09:44Z The build machine has 39 unit tests that fail there on any tree, main's too (seen at 09:42Z on main's own code). The image's build runs them all, green.
+- 2026-12-24T10:29Z Root run 51558195564: one red, a space test that depends on btrfs missing a commit. It now repeats until one is missed; 20 of 20 alone on the build machine (1 to 3 rounds). Local commit, held for the full run.
+- 2026-12-24T18:08Z checked: No more password checks run at once than the computer's memory allows; the others wait their turn, in order
+- 2026-12-24T18:08Z checked: A person who signs in while others wait is not held up for longer than the limit in T1117
+- 2026-12-24T18:08Z checked: A test asks for many at once on a small machine, and the service stays up
+- 2026-12-24T18:08Z done
+
+## Result
+
+On main. Password checks take turns, one place for each account. In the full run (51558195711) the right password signed in after 5.5 s beside 26 wrong ones for other accounts (limit 8), and the service took 521 MiB at the most.

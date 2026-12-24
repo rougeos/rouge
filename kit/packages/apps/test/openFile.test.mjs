@@ -768,6 +768,68 @@ test("a press while a crashed app is still there goes to its next process, once"
   process.kill(children.at(-1), "SIGKILL");
 });
 
+// The same crash a moment later, held still: the program's first thread has let go of its memory, so nothing of it
+// can be read, and another thread still has the name.
+/** Runs `code`, a module, in a process of its own that says what it takes a name's holder for, a line a look. */
+const traced = (code) => {
+  const child = spawn(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, KIT_TRACE_LAUNCH: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  children.push(child.pid);
+  const heard = { child, said: "", trace: "", looks: () => heard.trace.split('"read":"Dying"').length - 1, ended: once(child, "close") };
+  child.stdout.on("data", (text) => (heard.said += text));
+  child.stderr.on("data", (text) => (heard.trace += text));
+  return heard;
+};
+const asks = (path) => `import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+  process.stdout.write(JSON.stringify(await openFile(${JSON.stringify(path.toString())})));`;
+/** A stand-in for `id` whose first thread has ended. */
+const leaving = async (id) => {
+  const app = await standIn("leaving", id);
+  await until(() => !/^VmSize:/m.test(readFileSync(`/proc/${app.pid}/status`, "utf8")), "end of its first thread");
+  return app;
+};
+test("a press while an app's first thread has gone waits for its name, and goes to its next process", options, async () => {
+  const id = "org.example.Leaving";
+  entry(id, "DBusActivatable=true");
+  rmSync(at("taken.json"), { force: true });
+  service(id, `echo $$ >${at("leaving.pid")}; exec python3 ${fileURLToPath(new URL("standIn.py", import.meta.url))} taking ${id} ${at("taken.json")}`);
+  const app = await leaving(id);
+  const path = file("leaving.kit");
+  const asking = traced(asks(path));
+  await until(() => asking.looks() || asking.child.exitCode !== null, "look at the name's holder");
+  app.kill("SIGKILL");
+  await asking.ended;
+  assert.deepEqual(JSON.parse(asking.said), { kind: "delivered", app: { id, name: id } }, asking.trace);
+  children.push(Number(readFileSync(at("leaving.pid"), "utf8")));
+  assert.deepEqual(taken(), [{ files: [pathToFileURL(String(path)).href], token: null }]);
+  process.kill(children.at(-1), "SIGKILL");
+});
+
+// A program that ends its first thread and goes on looks the same, for as long as it runs.
+test("a name that stays with such a process is waited for a bounded time, and the caller is told", options, async () => {
+  const id = "org.example.Staying";
+  entry(id, "DBusActivatable=true");
+  const app = await leaving(id);
+  const from = (start) => Math.round(performance.now() - start);
+  // A second start of the app waits 1 s, and looks every 50 ms.
+  let start = performance.now();
+  const second = traced(`import { loadHost } from "@rouge-kit/react/platform";
+    try { loadHost().claimInstance(${JSON.stringify(id)}, [], false, true, false); } catch (error) { process.stdout.write(error.message); }`);
+  await second.ended;
+  const claimed = { ms: from(start), looks: second.looks() };
+  assert.equal(second.said, `${id} has not let its name go after 1 s: start it again`, second.trace);
+  assert.ok(claimed.ms >= 1000 && claimed.looks > 1 && claimed.looks <= 22, JSON.stringify(claimed));
+  // An open waits 10 s, and looks every 20 ms.
+  start = performance.now();
+  const asking = traced(asks(file("staying.kit")));
+  await asking.ended;
+  const opened = { ms: from(start), looks: asking.looks() };
+  assert.deepEqual(JSON.parse(asking.said), { kind: "startFailed", app: { id, name: id } }, asking.trace.slice(-600));
+  assert.match(asking.trace, /can be sent nothing, and has not let the name go after 10 s/);
+  assert.ok(opened.ms >= 10_000 && opened.looks > 1 && opened.looks <= 502, JSON.stringify(opened));
+  console.log(`staying: a second start ${JSON.stringify(claimed)}, an open ${JSON.stringify(opened)}`);
+  app.kill("SIGKILL");
+});
+
 test("an app of the system's with no unit of the system's is not used, running or not", options, async () => {
   const id = "org.example.Image";
   const own = put(at("image/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=${id}\nDBusActivatable=true\nMimeType=${KIND};\n`);

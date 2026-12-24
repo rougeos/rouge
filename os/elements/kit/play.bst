@@ -8,6 +8,10 @@
 #   /usr/lib/rouge/dev/apps.list             the set, one app a line (os/files/kit-play/apps.list)
 #   /usr/libexec/rouge-dev/rouge-dev-app     opens one window of an app of the set, as
 #                                            app-<id>@<random>.service in app.slice
+#   /usr/libexec/rouge-test/store.mjs        the App Store's own controller as one script, for F14 (T1335,
+#                                            T1349: apps/app-store/test/installed.mjs). Here and not in an
+#                                            element of its own: the same sources, packages and tools, and
+#                                            already a TEST element
 #   /usr/share/rouge/dev/tasks-sample/       the task files Tasks shows (kit/apps/tasks/fixture)
 #   /usr/share/rouge/shell.d/dev-strip.shell the development strip, a piece of the shell that
 #                                            reserves space (reserves = yes; T351)
@@ -30,7 +34,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 3687a4105e18c1ef2558cf5fec5d171ece091974
+  ref: 076c9059fbde2aa08b652790ca69de3180f17a98
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -77,6 +81,9 @@ config:
   # The npm workspace is the repository's root (T244): its package.json
   # lists the framework's packages and apps by folder, and apps/* (none yet).
   - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
+  # The Store's script for F14, as the Apps area gives the command (T1349).
+  - |
+    "$ESBUILD_BINARY_PATH" apps/app-store/test/installed.mjs --bundle --platform=node --format=esm --minify --legal-comments=inline '--external:bun:*' '--define:process.env.NODE_ENV="production"' --banner:js="import{createRequire as __kitRequire}from'node:module';const require=__kitRequire(import.meta.url);" --outfile=store.mjs
   # Each app as its own package.json's build script says: an app's folder,
   # its entry and its styles.
   - |
@@ -127,6 +134,7 @@ config:
       install -Dm644 "kit/apps/$a/app-id" "%{install-root}%{appsdir}/${a##*/}/app-id"
     done
   - install -Dm644 os-play/apps.list "%{install-root}%{devdir}/apps.list"
+  - install -Dm644 store.mjs "%{install-root}%{prefix}/libexec/rouge-test/store.mjs"
   - install -Dm755 os-play/rouge-dev-app "%{install-root}%{prefix}/libexec/rouge-dev/rouge-dev-app"
   - |
     set -eu

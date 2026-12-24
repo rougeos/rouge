@@ -5,7 +5,7 @@ status: in-progress
 owner: t905-kernel
 area: os
 created: 2026-12-23
-updated: 2026-12-24T09:25Z
+updated: 2026-12-24T18:08Z
 parent: T325
 ---
 
@@ -19,8 +19,8 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
 
 ## Done when
 
-- [ ] USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
-- [ ] The kernel check names them, so that they cannot go missing again
+- [x] USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
+- [x] The kernel check names them, so that they cannot go missing again
 - [ ] On the lab PC a USB drive is seen using the uas driver, or it is said that no such drive is there to try
 
 ## Log
@@ -35,3 +35,12 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
   - With it: only a parent may attach to a running program (sysctl file and integrity test AT1), and the lint jobs run kernel-check on each image.
   - Huge pages are not changed.
 - 2026-12-24T09:25Z Its full run is still building: a changed kernel is compiled anew on both processors. Its agent waits for it; nothing to do meanwhile.
+- 2026-12-24T09:43Z Run 51538798421: lint failed on the branch's own omission, the new element was in no cache list of os/tools/own-elements. Fixed and committed, held until the run ends; own-elements check passes here.
+- 2026-12-24T10:16Z The full run (51538798421) is read as far as it has ended. Its second red job, integrity-product credentials, is not the kernel's: one start took 19.5 s against 18 because the test account was made in it, after a first start that was cut short.
+  - The net of times now counts every start that makes the account as a first start (28 s). On main.
+  - The starts are not slower with the new options: 11.5 s from the kernel's first line in the middle, on main as here.
+- 2026-12-24T10:25Z Run 51538798421 ended: every test job green but two known reds (lint: the element was in no cache list, fixed; PT-credentials: a first start judged as a later one, fixed on main). AT1 passed.
+  - Merged main and pushed with the lint word only, as the OS coordinator asked.
+- 2026-12-24T18:08Z checked: USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
+- 2026-12-24T18:08Z checked: The kernel check names them, so that they cannot go missing again
+- 2026-12-24T18:08Z Merged to main. Left: a USB drive that uses the fast driver on the test PC, or the word that none is there to try.

@@ -1,12 +1,11 @@
 ---
 id: T1344
 title: Store — Recover a pending action when Watch first shows the finished job
-status: in-progress
+status: done
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:49Z
-blocked: Waiting for the next joint build after T1340, both Linux results and landing by Kit.
+updated: 2026-12-24T10:26Z
 parent: T851
 ---
 
@@ -19,7 +18,7 @@ Recover in the affected detail and group controllers. Keep the lost result uncon
 ## Done when
 
 - [x] Reproduce the failure before changing each controller. Check either reply order and both a direct ending and two readings together. Include multiple readers and unrelated jobs. Preserve deliberate reload and reconnect.
-- [ ] Check exact counts of Watch, List, writes and Cancel. Do not retry a write, claim another job, poll or refresh on each heartbeat. Run the Store checks, types and structure, then verify both Linux targets.
+- [x] Check exact counts of Watch, List, writes and Cancel. Do not retry a write, claim another job, poll or refresh on each heartbeat. Run the Store checks, types and structure, then verify both Linux targets.
 
 ## Log
 
@@ -33,3 +32,11 @@ Recover in the affected detail and group controllers. Keep the lost result uncon
 - 2026-12-24T08:49Z I read the patch and replayed all 46 cases before and after. Ten stuck schedules recovered. Each deliberate request still wrote once. No test sent Cancel. An unrelated setting change did not trigger a third group List.
   - All 118 Store checks passed along with types and structure. Signed the reviewed patch as 98184b2c4.
 - 2026-12-24T08:49Z blocked: Waiting for the next joint build after T1340, both Linux results and landing by Kit.
+- 2026-12-24T10:26Z unblocked
+- 2026-12-24T10:26Z Verified efdb0cbd0 on main at 076c9059f. The Apps tree matches de37be97c. The x86_64 checks finished after landing. T1354 records the jobs and Files window checks on both Linux targets.
+- 2026-12-24T10:26Z checked: Check exact counts of Watch, List, writes and Cancel. Do not retry a write, claim another job, poll or refresh on each heartbeat. Run the Store checks, types and structure, then verify both Linux targets.
+- 2026-12-24T10:26Z done
+
+## Result
+
+A finished job can be the first reply the Store receives after losing the original response. It now rechecks local state without repeating the write. Landed in efdb0cbd0.

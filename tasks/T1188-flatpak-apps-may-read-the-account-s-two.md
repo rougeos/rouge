@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:46Z
+updated: 2026-12-24T10:19Z
 parent: T761
 ---
 
@@ -46,3 +46,5 @@ It goes in one build with T1176, which changes the same part of Flatpak.
 - 2026-12-24T05:57Z Nothing is left for the agent. The last item, an app started from the launcher on a real computer, is the coordinator's: it follows once main's image with the launcher is on the lab PC, after the memory reading of about 06:30Z.
 - 2026-12-24T06:34Z Tried on the lab PC with main's image of 06:12Z: the launcher cannot start an app that a person installed; the cause is in how the shell's programs look for apps, given to Kit. The last item waits for that.
 - 2026-12-24T07:46Z The launcher's repair for installed apps is on main (T1284). The image test that opens one from it comes with the next desktop pin (T1321); it is this task's last item.
+- 2026-12-24T09:46Z Seen on the test PC with the image of 09:26Z: the click in the launcher still waits, for the eighth desktop build (T1284's repair, in T1321).
+- 2026-12-24T10:19Z On main (T1321): the image's test starts an installed Flatpak app from the launcher by its name, in every build. Left: the same seen on the test PC.
