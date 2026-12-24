@@ -28,6 +28,14 @@ printf 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Remaining: 4000\\r\\nX-Ratelimit-Reset:
 """
 
 
+def the_ci_tool():
+    """`ci`, a script with no ending, as a module."""
+    loader = importlib.machinery.SourceFileLoader("ci", os.path.join(TOOLS, "ci"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("ci", loader))
+    loader.exec_module(module)
+    return module
+
+
 class Clock:
     """Time for N threads: it moves to the next one's waking when every one of them sleeps."""
     def __init__(self, n, stand):
@@ -231,9 +239,7 @@ class Shared(unittest.TestCase):
         self.assertEqual([t for t, _ in self.calls()], [0, 60])
 
     def test_ci_wait_ends_with_the_jobs_that_count_and_asks_for_jobs_every_two_minutes(self):
-        loader = importlib.machinery.SourceFileLoader("ci", os.path.join(TOOLS, "ci"))
-        ci = importlib.util.module_from_spec(importlib.util.spec_from_loader("ci", loader))
-        loader.exec_module(ci)
+        ci = the_ci_tool()
         at = lambda s: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(T0 + s))
         self.gives(dict(run(105, branch="main"), run_started_at=at(0), created_at=at(0), event="push", html_url=""))
         def jobs(done):
@@ -258,13 +264,69 @@ class Shared(unittest.TestCase):
         self.assertIn("failure      macos-27 (arm64)", said.getvalue())
         self.assertLessEqual(when, 1000 + 140)
         asked = [t for t, path in self.calls() if "jobs" in path]
-        self.assertGreater(asked[0], 12 * 60)
+        self.assertGreater(asked[0], 3 * 60)
         self.assertTrue(all(b - a >= 120 for a, b in zip(asked, asked[1:])), asked)
 
+    def test_ci_wait_ends_at_the_first_red_job_and_says_what_still_runs(self):
+        """The conformance job is red after 300 s, the pictures' after 800, and all have ended after 1000."""
+        ci = the_ci_tool()
+        at = lambda s: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(T0 + s))
+        self.gives(dict(run(105, branch="main"), run_started_at=at(0), created_at=at(0), event="push", html_url=""))
+        def jobs(**red):
+            done = lambda n: {"status": "completed", "conclusion": "failure" if n in red.get("red", ()) else "success"}
+            going = {"status": "in_progress", "conclusion": None}
+            state = lambda n: done(n) if n.startswith("build (arm64") or n in red.get("red", ()) or red.get("all") else going
+            # The shards' own check is listed only once they have ended.
+            names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour-1 (arm64)", "unit-pictures (arm64)"] + (["behaviour (arm64)"] if red.get("all") else [])
+            listed = [{"id": i, "name": n, "started_at": at(0), "completed_at": at(9), **state(n)} for i, n in enumerate(names)]
+            listed += [{"id": 9, "name": "build (x86_64)", "started_at": at(0), "completed_at": at(9), "status": "completed", "conclusion": "failure"}]
+            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": len(listed), "jobs": listed}))
+        jobs()  # x86_64 is red from the start, and ends no wait
+        said = {}
+        def wait(*args):
+            def one(runs):
+                ci.RUNS, ci.time, ci.fail_lines = runs, runs.time, lambda job_id: [f"FAIL of job {job_id}"]
+                self.addCleanup(setattr, sys, "argv", sys.argv)
+                sys.argv, text = ["ci", "wait", *args, "main"], io.StringIO()
+                with contextlib.redirect_stdout(text):
+                    code = ci.main()
+                said[args] = text.getvalue()
+                return code
+            return one
+        first, both = ("conformance (arm64)",), ("conformance (arm64)", "unit-pictures (arm64)")
+        events = [(300, lambda: jobs(red=first)), (800, lambda: jobs(red=both)), (1000, lambda: jobs(red=both, all=True))]
+        (code, when), = self.together([wait()], events)
+        self.assertEqual(code, 1)
+        self.assertTrue(300 <= when <= 300 + 140, when)
+        self.assertIn("FAIL of job 2", said[()])
+        self.assertIn("Still running or to come: macos (arm64), behaviour-1 (arm64), unit-pictures (arm64), behaviour (arm64).", said[()])
+        self.assertIn("ci wait --rest", said[()])
+
+    def test_ci_wait_rest_goes_on_past_a_red_job(self):
+        ci = the_ci_tool()
+        at = lambda s: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(T0 + s))
+        self.gives(dict(run(105, branch="main"), run_started_at=at(0), created_at=at(0), event="push", html_url=""))
+        names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)", "unit-pictures (arm64)"]
+        def jobs(ended):
+            of = lambda n: {"status": "completed", "conclusion": "failure" if n.startswith("conf") else "success"} if ended or n.startswith("conf") else {"status": "in_progress", "conclusion": None}
+            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": 6, "jobs": [
+                {"id": 1, "name": n, "started_at": at(0), "completed_at": at(9), **of(n)} for n in names]
+                + [{"id": 2, "name": "build (x86_64)", "started_at": at(0), "completed_at": None, "status": "in_progress", "conclusion": None}]}))
+        jobs(False)
+        said = io.StringIO()
+        def wait(runs):
+            ci.RUNS, ci.time, ci.fail_lines = runs, runs.time, lambda job_id: []
+            self.addCleanup(setattr, sys, "argv", sys.argv)
+            sys.argv = ["ci", "wait", "--rest", "main"]
+            with contextlib.redirect_stdout(said):
+                return ci.main()
+        (code, when), = self.together([wait], [(1000, lambda: jobs(True))])
+        self.assertEqual(code, 1, said.getvalue())
+        self.assertGreaterEqual(when, 1000)
+        self.assertIn("the jobs that count have ended: FAILED; x86_64 is still running", said.getvalue())
+
     def test_ci_status_says_how_the_compositor_stands_on_each_architecture(self):
-        loader = importlib.machinery.SourceFileLoader("ci", os.path.join(TOOLS, "ci"))
-        ci = importlib.util.module_from_spec(importlib.util.spec_from_loader("ci", loader))
-        loader.exec_module(ci)
+        ci = the_ci_tool()
         ended = lambda i, conclusion, branch: dict(run(i, "completed", conclusion, "desktop.yml", branch), event="push", created_at="", html_url="")
         self.gives(ended(130, "failure", "main"), ended(129, "success", "kit/a"))
         job = lambda i, name, conclusion: {"id": i, "name": name, "status": "completed", "conclusion": conclusion, "started_at": "", "completed_at": ""}
