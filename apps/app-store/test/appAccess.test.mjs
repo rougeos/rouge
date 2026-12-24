@@ -70,6 +70,7 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
     return promise;
   }
   const views = [];
+  const peer = [];
   const jobs = storeJobs(call);
   const readers = Array.from({ length: readerCount }, () => []);
   function Reader({ log, cancel, updateAll }) {
@@ -77,19 +78,19 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
     useLayoutEffect(() => { log.push({ snapshot: reading.snapshot, cancel, updateAll }); });
     return null;
   }
-  function Probe({ selection }) {
+  function Probe({ selection, log = views }) {
     if (isOwner) {
       const store = useStoreInventory(useController === useStoreUpdates ? undefined : selection, call, call);
       const owner = useController(store, jobs, call);
       // An ignored late reply can cause a discarded render. Only committed
       // actions reach a view.
-      useLayoutEffect(() => { views.push({ store, ...owner }); });
+      useLayoutEffect(() => { log.push({ store, ...owner }); });
       return selection && readers.map((log, key) => createElement(Reader, { key, log, cancel: owner.cancel, updateAll: owner.updateAll }));
     } else views.push(useController(selection, call, call));
     return null;
   }
   let root;
-  await act(() => { root = create(createElement(Probe)); });
+  await act(() => { root = create(createElement(Probe, { key: 0 })); });
   t.after(() => act(() => root.unmount()));
   assert.deepEqual(calls.map(c => c.method), isOwner ? ["List", "Watch"] :
     useController === useStoreInventory ? ["List"] : []);
@@ -97,9 +98,16 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
     calls, readers,
     unmount: () => act(() => root.unmount()),
     get current() { return views.at(-1); },
+    get peer() { return peer.at(-1); },
+    async details(first, second) {
+      await act(() => root.update([
+        first && createElement(Probe, { key: 0, selection: first }),
+        second && createElement(Probe, { key: 1, selection: second, log: peer }),
+      ]));
+    },
     async select(selection) {
       const first = views.length;
-      await act(() => root.update(createElement(Probe, { selection })));
+      await act(() => root.update(createElement(Probe, { key: 0, selection })));
       return views[first];
     },
   };
@@ -953,6 +961,113 @@ test("a source-less no-change Remove still reconciles the acknowledged job and r
 const updatable = { ...account, update: true, update_missing: undefined };
 const currentList = { ...available, apps: [updatable] };
 const updating = { ...selectedJob, kind: "update" };
+
+async function twoDetails(t, selection, list) {
+  const s = await session(t, useStoreActions);
+  await s.details(selection, selection);
+  await s.calls[1].progress(snapshot());
+  for (const read of s.calls.filter(c => c.method === "List")) await read.answer(list);
+  for (const read of s.calls.filter(c => c.method === "Look")) await read.answer(offered);
+  assert.notEqual(s.current.store.inventory, s.peer.store.inventory);
+  return s;
+}
+
+test("T1340 separate windows share an app even across Update and Remove, but read back independently", async t => {
+  for (const action of ["update", "remove"]) {
+    const s = await twoDetails(t, { id }, currentList);
+    const first = s.current[action];
+    const { update, remove } = s.peer;
+    await act(() => { first(); update(); remove(); });
+    assert.deepEqual(s.calls.filter(c => ["Update", "Remove"].includes(c.method)).map(c => c.method),
+      [action === "update" ? "Update" : "Remove"]);
+    assert.equal(s.peer.remove, undefined);
+    assert.equal(s.peer.update, undefined);
+    await s.calls.at(-1).answer({ job: "ours" });
+    await s.calls[1].progress(snapshot({ ...completed, kind: action }));
+    assert.equal(s.calls.filter(c => c.method === "List").length, 4);
+    for (const read of s.calls.slice(-2)) await read.answer(available);
+    assert.equal(s.current.request.isPending, false);
+    assert.equal(s.peer.request.isPending, false);
+    assert.equal(s.calls.filter(c => c.method === "Watch").length, 1);
+    await s.unmount();
+  }
+});
+
+test("T1340 only the acknowledged Install can be cancelled once, even if its window closes", async t => {
+  const s = await twoDetails(t, page, available);
+  const first = s.current.install;
+  const second = s.peer.install;
+  await act(() => { first(); second(); });
+  const write = s.calls.at(-1);
+  assert.equal(s.calls.filter(c => c.method === "Install").length, 1);
+  await s.calls[1].progress(snapshot(selectedJob));
+  assert.equal(s.peer.cancel, undefined);
+  await write.answer({ job: "ours" });
+  const cancel = s.current.cancel;
+  const other = s.peer.cancel;
+  await act(() => { cancel(); other(); });
+  const stop = s.calls.at(-1);
+  assert.deepEqual(s.calls.filter(c => c.method === "Cancel").map(c => c.parameters), [{ job: "ours" }]);
+  await s.details(undefined, page);
+  assert.equal(stop.signal.aborted, false);
+  await stop.answer({});
+  assert.equal(s.peer.request.cancelReply.kind, "done");
+  assert.equal(s.peer.request.isPending, true);
+  assert.equal(s.peer.cancel, undefined);
+  await s.calls[1].progress(snapshot({ ...selectedJob, step: "cancelled" }));
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.peer.request.isPending, false);
+  assert.equal(s.calls.filter(c => c.method === "List").length, 3);
+});
+
+test("T1340 another selection can start while a reply is pending, and the last reader releases both", async t => {
+  const s = await twoDetails(t, page, available);
+  const second = { id: "org.example.Second", offer };
+  const old = s.peer.install;
+  await act(s.current.install);
+  const first = s.calls.at(-1);
+  await s.details(page, second);
+  await s.calls.at(-1).answer({ ...offered, id: second.id });
+  await act(() => { old(); s.peer.install(); });
+  const next = s.calls.at(-1);
+  await s.details(undefined, page);
+  const returning = s.calls.at(-1);
+  assert.equal(returning.method, "Look");
+  await returning.answer(offered);
+  assert.equal(first.signal.aborted, false);
+  assert.equal(s.peer.install, undefined);
+  await s.calls[1].progress(snapshot(selectedJob));
+  assert.equal(s.peer.job, undefined);
+  assert.equal(s.peer.cancel, undefined);
+  await first.answer({ job: "ours" });
+  assert.equal(s.peer.job.job, "ours");
+  assert.deepEqual(s.calls.filter(c => c.method === "Install").map(c => c.parameters.id), [id, second.id]);
+  await s.unmount();
+  assert.ok(next.signal.aborted);
+  assert.ok(s.calls[1].signal.aborted);
+  await next.answer({ job: "late" });
+  assert.equal(s.calls.at(-1), returning);
+});
+
+test("T1340 the peer keeps one lost-reply check alive without claiming a matching job", async t => {
+  const s = await twoDetails(t, page, available);
+  await act(s.current.install);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  const check = s.calls.at(-1);
+  assert.equal(s.calls.filter(c => c.method === "Watch").length, 2);
+  await s.details(undefined, page);
+  assert.equal(check.signal.aborted, false);
+  await check.answer(snapshot(selectedJob));
+  await s.calls[1].progress(snapshot(selectedJob));
+  assert.equal(s.peer.job, undefined);
+  assert.equal(s.peer.cancel, undefined);
+  await s.calls[1].progress(snapshot(completed));
+  await s.calls.at(-1).answer(snapshot());
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.peer.request.isPending, false);
+  assert.equal(s.calls.filter(c => c.method === "Install").length, 1);
+  assert.equal(s.calls.filter(c => c.method === "List").length, 3);
+});
 
 test("two readers and the action owner share setting changes without reopening Watch", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
