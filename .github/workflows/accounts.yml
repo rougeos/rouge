@@ -139,10 +139,11 @@ jobs:
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
           # spec 03); after a build F4, AD and SV are in short-1, short-2
           # and short-3 and CT in a job of its own, by hand (mode full) here.
-          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT,AD,HC); else args=(--parts O,FP); fi ;;
+          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT,AD,HC,TR); else args=(--parts O,FP); fi ;;
           # The shortest job also has HC, the requests at the moments when
-          # they are most likely to be slow (task T1117).
-          CT) args=(--parts CT,HC) ;;
+          # they are most likely to be slow (task T1117), and TR, the two
+          # layouts of a folder (task T783).
+          CT) args=(--parts CT,HC,TR) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \
@@ -220,7 +221,7 @@ jobs:
         [ "${{ inputs.mode }}" = full ] && want="A B-power B-restart B-frontend C D E F P-power-1 P-power-2 P-power-3 P-kill-1 P-kill-2"
         # Only some parts asked for: those (CDE reports as C, D and E).
         if [ -n '${{ inputs.parts }}' ]; then
-          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//; s/\bCT\b//; s/\bHC\b//')
+          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//; s/\bCT\b//; s/\bHC\b//; s/\bTR\b//')
         fi
         missing=""
         for p in $want; do grep -q "^$p " out/stress-results.txt || missing="$missing $p"; done
@@ -228,7 +229,7 @@ jobs:
           python3 -c 'import json,sys; [print(r["id"], r["result"]) for r in json.load(open(sys.argv[1]))]' "$f"
         done | tee out/all-results.txt
         { echo '```'; cat out/stress-results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-        # CT and HC, in its job, write no stress line: each of their tests must have a result
+        # CT, HC and TR, in one job, write no stress line: each of their tests must have a result
         # whenever it ran (its own job, or O with mode full).
         ct_ran=
         case "${{ inputs.mode }}" in full) ct_in="CT O" ;; *) ct_in="CT" ;; esac
@@ -237,7 +238,7 @@ jobs:
           for q in $ct_in; do if [ "$p" = "$q" ]; then ct_ran=1; fi; done
         done
         if [ -n "$ct_ran" ]; then
-          for t in CT1 CT2 CT3 CT4 CT5 CT6 CT7 CT8 CT9 HC1 HC2 HC3 HC4 HC5 HC6; do
+          for t in CT1 CT2 CT3 CT4 CT5 CT6 CT7 CT8 CT9 HC1 HC2 HC3 HC4 HC5 HC6 TR1 TR2 TR3 F21; do
             grep -q "^$t " out/all-results.txt || missing="$missing $t"
           done
         fi

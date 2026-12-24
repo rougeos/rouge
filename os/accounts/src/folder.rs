@@ -13,8 +13,8 @@
 //!
 //! Inside the image, btrfs's top level holds `home` (mounted at
 //! /home/<user>: root-owned, group the user, 0750, always read-only) with
-//! `apps`, `config` and `user` in it, and `rouge/record.json`, the in-folder
-//! copy of the record. The top level is mounted only for a moment, at a
+//! `apps`, `config` and `user` in it (`user` in one of two layouts,
+//! volume.rs), and `rouge/record.json`, the in-folder copy of the record. The top level is mounted only for a moment, at a
 //! root-only path, by the service.
 
 use crate::luks::{self, Device};
@@ -22,6 +22,7 @@ use crate::mounts;
 use crate::record::Record;
 use crate::steps::{Images, Keys, Res};
 use crate::sys::{self, Beneath};
+use crate::volume;
 use std::ffi::CString;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -215,7 +216,7 @@ pub fn unmount_stage_left(user: &str) -> Res<bool> {
 /// each of the three folders bound onto itself read-write. Everything is
 /// done on descriptors: the mount point is made here, on /home (memory), and
 /// `home` is reached beneath the top level without following a link.
-pub fn attach(user: &str) -> Res<()> {
+pub fn attach(user: &str, person: Option<(u32, u32)>) -> Res<()> {
     let home = home_of(user);
     if !mounts::is_mounted(&home) {
         let homes = sys::open_dir(HOMES)?;
@@ -236,15 +237,16 @@ pub fn attach(user: &str) -> Res<()> {
         sys::set_attr(tree.as_raw_fd(), sys::MOUNT_ATTR_RDONLY | sys::MOUNT_ATTR_NOSUID | sys::MOUNT_ATTR_NODEV, 0)?;
         sys::attach_onto(tree.as_raw_fd(), mp.as_raw_fd())?;
     }
-    ensure_locked(&home)
+    ensure_locked(&home, person)
 }
 
 /// The lock of spec 26 section 2: every folder bound read-write onto itself,
 /// the root's mount read-only. Also used at start-up on folders that were
 /// open when the service stopped, so every step is repeatable. A folder that
 /// is missing, a link or not a directory is refused (the owner can make it
-/// so offline): nothing is bound for it, and the sign-in fails.
-pub fn ensure_locked(home: &str) -> Res<()> {
+/// so offline): nothing is bound for it, and the sign-in fails. `person` is
+/// the user and group ID of the folder's record, for the Trash (volume.rs).
+pub fn ensure_locked(home: &str, person: Option<(u32, u32)>) -> Res<()> {
     if !mounts::is_mounted(home) {
         return Err(format!("{home} is not mounted"));
     }
@@ -254,7 +256,8 @@ pub fn ensure_locked(home: &str) -> Res<()> {
         let f = sys::open_beneath(root.as_raw_fd(), d, libc::O_PATH | libc::O_DIRECTORY, Beneath::AnyMount)
             .map_err(|e| io(&format!("{p} (a folder must be a directory in the folder's root)"), e))?;
         if !mounts::is_mounted(&p) {
-            let tree = sys::clone_tree(f.as_raw_fd())?;
+            let shown = if d == "user" { volume::shown(&f, home, person)? } else { None };
+            let tree = sys::clone_tree(shown.as_ref().unwrap_or(&f).as_raw_fd())?;
             sys::set_attr(tree.as_raw_fd(), sys::MOUNT_ATTR_NOSUID | sys::MOUNT_ATTR_NODEV, sys::MOUNT_ATTR_RDONLY)?;
             sys::attach_onto(tree.as_raw_fd(), f.as_raw_fd())?;
         } else {
@@ -267,6 +270,7 @@ pub fn ensure_locked(home: &str) -> Res<()> {
     if !mounts::locked(home) {
         return Err(format!("{home}: not locked after locking"));
     }
+    volume::restore_trash(home, person);
     Ok(())
 }
 
@@ -461,7 +465,11 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
         }
     }
     // (and any shutdown point a close cut short left mounted)
-    let mut points = vec![format!("{home}/user"), format!("{home}/config"), format!("{home}/apps"), home.clone(), stage_of(user)];
+    // The second mounts of this file system (volume.rs), found while the
+    // folder's root is still mounted to say which it is.
+    let seconds = volume::mounted_of(&home);
+    let mut points = seconds.clone();
+    points.extend([format!("{home}/user"), format!("{home}/config"), format!("{home}/apps"), home.clone(), stage_of(user)]);
     let leftovers = shut_points(user);
     points.extend(leftovers.iter().cloned());
     for p in points {
@@ -469,7 +477,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
             out.detached.push(p);
         }
     }
-    for p in leftovers {
+    for p in leftovers.into_iter().chain(seconds) {
         let _ = std::fs::remove_dir(p);
     }
     let _ = std::fs::remove_dir(stage_of(user));
@@ -1621,6 +1629,82 @@ mod tests {
         home
     }
 
+    /// A folder's root on a shared mount (as /run and /home are), with `user`
+    /// in the second layout (volume.rs) under the mark `mark`.
+    fn second(s: &Scratch, mark: &[u8], uid: u32) -> String {
+        mount(None, &s.p(""), None, libc::MS_SHARED, None).unwrap();
+        root_with(s, |u| {
+            for d in ["", "/files", "/trash", "/trash/files", "/trash/info"] {
+                std::fs::create_dir(format!("{u}{d}")).unwrap();
+                if !d.is_empty() {
+                    std::os::unix::fs::chown(format!("{u}{d}"), Some(uid), Some(uid)).unwrap();
+                }
+            }
+            std::fs::write(format!("{u}/files/x"), b"x").unwrap();
+            let c = CString::new(u).unwrap();
+            // SAFETY: a valid path and name, a value of the length given.
+            let r = unsafe { libc::setxattr(c.as_ptr(), crate::volume::MARK.as_ptr(), mark.as_ptr().cast(), mark.len(), 0) };
+            assert_eq!(r, 0, "{}", std::io::Error::last_os_error());
+        })
+    }
+
+    fn end(home: &str) {
+        for p in crate::volume::mounted_of(home).into_iter().chain(["user", "config", "apps", ""].map(|d| format!("{home}/{d}"))) {
+            umount_all(&p, Duration::from_secs(5)).unwrap();
+        }
+    }
+
+    // T783: the second layout shows `files` as ~/user and the whole volume a
+    // second time, from which nothing is mounted over; one rename moves a
+    // file to the Trash; every step is repeatable.
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn the_second_layout_is_opened_with_its_trash() {
+        use std::os::unix::fs::MetadataExt;
+        let uid = 4242;
+        let s = Scratch::new("second");
+        let home = second(&s, b"2", uid);
+        let at = crate::volume::point(uid);
+        ensure_locked(&home, Some((uid, uid))).unwrap();
+        ensure_locked(&home, Some((uid, uid))).unwrap();
+        assert!(Path::new(&format!("{home}/user/x")).exists() && !Path::new(&format!("{home}/user/trash")).exists());
+        assert!(Path::new(&format!("{at}/files/x")).exists(), "files is mounted over in the second mount");
+        assert_eq!(crate::volume::mounted_of(&home), [at.clone()]);
+        std::fs::rename(format!("{at}/files/x"), format!("{at}/trash/files/x")).unwrap();
+        assert!(!Path::new(&format!("{home}/user/x")).exists());
+        for gone in ["trash/files/x", "trash/files", "trash/info", "trash"] {
+            let p = format!("{at}/{gone}");
+            if Path::new(&p).is_dir() { std::fs::remove_dir(p) } else { std::fs::remove_file(p) }.unwrap();
+        }
+        ensure_locked(&home, Some((uid, uid))).unwrap();
+        for d in ["trash", "trash/files", "trash/info"] {
+            let m = std::fs::metadata(format!("{at}/{d}")).unwrap();
+            assert_eq!((m.uid(), m.gid(), m.mode() & 0o7777), (uid, uid, 0o700), "{d}");
+        }
+        end(&home);
+        assert!(!mounts::is_mounted(&at));
+    }
+
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_second_layout_that_cannot_be_opened_is_refused() {
+        let uid = 4243;
+        let s = Scratch::new("newer");
+        let home = second(&s, b"3", uid);
+        let e = ensure_locked(&home, Some((uid, uid))).unwrap_err();
+        assert!(e.contains("newer version") && !e.contains('3'), "{e}");
+        assert!(!mounts::is_mounted(&format!("{home}/user")) && !mounts::is_mounted(&crate::volume::point(uid)));
+        end(&home);
+        let s = Scratch::new("nofiles");
+        let home = second(&s, b"2", uid);
+        std::fs::remove_file(format!("{home}/user/files/x")).unwrap();
+        std::fs::remove_dir(format!("{home}/user/files")).unwrap();
+        let e = ensure_locked(&home, Some((uid, uid))).unwrap_err();
+        assert!(e.contains("(`files`)"), "{e}");
+        assert!(!Path::new(&format!("{home}/user/files")).exists(), "made again");
+        end(&home);
+    }
+
     /// `f` in a thread, given `secs` to return.
     fn within<T: Send + 'static>(secs: u64, f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -1664,7 +1748,7 @@ mod tests {
         let target = s.p("target");
         std::fs::create_dir(&target).unwrap();
         let home = root_with(&s, |u| std::os::unix::fs::symlink(&target, u).unwrap());
-        let r = ensure_locked(&home);
+        let r = ensure_locked(&home, None);
         assert!(!mounts::is_mounted(&target), "a bind was made on the link's target");
         assert!(r.is_err(), "a folder that is a link was accepted");
     }
@@ -1681,7 +1765,7 @@ mod tests {
             assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
         });
         let h = home.clone();
-        let r = within(5, move || ensure_locked(&h).is_err());
+        let r = within(5, move || ensure_locked(&h, None).is_err());
         assert_eq!(r, Some(true), "a FIFO in place of a folder was accepted (or waited on)");
     }
 
@@ -1707,13 +1791,13 @@ mod tests {
             std::fs::create_dir_all(format!("{home}/{d}")).unwrap();
         }
         mount(Some(&home), &home, None, libc::MS_BIND, None).unwrap();
-        ensure_locked(&home).unwrap();
+        ensure_locked(&home, None).unwrap();
         assert!(read_only(&home) && !read_only(&format!("{home}/user")));
         let user = format!("{home}/user");
         umount_once(&user).unwrap();
         mount(Some(&user), &user, None, libc::MS_BIND, None).unwrap();
         assert!(read_only(&user), "the scenario: the new bind starts read-only");
-        let r = ensure_locked(&home);
+        let r = ensure_locked(&home, None);
         assert!(r.is_ok() && !read_only(&user) && mounts::locked(&home), "not repaired: {r:?}");
         std::fs::write(format!("{user}/f"), b"x").unwrap();
         let t = CString::new(b.as_str()).unwrap();
@@ -1766,7 +1850,7 @@ mod tests {
     fn sign_in(disk: &Disk, user: &str, vk: &crate::steps::VolumeKey) {
         disk.device(user).unwrap().activate_with_key(&new_dm_name(user).unwrap(), vk).unwrap();
         mount_top(user).unwrap();
-        attach(user).unwrap();
+        attach(user, None).unwrap();
         unmount_top(user).unwrap();
     }
 

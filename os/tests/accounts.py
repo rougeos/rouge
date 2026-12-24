@@ -2517,8 +2517,50 @@ def kv_lines(text):
     return out
 
 
-UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC")  # parts with no stress line
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+TRG = os.path.join(HERE, "trash-guest.py")
+TR_TITLES = {
+    "TR1": ("A folder of the first layout opens as before", "~/user is the volume, the person's, 0700; no mount but the "
+            "folder's four; a second sign-in changes nothing; closed at sign-out"),
+    "TR2": ("A folder of the second layout opens with its Trash", "~/user is `files`; the whole volume is at "
+            "/run/rouge/volume/<uid>, root's, 0750, which another person cannot enter; one rename without replacing moves a "
+            "file to the Trash and back; kept through a killed service and a repair; closed at sign-out with a program in "
+            "the Trash, at an orderly restart and by a wipe"),
+    "TR3": ("A folder of the second layout that is not whole", "a missing Trash is made again, with a line in the journal; a "
+            "mark this version does not know, and a missing `files`, refuse in words and leave nothing open"),
+    "F21": ("A sandboxed app sees no Trash", "with ~/user and every grant the ceiling gives, nothing of the Trash is in its "
+            "view, and a folder it holds open while the folder is moved to the Trash leads nowhere"),
+}
+
+
+def part_tr():
+    """TR1 to TR3 and F21 (task T783): the two layouts of the `user` volume,
+    in one machine; os/tests/trash-guest.py does the checks."""
+    b = Box("TR")
+    b.netdev = ",restrict=on"
+    b.boot()
+    b.run("mkdir -p /run/tr && chmod 755 /run/tr", check=True)
+    b.push(TRG, "/run/tr/trash-guest.py")
+    b.push(FG, "/run/tr/fg.py")
+    b.push(FG_REPO, "/run/tr/flatpak-repo.sh")
+    b.run("chmod 644 /run/tr/*", check=True)
+    rc, out = b.run("python3 /run/tr/trash-guest.py 2>/run/tr/err", timeout=1500)
+    try:
+        r = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/tr/err", timeout=60)
+        record("TR1", "Trash tests (harness error)", "-", "error", out[-3000:] + "\n" + err)
+        b.poweroff()
+        return
+    for tid, (title, criterion) in TR_TITLES.items():
+        t = r.get(tid) or {"checks": {}, "seen": "no result"}
+        bad = [k for k, v in t["checks"].items() if not v]
+        record(tid, title, criterion, bool(t["checks"]) and not bad,
+               f"failed: {bad}\n" + json.dumps(t, indent=1)[:5000])
+    b.poweroff()
+
+
+UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC", "TR")  # parts with no stress line
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "TR": part_tr, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
