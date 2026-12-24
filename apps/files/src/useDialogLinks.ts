@@ -7,7 +7,7 @@ import { folderRows } from "./folderRows.ts";
 import type { NavigationController } from "./useNavigation.ts";
 
 type Request = Pick<ReturnType<typeof dialogRequest>,
-  "allowsSeveral" | "openChoice" | "get" | "subscribe" | "update" | "confirm">;
+  "allowsSeveral" | "openChoice" | "reviewFor" | "get" | "subscribe" | "update" | "confirm">;
 
 export interface DialogLinksController {
   readonly listing: ReturnType<typeof folderRows>;
@@ -19,6 +19,7 @@ export interface DialogLinksController {
   readonly select: (keys: readonly string[]) => void;
   readonly selectAll: () => void;
   readonly focusName: () => void;
+  readonly reviewDestination: (() => Promise<void>) | undefined;
   // The presenter checks the original gesture against this window's
   // presentation and focus times before open or confirm (including Replace).
   // A held key cannot become eligible while selection commits.
@@ -160,6 +161,10 @@ export const useDialogLinks = controller(function useDialogLinks(
     const state = active();
     if (state?.name !== undefined && state.selected.length) request.update(state, { name: state.name });
   }
+  const review = request.reviewFor(shown);
+  const reviewDestination = review && (async () => {
+    if (current.current === open) await review();
+  });
   function open(keys: readonly string[]) {
     const state = active();
     if (!state || keys.length !== 1 || state.selected.length !== 1 || keys[0] !== state.selected[0]) return;
@@ -180,5 +185,7 @@ export const useDialogLinks = controller(function useDialogLinks(
   const selectAll = () => select(rows.rows
     .filter(row => request.allowsSeveral ? row.kind === "file" : !isDisabled(row.name))
     .map(row => row.name));
-  return { listing: rows, openChoice, isDisabled, isOpenable, show, select, selectAll, focusName, open, confirm };
+  return {
+    listing: rows, openChoice, isDisabled, isOpenable, show, select, selectAll, focusName, reviewDestination, open, confirm,
+  };
 });

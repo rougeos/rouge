@@ -706,6 +706,53 @@ test("chooser thumbnails keep their retry through a filter change until the full
   assert.equal(read.mock.calls[1].arguments[1], read.mock.calls[0].arguments[1]);
 });
 
+test("Save review after another dialog creates a folder keeps the hidden conflict and the draft", {
+  skip: process.platform !== "linux",
+}, async t => {
+  const { save, attach, cache, other, home, proof, pins, pause, resume } = await choosers(t);
+  const sibling = dialogRequest(cache, { kind: "save", name: "Other" }, new AbortController().signal);
+  t.after(() => sibling.cancel());
+  await until(() => sibling.get().snapshot);
+  await act(() => save.current.links.select([other]));
+  const before = save.current.links;
+  assert.equal(await before.confirm(), "askReplace");
+  const reads = t.mock.method(cache, "observeSaveName");
+  pause();
+  await act(() => cache.createFolder(sibling.get().path, "Album"));
+  await until(() => save.dialog.get().isMatching);
+  assert.equal(save.current.links.reviewDestination, undefined);
+  await act(async () => { resume(); });
+  await until(() => !save.dialog.get().isMatching);
+  const shown = save.dialog.get();
+  assert.deepEqual([shown.path, shown.filter, shown.name, shown.selected], ["", 0, "note", [other]]);
+  assert(save.current.links.isDisabled("note"));
+  assert.equal(await before.confirm("replace"), undefined);
+  assert.equal(await save.current.links.confirm(), undefined);
+  assert.equal(reads.mock.callCount(), 0);
+  assert.deepEqual(pins, []);
+  const stale = save.current.links.reviewDestination;
+  assert.equal(typeof stale, "function");
+  assert.equal(attach.current.links.reviewDestination, undefined);
+
+  await act(() => save.dialog.setFilter(shown, 1));
+  await act(stale);
+  assert.equal(reads.mock.callCount(), 0);
+  const current = save.current.links;
+  await act(current.reviewDestination);
+  assert.equal(save.current.links.reviewDestination, undefined);
+  assert.equal(await current.confirm(), undefined);
+  assert.equal(await save.current.links.confirm("replace"), undefined);
+  assert.equal(await save.current.links.confirm(), "askReplace");
+  assert.deepEqual(pins, []);
+  await act(() => save.current.links.confirm("replace"));
+  assert.equal((await save.answer).kind, "chosen");
+  assert.equal(reads.mock.callCount(), 1);
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(home), folderIdentity: proof("home"), items: [{ name: Buffer.from("note"), identity: proof("note") }],
+  }]);
+  assert.equal(sibling.get().name, "Other");
+});
+
 test("chooser cancellation retires late pixels while Save keeps its own preview and exact hidden draft", async t => {
   const pending = Promise.withResolvers();
   const image = { release: t.mock.fn() };

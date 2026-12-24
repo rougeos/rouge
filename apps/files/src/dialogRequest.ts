@@ -75,6 +75,14 @@ interface ChoiceCheck {
   readonly check: CheckChoice;
 }
 
+function validSaveEvidence({ directory, entries: [item] }: DirectoryIdentities, existingFile: boolean) {
+  if (!item || (directory.kind === "identified" && !directory.identity.length)) return false;
+  if (!existingFile) return directory.kind !== "failed" && item.kind === "missing";
+  // For a listed file Kit needs the original answer, including failed or unavailable.
+  if (item.kind === "invalidName" || item.kind === "missing") return false;
+  return item.kind !== "identified" || (directory.kind === "identified" && item.identity.length > 0);
+}
+
 // One transient view of the shared cache. The Files view owns its own Back,
 // Forward and search. Dialogs never acquire a saved browser window key.
 export function dialogRequest(
@@ -112,17 +120,23 @@ export function dialogRequest(
   let draft: { cancel: () => void; read: () => Promise<DirectoryIdentities | undefined> } | undefined;
   let replaceable: DialogState | undefined;
 
+  function saveDestination(next: DialogState | undefined) {
+    if (!next?.snapshot || next.snapshot.error || !next.name || !isTextName(next.name)
+      || Buffer.byteLength(next.name) > 255) return;
+    const { name, path, snapshot } = next;
+    const row = folderIndex(snapshot).get(name);
+    if (!row || row.kind === "file") return { name, path, snapshot, existingFile: !!row };
+  }
+
   function observeDraft(next: DialogState | undefined, previous: DialogState | undefined, check: ChoiceCheck) {
     if (next && next.path === previous?.path && next.name === previous.name && next.snapshot === previous.snapshot) return;
     draft?.cancel();
     draft = undefined;
-    if (!next?.snapshot || next.snapshot.error || !next.name || !isTextName(next.name)
-      || Buffer.byteLength(next.name) > 255) return;
-    const { name, path, snapshot } = next;
     // A refresh with the same draft must not adopt the identity of a replacement.
-    if (previous?.snapshot && previous.name === name) return;
-    const row = folderIndex(snapshot).get(name);
-    if (row && row.kind !== "file") return;
+    if (previous?.snapshot && previous.name === next?.name) return;
+    const destination = saveDestination(next);
+    if (!destination) return;
+    const { name, path, snapshot } = destination;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let answer: Promise<DirectoryIdentities | undefined> | undefined;
@@ -154,6 +168,27 @@ export function dialogRequest(
 
   function hasNavigationSelection({ selected, snapshot }: DialogState) {
     return selected.some(key => !snapshot || folderIndex(snapshot).get(key)?.kind !== "file");
+  }
+
+  // Only an explicit review can replace evidence lost on refresh. The
+  // reviewed view still needs its own Save and, if occupied, Replace.
+  function reviewFor(shown: DialogState) {
+    if (!isSaving || !observer || draft || shown !== state || shown.isMatching || hasNavigationSelection(shown)) return;
+    const destination = saveDestination(shown);
+    if (!destination) return;
+    const { name, path, snapshot } = destination;
+    return async () => {
+      if (state !== shown || cache.get(path) !== snapshot || (checking && !checking.signal.aborted)) return;
+      const attempt = new AbortController();
+      checking = attempt;
+      const read = cache.observeSaveName(path, name, snapshot, attempt.signal, observer.identify).catch(() => undefined);
+      const answer = await read;
+      if (state !== shown || attempt.signal.aborted) return;
+      checking = undefined;
+      if (!answer || !validSaveEvidence(answer, destination.existingFile) || cache.get(path) !== snapshot) return;
+      draft = { read: () => read, cancel: () => attempt.abort() };
+      publish({ ...shown });
+    };
   }
 
   function publish(next: DialogState | undefined, didSelect = false) {
@@ -364,6 +399,7 @@ export function dialogRequest(
   return {
     allowsSeveral,
     openChoice,
+    reviewFor,
     result,
     cancel,
     dispose,
@@ -421,7 +457,7 @@ export function dialogRequest(
       let names = shown.selected;
       let existingFile = false;
       if (isSaving) {
-        if (hasNavigationSelection(shown)) return;
+        if ((observer && !draft) || hasNavigationSelection(shown)) return;
         const { name } = shown;
         if (!name || !isTextName(name)) return;
         const existing = folderIndex(snapshot).get(name);
@@ -450,19 +486,11 @@ export function dialogRequest(
           if (state !== shown || attempt.signal.aborted) return;
           const identities = await (isSaving ? draft?.read() : selection?.read);
           if (state !== shown || attempt.signal.aborted || !identities || cache.get(shown.path) !== snapshot) return;
-          if (isSaving) {
-            const { directory, entries: [item] } = identities;
-            if (!item || (directory.kind === "identified" && !directory.identity.length)) return;
-            if (existingFile) {
-              // Kit needs the original answer, including failed or unavailable.
-              if (item.kind === "invalidName" || item.kind === "missing") return;
-              if (item.kind === "identified" && (directory.kind !== "identified" || !item.identity.length)) return;
-              if (!replace) {
-                // First Save flushes any typing delay before asking to replace.
-                replaceable = shown;
-                return "askReplace";
-              }
-            } else if (directory.kind === "failed" || item.kind !== "missing") return;
+          if (isSaving && !validSaveEvidence(identities, existingFile)) return;
+          if (isSaving && existingFile && !replace) {
+            // First Save flushes any typing delay before asking to replace.
+            replaceable = shown;
+            return "askReplace";
           }
           const picked = { path: shown.path, names, identities };
           if (!await observer.check(picked, attempt.signal) || attempt.signal.aborted) return;
