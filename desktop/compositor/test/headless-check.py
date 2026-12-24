@@ -1053,20 +1053,21 @@ def behind(renderer, target, work):
         return got[0]
 
     def sockets():
-        d, n = f"/proc/{comp.pid}/fd", 0
+        """How many sockets it holds, each once however many descriptors
+        are on it (its watch of a client is a second one on the same)."""
+        d, held = f"/proc/{comp.pid}/fd", set()
         for f in os.listdir(d):
             try:
-                n += os.readlink(os.path.join(d, f)).startswith("socket:")
+                held.add(os.readlink(os.path.join(d, f)))
             except FileNotFoundError:
                 pass  # closed since it was listed
-        return n
+        return sum(name.startswith("socket:") for name in held)
 
     def settle():
         """Waits, with nothing asked of the compositor, until it has closed
         the connections of the requests above: closing them wakes it, and it
-        sends what it holds at every turn. (One more than at rest: its own
-        second handle on the client it waits to send to.)"""
-        if not wait_for(lambda: sockets() <= rest + 1, 5):
+        sends what it holds at every turn."""
+        if not wait_for(lambda: sockets() <= rest, 5):
             raise RuntimeError(f"{sockets()} sockets, {rest} at rest")
 
     def stop_it(pr):
