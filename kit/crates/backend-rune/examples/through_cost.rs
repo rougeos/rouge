@@ -106,11 +106,11 @@ fn start() {
     let gpu = Gpu::headless();
     let size = ((DESKTOP.0 * SCALE) as u32, (DESKTOP.1 * SCALE) as u32);
     let target = Offscreen::new(&gpu.device, size.0, size.1);
-    let mut rt = Runtime::new(Desk { how: "rest", tick: 0 }, view, DESKTOP, Env::new(false, SCALE));
+    let mut rt = Runtime::new(Desk { how: "plain", tick: 0 }, view, DESKTOP, Env::new(false, SCALE));
     let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
     let mut took = Vec::new();
     for tick in 0..40 {
-        rt.update(|s, _| { s.tick = tick; s.how = if tick < 30 { "rest" } else { "fade" }; });
+        rt.update(|s, _| { s.tick = tick; s.how = if tick < 10 { "plain" } else if tick < 30 { "rest" } else { "fade" }; });
         rt.frame(tick as f64 / 60.0);
         let begun = std::time::Instant::now();
         renderer.set_fade_stops(rt.fade_stops());
@@ -125,7 +125,7 @@ fn start() {
         took.push((cpu, begun.elapsed().as_secs_f64() * 1e3));
     }
     let ms = |r: std::ops::Range<usize>| took[r].iter().map(|(c, w)| format!("{c:.1}/{w:.1}")).collect::<Vec<_>>().join(" ");
-    println!("start: at rest {} | moving {}", ms(27..30), ms(30..34));
+    println!("start: no blur {} | first blur {} | at rest {} | moving {}", ms(8..10), ms(10..13), ms(28..30), ms(30..33));
 }
 
 fn main() {
