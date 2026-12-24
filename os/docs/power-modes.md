@@ -55,7 +55,8 @@ The daemon has three actions beside the modes: how some devices charge, and two 
 - **Read: every program of every account.** The mode and the list of modes.
 - **A sandboxed app: nothing.** It has no system bus.
 - **Hold a mode for as long as a program runs (`HoldProfile`): nobody.** The bus refuses it, with `ReleaseProfile` and `SetActionEnabled`. Nothing of ours uses them. If an app of ours needs a hold one day, ask the OS coordinator first (T899).
-- **The daemon's old name, `net.hadess.PowerProfiles`: nobody.** The daemon must own it, or it stops; the bus refuses every call to it.
+- **Say whether the modes mind the battery (`BatteryAware`): nobody but root.** A polkit rule of ours refuses it to the person in front, as Rouge does not offer it.
+- **The daemon's old object, `/net/hadess/PowerProfiles`: nobody.** The bus refuses every call to it. The daemon also owns its old name, `net.hadess.PowerProfiles`, and stops if it cannot. That name leads to the same connection as the new one, so the bus cannot refuse it alone: a call by it to the new object is a call like any other, under the same rules.
 
 ## Why the bus does not start it
 
@@ -69,11 +70,18 @@ Most such daemons are started by the first question. Each way of doing that was 
 
 ## The unit
 
-It runs as root, because the kernel's files are root's, with no capability and in a user namespace of its own. Of `/sys` it can write only `/sys/devices/system/cpu` and the platform profile. It has no network and no devices. About 10 MB of memory in use, 64 MB at most.
+It runs as root, because the kernel's files are root's, with no capability and in a user namespace of its own. It has no network, no devices, and sees no other process.
 
-It is ordered before `systemd-user-sessions.service`, and may take 5 seconds at most: a daemon that hangs, or a polkit that does not start, does not keep anybody from signing in.
+Of `/sys` it can write the platform profile and `/sys/devices/system/cpu`, less `smt`, `cpuidle`, `intel_pstate` and `amd_pstate`. It needs less than that: `cpufreq/policy*/` and `cpu*/power/energy_perf_bias`. The rest of each `cpu*` folder, `online` among it, stays open to it, because systemd takes no pattern there.
 
-What that costs a start, by `systemd-analyze blame` in the Mac's VM with a processor made for the test (2026-12-23), eight starts each:
+It uses 10 to 18 MB of memory, 64 MB at most.
+
+It is ordered before `systemd-user-sessions.service`, which lets people sign in. A daemon that hangs, or a polkit that does not start, holds that up once, for 5 to 6 seconds.
+
+- After 5 seconds it is killed, not asked to end. With a stand-in that ignores the order to end, the wait was 5.1 to 5.2 seconds. When it was asked first, as systemd does by itself, the wait was 95.7 seconds.
+- It is then tried again about every 6 seconds, 20 times in all, for a little over two minutes. Nobody waits for those.
+
+What that costs a start, by `systemd-analyze blame` in the Mac's VM with a processor made for the test (2026-12-23), eight starts each. The unit has changed since; side by side on a busier Mac the two cost the same.
 
 | | Time |
 | --- | --- |

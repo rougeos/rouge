@@ -39,6 +39,7 @@ config:
   # The unit is ours, in place of its own.
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge/power-profiles-daemon.service
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/system.d" rouge/rouge-power-modes.conf
+  - install -Dm644 -t "%{install-root}%{datadir}/polkit-1/rules.d" rouge/10-rouge-power-modes.rules
   - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" rouge/60-rouge-power-modes.rules
   - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
   - ln -s ../power-profiles-daemon.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/power-profiles-daemon.service"

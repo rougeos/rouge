@@ -16,15 +16,20 @@ ConditionPathExists=|/sys/firmware/acpi/platform_profile
 # There before anybody signs in, so that the menu's first question is answered.
 Before=systemd-user-sessions.service
 # udev starts it again for each platform profile that appears (our rule), and
-# several may at once; a daemon that keeps failing still stops trying.
-StartLimitIntervalSec=60
+# several may at once. A daemon that hangs is tried every 6 seconds, so for two
+# minutes, and then no more.
+StartLimitIntervalSec=300
 StartLimitBurst=20
 
 [Service]
 Type=dbus
 BusName=org.freedesktop.UPower.PowerProfiles
-# Nobody waits longer than this to sign in.
+# Nobody waits longer than this to sign in. It is killed then, not asked to
+# end: a daemon that hangs does not answer, and sign-in would wait for that
+# too. The second limit is for one that even a kill does not end at once.
 TimeoutStartSec=5
+TimeoutStartFailureMode=kill
+TimeoutStopSec=2
 # Not the placeholder, which offers two modes that do nothing. Not the
 # actions, which change more than the processor: how a device charges, and
 # the colors of the screen on AMD's laptops.
@@ -52,19 +57,27 @@ PrivateDevices=yes
 DevicePolicy=closed
 PrivateNetwork=yes
 IPAddressDeny=any
-# AF_NETLINK: udev's events, by which a laptop says that it lies on a lap.
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+# The bus. It looks a device up through udev's library, which also asks for a
+# netlink socket to hear of changes, and does without: the daemon reads what
+# it wants to follow (a laptop on a lap) from files.
+RestrictAddressFamilies=AF_UNIX
 PrivateIPC=yes
-RemoveIPC=yes
 KeyringMode=private
-# Of the kernel's files it writes only these.
+# Of the kernel's files it can write the platform profile and the processors'
+# folder, less four parts of it that it only reads or does not use. It writes
+# cpufreq/policy*/ and cpu*/power/energy_perf_bias there; the rest of cpu*/
+# stays open to it, as a path here cannot hold a pattern.
 ProtectKernelTunables=yes
 ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
+ReadOnlyPaths=-/sys/devices/system/cpu/smt -/sys/devices/system/cpu/cpuidle
+ReadOnlyPaths=-/sys/devices/system/cpu/intel_pstate -/sys/devices/system/cpu/amd_pstate
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
+# It sees no other process. The rest of /proc stays: it reads cpuinfo.
+PrivatePIDs=yes
 ProtectProc=invisible
 RestrictNamespaces=yes
 RestrictRealtime=yes

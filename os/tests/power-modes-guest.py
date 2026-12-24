@@ -161,6 +161,8 @@ def sandboxed():
               f"org.freedesktop.DBus.Properties.Set {NAME} ActiveProfile \"<'power-saver'>\"; echo ran=$?")
     flatpak = [*THEIRS, "flatpak", "run", "--command=bash"]
     ask([], "balanced")
+    # What gdbus says when there is no bus to connect to.
+    no_bus = "Error connecting: Could not connect: No such file or directory\nran=1"
     tries = {}
     for what, argv in (("in the sandbox", [*flatpak, APP, "-c", script]),
                        ("asking for the name", [*flatpak, f"--system-talk-name={NAME}", APP, "-c", script]),
@@ -170,7 +172,7 @@ def sandboxed():
     SEEN["a sandboxed app"] = tries
     inside = [tries["in the sandbox"], tries["asking for the name"]]
     CHECKS["a sandboxed app reaches nothing, also when it asks for the name; the same program outside does"] = (
-        all(re.search(r"^ran=[1-9]", out, re.M) and epp == "balance_performance" for _, out, epp in inside)
+        all(out == no_bus and epp == "balance_performance" for _, out, epp in inside)
         and "ran=0" in tries["outside"][1] and tries["outside"][2] == "power")
 
 
@@ -188,10 +190,45 @@ def closed():
         rc != 0 and f"{ACCESS}Rejected send message" in out for rc, out in tries.values())
 
 
+def battery(who, aware):
+    """Set BatteryAware as `who`: what the caller read, then its value."""
+    rc, out = call(who, "org.freedesktop.DBus.Properties.Set", NAME, "BatteryAware", f"<{aware}>")
+    return rc, out, call([], "org.freedesktop.DBus.Properties.Get", NAME, "BatteryAware")[1]
+
+
+def not_offered():
+    """What else the daemon lets the person in front set."""
+    theirs, root, back = battery(THEIRS, "false"), battery([], "false"), battery([], "true")
+    SEEN["BatteryAware: the person in front, then root twice"] = [active(), theirs, root, back]
+    CHECKS["the person in front cannot set what is not offered (BatteryAware), and root can"] = (
+        active() == "yes" and theirs[0] != 0 and f"{ACCESS}Not Authorized" in theirs[1] and "true" in theirs[2]
+        and root[0] == 0 and "false" in root[2] and back[0] == 0 and "true" in back[2])
+
+
+def hangs():
+    """A stand-in that never takes the name and does not answer the order to
+    end: how long the service that lets people sign in waits for it."""
+    sign_in = "systemd-user-sessions.service"
+    unit("[Unit]", "ConditionPathExists=", "ConditionPathExists=/run/power-modes-test-nothing")
+    with open(DROPIN, "w") as f:
+        f.write("[Unit]\nConditionPathExists=\n[Service]\nExecStart=\n"
+                "ExecStart=/bin/sh -c 'trap \"\" TERM; while :; do sleep 1; done'\n")
+    run(["systemctl", "daemon-reload"])
+    run(["systemctl", "stop", sign_in])
+    start = time.monotonic()
+    run(["systemctl", "start", "--no-block", UNIT])
+    rc, out = run(["systemctl", "start", sign_in], timeout=150)
+    took = time.monotonic() - start
+    ended = run(["systemctl", "show", UNIT, "-P", "Result"])[1]
+    SEEN["a daemon that hangs"] = [round(took, 1), rc, out, ended]
+    # Not under 4.5 s: then nothing waited, and nothing is shown.
+    CHECKS["a daemon that hangs holds a sign-in for 5 seconds, not more"] = rc == 0 and 4.5 < took < 8
+
+
 def main():
     shutil.rmtree(MOCK, ignore_errors=True)
     try:
-        for part in (as_it_is, nothing_to_drive, a_processor, who_may, sandboxed, closed):
+        for part in (as_it_is, nothing_to_drive, a_processor, who_may, not_offered, sandboxed, closed, hangs):
             try:
                 part()
             except Exception:

@@ -3716,8 +3716,10 @@ def t_play():
               "reads power-saver, balanced and performance. A program of the user's manager sets performance and power-saver, and the "
               "processor's file reads performance and power; another account is refused by polkit and the file stays, and root is not refused; the same "
               "user's program is refused while their session is in the background (chvt 1), and not once it is back. In the tests' Flatpak app, "
-              "also started with --system-talk-name, the same call fails and the file stays; outside it works. HoldProfile, "
-              "SetActionEnabled and the daemon's old name are refused by the bus to root, and ReleaseProfile to another account. Recorded: the unit's state and "
+              "also started with --system-talk-name, the same call finds no bus to connect to and the file stays; outside it works. BatteryAware, which Rouge "
+              "does not offer, is refused by polkit to the person in front and not to root. HoldProfile, "
+              "SetActionEnabled and the daemon's old name are refused by the bus to root, and ReleaseProfile to another account. With a stand-in that never takes the name and ignores the order to end, "
+              "systemd-user-sessions.service, started after it, is up in under 8 s. Recorded: the unit's state and "
               "the modes of the machine as it started")
     checks15, ev15 = {}, []
     files_unit = "app-com.rougeos.Files.service"
