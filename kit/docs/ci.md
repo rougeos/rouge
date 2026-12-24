@@ -271,7 +271,8 @@ workflow's own token, not the agents' shared budget). Its lists:
 - **debug** (T480; the job `debug check (arm64)`, which needs no other job: it starts the
   container and runs `cargo check --locked -p kit-node-host` in the dev profile,
   `tests/ci/suite.sh debug-check`): the macOS list above but its menus check, since it is what
-  the native module is compiled from. On `main` always. `[debug]` in a commit message asks for it. Every other job
+  the native module is compiled from; and the system helper's `.rs` and `Cargo` files and its
+  toolchain, for the clippy below (T1374). On `main` always. `[debug]` in a commit message asks for it. Every other job
   builds with the release profile, so code compiled only with debug assertions (the renderer's
   verify code, `debug_assert!`, `cfg(debug_assertions)`) is checked nowhere else: a move of the
   renderer on 2026-12-22 left it uncompilable, unseen for a day. 2m17s a job, the check 85 s
@@ -283,6 +284,11 @@ workflow's own token, not the agents' shared budget). Its lists:
   51460858366). A finding is repaired, or gets an `allow` with its reason beside it. Two things it
   does not see: `kit-web-cef` and `web-probe`, which would download the web engine and compile a
   TLS library (330 s), and the code that only macOS compiles.
+  Last, **clippy on the system helper's workspace** (`kit/system`, T1374), the same rule. Its
+  dependencies are not shared with the build before it, so it downloads and checks them each time:
+  17 s with nothing fetched, 2 s when only our own crates are checked again (hosted job
+  51654109384). Each finding is a line that begins `FAIL clippy kit/system/`, so that `ci status`
+  shows it.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
