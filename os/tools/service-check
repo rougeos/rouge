@@ -143,8 +143,7 @@ NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
 # `~@aio`, or, in a unit whose program needs the older calls of that group,
 # these three by name.
 URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
-# Not held to it: the desktop's own units, which it changes itself, and the
-# App Store's two until its branch that refuses the three lands.
+# The desktop's own units, and those of the App Store's branch until it lands.
 NOT_HELD = ("rouge-compositor.service", "rouge-session@.service", "rouge-portal.service",
             "rouge-dev-apps.service", "rouge-apps.service", "rouge-apps-rules@.service")
 
