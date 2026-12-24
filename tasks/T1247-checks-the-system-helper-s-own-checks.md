@@ -5,7 +5,7 @@ status: in-progress
 owner: t1247-helper-checks
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:56Z
+updated: 2026-12-24T06:38Z
 ---
 
 ## Goal
@@ -30,3 +30,6 @@ The behaviour shards take 15 to 15.6 minutes, so they decide the verdict next. A
 - 2026-12-24T05:22Z Branch kit/t1247-helper-checks from origin/kit/joint-h-build.
 - 2026-12-24T05:24Z run.sh runs the five parts side by side (deec9a6b0). Trials started on hosted runners: 20 rounds on 4 and 20 on 2 processors (arm64), 8 and 8 on x86_64, and three faults (broken check, killed part, silent part).
 - 2026-12-24T05:56Z Side by side: 20 of 20 rounds green on 4 processors (arm64) and 16 of 16 on x86_64 (both pins), same 362 names as one after another, all three injected faults red under the right name. Held to 2 processors on arm64, 8 of 20 rounds red, all in player.py (one-that-starts-among-three-at-full-speed, rest-0-wakeups). Trying which arrangement passes.
+- 2026-12-24T06:38Z Held to 2 processors the player check fails with no company at all (7 of 28 rounds alone, one-that-starts-among-three-at-full-speed), and no arrangement tried is clearly different: a fault of that check or the helper on a slow machine, not of running side by side. All five stay side by side. Now trying the whole stage beside the unit job's other stages.
+- 2026-12-24T06:38Z The coordinator's answer: all five side by side, no limit changed, as planned. The runners have four processors, and 36 of 36 rounds passed there. What is still needed is the whole stage beside the unit job's other stages, green on both processors.
+  - The player check that fails by itself on two processors is a finding of its own, now T1287: not part of this task.

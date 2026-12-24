@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T04:18Z
+updated: 2026-12-24T06:21Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -185,3 +185,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - A grant for a whole folder, a different origin or a request for the same file stays separate. Show missing information distinctly from zero requests. This affects the future Settings report as well.
 - 2026-12-24T04:18Z OS T1188 is on main at 19d5c1992. The Store on 02425fd8d reproduced the T1197 results across 34 permission reports and 32 local service checks.
   - Keep both style files out of the app-specific list only for the exact default grants. The current catalog preview shows package declarations and does not read these service rows.
+- 2026-12-24T06:21Z The existing Updates example says automatic installation is on. That fits the sample but the live page needs the current setting, including when Settings changes it while no job changes.
+  - Keep the design unchanged during review. Only describe automatic installation as active when the current Watch has confirmed it.

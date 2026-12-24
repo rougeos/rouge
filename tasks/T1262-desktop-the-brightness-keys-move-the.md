@@ -5,7 +5,7 @@ status: in-progress
 owner: t1262-brightness-keys
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:54Z
+updated: 2026-12-24T06:33Z
 ---
 
 ## Goal
@@ -32,3 +32,9 @@ The owner, 2026-12-24, on T601: "we'll have a setting to disable automatic brigh
 - 2026-12-24T05:48Z started
 - 2026-12-24T05:48Z Read the brief, the service's README and interface; branch kit/t1262-brightness-keys from origin/main.
 - 2026-12-24T05:54Z Built on kit/t1262-brightness-keys (keys, pill, stand-in checks, canvas entries); types and plain tests pass on the Mac. Lock screen: none exists yet, so the keys work as the volume's do. Real service: hosted jobs gh-51521689325 (arm64) and gh-51521697924 (x86_64) running, with a trial-only change of the box (reverted).
+- 2026-12-24T06:25Z Done for review: kit/t1262-brightness-keys at 6880727c5.
+  - Real service (generic profile, invented /sys/class, stand-in login and sensor services): 9 of 9 on arm64 and x86_64 (gh-51523818575, gh-51523826692).
+  - Menubar part: 27 pass, 0 fail on both (gh-51525918391, gh-51525928074). Ten rules taken out in turn, each caught (arm64).
+  - No full kit run was started.
+- 2026-12-24T06:33Z Accepted at 6880727c5 and merged into the next tree (222f51d93), without the trial's box commits. Read by the coordinator: the code, the checks and four of the pictures. 28 checks of the menu bar pass on both processors, and the real power service was tried on both.
+  - What the keys do while the screen is locked is settled with the lock screen (T1276): there is none yet. No further work here; the task closes with the landing.

@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:58Z
+updated: 2026-12-24T06:36Z
 ---
 
 ## Goal
@@ -20,3 +20,7 @@ First the cause and how many apps it touches, then a rule only if a mark tells t
 
 - [ ] The distance of at least four of KDE's QML apps is measured, by touchpad and by wheel, and the reason for the difference is known from public documentation and behavior.
 - [ ] Either a mark that tells them apart is built and checked, or the page says why there is none.
+
+## Log
+
+- 2026-12-24T06:36Z Qt's web pages go here too. Falkon's page moves 600 for 100 points today; sent a sixth it moves exactly 100. The library libQt6WebEngineCore tells such an app. Not tried yet: a flick in a web page with our glide, since the engine has one of its own. qutebrowser on Qt 5.15 has the same 600 for 100, and no Qt 5 app is known today.

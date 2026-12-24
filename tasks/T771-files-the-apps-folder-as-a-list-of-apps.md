@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:57Z
+updated: 2026-12-24T06:48Z
 blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -128,3 +128,4 @@ What the base brings, and points for the design (from the OS coordinator):
   - T1265 will retire each selection immediately and discard old requests. A desktop ID locates an installation record. It does not establish who owns saved data.
 - 2026-12-24T05:57Z T1265 now retires the old confirmation even when a new listing arrives just before a click on the other displayed app. The controlled test delivered nothing for the old selection.
   - The approved surface will need a stable reader, synchronous selection changes and a service that verifies all installation IDs again. No data erasure until OS T770.
+- 2026-12-24T06:48Z The updated lookup in Kit T1284 found the expected entries across five generated environments. A held Files desktop row was refused after replacement. This does not prove an app is uninstalled when a row is missing. Installed starts remain to be checked.

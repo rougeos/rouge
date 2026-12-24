@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T05:34Z
+updated: 2026-12-24T06:50Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -121,3 +121,23 @@ Lean: 1
 - 2026-12-24T05:29Z Step 1, second job: it builds, 317 unit tests pass, the first six checks of windows_return pass. The probe then gave a window back before its decoration, which is an error of the protocol; repaired (19260efeb), third job started.
 - 2026-12-24T05:34Z Step 1 passes on both painters (hosted job gh-51518047604): 317 unit tests, windows_return with 99 checks in about 5 s a painter.
   - Reading its output showed four checks that could not have failed (a bar that comes late, moved since, full screen from maximized, a removed session). They are repaired, and a job now takes each part of the step out once, 16 faults.
+- 2026-12-24T06:00Z Step 1, the first whole workflow (51520036408 on 7cca26d96): Clippy and every other step pass; two faults of the check, both repaired in 5b47bd623.
+  - The check's bar had asked for no room, so that nothing moved.
+  - The check's own table of who is offered what did not have the new protocol.
+  - The 16 faults: 14 made their own checks fail. The two others (a new name of a place, placing again as the room changes) run again with the repaired check (gh-51522495169).
+- 2026-12-24T06:17Z Step 1's check is whole: 101 lines on both painters, and the last two faults are seen (gh-51523580015). It found one real fault: a window that came before the shell's first bar stayed where it was once the bar took its room; repaired in ba4255bc5. The compositor's workflow runs on that head (51524457589).
+  - Measured before step 2: what it costs that a window's first commit waits for the app's first content, which knows the window's id (gh-51523610099; one module, by turns, 40 starts a side, our compositor headless, the CPU painter).
+  - Files: +0.5 ms at scale 1, 0.0 ms at 2. Tasks: +0.8 ms at 1, +0.6 ms at 2 (from the first content to the first frame, by pairs).
+  - From the app's start: 0.0 to +1.0 ms, inside the noise.
+  - So far less than a frame. Not measured: a real graphics card, and that the switch held the commit was not looked at on its own.
+- 2026-12-24T06:28Z Step 1 is ready to be read: kit/t426-places ba4255bc5, the compositor's workflow green on both processors (51524457589), the new step on both painters.
+  - It goes to the coordinator and, through them, to both outside readers, since any app can reach it. The base system's coordinator has the head, for the state folder in the unit.
+  - Next: step 2, the window's name in the framework, on a branch of its own on top of this one.
+- 2026-12-24T06:47Z Step 1 has been read by the coordinator and by both outside readers. The protocol, the file and the shape stand; eleven repairs are asked for (what is kept when there is no more room, handles that outlive their session, a window that commits before its first picture, a write that failed), and they are made on step 1's own branch first.
+  - Step 2 is begun and waits meanwhile: the renderer's change that leaves a window's first commit to us, the framework's side, and the new isRestorable.
+- 2026-12-24T06:50Z Step 1's code read by both outside readers and by the coordinator. The protocol, the record and the shape stand. Eleven repairs go back to its agent, among them:
+  - a window with a very long name stays tied to a session that has ended;
+  - an app that commits once before its first picture loses the place it was promised;
+  - the place of an open window can be dropped while those of closed ones are kept;
+  - a terminal, which always draws another size than it was offered, can stay under a bar that comes later.
+  - Each gets a check that fails today. Step 1 goes into the tree after the next one.
