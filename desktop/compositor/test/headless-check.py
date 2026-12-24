@@ -2671,6 +2671,314 @@ def copied_types(renderer, target, work):
         stop(comp, log)
 
 
+def drag_picture(renderer, target, work):
+    """T1393 (drag.rs): an app's picture of its drag is seen under the
+    pointer, over a window, a menu, the bar and an overlay, at scales 1 and
+    1.5 in both ways and for an app drawn smaller, moved by the app's offset,
+    with its subsurfaces; it is told that it is shown; it takes no input; a
+    move redraws little and a still drag nothing; it goes at a drop, a
+    cancel, the app's end, and a refused drag leaves none."""
+    rt = os.path.join(work, renderer + "-drag-picture")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    CYAN, MAGENTA = (0, 255, 255), (255, 0, 255)
+    seq = [0]
+
+    def session(scale, way):
+        seq[0] += 1
+        sock = os.path.join(rt, f"shell{seq[0]}.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(4)
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-dp{seq[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                     ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}"))
+        try:
+            sh = ShellProbe(listener)
+        except OSError:
+            sh = lambda line, timeout=10: "(no shell probe)"
+            sh.close = lambda: None
+        finally:
+            listener.close()
+        ask(ctl, {"cmd": "set_scale", "scale": scale, "way": way})
+        return comp, ctl, cenv, log, sh
+
+    for scale, way in ((1, "exact"), (1.5, "exact"), (1.5, "shrink")):
+        at = f"{renderer} at {scale}x {way}"
+        comp, ctl, cenv, log, sh = session(scale, way)
+        a, b = Probe(target, cenv), Probe(target, cenv)
+        try:
+            out = (round(SIZE[0] / scale), round(SIZE[1] / scale))
+            check(sh("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none").startswith("configured"), f"{at}: a bar")
+            check(sh("layer panel overlay 120 80 999999 anchor=br keyboard=none").startswith("configured"), f"{at}: an overlay")
+            a("toplevel 300 200 3355aa")
+            a("clipboard")
+            b("toplevel 300 200 33aa55")
+            b("popup 60 40 ff0000")
+            wa, wb = window(ctl), window(ctl, nth=1)
+
+            def pic():
+                return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+            def px(v):
+                return int(v * scale + 0.5)  # as the compositor rounds
+
+            def box(origin, w, h):
+                return px(origin[0]), px(origin[1]), px(w), px(h)
+
+            def inside(rows, origin, w, h):
+                x, y, w, h = box(origin, w, h)
+                return [pixel(rows, x + w - 3, y + h - 3), pixel(rows, x + w - 3, y + 2), pixel(rows, x + 2, y + h - 3)]
+
+            def around(rows, origin, w, h):
+                x, y, w, h = box(origin, w, h)
+                at_ = [(x - 3, y + h // 2), (x + w // 2, y - 3), (x + w + 2, y + h // 2), (x + w // 2, y + h + 2)]
+                return [pixel(rows, i, j) for i, j in at_ if 0 <= i < len(rows[0]) // 4 and 0 <= j < len(rows)]
+
+            def is_drawn(origin, color, w=64, h=64):
+                """It is there, to its edges and no farther."""
+                def now():
+                    rows = pic()
+                    return (all(close(c, color, 3) for c in inside(rows, origin, w, h))
+                            and not any(close(c, color, 3) for c in around(rows, origin, w, h)))
+                return wait_for(now, 3) is not None
+
+            def is_gone(origin, color, w=64, h=64):
+                return wait_for(lambda: not any(close(c, color, 3) for c in inside(pic(), origin, w, h)), 3) is not None
+
+            def move(p):
+                ask(ctl, {"cmd": "test_motion", "x": p[0], "y": p[1]})
+
+            def button(p, state):
+                ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": state, "still": True})
+
+            def press(p):
+                n = int(b("pointer").split()[3])
+                move(p)
+                button(p, "press")
+                wait_for(lambda: int(b("pointer").split()[3]) > n, 2)
+
+            def count(probe, what):
+                return [int(v) for v in probe(what).split()[1::2]]
+
+            start_at = (wb["x"] + 200, wb["y"] + 120)
+            # What is under each place, before anything is dragged.
+            move((5, out[1] - 5))
+            base = pic()
+            red = [(i, j) for j in range(len(base)) for i in range(len(base[0]) // 4) if pixel(base, i, j) == (255, 0, 0)]
+            check(bool(red), f"{at}: a menu is open")
+            menu = (red[0][0] / scale - 20, red[0][1] / scale - 20) if red else start_at
+
+            press(start_at)
+            check(b("drag-icon 00ffff 64 64") == "ok", f"{at}: a drag starts")
+            check(is_drawn(start_at, CYAN), f"{at}: its picture's top left is at the pointer, 64 points a side")
+            rows = pic()
+            x, y = px(start_at[0]), px(start_at[1])
+            over = sum(not close(pixel(rows, x + i, y + j), CYAN, 3) for i in range(16) for j in range(16))
+            check(over >= 10, f"{at}: the pointer is drawn over it: {over} of its pixels there are not the picture's")
+            ids = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]]
+            check(sorted(ids) == sorted([wa["id"], wb["id"]]), f"{at}: it is no window: {ids}")
+            # (A buffer scale of 1 need not be told: it is the protocol's default.)
+            want = ("buffer 2",) if scale > 1 else ("buffer 0", "buffer 1")
+            got = told_scale(b, want[-1], ask="icon-told")
+            check(got in want, f"{at}: it is told the scale: {got}")
+
+            def across():
+                """A place where the picture lies on both windows' own color."""
+                colors = ((0x33, 0x55, 0xaa), (0x33, 0xaa, 0x55))
+                for y in range(40, out[1] - 70, 4):
+                    for x in range(4, out[0] - 70, 4):
+                        ends = (pixel(base, px(x) + 2, px(y + 60)), pixel(base, px(x + 60), px(y + 60)))
+                        if any(close(ends[0], one) and close(ends[1], two) for one, two in (colors, colors[::-1])):
+                            return x, y
+                return None
+
+            # Over everything.
+            for what, p, under in (("the bar", (60, 4), (0x22, 0x22, 0x22)),
+                                   ("an overlay", (out[0] - 100, out[1] - 70), (0x99, 0x99, 0x99)),
+                                   ("a menu", menu, (255, 0, 0)),
+                                   ("two windows", across(), None)):
+                if under:
+                    x, y = px(p[0] + 20), px(p[1] + 20)
+                    check(close(pixel(base, x, y), under), f"{at}: {what} is under where it goes: {pixel(base, x, y)}")
+                elif not check(p is not None, f"{at}: there is a place across two windows"):
+                    continue
+                move(p)
+                check(is_drawn(p, CYAN), f"{at}: it is drawn over {what}")
+                if not under and PICTURES[0]:
+                    with open(os.path.join(PICTURES[0], f"drag-two-windows-{renderer}-{scale}-{way}.png"), "wb") as f:
+                        f.write(ask(ctl, {"cmd": "picture"})["png"])
+
+            # A move redraws what it leaves and reaches; a still one, nothing.
+            p0, p1 = (wb["x"] + 60, wb["y"] + 100), (wb["x"] + 180, wb["y"] + 100)
+            move(p0)
+            check(is_drawn(p0, CYAN), f"{at}: it moves with the pointer")
+            time.sleep(0.2)
+            n0 = ask(ctl, {"cmd": "frames"})["frames"]
+            move(p1)
+            check(is_drawn(p1, CYAN) and is_gone(p0, CYAN), f"{at}: what it leaves is drawn again")
+            time.sleep(0.2)
+            n1 = ask(ctl, {"cmd": "frames"})["frames"]
+            damaged = n1["damaged_px"] - n0["damaged_px"]
+            check(0 < damaged < SIZE[0] * SIZE[1] // 4, f"{at}: a move damages {damaged} of {SIZE[0] * SIZE[1]} pixels")
+            d0 = frames(ctl)
+            time.sleep(0.5)
+            check(frames(ctl) == d0, f"{at}: a still drag draws nothing ({d0} -> {frames(ctl)})")
+
+            # The app's offsets add up.
+            check(b("drag-draw 00ffff 64 64 -32 -16") == "ok", f"{at}: an offset")
+            check(is_drawn((p1[0] - 32, p1[1] - 16), CYAN), f"{at}: it is moved by the app's offset")
+            b("drag-draw 00ffff 64 64 -8 4")
+            origin = (p1[0] - 40, p1[1] - 12)
+            check(is_drawn(origin, CYAN), f"{at}: and the offsets add up")
+            b("drag-child 64 0 32 32 ff00ff")
+            sub = (origin[0] + 64, origin[1])
+            check(is_drawn(sub, MAGENTA, 32, 32), f"{at}: with its subsurface")
+
+            # It is told that it is shown.
+            got = b("drag-frames 400")
+            check(got.startswith("done ") and int(got.split()[1]) >= 5, f"{at}: its frame callbacks come, one after another: {got}")
+            got = b("drag-timed 00ffff 64 64")
+            check(got.endswith(" presented 1"), f"{at}: and its presentation feedback: {got}")
+
+            # It takes no input: the window under it has the drag, and the drop.
+            entered = count(a, "dragged")[0]
+            end, p = (wa["x"] - 28, wa["y"] + 60), (wa["x"] + 12, wa["y"] + 72)
+            move(p)  # the pointer inside the picture, 40 and 12 points into it
+            wait_for(lambda: count(a, "dragged")[0] > entered, 2)
+            check(count(a, "dragged")[0] > entered, f"{at}: the drag enters the window under the picture: {a('dragged')}")
+            button(p, "release")
+            origin = end
+            check(is_gone(origin, CYAN) and is_gone((end[0] + 64, end[1]), MAGENTA, 32, 32), f"{at}: a drop: it is gone, its surface kept")
+            b("drag-draw 00ffff 64 64")
+            time.sleep(0.2)
+            check(is_gone(origin, CYAN), f"{at}: and a commit of it afterwards draws nothing")
+
+            # A second drag replaces the first; the app's cancel ends it.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: a drag again")
+            b("drag-icon ff00ff 64 64")
+            check(is_drawn(start_at, MAGENTA) and is_gone(start_at, CYAN), f"{at}: a second request in the same press: only its picture")
+            b("drag-cancel")
+            check(is_gone(start_at, MAGENTA), f"{at}: the app destroys its source, the button still held: it is gone")
+            move((start_at[0] + 1, start_at[1]))
+            check(is_gone((start_at[0] + 1, start_at[1]), MAGENTA), f"{at}: and stays gone")
+            button(start_at, "release")
+
+            # Dropped on nothing.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            nowhere = (5, out[1] - 90)
+            move(nowhere)
+            check(is_drawn(nowhere, CYAN), f"{at}: over the desktop")
+            button(nowhere, "release")
+            check(is_gone(nowhere, CYAN), f"{at}: released over nothing: it is gone")
+
+            # A subsurface farther than a cursor's may be: none of it is drawn.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: drawn before")
+            b("drag-child 5000 0 16 16 ff00ff")
+            check(is_gone(start_at, CYAN), f"{at}: a picture with a subsurface 5000 points away is not drawn")
+            button(start_at, "release")
+
+            # Refused: no press at all, and a press whose client lost the keyboard.
+            n = count(b, "drag-cancelled")[0]
+            move(start_at)
+            b("drag-icon 00ffff 64 64")
+            time.sleep(0.2)
+            check(is_gone(start_at, CYAN), f"{at}: asked for with no press: no picture")
+            press(start_at)
+            ask(ctl, {"cmd": "test_focus", "id": wa["id"]})
+            b("drag-icon 00ffff 64 64")
+            wait_for(lambda: count(b, "drag-cancelled")[0] > n, 2)
+            check(count(b, "drag-cancelled")[0] > n, f"{at}: a drag from an app that has lost the keyboard is refused: {b('drag-cancelled')}")
+            move((start_at[0] + 2, start_at[1]))
+            time.sleep(0.2)
+            check(is_gone((start_at[0] + 2, start_at[1]), CYAN), f"{at}: and leaves no picture")
+            button(start_at, "release")
+
+            # The screen locked in the middle of a drag (lock.rs).
+            ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: drawn before the lock")
+            ask(ctl, {"cmd": "lock"})
+            # (At once, while the cover still comes over the desktop, which is seen through it.)
+            seen, stage = inside(pic(), start_at, 64, 64), lock_state(ctl)["stage"]
+            check(stage == "locking" and not any(close(c, CYAN, 60) for c in seen), f"{at}: locked: gone as the cover comes: {stage}, {seen}")
+            check(stage_is(ctl, "locked"), f"{at}: locked")
+            b("drag-icon 00ffff 64 64")
+            b("drag-draw 00ffff 64 64")
+            time.sleep(0.2)
+            check(not any(close(c, CYAN, 60) for c in inside(pic(), start_at, 64, 64)), f"{at}: and none over the cover")
+            button(start_at, "release")
+            ask(ctl, {"cmd": "unlock"})
+            check(stage_is(ctl, "open"), f"{at}: opened")
+            move((start_at[0] + 3, start_at[1]))
+            time.sleep(0.2)
+            check(is_gone((start_at[0] + 3, start_at[1]), CYAN), f"{at}: and none comes back")
+
+            # The app's end.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: drawn before the app ends")
+            b.p.kill()
+            check(is_gone(start_at, CYAN), f"{at}: the app is killed in the drag: it is gone")
+            button(start_at, "release")
+            d0 = frames(ctl)
+            time.sleep(0.5)
+            check(frames(ctl) == d0, f"{at}: with no drag, nothing is drawn ({d0} -> {frames(ctl)})")
+        finally:
+            a.close()
+            b.close()
+            sh.close()
+            stop(comp, log)
+
+    # An app drawn smaller (app_scale.rs): its picture and offset at its factor.
+    at = f"{renderer}, an app drawn at three quarters"
+    with open(os.path.join(rt, "rouge-gtk-style"), "w") as f:
+        f.write("gtk-4.0\n")
+    library = os.path.join(rt, "libgtk-4.so.1")
+    with open(library, "wb") as f:
+        f.write(b"x" * 4096)
+    comp, ctl, cenv, log, sh = session(1, "exact")
+    pr = Probe(target, dict(cenv, PROBE_MAPS=library))
+    try:
+        pr("toplevel 300 200 33aa55 fractional")
+        w = window(ctl)
+        check(w.get("factor") == 0.75, f"{at}: its factor: {w.get('factor')}")
+        p = (w["x"] + 60, w["y"] + 40)
+        n = int(pr("pointer").split()[3])
+        ask(ctl, {"cmd": "test_motion", "x": p[0], "y": p[1]})
+        ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": "press", "still": True})
+        wait_for(lambda: int(pr("pointer").split()[3]) > n, 2)
+        pr("drag-icon 00ffff 64 64")
+
+        def cyan_box():
+            rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            found = [(i, j) for j in range(len(rows)) for i in range(len(rows[0]) // 4) if close(pixel(rows, i, j), CYAN, 3)]
+            if not found:
+                return None
+            xs, ys = [i for i, _ in found], [j for _, j in found]
+            return min(xs), min(ys), max(xs) + 1, max(ys) + 1
+
+        # (The pointer's arrow is over its top left: the box's far corner is its own.)
+        def near(got, want):
+            return got is not None and all(abs(g - w_) <= 1 for g, w_ in zip(got, want))
+
+        want = (p[0] + 48, p[1] + 48)
+        check(wait_for(lambda: near((cyan_box() or (0, 0, 0, 0))[2:], want), 3) is not None, f"{at}: 64 of its points are 48 of ours: it ends at {cyan_box()}, want {want}")
+        pr("drag-draw 00ffff 64 64 -32 -32")
+        want = (p[0] - 24, p[1] - 24, p[0] + 24, p[1] + 24)
+        check(wait_for(lambda: near(cyan_box(), want), 3) is not None, f"{at}: and its offset too: {cyan_box()}, want {want}")
+        ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": "release", "still": True})
+    finally:
+        pr.close()
+        sh.close()
+        stop(comp, log)
+
+
 def nobody_there(renderer, target, work):
     """T764: a piece of the shell is told when nobody has used the machine
     for the time it asks for, and at the first input again (idle.rs); what
@@ -13197,6 +13505,7 @@ def toolkits(renderer, target, work):
 
     def app(cenv, *files):
         # Each in a folder of its own, none where a system has it.
+        cenv = dict(cenv, PROBE_V120="1")
         maps = []
         for f in files:
             at = os.path.join(rt, f"some where {len(probes)}", f)
@@ -13217,7 +13526,7 @@ def toolkits(renderer, target, work):
     def got(p):
         r = p("scrolled").split()
         p("scrolled-reset")
-        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9]}
+        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9], "v120": (int(r[11]), int(r[12]))}
 
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
@@ -13227,7 +13536,10 @@ def toolkits(renderer, target, work):
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickWidgets.so.6"), "qt-widgets", 6),
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6"), "unknown", 1),
-                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6WebEngineCore.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6WebEngineCore.so.6"), "qt-widgets", 6),
+                                       (("libQt6Widgets.so.6", "libQt6QuickControls2.so.6", "libQt6Quick.so.6", "libQt6WebEngineCore.so.6"), "qt-widgets", 6), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6", "libqqc2desktopstyleplugin.so"), "qt-kde", 1),
+                                       (("libQt6Widgets.so.6", "libQt6WebEngineCore.so.6", "libqqc2desktopstyleplugin.so"), "qt-kde", 1)):
             p = app(cenv, *files)
             p("toplevel 300 300 3355aa")
             w = window(ctl)
@@ -13241,8 +13553,15 @@ def toolkits(renderer, target, work):
             stroke(ctl, 0.1, 200, dx=0.05)
             s = got(p)
             # (With nothing divided each step is cut to the protocol's, as before T755.)
-            down, across = (20, 10) if factor != 1 else (200 * int(0.1 * 256) / 256, 200 * int(0.05 * 256) / 256)
-            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < 0.1 and abs(s["h"] * factor - across) < 0.1,
+            down, across = (20, 10) if factor != 1 or toolkit == "qt-kde" else (200 * int(0.1 * 256) / 256, 200 * int(0.05 * 256) / 256)
+            # KDE's desktop style gets the wheel's angle beside the distance, 2 units a point, in steps
+            # of half a point; nothing else gets one.
+            angle = 2 if toolkit == "qt-kde" else 0
+            near = 0.6 if angle else 0.1
+            check(g["v120"] == (0, 60 * angle) and abs(s["v120"][0] - 10 * angle) <= 1 and abs(s["v120"][1] - 20 * angle) <= 1
+                  and (not angle or (s["v"] * 2, s["h"] * 2) == (s["v120"][1], s["v120"][0])),
+                  f"{name}: {toolkit}: the wheel's angle beside the distance: {g} {s}")
+            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < near and abs(s["h"] * factor - across) < near,
                   f"{name}: {toolkit}: 60 points of a finger move its content by {g['v'] * factor:.2f}, 20 slow ones by {s['v'] * factor:.2f} "
                   f"and 10 across by {s['h'] * factor:.2f}: {g} {s}")
             ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
@@ -13352,6 +13671,24 @@ def glides(renderer, target, work):
         with open(path) as f:
             return lift, [json.loads(l) for l in f][1:]
 
+    def slowed(events):
+        """A log of a client of KDE's desktop style without what goes before
+        each of its stops: eight frames of half a point, forward and back in
+        turn, 16 ms apart, the stop
+        16 ms after the last. The stop is given the first one's time, so that
+        what follows reads as for any app; a stop without them keeps its own."""
+        out = []
+        for e in events:
+            if e["k"] == "scroll" and "stop" in e:
+                before = [x for x in out if x["k"] == "scroll"][-8:]
+                times = [x["t"] for x in before] + [e["t"]]
+                moved = [x.get("dy", 0) for x in before]
+                if len(before) == 8 and abs(moved[0]) == 0.5 and moved == [moved[0], -moved[0]] * 4 and all(15000 <= b - a <= 17000 for a, b in zip(times, times[1:])):
+                    out = [x for x in out if not any(x is y for y in before)]
+                    e = dict(e, t=times[0], slowed=True)
+            out.append(e)
+        return out
+
     def after(events, lift):
         """The glide of a log: its steps (seconds after the lift, content's
         points so far) and the times of its stops."""
@@ -13377,10 +13714,16 @@ def glides(renderer, target, work):
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
         for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
-                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True)):
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True)):
             p, w = app(mark)
             who = w["toolkit"]
-            lift, ev = rec(p, lambda lift: None)
+
+            def read(what):
+                lift, ev = rec(p, what)
+                return lift, slowed(ev) if who == "qt-kde" else ev
+            lift, ev = read(lambda lift: None)
+            if who == "qt-kde":
+                check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: four pairs of slow frames go before the stop: {[e for e in ev if e['k'] == 'scroll'][-9:]}")
             steps, stops = after(ev, lift)
             if not mark:
                 check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
@@ -13401,7 +13744,9 @@ def glides(renderer, target, work):
                 ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
                 until(lift, 0.8)
                 ask(ctl, {"cmd": "test_hold", "phase": "end"})
-            lift, ev = rec(p, touch)
+            lift, ev = read(touch)
+            if who == "qt-kde":
+                check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: and before the stop of fingers put down")
             steps, stops = after(ev, lift)
             hold = next(((e["t"] - lift) / 1e6 for e in ev if e["k"] == "hold"), 9.0)
             far = steps[-1][1] * factor
@@ -13417,6 +13762,25 @@ def glides(renderer, target, work):
                 steps, stops = after(ev, lift)
                 check(steps[-1][0] < 0.35 and stops == [] and not any(e["k"] == "hold" for e in ev),
                       f"{name}: {who}: the pointer leaves the window: it stands from {steps[-1][0] * 1000:.0f} ms, stops {stops}")
+                point(w)
+            if who == "qt-kde":
+                # Fingers that came to rest, then lifted: what goes before the
+                # stop moves the content by nothing.
+                p("scrolled-reset")
+                t = int(time.monotonic() * 1e6)
+                for i in range(5):
+                    ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 8, "time_us": t + i * 8000})
+                time.sleep(0.45)
+                ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0, "time_us": t + 440_000})
+                time.sleep(0.3)
+                got = p("scrolled").split()
+                check(abs(float(got[2]) - 40) < 0.01 and int(got[4]) == 1,
+                      f"{name}: {who}: a lift of fingers at rest adds nothing to the 40 points they moved: {got}")
+                lift, ev = read(lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+                steps, stops = after(ev, lift)
+                order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+                check(sum("slowed" in e for e in ev) == 1 and order[:2] == ["scroll-end", "hold-begin"] and len(stops) == 1,
+                      f"{name}: {who}: the pointer leaves the window: the slow frames and the stop before it has gone: {order}")
                 point(w)
             p.close()
             wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
@@ -14671,6 +15035,130 @@ def focus_after_menu(renderer, target, work):
             sh.close()
         stop(comp, log)
         listener.close()
+
+
+def key_release(renderer, target, work):
+    """T1484: GTK asks for a menu's grab with the serial of the latest key
+    press or release, or button press. A key's release counts while the press
+    of that key is still remembered for the same client, and never else: not
+    for another client, not after the keyboard has been elsewhere, the lock or
+    the way out, not for a drag; a button's release counts never. The rule is
+    the same with both renderers."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-key-release")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-key-release", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+    key = lambda code, state: ask(ctl, {"cmd": "test_key", "code": code, "state": state})
+    tap = lambda code: ask(ctl, {"cmd": "test_key", "code": code})
+    try:
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 500 60 aa5533")  # wider than A and lower: neither covers the other
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 300 200 3355aa")
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        wb, wa = wins
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)
+                                 for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, x, y))
+        pa, pb = free(wa, wb), free(wb, wa)
+        click = lambda p: ask(ctl, {"cmd": "test_click", "x": p[0], "y": p[1]})
+        button = lambda p, state: ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": state})
+
+        def menu(probe, serial, want, what):
+            r = probe(f"popup 40 40 ff0000 grab {serial.split()[-1]}")
+            probe("popup-destroy")
+            check(r == f"ok done {0 if want else 1}",
+                  f"{renderer}: {what}: {'the menu keeps its grab' if want else 'no grab'}: {serial}, {r} (T1484)")
+
+        click(pa)
+        press = a("serial")
+        tap(30)
+        released = a("serial release")
+        check(released != press and focused() == [wa["id"]], f"{renderer}: a key is pressed and let go in A: {press}, then {released} (T1484)")
+        menu(a, released, True, "a menu asked with the key's release, as GTK does after F10")
+
+        click(pa)
+        menu(a, a("serial release"), False, "a menu asked with the button's release")
+
+        key(30, "press")
+        button(pa, "press")
+        key(30, "release")
+        released = a("serial release")
+        button(pa, "release")
+        menu(a, released, True, "a key let go while the menu's button is held")
+
+        # The releases take no room from the presses.
+        click(pa)
+        press = a("serial")
+        for _ in range(10):
+            tap(30)
+        menu(a, press, True, "the click's own serial after ten keys, twenty presses and releases")
+
+        key(30, "press")
+        click(pb)
+        key(30, "release")
+        released = b("serial release")
+        check(focused() == [wb["id"]], f"{renderer}: B has the keyboard at the release of a key pressed in A: {focused()}, {released} (T1484)")
+        menu(b, released, False, "another client's release of a key that A was sent the press of")
+
+        click(pa)
+        tap(30)
+        released = a("serial release")
+        click(pb)
+        click(pa)
+        menu(a, released, False, "a release from before the keyboard was in B")
+
+        # The lock lets go of a held key with nobody to tell, and the press is
+        # forgotten: what A still has opens nothing.
+        click(pa)
+        key(30, "press")
+        press, before = a("serial"), a("serial release")
+        ask(ctl, {"cmd": "lock"})
+        locked = stage_is(ctl, "locked")
+        ask(ctl, {"cmd": "unlock"})
+        opened = stage_is(ctl, "open")
+        key(30, "release")
+        released = a("serial release")
+        check(locked and opened and released == before and focused() == [wa["id"]],
+              f"{renderer}: a key pressed before the lock and let go after it sends A no release: {locked}, {opened}, {before} then {released} (T1484)")
+        menu(a, press, False, "the key pressed before the lock")
+
+        key(30, "press")
+        before = a("serial release")
+        key(29, "press")
+        key(125, "press")
+        click(pa)
+        key(125, "release")
+        key(29, "release")
+        key(30, "release")
+        released = a("serial release")
+        out = "taken out by the person" in open(log.name, errors="replace").read()
+        check(out and released != before and focused() == [wa["id"]],
+              f"{renderer}: a key held through the way out and let go after it: {out}, {before} then {released} (T1484)")
+        menu(a, released, False, "a key's release after the way out")
+
+        click(pa)
+        menu(a, a("serial"), True, "and a click after all that")
+
+        # A drag is begun with a button's press alone.
+        for which, want in (("the release of a key", 0), ("the press's own", 1)):
+            key(30, "press")
+            button(pa, "press")
+            press = a("serial")
+            key(30, "release")
+            a("drag " + (a("serial release") if want == 0 else press).split()[1])
+            button(pa, "release")
+            r = a("drag-cancelled")
+            check(r == f"cancelled {want}", f"{renderer}: a drag asked with {which}, dropped on nothing that takes it: {r}, {want} wanted (T1484)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
 
 
 def popup_keyboard(renderer, target, work):
@@ -18392,18 +18880,23 @@ def system_keys(renderer, target, work):
               f"{renderer}: Shift+Play is the bar's, by the key's first symbol: {got}, the window's keys {before} then {window_keys(o)} (Shift only) (T555 keys, reading 4)")
 
         # 1. A kept key gives the focused client no serial of input: a popup
-        # grab with any serial from its own last key to the kept key's release
-        # is refused.
+        # grab with any serial after its own last key's release, to the kept
+        # key's release, is refused. Its own release it may ask with (T1484),
+        # which shows that the serials asked here are the right ones: the kept
+        # key's press and release are the next two.
         ask(ctl, {"cmd": "test_key", "code": 30})
-        s0 = int(o("serial").split()[-1])
+        pressed, up = int(o("serial").split()[-1]), int(o("serial release").split()[-1])
         ask(ctl, {"cmd": "test_key", "code": 115})
-        taken = []
-        for sv in range(s0 + 1, s0 + 5):
+
+        def grabbed(sv):
             r = o(f"popup 40 40 ff0000 grab {sv}")
-            if r == "ok done 0":
-                taken.append(sv)
             o("popup-destroy")
-        check(taken == [], f"{renderer}: no serial of a kept key lets the client grab: serials {s0 + 1} to {s0 + 4}, taken {taken} (T555 keys, reading 1)")
+            return r == "ok done 0"
+
+        taken = [sv for sv in range(up + 1, up + 5) if grabbed(sv)]
+        check(taken == [], f"{renderer}: no serial of a kept key, press or release, lets the client grab: serials {up + 1} to {up + 4}, taken {taken} (T555 keys, reading 1)")
+        own = grabbed(up)
+        check(up == pressed + 1 and own, f"{renderer}: the client's own release just before them is taken: press {pressed}, release {up}, {own} (T1484)")
 
         # 7. A system key held when the focus moves: no enter lists it, by a
         # new window or by a press on another.
@@ -19816,6 +20309,150 @@ COVER = (15, 15, 18)  # lock.rs COLOR, in 8 bits
 PADLOCK_SIDE = 48  # lock.rs SIDE, in points
 # The moves, and what a runner's loop may be late by.
 LOCKING_S, OPENING_S, LATE_S = 1.2, 1.0, 0.8
+
+
+def named_app(renderer, target, work):
+    """T1396 (activation.md): the shell's token names the app it is for. The
+    first window of that app, known by its sandbox's word, takes the keyboard
+    and the front though it shows no token; once, and while the press stands.
+    Each case starts from the window A with the keyboard."""
+    with opening_desk(renderer, target, work, "named-app") as on:
+        if on is None:
+            return
+        rt, ctl, desk, probes, key, click, windows, state, opened, on_bar, LIFE = on.rt, on.ctl, on.desk, on.probes, on.key, on.click, on.windows, on.state, on.opened, on.on_bar, on.LIFE
+        NAMED, OTHER, KEY_Q = "org.example.Named", "org.example.Other", 16
+        boxes = {app: Sandbox(rt, app, os.path.join(rt, "wayland-named-app"), engine="org.example.Sandbox", app=app, instance="1") for app in (NAMED, OTHER)}
+        inside = lambda app: dict(on.cenv, WAYLAND_DISPLAY=boxes[app].path)
+        click(on_bar)
+        a, ia = opened(on.asked)
+        wa = next(w for w in windows() if w["id"] == ia)
+        on_a = (wa["x"] + 8, wa["y"] + 8)
+
+        def launch(app=NAMED):
+            """The person presses in the shell, which asks for a token for that app."""
+            click(on_bar)
+            desk("pointer")
+            return desk(f"token last {app}").split()[-1]
+
+        def in_front(what, i):
+            w = next((w for w in windows() if w["id"] == i), None)
+            s = state(), windows()[-1]["id"], w and w["attention"]
+            check(s == (([i], [i]), i, False), f"{renderer}: {what}: it has the keyboard, on top: {s}, window {i} (T1396)")
+
+        def behind(what, i):
+            s = state(), windows()[-1]["id"]
+            check(i is not None and i not in s[0][0] and s[1] != i, f"{renderer}: {what}: it opens behind, without the keyboard: {s}, window {i} (T1396)")
+
+        def again():
+            """Everything but A goes, and A has the keyboard."""
+            for p in probes[1:]:
+                p.close()
+                probes.remove(p)
+            wait_for(lambda: [w["id"] for w in windows()] == [ia], 3)
+            click(on_a)
+            check(state() == ([ia], [ia]), f"{renderer}: A alone, with the keyboard (set-up): {state()} (T1396)")
+
+        try:
+            t = launch()
+            p, i = opened(inside(NAMED))
+            in_front("the named app's first window, with no token", i)
+            p(f"activate {t}")
+            in_front("and nothing more when it shows the token a moment later", i)
+            _, i2 = opened(inside(NAMED))
+            behind("one token, one window: another of the app's", i2)
+            a(f"activate {t}")
+            time.sleep(0.1)
+            s = state()
+            check(s == ([i], [i]), f"{renderer}: the name used the token: shown on another window it brings nothing: {s} (T1396)")
+
+            again()
+            launch()
+            _, i = opened(inside(OTHER))
+            behind("another app in a sandbox", i)
+            _, i = opened(rgb=f"55aa33 app={NAMED}")
+            behind("the named id with no sandbox, said by the toplevel", i)
+            _, i = opened(inside(OTHER), f"aa33aa app={NAMED}")
+            behind("another sandbox whose window says the named id", i)
+            _, i = opened(inside(NAMED))
+            in_front("none of those used the token: the named app after them", i)
+
+            again()
+            t = launch()
+            a(f"activate {t}")
+            wait_for(lambda: state() == ([ia], [ia]), 2)
+            _, i = opened(inside(NAMED))
+            behind("the token was shown first: the name gives nothing more", i)
+
+            again()
+            launch()
+            click(on_a)
+            _, i = opened(inside(NAMED))
+            behind("a press between the launcher's and the window", i)
+
+            again()
+            launch()
+            time.sleep(LIFE + 0.3)
+            _, i = opened(inside(NAMED))
+            in_front("an app slower than the wait, with nothing pressed", i)
+
+            again()
+            launch()
+            time.sleep(LIFE + 0.3)
+            key(KEY_Q)
+            _, i = opened(inside(NAMED))
+            behind("a key between the launcher's press and the window", i)
+
+            again()
+            _, i = opened(inside(NAMED))
+            behind("with no launch at all", i)
+            launch()
+            _, i = opened(inside(NAMED))
+            behind("the app had a window as the token was made", i)
+
+            again()
+            p, i = opened(inside(NAMED))
+            p("unmap")
+            click(on_a)
+            launch()
+            before = {w["id"] for w in windows()}
+            p("toplevel 300 200 3355aa")
+            i = next((w["id"] for w in windows() if w["id"] not in before), None)
+            behind("a later window of a client that has shown one before", i)
+
+            again()
+            launch(NAMED)
+            launch(OTHER)
+            _, i = opened(inside(NAMED))
+            behind("two apps started one after the other: the first", i)
+            _, i = opened(inside(OTHER))
+            in_front("two apps started one after the other: the second", i)
+
+            again()
+            click(on_a)
+            a("pointer")
+            a(f"token last {NAMED}")
+            _, i = opened(inside(NAMED))
+            behind("a token that an app asked for, naming another", i)
+
+            again()
+            launch()
+            ask(ctl, {"cmd": "lock"})
+            _, i = opened(inside(NAMED))
+            locked = state()
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+            check(i not in locked[0] and state() == ([ia], [ia]), f"{renderer}: a window that comes while locked gets nothing: {locked}, after {state()}, window {i} (T1396)")
+
+            again()
+            launch()
+            ask(ctl, {"cmd": "lock"})
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+            _, i = opened(inside(NAMED))
+            behind("the screen was locked since the launch", i)
+        finally:
+            for box in boxes.values():
+                box.close()
 
 
 def beside_cover(rows, scale=1.0):
@@ -22523,7 +23160,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
+    "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T983: on a hosted arm64 runner (gh-51415848365).
@@ -22577,6 +23214,8 @@ STEP_SECONDS = {
     "connections": (7, 7),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3), "copied_types": (2, 2),
+    # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
+    "drag_picture": (40, 40),
     "callback_times": (4, 4),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
@@ -22602,6 +23241,8 @@ STEP_SECONDS = {
     # 21.1 s on run 51463737468.
     "opening": (20, 20),
     "opening_edges": (21, 21),
+    # T1396: 8.6 s on either renderer on a hosted arm64 runner (gh-51642174544); 3.7 s of it fixed waits.
+    "named_app": (9, 9),
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
     "popup_exit": (21, 22),
@@ -22713,7 +23354,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
+    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

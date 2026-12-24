@@ -18,6 +18,8 @@ One at a time, in slots agreed by message (task T678). The OS coordinator holds 
 
 ## Tools
 
+- `lab/graphics-test.sh [NAME]` checks graphics on the machine's real screen with the TEST image's tools, in about four minutes, and leaves it as it found it ([spec 28](../specs/28-hardware-profiles.md) section 10.7).
+- `lab/sleep-soak.sh` runs cycles of suspend-to-idle, stops at the first the machine does not come back from, and recovers nothing by itself ([spec 22](../specs/22-sleep-and-power.md) section 11.7; "Working unattended", below).
 - `lab/kvm.sh shot [name]` saves a screenshot under `build/lab/shots/` and prints its path.
 - `lab/kvm.sh key K...` presses keys (names as in web `KeyboardEvent.code`: `Enter`, `Tab`, `F2`, `ArrowDown`). `down K` and `up K` hold and release one, for combinations.
 - `lab/kvm.sh type TEXT` types text (US layout).

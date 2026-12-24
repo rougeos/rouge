@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T18:25Z
+updated: 2026-12-24T18:38Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Each coordinator prunes its own; nobody deletes another's folder. Then a rule so
 
 - [ ] Each area has said what it freed; free space is above 300 GiB or the owner knows why not
 - [x] My own stale VM disks, merged worktrees and review folders are removed
-- [ ] A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
+- [x] A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
 
 ## Log
 
@@ -48,3 +48,7 @@ Each coordinator prunes its own; nobody deletes another's folder. Then a rule so
 - 2026-12-24T18:23Z checked: A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
 - 2026-12-24T18:25Z unchecked: A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
 - 2026-12-24T18:25Z unchecked: Each area has said what it freed; free space is above 300 GiB or the owner knows why not
+- 2026-12-24T18:38Z Read again: 228 GB free, 88 % full. The build folder shows 776 GB, but the framework's compile folders in it are clones of one another: removing ten of them (230 GB by count) freed about 7 GB.
+  - Kit has built what keeps them from coming back. Kit's question to the owner about three old machines and Docker's unused part frees the most, up to 190 GB.
+  - Not found: what took the 230 GB since the 22nd. The size of OrbStack's own disk image cannot be read from here.
+- 2026-12-24T18:38Z checked: A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave

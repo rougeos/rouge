@@ -1,11 +1,11 @@
 ---
 id: T905
 title: Kernel: fast USB storage everywhere, and wired network chips on aarch64
-status: in-progress
+status: done
 owner: t905-kernel
 area: os
 created: 2026-12-23
-updated: 2026-12-24T18:08Z
+updated: 2026-12-24T20:01Z
 parent: T325
 ---
 
@@ -21,7 +21,7 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
 
 - [x] USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
 - [x] The kernel check names them, so that they cannot go missing again
-- [ ] On the lab PC a USB drive is seen using the uas driver, or it is said that no such drive is there to try
+- [x] On the lab PC a USB drive is seen using the uas driver, or it is said that no such drive is there to try
 
 ## Log
 
@@ -44,3 +44,16 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
 - 2026-12-24T18:08Z checked: USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
 - 2026-12-24T18:08Z checked: The kernel check names them, so that they cannot go missing again
 - 2026-12-24T18:08Z Merged to main. Left: a USB drive that uses the fast driver on the test PC, or the word that none is there to try.
+- 2026-12-24T19:48Z Its last item waits for main's run 51640776557, which builds the new kernel; its image is expected at about 20:00Z and its tests half an hour later.
+- 2026-12-24T20:01Z Closing figures, asked by the OS coordinator.
+  - lint (aarch64) on main's run 51640776557 is green; its new step finds no required option missing.
+  - Images, uncompressed, before and after (other changes of main are in the difference). x86_64 rouge: 3,566,733,086 to 3,566,743,378 bytes (+10 kB). aarch64 rouge: 4,070,400,056 to 4,070,932,684 bytes (+0.5 MB).
+  - Kernel memory at rest, x86_64 test VM, from the boot line: code +22 kB, read-only data +40 kB, data +4 kB; the total available moves by the 2 MB that alignment does. aarch64 was not booted.
+  - The Mac's kernel fragment needs no line of its own: it takes Yama from the shared element, and its modules for UAS, tg3 and Aquantia stay as they were.
+- 2026-12-24T20:01Z The test PC has no USB drive that could use the fast driver, so there is none to try. The module is in the image and the kernel check names it.
+- 2026-12-24T20:01Z checked: On the lab PC a USB drive is seen using the uas driver, or it is said that no such drive is there to try
+- 2026-12-24T20:01Z done
+
+## Result
+
+Fast USB storage is in the generic kernel on both architectures, with the two network drivers on aarch64, and the kernel check names them on every build. The image grew by 10 kB on x86_64 and 0.5 MB on aarch64, other changes included. No USB drive that uses the fast driver was there to try.

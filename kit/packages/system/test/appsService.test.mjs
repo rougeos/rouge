@@ -370,6 +370,9 @@ test("jobs: words of a later service, a job that waits again, and what breaks th
   assert.deepEqual([jobOf({ by: "itself" }), jobOf({ by: "itself", step: "waiting", percent: undefined }), jobOf({ by: "itself", percent: 0 })]
     .map((job) => [job.step, job.percent]), [["downloading", 41], ["waiting", undefined], ["downloading", 0]]);
   assert.ok(!("percent" in jobOf({ step: "installing" })), "a percent only while it downloads");
+  // Another source asked for the framework, only while it prepares.
+  assert.deepEqual(["fedora", undefined].map((waits_for) => jobOf({ step: "preparing", percent: undefined, waits_for }).waitsFor), ["fedora", undefined]);
+  assert.ok(!("waitsFor" in jobOf({ waits_for: "fedora" })), "nothing to wait for once it downloads");
   assert.ok(!("error" in jobOf({ step: "cancelled", error: "Offline" })), "an error only when it failed");
 
   const failed = (fields) => jobOf({ step: "failed", percent: undefined, ...fields });
