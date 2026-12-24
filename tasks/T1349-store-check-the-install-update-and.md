@@ -5,7 +5,8 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:04Z
+updated: 2026-12-24T09:08Z
+blocked: The reviewed controller test is ready for OS T1335. The disposable guest must still try it on both architectures.
 parent: T851
 ---
 
@@ -32,3 +33,7 @@ Prepare a reproducible offline rehearsal first. Arrange the two builds and verif
 - 2026-12-24T09:04Z checked: From the ninth build reproduce one Install, one Update and one Remove with generated F14 replies and the actual controller. Check the intended build, installation identities, results and fresh inventory. Refuse a wrong source, app, build, stale job, incomplete evidence or timeout before treating the trial as successful.
 - 2026-12-24T09:04Z A clean archive of the ninth build with the single test entry passed 25 generated Unix socket cases and rejected missing arguments. A fresh Look reporting the second commit could not enable Update without a current List. A stale List after Refresh stopped the trial too.
   - The script sends ready-for-second-build only after a matching Install receipt, Watch completion and fresh account reading. The coordinator has the guest command and the review patch. No installed image or display was used.
+- 2026-12-24T09:07Z Reviewed the single file and repeated all 25 generated socket cases and the argument refusal from the reviewed patch. Both receipt orders matched. An obsolete offer and a refreshed list without an update stopped before Update.
+  - The image build workspace linked 31 local packages and seven pinned tools. The 229,889 byte bundle included only React, the reconciler and scheduler as third-party modules. The two separately bundled copies matched byte for byte.
+- 2026-12-24T09:08Z Signed the reviewed test alone as af175e8a1. It stays outside the regular unit suite and the signed-in session. OS T1335 owns the disposable guest and the independently read repository commits.
+- 2026-12-24T09:08Z blocked: The reviewed controller test is ready for OS T1335. The disposable guest must still try it on both architectures.
