@@ -5,11 +5,12 @@ the word came; the desktop took that for the window's next frame, and the change
 screen a refresh later, every time.
 
 Under our compositor, for each painter (`gpu`: the card's way, over whatever driver there is; `cpu`), a
-window and a shell surface (`strip`):
+window and a shell surface (`strip`). A frame here is one the desktop drew for it: the processor's painter
+makes the second one too and hands nothing over, so the app's own count would say two.
 
 - **presented.<painter>.<which>.still**: what nothing changes draws nothing.
 - **presented.<painter>.<which>.asked**: asked for one more frame (the inspect request `present`), ASKED times,
-  it draws one for each, and each is answered.
+  the desktop gets one for each, and each is answered.
 - **presented.<painter>.<which>.chain**: CHAIN changes, each made as the one before is on the screen: as many
   words as changes and as many frames, not twice as many. The time between two is reported, not judged: one
   refresh where the machine keeps up.
@@ -45,12 +46,13 @@ ASKED, CHAIN = 10, 30
 MEANWHILE_MS = [0, 1, 3, 5, 7, 9, 11, 13, 15, 17, 20, 30]
 
 
-def drawn_by(a, act):
-    """What `act` answers, and the frames drawn until the window has been left alone for a while."""
-    before = a.inspect.frames()
+def drawn_by(ctl, act):
+    """What `act` answers, and the frames the desktop drew until it has been left alone for a while."""
+    drawn = lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+    before = drawn()
     said = act()
     time.sleep(AFTER_S)
-    return said, a.inspect.frames() - before
+    return said, drawn() - before
 
 
 def judge(painter, which, work, rt, ctl):
@@ -61,25 +63,26 @@ def judge(painter, which, work, rt, ctl):
         a.wait_first_frame(90)
         a.wait_sockets()
         if which == "strip":
-            middle = [shape.OUTPUT[0] // 2, 30, 1, 1]
+            of_it = [shape.OUTPUT[0] // 2, 30, 1, 1]
         else:
+            # Not its middle: that is the screen's, where the pointer's picture is.
             window = wait_for(lambda: shape.the_window(ctl), 10, 0.02)
-            middle = [int(window["x"] + window["width"] / 2), int(window["y"] + window["height"] / 2), 1, 1]
-        shown = lambda: pixel(png_rows(ask(ctl, {"cmd": "picture", "rect": middle})["png"]), 0, 0)
+            of_it = [int(window["x"] + 40), int(window["y"] + window["height"] - 40), 1, 1]
+        shown = lambda: pixel(png_rows(ask(ctl, {"cmd": "picture", "rect": of_it})["png"]), 0, 0)
         # What the start set off has ended by then.
         time.sleep(1)
 
-        _, drawn = drawn_by(a, lambda: time.sleep(STILL_S))
+        _, drawn = drawn_by(ctl, lambda: time.sleep(STILL_S))
         check(f"{name}.still", drawn == 0, {"frames": drawn, "seconds": STILL_S + AFTER_S})
 
         answers, frames = [], []
         for _ in range(ASKED):
-            answer, drawn = drawn_by(a, a.inspect.present)
+            answer, drawn = drawn_by(ctl, a.inspect.present)
             answers.append(answer.get("shown"))
             frames.append(drawn)
         check(f"{name}.asked", frames == [1] * ASKED and all(answers), {"frames": frames, "answers": answers})
 
-        said, drawn = drawn_by(a, lambda: line_call(sock, {"cmd": "chain", "times": CHAIN}))
+        said, drawn = drawn_by(ctl, lambda: line_call(sock, {"cmd": "chain", "times": CHAIN}))
         between = sorted(said["between"])
         check(f"{name}.chain", said["words"] == drawn == CHAIN, {"changes": CHAIN, "words": said["words"], "frames": drawn, "ms": [between[0], between[len(between) // 2], between[-1]]})
 
@@ -88,7 +91,7 @@ def judge(painter, which, work, rt, ctl):
             last = line_call(sock, {"cmd": "meanwhile", "after": after})["changes"]
             if not wait_for(lambda: near(shown(), COLORS[last % len(COLORS)]), 1, 0.02):
                 wrong[after] = {"shown": shown(), "not": COLORS[last % len(COLORS)]}
-        check(f"{name}.meanwhile", not wrong, {"wrong": wrong, "after_ms": MEANWHILE_MS})
+        check(f"{name}.meanwhile", not wrong, {"wrong": wrong, "after_ms": MEANWHILE_MS, "at": of_it[:2]})
     finally:
         a.stop()
         for line in open(a.err_path, errors="replace"):
