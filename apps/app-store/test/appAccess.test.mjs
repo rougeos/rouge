@@ -2533,6 +2533,60 @@ test("page and icon use the offered branch while query and selection changes reu
   assert.deepEqual(s.calls.map(call => call.method), ["List", "Look", "Look"]);
 });
 
+for (const reason of ["not-listed", "no-catalogue"]) {
+  test(`a ${reason} offer withdraws the page details and icon, keeping the search result`, async t => {
+    const s = await session(t, useStoreInventory);
+    const c = catalogSession(t);
+    const icons = await iconSession(t);
+    await s.calls[0].answer({ apps: [], sources: [source] });
+    await c.show(s.current);
+    await c.calls[0].answer([entry("beta", "earlier")]);
+    const { search } = c.current;
+    const [row] = search.matchesFor(s.current, "earlier");
+    async function visit(answer) {
+      await s.select(undefined);
+      await s.select(page);
+      await s.calls.at(-1).answer(answer);
+      const { pageCatalog } = await c.show(s.current);
+      assert.equal(c.current.search, search);
+      assert.equal(search.matchesFor(s.current, "earlier")[0], row);
+      const first = await icons.show({ store: s.current, catalog: pageCatalog }, [row]);
+      assert.equal(first.page, undefined);
+      return pageCatalog.offeredFor(s.current);
+    }
+
+    // A valid entry can have no name, publisher or version.
+    const sparse = { ...listing, name: undefined, version: undefined,
+      name_missing: "not-listed", developer_missing: "not-listed", version_missing: "not-given" };
+    const missing = { ...sparse, name_missing: reason, developer_missing: reason, version_missing: reason };
+    assert.equal(await visit(sparse), row);
+    const [large, small] = icons.calls;
+    await small.answer();
+    await large.answer();
+    assert.equal(icons.current.page, large.image);
+
+    assert.equal(await visit(missing), undefined);
+    assert.equal(large.image.releases, 1);
+    assert.equal(icons.current.results.get(row), small.image);
+    assert.equal(icons.calls.length, 2);
+
+    assert.equal(await visit({ ...listing, name: "Atelier" }), row);
+    const late = icons.calls[2];
+    assert.equal(await visit(missing), undefined);
+    assert.ok(late.signal.aborted);
+    assert.equal(await visit(sparse), row);
+    const restored = icons.calls[3];
+    await restored.answer();
+    await late.answer();
+    assert.equal(late.image.releases, 1);
+    assert.equal(icons.current.page, restored.image);
+    assert.equal(icons.current.results.get(row), small.image);
+    assert.deepEqual(icons.calls.map(call => call.target), [128, 64, 128, 128]);
+    assert.equal(c.calls.length, 1);
+    assert.deepEqual(s.calls.map(call => call.method), ["List", "Look", "Look", "Look", "Look", "Look"]);
+  });
+}
+
 test("a refresh retires completed and pending catalogs before a same-path List replaces them", async t => {
   const s = await session(t, useStoreInventory);
   const c = catalogSession(t);
