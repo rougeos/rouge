@@ -139,6 +139,7 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
 
   // It starts afresh as its surface loses the keyboard, which it does each time it goes off the screen.
   // That word comes after the last letters typed; the feed's "closed" can be here before them.
+  // Closed and opened again in under 100 ms, the letters of before can still stand: nobody is that quick.
   const surface = useContext(SurfaceContext);
   useLayoutEffect(
     () => (surface ? addWindowSignalListener(({ kind }) => kind === "blur" && setState(START), surface) : undefined),
