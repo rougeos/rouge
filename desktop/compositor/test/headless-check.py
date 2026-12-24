@@ -2235,6 +2235,22 @@ def app_states(renderer, target, work):
         expect(told == {"a sandboxed app": (True, None), "another app": (True, (0, True, "opening"))}, f"an app in a sandbox names nobody, another does: {told}")
         comes(lambda: app(SLIDES), None, 3)
 
+        # Nor does a token that names nobody end the launch of the app that it says: used on a window
+        # that is shown, and on one that shows later.
+        talk2 = client(None, dict(plain, WAYLAND_DISPLAY=b.path))
+        talk2("toplevel 200 140 aa3355 nobuffer")
+        launch(SLIDES)
+        ok, r = comes(lambda: app(SLIDES), (0, True, "opening"), 1)
+        talk("activate " + talk(f"token none {SLIDES}").split()[-1])
+        ok2, r2 = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
+        talk2("activate " + talk2(f"token none {SLIDES}").split()[-1])
+        talk2("redraw")
+        ok3, r3 = comes(lambda: app(TALK), (2, True, None), 1)
+        ok4, r4 = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
+        expect(ok and ok2 and ok3 and ok4, f"an app in a sandbox ends no other's launch by naming it, with a window that is shown: {r}, {r2}; and one that shows then: {r3}, {r4}")
+        gone(talk2)
+        comes(lambda: app(SLIDES), None, 3)
+
         # Whether it answers, asked by the piece alone.
         term("freeze")
         ok, r = stays(lambda: app(TERM), (1, True, None), PING + 0.5)

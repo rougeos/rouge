@@ -2988,7 +2988,6 @@ impl XdgShellHandler for Comp {
     /// says whether a program is its unit's app (apps.rs).
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
         self.feed_changed(surface.wl_surface());
-        self.feed_apps();
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {

@@ -320,11 +320,6 @@ impl Comp {
         Told { apps: apps.into_values().collect(), programs: programs.into(), focus: focus.and_then(who).cloned() }
     }
 
-    /// Whether a title of that surface's client is one that the piece is told.
-    pub fn is_by_itself(&self, s: &WlSurface) -> bool {
-        s.client().is_some_and(|c| matches!(self.seen().of.get(&c.id()), Some(Which::Program(_))))
-    }
-
     /// What the piece said: a press on an app's icon or menu, its open list,
     /// or a Force Quit.
     pub fn apps_said(&mut self, said: BTreeSet<Say>) {

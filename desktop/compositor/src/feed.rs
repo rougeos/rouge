@@ -951,13 +951,15 @@ impl Comp {
     }
 
     /// A window's title or app id changed: a line only if it has the focus,
-    /// asks for attention under another app id, or is of a program that is told
-    /// by its title.
+    /// asks for attention under another app id, or says something else of the
+    /// apps (apps.rs). Whether it does is seen as the line is worked out, once
+    /// however many changes come, and not for each.
     pub fn feed_changed(&mut self, surface: &WlSurface) {
         self.feed_attention();
-        if self.feed.focus.as_ref() == Some(surface) || (self.feed.conns.values().any(|c| c.apps) && self.is_by_itself(surface)) {
+        if self.feed.focus.as_ref() == Some(surface) {
             self.feed_update();
         }
+        self.feed_apps();
     }
 
     /// What `s` belongs to: a mapped toplevel (itself, its subsurface's
