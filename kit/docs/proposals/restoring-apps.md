@@ -173,13 +173,20 @@ of them 2976 by 1956 pixels, the size of a large one:
 
 - The lock screen, and anything of the desktop's own. Only apps' windows are.
 - Menus, dialogs, a chooser, Quick Look: what does not come back has no picture (below).
+- **A window that its app has left out of the return.** Once an app has given one of its windows a name, a window
+  without one is not coming back, and has neither picture nor frame. This holds for any app that speaks the
+  protocol of the next section. A browser that does would leave its private windows unnamed **(A)**.
+- Of an app that names nothing, one window at most is pictured: the one whose place is kept. Whether the
+  compositor can tell there that a window is a private one is being measured (T1139). If it can, that window is
+  passed over, and the place and the picture are those of the last ordinary one.
 - **A window that asks not to be captured.** There is one word for it, which a screen recording and a screenshot
   heed too: a prop of `<Window>`, told to the compositor by our window protocol. Neither exists yet, and it is
-  built once, with whichever of the two comes first.
+  built once, with whichever of the two comes first (T1139 designs it).
 - **A window with a password field in it.** The framework says the same word for the window by itself, for as long
   as such a field is in it. A picture taken before is deleted then.
-- **An app of another maker cannot say it:** no public protocol has such a word that we know of **(A)**. The
-  owner's answer makes no exception for them, so their windows are pictured, a browser's private window and a
+- **An app of another maker cannot say it.** There is no agreed Wayland protocol for it, only a proposal that is
+  not merged. The marks that KDE, niri and Hyprland have are set by the person or in a settings file, not by the
+  app **(W)**. The owner's answer makes no exception for them, so their windows are pictured, a browser's private window and a
   password manager's too.
   - An app in a sandbox cannot read the pictures. A program outside one can, as it can the rest of the person's
     folder.
