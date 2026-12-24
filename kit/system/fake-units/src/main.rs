@@ -12,6 +12,10 @@
 //!   "result":"success","code":0,"status":0}`: a unit is so now, and it says so;
 //! - `{"removed":"app-…"}`: the unit has gone, and it says so;
 //! - `{"forged":{…}}`: another connection than the manager's says a change, in the same words;
+//! - `{"reloads":[…]}`: it reads its files anew, and says so in the real one's order (from its source,
+//!   not recorded): `Reloading` with true, that each unit has gone, that each it has again is new, and
+//!   `Reloading` with false. The steps in it, a unit's or `removed`, come to be meanwhile, and nothing
+//!   is said of them;
 //! - `{"refuses":"Stop"}`: it refuses that call from now on; `{"refuses":null}` ends it;
 //! - `{"holds":true}`: it answers no call until `{"holds":false}`;
 //! - `{"leaves":true}`: it gives up its name; `{"leaves":false}` takes it again.
@@ -108,6 +112,25 @@ impl Units {
             self.all.remove(unit);
             if self.is_subscribed {
                 conn.emit_signal(None::<BusName>, ROOT, MANAGER, "UnitRemoved", &(unit, path_of(unit))).await?;
+            }
+        } else if let Some(meanwhile) = step["reloads"].as_array() {
+            if self.is_subscribed {
+                conn.emit_signal(None::<BusName>, ROOT, MANAGER, "Reloading", &true).await?;
+                for unit in self.all.keys() {
+                    conn.emit_signal(None::<BusName>, ROOT, MANAGER, "UnitRemoved", &(unit, path_of(unit))).await?;
+                }
+            }
+            for step in meanwhile {
+                match step["removed"].as_str() {
+                    Some(unit) => drop(self.all.remove(unit)),
+                    None => drop(self.all.insert(text(step, "unit").to_string(), step.clone())),
+                }
+            }
+            if self.is_subscribed {
+                for unit in self.all.keys() {
+                    conn.emit_signal(None::<BusName>, ROOT, MANAGER, "UnitNew", &(unit, path_of(unit))).await?;
+                }
+                conn.emit_signal(None::<BusName>, ROOT, MANAGER, "Reloading", &false).await?;
             }
         } else if step["leaves"] == json!(true) {
             conn.release_name(NAME).await?;
