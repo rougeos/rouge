@@ -21,8 +21,12 @@
 //! ([`drawn_in`]), and its shadow, that line and its buttons follow (T812). A compositor whose
 //! protocol is older than the request is not told, and draws light's.
 //!
-//! A window with the compositor's own frame tells it one thing, once the app has said so for the
-//! first time: which of its buttons do nothing ([`controls_said`]).
+//! A window drawn busy says so, with the frame that has the busy layer and until the first without it
+//! ([`drawn_in`]): the compositor, which finds the app not answering a little later, then draws nothing
+//! of its own over it, and still sends its closes (T662).
+//!
+//! A window with the compositor's own frame tells it only these, from the first time there is something
+//! to tell: which of its buttons do nothing ([`controls_said`]), and that it is drawn busy.
 //!
 //! The requests take effect with the window's next commit, which is that frame's own: a window that
 //! turns dark is never shown with light's shadow for a frame, nor a bar that moved with its old
@@ -55,9 +59,10 @@ const RECTS_MAX: usize = 64;
 
 /// The windows are opened for our compositor's shape (the probe found the protocol).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
-/// The app has said that a button of a window of its does nothing ([`controls_said`]). From then on
-/// a window with the compositor's own frame has a shape object too, for that alone.
-static SAID_OFF: AtomicBool = AtomicBool::new(false);
+/// The app has said that a button of a window of its does nothing ([`controls_said`]), or a window was
+/// drawn busy. From then on a window with the compositor's own frame has a shape object too, for these
+/// alone.
+static HAS_WORD: AtomicBool = AtomicBool::new(false);
 
 /// What a drawn node is to the shape.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -79,6 +84,8 @@ struct Made {
     radius: Cell<Option<(NodeId, f32)>>,
     /// The appearance its view was last built in ([`drawn_in`]).
     is_dark: Cell<bool>,
+    /// The busy layer was in that view.
+    is_busy: Cell<bool>,
     /// Something was told just before the frame being handed over ([`frame_ready`]).
     #[cfg(target_os = "linux")]
     is_told: Cell<bool>,
@@ -112,7 +119,7 @@ pub(crate) fn active() -> bool {
 /// answers. Told with a frame, as the rest is, and this may be all that changed: one is asked for.
 pub(crate) fn controls_said(said: kit_core::protocol::WindowControls, tx: &mut rune::Tx) {
     if !(said.closable && said.minimizable) {
-        SAID_OFF.store(true, Ordering::Relaxed);
+        HAS_WORD.store(true, Ordering::Relaxed);
     }
     if is_told() {
         tx.after_presented(|_h: &mut Host, _o, _tx: &mut rune::Tx| {});
@@ -121,7 +128,7 @@ pub(crate) fn controls_said(said: kit_core::protocol::WindowControls, tx: &mut r
 
 /// Whether the compositor is told anything of a window.
 fn is_told() -> bool {
-    active() || (cfg!(target_os = "linux") && SAID_OFF.load(Ordering::Relaxed))
+    active() || (cfg!(target_os = "linux") && HAS_WORD.load(Ordering::Relaxed))
 }
 
 /// Before the window opens: whether the compositor offers the shape protocol, for a window opened
@@ -235,10 +242,15 @@ pub(crate) fn rim(slot: Slot, cx: &rune::Cx<Host>, dark: bool) -> Option<El> {
     Some(line.border(kit_core::theme::WINDOW_RIM_WIDTH, crate::paint::cv(&kit_core::theme::window_rim(), dark)).motion(rune::Spring::NONE).inert())
 }
 
-/// The appearance the window's view is being built in: the compositor is told with the frame that
-/// draws it, as with the rest of the shape.
-pub(crate) fn drawn_in(slot: Slot, dark: bool) {
-    of(slot).is_dark.set(dark);
+/// The appearance the window's view is being built in, and whether with the busy layer: the compositor
+/// is told with the frame that draws it, as with the rest of the shape.
+pub(crate) fn drawn_in(slot: Slot, dark: bool, is_busy: bool) {
+    let made = of(slot);
+    made.is_dark.set(dark);
+    made.is_busy.set(is_busy);
+    if is_busy {
+        HAS_WORD.store(true, Ordering::Relaxed);
+    }
 }
 
 /// After the window's tree is built: forget the nodes that left it.
@@ -267,6 +279,8 @@ pub(crate) struct Declared {
     /// The buttons that do nothing now (window.rs, `controls`), drawn disabled.
     pub is_close_off: bool,
     pub is_minimize_off: bool,
+    /// Whether the window is drawn busy.
+    pub is_busy: bool,
 }
 
 /// The shape of the tree as last drawn. `last` is what was told before: a controls node hidden
@@ -274,10 +288,11 @@ pub(crate) struct Declared {
 fn current(slot: Slot, last: Option<&Declared>) -> Declared {
     let may = crate::window::controls(slot);
     let (is_close_off, is_minimize_off) = (!may.closable, !may.minimizable);
-    if !active() {
-        return Declared { is_close_off, is_minimize_off, ..Declared::default() };
-    }
     let made = of(slot);
+    let is_busy = made.is_busy.get();
+    if !active() {
+        return Declared { is_close_off, is_minimize_off, is_busy, ..Declared::default() };
+    }
     let parts: Vec<(Part, [f32; 4])> = made.parts.borrow().values().map(|(p, l)| (*p, l.get())).collect();
     let shown = |r: &[f32; 4]| r[2] > 0.0 && r[3] > 0.0;
     let mut controls = None;
@@ -330,7 +345,7 @@ fn current(slot: Slot, last: Option<&Declared>) -> Declared {
             Some(rects)
         }
     };
-    Declared { radius: radius(slot), controls, region, dark: made.is_dark.get(), is_close_off, is_minimize_off }
+    Declared { radius: radius(slot), controls, region, dark: made.is_dark.get(), is_close_off, is_minimize_off, is_busy }
 }
 
 thread_local! {
@@ -393,6 +408,7 @@ pub(crate) fn report(slot: Slot) -> serde_json::Value {
             "dark": d.dark,
             "controls": d.controls.map(|(x, y)| [x, y]),
             "disabled": disabled,
+            "busy": d.is_busy,
             "region": d.region.map(|r| r.iter().map(|(add, x, y, w, h)| serde_json::json!([if *add { "add" } else { "sub" }, x, y, w, h])).collect::<Vec<_>>()),
         });
     }
@@ -464,7 +480,7 @@ mod wl {
         wayland_scanner::generate_client_code!("../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
     }
     use proto::rouge_window_shape_manager_v1::RougeWindowShapeManagerV1;
-    use proto::rouge_window_shape_v1::{Appearance, Control, RougeWindowShapeV1};
+    use proto::rouge_window_shape_v1::{Appearance, Control, OwnMark, RougeWindowShapeV1};
 
     /// The XML as an input of this file, so a change to it rebuilds the crate.
     const _PROTOCOL: &[u8] = include_bytes!("../../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
@@ -629,6 +645,9 @@ mod wl {
             if last.map_or((false, false), off) != off(&d) {
                 self.set_disabled(&d);
             }
+            if last.is_some_and(|l| l.is_busy) != d.is_busy {
+                self.set_mark(&d);
+            }
             if last.map(|l| l.controls) != Some(d.controls) {
                 match d.controls {
                     Some((x, y)) => self.shape.set_controls(x, y),
@@ -639,6 +658,7 @@ mod wl {
                         self.shape.set_corner_radius(d.radius);
                         self.set_appearance(d.dark);
                         self.set_disabled(&d);
+                        self.set_mark(&d);
                         self.set_region(&d.region);
                         self.told = Some(d);
                         let _ = self.conn.flush();
@@ -660,6 +680,14 @@ mod wl {
             if self.shape.version() >= 3 {
                 let bit = |is_off: bool, control: Control| if is_off { control as u32 } else { 0 };
                 self.shape.set_disabled_controls(bit(d.is_close_off, Control::Close) | bit(d.is_minimize_off, Control::Minimize));
+            }
+        }
+
+        /// For a compositor that knows it: an older one darkens the window once more, and does not send its
+        /// close while it finds the app not answering.
+        fn set_mark(&self, d: &Declared) {
+            if self.shape.version() >= 4 {
+                self.shape.set_own_mark(if d.is_busy { OwnMark::NotAnswering } else { OwnMark::None });
             }
         }
 
@@ -696,7 +724,7 @@ mod wl {
         if let Some(older) = std::env::var("KIT_TEST_SHAPE_VERSION").ok().and_then(|v| v.parse().ok()) {
             return older;
         }
-        3
+        4
     }
 
     /// In the behaviour checks' build only: with KIT_TEST_SHAPE_FAILS, the objects of the process's
@@ -763,6 +791,7 @@ mod wl {
         d.dark &= version >= 2;
         d.is_close_off &= version >= 3;
         d.is_minimize_off &= version >= 3;
+        d.is_busy &= version >= 4;
         shaped.tell(d)
     }
 

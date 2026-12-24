@@ -1,0 +1,95 @@
+diff --git a/changelog/unreleased/2026-12-23-ping-hook.md b/changelog/unreleased/2026-12-23-ping-hook.md
+new file mode 100644
+index 0000000000..736b19dc6c
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-ping-hook.md
+@@ -0,0 +1 @@
++- **An app can answer the compositor's ping itself, later and from any thread (`rune_window::platform::wayland::set_ping_hook`).** The event loop answered `xdg_wm_base.ping` as it read it, so an app whose own work runs on another thread was seen as responding for as long as its windows could be drawn, however long that work had been stuck. With a hook each ping comes as a `WaylandPing`, which the app answers once its work has gone on; dropped, it is never answered. Without one nothing changes. A native popup's own connection still answers at once.
+diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
+index 3e09de0a5f..ca34fbf12d 100644
+--- a/crates/rune-window/src/platform/wayland.rs
++++ b/crates/rune-window/src/platform/wayland.rs
+@@ -83,6 +83,44 @@ pub struct WaylandWindowAttributes {
+     pub instance_name: Option<String>,
+ }
+ 
++/// The compositor's question whether this app still answers (`xdg_wm_base.ping`), kept to be answered
++/// later: see [`set_ping_hook`].
++///
++/// Dropped without [`answer`](Self::answer), it is never answered, and the compositor may show the
++/// app's windows as not responding.
++pub struct WaylandPing(Box<dyn FnOnce() + Send>);
++
++impl WaylandPing {
++    /// `answer` sends the pong.
++    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "redox")), any(feature = "wayland", feature = "wayland-core")))]
++    pub(crate) fn new(answer: impl FnOnce() + Send + 'static) -> Self {
++        Self(Box::new(answer))
++    }
++
++    /// Tells the compositor that the app answers. From any thread, and sent at once.
++    pub fn answer(self) {
++        (self.0)();
++    }
++}
++
++/// What the app set with [`set_ping_hook`].
++static PING_HOOK: std::sync::Mutex<Option<fn(WaylandPing)>> = std::sync::Mutex::new(None);
++
++/// Hands each of the compositor's pings to `hook` instead of answering it: for an app whose work runs
++/// on another thread than its windows, and which answers once that work has gone on. `None`, as at the
++/// start, answers each at once from the event loop.
++///
++/// The hook runs on the event loop's thread, inside the dispatch of the display's events: it must not
++/// block. A ping of the compositor on a connection of a native popup's own is still answered at once.
++pub fn set_ping_hook(hook: Option<fn(WaylandPing)>) {
++    *PING_HOOK.lock().unwrap_or_else(|e| e.into_inner()) = hook;
++}
++
++#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "redox")), any(feature = "wayland", feature = "wayland-core")))]
++pub(crate) fn ping_hook() -> Option<fn(WaylandPing)> {
++    *PING_HOOK.lock().unwrap_or_else(|e| e.into_inner())
++}
++
+ /// Wayland-specific builders on [`WindowAttributes`].
+ pub trait WindowAttributesExtWayland {
+     /// Sets the Wayland application ID (`general`) and optional instance name.
+diff --git a/crates/rune-window/src/unix/wayland/dispatch.rs b/crates/rune-window/src/unix/wayland/dispatch.rs
+index f5c1e22f4f..e0567deb18 100644
+--- a/crates/rune-window/src/unix/wayland/dispatch.rs
++++ b/crates/rune-window/src/unix/wayland/dispatch.rs
+@@ -35,6 +35,7 @@ use rune_wayland::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};
+ use rune_wayland::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
+ 
+ use crate::event::WindowEvent;
++use crate::platform::wayland::{WaylandPing, ping_hook};
+ use crate::window::ActivationToken;
+ 
+ use super::state::{ActivationTokenData, WaylandState, WindowObjectData};
+@@ -247,12 +248,23 @@ impl Dispatch<XdgWmBase, ()> for WaylandState {
+         proxy: &XdgWmBase,
+         event: xdg_wm_base::Event,
+         _data: &(),
+-        _conn: &Connection,
++        conn: &Connection,
+         _qh: &QueueHandle<Self>,
+     ) {
+-        if let xdg_wm_base::Event::Ping { serial } = event {
++        let xdg_wm_base::Event::Ping { serial } = event else {
++            return;
++        };
++        let Some(hook) = ping_hook() else {
+             proxy.pong(serial);
+-        }
++            return;
++        };
++        let (wm_base, conn) = (proxy.clone(), conn.clone());
++        hook(WaylandPing::new(move || {
++            wm_base.pong(serial);
++            // Not left to the loop's next turn: it may be asleep, and the answer comes from any
++            // thread. What a full socket does not take now goes with the loop's next flush.
++            let _ = conn.flush();
++        }));
+     }
+ }
+ 

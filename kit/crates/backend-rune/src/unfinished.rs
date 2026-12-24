@@ -23,8 +23,9 @@ use crate::host::{Host, Slot};
 use crate::windows;
 
 /// How long the app may take to reach the question. A quit asked again after that ends an app that
-/// has not: it is stuck, and could never answer.
-const TAKES_UP_WITHIN: Duration = Duration::from_secs(2);
+/// has not: it is stuck, and could never answer. The compositor calls an app stuck after as long
+/// (its `PING_DELAY`).
+const TAKES_UP_WITHIN: Duration = Duration::from_secs(3);
 
 /// The last question put to the app: when, and the count of what it had been sent by then.
 struct Asked {

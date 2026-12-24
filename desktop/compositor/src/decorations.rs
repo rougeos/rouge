@@ -548,7 +548,8 @@ impl Comp {
         }
         let Some(tl) = w.toplevel().cloned() else { return true };
         match held.part {
-            CLOSE if !self.answering(&w) => {
+            // What draws a window that shows it by itself can still close it (T662).
+            CLOSE if !self.answering(&w) && !self.shows_not_answering(&w) => {
                 tracing::info!("close: window {} is not answering: not closed (Force Quit is to come)", held.window);
             }
             // Held since the press.

@@ -93,7 +93,8 @@
 //! `test_pinch` (fingers that spread, close or turn, the same way),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
-//! keyboard on a window, mapped or not: the feed's check), `test_keys_held`
+//! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
+//! client asked whether it answers, mapped or not), `test_keys_held`
 //! (the keyboard held by something that is no menu, T890), `test_lookup`
 //! (what is under the pointer found the quick way and the long one, over the
 //! whole output, T1039) and `bench`
@@ -317,6 +318,9 @@ enum Request {
     /// The keyboard put on a window's surface, mapped or not (the feed's
     /// check, T431): what no request of a client can do.
     TestFocus { id: u64 },
+    /// The client of a window, mapped or not, asked whether it answers (`ping_window`): an app that is
+    /// still opening has nothing to act on.
+    TestPing { id: u64 },
     /// An activation token for a press made here, as the person's own start
     /// of an app gives one (activation.rs). Headless only, with or without
     /// the test input: the check's clients open their windows with it.
@@ -1051,6 +1055,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
+            | Request::TestPing { .. }
             | Request::TestKeysHeld { .. }
             | Request::TestIdle
             | Request::TestUnits { .. }
@@ -1322,6 +1327,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
                     let kb = state.seat.get_keyboard().unwrap();
                     kb.set_focus(state, Some(s), serial);
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such window"}),
+            }
+        }
+        Request::TestPing { id } => {
+            let w = state.space.elements().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
+            match w {
+                Some(w) => {
+                    state.ping_window(&w);
                     json!({"ok": true})
                 }
                 None => json!({"ok": false, "error": "no such window"}),

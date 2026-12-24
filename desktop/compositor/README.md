@@ -701,7 +701,9 @@ shares no build with the renderer.
   client sees no press), the place of the compositor's own close, minimize and zoom buttons,
   drawn above the content and hit before it, and whether it is drawn light or dark (version 2,
   T812): the painter is asked for the window's shadow, line, buttons and bar in that appearance,
-  and what is made in code in their place follows it. All apply at the toplevel's commit, relative to
+  and what is made in code in their place follows it. It also says which buttons are drawn disabled
+  (version 3, T858), and that the window shows by itself that its app does not answer (version 4,
+  T662): both in [docs/window-frames.md](docs/window-frames.md). All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
   region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
@@ -710,9 +712,9 @@ shares no build with the renderer.
   is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
   the resize band around its outline, at its own radius (below, "Where a window resizes").
   Maximized: no radius or shadow, the buttons and the drag region still work; fullscreen: none of them. A window with a server frame ignores its shape,
-  but for the appearance, which its bar and shadow follow. The
+  but for the appearance, which its bar and shadow follow, the disabled buttons and its own mark. The
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
-  than 64 rectangles, an appearance that is neither, a second shape object, a request after the
+  than 64 rectangles, an appearance, a control or a mark that is none of its own, a second shape object, a request after the
   toplevel is gone) are protocol
   errors, logged in one line.
 - **The material: a blur behind a surface** (task T530, D226's look; `rouge_material_v1` in
@@ -2224,7 +2226,11 @@ takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in 
 copy of the spinner's cell a frame, and the frame time. Then the second pass's: the first press
 after the timeout is the frame's (a popup grab, a drag and drop), the keyboard back on the popup's
 toplevel, a popup made while stuck dismissed, a move asked while stuck refused, a ping whose bind
-is destroyed, a client gone before its timeout, a stuck shaped window's close under its popup. Then a new window's first place (T299,
+is destroyed, a client gone before its timeout, a stuck shaped window's close under its popup. Then a
+window that shows by itself that its app does not answer (T662): one that says it always and answers
+is as any other; once it does not answer, no layer and no spinner of ours, its close sent, and the
+rest as before; with the word taken back, from that commit on, our layer and a close that is not sent;
+one that stops altogether after it said so; and the same in our frame. Then a new window's first place (T299,
 `first_place`), under a bottom strip with an exclusive zone: windows that fit are not resized, and
 each one's whole frame, bar included, is inside the usable area as the cascade goes on; one too
 tall or too wide is shown at once at the area's top left, 8 points in, asked for the fitted size

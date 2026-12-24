@@ -61,7 +61,7 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   - `close.plain`: the close of the one window of an app that ends with it asks too, and the window
     stays; `close.command`: its Close Window command closes as the person does.
   - `ended`: SIGTERM does not ask: `closing` `ended`, 0.
-  - `stuck`: an app that has not reached the question after 2 s ends at the next close.
+  - `stuck`: an app that has not reached the question after 3 s ends at the next close.
   - `handover`: a kept app answers its window's close with another `<Window>`: the window on sway is
     the same one throughout, with the new content. `handover.none`: it answers with none, and the
     window goes. `handover.ignored`: it does not answer, and the window goes within a second, the app
@@ -861,7 +861,7 @@ def work_on_sway(work):
         sway_close(s.pid)
         time.sleep(1.0)
         sway_close(s.pid)
-        time.sleep(1.5)
+        time.sleep(2.5)
         stayed = s.alive() and window_rect(s.pid) is not None
         sway_close(s.pid)
         code = s.ended(2)

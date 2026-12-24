@@ -278,8 +278,8 @@ says which reason applied to each.
 against the build's 4m17s on `main`'s run 50978377463, so no time to a verdict, and about 1.6
 runner-minutes a run). It hands the binary to `behaviour-2`, the shard that holds every part that
 runs under it (`painter`, `shape`, `patches`, `focus-at-start`, `session-start`, `scroll-points`,
-`window-size`, `flick`, `closing`). The job `compositor (x86_64)` does the same for the x86_64 jobs, in
-every run that has them (T990; until then those parts were UNJUDGED there). Every test job leaves
+`window-size`, `flick`, `closing`, `answering`). The job `compositor (x86_64)` does the same for the
+x86_64 jobs, in every run that has them (T990; until then those parts were UNJUDGED there). Every test job leaves
 `required` beside it, so a part that needs it and finds none fails, on both. A branch that changes
 only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
 the changed compositor on `main`.
@@ -578,6 +578,10 @@ compositor and is in shard 2; without the binary it is UNJUDGED. Its script runs
 `list-top` (T874: a list shown with one row first in view), `long-press` (T872: a press held still,
 by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
 hosted runner) are in shard 1.
+`answering` (T662: an app whose code is stuck, loading, slow or ended, as our compositor finds it; its ping
+waits 1.5 s there, not 3) took 28 s on a hosted arm64 runner (gh-51466206654), its two apps built. It
+needs the compositor and is in shard 2.
+
 `description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
 runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
 

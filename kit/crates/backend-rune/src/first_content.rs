@@ -130,6 +130,8 @@ pub(crate) fn set_holds(holds: bool) {
 /// A window is made held, at the app's start or later.
 pub(crate) fn window_made(slot: Slot) {
     if !HOLDS.load(Ordering::Relaxed) {
+        #[cfg(target_os = "linux")]
+        crate::ping::window_shown();
         return;
     }
     let window = OPENINGS.fetch_add(1, Ordering::Relaxed) + 1;
@@ -298,6 +300,8 @@ fn release(slot: Slot, window: u64) {
         Some(is_fitted)
     });
     let Some(is_fitted) = released else { return };
+    #[cfg(target_os = "linux")]
+    crate::ping::window_shown();
     crate::launches::trace_first("release");
     let Some(app) = windows::of_slot(slot) else { return };
     if is_fitted {

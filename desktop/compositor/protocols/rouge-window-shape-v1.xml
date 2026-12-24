@@ -2,7 +2,7 @@
 <protocol name="rouge_window_shape_v1">
   <copyright>SPDX-License-Identifier: MIT</copyright>
 
-  <interface name="rouge_window_shape_manager_v1" version="3">
+  <interface name="rouge_window_shape_manager_v1" version="4">
     <description summary="a window's shape, for the frame the compositor keeps around it">
       Offered to every client. It describes only the client's own window: how round
       its corners are, where a press moves it, where the compositor puts its own
@@ -47,6 +47,10 @@
         compositor's own drawings for this window change (its shadow, the line
         outside its edge, its buttons, its title bar). A value that is neither is
         a protocol error (bad_appearance).
+      - Say that it shows that its app does not answer when it does not
+        (set_own_mark): its own window is then not darkened while it does not
+        answer, and gets the close that the user asks for. What it held of the
+        user's input is taken back as from any other.
     </description>
     <request name="destroy" type="destructor">
       <description summary="the manager goes; shape objects made from it stay"/>
@@ -68,13 +72,14 @@
     </enum>
   </interface>
 
-  <interface name="rouge_window_shape_v1" version="3">
+  <interface name="rouge_window_shape_v1" version="4">
     <enum name="error">
       <entry name="bad_radius" value="0" summary="a radius above 32 points"/>
       <entry name="too_complex" value="1" summary="a drag region of more than 64 rectangles"/>
       <entry name="gone" value="2" summary="a request after its toplevel was destroyed"/>
       <entry name="bad_appearance" value="3" summary="an appearance that is neither light nor dark" since="2"/>
       <entry name="bad_control" value="4" summary="a control that is neither close nor minimize" since="3"/>
+      <entry name="bad_mark" value="5" summary="a mark that is neither none nor not_answering" since="4"/>
     </enum>
     <enum name="appearance" since="2">
       <entry name="light" value="0" summary="dark ink on a light window"/>
@@ -170,6 +175,31 @@
         on its own window.
       </description>
       <arg name="controls" type="uint" summary="a sum of control entries"/>
+    </request>
+
+    <!-- Version 4. -->
+
+    <enum name="own_mark" since="4">
+      <description summary="what a window shows of its own app"/>
+      <entry name="none" value="0" summary="nothing: it is drawn as ever"/>
+      <entry name="not_answering" value="1" summary="it shows that its app does not answer"/>
+    </enum>
+
+    <request name="set_own_mark" since="4">
+      <description summary="the window shows by itself that its app does not answer">
+        For a client that draws its window on another thread than its app's code
+        runs on. While that code is stuck it can still draw, and shows it, and it
+        leaves the compositor's pings unanswered until the code goes on. Sent with
+        the frame that shows it, and none again with the one that no longer does.
+        None is the default.
+
+        It says something only while the client does not answer the pings. The
+        compositor then draws nothing over the window, which would be shown stuck
+        twice, and a press on its close button sends xdg_toplevel.close: what
+        draws the window can still close it. Everything else is as for any client
+        that does not answer. For the frame the compositor gives a window too.
+      </description>
+      <arg name="mark" type="uint" enum="own_mark"/>
     </request>
   </interface>
 </protocol>

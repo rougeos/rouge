@@ -1,7 +1,7 @@
 # An app that is opening, does not answer, or quit by a fault (T662)
 
-**Status: a design, accepted by the kit coordinator on 2026-12-23. Nothing of it is built.** Three questions
-at the end are the owner's. The owner, that day: "You're right that we need a mechanism to show an app that hangs in the dock."
+**Status: a design, accepted by the kit coordinator on 2026-12-23. Its first step is built** ("How it is
+built", below), and nothing else. Three questions at the end are the owner's. The owner, that day: "You're right that we need a mechanism to show an app that hangs in the dock."
 
 How claims are marked: **(R)** read in our code or the renderer's; **(S)** read in a public
 specification or manual; **(A)** assumed, not tried.
@@ -51,11 +51,11 @@ being started, and the protocol has this for "a visual hint about what applicati
 ### 2. The ping reaches the app's code
 
 The compositor already asks a client whether it answers, when the person acts on its window, and marks
-it after 3 s **(R)**. Our apps answer from the drawing thread, which is free while the app's code is
-stuck. So the mark never comes, and only the window's own busy layer shows it.
+it after 3 s **(R)**. Our apps answered from the drawing thread, which is free while the app's code is
+stuck. So the mark never came, and only the window's own busy layer showed it.
 
-**The change:** the framework keeps the ping and answers it once the app's code has taken an event sent
-after it. It counts this already, for the busy layer (`busy.rs`: `sent`, `pong`) **(R)**.
+**The change, built** ([threads.md](../threads.md), "The compositor's ping")**:** the framework keeps the ping
+and answers it once the app's code has taken an event sent after it.
 
 - **Any turn of the code counts.** An app that works through a long queue answers.
 - **Until its first window has shown, the framework answers for the app.** Loading is not hanging. An
@@ -63,7 +63,7 @@ after it. It counts this already, for the busy layer (`busy.rs`: `sent`, `pong`)
 - **An app whose code has ended is no longer answered for.** Its window is busy for good today.
 - Nothing new is sent and no rule of the protocol changes. Under another compositor our apps are then
   judged as others are.
-- The renderer answers the ping itself (`dispatch.rs`) **(R)**: it needs a hook, one commit on our fork.
+- The renderer hands the ping over through a hook, one commit on our fork.
 
 **The compositor asks at three more moments**, all of them the person's: a launch of an app that runs,
 a press on its icon or its menu, and once a second while a list of apps to force quit is open. It never
@@ -72,8 +72,8 @@ someone wants something of it.
 
 **Two layers, one shown.** Our window darkens itself at 1 s; the compositor would add its own at 3 s.
 The window says in our private protocol (`rouge_window_shape_v1`), with the frame that has the layer,
-that it shows it. The compositor then leaves out its own layer and does the rest: the window moves from
-anywhere, and takes no input. If the drawing thread hangs too, nothing was said and the compositor draws.
+that it shows it (`set_own_mark`). The compositor then leaves out its own layer, still sends the close its
+button asks for, and does the rest: the window moves from anywhere, and takes no input. If the drawing thread hangs too, nothing was said and the compositor draws.
 
 **What follows for free:** a dialog of an app that hangs no longer holds the window under it. The
 compositor already lets go when a client is marked **(R)**, so the same planned for Files' dialogs in
@@ -83,6 +83,11 @@ the framework (T935) is not needed.
 
 Every app runs in a unit named after it. The manager says when a unit starts, that it is still starting,
 and how it ended **(S)**.
+
+- **It says so before it removes the unit,** also for the ones we make for a start, which go the moment they
+  fail. A crash and a status are told apart. Tried on the image.
+- **Only to who listens at that moment,** on a connection that stays open. So the desktop's one program
+  listens from its start, and an app that fails while that program is away gets no mark.
 
 | It ended by | Said |
 | --- | --- |
@@ -118,8 +123,7 @@ the same table later.
 | 10 s | taking long to open | the framework's own waits for an app to load and for its unit are 10 s **(R)**. Our first start on the image took about 0.8 s, so this leaves a slow machine room |
 | 2 s | from Force Quit to the kill | below |
 
-An app that does not take up the question before a quit (T858) is this state too, at the same 3 s. It is
-2 s in the code today and changes with step 1.
+An app that does not take up the question before a quit (T858) is this state too, at the same 3 s.
 
 ## Why a healthy app is not called hung
 
@@ -174,8 +178,11 @@ The same four states, from the same sources:
   "opening" to nothing after 10 s, and keep the dot.
 - **Not answering** is what its toolkit answers. X11 apps wait for Xwayland, which is not in the
   compositor yet.
-- **Quit unexpectedly** needs a unit that saw the app end. What a Flatpak's scope says after a crash is
-  not known **(A)**: a scope has no exit status of its own. To be tried on the image.
+- **Quit unexpectedly** needs a unit that saw the app end. For a Flatpak that is the unit of ours that ran it,
+  and never the scope Flatpak makes, which says that all went well after a crash and after a kill. A crash
+  inside comes out as a status, 128 and the signal's number: 139 for a bad memory access. It
+  counts as that signal. Tried on the image.
+  One started from elsewhere has only the scope, and nothing is said of how it ended.
 
 ## Force Quit
 
@@ -211,9 +218,10 @@ The menu bar shows it, in two places:
 
 - **The app in front does not answer:** its name says so, and a press on it offers Force Quit. The name
   takes no press today.
-- **An app with no window in front** that has been opening for 1 s, takes long, or quit unexpectedly: an
-  item of its own after the name, with its icon and the state in words, and the same menu. With several,
-  one item, and the menu has a row for each.
+- **An app with no window in front** that has been opening for 1 s, takes long, does not answer (Files, with no
+  window open), or quit unexpectedly: an item of its own beside the status items, where its coming and going
+  moves nothing. It has the app's icon and the state in words, and the same menu. With several, one item, and
+  the menu has a row for each.
 
 When the dock comes, the second goes. The look of both is a design round, in T780 or beside it.
 
@@ -221,8 +229,9 @@ When the dock comes, the second goes. The look of both is a design round, in T78
 
 Each step has its checks, and each check is seen to fail once.
 
-1. **The framework** (kit; one commit on the fork): the ping waits for the app's code, and the window says
-   that it shows its own layer. Checked: stuck, loading, slow but turning, code ended, two windows.
+1. **The framework, built** (kit; one commit on the fork; a small half in the compositor): the ping waits for the
+   app's code, and the window says that it shows its own layer. Checked: stuck, loading, slow but turning, code
+   ended, two windows. Not checked: an app with no window, which no compositor asks before step 2.
 2. **The compositor:** the app a token names, the three more moments to ask, its own lateness, the list on
    the feed, and the end of a single process on a piece's word. Read by both outside readers before it
    lands.
@@ -233,11 +242,9 @@ Each step has its checks, and each check is seen to fail once.
 
 T858's open point (an app that does not take up the question before a quit) waits for steps 1 and 4 only.
 
-**For the base system to try on the image, before step 3:**
-
-- whether the manager still tells how a unit ended when the unit is removed the moment it fails, as the
-  ones we make for a start are;
-- what the unit and the scope of a Flatpak say after a crash and after a kill.
+The base system tried on the image what step 3 rests on: how a unit's end is told, and what a Flatpak's says
+(both above). It also agreed to the rest of its part: the kill 2 s after Force Quit goes through the manager,
+and the memory guard tells the compositor before it pauses an app.
 
 ## For the owner
 
