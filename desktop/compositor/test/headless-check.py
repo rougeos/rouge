@@ -22743,18 +22743,21 @@ def material_move(renderer, target, work):
                   f"every blur made again (want ok, {int(gles)}, 1, 1, 0, over 20, at most {BOUND}): {seen} (change)")
             # What changes in every frame: a blur of the box a frame at most, as
             # with no wide picture.
-            spot.p.stdin.write("paced 100000 2500\n")
-            spot.p.stdin.flush()
-            time.sleep(0.3)
+            # (Each change sent by hand: a window wholly behind another is asked
+            # for a new frame once a second only.)
+            def plays(ways):
+                for k, at in enumerate(ways):
+                    spot(f"repaint xrgb ff{('c06020', '20c060')[k % 2]}")
+                    hand.to(at)
+            plays([(120, 80), (125, 82), (130, 84)])
             s0, f0, t0 = stats(), frames(ctl), time.monotonic()
-            hand.to((40, 40), (160, 110))
+            plays([(130 - 4 * k, 84 - k) for k in range(1, 25)])
             s1, f1, took = stats(), frames(ctl), time.monotonic() - t0
             hand.release()
-            said = spot.p.stdout.readline().strip()
             made, wide, n = s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"], f1 - f0
-            check(said.startswith("done") and n >= 10 and took / n < 0.05 and n // 2 <= made <= n + 1 and wide == 0,
-                  f"{name}: a window behind that draws in every frame of a drag: {made} blurs in {n} frames of {1000 * took / max(n, 1):.0f} ms, {wide} of them "
-                  f"wide (want none) ({said}) (plays)")
+            check(took / 24 < 0.09 and 24 <= made <= n and wide == 0,
+                  f"{name}: a window behind that changes at every step of a drag, 24 times, {1000 * took / 24:.0f} ms apart (want under 90): {made} blurs in "
+                  f"{n} frames (want 24 or more, one a frame at most), {wide} of them wide (want none) (plays)")
             gone(pr)
             if not gles:
                 return
@@ -24065,6 +24068,8 @@ STEP_SECONDS = {
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
     "materials": (38, 38),
+    # T1512: on a hosted arm64 runner (gh-51684779131).
+    "material_move": (38, 66),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
