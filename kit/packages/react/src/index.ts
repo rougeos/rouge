@@ -31,6 +31,7 @@ export { TemplateList } from "./templateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
 export { log, runtimeName, heapBytes, shellFeed, isWindowlessStart } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
+export { mayConfirm } from "./mayConfirm.ts";
 export { useDisplayScale } from "./displayScale.ts";
 export { addFieldListener } from "./focusedField.ts";
 export type { FieldEdit, FocusedField } from "./focusedField.ts";

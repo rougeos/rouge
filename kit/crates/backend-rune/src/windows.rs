@@ -765,6 +765,7 @@ fn gone(h: &mut Host) {
     // What a batch left it since it last took its share.
     let share = h.program.shares.borrow_mut().remove(&slot);
     unanswered(share.map(|s| s.effects).unwrap_or_default());
+    h.forget_inputs();
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::forget(slot);
     crate::shape::forget(slot);

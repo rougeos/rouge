@@ -4,6 +4,7 @@
 
 mod activation;
 mod app_scale;
+mod apps;
 mod awake;
 mod backend;
 mod clients;
@@ -95,8 +96,6 @@ struct Args {
     /// Whether surfaces' materials are blurred (blur.rs); off, clients are
     /// told so and draw their opaque form.
     material: bool,
-    /// Apps drawn smaller, by app id (app_scale.rs, a trial).
-    app_scales: Vec<(String, f64)>,
     wallpaper: wallpaper::Source,
 }
 
@@ -108,7 +107,6 @@ fn usage() -> ! {
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
-         \x20                       [--trial-app-scale APPID=F]...\n\
          \x20                       [--wallpaper gradient|none]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
@@ -118,8 +116,7 @@ fn usage() -> ! {
          Each --shell command is started as one of the shell's processes, on a\n\
          connection of its own; --shell-reserving, one that keeps space from windows.\n\
          --cursor-theme: our cursor theme's folder; a client's cursor that is one of its\n\
-         pictures is drawn as our cursor of that kind ({}=off: never).\n\
-         --trial-app-scale: the app with this id drawn at F of its size (0.5 to 1).",
+         pictures is drawn as our cursor of that kind ({}=off: never).",
         recognize::SWITCH
     );
     std::process::exit(2)
@@ -148,7 +145,6 @@ fn parse_args() -> Args {
         device: None,
         cursor_theme: None,
         material: true,
-        app_scales: Vec::new(),
         wallpaper: wallpaper::Source::Gradient,
     };
     let mut it = std::env::args().skip(1);
@@ -199,7 +195,6 @@ fn parse_args() -> Args {
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
             "--cursor-theme" => a.cursor_theme = Some(val().into()),
-            "--trial-app-scale" => a.app_scales.push(app_scale::parse(&val()).unwrap_or_else(|| usage())),
             "--material" => {
                 a.material = match val().as_str() {
                     "on" => true,
@@ -366,7 +361,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
                 tracing::warn!("dispatching clients: {e}");
             }
-            state.awake_left();
+            state.clients_left();
             Ok(PostAction::Continue)
         })
         .map_err(|e| e.to_string())?;
@@ -391,7 +386,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.max_texture = state.backend.max_texture();
     state.backend.round_program();
     state.material_global.set_drawn(args.material);
-    state.app_scales = args.app_scales;
+    state.scale_switch = Some(runtime.join("rouge-gtk-style"));
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     // The materials' fills follow it (fill.rs).
     state.set_tint(state.wallpaper.color);
@@ -400,8 +395,9 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         let _ = state.set_scale(1.0, None);
     }
     state.start_way(args.way);
-    // Where each window was: in the folder that the unit gives us (record.rs).
-    match record::folder(std::env::var_os("STATE_DIRECTORY").as_deref()) {
+    // Where each window was: in the folder that whoever starts us names, or, in a
+    // session, in our own (record.rs).
+    match record::folder(|name| std::env::var_os(name), notify.is_some()) {
         Some(dir) => state.sessions.start(screen, record::open(dir)),
         None => state.sessions.start(screen, Default::default()),
     }
@@ -418,6 +414,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         state.test_fault = std::env::var("ROUGE_COMPOSITOR_TEST_FAULT").ok();
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PING_MS").ok().and_then(|v| v.parse().ok()) {
             state.ping_delay = std::time::Duration::from_millis(ms);
+        }
+        // How long an app may be opening before it takes long (apps.rs, LATE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LATE_MS").ok().and_then(|v| v.parse().ok()) {
+            state.apps.late = std::time::Duration::from_millis(ms);
         }
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TOOLKIT_MS").ok().and_then(|v| v.parse().ok()) {
             state.toolkits.slow = std::time::Duration::from_millis(ms);

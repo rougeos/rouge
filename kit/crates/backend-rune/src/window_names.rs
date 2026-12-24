@@ -36,7 +36,7 @@ static KEPT_IN: OnceLock<Option<PathBuf>> = OnceLock::new();
 /// At the app's start, before its window, and after `shape::probe` has said which desktop it is.
 pub(crate) fn start(app_id: Option<&str>, holds: bool) {
     #[cfg(target_os = "linux")]
-    let folder = app_id.filter(|_| holds && crate::shape::active()).and_then(kit_core::app_folders::data);
+    let folder = app_id.filter(|_| holds && crate::shape::active()).and_then(kit_core::app_data::data);
     #[cfg(not(target_os = "linux"))]
     let folder = {
         let _ = (app_id, holds);

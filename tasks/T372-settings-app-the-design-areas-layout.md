@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T05:50Z
+updated: 2026-12-24T07:28Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: the sidebar's second line (compare); Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Wi-Fi & Network; Settings: Bluetooth & Printers; Settings: Screen; Settings: Desktop & Appearance; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Apps & Agents; Settings: an app's page; Settings: Privacy & Security; Settings: You & Accounts; Settings: Battery & Power; Settings: Storage & Backup; Settings: Updates & About; Settings: updating apps automatically; Settings: Language & Time; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -211,3 +211,7 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-24T00:45Z The automatic brightness row matches D300, and the map names what it reads from the power service: whether automatic can work, the saved value, and which of the two lights can follow the room.
   - Waiting with the rest of the next iteration.
 - 2026-12-24T05:50Z For the page with the switch for updates (from Apps, T1260): the Settings root makes one `appUpdates(appsService)` and gives it to every reader of `useAppUpdates`, so that one connection serves them all. The code comes with the batch that holds the apps service.
+- 2026-12-24T07:28Z Automatic brightness has its value on main now (T1137), and the design needs nothing more from it.
+  - The line under the switch reads "The screen and any keyboard light follow the light in the room.", true on every computer, so the source need not say which light follows.
+  - The map takes the row's rules from the source: no row where the computer cannot, the row disabled while the service is away, never Off; a refused change says "Couldn’t save this change."
+  - Waiting with the rest of the next iteration.

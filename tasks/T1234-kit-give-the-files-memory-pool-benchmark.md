@@ -1,12 +1,11 @@
 ---
 id: T1234
 title: Kit — Give the Files memory pool benchmark its own data directory
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:57Z
-blocked: waits for the next tree to be on main
+updated: 2026-12-24T07:44Z
 parent: T891
 ---
 
@@ -29,3 +28,8 @@ Prepare the directory under the benchmark’s own working folder. Keep generated
   - It gives figures again, one round only: 91 MB private when open with the library's own pools, 56 MB with two.
 - 2026-12-24T04:57Z checked: Launch the Files part with its existing generated Home and no inherited XDG data directory. Confirm that it reaches the list, uses private state and leaves any installed window database alone.
 - 2026-12-24T04:57Z blocked: waits for the next tree to be on main
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in a8c3bd2a7; the readings are in the task's log.

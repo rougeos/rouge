@@ -85,6 +85,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 sys.path.insert(0, os.path.join(HERE, "..", "files", "update"))
 import vmtest  # noqa: E402
+import person_times  # noqa: E402
 import rouge_version  # noqa: E402
 
 A = None
@@ -1476,6 +1477,7 @@ def t_cut_c(n, rnd):
             v.run(CUT_DROPIN.format(delay=delay), check=True)
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
+            person_times.cut(v, "P-c: a reset during the finalize")
             p, mt = v.wait(r"rouge-cut: (during|after) the finalize", 300, since=mk)
             where = f"{mt.group(1)} the finalize" if p else "no cut seen on the console"
             v2, note = started(m, v, since=mk)
@@ -1950,6 +1952,7 @@ def main():
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     A = ap.parse_args()
+    person_times.install(vmtest)
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
@@ -1986,6 +1989,11 @@ def main():
     finally:
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)
+    passed, evidence = person_times.report(A.out)
+    # One id a job (the workflow's parts), so that the merged report keeps each.
+    part = "I" if A.install else "P" if A.cuts else "B" if A.back else "F" if A.fail else "MS"
+    record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
+           "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]
     print(f"{len(RESULTS)} results, {len(bad)} failed")
     sys.exit(1 if bad else 0)

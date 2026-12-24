@@ -256,6 +256,7 @@ workflow's own token, not the agents' shared budget). Its lists:
   `tests/ci/node-mac` (its Node, T465); and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
   `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
   its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`;
+  of its `blur-layers` (T1123): `packages/components/test/blur_layers.py`, `app/blurLayers.tsx`, `tests/lib/png.py`;
   and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
@@ -294,6 +295,10 @@ those parts were UNJUDGED there). Every test job leaves
 `required` beside it, so a part that needs it and finds none fails, on both. A branch that changes
 only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
 the changed compositor on `main`.
+
+The compositor's job also builds `rouge-touchpad-trace` and `rouge-touchpad-replay` (the touchpad
+workspace, `desktop/touchpad`) and hands them over beside it, for the part `probe-log` (T510), which
+replays a made trace into the compositor. A change to `desktop/touchpad` alone starts no kit run.
 
 So `behaviour-2 (x86_64)` takes about 25 minutes since T990 and not 15, and that is no slow day: 24m48s
 in run 51421014369, 14m58s in `main`'s run 51407223912, whose parts under our compositor were
@@ -634,6 +639,9 @@ needs the compositor.
 
 `description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
 runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
+`blur-layers` (T1123: a blurred panel stays blurred in a group that fades, tilts or stretches) takes
+4 to 6 s on a hosted runner (gh-51488955998), beside its app's bundle, and is in shard 4. It is drawn by the GPU painter
+over the software driver.
 
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
 the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
@@ -687,6 +695,11 @@ In an earlier run (gh-51480080273) a second and a third window had their first f
 were asked for, and took 1 and 3 MB of private memory (37 MB with the first). It needs the compositor.
 What a further window does to the frames of the first is
 `tests/bench/several_windows.sh`'s to say.
+
+`may-confirm` (T949: a press or a key that came too early in its window confirms nothing, by the keyboard, the
+pointer and assistive technology, and the second press of a double press that closes one window over another;
+on sway and under our compositor) took 64 s on a hosted arm64 runner (gh-51510429254). It needs the
+compositor and is in shard 2. `CONFIRM_MEASURE=1` measures how late the app reads a key.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
@@ -782,7 +795,8 @@ there: `scroll.mac-flick.glides` (T457; `tests/conformance/mac_flick.py`, its wi
 the system's momentum after the lift, which must glide on our physics. It needs the runner's
 session to take posted input with its times, and Reduce Motion off: GitHub's macOS runners
 have it on, under which a lift makes no glide by design, so the step turns it off first (and the
-check reads it again). The runner draws on the CPU (its GPU refuses the renderer's shaders) and
+check reads it again). The renderer draws this window on the CPU there. (Asked with
+`RUNE_CPU_FIRST=off`, it draws on the runner's own GPU too, a paravirtual one: T1123.) The runner
 merges posted movements, so the check judges against the launch the window measured from the
 events it took. Where the session does not let it judge, it says UNJUDGED with the
 reason, as a warning on the run and in its summary, and the job stays green: UNJUDGED is not a
@@ -854,7 +868,8 @@ a key did not reach the window. About 15 s.
 Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
 the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
 buttons, one of them off in one window and on in the other, which of the two is in front, and the app's
-first window closed before the other. UNJUDGED where no press reached a close button.
+first window closed before the other. A third that asks a question holds `mayConfirm()` there (T949): a Return
+as it opens, and a first click without the keyboard. UNJUDGED where no press reached a window.
 
 Another, `os.mac.reader-rows` (T1084; `packages/components/test/reader_rows_mac.py`), reads a list, a table
 and a sidebar as a screen reader does (`macrows.swift`, compiled by the check): their rows are their own
@@ -878,6 +893,11 @@ it runs, so they are not checked; x86_64 Macs are not built for. A patched rende
 `scroll-into-view` (T779) runs there too, the same script and app as the Linux part of that name: it
 drives the app through the inspect interface and posts no input, so it is never UNJUDGED. Its one check
 that needs real keys, the focus ring's, is Linux's only.
+
+`blur-layers` (T1123) runs there too, the same script and app as the Linux part of that name, on the
+runner's own GPU. It takes the backend's own pictures, posts no input and is never UNJUDGED. About 4 s
+(run 51488983904). GitHub's runners have Reduce Transparency on, and the renderer then draws no blur in
+any window: the step turns it off first, and the check asks that its panel is blurred at rest.
 
 `description` (T544) runs there too, the same script and app as the Linux part of that name: an element's
 name and description, and a window's name (T376), read from outside the app, there through the system's

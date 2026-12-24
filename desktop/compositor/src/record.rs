@@ -1,8 +1,15 @@
 //! The record on the disk (T426; kit/docs/proposals/restoring-apps.md, "The
-//! record"): one small file in the folder that the compositor's unit has for
-//! its state (`StateDirectory=`), which is in the person's own encrypted folder.
-//! It holds ids, names and numbers, never a title or a path.
+//! record"): one small file, in the person's own encrypted folder. It holds ids,
+//! names and numbers, never a title or a path.
 //!
+//! - **Where:** the folder that `STATE_DIRECTORY` names, one by its whole path,
+//!   if whoever starts the compositor sets it. Else, in a session, one of our own
+//!   in the person's state folder (`XDG_STATE_HOME`, or `~/.local/state`), since
+//!   what starts a session is the system's, and a `StateDirectory=` there would
+//!   be too. Ours is made for this person alone (0700). One that is there with
+//!   other rights, of another owner, or as a link, is not used.
+//! - **In no session** (nested, headless) nothing is kept unless `STATE_DIRECTORY`
+//!   says where, so that no check writes into a person's folder.
 //! - **Written by a thread of its own**, since a disk can take its time: the
 //!   whole file, aside, synced, then renamed over the old one, and the folder
 //!   synced. So the file is always a whole one. One state waits at the most, the
@@ -18,13 +25,13 @@
 //! - **The end waits `LAST` for the disk**, and no longer: it is what the
 //!   session's end gives us. A disk that is slower than that loses what changed
 //!   since the last write, 2 s at the most (sessions.rs, `EVERY`).
-//! - **No folder, no file:** what is known then goes with the compositor.
+//! - **No folder named, no file:** what is known then goes with the compositor.
 
 use std::{
-    ffi::OsStr,
-    fs::{self, File, OpenOptions},
+    ffi::OsString,
+    fs::{self, DirBuilder, File, OpenOptions},
     io::{self, Read, Write},
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard},
     thread,
@@ -35,6 +42,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::places::{Known, Places};
 
+/// Our folder in the person's state folder.
+const OWN: &str = "rouge-compositor";
 const NAME: &str = "windows.json";
 const NEW: &str = "windows.json.new";
 const ASIDE: &str = "windows.json.unread";
@@ -96,14 +105,52 @@ impl Shared {
 /// Who writes the file.
 pub struct Record(Arc<Shared>);
 
-/// The folder that the unit gives: one, by its whole path.
-pub fn folder(given: Option<&OsStr>) -> Option<PathBuf> {
-    let dir = PathBuf::from(given?);
-    let is_one = dir.is_absolute() && !dir.as_os_str().to_string_lossy().contains(':');
-    if !is_one {
-        tracing::warn!("windows' places: STATE_DIRECTORY is not one folder: nothing is kept on the disk");
+/// The folder to keep the record in, by the process's environment; None: nothing
+/// is kept on the disk.
+pub fn folder(env: impl Fn(&str) -> Option<OsString>, is_in_session: bool) -> Option<PathBuf> {
+    if let Some(given) = env("STATE_DIRECTORY") {
+        let dir = PathBuf::from(given);
+        let is_one = dir.is_absolute() && !dir.as_os_str().to_string_lossy().contains(':');
+        if !is_one {
+            tracing::warn!("windows' places: STATE_DIRECTORY is not one folder: nothing is kept on the disk");
+        }
+        return is_one.then_some(dir);
     }
-    is_one.then_some(dir)
+    if !is_in_session {
+        return None;
+    }
+    let whole = |name: &str| env(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let state = whole("XDG_STATE_HOME").or_else(|| whole("HOME").map(|home| home.join(".local/state")));
+    // SAFETY: geteuid cannot fail.
+    let person = unsafe { libc::geteuid() };
+    let made = state.ok_or_else(|| "neither XDG_STATE_HOME nor HOME says where it is".to_string()).and_then(|s| own(&s, person));
+    if let Err(why) = &made {
+        tracing::warn!("windows' places: the folder {OWN} is not used ({why}): nothing is kept on the disk");
+    }
+    made.ok()
+}
+
+/// Our folder in `state`, made if it is missing: this person's alone, and no
+/// link, which would have us write somewhere else.
+fn own(state: &Path, person: u32) -> Result<PathBuf, String> {
+    let dir = state.join(OWN);
+    let said = |e: io::Error| e.to_string();
+    DirBuilder::new().recursive(true).mode(0o700).create(state).map_err(said)?;
+    match DirBuilder::new().mode(0o700).create(&dir) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(said(e)),
+        _ => {}
+    }
+    let there = fs::symlink_metadata(&dir).map_err(said)?;
+    let rights = there.mode() & 0o777;
+    if !there.is_dir() {
+        Err("it is a link, or no folder".into())
+    } else if there.uid() != person {
+        Err("it is another's".into())
+    } else if rights != 0o700 {
+        Err(format!("its rights are {rights:o} and not 700"))
+    } else {
+        Ok(dir)
+    }
 }
 
 fn parse(text: &[u8]) -> Result<Places, String> {
@@ -418,10 +465,64 @@ mod tests {
     }
 
     #[test]
-    fn the_folder_is_one_whole_path() {
+    fn a_folder_that_is_named_is_one_whole_path() {
+        let dir = Folder::new("named");
         for (given, is_one) in [("/a/b", true), ("a/b", false), ("/a:/b", false), ("", false)] {
-            assert_eq!(folder(Some(OsStr::new(given))).is_some(), is_one, "{given}");
+            // One that is no folder is not made up for by ours.
+            let env = |name: &str| Some(if name == "STATE_DIRECTORY" { given.into() } else { dir.0.clone().into() });
+            for is_in_session in [false, true] {
+                assert_eq!(folder(env, is_in_session), is_one.then(|| PathBuf::from(given)), "{given}");
+            }
         }
-        assert_eq!(folder(None), None);
+        assert!(dir.names().is_empty());
+    }
+
+    #[test]
+    fn with_none_named_a_session_has_its_own_and_nothing_else_has() {
+        let dir = Folder::new("session");
+        let of = |state: Option<&str>, home: Option<&str>, is_in_session| {
+            let (state, home) = (state.map(|s| dir.0.join(s)), home.map(|h| dir.0.join(h)));
+            folder(|name| match name { "XDG_STATE_HOME" => state.clone(), "HOME" => home.clone(), _ => None }.map(Into::into), is_in_session)
+        };
+        assert_eq!((of(Some("state"), Some("home"), false), dir.names()), (None, vec![]));
+        assert_eq!(of(None, None, true), None);
+        assert_eq!(of(Some("state"), Some("home"), true), Some(dir.0.join("state").join(OWN)));
+        assert_eq!(dir.names(), ["state"]);
+        assert_eq!(of(None, Some("home"), true), Some(dir.0.join("home/.local/state").join(OWN)));
+        // One that is not whole says nothing.
+        let env = |name: &str| match name { "XDG_STATE_HOME" => Some("state".into()), "HOME" => Some(dir.0.join("other").into()), _ => None };
+        assert_eq!(folder(env, true), Some(dir.0.join("other/.local/state").join(OWN)));
+    }
+
+    #[test]
+    fn our_own_folder_is_this_persons_alone_or_it_is_not_used() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = Folder::new("own");
+        let (state, ours) = (dir.0.join("a/state"), dir.0.join("a/state").join(OWN));
+        let person = fs::metadata(&dir.0).unwrap().uid();
+        // Made, with the folders above it, and found again.
+        for _ in 0..2 {
+            assert_eq!(own(&state, person), Ok(ours.clone()));
+        }
+        for made in [&ours, &state, &dir.0.join("a")] {
+            assert_eq!(fs::metadata(made).unwrap().mode() & 0o777, 0o700, "{made:?}");
+        }
+        assert!(own(&state, person + 1).is_err());
+        for rights in [0o755, 0o770, 0o500] {
+            fs::set_permissions(&ours, fs::Permissions::from_mode(rights)).unwrap();
+            assert!(own(&state, person).is_err(), "{rights:o}");
+            assert_eq!(fs::metadata(&ours).unwrap().mode() & 0o777, rights, "it is left as it is");
+        }
+        // A link, to a folder that would do and to nothing; and a file.
+        fs::set_permissions(&ours, fs::Permissions::from_mode(0o700)).unwrap();
+        let other = dir.0.join("other");
+        fs::rename(&ours, &other).unwrap();
+        symlink(&other, &ours).unwrap();
+        assert!(own(&state, person).is_err());
+        fs::remove_dir(&other).unwrap();
+        assert!(own(&state, person).is_err() && !other.exists());
+        fs::remove_file(&ours).unwrap();
+        fs::write(&ours, "").unwrap();
+        assert!(own(&state, person).is_err());
     }
 }

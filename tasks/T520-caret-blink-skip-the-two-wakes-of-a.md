@@ -1,11 +1,11 @@
 ---
 id: T520
 title: Caret blink: skip the two wakes of a cycle that change nothing
-status: in-progress
+status: done
 owner: t520-caret-blink
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T05:07Z
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ Small, and it only improves a brick: behind the bricks. Fewer than eight frames 
 ## Done when
 
 - [x] A proposed fork patch with a test: eight frames a cycle, the pictures of a blink unchanged
-- [ ] Read on a run, pushed to the fork, on main
+- [x] Read on a run, pushed to the fork, on main
 
 ## Log
 
@@ -33,3 +33,9 @@ Small, and it only improves a brick: behind the bricks. Fewer than eight frames 
   - Head 6d512b7166 on kit/t520-caret-blink. Handed to kit-coordinator for the next pin.
 - 2026-12-24T04:59Z checked: A proposed fork patch with a test: eight frames a cycle, the pictures of a blink unchanged
 - 2026-12-24T05:07Z Accepted by the coordinator at 6d512b716: 8 frames a blink cycle instead of 10, three runs each way (gh-51510473455). The patch is a commit on the renderer's next pin, not pushed yet. It lands with that pin.
+- 2026-12-24T07:44Z checked: Read on a run, pushed to the fork, on main
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in e90b388d1 and with the renderer's pin fab519eed; kit run 51534947132 and desktop run 51534951840, read job by job.

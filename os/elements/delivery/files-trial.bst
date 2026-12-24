@@ -1,0 +1,66 @@
+# Files as a trial package in a person's account (task T1240, for T1238): the
+# app of apps/files at the framework's commit, unchanged, under an id of its
+# own, org.example.FilesTrial. Test DL5 installs it beside the image's Files
+# and sees that each keeps its own data. Never published, in no image: it is
+# only in the repository that delivery/repo.bst keeps for the tests.
+#
+# The framework's packaging command writes everything, the id included, as it
+# does for a developer who tries a build of an app the image has (`--id`,
+# kit/packages/cli/node/package.mjs): an id of ours is refused there. Built
+# as delivery/test-app.bst is, from the commit kit/node-host.bst is pinned to:
+# the refs are moved together.
+kind: manual
+
+sources:
+- kind: git_repo
+  url: github:rougeos/rouge.git
+  track: main
+  ref: 3687a4105e18c1ef2558cf5fec5d171ece091974
+- kind: local
+  path: files/kit-launcher
+  directory: os-launcher
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
+- rouge/nodejs.bst
+# For its source-commit: the bundle and the module must come from one commit.
+- kit/node-host.bst
+- kit/tools/esbuild.bst
+- kit/tools/oxc-parser.bst
+- kit/tools/npm-packages.bst
+# The extension the app declares, by the name and branch it was made with.
+- filename: delivery/framework.bst
+  config:
+    location: /delivery/framework
+
+variables:
+  strip-binaries: ''
+  kitdir: '%{prefix}/lib/rouge/kit'
+  kitbuild: '%{libdir}/rouge-kit-build'
+  appid: org.example.FilesTrial
+
+environment:
+  ESBUILD_BINARY_PATH: '%{kitbuild}/bin/esbuild'
+
+config:
+  build-commands:
+  - |
+    h=$(cat .git/HEAD)
+    case "$h" in "ref: "*) h=$(cat ".git/${h#ref: }") ;; esac
+    m=$(cat "%{kitdir}/source-commit")
+    if [ "$h" != "$m" ]; then
+      echo "delivery/files-trial.bst is at commit $h, kit/node-host.bst at $m: move the refs to the same commit"
+      exit 1
+    fi
+    echo "Files' trial and module both at commit $h"
+  - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
+  - |
+    set -eu
+    cd apps/files
+    node ../../kit/packages/cli/node/cli.mjs package --framework /delivery/framework/framework.json \
+      --arch %{arch} --id %{appid} --out ../../flatpak
+  - cat flatpak/metadata
+
+  install-commands:
+  - install -d "%{install-root}"
+  - cp -R flatpak/. "%{install-root}/"

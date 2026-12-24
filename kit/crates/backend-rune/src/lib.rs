@@ -63,6 +63,7 @@ mod popups;
 mod platform;
 mod present;
 mod pointer;
+mod probe_log;
 mod range;
 mod scroll_bar;
 mod scroll_fade;
@@ -236,6 +237,7 @@ pub(crate) fn connected() -> bool {
 pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
+    probe_log::sent(&e);
     if shell::active() {
         shell::note_used(&e);
     }
@@ -692,8 +694,8 @@ impl Backend for RuneBackend {
         &bus::Apps
     }
 
-    fn press_token(&self, answer: Box<dyn FnOnce(Option<String>) + Send>) {
-        launches::ask_token(answer);
+    fn press_token(&self, app: Option<&str>) -> kit_core::apps::PressAsk {
+        launches::press_token(app)
     }
 
     fn app_gone(&self, why: &str) {

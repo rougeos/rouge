@@ -1,12 +1,11 @@
 ---
 id: T1037
 title: Checks: the helpers of behaviour.py move to tests/lib
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:25Z
-blocked: Finished in kit. Waits for the landing of kit/t1037-last-imports (886d88a0a) and for the apps to change the import lines of two checks.
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -54,3 +53,8 @@ The coordinator, 2026-12-23: "the shared helpers out of behaviour.py into tests/
 - 2026-12-24T05:20Z The last four of kit's own imports are in the next tree (886d88a0a). Two files of the apps are left; their lines are with the apps coordinator.
 - 2026-12-24T05:23Z checked: The helpers other checks take from behaviour.py live in tests/lib, and nobody imports behaviour.py for them
 - 2026-12-24T05:25Z The two files of the apps are done too (T1246) and in the next tree. The task closes as the tree lands.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in ed4415e21 and, in the apps, 011fd6b45.

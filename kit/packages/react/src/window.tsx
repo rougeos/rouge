@@ -14,7 +14,7 @@ import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC, type R
 import type { Text } from "@rouge-kit/intl";
 import { newSurface } from "./displayScale.ts";
 import { log } from "./platform.ts";
-import { claimWindow, releaseWindow, showWindow, type HostNode, type WindowClaim } from "./reconciler.ts";
+import { addWindowSignalListener, claimWindow, releaseWindow, showWindow, type HostNode, type WindowClaim } from "./reconciler.ts";
 import { mountSurface, SurfaceContext } from "./surfaces.ts";
 import { closeWindow, WindowActionsContext } from "./unfinishedWork.ts";
 
@@ -117,6 +117,10 @@ export interface WindowProps {
    *  Left out, that one, or 420 by 400 when the app declares none (lowered, on each side, to
    *  `kit.size`). */
   readonly minSize?: WindowSize;
+  /** The first frame with this `<Window>`'s content is on the screen: once, and again only for one that
+   *  was hidden or closed and is shown anew. A `<Window>` that takes over an open one (another `key`, the
+   *  same `id` or not) hears it for its own content. The loading state counts as content. */
+  readonly onShown?: () => void;
   /** The person resized the window by an edge or a corner, and has let go: its size now, for the
    *  app to keep and give back as `initialSize`. Only their own sizes are told: not the first one,
    *  nor one the framework or the desktop chose, nor a maximized, tiled or full-screen window's. To
@@ -133,14 +137,14 @@ export interface WindowProps {
 export const Window: FC<WindowProps> = props => {
   const {
     id, title, parent, isModal = false, isRestorable = true, isClosable = true, isMinimizable = true, isShown = true, isLoading = false,
-    initialContentSize, initialSize, minSize, onClose, onResizeEnd, children,
+    initialContentSize, initialSize, minSize, onClose, onShown, onResizeEnd, children,
   } = props;
 
   const [isOpen, setOpen] = useState(true);
   const element = useRef<HostNode>(null);
   const claimRef = useRef<WindowClaim | undefined>(undefined);
   const isClosedRef = useRef(false);
-  const latest = useRef({ id, isShown, onClose, onResizeEnd });
+  const latest = useRef({ id, isShown, onClose, onShown, onResizeEnd });
   const hasSaidLateRef = useRef(false);
 
   useLayoutEffect(() => {
@@ -148,7 +152,7 @@ export const Window: FC<WindowProps> = props => {
       hasSaidLateRef.current = true;
       log("[react] <Window id>: another id than at its first render: the desktop knows the window by the first one, and puts it back by that");
     }
-    latest.current = { id, isShown, onClose, onResizeEnd };
+    latest.current = { id, isShown, onClose, onShown, onResizeEnd };
     if (claimRef.current) claimRef.current.id = id;
   });
 
@@ -181,6 +185,7 @@ export const Window: FC<WindowProps> = props => {
   const isDrawn = isOpen && isShown;
   const [surface] = useState(newSurface);
   useLayoutEffect(() => (isDrawn && element.current ? mountSurface(element.current.id, surface) : undefined), [isDrawn, surface]);
+  useLayoutEffect(() => (isDrawn ? addWindowSignalListener(({ kind }) => { if (kind === "shown") latest.current.onShown?.(); }, surface) : undefined), [isDrawn, surface]);
   const around = useContext(WindowActionsContext);
   const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id) }, [around]);
 

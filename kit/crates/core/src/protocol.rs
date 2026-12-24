@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::{NodeId, ROOT};
 use crate::record::{ReadRecords, Reader, Record};
-use crate::styles::{Drawing, StyleTable};
+use crate::styles::{ClassList, Drawing, StyleTable};
 use crate::system_menu::SystemMenu;
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
@@ -102,9 +102,10 @@ impl Kind {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     /// Create a detached node.
-    Create { id: NodeId, kind: Kind, props: Map<String, Value> },
-    /// Change props; a `null` value removes the prop.
-    Patch { id: NodeId, changes: Map<String, Value> },
+    Create { id: NodeId, kind: Kind, props: Map<String, Value>, classes: Option<Arc<ClassList>> },
+    /// Change props; a `null` value removes the prop. `classes` is there when they change: the new
+    /// ones, or none.
+    Patch { id: NodeId, changes: Map<String, Value>, classes: Option<Option<Arc<ClassList>>> },
     /// Set a raw text node's text.
     Text { id: NodeId, text: String },
     /// Set a text input's value, unless the user has edited it since the edit numbered `ack`.
@@ -428,13 +429,13 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "c" => {
                 let kind = a.get(2).and_then(Value::as_str).unwrap_or("");
                 let mut props = obj_at(a, 3);
-                styles.expand(&mut props)?;
-                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props }
+                let classes = styles.expand(&mut props)?.flatten();
+                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props, classes }
             }
             "u" => {
                 let mut changes = obj_at(a, 2);
-                styles.expand(&mut changes)?;
-                Op::Patch { id: id_at(a, 1)?, changes }
+                let classes = styles.expand(&mut changes)?;
+                Op::Patch { id: id_at(a, 1)?, changes, classes }
             }
             "t" => Op::Text { id: id_at(a, 1)?, text: str_at(a, 2) },
             "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
@@ -474,12 +475,20 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
 /// not written.
 pub fn encode_batch(b: &Batch) -> String {
     use serde_json::json;
+    let inline = |props: &Map<String, Value>, classes: Option<Value>| {
+        let mut props = props.clone();
+        props.extend(classes.map(|tw| ("tw".to_string(), tw)));
+        props
+    };
+    let sent = |list: &Arc<ClassList>| Value::clone(&list.sent);
     let ops: Vec<Value> = b
         .ops
         .iter()
         .map(|op| match op {
-            Op::Create { id, kind, props } => json!(["c", id, kind.name(), props]),
-            Op::Patch { id, changes } => json!(["u", id, changes]),
+            Op::Create { id, kind, props, classes } => json!(["c", id, kind.name(), inline(props, classes.as_ref().map(sent))]),
+            Op::Patch { id, changes, classes } => {
+                json!(["u", id, inline(changes, classes.as_ref().map(|c| c.as_ref().map(sent).unwrap_or_default()))])
+            }
             Op::Text { id, text } => json!(["t", id, text]),
             Op::Value { id, value, ack } => json!(["v", id, value, ack]),
             Op::Insert { parent, child, before } => json!(["a", parent, child, before]),
@@ -539,7 +548,7 @@ pub fn encode_batch(b: &Batch) -> String {
 /// only when held. `cmd` is the platform's shortcut modifier (Command on macOS, Control
 /// elsewhere). `count` is the press's place in a run of quick presses by the pointer (2 for the
 /// second press of a double press, 3 for a triple), sent only when above 1, counted against the
-/// platform's double-press interval.
+/// platform's double-press interval. `early`: [`Event::DoublePress`]'s.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct PressMods {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -550,6 +559,8 @@ pub struct PressMods {
     pub alt: bool,
     #[serde(skip_serializing_if = "single")]
     pub count: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub early: Option<&'static str>,
 }
 
 fn single(n: &u32) -> bool {
@@ -568,8 +579,17 @@ pub enum Event {
         #[serde(flatten)]
         mods: PressMods,
     },
+    /// `early`: this input came too early to confirm something in its window. `shown`: it began less
+    /// than half a second after the window's content was first on the screen, or before. `focus`: less
+    /// than that after the window got the keyboard. `pointer`: it is a press in a window without the
+    /// keyboard, less than that after the pointer came into it. `repeat`: it is a held key that came
+    /// again. Absent for any other, and for one in no window's node.
     #[serde(rename = "dpress")]
-    DoublePress { id: NodeId },
+    DoublePress {
+        id: NodeId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     /// The pointer held still on the node for half a second, sent while it is still down. The
     /// press ends with it: no `press` follows when it lifts. Never from a key or assistive
     /// technology ([`listen::LONG_PRESS`]).
@@ -581,12 +601,23 @@ pub enum Event {
     },
     /// Assistive technology asked for the node's action at place `n` of `Props::actions`.
     #[serde(rename = "action")]
-    Action { id: NodeId, n: usize },
+    Action {
+        id: NodeId,
+        n: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     /// The user edited a text input. `seq` counts the user's edits of this field.
     #[serde(rename = "input")]
     Input { id: NodeId, v: String, seq: u64 },
     #[serde(rename = "submit")]
-    Submit { id: NodeId, v: String, seq: u64 },
+    Submit {
+        id: NodeId,
+        v: String,
+        seq: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     #[serde(rename = "focus")]
     Focus { id: NodeId, on: bool },
     /// The focus entered the node or one of its descendants (`on`), or left the subtree: moved
@@ -688,6 +719,8 @@ pub enum Event {
         repeat: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
     },
     /// The person asked for the place before (`back`) or after (`forward`) with something other
     /// than a key: a mouse's back or forward button, as it goes down. Not sent while another
@@ -702,7 +735,17 @@ pub enum Event {
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
-    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
+    KeyDown {
+        id: NodeId,
+        key: String,
+        shift: bool,
+        cmd: bool,
+        alt: bool,
+        ctrl: bool,
+        repeat: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     /// The app's last window closed.
     #[serde(rename = "closed")]
     Closed,
@@ -835,9 +878,23 @@ pub enum Event {
     /// the press in window points, which does not depend on where the node is drawn, so a node
     /// that moves under its own drag (a window by its title bar) places itself at its place at
     /// the press plus the travel. `input` numbers the window's pointer inputs; the commit the app
-    /// makes after handling one names it back ([`Batch::input`]), for the delay measure.
+    /// makes after handling one names it back ([`Batch::input`]), for the delay measure. `early`: on
+    /// `up`, [`Event::DoublePress`]'s.
     #[serde(rename = "track")]
-    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool, input: u64 },
+    Track {
+        id: NodeId,
+        phase: &'static str,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        dx: f32,
+        dy: f32,
+        canceled: bool,
+        input: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
     /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
     /// in its parent, which the client usually takes; `room` how far it can go in its parent (the
@@ -852,7 +909,12 @@ pub enum Event {
     /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
     /// is the chosen item's, or null when nothing was chosen. Sent once for each such request.
     #[serde(rename = "system-menu-closed")]
-    SystemMenuClosed { id: u64, value: Option<String> },
+    SystemMenuClosed {
+        id: u64,
+        value: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
 }
 
 impl Event {

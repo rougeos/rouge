@@ -51,6 +51,24 @@ async function fixture(t, operations, base = build) {
   return { cache, volume, root, note, trash, listing: cache.get("Work") };
 }
 
+test("an absent private mount has no fallback", async t => {
+  const cache = new FolderCache(build);
+  const attempts = [];
+  const probe = t.mock.method(fs.promises, "open", async path => {
+    attempts.push(path);
+    throw Object.assign(new Error(), { code: "ENOENT" });
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.equal(await cache.openHomeTrash(), undefined);
+    assert.deepEqual(attempts, process.platform === "linux" ? [`/home/.volume/${process.getuid()}`] : []);
+  } finally {
+    probe.mock.restore();
+    syncBuiltinESMExports();
+    cache.close();
+  }
+});
+
 test("no substitute Trash when the private view is absent, linked or unrelated", async t => {
   const { cache, volume, root, trash } = await fixture(t);
   const { fs } = trash;
@@ -66,6 +84,10 @@ test("no substitute Trash when the private view is absent, linked or unrelated",
     const saved = entry + "-saved";
     await rename(entry, saved);
     assert.equal(await cache.openHomeTrash(volume, fs), undefined);
+    await writeFile(entry, "ordinary file", { flag: "wx" });
+    assert.equal(await cache.openHomeTrash(volume, fs), undefined);
+    assert.equal(await readFile(entry, "utf8"), "ordinary file");
+    await rm(entry);
     await symlink(saved, entry);
     assert.equal(await cache.openHomeTrash(volume, fs), undefined);
     await rm(entry);

@@ -1,0 +1,621 @@
+diff --git a/changelog/unreleased/2026-12-24-window-launch-token.md b/changelog/unreleased/2026-12-24-window-launch-token.md
+new file mode 100644
+index 000000000..4307415ce
+--- /dev/null
++++ b/changelog/unreleased/2026-12-24-window-launch-token.md
+@@ -0,0 +1 @@
++- **A window can launch another app with an activation token (`AppHandle::launch_press`, `AppHandle::activation_token`).** The press is taken from the handler that acts on it, and the token is asked for with it once the launched app is known, so that its id is named. On Wayland the other app can then come to the front with the keyboard; elsewhere the answer is none.
+diff --git a/crates/rune-host/src/app.rs b/crates/rune-host/src/app.rs
+index 75938b6b6..7cbd721a1 100644
+--- a/crates/rune-host/src/app.rs
++++ b/crates/rune-host/src/app.rs
+@@ -67,6 +67,7 @@ pub use frame_sink::{
+     GpuFrameSink, capture_color_info, frame_sink_fn,
+ };
+ pub use handle::AppHandle;
++pub use requests::LaunchPress;
+ pub use hooks::CloseResponse;
+ pub use quit_request::{QuitKeyEvent, QuitKeyResponse, QuitResponse};
+ pub use remote_notification::{RemoteNotificationCompletion, RemoteNotificationFetchResult};
+@@ -113,7 +114,7 @@ use app_args::{app_id_in, set_app_id_in};
+ #[doc(hidden)] pub use quit_request::{QuitCleanupHook, QuitKeyHook, QuitRequestHook};
+ #[cfg(any(test, feature = "test-hooks"))]
+ #[doc(hidden)] pub use requests::window_request_order;
+-#[doc(hidden)] pub use requests::{Activation, FirstPresentFit, HandleQuitConsent, QuitDecisionCallback, Shared, SharedCore, WindowRequest, WindowRequests};
++#[doc(hidden)] pub use requests::{Activation, FirstPresentFit, HandleQuitConsent, LaunchRequest, QuitDecisionCallback, Shared, SharedCore, WindowRequest, WindowRequests};
+ #[doc(hidden)] pub use saved_state::SavedStateHooks;
+ #[doc(hidden)] pub use web::{DEFAULT_TEST_ID_ATTRIBUTE, DEFAULT_WEB_IDLE_SURFACE_RECONFIGURE, OnGpuFallback};
+ #[cfg(any(test, feature = "test-hooks"))]
+diff --git a/crates/rune-host/src/app/handle.rs b/crates/rune-host/src/app/handle.rs
+index cfe646858..01910e120 100644
+--- a/crates/rune-host/src/app/handle.rs
++++ b/crates/rune-host/src/app/handle.rs
+@@ -95,6 +95,24 @@ impl<S: 'static> AppHandle<S> {
+     #[inline]
+     pub fn activate(&self, token: impl Into<String>) { self.shared.core.activate(token.into()); }
+ 
++    /// The person's last press or key in this app's windows, to launch another app with:
++    /// call it from the handler of that press, on any thread, and ask for the token with it
++    /// ([`activation_token`](Self::activation_token)). None off Wayland, and before any.
++    #[inline]
++    pub fn launch_press(&self) -> Option<crate::LaunchPress> { crate::LaunchPress::latest() }
++
++    /// Asks the compositor for an `xdg_activation_v1` token for a program that is launched for
++    /// `press`, naming it with `app_id` where that is known, so that a compositor can show it as
++    /// starting before its first window. `reply` is called once, on the window's thread or, when
++    /// the app ends first, on whichever drops the request: with none off Wayland, without the
++    /// protocol, after two seconds without an answer, and as the app ends. A token for a press
++    /// that is no longer the person's last is one the compositor does not honor; it looks the
++    /// same. The request is the app's: a window that closes meanwhile does not take it back.
++    /// Never write the token to a log.
++    pub fn activation_token(&self, press: crate::LaunchPress, app_id: Option<&str>, reply: impl FnOnce(Option<String>) + Send + 'static) {
++        self.shared.core.activation_token(press, app_id.map(str::to_owned), Box::new(reply));
++    }
++
+     /// Lets the window's held first present go (`App::hold_first_present`): its next frame is
+     /// drawn and shown. With no window, the next one made is not held. Applied on the window's
+     /// thread after the current handler.
+diff --git a/crates/rune-host/src/app/requests.rs b/crates/rune-host/src/app/requests.rs
+index 1a1470de6..98c2ba71c 100644
+--- a/crates/rune-host/src/app/requests.rs
++++ b/crates/rune-host/src/app/requests.rs
+@@ -94,6 +94,56 @@ fn replace_handle_quit_consent(
+ /// the room its screen gives it, in points, and whether the layout settled, to the size it takes.
+ #[doc(hidden)] pub type FirstPresentFit = Box<dyn FnMut((f32, f32), Option<(f32, f32)>, bool) -> Option<(f32, f32)> + Send>;
+ 
++/// The person's press or key that a launch answers, kept from the moment the app acts on it
++/// (`AppHandle::launch_press`), so that a token can be asked for once the app that is launched
++/// is known (`AppHandle::activation_token`).
++#[derive(Clone, Copy)]
++pub struct LaunchPress {
++    #[doc(hidden)] pub display: usize,
++    #[doc(hidden)] pub seat: u32,
++    #[doc(hidden)] pub serial: u32,
++    #[doc(hidden)] pub surface: Option<u32>,
++}
++
++impl LaunchPress {
++    /// The last press or key in this process's windows. None off Wayland, and before any.
++    #[doc(hidden)] pub fn latest() -> Option<Self> {
++        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++        return winit::platform::wayland::latest_launch_serial()
++            .map(|(display, at)| Self { display, seat: at.seat, serial: at.serial, surface: at.source_surface });
++        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
++        None
++    }
++}
++
++/// Who takes a launch token: called exactly once, with none when the request is dropped on any
++/// way before the compositor's answer.
++#[doc(hidden)] pub struct LaunchReply(Option<Box<dyn FnOnce(Option<String>) + Send>>);
++
++impl LaunchReply {
++    #[doc(hidden)] pub fn answer(mut self, token: Option<String>) {
++        if let Some(reply) = self.0.take() {
++            reply(token);
++        }
++    }
++}
++
++impl Drop for LaunchReply {
++    fn drop(&mut self) {
++        if let Some(reply) = self.0.take() {
++            reply(None);
++        }
++    }
++}
++
++/// One queued `AppHandle::activation_token`.
++#[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
++#[doc(hidden)] pub struct LaunchRequest {
++    pub press: LaunchPress,
++    pub app_id: Option<String>,
++    pub reply: LaunchReply,
++}
++
+ /// The non-generic part of [`Requests<S>`], drained by the window host.
+ #[derive(Default)]
+ #[doc(hidden)] pub struct WindowRequests {
+@@ -122,6 +172,8 @@ fn replace_handle_quit_consent(
+     pub held_present_fit: Option<FirstPresentFit>,
+     /// `AppHandle::set_transient_for`: the window's parent, and whether it is modal; last-wins.
+     pub transient: Option<crate::window::spec::TransientSpec>,
++    /// `AppHandle::activation_token`, in order; none takes another's place.
++    pub launches: Vec<LaunchRequest>,
+     /// `AppHandle::wake` asked for `poll`.
+     pub woken: bool,
+     /// `AppHandle::wake_urgent` asked for one-shot urgent frame admission on macOS.
+@@ -415,6 +467,11 @@ impl SharedCore {
+         self.request(|q| { q.place = Some(place); q.position = None; q.logical_position = None; });
+     }
+ 
++    #[doc(hidden)] pub fn activation_token(&self, press: LaunchPress, app_id: Option<String>, reply: Box<dyn FnOnce(Option<String>) + Send>) {
++        let launch = LaunchRequest { press, app_id, reply: LaunchReply(Some(reply)) };
++        self.request(move |q| q.launches.push(launch));
++    }
++
+     #[doc(hidden)] pub fn activate(&self, token: String) {
+         self.request(|q| { q.window = Some(WindowRequest::Open(Some(token).filter(|t| !t.is_empty()))); q.cancel_minimize(); });
+     }
+diff --git a/crates/rune-host/src/lib.rs b/crates/rune-host/src/lib.rs
+index c41c7b944..7ea539bae 100644
+--- a/crates/rune-host/src/lib.rs
++++ b/crates/rune-host/src/lib.rs
+@@ -204,7 +204,7 @@ pub(crate) use el::{
+ pub(crate) use app::{
+     App, AppHandle, AppSpec, CaptureEncode, CapturedFrame, CapturedGpuFrame, Chrome, CloseResponse,
+     FnFrameSink, FocusExit, FrameSink, GpuFallback, GpuFallbackStage, GpuFrameRequest,
+-    GpuFrameSink, IslandHandle, IslandMemory, IslandMemorySharing, MAX_SAVED_STATE_BYTES,
++    GpuFrameSink, IslandHandle, IslandMemory, IslandMemorySharing, LaunchPress, MAX_SAVED_STATE_BYTES,
+     QuitKeyEvent, QuitKeyResponse, QuitResponse, RELAUNCH_DROPS, RemoteNotificationCompletion, RemoteNotificationFetchResult,
+     RuntimeMemory, SavedState, SavedStateRuntime, ServiceInput, SharedIslandMemory,
+     SurfaceConfigSummary, WebIsland, capture_color_info, extra_args, frame_sink_fn, is_headless,
+diff --git a/crates/rune-host/src/platform/activation.rs b/crates/rune-host/src/platform/activation.rs
+index 7a8e5e0e4..baa5a45e9 100644
+--- a/crates/rune-host/src/platform/activation.rs
++++ b/crates/rune-host/src/platform/activation.rs
+@@ -34,6 +34,7 @@ use crate::time::Instant;
+ #[doc(hidden)] pub mod bind;
+ mod dispatch;
+ #[doc(hidden)] pub mod flash;
++#[doc(hidden)] pub mod launch;
+ mod links;
+ #[doc(hidden)] pub mod slot;
+ #[doc(hidden)] pub mod window;
+@@ -54,6 +55,8 @@ mod links;
+     Window(Attempt),
+     ExternalLink(Attempt),
+     Flash(Attempt),
++    /// The one token of a [`launch::PendingLaunch`]'s own queue.
++    Launch,
+ }
+ 
+ #[derive(Default)]
+@@ -68,6 +71,7 @@ mod links;
+     completed_links: Vec<(Attempt, String)>,
+     completed_flash_tokens: Vec<(Attempt, String)>,
+     completed_flash_syncs: Vec<Attempt>,
++    launched: Option<String>,
+     tearing_down: bool,
+ }
+ 
+@@ -100,7 +104,7 @@ struct TokenWire<'a> {
+     #[doc(hidden)] pub activation: &'a XdgActivationV1,
+     #[doc(hidden)] pub owner: TokenOwner,
+     #[doc(hidden)] pub seat: Option<&'a WlSeat>,
+-    #[doc(hidden)] pub source_surface: &'a WlSurface,
++    #[doc(hidden)] pub source_surface: Option<&'a WlSurface>,
+     #[doc(hidden)] pub token: Option<XdgActivationTokenV1>,
+ }
+ 
+@@ -116,8 +120,8 @@ impl Wire for TokenWire<'_> {
+     }
+ 
+     fn set_surface(&mut self) {
+-        if let Some(token) = &self.token {
+-            token.set_surface(self.source_surface);
++        if let (Some(token), Some(surface)) = (&self.token, self.source_surface) {
++            token.set_surface(surface);
+         }
+     }
+ 
+diff --git a/crates/rune-host/src/platform/activation/dispatch.rs b/crates/rune-host/src/platform/activation/dispatch.rs
+index 774e0461b..2e682e3c1 100644
+--- a/crates/rune-host/src/platform/activation/dispatch.rs
++++ b/crates/rune-host/src/platform/activation/dispatch.rs
+@@ -104,6 +104,7 @@ impl Dispatch<XdgActivationTokenV1, TokenOwner> for QueueState {
+                 TokenOwner::Window(attempt) => state.completed_window.push((attempt, token)),
+                 TokenOwner::ExternalLink(attempt) => state.completed_links.push((attempt, token)),
+                 TokenOwner::Flash(attempt) => state.completed_flash_tokens.push((attempt, token)),
++                TokenOwner::Launch => state.launched = Some(token),
+             }
+         }
+     }
+diff --git a/crates/rune-host/src/platform/activation/flash.rs b/crates/rune-host/src/platform/activation/flash.rs
+index de873c412..892b695a3 100644
+--- a/crates/rune-host/src/platform/activation/flash.rs
++++ b/crates/rune-host/src/platform/activation/flash.rs
+@@ -151,7 +151,7 @@ impl Activator {
+             activation: &self.activation,
+             owner: TokenOwner::Flash(attempt),
+             seat: None,
+-            source_surface: &self.surface,
++            source_surface: Some(&self.surface),
+             token: None,
+         };
+         let started = begin_token_request(&mut wire, None, None);
+diff --git a/crates/rune-host/src/platform/activation/launch.rs b/crates/rune-host/src/platform/activation/launch.rs
+new file mode 100644
+index 000000000..ffc519513
+--- /dev/null
++++ b/crates/rune-host/src/platform/activation/launch.rs
+@@ -0,0 +1,138 @@
++//! Launch tokens (`AppHandle::activation_token`): one `xdg_activation_v1` token for another
++//! program, for a press taken earlier. Each request has its own binding, on the connection the
++//! press was made on, and belongs to the host, not to a window: the window of the press may be
++//! hidden or gone by the time the answer comes.
++
++use rune_wayland::protocol::wl_registry::WlRegistry;
++use rune_wayland::protocol::wl_seat::WlSeat;
++use rune_wayland::protocol::wl_surface::WlSurface;
++use rune_wayland::{Connection, EventQueue, Proxy};
++use rune_wayland::xdg::activation::v1::client::xdg_activation_token_v1::XdgActivationTokenV1;
++use rune_wayland::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
++
++use crate::app::requests::{LaunchReply, LaunchRequest};
++use crate::platform::wayland::activation::{TOKEN_TIMEOUT, begin_token_request};
++use crate::platform::wayland::drain_queue;
++use crate::time::Instant;
++
++use super::{QueueState, TokenOwner, TokenWire, bind, is_fatal_wayland_error, release_seat};
++
++/// One launch token on its way from the compositor. Dropping it destroys what it bound and,
++/// unless it was answered, answers with none.
++#[doc(hidden)] pub struct PendingLaunch {
++    conn: Connection,
++    queue: EventQueue<QueueState>,
++    state: QueueState,
++    registry: Option<WlRegistry>,
++    activation: Option<XdgActivationV1>,
++    seat: Option<WlSeat>,
++    token: Option<XdgActivationTokenV1>,
++    reply: Option<LaunchReply>,
++    deadline: Instant,
++}
++
++impl PendingLaunch {
++    /// Sends the request, after one roundtrip for the globals. None, with the reply answered,
++    /// where no token can be asked for: no protocol, no seat, or a dead connection.
++    pub fn start(conn: Connection, request: LaunchRequest, now: Instant) -> Option<Self> {
++        let LaunchRequest { press, app_id, reply } = request;
++        if !is_alive(&conn) {
++            return None;
++        }
++        let queue = conn.new_event_queue::<QueueState>();
++        let registry = conn.display().get_registry(&queue.handle(), ());
++        let mut launch = Self {
++            conn,
++            queue,
++            state: QueueState::default(),
++            registry: Some(registry),
++            activation: None,
++            seat: None,
++            token: None,
++            reply: Some(reply),
++            deadline: now + TOKEN_TIMEOUT,
++        };
++        launch.queue.roundtrip(&mut launch.state).ok()?;
++        let registry = launch.registry.as_ref()?;
++        let handle = launch.queue.handle();
++        let global = *launch.state.activation_globals.first()?;
++        let version = *launch.state.seat_globals.get(&press.seat)?;
++        launch.activation = Some(registry.bind::<XdgActivationV1, _, _>(global, 1, &handle, ()));
++        launch.seat = Some(registry.bind::<WlSeat, _, _>(press.seat, version.min(5), &handle, press.seat));
++        // The surface of the press, when it is still there: the request is good without one.
++        let surface = crate::platform::wayland::serial::wire::live_surface(launch.conn.backend().display_ptr() as usize, press.surface)
++            .and_then(|id| WlSurface::from_id(&launch.conn, id).ok());
++        let mut wire = TokenWire {
++            conn: &launch.conn,
++            queue: &mut launch.queue,
++            state: &mut launch.state,
++            activation: launch.activation.as_ref()?,
++            owner: TokenOwner::Launch,
++            seat: launch.seat.as_ref(),
++            source_surface: surface.as_ref(),
++            token: None,
++        };
++        let is_sent = begin_token_request(&mut wire, Some(press.serial), app_id.as_deref());
++        let token = wire.token.take();
++        launch.token = token;
++        is_sent.then_some(launch)
++    }
++
++    /// Reads what has arrived, without blocking. False once the request is over: answered, timed
++    /// out, or its connection is dead.
++    pub fn poll(&mut self, now: Instant) -> bool {
++        if !is_alive(&self.conn) || !drain_queue(&mut self.queue, &mut self.state) {
++            return false;
++        }
++        if let Some(token) = self.state.launched.take() {
++            if let Some(reply) = self.reply.take() {
++                reply.answer(Some(token).filter(|t| !t.is_empty()));
++            }
++            return false;
++        }
++        self.queue.flush().ok();
++        now < self.deadline
++    }
++
++    pub fn has_pending_events(&self) -> bool {
++        is_alive(&self.conn) && self.queue.prepare_read().is_none()
++    }
++
++    pub fn deadline(&self) -> Instant {
++        self.deadline
++    }
++}
++
++/// Whether `conn`'s display may still be used.
++fn is_alive(conn: &Connection) -> bool {
++    crate::platform::wayland::teardown::display_liveness(conn.backend().display_ptr() as usize)
++        .load(std::sync::atomic::Ordering::Acquire)
++        && !crate::platform::wayland::foreign_connection_is_dead(conn)
++        && !conn.backend().last_error().as_ref().is_some_and(is_fatal_wayland_error)
++}
++
++impl Drop for PendingLaunch {
++    fn drop(&mut self) {
++        if !is_alive(&self.conn) {
++            return;
++        }
++        self.state.tearing_down = true;
++        let _ = drain_queue(&mut self.queue, &mut self.state);
++        if let Some(token) = self.token.take() {
++            token.destroy();
++        }
++        if let Some(seat) = self.seat.take() {
++            release_seat(&self.conn, seat);
++        }
++        if let Some(activation) = self.activation.take() {
++            activation.destroy();
++        }
++        if let Some(registry) = self.registry.take() {
++            let wl_fixes = self.state.wl_fixes.take();
++            bind::destroy_registry(&self.conn, registry, wl_fixes);
++        }
++        if drain_queue(&mut self.queue, &mut self.state) {
++            self.queue.flush().ok();
++        }
++    }
++}
+diff --git a/crates/rune-host/src/platform/activation/links.rs b/crates/rune-host/src/platform/activation/links.rs
+index 6f2599f51..de7fb1996 100644
+--- a/crates/rune-host/src/platform/activation/links.rs
++++ b/crates/rune-host/src/platform/activation/links.rs
+@@ -59,7 +59,7 @@ impl Activator {
+             activation: &self.activation,
+             owner: TokenOwner::ExternalLink(attempt),
+             seat: seat.as_ref(),
+-            source_surface: &source_surface,
++            source_surface: Some(&source_surface),
+             token: None,
+         };
+         // Omit set_app_id for external handlers: we do not know the target browser's app_id.
+diff --git a/crates/rune-host/src/platform/activation/window.rs b/crates/rune-host/src/platform/activation/window.rs
+index 21f8362ec..4074906a8 100644
+--- a/crates/rune-host/src/platform/activation/window.rs
++++ b/crates/rune-host/src/platform/activation/window.rs
+@@ -54,7 +54,7 @@ impl Activator {
+             activation: &self.activation,
+             owner: TokenOwner::Window(attempt),
+             seat: Some(&seat),
+-            source_surface: &source_surface,
++            source_surface: Some(&source_surface),
+             token: None,
+         };
+         let started = begin_token_request(&mut wire, Some(input.serial), app_id);
+diff --git a/crates/rune-host/src/platform/wayland/serial/wire.rs b/crates/rune-host/src/platform/wayland/serial/wire.rs
+index c3bc82518..873b18613 100644
+--- a/crates/rune-host/src/platform/wayland/serial/wire.rs
++++ b/crates/rune-host/src/platform/wayland/serial/wire.rs
+@@ -285,6 +285,12 @@ impl Drop for SerialGuard {
+     rw_wayland::latest_input_serial(display_ptr).map(convert_serial)
+ }
+ 
++/// The id of the live window surface with this protocol id, if there is one.
++#[doc(hidden)] pub fn live_surface(display_ptr: usize, surface: Option<SurfaceId>) -> Option<ObjectId> {
++    let surface = surface?;
++    SURFACES.try_with(|map| Some(map.borrow().get(&display_ptr)?.live_surfaces.get(&surface)?.0.clone())).ok().flatten()
++}
++
+ /// Returns the latest input serial together with a live requesting `wl_surface` `ObjectId` for
+ /// `xdg_activation_v1`.
+ #[doc(hidden)] pub fn latest_activation_input(
+diff --git a/crates/rune-host/src/window/host.rs b/crates/rune-host/src/window/host.rs
+index 0caaa4c28..27a13fe5f 100644
+--- a/crates/rune-host/src/window/host.rs
++++ b/crates/rune-host/src/window/host.rs
+@@ -195,6 +195,9 @@ use init::{HostInit, HostWaker};
+     /// Deferred programmatic close waiting for an in-flight Wayland `flash(true)` confirmation.
+     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+     #[doc(hidden)] pub deferred_flash_close: crate::platform::wayland::flash::CloseDefer,
++    /// Wayland: launch tokens on their way from the compositor (`AppHandle::activation_token`).
++    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++    #[doc(hidden)] pub launches: Vec<crate::platform::activation::launch::PendingLaunch>,
+     #[doc(hidden)] pub transient: crate::window::spec::TransientSpec,
+     /// `App::open_inactive`: the first open leaves focus where it is.
+     #[doc(hidden)] pub open_inactive: bool,
+diff --git a/crates/rune-host/src/window/host/any_host.rs b/crates/rune-host/src/window/host/any_host.rs
+index 9c7d71cbd..f4ea8b014 100644
+--- a/crates/rune-host/src/window/host/any_host.rs
++++ b/crates/rune-host/src/window/host/any_host.rs
+@@ -91,7 +91,7 @@ impl AnyHost for Host {
+     }
+     fn has_live_wayland_layer(&self) -> bool {
+         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+-        return self.wayland
++        return !self.launches.is_empty() || self.wayland
+             && !self.gpu_loss_failed()
+             && self.win.as_ref().is_some_and(|w| {
+                 w.native.wayland_backdrop.as_ref().is_some_and(|b| b.needs_wake_on_read())
+@@ -103,7 +103,7 @@ impl AnyHost for Host {
+     }
+     fn has_pending_platform_events(&self) -> bool {
+         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+-        return self.wayland
++        return self.launches.iter().any(|launch| launch.has_pending_events()) || self.wayland
+             && !self.gpu_loss_failed()
+             && self.win.as_ref().is_some_and(|w| {
+                 w.native.wayland_backdrop.as_ref().is_some_and(|b| b.has_pending_events())
+@@ -180,6 +180,10 @@ impl AnyHost for Host {
+ 
+     fn wake_deadline(&self) -> Option<Instant> {
+         if self.gpu_loss_failed() { return None; }
++        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++        let launch = self.launches.iter().map(|launch| launch.deadline()).min();
++        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
++        let launch = None;
+         // The next display tick consumes due timers too. Leaving an overdue timer
+         // armed while its redraw waits for that tick would spin the event loop. Without a
+         // running link, a timer due sooner than a frame waits a frame (`timer_deadline`).
+@@ -244,6 +248,7 @@ impl AnyHost for Host {
+             .chain(self.frame_hold.deadline())
+             .chain(wayland_drop_deadline(win))
+             .chain(wayland_activation_deadline(win))
++            .chain(launch)
+             .chain(dxgi_present_deadline(win, self.frame_presented.has_pending() || self.after_presented.has_pending_drawable() || self.app.rt().has_pending_present_confirmations()))
+             .chain(win.and_then(|w| w.a11y.as_ref().and_then(crate::a11y_host::Adapter::sync_deadline)))
+             .chain(self.window_script_next_at()).chain(self.retained_present_wake_deadline())
+diff --git a/crates/rune-host/src/window/host/init.rs b/crates/rune-host/src/window/host/init.rs
+index a177f9aae..738d95185 100644
+--- a/crates/rune-host/src/window/host/init.rs
++++ b/crates/rune-host/src/window/host/init.rs
+@@ -721,6 +721,8 @@ impl Host {
+             flash_wait,
+             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+             deferred_flash_close: Default::default(),
++            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++            launches: Vec::new(),
+             transient,
+             open_inactive,
+             reopen,
+diff --git a/crates/rune-host/src/window/host/lifecycle/drain.rs b/crates/rune-host/src/window/host/lifecycle/drain.rs
+index 8f68f0f9d..795614f02 100644
+--- a/crates/rune-host/src/window/host/lifecycle/drain.rs
++++ b/crates/rune-host/src/window/host/lifecycle/drain.rs
+@@ -43,7 +43,11 @@ impl Host {
+         // `AppHandle::update_if` callbacks (including UI-thread stalls) do not interrupt worker
+         // presentation; revoke immediately below if the drain actually mutated state or requested
+         // host/window/shell work.
+-        let (requests, had_updates, updated) = self.app.drain_window(&self.shortcuts, &mut self.menus);
++        #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(unused_mut))]
++        let (mut requests, had_updates, updated) = self.app.drain_window(&self.shortcuts, &mut self.menus);
++        // Sent before anything the same drain does to the window.
++        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++        for request in std::mem::take(&mut requests.launches) { self.start_launch(event_loop, request); }
+         let poll_only = requests.poll_only();
+         let changed = clipboard
+             || captured
+diff --git a/crates/rune-host/src/window/host/lifecycle/show.rs b/crates/rune-host/src/window/host/lifecycle/show.rs
+index 9da8a9cd1..f4223f67e 100644
+--- a/crates/rune-host/src/window/host/lifecycle/show.rs
++++ b/crates/rune-host/src/window/host/lifecycle/show.rs
+@@ -507,6 +507,17 @@ impl Host {
+         }
+     }
+ 
++    /// Wayland: sends a launch token request (`AppHandle::activation_token`). Elsewhere, and
++    /// where none can be sent, dropping the request answers it with none.
++    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++    #[doc(hidden)] pub fn start_launch(&mut self, event_loop: &ActiveEventLoop, request: crate::app::LaunchRequest) {
++        if !self.wayland {
++            return;
++        }
++        let Some(conn) = winit::platform::wayland::ActiveEventLoopExtWayland::wayland_connection(event_loop) else { return };
++        self.launches.extend(crate::platform::activation::launch::PendingLaunch::start(conn, request, crate::time::now()));
++    }
++
+     /// Wayland: dispatches any queued `xdg_activation_token_v1.done` event without blocking and
+     /// applies self-activation or external-link launches (and timeout fallbacks).
+     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+@@ -518,6 +529,8 @@ impl Host {
+         if !self.wayland {
+             return;
+         }
++        // Whatever has become of the window.
++        self.launches.retain_mut(|launch| launch.poll(now));
+         if !self.life.shown() || self.life.finished() || self.gpu_loss_failed() {
+             self.cancel_wayland_activation();
+             self.flush_wayland_external_links(Some(event_loop));
+diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
+index ca34fbf12..1b6ffb020 100644
+--- a/crates/rune-window/src/platform/wayland.rs
++++ b/crates/rune-window/src/platform/wayland.rs
+@@ -440,6 +440,15 @@ pub fn latest_input_serial(display_ptr: usize) -> Option<WaylandCapturedSerial>
+     })
+ }
+ 
++/// The serial of the last press or key on a live `WaylandEventLoop`, kept as it arrived, and that
++/// loop's `display_ptr`: what an `xdg_activation_v1` token for a launch is asked with. Unlike
++/// [`latest_input_serial`], a pointer or focus that has left does not take it back.
++pub fn latest_launch_serial() -> Option<(usize, WaylandCapturedSerial)> {
++    if_wayland!(wl_serial::latest_launch_serial(), else {
++        None
++    })
++}
++
+ /// Injects a protocol-ordered event directly into `rune-window`'s primary Wayland serial tracker
+ /// for unit/mock-compositor tests that do not construct a `WaylandEventLoop`.
+ #[doc(hidden)]
+diff --git a/crates/rune-window/src/unix/wayland/seat/serial.rs b/crates/rune-window/src/unix/wayland/seat/serial.rs
+index ccb3433a3..39be418b3 100644
+--- a/crates/rune-window/src/unix/wayland/seat/serial.rs
++++ b/crates/rune-window/src/unix/wayland/seat/serial.rs
+@@ -39,6 +39,10 @@ struct SeatSerials {
+     touch_press: Option<PressEntry>,
+     keyboard_press: Option<PressEntry>,
+     last_input: Option<InputEntry>,
++    /// The last press or release of a button or a key, or touch, kept as it arrived: a launch
++    /// token is asked for with it, and the compositor judges it however far the pointer, the
++    /// focus or the surface has gone since. `last_input` forgets it as they go.
++    launch: Option<InputEntry>,
+ }
+ 
+ /// Live per-display seat input serial tracker updated directly by `WaylandState` dispatch.
+@@ -119,6 +123,7 @@ impl WaylandSerialTracker {
+             kind: WaylandSerialKind::Pointer,
+             order,
+         });
++        info.launch = info.last_input;
+         if pressed {
+             info.pointer_press = Some(PressEntry {
+                 surface: info.pointer_focus,
+@@ -138,6 +143,7 @@ impl WaylandSerialTracker {
+             kind: WaylandSerialKind::Touch,
+             order,
+         });
++        info.launch = info.last_input;
+     }
+ 
+     pub(crate) fn on_keyboard_enter(&mut self, seat: u32, surface_id: u32) {
+@@ -173,6 +179,7 @@ impl WaylandSerialTracker {
+             kind: WaylandSerialKind::Keyboard,
+             order,
+         });
++        info.launch = info.last_input;
+         if pressed {
+             info.keyboard_press = Some(PressEntry {
+                 surface: info.keyboard_focus,
+@@ -462,6 +469,19 @@ pub(crate) fn latest_popup_grab_serial(
+     with_serials(display_ptr, |t| t.latest_popup_grab(surface_protocol_id)).flatten()
+ }
+ 
++/// The press a launch token is asked with, and the display it was made on, from any thread. An
++/// app has one display.
++pub(crate) fn latest_launch_serial() -> Option<(usize, WaylandCapturedSerial)> {
++    let displays: Vec<usize> = registry().lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect();
++    let of = |display: usize| {
++        let seats = |t: &mut WaylandSerialTracker| {
++            t.seats.iter().filter_map(|(&seat, info)| info.launch.map(|e| (e.order, WaylandCapturedSerial { seat, serial: e.serial, kind: e.kind, source_surface: e.surface }))).max_by_key(|(order, _)| *order)
++        };
++        with_serials(display, seats).flatten().map(|(order, serial)| (order, display, serial))
++    };
++    displays.into_iter().filter_map(of).max_by_key(|(order, ..)| *order).map(|(_, display, serial)| (display, serial))
++}
++
+ pub(crate) fn latest_input_serial(display_ptr: usize) -> Option<WaylandCapturedSerial> {
+     with_serials(display_ptr, |t| t.latest_input()).flatten()
+ }
+diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
+index 8ee66598d..c0065c08d 100644
+--- a/crates/rune/src/lib.rs
++++ b/crates/rune/src/lib.rs
+@@ -281,7 +281,7 @@ pub use a11y::AccessibilityLink;
+ pub use app::{
+     App, AppHandle, AppSpec, CaptureEncode, CapturedFrame, CapturedGpuFrame, Chrome, CloseResponse,
+     FnFrameSink, FocusExit, FrameSink, GpuFallback, GpuFallbackStage, GpuFrameRequest,
+-    GpuFrameSink, IslandHandle, IslandMemory, IslandMemorySharing, MAX_SAVED_STATE_BYTES,
++    GpuFrameSink, IslandHandle, IslandMemory, IslandMemorySharing, LaunchPress, MAX_SAVED_STATE_BYTES,
+     QuitKeyEvent, QuitKeyResponse, QuitResponse, RELAUNCH_DROPS, RemoteNotificationCompletion, RemoteNotificationFetchResult,
+     RuntimeMemory, SavedState, SavedStateRuntime, ServiceInput, SharedIslandMemory,
+     SurfaceConfigSummary, WebIsland, capture_color_info, extra_args, frame_sink_fn, is_headless,

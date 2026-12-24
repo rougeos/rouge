@@ -32,7 +32,9 @@
 //!   window (dialogs.rs).
 //! - **Kept anew** at most every `EVERY` while something changes, once more
 //!   after the last change, as a window goes, and as the compositor ends. Nothing
-//!   happens on a desktop where nothing changes.
+//!   happens on a desktop where nothing changes. If the timer for it cannot be
+//!   made, the log says so and the next turn tries again. (No check can make
+//!   that happen.)
 //! - **Past a limit** nothing is kept, and the app is not told: a name that is
 //!   too long, a window for which there is no room (places.rs), and one session
 //!   too many in use (`places::SESSIONS`), which is told an id like any new one.

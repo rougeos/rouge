@@ -8,7 +8,10 @@
 //   {"cmd":"close"}  removes it
 //   {"cmd":"quit"}   ends the app, by its own call (`quit()`)
 //   {"cmd":"work"}   it has work under way from now on (`setUnfinishedWork`, with the `summary` given);
-//                    {"cmd":"done"}: none
+//                    {"cmd":"done"}: none. With `then`, a second summary follows `after` ms later, and the
+//                    answer says after how many it did
+//   {"cmd":"saves"}  `count` pieces of work that each end at once, `gap` ms apart (0: a burst); answers
+//                    the median and the 95th percentile of a piece's two calls, in µs (T1257)
 //   {"cmd":"start"}  announces that work, and does it if it may: it makes the file `to` (T1055)
 //   {"cmd":"askquit"} and {"cmd":"closewindow"}: what its Quit and Close Window commands do
 //   {"cmd":"throw"}  throws an error nothing catches, which ends the app's thread (T809)
@@ -266,7 +269,7 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd, ms, stays, summary, to, until } = JSON.parse(buf.slice(0, nl));
+      const { cmd, ms, stays, summary, then, after, count, gap, to, until } = JSON.parse(buf.slice(0, nl));
       const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
       if (cmd === "open") {
         const asked = Date.now();
@@ -280,8 +283,16 @@ if (SOCK) {
         answer({});
         quit();
       } else if (cmd === "work") {
-        setUnfinishedWork({ summary: summary ?? "Copying 214 photos", onQuitRequest: () => note({ event: "quit-request" }) });
-        answer({});
+        announce(summary ?? "Copying 214 photos");
+        const from = performance.now();
+        if (!then) answer({});
+        else
+          setTimeout(() => {
+            announce(then);
+            answer({ ms: Math.round(performance.now() - from) });
+          }, after);
+      } else if (cmd === "saves") {
+        saves(count, gap).then(answer);
       } else if (cmd === "start") {
         const mayStart = setUnfinishedWork({ summary: "Copying 214 photos", onQuitRequest: () => note({ event: "quit-request" }) });
         if (mayStart) writeFileSync(to, "");
@@ -333,6 +344,21 @@ if (SOCK) {
     });
   }).listen(SOCK);
 }
+
+const announce = (summary: string) => setUnfinishedWork({ summary, onQuitRequest: () => note({ event: "quit-request" }) });
+
+const saves = async (count: number, gap: number) => {
+  const took: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const from = performance.now();
+    announce("Saving");
+    setUnfinishedWork(undefined);
+    took.push((performance.now() - from) * 1000);
+    if (gap) await new Promise((done) => setTimeout(done, gap));
+  }
+  took.sort((a, b) => a - b);
+  return { median: Math.round(took[Math.floor(count / 2)]), p95: Math.round(took[Math.floor(count * 0.95)]) };
+};
 
 const start = () => {
   note({ event: "render", hasStartToken: process.env.XDG_ACTIVATION_TOKEN !== undefined });

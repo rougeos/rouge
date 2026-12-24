@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:29Z
+updated: 2026-12-24T07:35Z
 blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
@@ -70,3 +70,11 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-24T06:20Z T1274 replayed the read-only path against six OS examples. A new answer replaced all five old jobs. A Busy or unsupported Watch looks unknown through the Store. Keep a failure separate from an empty job list in the design.
 - 2026-12-24T06:24Z T1273 now requests one update across the complete account installation set. A previous completion can still say a restart is needed while the current inventory says otherwise. Use the current inventory for running builds. T1279 will bring the confirmed automatic update setting to the same reader.
 - 2026-12-24T06:29Z T1279 keeps both Store pages current when Settings changes automatic updates. An explicit on or off confirms the value. Not readable means automatic updates pause. A missing answer must leave the setting unknown. The T508 preview still uses examples.
+- 2026-12-24T06:38Z A local read after reconnect is worth the cost even if the same jobs are still reported. T1286 follows the exposed stale Update and Remove actions from T1281. Kit has queued T1273 and T1279 after T516.
+- 2026-12-24T06:40Z The T516 OS checks stopped at a 15-minute test deadline. OS measured about 700 seconds waiting for a test source name to resolve and is rechecking that part. The joint Store build still waits for the service.
+- 2026-12-24T06:46Z T1286 at 5f69ad732 retires the old controls and permissions when another window changes the selected installation or the app service reconnects. Verified against generated socket replies. Live service and joint Linux verification remain outstanding.
+- 2026-12-24T07:19Z OS T516 measured an install waiting 60 seconds in Preparing when another source cannot resolve, then succeeding. A blocked source produced SourceDown after 300 seconds. This happened when the app needed a runtime.
+  - The job names the app’s own source. Check what the service identifies before naming the unavailable source in the Store. Keep Preparing cancellable until the service moves on. The repaired OS test took 88 seconds in the VM, with a hosted rerun pending.
+- 2026-12-24T07:22Z OS confirmed that SourceDown on a job or a lookup may name no specific supplier. Do not use the app’s source title to identify which one failed. The service notes will reflect this.
+- 2026-12-24T07:35Z T1310 passed nine controlled cases. The waiting job stayed cancellable after navigating back to the original offer, including while its lookup was pending. Only a fresh press after a new inventory and offer could retry. The service outcome takes precedence over an unanswered or late Cancel.
+  - The action controller remembers the app across sources. Use the source-specific job list for the page. A source failure still does not identify the supplier. T1316 checks reopening during work.

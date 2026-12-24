@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T05:57Z
+updated: 2026-12-24T06:34Z
 parent: T761
 ---
 
@@ -44,3 +44,4 @@ It goes in one build with T1176, which changes the same part of Flatpak.
   - Starts by a unit, the bus and the portal are shown. A click in the launcher is left; I look at it on the lab PC with the new image.
 - 2026-12-24T05:57Z assigned: os-coordinator
 - 2026-12-24T05:57Z Nothing is left for the agent. The last item, an app started from the launcher on a real computer, is the coordinator's: it follows once main's image with the launcher is on the lab PC, after the memory reading of about 06:30Z.
+- 2026-12-24T06:34Z Tried on the lab PC with main's image of 06:12Z: the launcher cannot start an app that a person installed; the cause is in how the shell's programs look for apps, given to Kit. The last item waits for that.

@@ -1,10 +1,10 @@
 diff --git a/crates/rune-host/src/app/handle.rs b/crates/rune-host/src/app/handle.rs
-index cfe6468588..cee31f564f 100644
+index 01910e120e..477625eb59 100644
 --- a/crates/rune-host/src/app/handle.rs
 +++ b/crates/rune-host/src/app/handle.rs
-@@ -95,6 +95,13 @@ impl<S: 'static> AppHandle<S> {
-     #[inline]
-     pub fn activate(&self, token: impl Into<String>) { self.shared.core.activate(token.into()); }
+@@ -113,6 +113,13 @@ impl<S: 'static> AppHandle<S> {
+         self.shared.core.activation_token(press, app_id.map(str::to_owned), Box::new(reply));
+     }
  
 +    /// Makes the window's held first commit (`App::hold_first_commit`), after a parent asked for
 +    /// with it ([`set_transient_for`](Self::set_transient_for)). A release of the first present
@@ -17,10 +17,10 @@ index cfe6468588..cee31f564f 100644
      /// drawn and shown. With no window, the next one made is not held. Applied on the window's
      /// thread after the current handler.
 diff --git a/crates/rune-host/src/app/requests.rs b/crates/rune-host/src/app/requests.rs
-index 1a1470de62..d1d86f6478 100644
+index 98c2ba71cc..d544849716 100644
 --- a/crates/rune-host/src/app/requests.rs
 +++ b/crates/rune-host/src/app/requests.rs
-@@ -114,6 +114,8 @@ fn replace_handle_quit_consent(
+@@ -164,6 +164,8 @@ impl Drop for LaunchReply {
      pub quit: Option<crate::quit::After>,
      /// Consent-gated quit, relaunch, update handoff, or cancel queued via `AppHandle`.
      pub quit_consent: Option<HandleQuitConsent>,
@@ -29,7 +29,7 @@ index 1a1470de62..d1d86f6478 100644
      /// `AppHandle::release_first_present`: the window's held first present may go.
      pub release_first_present: bool,
      /// The size the released window takes first (`AppHandle::release_first_present_fitted`).
-@@ -223,6 +225,9 @@ impl Drop for SharedCoreId {
+@@ -275,6 +277,9 @@ impl Drop for SharedCoreId {
      #[cfg_attr(not(any(target_arch = "wasm32", test, feature = "test-hooks")), allow(dead_code))]
      release_surface_buffers: AtomicBool,
      #[doc(hidden)] pub window_error: Mutex<Option<String>>,
@@ -39,7 +39,7 @@ index 1a1470de62..d1d86f6478 100644
      /// `App::hold_first_present`: each native window's first present waits for
      /// `AppHandle::release_first_present`, or for the bound when one is given.
      hold_first_present: Mutex<Option<Option<std::time::Duration>>>,
-@@ -423,6 +428,20 @@ impl SharedCore {
+@@ -480,6 +485,20 @@ impl SharedCore {
          self.request(|q| { q.window = Some(WindowRequest::Close); q.cancel_minimize(); });
      }
  
@@ -134,10 +134,10 @@ index 2eb1a7495d..688256e651 100644
              if self.float_on_open { attrs = float_on_open::fixed(attrs, &self.options, size); }
              // `monitor_at(UnderPointer)` selects the monitor under the pointer and falls back to
 diff --git a/crates/rune-host/src/window/host/lifecycle/drain.rs b/crates/rune-host/src/window/host/lifecycle/drain.rs
-index 8f68f0f9de..54ab01b69c 100644
+index 795614f029..87eb35f14d 100644
 --- a/crates/rune-host/src/window/host/lifecycle/drain.rs
 +++ b/crates/rune-host/src/window/host/lifecycle/drain.rs
-@@ -123,6 +123,8 @@ impl Host {
+@@ -127,6 +127,8 @@ impl Host {
          if let Some(place) = requests.place { self.place(event_loop, place); }
          // Before a show, an open or a release, so that the window comes on screen with its parent.
          if let Some(transient) = requests.transient { self.set_transient(transient); }
@@ -147,7 +147,7 @@ index 8f68f0f9de..54ab01b69c 100644
          // After an open, so that a release sent with it is for the window it made.
          if let Some(fit) = requests.held_present_fit.filter(|_| !requests.release_first_present) { self.fit_held_present(fit); }
 diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
-index ca34fbf12d..4207b05237 100644
+index 1b6ffb020e..61919f5ffe 100644
 --- a/crates/rune-window/src/platform/wayland.rs
 +++ b/crates/rune-window/src/platform/wayland.rs
 @@ -81,6 +81,8 @@ pub struct WaylandWindowAttributes {

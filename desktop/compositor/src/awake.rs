@@ -11,6 +11,10 @@
 //!   app of that id. So a program started in a terminal is the terminal.
 //!   Anyone else is not counted. The shell's own pieces are the desktop:
 //!   theirs count, and are not in the list.
+//! - **The other way in** is the portal's (T1119, `rouge_awake_v1`): its service
+//!   says which app asks, by id. That names no surface, so it counts while the
+//!   last frame showed any window of the app's. The rest is the same: the list,
+//!   the stop, and who may be in it.
 //! - **What that name is worth** (D183): a sandboxed app cannot change it. A
 //!   program the person runs outside a sandbox can put itself in a unit named
 //!   after any app, and is then shown, and stopped, as that app.
@@ -33,8 +37,13 @@ use std::{
 
 use smithay::{
     desktop::{layer_map_for_output, utils::surface_primary_scanout_output},
-    reexports::wayland_server::{DisplayHandle, Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
+    reexports::wayland_server::{
+        Client, DataInit, DisplayHandle, New, Resource,
+        backend::{ClientId, GlobalId, ObjectId},
+        protocol::wl_surface::WlSurface,
+    },
     wayland::{
+        Dispatch2, GlobalDispatch2,
         compositor::SurfaceData,
         idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState},
     },
@@ -42,6 +51,29 @@ use smithay::{
 
 use crate::state::{ClientState, Comp};
 
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod proto {
+    use smithay::reexports::wayland_server;
+    use smithay::reexports::wayland_server::protocol::*;
+    pub mod __interfaces {
+        use smithay::reexports::wayland_server::backend as wayland_backend;
+        use smithay::reexports::wayland_server::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-awake-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_server_code!("protocols/rouge-awake-v1.xml");
+}
+use proto::{
+    rouge_awake_ask_v1::{self as ask, RougeAwakeAskV1},
+    rouge_awake_manager_v1::{self as mgr, RougeAwakeManagerV1},
+};
+
+/// The XML as an input of this file (see src/painter.rs).
+const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
+
+/// The apps that one client may say ask through the portal, at once; one more is
+/// not counted.
+const MAX_ASKS: usize = 1024;
 /// The surfaces of one app that may ask at once; one more is not counted.
 const MAX_PER_APP: usize = 64;
 /// The longest `/proc/PID/cgroup` that is read; a real one has a few hundred
@@ -79,12 +111,16 @@ type Listed = (String, bool);
 
 pub struct Awake {
     _global: IdleInhibitManagerState,
+    _portal: GlobalId,
     /// How many requests each surface has, counted or not: the library names
     /// the surface when one goes, not which. It does so by the client's request
     /// only: a surface that goes is forgotten by `keeper_gone`.
     asked: HashMap<ObjectId, u32>,
     /// The surfaces whose requests are counted, and for whom.
     keepers: HashMap<ObjectId, Who>,
+    /// The apps that ask through the portal, by the object that says so, with
+    /// whose that is.
+    asks: HashMap<ObjectId, (ClientId, String)>,
     /// The apps the person stopped.
     stops: HashSet<String>,
     /// As the piece is told it.
@@ -96,8 +132,10 @@ impl Awake {
     pub fn new(dh: &DisplayHandle) -> Self {
         Awake {
             _global: IdleInhibitManagerState::new::<Comp>(dh),
+            _portal: dh.create_global::<Comp, RougeAwakeManagerV1, _>(1, AskGlobal),
             asked: HashMap::new(),
             keepers: HashMap::new(),
+            asks: HashMap::new(),
             stops: HashSet::new(),
             list: Vec::new(),
             places: Places::default(),
@@ -109,9 +147,15 @@ impl Awake {
         self.list.iter().map(|(id, stopped)| serde_json::json!({"id": id, "stopped": stopped})).collect()
     }
 
-    /// For the check: the surfaces that are counted, the apps stopped.
-    pub fn report(&self) -> (usize, usize) {
-        (self.keepers.len(), self.stops.len())
+    /// For the check: the surfaces that are counted, the objects that ask for
+    /// an app, the apps stopped.
+    pub fn report(&self) -> (usize, usize, usize) {
+        (self.keepers.len(), self.asks.len(), self.stops.len())
+    }
+
+    /// Whether the app asks now, either way.
+    fn has_asked(&self, id: &str) -> bool {
+        self.asks.values().any(|(_, i)| i == id) || self.keepers.values().any(|k| matches!(k, Who::App(i) if i == id))
     }
 }
 
@@ -128,7 +172,7 @@ fn decide(desktop: bool, apps: impl IntoIterator<Item = String>, told: bool, is_
 
 /// An app's id: elements of letters, digits, `_` and `-`, two at the least,
 /// with a dot between them.
-fn is_app_id(id: &str) -> bool {
+pub fn is_app_id(id: &str) -> bool {
     id.len() <= MAX_ID
         && id.split('.').count() >= 2
         && id.split('.').all(|e| !e.is_empty() && e.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
@@ -189,7 +233,7 @@ fn group_in(text: &str) -> Option<&str> {
 }
 
 /// The kernel's descriptor of the process that connected.
-fn process_of(stream: &UnixStream) -> Option<OwnedFd> {
+pub fn process_of(stream: &UnixStream) -> Option<OwnedFd> {
     let mut fd: libc::c_int = -1;
     let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
     // SAFETY: reads one int into a value of its size.
@@ -199,7 +243,7 @@ fn process_of(stream: &UnixStream) -> Option<OwnedFd> {
 }
 
 /// (Such a descriptor is readable once its process has ended.)
-fn still_runs(process: &OwnedFd) -> bool {
+pub fn still_runs(process: &OwnedFd) -> bool {
     let mut ask = libc::pollfd { fd: process.as_raw_fd(), events: libc::POLLIN, revents: 0 };
     // SAFETY: one pollfd of ours, and no wait.
     unsafe { libc::poll(&mut ask, 1, 0) == 0 }
@@ -246,6 +290,48 @@ impl IdleInhibitHandler for Comp {
         *n -= 1;
         if *n == 0 {
             self.keeper_gone(&surface);
+        }
+    }
+}
+
+struct AskGlobal;
+struct AskManager;
+struct Ask;
+
+impl GlobalDispatch2<RougeAwakeManagerV1, Comp> for AskGlobal {
+    fn bind(&self, _: &mut Comp, _: &DisplayHandle, _: &Client, res: New<RougeAwakeManagerV1>, init: &mut DataInit<'_, Comp>) {
+        init.init(res, AskManager);
+    }
+}
+
+impl Dispatch2<RougeAwakeManagerV1, Comp> for AskManager {
+    fn request(&self, state: &mut Comp, client: &Client, _: &RougeAwakeManagerV1, req: mgr::Request, _: &DisplayHandle, init: &mut DataInit<'_, Comp>) {
+        match req {
+            mgr::Request::Destroy => {}
+            mgr::Request::Ask { id, app } => {
+                let object = init.init(id, Ask);
+                let client = client.id();
+                if !is_app_id(&app) || state.awake.asks.values().filter(|(of, _)| *of == client).count() >= MAX_ASKS {
+                    return;
+                }
+                state.awake.asks.insert(object.id(), (client, app));
+                state.schedule_redraw();
+            }
+        }
+    }
+}
+
+impl Dispatch2<RougeAwakeAskV1, Comp> for Ask {
+    fn request(&self, _: &mut Comp, _: &Client, _: &RougeAwakeAskV1, req: ask::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
+        match req {
+            ask::Request::Destroy => {}
+        }
+    }
+
+    /// By its request, or with its client.
+    fn destroyed(&self, state: &mut Comp, _: ClientId, object: &RougeAwakeAskV1) {
+        if state.awake.asks.remove(&object.id()).is_some() {
+            state.schedule_redraw();
         }
     }
 }
@@ -299,7 +385,7 @@ impl Comp {
     /// shown, whatever the last frame was. (Nothing here turns a display off
     /// yet; with one off nothing is shown either, and that belongs here then.)
     pub fn keep_awake_look(&mut self) {
-        if self.awake.keepers.is_empty() && self.awake.list.is_empty() && !self.idle.is_kept_on() {
+        if self.awake.keepers.is_empty() && self.awake.asks.is_empty() && self.awake.list.is_empty() && !self.idle.is_kept_on() {
             return;
         }
         let (desktop, apps) = if self.backend.is_active() { self.keepers_shown() } else { (false, Vec::new()) };
@@ -314,17 +400,16 @@ impl Comp {
 
     /// Who the last frame showed of those that ask, with a window's or a layer
     /// surface's popups and subsurfaces; a cursor's or a drag's picture never.
+    /// An app that asks through the portal is shown with any of its windows'.
     fn keepers_shown(&self) -> (bool, Vec<String>) {
         let (mut desktop, mut apps) = (false, Vec::new());
-        let mut look = |s: &WlSurface, states: &SurfaceData| {
-            let Some(k) = self.awake.keepers.get(&s.id()) else { return };
-            if surface_primary_scanout_output(s, states).is_none_or(|o| o != self.output) {
-                return;
-            }
-            match k {
+        let is_seen = |s: &WlSurface, states: &SurfaceData| surface_primary_scanout_output(s, states).is_some_and(|o| o == self.output);
+        let mut look = |s: &WlSurface, states: &SurfaceData| match self.awake.keepers.get(&s.id()) {
+            Some(who) if is_seen(s, states) => match who {
                 Who::Desktop => desktop = true,
                 Who::App(id) => apps.push(id.clone()),
-            }
+            },
+            _ => {}
         };
         for w in self.space.elements() {
             w.with_surfaces(&mut look);
@@ -332,21 +417,32 @@ impl Comp {
         for l in layer_map_for_output(&self.output).layers() {
             l.with_surfaces(&mut look);
         }
+        let asks: HashSet<&str> = self.awake.asks.values().map(|(_, app)| app.as_str()).collect();
+        for w in self.space.elements().filter(|_| !asks.is_empty()) {
+            let Some(client) = w.toplevel().and_then(|t| t.wl_surface().client()) else { continue };
+            let Some(id) = client.get_data::<ClientState>().and_then(id_of).filter(|id| asks.contains(id)) else { continue };
+            let mut seen = false;
+            w.with_surfaces(|s, states| seen |= is_seen(s, states));
+            if seen {
+                apps.push(id.into());
+            }
+        }
         (desktop, apps)
     }
 
     /// The person stopped apps, or allows them again, on the piece that shows
     /// them. It only takes away what an app asked for, or gives that back. One
-    /// that asks for nothing now is not stopped (it may just have gone), and one
-    /// that is stopped may be allowed at any time.
+    /// that asks for nothing now, or has no connection (it may just have gone,
+    /// and what the portal said of it is still to end), is not stopped: that
+    /// would hold for its next start. One that is stopped may be allowed at any
+    /// time.
     pub fn awake_said(&mut self, said: Vec<Say>) {
         // The last word on each.
         let said: BTreeMap<String, Word> = said.into_iter().map(|s| (s.id, s.awake)).collect();
         for (id, word) in said {
             match word {
                 Word::Stop => {
-                    let asks = self.awake.keepers.values().any(|k| matches!(k, Who::App(i) if *i == id));
-                    if asks && !self.awake.stops.contains(&id) {
+                    if self.awake.has_asked(&id) && !self.awake.stops.contains(&id) && !self.connected(|i| i == id).is_empty() {
                         tracing::info!("app {id}: stopped from keeping the screen on");
                         self.awake.stops.insert(id);
                     }
@@ -361,12 +457,24 @@ impl Comp {
         self.keep_awake_look();
     }
 
-    /// Programs went, if any did: asked after each turn of theirs. A stop ends
-    /// with the last connection of its app.
+    /// Programs went (`clients_left`). A stop ends with the last connection of
+    /// its app.
     pub fn awake_left(&mut self) {
-        if !self.peers.left.swap(false, Ordering::Relaxed) || self.awake.stops.is_empty() {
+        if self.awake.stops.is_empty() {
             return;
         }
+        let connected = self.connected(|id| self.awake.stops.contains(id));
+        for id in self.awake.stops.difference(&connected) {
+            tracing::info!("app {id}: its last connection has gone, and it may keep the screen on when it runs again");
+        }
+        if connected.len() < self.awake.stops.len() {
+            self.awake.stops = connected;
+            self.keep_awake_look();
+        }
+    }
+
+    /// Those of the apps meant that have a connection.
+    fn connected(&self, is_meant: impl Fn(&str) -> bool) -> HashSet<String> {
         let handle = self.dh.backend_handle();
         let mut clients = Vec::new();
         handle.with_all_clients(|c| clients.push(c));
@@ -375,18 +483,12 @@ impl Comp {
             let Ok(data) = handle.get_client_data(client) else { continue };
             let Some(client) = data.downcast_ref::<ClientState>() else { continue };
             if !client.gone.load(Ordering::Relaxed)
-                && let Some(id) = id_of(client).filter(|id| self.awake.stops.contains(*id))
+                && let Some(id) = id_of(client).filter(|id| is_meant(id))
             {
                 connected.insert(id.to_string());
             }
         }
-        for id in self.awake.stops.difference(&connected) {
-            tracing::info!("app {id}: its last connection has gone, and it may keep the screen on when it runs again");
-        }
-        if connected.len() < self.awake.stops.len() {
-            self.awake.stops = connected;
-            self.keep_awake_look();
-        }
+        connected
     }
 }
 
