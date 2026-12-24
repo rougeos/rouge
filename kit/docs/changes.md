@@ -61,6 +61,11 @@ Each entry says what changed, and one of:
   each: a menu or a dialog over the panel, the panel, Cancel. `onClose` comes once for a panel, however
   fast Escape is pressed.
 - **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
+
+- **Note. An app holds less memory for what it shows** (T566; [lists.md](lists.md), "What an element
+  weighs"): 13 to 15 MB less in Files after some scrolling, 3 to 4 in Tasks, 25 for a list of 1,200 rows scrolled
+  to its end. Nothing to change in an app. Build the native module again.
+
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

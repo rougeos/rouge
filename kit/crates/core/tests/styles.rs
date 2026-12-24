@@ -140,7 +140,7 @@ fn a_glyph_without_an_outline_is_drawn_filled_by_itself() {
 /// The outline drawn by the icon of row `i` of list 5, whose rows draw the icon in field `icon`.
 fn row_icon(t: &Tree, i: usize) -> Option<String> {
     let list = &t.lists[&5];
-    list.props_for(list.template.as_ref().unwrap(), &list.records[i], 0.0).unwrap().glyph.map(|g| g.o)
+    list.props_for(list.template.as_ref().unwrap(), &list.records[i], 0.0).unwrap().glyph.as_ref().map(|g| g.o.clone())
 }
 
 fn list_of_icons() -> Value {

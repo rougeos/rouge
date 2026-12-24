@@ -536,12 +536,16 @@ the 20 closes each case is judged on:
 | `list-cycles`, 49 readings on the workflow's runners | 0.3 to 4.3 | 0.2 to 0.8 |
 | `list-cycles`, ten runs on 2 processors and ten on 4 (20261223-090201-dc59) | 0.2 to 0.8 | 0.2 to 0.3 |
 | `list-cycles`, each list's scratch tree kept, three runs | 17.8 to 19.8 | 17.9 to 18.0 |
+| the same fault since a row's elements are small (T566), one run | 4.2 | 3.7 |
 | `cycles`, 49 readings on the workflow's runners | -1.5 to 7.6 | -0.7 to 0.3 |
 | `cycles`, ten runs on 2 processors and ten on 4 | -1.5 to 1.6 | -0.7 to 0.2 |
 | `cycles`, the reconciler keeping removed descendants, three runs | 51.5 to 53.2 | 23.5 to 24.4 |
 
-The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 9 times under the smaller
-fault. The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
+The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 1.8 times under the smaller
+fault (9 times before T566). So `list-cycles` also counts the scratch trees left, and there may be
+none.
+
+The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
 most seen with nothing kept, it is there for memory mapped outside the allocator and the script
 heap (a buffer a window, for one), which the count of what is in use does not see, from 0.8 MB a
 close. `cycles`' bound over the start and `rest` are still on private memory alone. Both have the
