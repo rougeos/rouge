@@ -2239,7 +2239,8 @@ def t_session():
              "a client and a Flatpak app draw in it; stop and sign-out end it")
     crit = ("After `rouge-accounts signin`, `rouge-session start USER`, with no option, succeeds; the user's "
             "rouge-compositor.service runs ours (/usr/libexec/rouge-compositor, NotifyAccess=main, no "
-            "EnvironmentFile) through one drop-in under the user's runtime folder, nothing of it under "
+            "EnvironmentFile; with `--start open`, so its lock's stage is open, and with that option taken off it is locked, "
+            "T1360) through one drop-in under the user's runtime folder, nothing of it under "
             "/run/systemd/user, with OOMPolicy=continue, and no anvil runs; ours says in its journal that it chose pixman itself (the "
             "virtio card's EGL device is a software one) and the tool chose no rendering for it; logind shows the user's "
             "display session on seat0, virtual terminal 8 (the one on screen), type wayland, class user, active, "
@@ -2260,9 +2261,10 @@ def t_session():
             "The desktop's portal service (rouge-portal.service) is running with the session, and the Flatpak app reads "
             "through the portal the dark that the person's ~/config/desktop/appearance.json says; the portal's front end has the desktop's name (XDG_CURRENT_DESKTOP) that "
             "the session gives, in its environment and in its own unit (T341). "
-            "The larger text of GTK apps (rouge-portal-gtk-style.service, T761) is off: the unit ran `rouge-gtk-style off` and ended, no process "
-            "of it is left, and there is no $XDG_RUNTIME_DIR/rouge-gtk-style and no part of ours in the account's gtk-3.0 and gtk-4.0 gtk.css; with `on` in a "
-            "drop-in the switch names both and both files hold our part; off again, all are gone. "
+            "The larger text of GTK apps (rouge-portal-gtk-style.service, T761) is on: the unit ran `rouge-gtk-style on` and ended, no process "
+            "of it is left, $XDG_RUNTIME_DIR/rouge-gtk-style names gtk-3.0 and gtk-4.0, and the account's two gtk.css hold our part between "
+            "its marks; with `off` in a drop-in the switch and both files are gone, and on again they are back; a line of the person's own "
+            "after our part is there, once, after an `on` and after an `off`. "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
@@ -2296,6 +2298,13 @@ def t_session():
     user = "s1"
     pw = f"s1-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
+    # The lock's stage, asked on the compositor's control socket.
+    lock_stage = """python3 -I -c 'import glob, json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(10)
+s.connect(glob.glob(sys.argv[1] + "/wayland-*.control")[0])
+s.sendall(json.dumps({"cmd": "lock_state"}).encode() + bytes([10]))
+print(json.loads(s.makefile().readline())["stage"])'"""
     size = (280, 176)
     colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
     bar_app = "/usr/lib/rouge/apps/shell"  # the desktop's one program, the menu bar its first part (T809)
@@ -2471,6 +2480,10 @@ def t_session():
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
         ev.append(f"--- the session (rc {rc})\n{out}")
+        _, stage = v.run(f"{lock_stage} /run/user/{uid}; tr '\\0' ' ' < /proc/$(pgrep -u {uid} -f '^{ours}')/cmdline", timeout=60)
+        checks["the test image's session starts open, by its option"] = (
+            stage.split()[:1] == ["open"] and "--start open" in stage)
+        ev.append(f"--- the lock's stage and the compositor's command line\n{stage}")
         _, alog = v.run(f"journalctl -b _SYSTEMD_USER_UNIT=rouge-compositor.service --no-pager -o cat | "
                         f"grep -aiE 'seat|logind|session|primary gpu|GL Renderer|pixman|EGL|renderer|listening|ERROR|panicked' | "
                         f"cut -c1-240 | head -25", timeout=60)
@@ -2551,32 +2564,57 @@ def t_session():
                 bool(named.get("manager")) and named.get("front") == named["manager"]
                 and named.get("unit") == f"XDG_CURRENT_DESKTOP={named['manager']}")
             ev.append(f"--- the desktop's name: {named}")
-            # The larger text of GTK apps (T761), off in the image: its unit has
-            # run, and nothing of it is there. Then on, as its unit would say
-            # it, and off again.
+            # The larger text of GTK apps (T761), on in the image: its unit has
+            # run at the session's start. Off as a drop-in says it, and on
+            # again; then both once more with a line of the person's own
+            # standing after our part.
             gtk = "rouge-portal-gtk-style.service"
+            styles = f"/home/{user}/config/xdg/config"
+            own = "label { color: red; }"
 
             def gtk_style():
+                # For each version: our part's three lines, counted between its
+                # two marks; the person's line anywhere, and after our part;
+                # whether the file is there.
                 _, o = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState -P Result {gtk} | tr '\\n' ' ' | sed 's/^/state=/'; echo; "
                              f"echo \"does=$({mgr} systemctl --user show -P ExecStart {gtk} | sed 's/.*argv\\[\\]=\\([^;]*\\) ;.*/\\1/')\"; "
                              f"echo procs=$(pgrep -u {uid} -f rouge-gtk-style | wc -l); "
                              f"echo switch=$(cat /run/user/{uid}/rouge-gtk-style 2>/dev/null || echo none); "
-                             f"for n in 3 4; do echo css$n=$(cat /home/{user}/config/xdg/config/gtk-$n.0/gtk.css 2>/dev/null | "
-                             "grep -c -e '^/[*] rouge: begin' -e 'window, popover, tooltip { font-size: 13pt; }' -e '^/[*] rouge: end'); done")
+                             f"for n in 3 4; do f={styles}/gtk-$n.0/gtk.css; "
+                             "echo css$n=$(sed -n '\\|^/[*] rouge: begin|,\\|^/[*] rouge: end|p' $f 2>/dev/null | "
+                             "grep -c -e '^/[*] rouge: begin' -e 'window, popover, tooltip { font-size: 13pt; }' -e '^/[*] rouge: end'); "
+                             f"echo own$n=$(cat $f 2>/dev/null | grep -c -x -F '{own}'),"
+                             f"$(sed -n '\\|^/[*] rouge: end|,$p' $f 2>/dev/null | grep -c -x -F '{own}'); "
+                             "echo file$n=$([ -e $f ] && echo yes || echo no); done")
                 return dict(re.findall(r"^(\w+)=(.*?) *$", o, re.M))
             program = "/usr/libexec/rouge-portal/rouge-gtk-style"
-            off = {"state": "active exited success", "does": f"{program} off", "procs": "0", "switch": "none", "css3": "0", "css4": "0"}
-            on = {**off, "does": f"{program} on", "switch": "gtk-3.0 gtk-4.0", "css3": "3", "css4": "3"}
+            none = {"own3": "0,0", "own4": "0,0"}
+            run = {"state": "active exited success", "procs": "0"}
+            on = {**run, "does": f"{program} on", "switch": "gtk-3.0 gtk-4.0", "css3": "3", "css4": "3",
+                  "file3": "yes", "file4": "yes", **none}
+            off = {**run, "does": f"{program} off", "switch": "none", "css3": "0", "css4": "0",
+                   "file3": "no", "file4": "no", **none}
+            kept = {"own3": "1,1", "own4": "1,1"}
+            on_own = {**on, **kept}
+            off_own = {**off, "own3": "1,0", "own4": "1,0", "file3": "yes", "file4": "yes"}
             drop = f"/run/systemd/user/{gtk}.d"
-            read = [gtk_style()]
-            v.run(f"mkdir -p {drop} && printf '[Service]\\nExecStart=\\nExecStart={program} on\\n' > {drop}/90-g3.conf && "
-                  f"{mgr} systemctl --user daemon-reload && {mgr} systemctl --user restart {gtk}", timeout=60)
-            read.append(gtk_style())
-            v.run(f"rm -r {drop}; {mgr} systemctl --user daemon-reload; {mgr} systemctl --user restart {gtk}", timeout=60)
-            read.append(gtk_style())
-            checks["the larger text of GTK apps is off: nothing of it runs, and it left no switch and no style file"] = read[0] == off
-            checks["turned on, it writes the switch and both style files; off again, it takes them away"] = read[1:] == [on, off]
-            ev.append(f"--- the larger text of GTK apps, as the image has it, turned on, and off again: {json.dumps(read)}")
+            again = f"{mgr} systemctl --user daemon-reload && {mgr} systemctl --user restart {gtk}"
+
+            def turned(is_on):
+                v.run((f"rm -rf {drop}; " if is_on else
+                       f"mkdir -p {drop} && printf '[Service]\\nExecStart=\\nExecStart={program} off\\n' > {drop}/90-g3.conf && ")
+                      + again, timeout=60)
+                return gtk_style()
+            read = [gtk_style(), turned(False), turned(True)]
+            v.run(f"for n in 3 4; do echo '{own}' >> {styles}/gtk-$n.0/gtk.css; done")
+            read += [turned(True), turned(False), turned(True)]
+            # The account as it was: the next checks find no line of the test's.
+            v.run(f"sed -i '/^label {{ color: red; }}$/d' {styles}/gtk-3.0/gtk.css {styles}/gtk-4.0/gtk.css")
+            checks["the larger text of GTK apps is on as shipped: the switch names both versions, and each style file holds our part"] = read[0] == on
+            checks["off, nothing of it is left; on again, it is all back"] = read[1:3] == [off, on]
+            checks["a line of the person's own after our part is there, once, after an on and after an off"] = (
+                read[3:] == [on_own, off_own, on_own])
+            ev.append(f"--- the larger text of GTK apps: as shipped, off, on; then with the person's line: on, off, on: {json.dumps(read)}")
 
         # G4: what else the session has, recorded for spec 34's list.
         _, have = v.run(
@@ -2792,6 +2830,21 @@ def t_session():
             and a.get("vt") == "tty1" and rc2 == 0)
         ev5.append(f"--- first start fails before ready (rouge-session start rc {rc})\n{out}\n{out2}\n"
                    f"--- sign-out (rc {rc2})\n{so}")
+
+        # Without that option ours starts locked (T1360): the same session
+        # with the option taken off its command line, by a script bound over
+        # its path (test only).
+        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
+        v.run(f"printf '%s\\n' '#!/bin/bash' 'a=(); while [ $# != 0 ]; do [ \"$1\" = --start ] && shift 2 && continue; "
+              f"a+=(\"$1\"); shift; done' 'exec /run/g3/rouge-compositor \"${{a[@]}}\"' > /run/g3/fail && "
+              f"mount --bind /run/g3/fail {ours}", check=True)
+        rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=6)
+        _, stage = v.run(f"{lock_stage} /run/user/{uid}", timeout=60)
+        rcrun(f"rouge-session stop {user}", timeout=120, lines=3)
+        v.run(f"umount {ours}")
+        rc2, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
+        checks["without the option it starts locked"] = rc == 0 and stage.split()[:1] == ["locked"] and rc2 == 0
+        ev.append(f"--- without --start open (start rc {rc}, sign-out rc {rc2}): {stage}\n{out}\n{so}")
 
         # Sign-out alone ends a running session.
         # Both timed to what the screen shows (T1136).
