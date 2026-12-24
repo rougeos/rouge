@@ -20,6 +20,7 @@ build() { # build NAME: the compositor from the sources as they are now
 }
 cp "$udev" "$out/../udev.rs.new"
 build new
+cargo build -q --locked --profile checked --bins --examples >"$out/examples.log" 2>&1 || say "EXAMPLES FAILED"
 cargo test -q --locked --profile checked --bins >"$out/test.log" 2>&1; say "unit tests, exit $?"
 grep -E 'test result|only_our_own|panicked|FAILED' "$out/test.log" | tee -a "$out/verdict.txt"
 rustup component add clippy >/dev/null 2>&1
