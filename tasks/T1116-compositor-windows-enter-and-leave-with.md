@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:01Z
+updated: 2026-12-24T01:43Z
 waiting: the owner
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
@@ -84,3 +84,10 @@ First a design on a page, with the check of T620 in it. The look and its values 
   - Every other step that ran before the job's limit of 45 minutes passed unchanged, 155 of them. The rest of them are for the workflow's run.
   - A cost too high in software drawing: 7.4 ms a frame for 700 by 500. Likely the pictures' byte order, which pixman has no fast scaling for. Changed in 76bde3810.
   - Now running, gh-51478388519: the corrected check, the cost again, and 16 faults put in one at a time.
+- 2026-12-24T01:29Z Second hosted run of the window's fade, gh-51478388519 (arm64): clippy, 301 unit tests and the exits all pass on both painters.
+  - Software drawing, a window of 700 by 500 partway: 1.5 ms a frame more than without it, from 7.4 ms before the change of byte order; 1.2 ms where the target has the screen's order. The picture itself takes 0.2 ms to make.
+  - Of 16 faults put in, 14 were caught. The two missed were holes in the check: its popup asked for no exit of its own, and passes that draw nothing were not counted. Closed in bff9cc193; gh-51482761919 puts those two in again.
+  - Then the whole desktop workflow, so that a green run is ready for the owner's word on the look.
+- 2026-12-24T01:43Z The window's fade, kit/t1116-leaving 4c0cb1dbc: the exits pass on both painters, and all 16 faults put in are caught (gh-51478388519, gh-51482761919, gh-51483858322).
+  - The last one needed the probe to destroy a window and its popup in one batch.
+  - The whole desktop workflow now runs on that head, arm64 and x86_64.

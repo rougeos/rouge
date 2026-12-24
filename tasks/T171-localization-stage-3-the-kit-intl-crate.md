@@ -5,7 +5,8 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T23:51Z
+updated: 2026-12-24T01:31Z
+blocked: Step 2 is finished and waits for the coordinator to land it: kit/t171-formats at abc57a66c, its whole run green (51456338126). Tried again now, nothing pushed: it merges with today's main without a conflict, and with the seventh tree (kit/joint-g0, b0a37d6cf) with one, in the dated list of kit/docs/changes.md, where both entries stay. Step 3 waits for the first program in the image that reads the file.
 parent: T165
 ---
 
@@ -90,3 +91,5 @@ Three later stages of the plan (4, 5 and 7) and the base system's part (T172) bu
   - No FAIL line in its logs. The crate's 29 tests passed on both architectures; its two by-hand ones are left out there, as meant.
   - Not judged, and none of it is about this crate: on arm64 four launch checks that the hosted machine does not allow; on x86_64 the checks that need our compositor, which is built on arm64 only.
   - The branch merges with today's main without a conflict (tried, not pushed). It waits for the coordinator to read the run and land it.
+- 2026-12-24T01:31Z blocked: Step 2 is finished and waits for the coordinator to land it: kit/t171-formats at abc57a66c, its whole run green (51456338126). Tried again now, nothing pushed: it merges with today's main without a conflict, and with the seventh tree (kit/joint-g0, b0a37d6cf) with one, in the dated list of kit/docs/changes.md, where both entries stay. Step 3 waits for the first program in the image that reads the file.
+- 2026-12-24T01:31Z Correction on the one conflict with the seventh tree, in kit/docs/changes.md: this branch has nothing of its own in that place. The tree's entries stay as they are, and the conflict is solved by taking them.

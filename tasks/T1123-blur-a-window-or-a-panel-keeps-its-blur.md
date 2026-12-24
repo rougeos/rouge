@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:22Z
+updated: 2026-12-24T01:39Z
 parent: T146
 ---
 
@@ -77,3 +77,9 @@ The software painter never had it. On our desktop the blur behind a window is th
   - A frame with no such layer costs the same: the same draws, passes and bytes to the last one, with no blur (9 draws, 1 pass, 766,004 bytes) and with one at rest (2 draws, 2 passes, 36,751,168 bytes).
   - A tilted window: the same 4 draws and 3 passes, 1 KB more memory, 296 ms a frame where 278 was. The software driver is slow, so the 6% is what counts.
   - The fade was measured wrongly (the sheet faded itself, which always worked) and runs again, on the hosted Mac's GPU too.
+- 2026-12-24T01:39Z On the hosted Mac's own GPU, with Reduce Transparency off (run 51481784641):
+  - main's module fails every held case of blur-layers, light, dark and after a partial redraw (up to 56 of 255 off, 5,258 to 5,907 pixels of 23,040; the stripes as strong as with no blur). The patched one passes them all, within 1 of 255.
+  - The cost of a frame there, a window of 1,200 by 800 at scale 2: the fade 5.6 ms on the GPU before and 6.0 after, the tilt 5.6 and 5.7, the same on the CPU, 1 KB more memory. No blur or a blur at rest: the same draws, passes and bytes.
+  - Hosted Linux, the software driver: 245 to 258 ms for the fade, 260 to 275 for the tilt (gh-51481780505), so 6%.
+  - My line that asks for a blur at rest was too strict in one case (it read the edge of the panel below, 5.1 where 4 is allowed). Mended.
+  - Measured next: the first frame of a motion after a rest, where the renderer compiles what the motion needs.

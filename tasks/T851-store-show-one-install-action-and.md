@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:47Z
+updated: 2026-12-24T01:50Z
 blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
@@ -47,3 +47,5 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-23T15:46Z blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 - 2026-12-23T15:47Z Coordinator replay passed typechecking and all 13 cases. If the offer changes while Install starts, a delayed result from the earlier page can no longer restore that offer. A lost reply requires a new job list and inventory before the person may retry.
   - The trial used simulated jobs. Installed behavior and persistence through process exit still need the real service.
+- 2026-12-24T01:50Z T1162 checked the new service responses. Only an explicit yes from a fresh offer permits an install. A list can be fresh but incomplete. Do not infer absence if the system part is unknown.
+  - An older service can explicitly claim an update despite missing system information. Recheck the app and its source before any operation. A missing system reading is separate from an empty installation.

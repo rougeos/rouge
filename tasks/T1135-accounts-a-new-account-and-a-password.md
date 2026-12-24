@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T01:17Z
+updated: 2026-12-24T02:06Z
 parent: T1117
 ---
 
@@ -60,3 +60,20 @@ The way: the numbers are written down once, in place of being measured at every 
   - A password's slot whose header has any other number is destroyed at once and the change fails, before its commit point
   - Four new unit tests against the real library, and the machine test reads the numbers after a creation and after a password change (O2, O4)
   - The tests wait for a build slot
+- 2026-12-24T01:46Z The unit tests pass: 124, 7 of them on the key slots with the real library, and 44 left out as before (they need root)
+  - Three faults put in on a copy each make the new tests fail: cryptsetup measuring again, 11 passes in place of 12, and a slot with other numbers kept
+  - Committed on the branch, not pushed: the coordinator reads the difference first, then the two outside readings
+- 2026-12-24T01:52Z Found: a new folder waited for a second measurement. `crypt_format` was given no numbers, so cryptsetup measured the machine for the digest of the volume key.
+  - On hosted runners (x86_64 and aarch64) that was about 1 s for each new folder, and 0.06 s at each later check of the volume key.
+  - The volume key is 512 random bits, so the digest now has cryptsetup's minimum (1,000 iterations), as a recovery key's slot does.
+  - Unit tests on the amended commit, with the real libcryptsetup: 124 passed, 0 failed, 44 need root. Taking the change out again makes the new test fail.
+  - Not run yet: the accounts test in the image. Nothing is pushed.
+- 2026-12-24T01:53Z The difference 733a690e8 is read by the coordinator and accepted. Both outside readings are started on it; the push follows after them.
+  - A second measurement was found on the way: the making of the encrypted folder's header measured the machine for about a second. It is given now, too: 0.06 to 0.11 s.
+- 2026-12-24T02:06Z After two outside readings, three changes, then the first push.
+  - The check of a slot after it is made is taken out: libcryptsetup writes the given numbers or fails, so it could never fire. The tests that read the header stay.
+  - A sign-in tries the recovery slot first, then the password's. The recovery key no longer waits for a password's derivation or needs its 512 MiB. Measured cost for a password sign-in: 2 ms, and about 70 ms on a folder made before this change.
+  - A slot that cannot be tried no longer ends the sign-in's check, so a damaged recovery slot does not keep the password out.
+  - The unit tests that need libcryptsetup now run in the image's build and fail there if it is missing. They were skipped until now.
+  - Unit tests on the change: 124 passed, 0 failed, 44 need root. Two faults of the new order each make its test fail.
+  - Pushed to base/key-cost; the run is the accounts tests only.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:26Z
+updated: 2026-12-24T01:52Z
 parent: T1100
 ---
 
@@ -35,3 +35,13 @@ It starts when T650's round does not need its owner. The renderer's fork is not 
 - 2026-12-24T01:23Z The branch is kit/t1145-landing now, cut from the joint tree the coordinator named (cce66ee2b), which holds T566 as one commit. kit/t1145-records is left behind and is not to be read.
 - 2026-12-24T01:26Z The first draft compiles and the core's tests pass on arm64 (gh-51480753504, on the earlier base). With a fault, each name read one place on, 11 tests fail: the new one of the records and ten older ones.
   - The same on the clean branch runs on x86_64 (gh-51482003550). Before against after, by turns, runs on both architectures (gh-51482289309, gh-51482327398): reading 3,000 files' records, filling every row, a list's first frame, its scroll, a change to every row, and private memory of Files and Tasks.
+- 2026-12-24T01:29Z On the clean branch the core's tests pass on x86_64 too, and the same fault fails 11 tests (gh-51482003550).
+  - That run also showed that the tests of backend-rune do not compile in the joint tree: a new test of T760 uses a prop that T566 moved. Not from this change; told to the coordinator with the mend.
+- 2026-12-24T01:31Z The joint tree's test mend is in the branch (124399715). The unit tests of the core and of backend-rune, then 22 parts of the behaviour checks that work lists and tables, run on both architectures (gh-51483112684, gh-51483140653).
+- 2026-12-24T01:52Z First measure on arm64 (gh-51482289309), of the first draft: less memory as planned, but slower, so it does not stand.
+  - Records held: Messages 0.75 to 0.33 MB, Tasks 0.30 to 0.09 MB.
+  - Read: Messages' 616 records 0.95 to 1.40 ms, Tasks' 76 records 0.96 to 1.10 ms.
+  - A row of Tasks filled: 3.5 to 4.3 us; of Messages the same as before.
+  - Files did not start in the measure, for want of its data folder; that is mended in the trial.
+  - Cause: each record was read as a JSON object first and rewritten, and each field was copied to be looked at.
+  - Changed: a batch's records are read straight into the kept form, and an expression points into the record. The first draft's jobs of lists and tables are stopped, as they judged code that is gone.

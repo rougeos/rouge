@@ -1,11 +1,11 @@
 ---
 id: T1140
 title: Checks: a new field in the window's report is told in a minute, not at the end of a run
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t298-bar-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T00:45Z
+updated: 2026-12-24T01:40Z
 ---
 
 ## Goal
@@ -28,5 +28,20 @@ The check is in `kit/apps/tasks/test/behaviour.py`.
 
 ## Done when
 
-- [ ] A change that adds a field to the window's report is told so by a check that answers within the unit tests' time, not at the end of the behavior shards
-- [ ] The Tasks app's check judges what the title bar's request changes in that report, and still fails when the request changes anything else
+- [x] A change that adds a field to the window's report is told so by a check that answers within the unit tests' time, not at the end of the behavior shards
+- [x] The Tasks app's check judges what the title bar's request changes in that report, and still fails when the request changes anything else
+
+## Log
+
+- 2026-12-24T01:28Z assigned: t298-bar-pictures
+- 2026-12-24T01:28Z started
+- 2026-12-24T01:31Z Written on kit/t1140-report-fields (2e3b735a1), from kit/joint-g0; one hosted job of the Tasks app's behavior checks is running for it (gh-51483168732).
+  - A plain Node test, packages/inspect/test/windowReport.test.mjs, reads the report's fields from the backend's source and holds them to a list that names the check judging each. No build, no window: 0.2 s on its own.
+  - Shown failing: with one field added to the report in window.rs, it names the field and says where to add it; the source was put back after.
+  - docs/backend.md must name every field too. Eight of the fifteen were missing there; they are written now.
+  - The Tasks app's check compares the two windows' reports with each other: only what was asked may differ. Tried over made-up reports: it passes with a new field that is the same in both windows, and fails when the request changes a new field, a known field, or is not reported.
+- 2026-12-24T01:40Z The hosted job passed (gh-51483168732, arm64, on 2e3b735a1): the plain test's four checks pass in 0.25 s, and the Tasks app's behavior checks have no FAIL, UNJUDGED or WAIT line.
+  - On the real report, `titleBar` is the one field the request changes.
+  - Not seen in the workflow itself: the new test runs there with the unit job's npm test, on the joint tree's next run.
+- 2026-12-24T01:40Z checked: A change that adds a field to the window's report is told so by a check that answers within the unit tests' time, not at the end of the behavior shards
+- 2026-12-24T01:40Z checked: The Tasks app's check judges what the title bar's request changes in that report, and still fails when the request changes anything else

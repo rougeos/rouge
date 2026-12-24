@@ -5,7 +5,8 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T01:22Z
+updated: 2026-12-24T01:40Z
+blocked: queued behind T385 (the renderer's next move to upstream), the coordinator's decision
 ---
 
 ## Goal
@@ -58,3 +59,15 @@ Find what regenerating them takes without running the renderer's own tests (whic
 - 2026-12-24T01:00Z checked: Measured: a cold and a warm start on macOS with stale and with fresh libraries, same machine, alternated.
 - 2026-12-24T01:00Z checked: A way to regenerate them that does not compile or run the renderer's test suite, written into the fork's steps; or the reason there is none, and what the cold start costs a person (once per update, or more often).
 - 2026-12-24T01:22Z The coordinator's decision: the new Metal libraries go in with the renderer's next move to upstream (T385), not before. They shorten the first start after an update on a Mac from 540 to 756 ms to 226 to 262; the move replaces the shaders, so they would be built twice within three weeks.
+- 2026-12-24T01:30Z The coordinator's decision: the new Metal libraries wait for the renderer's next move to upstream (T385). What they buy is the first start after an update on a Mac, and the move replaces the shaders they are built from.
+  - For whoever does the move, on the branch kit/t465-metal-libraries (13d99b386, the tool; 3d42cc48b, the move's step in the README, a commit that lands alone):
+  - Are they stale: `kit/patches/rune/metal-libraries check RENDERER`, a checkout of the fork; any system, under a second, no build.
+  - Build them: `kit/patches/rune/metal-libraries make RENDERER PATCH`, on a Mac with Xcode or a hosted macos-15 runner, 3 to 4 minutes. Apply the patch as the last commit on the fork, then pin it.
+  - Then check the first start on macOS: 226 to 262 ms with new libraries on the hosted runner, 540 to 756 with stale ones.
+  - The patch for the pin 24870d5b is on kit/t465-libraries-proposed (cbf9171d2). It is good for those shaders only: after the move, build it again.
+- 2026-12-24T01:30Z The emoji picker prototype's full catalog, repaired on kit/t465-emoji-catalog at 47971eeab, to land: it asked the engine about every pair of emoji, about four million times, each time a canvas loaded its entries; now about 95,000 times.
+  - 10.5 s to 0.30 s with Node 22, 0.47 s to 0.06 s with Node 26, and the same 3,813 emoji in the same order with both (hosted run gh-51482757165; its unit tests and the type check pass).
+  - No line of kit.yml chooses the macOS job's Node: it is the one on the runner's image, Node 22.
+- 2026-12-24T01:30Z blocked: queued behind T385 (the renderer's next move to upstream), the coordinator's decision
+- 2026-12-24T01:40Z The coordinator wants the macOS jobs of kit.yml on the Node we ship, 26.15.0, in place of the image's 22. One step after the checkout, pinned by version and sha256, on kit/t465-node-mac.
+  - A trial runs both macOS jobs' checks with it (kit/t465-node-mac-trial, never lands), on the module that run 51473038232 built and checked with Node 22.

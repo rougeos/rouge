@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:23Z
+updated: 2026-12-24T01:55Z
 preview: page GTK apps at our size
 ---
 
@@ -42,6 +42,15 @@ Lean: 1
 ## Answer
 
 - 2026-12-24T00:26Z option 1: Yes to both, GTK 3 included; One detail: both of the GTK4 examples have the text of their buttons slightly cut off at the top. Can you investigate why?
+
+## Thread
+
+- 2026-12-24T01:34Z agent: You were right about the cut-off text in the GTK 4 buttons. It is found and repaired, on the branch.
+  - The cause is GTK 4 itself, not our scaling: it happens at an app's own size too. GTK stretches letters to whole rows of pixels, but keeps the space of the unstretched ones. At some sizes the top row falls outside and is lost.
+  - The repair is ours: our settings now tell GTK to draw letters as the font has them, as our own apps do. Nothing of GTK's is changed.
+  - Open Preview shows both buttons before and after, enlarged, at the top of the page.
+  - One small rest: on a machine without OpenGL, at a display scale of 1.25, an unscaled GTK 4 button loses a third of a pixel at the top. Your scaled apps do not.
+  - Browsers read one of the two settings as well. I have not looked at what it changes there.
 
 ## Done when
 
@@ -128,3 +137,12 @@ Lean: 1
   - Left: where GTK has no OpenGL, a third of a pixel at the top of the unscaled GTK 4 button at 1.25. GTK 3 was never cut and is not. Browsers were not measured.
   - The pictures before and after are at the top of the task's page.
   - The merge with the sixth joint tree builds: 307 unit tests, clippy, six parts of the check on both renderers. One line of the scaled app's check expected main's old rule for a window's room; it now goes by the new one. The full checks run (51480993541).
+- 2026-12-24T01:34Z Checked at bb6bff6d5: the full desktop run 51480993541 on arm64, its log read
+  - 5,425 checks pass, none failed, none unjudged. The scaled app's step ran on both renderers (19 and 21 s). x86_64 was not run.
+  - With the real toolkits behind the real portal front end, GTK 4, libadwaita and GTK 3 each receive the two new values at their start and follow a change: 9 of 9. Qt was not tried this time.
+  - The report desktop/docs/proposals/gtk-three-quarters.md has the cause and the repair. Ready for the coordinator to read.
+- 2026-12-24T01:42Z The coordinator takes bb6bff6d5 into the next joint tree. Before the two values reach an image: one page of text in Firefox and in Chromium with the old and the new values, at 1 and 1.25, for browsers read them too. It runs now in a hosted job, with the store's browsers behind the real portal front end.
+- 2026-12-24T01:55Z The two values in browsers, measured (Firefox 162 and Chromium 159 from the store, real portal front end, one page of text at 1, 1.25 and 2)
+  - Chromium: page text identical to the pixel.
+  - Firefox: all its text is slightly softer. The top and bottom edges of letters are 6 to 11 % less steep at every scale; nothing is cut. Plain when enlarged, faint at true size.
+  - It is how our own apps draw text. The portal cannot give GTK 4 one value and Firefox another. Told to the coordinator, whose call it is before an image has it.
