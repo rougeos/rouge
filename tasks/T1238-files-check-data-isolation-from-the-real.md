@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:35Z
+updated: 2026-12-24T08:41Z
 parent: T891
 ---
 
@@ -70,3 +70,4 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T08:35Z Replayed the previous coordinate error with generated compositor replies and ran the same guest function from 9e2b96b51. All 28 launch and 8 close cases passed, including coordinates at zero, partial placement, an unreadable window list and a timed out launch.
   - An unplaced window never counted as a completed close. This exercises the test driver alone.
 - 2026-12-24T08:35Z Three minutes after starting, the image step still awaits one of three shared build slots. No Apps guest is running. OS has released its planned short trial and I have reported the queue.
+- 2026-12-24T08:41Z The unpack began between 08:40:10 and 08:40:52 UTC, after about eight minutes in the queue. Keeping the 08:58 check on the run.

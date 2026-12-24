@@ -100,6 +100,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.
    - T1173 connects the local folder choice to the queue. Check the open destination against the folder chosen in its parent before accepting any jobs. T1168 showed that using a path alone delivered both files to a replacement folder.
+   - In T1343 carry the browser’s selection into Copy To and Move To. Cancel a pending choice if its source changes. Once the queue accepts the files, closing the browser must leave the transfers running.
    - T1170 asks what to do with files that already arrived when a person stops a folder copy (Q533). The destination may also contain files from another app.
    - In T1024 try Keep Both with two views and a change in the destination folder. A name in the confirmation may already be taken by the time someone answers. Keep existing files intact and check what happens to a second answer.
    - In T1027 keep one proposed destination for the same conflict across all views. Retire the old proposal when it changes. A displayed filename can contain escapes, so carry the original bytes through confirmation.

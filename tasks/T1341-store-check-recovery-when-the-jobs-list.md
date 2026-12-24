@@ -1,11 +1,11 @@
 ---
 id: T1341
 title: Store — Check recovery when the jobs list stays unchanged
-status: queued
+status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:35Z
+updated: 2026-12-24T08:41Z
 parent: T851
 ---
 
@@ -19,3 +19,9 @@ Use a generated recipient on the actual Store session and Kit methods. Keep busy
 
 - [ ] Check the order of updates, expiry, disconnect and reconnect, deliberate reload, dropping a reader and a stalled reader. Distinguish which schedules are possible under the current service contract and reproduce any reachable failure.
 - [ ] Measure recovery, job requests and reads for the detail and group actions. Preserve the quiet session without extra refreshes or redraws. Record whether a targeted repair is required and which part owns it.
+
+## Log
+
+- 2026-12-24T08:40Z started
+- 2026-12-24T08:41Z The service publishes the full list on change and repeats it after seven seconds. It samples under a lock, so a job can go straight from unseen to finished for a followed reader. Finished jobs are kept for ten minutes.
+  - A healthy followed connection cannot report ten minutes of only empty lists while the same service retains that job. I will compare an active one-shot check followed directly by completion with delivery in two reads and in one buffered message.
