@@ -5,8 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:33Z
-blocked: Waiting for the end of 23 December on the local calendar. Refresh the draft before publishing.
+updated: 2026-12-24T07:42Z
 ---
 
 ## Goal
@@ -37,3 +36,5 @@ Use the report format in reports/README.md and refresh the evidence at the end o
 - 2026-12-24T07:05Z Rechecked the board and shortened the draft. All 37 outstanding questions are in order. Recorded the Store lab result, the failed reopening test, Orca limitation and seven canceled transfers with incorrect totals. Keep the new controller checks and installed launches separate from landings.
 - 2026-12-24T07:22Z Rechecked the 37 outstanding questions in order. Added the removal and close trials. The report distinguishes the update to the Files spec from the pending Linux build and records the 88-second Store test in a VM separately from the OS run.
 - 2026-12-24T07:33Z Shortened the report and checked all 37 questions and 18 decision IDs. The x86_64 installed comparison passed after the first draft. Keep the arm64 rehearsal separate from it.
+- 2026-12-24T07:42Z unblocked: Publishing at the close of the local day.
+- 2026-12-24T07:42Z Checked all 37 pending questions in order and decisions D511 through D528 against the final board reading. Recorded the missed Store update, the simulated simultaneous requests and the limits of the installed x86_64 check. The shared Linux and OS checks are still running.
