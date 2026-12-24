@@ -137,6 +137,38 @@ Tried on 2026-12-24 in Flatpak 1.18.6 on arm64, beside the image's own entries (
 
 Two kinds of apps are GTK and show a page or a document: web browsers built on GTK (GNOME Web), and office or drawing apps. By the decision they are scaled, pages included. None was tried (U).
 
+## Which apps are scaled: the rule proposed
+
+Not built. It is for the coordinator to read before any code.
+
+**An app is scaled when GTK 4 or GTK 3 draws its windows, as `toolkit.rs` already finds out for scrolling** (T755). There is no list of names.
+
+| What the app's process has loaded | Scaled |
+| --- | --- |
+| GTK 4, libadwaita included | Yes |
+| GTK 3, and nothing below | Yes |
+| Firefox's or Chromium's engine (Electron too), Qt, or a library that draws the window itself (SDL, libdecor), also beside GTK 3 | No |
+| Our own apps, and whatever is not known | No |
+
+- **When.** Once, for as long as the app runs, before its first window is told a size. That window waits for the answer already, 100 ms at most. The read took 0.4 to 1.0 ms when T755 measured it.
+- **With the raised font, never alone.** One switch turns on both. The style files are written first, then the scale holds for apps that start from then on. An app that runs keeps both as they were, since GTK reads its style file at its start.
+- **The font's rule and D223's colors share those files but not a switch.** The colors step aside under high contrast, and the font must not.
+
+**When the two come apart, text has the wrong size:**
+
+- The raised font without the scale: text a third too large. That is an app whose answer came late, one that does not let itself be read, and a GTK app that runs through X11.
+- The scale without the raised font: text at 9.75 px in place of 13, which is hard to read. That is a GTK app that does not get the style file. So the base's part comes first.
+
+**What a false mark gains an app:** its own window is smaller. Nothing else changes.
+
+**One question: GTK apps that show web pages** (GNOME Web, some mail readers). The owner was told that browsers keep their own size, because their pages would shrink. GNOME Web is a browser, and it is also a GTK app.
+
+- **Scale them like every GTK app (my lean).** The raised font reaches them in any case, so left out they would have text and controls a third too large. Their pages then look as at 75 %, and the app's own zoom brings that back.
+- Leave them out, by the mark of GTK's web engine. Pages keep their size, and the rest is too large.
+- Neither was tried (U). Two pictures of GNOME Web would show it.
+
+**Checks before it is on:** a stand-in for each row of the table; an answer that comes late; the switch turned while an app runs; and 100 points of finger movement still move a scaled app's content 100 points. Then the real GTK 4, libadwaita, GTK 3, Qt, Firefox and Chromium in Flatpak.
+
 ## What is not done
 
 - **Touch.** The compositor has no touch screen support yet. When it does, a finger's place and the size of its contact are converted the way the pointer's are, in one more wrapper of the same kind.
@@ -146,7 +178,7 @@ Two kinds of apps are GTK and show a page or a document: web browsers built on G
 - **Drag and drop** goes through the same conversion as the pointer, but no check covers it.
 - **Rounded corners on the software renderer.** A scaled window with our frame keeps square corners there. The GPU renderer rounds them.
 - **A wheel's steps** are passed on as they are, so an app scrolls the same number of its own lines, which are smaller on the screen.
-- **Which apps are GTK.** The trial takes app ids from a start option. The rule that knows a toolkit without a list of names is written in T755 and is to serve both.
+- **Which apps are GTK.** The trial takes app ids from a start option. The rule that is to replace it is proposed above.
 
 ## Questions for the owner
 
@@ -171,7 +203,7 @@ The options:
 ## Next steps
 
 1. **The owner sees the pictures:** GTK 4, libadwaita and GTK 3 windows beside ours, before and after, at 1 and 2. The question is GTK 3 at scale 1.
-2. **Which apps are GTK (with T755).** The rule there answers before a client's first window gets its size, which is when the factor is set. It must say "browser" for Firefox and Chromium first, since both also load GTK 3. An unknown app is left as it is.
+2. **Which apps are scaled**, by the rule proposed above.
 3. **The raised font (T482),** by the stylesheet, switched on in the same change as the factor. Alone, it makes the text of every GTK app a third too large.
 4. **With T755's scroll distances:** GTK 3 scrolls by the size of its page in its own points, which are a third more than ours. Its preset is to use the size the app sees.
 5. **When they come:** touch, text input and pointer confinement each get their conversion in the change that adds them, with its check.
