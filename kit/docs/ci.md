@@ -288,8 +288,9 @@ says which reason applied to each.
 `compositor (arm64)` builds `desktop/compositor` on the hosted image beside the build (1m38s
 against the build's 4m17s on `main`'s run 50978377463, so no time to a verdict, and about 1.6
 runner-minutes a run). It hands the binary (14 MB) to every shard, so that a part that runs under
-it may be in any (T1127; until then only shard 2 had it, and a part put elsewhere failed). The job `compositor (x86_64)` does the same for the x86_64 jobs, in
-every run that has them (T990; until then those parts were UNJUDGED there). Every test job leaves
+it may be in any (T1127; until then only shard 2 had it, and a part put elsewhere failed). The job
+`compositor (x86_64)` does the same for the x86_64 jobs, in every run that has them (T990; until then
+those parts were UNJUDGED there). Every test job leaves
 `required` beside it, so a part that needs it and finds none fails, on both. A branch that changes
 only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
 the changed compositor on `main`.
@@ -483,7 +484,8 @@ seconds either way; x86_64 gives the same order):
 | `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
 | `soft-hyphens` (a line that ends at a soft hyphen shows a hyphen; T958, added after the measure) | 8 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
-| `menu-exit` (how a closed menu leaves, and what the next press and key reach; T760, added after the measure) | about 40 in the workflow's arm64 job | 4 |
+| `unseen-exit` (what a stalled frame carried past its blank start still leaves, and what has no ink goes at once; T442, added after the measure) | 37 on a hosted runner, its session's start and its app's build included | 2 |
+| `menu-exit` (how a closed menu leaves, and what the next press and key reach; T760, added after the measure) | about 40 in the workflow's arm64 job | 5 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
 | `cut-text-layout` (the control that shows a cut name whole changes nothing in the layout around it, in boxes and in popovers; T957, added after the measure) | 8 (job gh-51408042647) | 4 |
@@ -626,6 +628,10 @@ compositor and is in shard 2; without the binary it is UNJUDGED. Its script runs
 `list-top` (T874: a list shown with one row first in view), `long-press` (T872: a press held still,
 by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
 hosted runner) are in shard 1.
+`answering` (T662: an app whose code is stuck, loading, slow or ended, as our compositor finds it; its ping
+waits 1.5 s there, not 3) took 28 s on a hosted arm64 runner (gh-51466206654), its two apps built. It
+needs the compositor.
+
 `description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
 runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
 
@@ -666,16 +672,21 @@ compositor. `surface-gap` (T808: what the launcher and the lock screen do to the
 bar's animation in the same program) took 19 s there; it needs no compositor and is in shard 3.
 
 `launcher` (T972: the desktop's program with the bar and the launcher under our compositor, then the same
-with a launcher that fails) took 44 s on a hosted arm64 runner (gh-51432755619). It is in shard 2, for
+with a launcher that fails) took 63 s on a hosted arm64 runner (gh-51488872368). It is in shard 2, for
 the compositor.
+
+`surface-material` (T1068: the material of a shell surface, at scale 1 and 2: its corners, its shadow,
+its opaque form, on a curve, closed and opened again, and shown by another surface) took 45 s on a
+hosted arm64 runner (gh-51488872368). It needs the compositor.
 
 `several-windows` (T820: an app of several windows, each with a size, a title, the keyboard, menus and
 frames of its own, the app's first closed before the others; what a window tells of itself, one that
 makes way for another, the window a launch goes to, and what a further one costs; on sway and under our
-compositor) took 38 s on a hosted arm64 runner (gh-51480080273). There a second and a third window had
-their first frame 23 ms after they were asked for, and took 1 and 3 MB of private memory (37 MB with the
-first). It needs the compositor and is in shard 2. What a further window does to the frames of the first
-is `tests/bench/several_windows.sh`'s to say.
+compositor, there also the material of two, T1068) took 45 s on a hosted arm64 runner (gh-51488872368).
+In an earlier run (gh-51480080273) a second and a third window had their first frame 23 ms after they
+were asked for, and took 1 and 3 MB of private memory (37 MB with the first). It needs the compositor.
+What a further window does to the frames of the first is
+`tests/bench/several_windows.sh`'s to say.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
@@ -689,7 +700,7 @@ to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` i
 
 `desktop-look` (T810: our compositor with the wallpaper it draws, the menu bar, the windows' painter
 and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
-`desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
+`desktop-look/<look>-<scale>.png`, to look at. It needs the compositor.
 
 `dialog-height` and `checkbox-label` (T860, T870: dialogs in a window 360 points high, with real keys
 through every choice, and labels too long for their row) took 35 s and 2 s on a hosted arm64 runner
@@ -709,7 +720,7 @@ first frame, a stuck app, an app or a window that goes, a desktop without the pr
 third window of one app, and a file dialog used with real keys) took 71 s with a session of its own on a
 hosted arm64 runner (job gh-51479750640), and 109 s on another one (gh-51481543624). On the first
 machine it took 59 s without the app of several windows. In about 25 s of it an app answers nothing for
-6 s, four times. It needs the compositor and is in shard 2.
+6 s, four times. It needs the compositor.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
@@ -844,6 +855,20 @@ Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.p
 the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
 buttons, one of them off in one window and on in the other, which of the two is in front, and the app's
 first window closed before the other. UNJUDGED where no press reached a close button.
+
+Another, `os.mac.reader-rows` (T1084; `packages/components/test/reader_rows_mac.py`), reads a list, a table
+and a sidebar as a screen reader does (`macrows.swift`, compiled by the check): their rows are their own
+children, an arrow key tells what VoiceOver follows, and a reader's press selects a row. In a list and a
+table of 12,000 rows and a long sidebar it goes from row to row by the index each states, as VoiceOver
+does, over the first 60 and the last 60 and back, with only the rows near the view told (T1121).
+Under a field, a result that an arrow key chooses is told as the focused element (T1122).
+`--whole` walks every row of the list, down and back, and is not run here. No screen reader runs: what
+VoiceOver says was heard by hand on the macOS test VM. UNJUDGED where a press or a key did not reach the
+window, or the system does not let the check read other apps.
+
+`edit-menu.mac` (T1094; `packages/components/test/edit_menu.py`), the Linux part's own script and app,
+picks Copy, Paste, Undo and Select All from the menus we draw (`KIT_SYSTEM_MENUS=0`) with a text field
+focused. Its presses and keys are posted through the system: UNJUDGED where the session takes none.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when

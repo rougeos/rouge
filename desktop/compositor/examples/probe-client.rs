@@ -14,7 +14,8 @@
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
 //!   decoration server                            the same, set_mode(server_side)
 //!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N |
-//!     disable N                                  (its raw bits: 1 close, 2 minimize)
+//!     disable N | mark N                         (its raw bits: 1 close, 2 minimize; the window's own
+//!                                                mark: 0 none, 1 not answering)
 //!                                                rouge_window_shape_v1 (the object made on first use;
 //!                                                nothing is committed); answers "ok", or "dead ..." when
 //!                                                the compositor closed the connection
@@ -1885,7 +1886,7 @@ fn main() {
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
-                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=3, ()).expect("shape manager");
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=4, ()).expect("shape manager");
                 if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
@@ -1938,6 +1939,18 @@ fn main() {
                         let _ = sh.send_request(request);
                     }
                     ["disable", n] => sh.unwrap().set_disabled_controls(n.parse().unwrap()),
+                    // Its raw number, as the appearance: 0 none, 1 not answering, the rest neither.
+                    ["mark", n] => {
+                        let sh = sh.unwrap();
+                        let request = shape_proto::rouge_window_shape_v1::Request::SetOwnMark {
+                            mark: match n.parse::<u32>().unwrap() {
+                                0 => WEnum::Value(shape_proto::rouge_window_shape_v1::OwnMark::None),
+                                1 => WEnum::Value(shape_proto::rouge_window_shape_v1::OwnMark::NotAnswering),
+                                other => WEnum::Unknown(other),
+                            },
+                        };
+                        let _ = sh.send_request(request);
+                    }
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());

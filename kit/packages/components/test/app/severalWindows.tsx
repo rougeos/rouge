@@ -17,6 +17,7 @@
 //   {"cmd":"plan","of":"F"}            what a launch with a folder of the name F does: renders the windows
 //                                      "ids", and answers "to", "after" so many milliseconds
 //   {"cmd":"bring","id":"a"}           `bringForward`
+//   {"cmd":"hold","until":FILE}        holds the app's thread, once it has answered, until that file is there
 //   {"cmd":"place","id":"a"}           where the focus is in that window: "place", with none left out
 //   {"cmd":"state"}                    the names of the windows it renders
 //
@@ -25,7 +26,7 @@
 // launch, a quit asked, `closing`, and what each window tells of itself (`signal`).
 //
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename } from "node:path";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
@@ -188,7 +189,7 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd, id, ids, to, of, after, blank: withNothing = [] } = JSON.parse(buf.slice(0, nl));
+      const { cmd, id, ids, to, of, after, blank: withNothing = [], until } = JSON.parse(buf.slice(0, nl));
       const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
       const onceShown = () => {
         const asked = Date.now();
@@ -240,6 +241,11 @@ if (SOCK) {
       } else if (cmd === "quit") {
         answer({});
         quit();
+      } else if (cmd === "hold") {
+        c.end("{}\n", () => {
+          const nothing = new Int32Array(new SharedArrayBuffer(4));
+          while (!existsSync(until)) Atomics.wait(nothing, 0, 0, 2);
+        });
       } else if (cmd === "state") {
         answer({ ids: rendered });
       } else {

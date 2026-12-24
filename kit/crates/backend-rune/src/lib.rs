@@ -54,6 +54,8 @@ mod paint;
 mod painter;
 mod paragraph;
 mod picture;
+#[cfg(target_os = "linux")]
+mod ping;
 #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
 mod popup_exit;
 #[cfg(feature = "overlay-surfaces")]
@@ -532,6 +534,8 @@ fn run_loop(w: WindowSpec) {
         eprintln!("kit: inspect socket {path}: {e}");
     }
     busy::start_watchdog();
+    #[cfg(target_os = "linux")]
+    ping::start();
     closing::catch_signals();
     launches::start_window(&app.handle());
     set_start(Start::Ready);
@@ -660,6 +664,9 @@ impl Backend for RuneBackend {
 
     #[cfg(target_os = "linux")]
     fn app_loaded(&self, is_loaded: bool) {
+        if is_loaded {
+            ping::code_loaded();
+        }
         bus::app_loaded(is_loaded);
     }
 

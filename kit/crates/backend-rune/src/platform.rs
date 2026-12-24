@@ -65,7 +65,7 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
     // After each frame: where the fields' carets are (caret.rs). Frames recorded for checks
     // (rows.rs, `KIT_WATCH_DRAWN`) and for scrolling; the window's shape and its material told to
     // our compositor (shape.rs, material.rs): on Linux every window's, as one in the compositor's
-    // own frame may have something to tell later (shape.rs, `SAID_OFF`). One hook: a second one
+    // own frame may have something to tell later (shape.rs, `HAS_WORD`). One hook: a second one
     // would replace it.
     let is_watched = cfg!(target_os = "linux") || scroll_record::enabled() || crate::rows::watches_drawn();
     app = app.on_frame_drawn(move |rt: &rune::Runtime<crate::view::Host>| {

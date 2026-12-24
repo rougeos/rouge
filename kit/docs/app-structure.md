@@ -423,7 +423,7 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
   that is held stops, and the Mac says so.
 - **What does not ask:** `quit()` itself, and SIGTERM (the session's end, an update). There the app
   has `onClosing("ended")` and its 200 ms, and shows nothing.
-- **An app that is stuck does not hold the person.** If it has not reached the question 2 s after a
+- **An app that is stuck does not hold the person.** If it has not reached the question 3 s after a
   Quit, the next Quit ends it.
 - **`summary` is the line the desktop reads before the session ends** (Linux). While it is set, the
   framework keeps it in the login service's list, for the question the desktop is to ask before a
