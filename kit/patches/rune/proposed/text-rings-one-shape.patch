@@ -77,10 +77,10 @@ index 5d372342..2c05d353 100644
          || a.isolates_slice() != b.isolates_slice()
      {
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
-index 397a74b3..169ac1cc 100644
+index 397a74b3..cf5414ce 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
 +++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
-@@ -27,6 +27,167 @@ fn inline_image_rect(at: [f32; 2], glide: [f32; 2], drawn: [f32; 2], size: [f32;
+@@ -27,6 +27,183 @@ fn inline_image_rect(at: [f32; 2], glide: [f32; 2], drawn: [f32; 2], size: [f32;
      }
  }
  
@@ -100,25 +100,32 @@ index 397a74b3..169ac1cc 100644
 +        let shared = (self.rect[0] + self.rect[2]).min(below.rect[0] + below.rect[2]) - self.rect[0].max(below.rect[0]);
 +        below.line == self.line + 1 && below.rect[1] <= self.rect[1] + self.rect[3] && shared > 2.0 * width
 +    }
-+    /// Where this box hands the outline to `below`, at the left side and at the right: the edge
-+    /// of whichever box reaches further out there, so that a step's edge lies where that box's
-+    /// own ring would (the middle of the two where the sides are level). The third value is where
-+    /// across the shared stretch the one gives way to the other, the same for both boxes, so that
-+    /// their pieces never lie on each other and a ring that lets the ground through is painted
-+    /// once.
-+    fn seam(&self, below: &RingBox, width: f32) -> (f32, f32, f32) {
-+        let (a, b) = (self.rect, below.rect);
-+        let (end, start) = (a[1] + a[3], b[1]);
-+        let middle = ((end + start) * 0.5).round();
-+        let at = |above_out: f32| if above_out > 0.0 { end } else if above_out < 0.0 { start } else { middle };
-+        let right = (a[0] + a[2]).min(b[0] + b[2]);
-+        (at(b[0] - a[0]), at((a[0] + a[2]) - (b[0] + b[2])), (right - width).round())
-+    }
++}
++
++/// The corners of the outline around line boxes `[x0, y0, x1, y1]`, one a line from the top,
++/// clockwise from the top left. A side steps at the edge of whichever box reaches further out
++/// there, so that the step's edge lies where that box's own ring would.
++fn outline(boxes: &[[f32; 4]]) -> Vec<[f32; 2]> {
++    let (first, last) = (boxes[0], boxes[boxes.len() - 1]);
++    let side = |x: usize, is_out: fn(f32, f32) -> bool| {
++        let mut points = vec![[first[x], first[1]]];
++        for pair in boxes.windows(2) {
++            let (a, b) = (pair[0], pair[1]);
++            if a[x] != b[x] {
++                let y = if is_out(a[x], b[x]) { a[3] } else { b[1] };
++                points.extend([[a[x], y], [b[x], y]]);
++            }
++        }
++        points.push([last[x], last[3]]);
++        points
++    };
++    let (left, right) = (side(0, |a, b| a < b), side(2, |a, b| a > b));
++    [left[0]].into_iter().chain(right).chain(left[1..].iter().rev().copied()).collect()
 +}
 +
 +/// Redraws the ring of bytes `range` as one outline around the line boxes that join
-+/// (`El::ring_one_shape`): their decorations keep their fill and lose their ring, and ring-only
-+/// pieces with some sides left out draw the outline. A box that joins none keeps its own ring.
++/// (`El::ring_one_shape`): their decorations keep their fill and lose their ring, and the outline
++/// is drawn as straight strips and one bend a corner. A box that joins none keeps its own ring.
 +fn one_shape_ring(out: &mut Vec<PaintedDeco>, range: std::ops::Range<u32>, ring: (Color, f32)) {
 +    let width = ring.1;
 +    let mut members: Vec<usize> = (0..out.len())
@@ -172,70 +179,79 @@ index 397a74b3..169ac1cc 100644
 +    }
 +    let mut pieces = Vec::new();
 +    let mut joined = Vec::new();
-+    for b in &boxes {
-+        let above: Vec<&RingBox> = boxes.iter().filter(|a| a.joins(b, width)).collect();
-+        let below: Vec<&RingBox> = boxes.iter().filter(|c| b.joins(c, width)).collect();
-+        if above.is_empty() && below.is_empty() {
++    let mut taken = vec![false; boxes.len()];
++    for start in 0..boxes.len() {
++        if taken[start] {
 +            continue;
 +        }
-+        joined.extend_from_slice(&b.members);
-+        let [x0, y, w, h] = b.rect;
-+        let x1 = x0 + w;
-+        let tops: Vec<(f32, f32, f32)> = above.iter().map(|a| a.seam(b, width)).collect();
-+        let bottoms: Vec<(f32, f32, f32)> = below.iter().map(|c| b.seam(c, width)).collect();
-+        // The edge of the piece that starts at `l`, among the seams of one side of this box.
-+        let edge = |seams: &[(f32, f32, f32)], l: f32, own: f32| -> f32 {
-+            seams.iter().find(|s| l < s.2).map(|s| s.0).or(seams.last().map(|s| s.1)).unwrap_or(own)
++        let mut chain = vec![start];
++        while let Some(next) = (0..boxes.len()).find(|&n| !taken[n] && boxes[chain[chain.len() - 1]].joins(&boxes[n], width)) {
++            taken[next] = true;
++            chain.push(next);
++        }
++        if chain.len() < 2 {
++            continue;
++        }
++        // On whole pixels, so that strips and bends meet without a seam.
++        let rects: Vec<[f32; 4]> = chain.iter().map(|&n| {
++            let [x, y, w, h] = boxes[n].rect;
++            [x.round(), y.round(), (x + w).round(), (y + h).round()]
++        }).collect();
++        for &n in &chain {
++            joined.extend_from_slice(&boxes[n].members);
++        }
++        let points = outline(&rects);
++        let count = points.len();
++        // From corner `i` toward corner `j`: a unit step, and the length of that side.
++        let toward = |i: usize, j: usize| {
++            let d = [points[j][0] - points[i][0], points[j][1] - points[i][1]];
++            let length = d[0].abs() + d[1].abs();
++            ([d[0] / length, d[1] / length], length)
 +        };
-+        // The stretches of an edge that a neighbor covers. They stop a ring width inside the
-+        // neighbor's own ends, so that the step's edge runs into the neighbor's side.
-+        let covered = |others: &[&RingBox]| -> Vec<(f32, f32)> {
-+            others.iter().map(|o| {
-+                let (ox0, ox1) = (o.rect[0], o.rect[0] + o.rect[2]);
-+                (if ox0 > x0 { (ox0 + width).round() } else { x0 }, if ox1 < x1 { (ox1 - width).round() } else { x1 })
-+            }).collect()
++        // Each corner's radius (the ring's, less only where a side is shorter than two radii),
++        // whether it turns outward, and how much of each of its sides it takes.
++        let bends: Vec<(f32, bool, f32)> = (0..count).map(|i| {
++            let ((back, a), (on, b)) = (toward(i, (i + count - 1) % count), toward(i, (i + 1) % count));
++            let radius = boxes[start].radius.min(a * 0.5).min(b * 0.5).floor();
++            let is_outer = back[1] * on[0] - back[0] * on[1] > 0.0;
++            (radius, is_outer, if is_outer { radius.max(width) } else { radius })
++        }).collect();
++        let piece = |a: [f32; 2], b: [f32; 2], color: Color, ring: Option<(Color, f32)>, corners: [f32; 4]| {
++            let rect = [a[0].min(b[0]), a[1].min(b[1]), (a[0] - b[0]).abs(), (a[1] - b[1]).abs()];
++            let middle = rect[1] + rect[3] * 0.5;
++            let n = chain[rects.iter().position(|r| middle <= r[3]).unwrap_or(rects.len() - 1)];
++            let first = &out[boxes[n].members[0]];
++            PaintedDeco::with_corners(crate::text::Deco { rect, color, radius: 0.0 }, ring, corners, first.byte)
++                .with_text_range(first.start_byte, first.end_byte)
++                .with_line(boxes[n].line)
 +        };
-+        let (covered_top, covered_bottom) = (covered(&above), covered(&below));
-+        let mut cuts: Vec<f32> = [x0, x1].into_iter()
-+            .chain(covered_top.iter().chain(&covered_bottom).flat_map(|&(a, b)| [a, b]))
-+            .chain(tops.iter().chain(&bottoms).map(|s| s.2))
-+            .filter(|&c| c >= x0 && c <= x1)
-+            .collect();
-+        cuts.sort_by(f32::total_cmp);
-+        cuts.dedup();
-+        // An outer corner is round, and no rounder than the step that makes it.
-+        let corner = |others: &[&RingBox], at_left: bool| -> f32 {
-+            let step = others.iter().map(|o| if at_left { o.rect[0] - x0 } else { x1 - (o.rect[0] + o.rect[2]) }).fold(f32::INFINITY, f32::min);
-+            b.radius.min(step.max(0.0)).min(h * 0.5)
-+        };
-+        let radii = [corner(&above, true), corner(&above, false), corner(&below, false), corner(&below, true)];
-+        for span in cuts.windows(2) {
-+            let (l, r) = (span[0], span[1]);
-+            let is_open = |edge: &[(f32, f32)]| !edge.iter().any(|&(a, b)| l >= a && r <= b);
-+            let sides = [
-+                if is_open(&covered_top) { width } else { 0.0 },
-+                if r == x1 { width } else { 0.0 },
-+                if is_open(&covered_bottom) { width } else { 0.0 },
-+                if l == x0 { width } else { 0.0 },
-+            ];
-+            if sides == [0.0; 4] {
-+                continue;
++        for i in 0..count {
++            let (v, j) = (points[i], (i + 1) % count);
++            // The straight strip from this corner to the next, inside the outline.
++            let (on, length) = toward(i, j);
++            let (from, to) = (bends[i].2, length - bends[j].2);
++            if to > from {
++                let a = [v[0] + on[0] * from, v[1] + on[1] * from];
++                let b = [v[0] + on[0] * to - on[1] * width, v[1] + on[1] * to + on[0] * width];
++                pieces.push(piece(a, b, ring.0, None, [0.0; 4]));
 +            }
-+            let corners = [
-+                if l == x0 { radii[0] } else { 0.0 },
-+                if r == x1 { radii[1] } else { 0.0 },
-+                if r == x1 { radii[2] } else { 0.0 },
-+                if l == x0 { radii[3] } else { 0.0 },
-+            ];
-+            let first = &out[b.members[0]];
-+            let (top, bottom) = (edge(&tops, l, y), edge(&bottoms, l, y + h));
-+            let deco = crate::text::Deco { rect: [l, top, r - l, bottom - top], color: Color::TRANSPARENT, radius: 0.0 };
-+            pieces.push(
-+                PaintedDeco::with_corners(deco, Some(ring), corners, first.byte)
-+                    .with_text_range(first.start_byte, first.end_byte)
-+                    .with_line(b.line)
-+                    .with_ring_sides(sides),
-+            );
++            // The bend at this corner. `d` points from the corner to the arc's center: inside the
++            // shape at an outer corner, outside it at an inner one, where the ring's far edge keeps
++            // the radius and its near edge takes the radius and the width.
++            let (radius, is_outer, taken_length) = bends[i];
++            let (back, _) = toward(i, (i + count - 1) % count);
++            let d = [back[0] + on[0], back[1] + on[1]];
++            let at = |t: f32| [v[0] + d[0] * t, v[1] + d[1] * t];
++            let (a, b, arc) = if is_outer { (at(0.0), at(taken_length), radius) } else { (at(-width), at(radius), radius + width) };
++            let corner = match (d[0] < 0.0, d[1] < 0.0) { (false, false) => 0, (true, false) => 1, (true, true) => 2, (false, true) => 3 };
++            let (mut corners, mut sides) = ([0.0; 4], [0.0; 4]);
++            corners[corner] = arc;
++            // The two sides that meet at that corner: top, right, bottom, left.
++            sides[[0, 0, 2, 2][corner]] = width;
++            sides[[3, 1, 1, 3][corner]] = width;
++            let mut bend = piece(a, b, Color::TRANSPARENT, Some(ring), corners).with_ring_sides(sides);
++            bend.kind = crate::text::PaintedDecoKind::RingBend;
++            pieces.push(bend);
 +        }
 +    }
 +    for i in joined {
@@ -248,7 +264,29 @@ index 397a74b3..169ac1cc 100644
  #[allow(clippy::too_many_arguments)]
  fn place_inline_image(
      images: &mut crate::pixels::ImageAtlas, paint: &mut paint_state::PaintState, instances: &mut Vec<Instance>,
-@@ -99,7 +260,7 @@ fn place_inline_image(
+@@ -93,13 +270,29 @@ fn place_inline_image(
+             inst.uv = sides;
+         }
+     }
++    // A bend of one outline (`one_shape_ring`): `rect` is the window of one round corner. The shape
++    // drawn is twice the radius, reaching from that corner, so that the radius is not cut to half a
++    // short side, and the clip keeps everything but the bend from being drawn.
++    if d.kind == crate::text::PaintedDecoKind::RingBend {
++        let radii = d.corners.unwrap_or_default();
++        if let Some(at) = radii.iter().position(|&r| r > 0.0) {
++            let size = 2.0 * radii[at];
++            let x = if at == 1 || at == 2 { rect[0] + rect[2] - size } else { rect[0] };
++            let y = if at >= 2 { rect[1] + rect[3] - size } else { rect[1] };
++            inst.rect = [x, y, size, size];
++            inst.radii = radii;
++            let clip = inst.clip;
++            inst.clip = [clip[0].max(rect[0]), clip[1].max(rect[1]), clip[2].min(rect[0] + rect[2]), clip[3].min(rect[1] + rect[3])];
++            inst.fade = crate::render::pack_fade(leaf.fade, leaf.clip, inst.clip);
++        }
++    }
+     inst
+ }
+ 
  impl PaintContentTextDecoCoreExt for RuntimeCore {
      #[inline]
      fn deco_needs_sort(spec: &crate::el::TextSpec) -> bool {
@@ -257,7 +295,7 @@ index 397a74b3..169ac1cc 100644
              || spec.cold.highlights.iter().any(|h| h.ring.is_some())
              || spec.cold.pills.iter().any(|p| p.ring.is_some())
              || spec.cold.span_boxes.iter().any(|b| b.style.border_ring().is_some())
-@@ -133,6 +294,23 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+@@ -133,6 +326,23 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
          let has_pills = !spec.cold.pills.is_empty();
          let has_span_boxes = !spec.cold.span_boxes.is_empty();
          let has_rings = !spec.cold.rings.is_empty();
@@ -281,7 +319,7 @@ index 397a74b3..169ac1cc 100644
          let needs_span_decos = !spec.spans.is_empty()
              && !spec.spans.proof().is_paint_only()
              && !flow.span_proof().is_some_and(crate::text::SpanProof::is_paint_only);
-@@ -175,8 +353,9 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+@@ -175,8 +385,9 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                      let drawn_spans = n.elided.map(|e| e.spans(spans_here));
                      let spans = drawn_spans.as_deref().unwrap_or(spans_here);
                      let drawn_rings = n.elided.map(|e| e.rings(&spec.cold.rings));
@@ -292,7 +330,7 @@ index 397a74b3..169ac1cc 100644
                          spec.cold.span_radius, s, d_origin, &mut self.paint.deco_scratch,
                      );
                      if let Some(m) = meta.as_mut() {
-@@ -404,6 +583,14 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+@@ -404,6 +615,14 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                  }
              }
          }
@@ -328,3 +366,29 @@ index a5ba08bd..f3dc02c7 100644
          && a.lang == *lang
          && a.isolates_slice() == isolates.as_deref().map_or(&[][..], Vec::as_slice)
          && same_text_rare(&a.rare, rare)
+diff --git a/crates/rune-text/src/layout/decorations.rs b/crates/rune-text/src/layout/decorations.rs
+index 02845a0d..bce49039 100644
+--- a/crates/rune-text/src/layout/decorations.rs
++++ b/crates/rune-text/src/layout/decorations.rs
+@@ -56,6 +56,8 @@ pub enum PaintedDecoKind {
+     SpanBackground,
+     Highlight,
+     Line,
++    /// One round corner of an outline drawn in pieces (`El::ring_one_shape`).
++    RingBend,
+ }
+ 
+ /// Internal paint metadata: keep the public `Deco` literal unchanged.
+diff --git a/crates/rune-text/src/lite_api/deco.rs b/crates/rune-text/src/lite_api/deco.rs
+index 55224b78..463c2697 100644
+--- a/crates/rune-text/src/lite_api/deco.rs
++++ b/crates/rune-text/src/lite_api/deco.rs
+@@ -43,6 +43,8 @@ pub enum PaintedDecoKind {
+     SpanBackground,
+     Highlight,
+     Line,
++    /// One round corner of an outline drawn in pieces (`El::ring_one_shape`).
++    RingBend,
+ }
+ 
+ #[doc(hidden)]

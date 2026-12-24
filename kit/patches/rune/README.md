@@ -1354,18 +1354,21 @@ that fades or moves", below, is its successor, written anew (T1123).
 - **What**: `El::ring_one_shape()`, an opt-in setting on a text. With it, the ring of a link (hover,
   press, keyboard focus) and of `El::span_ring` over a range that wraps is one outline around the
   line boxes, not one ring a line. Where the boxes of two neighboring lines meet, the stretch of
-  edge they share is left out; outer corners keep their radius (less where the step is shorter)
-  and inner ones are square. A step's edge lies where the box that reaches further out has it, as
+  edge they share is left out. Every corner, outer and inner, has the ring's radius, less only
+  where a side is shorter than two radii, and the ring is as thick round a bend as along a side.
+  A step's edge lies where the box that reaches further out has it, as
   that box's own ring would. Sides that differ by no more than a ring width, as where a
-  wrapped line has no padding at its break, are drawn as one side. The pieces never lie on each other, so that a half-transparent ring
-  is never painted twice. Two boxes that share no more than two ring widths
+  wrapped line has no padding at its break, are drawn as one side. The outline is drawn as
+  straight strips and one bend a corner on whole pixels, which never lie on each other, so that a
+  half-transparent ring is never painted twice. Two boxes that share no more than two ring widths
   sideways, or have a gap between them, keep two rings. A box that joins no other is drawn as
   before, and each range has its own outline. One pass over a text's decorations
-  (`one_shape_ring` in `runtime/paint/content/text/deco.rs`), drawn with the per-side ring widths
-  and per-corner radii the painter has; no new primitive. A `span_ring` range on such a text is
+  (`one_shape_ring` in `runtime/paint/content/text/deco.rs`), drawn with the fills, per-side ring
+  widths, per-corner radii and clip the painter has; no new primitive and no shader change. A bend
+  is a new `PaintedDecoKind::RingBend`: its quad is twice the radius and clipped to the corner. A `span_ring` range on such a text is
   ringed by the links' own path, with no background span of the caller's, so that a ring drawn
   by a caller (a preview's forced focus) has the boxes a focused link has: before, it was a
-  span's background box, a pixel or two lower and taller. About 150 lines there, and one flag
+  span's background box, a pixel or two lower and taller. About 200 lines there, and one flag
   beside `no_drag_selection` in the text's storage and its comparisons.
 - **Why**: a link that wrapped had two rings that touched (T284; the owner: "would it be tricky to
   merge the area when there's overlap so that it's just one big area?").
