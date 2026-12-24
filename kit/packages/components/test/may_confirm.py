@@ -277,22 +277,32 @@ def first_click(s, p, at):
     place(s, "d1", (460, 60))
     place(s, "a", (20, 60))
     save, away = q.at("save"), Question(s, "a").at("line-a")
+
+    def click():
+        """As long as a hand's: our compositor gives the keyboard as it is let go."""
+        p.button(save, "press")
+        time.sleep(0.08)
+        p.button(save, "release")
+
     p.move(away)
     s.focus("a")
     time.sleep(0.2)
     p.move(save)
     time.sleep(SETTLED_S)
     n = len(q.answers())
-    p.button(save)
+    click()
     rested = heard(q, n, 1)
     judge(f"{at}.first-click", [e["isConfirmed"] for e in rested] == [True], {"answers": seen(q, rested)}, s)
     p.move(away)
     s.focus("a")
     time.sleep(0.5)
+    had = q.told("focus")
     p.move(save)
-    p.button(save)
+    click()
     came = heard(q, n + 1, 1)
     at_once, why = seen(q, came), traced(s, "early")[-1]
+    # The keyboard comes with the click's end.
+    wait_for(lambda: q.told("focus") > had, 3, 0.005)
     settled(q)
     p.button(save)
     then = heard(q, n + 2, 1)

@@ -568,6 +568,7 @@ early, and in a window that has no node or a shell surface, where nothing is jud
   another with that one. A key begins as it goes down, and assistive technology's press as it arrives.
 - **Without the keyboard.** Our compositor sends a first click to the app, and gives the window the keyboard
   after it. A desktop that does it the other way round gives nothing to tell that click by, and it is `focus`.
+  So is a click that is let go before the app has answered the input before it: the keyboard is there by then.
 - The times are the renderer's: on Linux when the window read the input, on macOS when it was made.
 
 ### Merged events

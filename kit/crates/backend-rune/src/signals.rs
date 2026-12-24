@@ -62,15 +62,6 @@ impl Signals {
         self.focused.map(|(_, at)| (at, "focus"))
     }
 
-    /// Whether a press that arrived at `at`, and that the renderer calls the one that activates the window,
-    /// came to it without the keyboard. On macOS the system says so itself, and tells the press after the
-    /// keyboard's coming. Elsewhere the order of the two is all there is: our compositor sends the press
-    /// first, and both may have come by the time the press is handled. A desktop that gives the keyboard first
-    /// proves nothing, and the press is held to the keyboard's time. So is one in a window whose popup had it.
-    fn is_before_keyboard(&self, at: Instant) -> bool {
-        cfg!(target_os = "macos") || self.focused.is_none_or(|(_, since)| since >= at)
-    }
-
     /// The input that arrived at `at`, as it began: `presses` is its place in a run of quick presses, 0 for
     /// a key and for assistive technology. A double press counts from its first press, and each that follows
     /// from the one before it, so that a person who presses on gets through.
@@ -110,9 +101,14 @@ impl Signals {
 /// in a surface of its own (`is_window` false), where the renderer knows nothing of the window's keyboard.
 pub(crate) fn notes_presses(e: El, is_window: bool) -> El {
     e.on_any_press(move |h: &mut Host, _: PointerButton, _: PointerEvent, tx: &mut Tx| {
-        let at = arrived(tx);
-        let is_activating = is_window && tx.press_activation() == Some(PressActivation::Activating);
-        h.signals.goes_down(at, is_activating && h.signals.is_before_keyboard(at));
+        // On macOS the system says of a press that it came to an inactive window, and tells it after the
+        // keyboard's coming; elsewhere the order of the two is all there is. Our compositor sends the press
+        // first. One that gives the keyboard first proves nothing, and the press is held to its time. So is a
+        // press that waited for the app's answer (busy.rs) until the keyboard was there too.
+        let is_without_keyboard = is_window
+            && tx.press_activation() == Some(PressActivation::Activating)
+            && (cfg!(target_os = "macos") || h.signals.focused.is_none());
+        h.signals.goes_down(arrived(tx), is_without_keyboard);
         tx.live_only();
     })
 }
@@ -273,12 +269,6 @@ mod tests {
         assert_eq!(s.early(3, s.began(1, at(2450))), Some("focus"));
         s.goes_down(at(2480), false);
         assert_eq!(s.early(3, s.began(1, at(2550))), None);
-        // Read together with the keyboard's coming, which is handled first.
-        #[cfg(not(target_os = "macos"))]
-        {
-            let (s, at) = window(0, Some(1000));
-            assert_eq!([900, 1000, 1001].map(|ms| s.is_before_keyboard(at(ms))), [true, true, false]);
-        }
         // Where nothing says that the pointer came, as for a finger.
         let (mut s, at) = window(0, None);
         s.goes_down(at(5000), true);
