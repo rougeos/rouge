@@ -2,7 +2,7 @@
 
 **Status: a design. Nothing of it is built.** The kit coordinator accepted it on 2026-12-23, and the owner on
 2026-12-24, with the windows' pictures from the start (their answers are at the end; D242). The section on those
-pictures came after that and is not accepted yet.
+pictures came after that: its times and sizes are accepted, and the whole is still to be read.
 
 The owner, 2026-12-21: "The compositor should also be able to restore apps and their windows on restart, like
 macOS does."
@@ -146,7 +146,7 @@ of them 2976 by 1956 pixels, the size of a large one:
 | half | 6 MB | 0.1 to 0.3 MB | 2 to 4 ms | 1 to 2 ms |
 
 - One with a busy background took more, 1.6 MB whole and 0.6 at half, and two that are nearly empty almost nothing.
-- **Proposed: half.** It lies under gray, and twenty windows then take 120 MB for the moments after sign-in and
+- **Half it is.** It lies under gray, and twenty windows then take 120 MB for the moments after sign-in and
   not 460. If the change from soft to sharp can be seen in the round, the windows in front are kept whole.
 - **A window that changes all day** is pictured 96 times in 8 hours: about 30 MB written and half a second of
   one processor, by calculation. Three of them, 90 MB.
@@ -185,8 +185,8 @@ of them 2976 by 1956 pixels, the size of a large one:
     folder.
   - What is new is that such a window leaves a trace on the disk until it is closed or back, and is seen again, in
     gray, after a restart.
-  - The other way is the frame alone for all windows of other makers, or for a list of apps that we keep. The
-    owner was not told of this case: whether to ask is the coordinator's.
+  - The other way is the frame alone for every app that cannot say the word. The owner is asked ("Open", at the
+    end).
 
 ### What an app of ours writes
 
@@ -361,4 +361,11 @@ window takes over from its picture on T1116.
    The recommendation was nothing in its place at first, and the picture later, with T112. The owner chose the
    picture from the start.
 
-Whether a window that was closed comes back to its place is still in the owner's inbox (T423).
+## Open
+
+With the owner:
+
+- **Is a window pictured whose app cannot say that it must not be?** That is every app of another maker, and so a
+  browser's private window. As the page has it: yes. The other way: the frame alone, gray and with the spinner,
+  for all such apps. The pictures are not built before the answer.
+- Whether a window that was closed comes back to its place (T423).
