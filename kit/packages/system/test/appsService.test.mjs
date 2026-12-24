@@ -203,6 +203,15 @@ test("List: two branches, and an installation that is not recorded", () => {
   const { installation, ...half } = beta;
   assert.equal(installationsOf(read({ others: [beta, { ...half, branch: "nightly", installation_missing: "not-recorded" }] })), undefined);
 
+  // One installation claimed twice is no set.
+  assert.equal(installationsOf(read({ others: [{ ...beta, installation: "i-stable" }] })), undefined);
+  assert.equal(installationsOf(read({ others: [beta, { ...beta, branch: "nightly" }] })), undefined);
+  // Nor is the set of a row that the list gave twice: the second's is not in it.
+  const [first, ...rest] = appsService.list.read({
+    apps: [{ ...APP, installation: "i-stable", others: [] }, { ...APP, installation: "i-beta", others: [] }, { ...APP, id: "org.example.Other", installation: "i-o", others: [] }], sources: [],
+  }).apps;
+  assert.deepEqual([first.installation.value, installationsOf(first), rest.map(installationsOf)], ["i-stable", undefined, [["i-o"]]]);
+
   const open = read({ running: true, open: [{ commit_missing: "not-known", version_missing: "a later reason", date_missing: "not-known", count: 2 }], restart_missing: "not-known" });
   assert.deepEqual([open.openBuilds.value, open.needsRestart], [[{ commit: UNKNOWN, version: UNKNOWN, builtAt: UNKNOWN, count: 2 }], UNKNOWN]);
   assert.throws(() => read({ others: {} }), /not a list/);

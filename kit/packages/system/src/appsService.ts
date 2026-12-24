@@ -74,12 +74,13 @@ export interface OpenBuild {
 }
 
 /** What `update` and `remove` take for `app`: its installation and those of its other branches.
- *  `undefined`: not all of them are known, and then no part of them will do. */
+ *  `undefined`: not all of them are known, or two branches claim one, and then no part of them will
+ *  do. */
 export function installationsOf(app: Pick<InstalledApp, "installation" | "otherBranches">): readonly string[] | undefined {
   if (app.otherBranches.kind !== "value") return undefined;
   const all = [app.installation, ...app.otherBranches.value.map((other) => other.installation)];
   const known = all.flatMap((installation) => (installation.kind === "value" ? [installation.value] : []));
-  return known.length === all.length ? known : undefined;
+  return new Set(known).size === all.length ? known : undefined;
 }
 
 export interface AppCatalogue {
@@ -394,10 +395,14 @@ function placeOf(v: unknown): "account" | "image" {
 let isRepeatSaid = false;
 
 /** The service gives an id once. A second row of it is left out here, so that no app has to choose
- *  between two; said once in the log, without the name, which is a stranger's. */
+ *  between two, and the first one's other branches are then not known: the second may be of an
+ *  installation that the first does not name, and a removal must not take a part. Said once in the log, without the name, which is a stranger's. */
 function firstOfEach(apps: readonly InstalledApp[]): readonly InstalledApp[] {
   const seen = new Set<string>();
-  const first = apps.filter(({ id }) => !seen.has(id) && seen.add(id));
+  const repeated = new Set<string>();
+  const first = apps
+    .filter(({ id }) => (seen.has(id) ? !repeated.add(id) : seen.add(id)))
+    .map((app): InstalledApp => (repeated.has(app.id) ? { ...app, otherBranches: { kind: "missing", reason: "not-known" } } : app));
   if (first.length < apps.length && !isRepeatSaid) {
     isRepeatSaid = true;
     console.warn("[system] the apps service listed an app twice: the first row of each is used");
