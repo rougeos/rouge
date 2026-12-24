@@ -35,7 +35,9 @@ Each entry says what changed, and one of:
   `Exec`. Our own launcher calls the bus by the new line `X-Rouge-OnBus=true`, which the image's check of
   entries must know. An app with `kit.links` gets `--uris %U` in `Exec` (`kit-react start --uris`), and is
   given a link that way too. From the call to the window, such a launcher takes about 27 ms more when the app
-  runs and 40 ms more when it does not; `startApp`, `openFile` and the dock are as before. Packaged (Flatpak)
+  runs and 40 ms more when it does not; `startApp`, `openFile` and the dock are as before. Such a launcher no
+  longer hears a refusal: `gio open` of a folder that Files does not open ends with status 0, and the refusal is
+  the start's line on standard error, with no window. A caller that waits on the bus is answered as before. Packaged (Flatpak)
   apps: nothing changes.
 
 - **Note. The desktop's own programs find the person's Flatpak apps** (T1284). `startApp`, `openFile`, the list of
