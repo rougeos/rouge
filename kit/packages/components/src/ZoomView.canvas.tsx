@@ -1,5 +1,5 @@
 // ZoomView: a small picture at its own size, a large one that fits, and a page that starts at its
-// top (T1118). The pictures are drawn here, with a grid that names each square, so that the point
+// top (T1118). The pictures are drawn here, with a dot in each square of a grid, so that the point
 // under the fingers can be watched. What the view last told is written under it.
 import { useRef, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
@@ -24,8 +24,7 @@ const landscape = (width: number, height: number) => {
   const squares = [];
   for (let y = 0; y < height; y += 80) {
     for (let x = 0; x < width; x += 80) {
-      const name = `${String.fromCharCode(65 + y / 80)}${x / 80 + 1}`;
-      squares.push(`<rect x="${x}" y="${y}" width="80" height="80" fill="none" stroke="#fff" stroke-opacity=".35"/><circle cx="${x + 40}" cy="${y + 40}" r="3" fill="#fff"/><text x="${x + 6}" y="${y + 18}" font-size="12" font-family="sans-serif" fill="#fff">${name}</text>`);
+      squares.push(`<rect x="${x}" y="${y}" width="80" height="80" fill="none" stroke="#fff" stroke-opacity=".35"/><circle cx="${x + 40}" cy="${y + 40}" r="3" fill="#fff"/>`);
     }
   }
   const hill = (top: number, color: string) =>
