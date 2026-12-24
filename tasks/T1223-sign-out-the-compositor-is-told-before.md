@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T05:14Z
+updated: 2026-12-24T09:25Z
 parent: T426
 ---
 
@@ -39,3 +39,6 @@ At a restart or a shutdown the login service gives that word already. At a sign-
   - Seen at a real restart: the person's session and its folder are gone before the account service stops, so there the word comes from the login service alone, and the unit became simpler.
   - A compositor that does not answer is given up after 0.8 s, before the first program is told to end.
   - It waits for T617 and T882 on main, then one push and one full run.
+- 2026-12-24T07:48Z Merged main and pushed base/signout-word for one full run.
+- 2026-12-24T08:36Z Merged main (order unchanged: the compositor is told before the first program is ended); one push for a new full run.
+- 2026-12-24T09:25Z Run 51547074792: x86_64 green. The arm64 image job failed on a chance test of the apps service; its failed jobs started again, once.

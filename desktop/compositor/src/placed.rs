@@ -22,6 +22,8 @@ use smithay::{
 #[derive(Debug, Default)]
 pub struct PlacedWindows {
     list: Space<Window>,
+    /// A window was shown, hidden or moved since `take_changed`.
+    is_changed: bool,
 }
 
 /// Where a window is in the list; none: not in it.
@@ -50,6 +52,7 @@ impl PlacedWindows {
     pub fn map_element(&mut self, w: Window, at: impl Into<Point<i32, Logical>>, activate: bool) {
         let at = at.into();
         keep(&w, Some(at));
+        self.is_changed = true;
         self.list.map_element(w, at, activate);
     }
 
@@ -60,6 +63,7 @@ impl PlacedWindows {
         }
         let at = at.into();
         keep(w, Some(at));
+        self.is_changed = true;
         self.list.relocate_element(w, at);
     }
 
@@ -77,7 +81,13 @@ impl PlacedWindows {
 
     pub fn unmap_elem(&mut self, w: &Window) {
         keep(w, None);
+        self.is_changed = true;
         self.list.unmap_elem(w);
+    }
+
+    /// Whether a window was shown, hidden or moved since this was last asked.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.is_changed)
     }
 
     /// The library drops the windows whose client's object is gone: their

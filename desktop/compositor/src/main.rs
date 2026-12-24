@@ -4,6 +4,7 @@
 
 mod activation;
 mod app_scale;
+mod apps;
 mod awake;
 mod backend;
 mod clients;
@@ -31,13 +32,16 @@ mod painter;
 mod opening;
 mod pieces;
 mod placed;
+mod places;
 mod recognize;
+mod record;
 mod render;
 mod sandbox;
 mod scale;
 mod schedule;
 mod scroll;
 mod session;
+mod sessions;
 mod blur;
 mod fill;
 mod leaving;
@@ -92,8 +96,6 @@ struct Args {
     /// Whether surfaces' materials are blurred (blur.rs); off, clients are
     /// told so and draw their opaque form.
     material: bool,
-    /// Apps drawn smaller, by app id (app_scale.rs, a trial).
-    app_scales: Vec<(String, f64)>,
     wallpaper: wallpaper::Source,
 }
 
@@ -105,7 +107,6 @@ fn usage() -> ! {
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
-         \x20                       [--trial-app-scale APPID=F]...\n\
          \x20                       [--wallpaper gradient|none]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
@@ -115,8 +116,7 @@ fn usage() -> ! {
          Each --shell command is started as one of the shell's processes, on a\n\
          connection of its own; --shell-reserving, one that keeps space from windows.\n\
          --cursor-theme: our cursor theme's folder; a client's cursor that is one of its\n\
-         pictures is drawn as our cursor of that kind ({}=off: never).\n\
-         --trial-app-scale: the app with this id drawn at F of its size (0.5 to 1).",
+         pictures is drawn as our cursor of that kind ({}=off: never).",
         recognize::SWITCH
     );
     std::process::exit(2)
@@ -145,7 +145,6 @@ fn parse_args() -> Args {
         device: None,
         cursor_theme: None,
         material: true,
-        app_scales: Vec::new(),
         wallpaper: wallpaper::Source::Gradient,
     };
     let mut it = std::env::args().skip(1);
@@ -196,7 +195,6 @@ fn parse_args() -> Args {
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
             "--cursor-theme" => a.cursor_theme = Some(val().into()),
-            "--trial-app-scale" => a.app_scales.push(app_scale::parse(&val()).unwrap_or_else(|| usage())),
             "--material" => {
                 a.material = match val().as_str() {
                     "on" => true,
@@ -274,10 +272,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     .map_err(|e| format!("signals: {e}"))?;
 
     // The screen first (its mode is the output's), or a headless output.
-    let (backend_open, mode, name, panel) = if args.headless {
+    let (backend_open, mode, name, panel, screen) = if args.headless {
         let mode = Mode { size: args.size.into(), refresh: 60_000 };
         let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
-        (None, mode, "HEADLESS-1".to_string(), panel)
+        (None, mode, "HEADLESS-1".to_string(), panel, Default::default())
     } else {
         // The session first: a compositor without one has nothing to draw for.
         let id = session::logind_session_id().ok_or(Failure {
@@ -290,13 +288,13 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         })
         .map_err(|e| Failure { code: EXIT_NO_SEAT, msg: format!("logind session {id}: {e}") })?;
         let open = udev::open(args.renderer, args.device.as_deref())?;
-        let (mode, name) = (open.mode, open.connector_name.clone());
+        let (mode, name, screen) = (open.mode, open.connector_name.clone(), open.screen());
         let mut panel = open.panel;
         if args.physical.is_some() {
             panel.mm = args.physical;
             panel.internal = args.internal;
         }
-        (Some(open), mode, name, panel)
+        (Some(open), mode, name, panel, screen)
     };
     // The scale: as asked, or the default from the panel's density.
     let (default, why) = scale::default_for(&panel);
@@ -312,6 +310,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         Some(s) => format!("{s} asked"),
         None => "taken".into(),
     });
+    let screen = places::Screen { connector: name.clone(), ..screen };
     let output = Output::new(
         name,
         PhysicalProperties {
@@ -362,7 +361,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
                 tracing::warn!("dispatching clients: {e}");
             }
-            state.awake_left();
+            state.clients_left();
             Ok(PostAction::Continue)
         })
         .map_err(|e| e.to_string())?;
@@ -387,7 +386,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.max_texture = state.backend.max_texture();
     state.backend.round_program();
     state.material_global.set_drawn(args.material);
-    state.app_scales = args.app_scales;
+    state.scale_switch = Some(runtime.join("rouge-gtk-style"));
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     // The materials' fills follow it (fill.rs).
     state.set_tint(state.wallpaper.color);
@@ -396,6 +395,12 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         let _ = state.set_scale(1.0, None);
     }
     state.start_way(args.way);
+    // Where each window was: in the folder that whoever starts us names, or, in a
+    // session, in our own (record.rs).
+    match record::folder(|name| std::env::var_os(name), notify.is_some()) {
+        Some(dir) => state.sessions.start(screen, record::open(dir)),
+        None => state.sessions.start(screen, Default::default()),
+    }
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
@@ -409,6 +414,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         state.test_fault = std::env::var("ROUGE_COMPOSITOR_TEST_FAULT").ok();
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PING_MS").ok().and_then(|v| v.parse().ok()) {
             state.ping_delay = std::time::Duration::from_millis(ms);
+        }
+        // How long an app may be opening before it takes long (apps.rs, LATE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LATE_MS").ok().and_then(|v| v.parse().ok()) {
+            state.apps.late = std::time::Duration::from_millis(ms);
         }
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TOOLKIT_MS").ok().and_then(|v| v.parse().ok()) {
             state.toolkits.slow = std::time::Duration::from_millis(ms);
@@ -437,6 +446,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_OPENING_MS").ok().and_then(|v| v.parse().ok()) {
             state.opening.life = std::time::Duration::from_millis(ms);
             state.launcher.picture = std::time::Duration::from_millis(ms / 5);
+        }
+        // The time between two writes of the windows' places (sessions.rs, EVERY), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PLACES_MS").ok().and_then(|v| v.parse().ok()) {
+            state.sessions.every = std::time::Duration::from_millis(ms);
         }
         // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
@@ -481,6 +494,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             .run(None, &mut state, |state| {
                 state.activation_follow();
                 state.pointer_follow();
+                state.sessions_follow();
                 let _ = state.dh.flush_clients();
             })
             .map_err(|e| e.to_string())
@@ -489,6 +503,8 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // Leaving: clients are disconnected when the display goes, the seat is
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
+    // Before the shell's pieces go, and the room they keep with them.
+    state.sessions_end();
     shell::stop_all(&mut state);
     let failure = state.failure.take();
     drop(state);

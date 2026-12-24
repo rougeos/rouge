@@ -12,7 +12,13 @@
           "place": "account",
           "in_image": false,
           "running": false,
-          "update": false
+          "update": false,
+          "date": 1798027200,
+          "installation": "20-18f3e0a4c0000000",
+          "installed": 1798027200,
+          "others": [],
+          "open": [],
+          "restart": false
         }
       ],
       "image_apps": "not-known",

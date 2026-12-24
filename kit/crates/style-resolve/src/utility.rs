@@ -265,10 +265,11 @@ impl Resolver {
             "border-x" => Some(ok(vec![Width(&[1, 3], 1.0)])),
             "border-y" => Some(ok(vec![Width(&[0, 2], 1.0)])),
             "border-t" => Some(ok(vec![Width(&[0], 1.0)])),
-            "border-r" => Some(ok(vec![Width(&[1], 1.0)])),
+            // Start and end are written as left and right: the renderer swaps a right-to-left
+            // element's sides and corners, as it does its padding (`ps-`, `pe-`; D75).
+            "border-r" | "border-e" => Some(ok(vec![Width(&[1], 1.0)])),
             "border-b" => Some(ok(vec![Width(&[2], 1.0)])),
-            "border-l" => Some(ok(vec![Width(&[3], 1.0)])),
-            "border-s" | "border-e" => Some(no("logical borders follow the reading direction, which is not mapped (use border-l-*)")),
+            "border-l" | "border-s" => Some(ok(vec![Width(&[3], 1.0)])),
             "border-solid" => Some(ok(vec![Set("bstyle", json!("solid"))])),
             "border-dashed" => Some(ok(vec![Set("bstyle", json!("dashed"))])),
             "border-none" | "border-hidden" => Some(ok(vec![Width(&[0, 1, 2, 3], 0.0)])),
@@ -571,7 +572,7 @@ impl Resolver {
             return ok(vec![Set("clip", json!(true)), Set("lines", json!(k))]);
         }
         if let Some(v) = after("border-") {
-            for (p, sides) in [("x-", &[1, 3][..]), ("y-", &[0, 2]), ("t-", &[0]), ("r-", &[1]), ("b-", &[2]), ("l-", &[3])] {
+            for (p, sides) in [("x-", &[1, 3][..]), ("y-", &[0, 2]), ("t-", &[0]), ("r-", &[1]), ("b-", &[2]), ("l-", &[3]), ("s-", &[3]), ("e-", &[1])] {
                 if let Some(w) = v.strip_prefix(p) {
                     if let Some(px) = self.border_width(w) { return ok(vec![Width(sides, px)]) }
                     let c = self.color(w).ok_or_else(bad)?;
@@ -579,7 +580,6 @@ impl Resolver {
                     return no("a border colour for one side");
                 }
             }
-            if v.starts_with("s-") || v.starts_with("e-") { return no("logical borders follow the reading direction, which is not mapped (use border-l-*)") }
             if let Some(px) = self.border_width(v) { return ok(vec![Width(&[0, 1, 2, 3], px)]) }
             let c = self.color_ns(Some("border-color"), v).ok_or_else(bad)?;
             if c == Col::Current { return no("currentColor is not tracked") }
@@ -589,11 +589,13 @@ impl Resolver {
             let (corners, size): (&'static [usize], &str) = match v.split_once('-') {
                 Some(("t", s)) => (&[0, 1], s), Some(("r", s)) => (&[1, 2], s), Some(("b", s)) => (&[2, 3], s), Some(("l", s)) => (&[0, 3], s),
                 Some(("tl", s)) => (&[0], s), Some(("tr", s)) => (&[1], s), Some(("br", s)) => (&[2], s), Some(("bl", s)) => (&[3], s),
-                Some(("s" | "e" | "ss" | "se" | "es" | "ee", _)) => return no("logical corners follow the reading direction, which is not mapped (use rounded-tl-*)"),
+                // Start and end are left and right, as for borders above.
+                Some(("s", s)) => (&[0, 3], s), Some(("e", s)) => (&[1, 2], s),
+                Some(("ss", s)) => (&[0], s), Some(("se", s)) => (&[1], s), Some(("ee", s)) => (&[2], s), Some(("es", s)) => (&[3], s),
                 _ => match v {
                     "t" => (&[0, 1], ""), "r" => (&[1, 2], ""), "b" => (&[2, 3], ""), "l" => (&[0, 3], ""),
                     "tl" => (&[0], ""), "tr" => (&[1], ""), "br" => (&[2], ""), "bl" => (&[3], ""),
-                    "s" | "e" | "ss" | "se" | "es" | "ee" => return no("logical corners follow the reading direction, which is not mapped (use rounded-tl-*)"),
+                    "s" => (&[0, 3], ""), "e" => (&[1, 2], ""), "ss" => (&[0], ""), "se" => (&[1], ""), "ee" => (&[2], ""), "es" => (&[3], ""),
                     _ => (&[0, 1, 2, 3], v),
                 },
             };

@@ -1,12 +1,11 @@
 ---
 id: T1266
 title: Files — Keep the original Open press while a table row is selected
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:02Z
-blocked: Waiting for the shared run with Kit T1198, followed by the merge check on main.
+updated: 2026-12-24T08:14Z
 parent: T644
 ---
 
@@ -37,3 +36,10 @@ Keep the existing browser and design previews unchanged. Use generated rows and 
   - 126 passed including the additional case, 10 Linux checks skipped, 24 ordering traces read. Sorting while the chooser is open can dismiss it. The real chooser remains separate.
 - 2026-12-24T06:00Z blocked: Waiting for the shared run with Kit T1198, followed by the merge check on main.
 - 2026-12-24T06:02Z Kit accepted 701886c86 as 3cc4395d2. The three source and test files match. Hosted results still pending.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:14Z done
+
+## Result
+
+Files keeps the original press for a valid open and retires it on a changed selection. No activation is issued for a folder.

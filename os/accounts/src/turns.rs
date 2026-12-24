@@ -19,6 +19,7 @@
 //! same recovery as any other: a creation or a repair has written its intent
 //! by then. An account in need of repair stays so, and its recovery key works.
 
+use crate::slow;
 use std::cell::Cell;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::UnixStream;
@@ -172,7 +173,9 @@ fn hung_up(fd: RawFd) -> bool {
 /// The turn for one derivation of `account`'s, waited for.
 pub fn take(account: &str) -> Result<Turn<'static>, String> {
     let gone = || CALLER.get().is_some_and(hung_up);
-    let turn = QUEUE.wait(account, (!BEGUN.get()).then_some((LONGEST_WAIT, &gone as &dyn Fn() -> bool)))?;
+    let give_up = (!BEGUN.get()).then_some((LONGEST_WAIT, &gone as &dyn Fn() -> bool));
+    // A step of its own in the request's log, apart from the derivation.
+    let turn = slow::timed("waiting for a turn", || QUEUE.wait(account, give_up))?;
     BEGUN.set(true);
     Ok(turn)
 }
@@ -302,6 +305,18 @@ mod tests {
             panic!("in a check");
         }).join().is_err());
         drop(q.wait("b", Some((Duration::from_secs(1), &|| false))).unwrap());
+    }
+
+    #[test]
+    fn the_wait_for_a_turn_is_a_step_of_the_request() {
+        let held = take("first").unwrap();
+        let h = std::thread::spawn(|| {
+            drop(take("second").unwrap());
+            slow::taken()
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        drop(held);
+        assert_eq!(h.join().unwrap().first().map(|(s, _)| *s), Some("waiting for a turn"));
     }
 
     #[test]

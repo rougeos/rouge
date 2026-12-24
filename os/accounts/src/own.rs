@@ -11,6 +11,7 @@
 use crate::folder::{self, Disk};
 use crate::mounts;
 use crate::procs;
+use crate::slow;
 use crate::space;
 use crate::record::Record;
 use crate::subid;
@@ -101,6 +102,9 @@ fn user_lock(name: &str) -> Arc<Mutex<()>> {
     g.entry(name.to_string()).or_default().clone()
 }
 
+/// (the step in which a request waits for it)
+const USERS_LOCK: &str = "waiting for the user's lock";
+
 fn admin_lock() -> &'static Mutex<()> {
     static L: Mutex<()> = Mutex::new(());
     &L
@@ -181,7 +185,7 @@ fn with_user(name: &str, f: impl FnOnce() -> R) -> R {
 /// (the recovery key passes the full check), sign-out and wipe.
 fn with_user_as(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
     let ul = user_lock(name);
-    let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
+    let _u = slow::lock(USERS_LOCK, &ul);
     // Recovery, then, for a password or record change, a refusal while the
     // account is in need of repair, read from its slots (final review, L3).
     match steps::begin_request(&ctx(), name, despite_repair) {
@@ -253,7 +257,7 @@ fn maybe_full(e: String) -> String {
 fn op_create(req: &Value) -> R {
     let name = user_of(req)?;
     let pw = need(req, "password")?;
-    let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let _a = slow::lock("waiting for the administrators' lock", admin_lock());
     let (sys_names, sys_ids) = crate::record::system_names_and_ids();
     if sys_names.iter().any(|n| n == name) {
         return Err(format!("{name} is a name the system uses"));
@@ -280,7 +284,7 @@ fn op_create(req: &Value) -> R {
             return Err(format!("{name} already exists (its record cannot be read; wipe it first)"));
         }
         let bl = user_lock(&bad);
-        let _b = bl.lock().unwrap_or_else(|e| e.into_inner());
+        let _b = slow::lock(USERS_LOCK, &bl);
         match steps::header_copy(&ctx(), &bad)? {
             // Another account's image at that name is still signed by this
             // machine: its ID is kept from new accounts (review L-g).
@@ -310,14 +314,14 @@ fn op_create(req: &Value) -> R {
                                    provisional: false });
             subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
         }
-        let mut made = steps::create(&ctx(), &NewAccount {
+        let mut made = slow::timed("making the folder", || steps::create(&ctx(), &NewAccount {
             user: name,
             uid,
             real_name: s(req, "real_name").unwrap_or(name),
             admin: req.get("admin").and_then(Value::as_bool).unwrap_or(false),
             size,
             password: pw.as_bytes(),
-        })?;
+        }))?;
         let mut v = json!({"user": name, "uid": uid, "root": made.root, "size": size, "seconds": t0.elapsed().as_secs_f64()});
         // Moved, not copied: the answer is zeroed once sent.
         v["recovery_key"] = Value::String(std::mem::take(&mut made.recovery_key));
@@ -337,7 +341,7 @@ fn op_signin(req: &Value) -> R {
             // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
             drop(steps::authenticate(&rec, &*keys, pw.as_bytes())?);
-            folder::ensure_locked(&home)?;
+            folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
             // Left open and unwatched (a sign-out that failed after its
             // shrink): every block allocated and watched again, or
             // it is not handed over (review 2, finding 2).
@@ -364,7 +368,7 @@ fn op_signin(req: &Value) -> R {
         let fl = space::folder_lock(name);
         // From before it is given its space until it is watched.
         let moving = space::Moving::begin(name, false);
-        let r = (|| -> Res<(Option<String>, space::Plan, u64, std::sync::MutexGuard<'_, ()>)> {
+        let r = slow::timed("opening the folder", || -> Res<(Option<String>, space::Plan, u64, std::sync::MutexGuard<'_, ()>)> {
             let held = space::try_lock_for(&fl, space::FOLDER_WAIT)
                 .ok_or_else(|| format!("Busy: the folder of {name} is still being resized; try again"))?;
             let plan = {
@@ -379,7 +383,7 @@ fn op_signin(req: &Value) -> R {
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
             // A failure goes straight to the close protocol, which unmounts
             // the stage too, after its checks (review 6, item 8).
-            let size = sized.and_then(|s| folder::attach(name).map(|_| s))?;
+            let size = sized.and_then(|s| folder::attach(name, Some((rec.uid, rec.gid))).map(|_| s))?;
             folder::unmount_top(name)?;
             // Watched before the folder is handed over; a folder that cannot
             // be is not (review 5, F6).
@@ -389,7 +393,7 @@ fn op_signin(req: &Value) -> R {
             let image = space::reopen(dev.image())?;
             space::register(name, image, dir);
             Ok((note, plan, size, held))
-        })();
+        });
         let (note, plan, size, held) = match r {
             Ok(n) => n,
             Err(e) => {
@@ -437,7 +441,8 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
     None
 }
 
-fn signout_locked(name: &str) -> R {
+/// `budget`: the time for what the folder gives back (`space::sign_out`).
+fn signout_locked(name: &str, budget: std::time::Duration) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
@@ -463,7 +468,9 @@ fn signout_locked(name: &str) -> R {
     // and no close begun, it is registered again as it was before the
     // error is returned (review 6, item 4).
     let ts = Instant::now();
-    let (shrink, closed) = space::sign_out(name, space::settings().shrink_budget, || HOOK.at("signout-space", name, 1));
+    let (shrink, closed) = slow::timed("closing the folder", || {
+        space::sign_out(name, budget, || HOOK.at("signout-space", name, 1))
+    });
     let t1 = Instant::now();
     let closed = closed.and_then(|c| match folder::is_open(name) {
         Ok(false) => Ok(c),
@@ -506,6 +513,13 @@ fn signout_locked(name: &str) -> R {
               "shrink": shrink, "image_allocated": image_allocated, "rebalanced": given,
               "shut_down": c.shut_down, "flushed": c.flushed, "data_may_be_lost": c.data_may_be_lost, "warning": warning,
               "flush_error": c.flush_error, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
+}
+
+/// Whether a sign-out went on from the first cut, which moves nothing, to move
+/// a part of the folder, or tried to: `shrink`, as `space::give_back` fills it.
+fn moved(shrink: &Value) -> bool {
+    let tried = shrink["stopped"].as_str().is_some_and(|why| why != space::OUT_OF_TIME);
+    shrink["cut"].is_u64() && (shrink["moved"].is_u64() || tried)
 }
 
 /// A failed sign-out's error, after the folder, if it is still mounted
@@ -568,17 +582,18 @@ fn adopt(name: &str) -> Res<u64> {
 }
 
 fn op_signout(req: &Value) -> R {
-    signout_hurried(user_of(req)?)
+    let name = user_of(req)?;
+    signout_hurried(name, space::settings().shrink_budget)
 }
 
 /// A sign-out under the account's lock. Here and in a wipe: the account's
 /// password checks that wait for their turn go first, since its lock is
 /// waited for.
-fn signout_hurried(name: &str) -> R {
+fn signout_hurried(name: &str, budget: std::time::Duration) -> R {
     let _hurry = turns::hurry(name);
     // Despite NeedsRepair: such a user may be signed in with the recovery key
     // (crash re-check, finding 4).
-    with_user_as(name, true, || signout_locked(name))
+    with_user_as(name, true, || signout_locked(name, budget))
 }
 
 fn op_signout_all(_req: &Value) -> R {
@@ -597,25 +612,31 @@ fn op_signout_all(_req: &Value) -> R {
             }
         }
     }
-    let results: Vec<(String, R)> = std::thread::scope(|sc| {
+    let budget = space::settings().shrink_budget.min(space::SIGNOUT_ALL_BUDGET);
+    let (results, threads): (Vec<(String, R)>, Vec<(std::time::Duration, slow::Steps)>) = std::thread::scope(|sc| {
         let hs: Vec<_> = users
             .iter()
             .map(|u| {
-                let job = move || signout_hurried(u);
+                let job = move || {
+                    let t0 = Instant::now();
+                    let r = signout_hurried(u, budget);
+                    (r, (t0.elapsed(), slow::taken()))
+                };
                 (u.clone(), std::thread::Builder::new().spawn_scoped(sc, job))
             })
             .collect();
         hs.into_iter()
             .map(|(u, h)| {
-                let r = match h {
-                    Ok(h) => h.join().unwrap_or_else(|_| Err("the sign-out panicked".into())),
+                let (r, took) = match h {
+                    Ok(h) => h.join().unwrap_or_else(|_| (Err("the sign-out panicked".into()), Default::default())),
                     // No thread: done here, in turn.
-                    Err(_) => signout_hurried(&u),
+                    Err(_) => (signout_hurried(&u, budget), Default::default()),
                 };
-                (u, r)
+                ((u, r), took)
             })
-            .collect()
+            .unzip()
     });
+    slow::waited(threads);
     let (mut out, mut failed, mut lost) = (Vec::new(), Vec::new(), Vec::new());
     for (u, r) in results {
         match r {
@@ -676,7 +697,7 @@ fn op_update(req: &Value) -> R {
 fn op_admin(req: &Value) -> R {
     let name = user_of(req)?;
     let on = req.get("admin").and_then(Value::as_bool).ok_or("missing \"admin\" (true or false)")?;
-    let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let _a = slow::lock("waiting for the administrators' lock", admin_lock());
     with_user(name, || {
         let rec = record(name)?;
         if rec.admin == on {
@@ -693,7 +714,7 @@ fn op_admin(req: &Value) -> R {
 
 fn op_wipe(req: &Value) -> R {
     let name = user_of(req)?;
-    let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let _a = slow::lock("waiting for the administrators' lock", admin_lock());
     let _hurry = turns::hurry(name);
     with_user_as(name, true, || {
         // A record that cannot be read is no account (nothing signs in with
@@ -719,10 +740,12 @@ fn op_wipe(req: &Value) -> R {
             }
         }
         let t0 = Instant::now();
+        let mut shrink = Value::Null;
         if folder::is_open(name)? {
-            signout_locked(name)?;
+            // No time to give anything back: the image goes next.
+            shrink = signout_locked(name, std::time::Duration::ZERO)?["shrink"].take();
         }
-        let erased = steps::wipe(&ctx(), name)?;
+        let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
         let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
         // Asked of the kernel, not of /dev/mapper (udev's links can lag a
         // retired mapping's rename).
@@ -735,7 +758,7 @@ fn op_wipe(req: &Value) -> R {
         if !left.is_empty() {
             return Err(format!("{name}: still present after removal: {left:?}"));
         }
-        Ok(json!({"erased_keyslots": erased, "seconds": t0.elapsed().as_secs_f64()}))
+        Ok(json!({"erased_keyslots": erased, "shrink": shrink, "seconds": t0.elapsed().as_secs_f64()}))
     })
 }
 
@@ -820,7 +843,7 @@ fn others_in_cgroup() -> Res<Vec<u32>> {
 fn reconcile() -> R {
     let locked = |name: &str, f: &mut dyn FnMut()| {
         let ul = user_lock(name);
-        let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
+        let _u = slow::lock(USERS_LOCK, &ul);
         f();
     };
     let kernel = |name: &str, done: &mut Vec<String>| {
@@ -832,7 +855,8 @@ fn reconcile() -> R {
         }
         let home = folder::home_of(name);
         if mounts::is_mounted(&home) && !mounts::locked(&home) {
-            match folder::ensure_locked(&home) {
+            let person = record(name).ok().map(|r| (r.uid, r.gid));
+            match folder::ensure_locked(&home, person) {
                 Ok(()) => done.push(format!("{name}: locked")),
                 Err(e) => return done.push(format!("{name}: could not lock: {e}")),
             }
@@ -1064,13 +1088,16 @@ fn serve_one(mut stream: UnixStream) {
         }
         Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), String::new(), String::new()),
     };
+    let (took, steps, limit) = (t0.elapsed(), slow::taken(), slow::limit(&op, moved(&resp["shrink"])));
     let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
-                         "user": user, "ok": resp["ok"], "seconds": t0.elapsed().as_secs_f64()});
+                         "user": user, "ok": resp["ok"], "seconds": took.as_secs_f64(), "limit": limit,
+                         "steps": slow::logged(&steps)});
     if let Some(e) = resp.get("error") {
         log["error"] = e.clone();
         // Quoted: a name typed at a sign-in prompt cannot forge a line.
         eprintln!("{op:?} {user:?}: {e}");
     }
+    slow::report(&op, &user, took, &steps, limit);
     util::log_line("ops.log", &log.to_string());
     let mut w = stream;
     let mut text = format!("{resp}\n");
@@ -1144,6 +1171,35 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_out_that_moves_the_folder_is_told_from_one_that_does_not() {
+        // As `space::sign_out` and `give_back` fill it.
+        for (shrink, want) in [
+            (json!({"lock": true, "skipped": "the folder was not watched"}), false),
+            (json!({"from": 9, "to": 5, "cut": 5}), false),
+            (json!({"from": 9, "to": 9, "stopped": "resize to 5 MiB: no answer after 10 s; killed"}), false),
+            (json!({"from": 9, "to": 5, "cut": 5, "stopped": space::OUT_OF_TIME}), false),
+            (json!({"from": 9, "to": 3, "cut": 5, "moved": 2}), true),
+            (json!({"from": 9, "to": 3, "cut": 5, "moved": 2, "stopped": space::OUT_OF_TIME}), true),
+            (json!({"from": 9, "to": 5, "cut": 5, "stopped": "resize to 3 MiB: no answer after 9 s; killed"}), true),
+            (Value::Null, false),
+        ] {
+            assert_eq!(moved(&shrink), want, "{shrink}");
+        }
+    }
+
+    #[test]
+    fn a_wait_for_the_space_lock_is_told_from_one_for_a_folder() {
+        let short = std::time::Duration::from_millis(20);
+        let (space, folder) = (space::lock(), space::folder_lock("slow-test"));
+        let held = folder.lock().unwrap();
+        assert!(space::lock_within(short).is_none());
+        assert_eq!(slow::taken().iter().map(|(s, _)| *s).collect::<Vec<_>>(), ["waiting for the space lock"]);
+        assert!(space::try_lock_for(&folder, short).is_none());
+        assert_eq!(slow::taken().iter().map(|(s, _)| *s).collect::<Vec<_>>(), ["waiting for the folder's lock"]);
+        drop((space, held));
+    }
 
     // F15 (T262): bytes from a caller that holds are a protocol error: the
     // hold ends at once, not at the ceiling.

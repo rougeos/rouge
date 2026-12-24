@@ -1,4 +1,5 @@
 import type { ActiveRequest, FilePath, FileRequest, FileRequestServer, PinnedChoice, PinResult } from "@rouge-kit/apps";
+import { mayConfirm } from "@rouge-kit/react";
 import type { CheckChoice, Dialog, DialogResult } from "./dialogRequest.ts";
 import type { SelectedFiles } from "./folderCache.ts";
 import { entryBytes } from "./homeTrash.ts";
@@ -114,6 +115,8 @@ export function fileRequests(session: Session) {
   return { choose, active, dialog, transfer };
 }
 
+let nextWindow = 0;
+
 // Kit supplies the installed app name. The caller's cleaned title and
 // button label are plain text only. The parent belongs to the window alone.
 export interface FileChooser extends Pick<FileRequest, "id" | "app" | "title" | "acceptLabel" | "parent" | "isModal"> {
@@ -121,7 +124,9 @@ export interface FileChooser extends Pick<FileRequest, "id" | "app" | "title" | 
   readonly allowsSeveral: boolean;
   readonly check: { readonly kind: "checking" } | Exclude<PinResult, { kind: "pinned" | "superseded" }> | undefined;
   readonly dialog: Omit<Request, "dispose" | "result">;
-  /** Called for the first frame of this window, never a sibling's. */
+  /** Use as the Window key. Kit can reuse the request id before unmount. */
+  readonly windowKey: number;
+  /** Pass to that Window as onShown. */
   readonly presented: () => void;
 }
 
@@ -216,7 +221,15 @@ export function fileRequestServer(session: Awaited<ReturnType<typeof startFiles>
         const dialog = files.dialog(id);
         if (dialog) {
           chooser = {
-            id, kind, allowsSeveral, app, title, acceptLabel, parent, isModal, dialog, check: undefined,
+            id, kind, allowsSeveral, app, title, acceptLabel, parent, isModal, check: undefined,
+            windowKey: ++nextWindow,
+            dialog: {
+              ...dialog,
+              async confirm(shown, replace) {
+                if (!mayConfirm() || !state.isWaitingForPerson || pending.get(id) !== state) return;
+                return dialog.confirm(shown, replace);
+              },
+            },
             presented() {
               if (dialog.get()) state.isWaitingForPerson = true;
             },

@@ -1,21 +1,29 @@
-//! rouge-apps: what the App Store knows about apps (os/docs/apps-service.md).
-//! A user unit, started by its socket. This half changes nothing for an
-//! app: List, Look, Access and Refresh.
+//! rouge-apps: what the App Store knows about apps, and how it installs,
+//! updates and removes them (os/docs/apps-service.md). A user unit, started by
+//! its socket.
 //!
 //! It serves the person's own unsandboxed programs and nobody else.
 //! Varlink, one call per connection. The accept path is rouge_peer::serve:
 //! the caller is checked and takes a slot before anything of it is read. This
 //! process reads the call and sends the answer; what is between them is done
-//! by a process of its own for each call (worker.rs). What an app gets on
-//! this computer is asked of a unit beside this one (rules.rs).
+//! by a process of its own for each call (worker.rs). What changes an app is a
+//! job (jobs.rs), done in units beside this one (halves.rs), as is the
+//! question of what an app gets on this computer (rules.rs) and what is asked
+//! of the buses (bus.rs).
 
 mod apps;
+mod bus;
 mod failure;
 mod flatpak;
+mod framework;
+mod halves;
+mod jobs;
 mod landlock;
+mod lock;
 mod names;
 mod permissions;
 mod refresh;
+mod reserved;
 mod rules;
 mod sources;
 #[cfg(test)]
@@ -24,29 +32,36 @@ mod wire;
 mod worker;
 
 use apps::Apps;
+use flatpak::Half;
+use halves::Halves;
+use jobs::Jobs;
 use refresh::Refreshes;
 use rouge_peer::{read_message, write_message, Caller, Slots};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use wire::{BadCall, Call, Reason, Step};
+use wire::{BadCall, By, Call, Empty, Reason, Started, Step, Updates};
 use worker::{Limits, Said, Worker};
 
 const READ_TIME: Duration = Duration::from_secs(10);
 const WRITE_TIME: Duration = Duration::from_secs(5);
 /// Only one person calls: as many connections for them as in all.
-const CONNECTIONS: usize = 8;
-/// A caller of `Refresh` with `more` hears something at least every ten
+const CONNECTIONS: usize = 16;
+/// How many of them may be a `Watch`, which stays for as long as its caller.
+const WATCHES: usize = 8;
+/// A caller of `Refresh` or `Watch` with `more` hears something at least every ten
 /// seconds: this, the second below and the write are less.
 const REPEAT: Duration = Duration::from_secs(7);
 
 struct Service {
     worker: Arc<Worker>,
     refreshes: Arc<Refreshes>,
+    jobs: Arc<Jobs>,
+    watches: AtomicUsize,
     /// Whose service this is.
     uid: u32,
     repeat: Duration,
@@ -84,10 +99,18 @@ impl Service {
         let (name, call) = wire::parse(&message);
         let result = match call {
             Ok(Call::Refresh { source, more }) => return self.refresh(s, name, source, more),
+            Ok(Call::Watch { more }) => return self.watch(s, name, more),
+            Ok(Call::Change(ask)) => self.jobs.ask(ask, By::Person).and_then(|job| wire::answer(&Started { job }, false)),
+            Ok(Call::Cancel { job }) => self.jobs.cancel(&job).and_then(|()| wire::answer(&Empty {}, false)),
+            Ok(Call::Settings) => wire::answer(&self.jobs.setting(), false),
+            Ok(Call::SetUpdates { on }) => {
+                let updates = if on { Updates::On } else { Updates::Off };
+                self.jobs.set_updates(updates, &|| !has_left(s)).and_then(|setting| wire::answer(&setting, false))
+            }
             Ok(call) => match self.worker.answer(&call, &|_| {}) {
                 Said::Answer(answer) => Ok(answer.into_bytes()),
                 Said::Failed(reason) => Err(reason),
-                Said::Fetched(_) | Said::Done(_) => Err(Reason::Failed),
+                _ => Err(Reason::Failed),
             },
             Err(BadCall::Malformed) => {
                 sparingly(&BAD, "not a call");
@@ -105,6 +128,32 @@ impl Service {
         let _ = write_message(s, &result.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME);
     }
 
+    /// The whole list of jobs, once, or with `more` each time that it is
+    /// another one.
+    fn watch(&self, s: &mut UnixStream, name: &str, more: bool) {
+        if self.watches.fetch_add(1, Ordering::SeqCst) >= WATCHES {
+            self.watches.fetch_sub(1, Ordering::SeqCst);
+            return drop(write_message(s, &wire::error(name, Reason::Busy), WRITE_TIME));
+        }
+        let (mut seen, mut sent) = (None, Instant::now());
+        loop {
+            let now = self.jobs.list();
+            if seen.as_ref() != Some(&now) || sent.elapsed() >= self.repeat {
+                let message = wire::answer(&now, more);
+                let is_last = !more || message.is_err();
+                (seen, sent) = (Some(now), Instant::now());
+                if write_message(s, &message.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME).is_err() || is_last {
+                    break;
+                }
+            }
+            self.jobs.wait(Duration::from_secs(1).min(self.repeat));
+            if has_left(s) {
+                break;
+            }
+        }
+        self.watches.fetch_sub(1, Ordering::SeqCst);
+    }
+
     /// Starts or joins the refresh of a source, and follows it to its end or
     /// until the caller leaves. The refresh goes on without them.
     fn refresh(&self, s: &mut UnixStream, name: &str, source: String, more: bool) {
@@ -115,7 +164,7 @@ impl Service {
             let work = move |on_percent: &dyn Fn(u32)| match worker.answer(&Call::Refresh { source: asked, more }, on_percent) {
                 Said::Done(changed) => Ok(changed),
                 Said::Failed(reason) => Err(reason),
-                Said::Fetched(_) | Said::Answer(_) => Err(Reason::Failed),
+                _ => Err(Reason::Failed),
             };
             self.refreshes.join(&source, work).map_err(|e| {
                 eprintln!("rouge-apps: Refresh {source}: {e}");
@@ -167,25 +216,35 @@ fn main() {
         let folder = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
         folder.unwrap_or_else(|| die(variable, "it does not name a folder"))
     };
+    let of_account = || Apps::of_account(folder("FLATPAK_USER_DIR"), folder("XDG_RUNTIME_DIR").join("rouge-apps/rules"));
     let uid = std::fs::metadata("/proc/self").unwrap_or_else(|e| die("/proc/self", e)).uid();
     match std::env::args().nth(1).as_deref() {
         Some("--answer") => return worker::work().unwrap_or_else(|e| die("a worker", e)),
         Some("--rules") => return rules::work(uid, &folder("FLATPAK_USER_DIR")).unwrap_or_else(|e| die("rules", e)),
+        Some("--pull") => return halves::work(uid, &of_account(), &folder("HOME"), Half::Pull).unwrap_or_else(|e| die("the first half", e)),
+        Some("--place") => return halves::work(uid, &of_account(), &folder("HOME"), Half::Place).unwrap_or_else(|e| die("the second half", e)),
+        Some("--bus") => return bus::work(uid).unwrap_or_else(|e| die("an errand", e)),
         _ => {}
     }
     let listener = rouge_peer::listen_activated().unwrap_or_else(|e| die("the socket", e));
-    let (account, session) = (folder("FLATPAK_USER_DIR"), folder("XDG_RUNTIME_DIR"));
+    let sockets = folder("XDG_RUNTIME_DIR").join("rouge-apps");
+    let state = rouge_peer::state::state_dir().unwrap_or_else(|e| die("the state folder", e));
     let program = std::env::current_exe().unwrap_or_else(|e| die("this program", e));
     let s = Duration::from_secs;
     let worker = Worker {
         program,
-        apps: Apps::of_account(account, session.join("rouge-apps/rules")),
+        apps: of_account(),
         // The page promises an answer to Look within 30 seconds, and the end
         // of a refresh two minutes after the source's last word.
         one: Limits { silence: s(28), total: s(28) },
         refresh: Limits { silence: s(120), total: s(3600) },
     };
-    let service = Service { worker: Arc::new(worker), refreshes: Arc::default(), uid, repeat: REPEAT };
+    let worker = Arc::new(worker);
+    // A first half may download some gigabytes over a slow line.
+    let halves = Halves { pull: sockets.join("pull"), place: sockets.join("place"), limits: Limits { silence: s(300), total: s(12 * 3600) }, place_time: s(3700) };
+    let jobs = Arc::new(Jobs::new(worker.clone(), halves, sockets.join("bus"), state));
+    jobs.begin().unwrap_or_else(|e| die("its threads", e));
+    let service = Service { worker, refreshes: Arc::default(), jobs, watches: AtomicUsize::new(0), uid, repeat: REPEAT };
     let e = rouge_peer::serve(&listener, &Slots::new(CONNECTIONS, CONNECTIONS), wire::error(wire::INTERFACE, Reason::NotAllowed), move |s, c| service.handle(s, c));
     die("accepting; stopping", e)
 }

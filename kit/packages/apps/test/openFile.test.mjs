@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp, takePress } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
 const at = (...parts) => join(root, ...parts);
@@ -418,7 +418,7 @@ test("a user manager that is not there for a moment is waited for, and this app 
     assert.deepEqual(await asked, { kind: "delivered", app });
     await until(() => existsSync(at("bin/waited.parent")), "report of its parent");
     assert.equal(Number(readFileSync(at("bin/waited.parent"), "utf8")), manager.pid);
-    assert.deepEqual(JSON.parse(readFileSync(at("waited.json"), "utf8")).properties.Environment, ["XDG_ACTIVATION_TOKEN=of-the-press"]);
+    assert.deepEqual(JSON.parse(readFileSync(at("waited.json"), "utf8")).properties.Environment, ["DESKTOP_STARTUP_ID=of-the-press", "XDG_ACTIVATION_TOKEN=of-the-press"]);
   } finally {
     delete process.env.KIT_TEST_PRESS_TOKEN;
     process.env.KIT_TEST_USER_MANAGER = "0";
@@ -914,7 +914,8 @@ test("an app is started by its id, with no file, or comes forward when it runs",
 test("the press's token goes to the app that is opened, by each of the three ways", options, async () => {
   const bus = "org.example.Taking";
   const line = "org.example.Exec";
-  const token = 'printf "%s" "${XDG_ACTIVATION_TOKEN-none}" >"$0.part"; mv "$0.part" "$0.token"';
+  // What it says is the token under both of its names, or each when they differ (T1296).
+  const token = 'new=${XDG_ACTIVATION_TOKEN-none} old=${DESKTOP_STARTUP_ID-none}; [ "$new" = "$old" ] || new="$new, $old"; printf "%s" "$new" >"$0.part"; mv "$0.part" "$0.token"';
   const said = async () => {
     await until(() => existsSync(at("bin/token.token")), "token of the program");
     const text = readFileSync(at("bin/token.token"), "utf8");
@@ -927,6 +928,9 @@ test("the press's token goes to the app that is opened, by each of the three way
   const app = await standIn("taking", bus, at("taken.json"));
   const [a, b, other] = [file("press a.kit"), file("press b.kit"), file("press.other")].map(String);
   process.env.KIT_TEST_PRESS_TOKEN = "of-the-press";
+  // What this process itself was left is never handed on.
+  const left = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
+  for (const name of left) process.env[name] = "left-to-this-one";
   let manager;
   try {
     await startApp(bus);
@@ -938,12 +942,27 @@ test("the press's token goes to the app that is opened, by each of the three way
     assert.equal(await said(), "none");
     await openFiles([other, a]);
     assert.equal(await said(), "of-the-press");
+    // The desktop is told which app it is for, also where that is found from the file (T662).
+    process.env.KIT_TEST_PRESS_TOKEN = "for-{app}";
+    await startApp(line);
+    assert.equal(await said(), `for-${line}`);
+    await openFileWith(other, line);
+    assert.equal(await said(), `for-${line}`);
+    await openFile(other);
+    assert.equal(await said(), `for-${line}`);
+    // A press taken first and handed on later, once: used again it is none, never the latest instead.
+    const press = takePress();
+    await openFile(other, { press });
+    assert.equal(await said(), `for-${line}`);
+    await openFile(other, { press });
+    assert.equal(await said(), "none");
+    process.env.KIT_TEST_PRESS_TOKEN = "of-the-press";
     manager = await standIn("manager", at("asked.json"));
     await startApp(line);
-    assert.deepEqual(JSON.parse(readFileSync(at("asked.json"), "utf8")).properties.Environment, ["XDG_ACTIVATION_TOKEN=of-the-press"]);
+    assert.deepEqual(JSON.parse(readFileSync(at("asked.json"), "utf8")).properties.Environment, ["DESKTOP_STARTUP_ID=of-the-press", "XDG_ACTIVATION_TOKEN=of-the-press"]);
     await until(() => existsSync(at("bin/token.token")), "end of the program");
   } finally {
-    delete process.env.KIT_TEST_PRESS_TOKEN;
+    for (const name of ["KIT_TEST_PRESS_TOKEN", ...left]) delete process.env[name];
     if (manager) await endManager(manager);
   }
   await startApp(bus);

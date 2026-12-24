@@ -10,11 +10,15 @@
 //! an fsync of the directory.
 
 use crate::record::Record;
+use crate::slow::timed;
 use serde_json::Value;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+
+/// The step of a request that writes to the machine area.
+const WRITING: &str = "writing the records";
 
 pub type Res<T> = Result<T, String>;
 
@@ -124,7 +128,7 @@ pub fn fsync_dir(dir: &Path) -> Res<()> {
         crash::point()?;
         log(format!("fsync {}", last(dir)));
     }
-    File::open(dir).and_then(|f| f.sync_all()).map_err(|e| format!("fsync {}: {e}", dir.display()))?;
+    timed(WRITING, || File::open(dir).and_then(|f| f.sync_all())).map_err(|e| format!("fsync {}: {e}", dir.display()))?;
     #[cfg(test)]
     crash::synced(dir);
     Ok(())
@@ -138,7 +142,7 @@ pub fn write_atomic(path: &Path, data: &[u8], mode: u32) -> Res<()> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = dir.join(format!(".{name}.tmp"));
     let _ = fs::remove_file(&tmp);
-    let res = (|| -> std::io::Result<()> {
+    let res = timed(WRITING, || -> std::io::Result<()> {
         let mut f = OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp)?;
         f.write_all(data)?;
         f.sync_all()?;
@@ -146,7 +150,7 @@ pub fn write_atomic(path: &Path, data: &[u8], mode: u32) -> Res<()> {
         #[cfg(test)]
         crash::changing(path);
         fs::rename(&tmp, path)
-    })();
+    });
     if let Err(e) = res {
         let _ = fs::remove_file(&tmp);
         return Err(format!("write {}: {e}", path.display()));

@@ -304,7 +304,7 @@ pub fn node_json(tree: &Tree, ov: &Overrides, key: &str, env: &Env) -> Result<Va
         "src": src(&n.raw),
         "path": path,
         "children": n.children.iter().map(|c| brief(tree, *c)).collect::<Vec<_>>(),
-        "declared": {"tw": n.raw.get("tw").cloned().unwrap_or(Value::Null), "style": n.raw.get("style").cloned().unwrap_or(Value::Null)},
+        "declared": {"tw": n.sent_classes(), "style": n.raw.get("style").cloned().unwrap_or(Value::Null)},
         "style": style_json(&resolved, env.dark),
         "font": {"size": ts.size, "weight": ts.weight, "lineHeight": ts.line_height_pt(), "letterSpacing": ts.tracking.unwrap_or(0.0), "mono": ts.mono, "italic": ts.italic},
         "env": {"dark": env.dark, "window": [env.width, env.height]},

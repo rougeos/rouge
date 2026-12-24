@@ -1,12 +1,11 @@
 ---
 id: T1264
 title: Store — Start one installation from the current app page
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:04Z
-blocked: Waiting for the shared run with Kit T1254, T1220, T1233 and T1261, then review on main.
+updated: 2026-12-24T09:09Z
 parent: T851
 ---
 
@@ -37,3 +36,12 @@ Use generated service replies through Kit only. No real installation, live servi
 - 2026-12-24T06:04Z Reviewed and signed 0a838b5f0, dependent on Kit T1254, T1220, T1233 and T1261. Replayed strict types, structure and all 63 Store tests.
   - An independent generated socket closed without replying to Install. Two rapid presses and a later old callback sent one exact build. The only subsequent calls were Watch and List. All sockets closed. No new Look or write. No installed Store exercised.
 - 2026-12-24T06:04Z blocked: Waiting for the shared run with Kit T1254, T1220, T1233 and T1261, then review on main.
+- 2026-12-24T08:52Z blocked: Landed on main in 6e55964f7. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 6e55964f7. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z done
+
+## Result
+
+The Store requests the displayed build once and checks local state when the reply is missing. Landed in 6e55964f7.

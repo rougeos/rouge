@@ -31,6 +31,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::app_folders::{AppFolders, app_folders};
 use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
 use crate::opens::{self, MimeDb, PathKind};
@@ -203,21 +204,17 @@ impl Places {
     /// Read on the thread that may change this process's variables (the JavaScript one), and
     /// carried from there: another thread could read them half changed.
     ///
-    /// The image's own folders, and the person's and the installed apps' as the session's
-    /// variables have them (the XDG Base Directory Specification: a path that is not absolute is
-    /// ignored). The behaviour checks' build moves the image's with `KIT_TEST_IMAGE_SHARE` and the
-    /// temporary ones with `KIT_TEST_OWN_FOLDER`, and says with `KIT_TEST_USER_MANAGER` (1 or 0)
-    /// whether the system has user managers.
+    /// The image's own folders, and the person's and the installed apps' by the rule that the lists
+    /// of apps have too ([`app_folders`]). The behaviour checks' build moves the image's with
+    /// `KIT_TEST_IMAGE_SHARE` and the temporary ones with `KIT_TEST_OWN_FOLDER`, and says with
+    /// `KIT_TEST_USER_MANAGER` (1 or 0) whether the system has user managers.
     pub fn from_env() -> Places {
         let env = session_env(std::env::vars_os());
         let absolute = |k: &str| env.iter().find(|(name, _)| name == k).map(|(_, v)| PathBuf::from(v)).filter(|p| p.is_absolute());
         let home = absolute("HOME").unwrap_or_else(|| "/".into());
-        let data = absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
         let config = absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
-        let list = |k: &str, otherwise: &str| -> Vec<PathBuf> {
-            let set = std::env::var_os(k).filter(|v| !v.is_empty()).unwrap_or_else(|| otherwise.into());
-            std::env::split_paths(&set).filter(|p| p.is_absolute()).collect()
-        };
+        let programs = std::env::var_os("PATH").filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/bin".into());
+        let programs = std::env::split_paths(&programs).filter(|p| p.is_absolute()).collect();
         let share = PathBuf::from(IMAGE_SHARE);
         #[cfg(feature = "test-hooks")]
         let share = std::env::var_os("KIT_TEST_IMAGE_SHARE").map_or(share, PathBuf::from);
@@ -229,16 +226,13 @@ impl Places {
         #[cfg(feature = "test-hooks")]
         let has_manager = std::env::var_os("KIT_TEST_USER_MANAGER").map_or(has_manager, |v| v == "1");
         let image = share.join("applications");
-        let mut folders = vec![Folder { path: image.clone(), of: Owner::Image }];
-        let others = list("XDG_DATA_DIRS", "/usr/local/share:/usr/share").into_iter().map(|share| (share, Owner::Apps));
-        for (share, of) in [(data, Owner::Person)].into_iter().chain(others) {
-            let path = share.join("applications");
-            if folders.iter().all(|f| f.path != path) {
-                folders.push(Folder { path, of });
-            }
-        }
+        let AppFolders { own, all, .. } = app_folders(|k| env.iter().find(|(name, _)| name == k).map(|(_, v)| v.clone()));
+        let others = all.into_iter().filter(|data| *data != share).map(|data| {
+            let of = if own.as_ref() == Some(&data) { Owner::Person } else { Owner::Apps };
+            Folder { path: data.join("applications"), of }
+        });
         Places {
-            folders,
+            folders: [Folder { path: image.clone(), of: Owner::Image }].into_iter().chain(others).collect(),
             saved: config.join("mimeapps.list"),
             image: image.join("mimeapps.list"),
             mime: share.join("mime"),
@@ -246,7 +240,7 @@ impl Places {
             own_folders,
             has_manager,
             is_sandboxed: Path::new("/.flatpak-info").exists(),
-            programs: list("PATH", "/usr/bin"),
+            programs,
             locale: Locale::from_env(),
             home,
             env,
@@ -352,10 +346,8 @@ pub fn session_env(ours: impl Iterator<Item = (OsString, OsString)>) -> Vec<(OsS
 pub fn is_handed_on(variable: &str) -> bool {
     const OURS: [&str; 2] = ["KIT_", "RUNE_"];
     const UNITS: [&str; 3] = ["LISTEN_", "DBUS_STARTER_", "WATCHDOG_"];
-    const ONCE: [&str; 26] = [
+    const ONCE: [&str; 24] = [
         "WAYLAND_SOCKET",
-        "XDG_ACTIVATION_TOKEN",
-        "DESKTOP_STARTUP_ID",
         "MALLOC_ARENA_MAX",
         "INVOCATION_ID",
         "JOURNAL_STREAM",
@@ -382,7 +374,34 @@ pub fn is_handed_on(variable: &str) -> bool {
         "PWD",
         "OLDPWD",
     ];
-    !OURS.iter().chain(&UNITS).any(|p| variable.starts_with(p)) && !ONCE.contains(&variable)
+    !OURS.iter().chain(&UNITS).any(|p| variable.starts_with(p)) && !ONCE.contains(&variable) && !launch::TOKEN_VARIABLES.contains(&variable)
+}
+
+/// Requests to open or start another app that have not come back: an app that quits lets them end
+/// first, for a bounded time (backend-rune's `closing`), since one that exits before its call has
+/// been taken starts nothing. Back means answered, or the program begun: an app refuses a caller
+/// that has left the bus by the time it asks who it is, so a call that is only written is not
+/// enough.
+static UNDER_WAY: AtomicUsize = AtomicUsize::new(0);
+
+/// One such request, from where it is asked for until this is dropped.
+pub struct UnderWay(());
+
+impl UnderWay {
+    pub fn begin() -> UnderWay {
+        UNDER_WAY.fetch_add(1, Ordering::SeqCst);
+        UnderWay(())
+    }
+
+    pub fn count() -> usize {
+        UNDER_WAY.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for UnderWay {
+    fn drop(&mut self) {
+        UNDER_WAY.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// A request's state, file by file, shared with the caller that may give it up: for each file,
@@ -400,12 +419,18 @@ struct State {
     files: Vec<Stage>,
 }
 
+/// The person's press, taken as the request was made: asks for its token once the app that comes
+/// forward is known, which it is given by its id.
+pub type PressAsk = Box<dyn FnOnce(&str) -> Receiver<Option<String>> + Send>;
+
 /// The token of the person's press, for the window of one app.
 #[derive(Default)]
 enum Press {
     /// Nobody pressed, or the compositor has none for it.
     #[default]
     None,
+    /// Not asked for yet.
+    Taken(PressAsk),
     /// On its way from the compositor.
     Coming(Receiver<Option<String>>),
     Here(String),
@@ -448,10 +473,24 @@ impl Request {
         state.files.len() == files && !std::mem::replace(&mut state.is_claimed, true)
     }
 
-    /// The request is for a press of the person's, whose token comes through `token`: it lets one app's
+    /// The request is for a press of the person's, whose token `press` asks for: it lets one app's
     /// window come forward with the keyboard, once (desktop/compositor/docs/activation.md).
-    pub fn for_press(&self, token: Receiver<Option<String>>) {
-        *self.press() = Press::Coming(token);
+    pub fn for_press(&self, press: PressAsk) {
+        *self.press() = Press::Taken(press);
+    }
+
+    /// Whether a press was given already ([`Request::for_press`]).
+    pub fn has_press(&self) -> bool {
+        !matches!(*self.press(), Press::None)
+    }
+
+    /// Asks for the token, for `app`. Where no app is found to come forward, none is asked for.
+    fn ask_press(&self, app: &str) {
+        let mut press = self.press();
+        *press = match std::mem::take(&mut *press) {
+            Press::Taken(ask) => Press::Coming(ask(app)),
+            other => other,
+        };
     }
 
     fn press(&self) -> MutexGuard<'_, Press> {
@@ -1075,7 +1114,12 @@ impl Handover<'_> {
         }
     }
 
+    /// What goes to `entry` with `files`, made as it is handed over: the front app's token is asked for
+    /// here, so that none names an app that is not asked to open.
     fn handing<'b>(&'b self, entry: &Entry, files: &'b [usize]) -> Handing<'b> {
+        if entry.id == self.front {
+            self.request.ask_press(&entry.id);
+        }
         Handing { is_in_front: entry.id == self.front, ..Handing::new(self.request, files, App::from(entry), self.places) }
     }
 
@@ -1107,7 +1151,7 @@ impl Handover<'_> {
 }
 
 /// The app that has the person's settings: the image's.
-const SETTINGS: &str = "com.rougeos.Settings";
+pub const SETTINGS: &str = "com.rougeos.Settings";
 /// The scheme of the links to its pages, which are its alone (D234), and how its entry declares it.
 const SETTINGS_SCHEME: &str = "rouge-settings";
 const SETTINGS_LINKS: &str = "x-scheme-handler/rouge-settings";
@@ -1178,9 +1222,13 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
     let reply = if entry.needs_terminal {
         Reply::NotStarted
     } else if entry.is_reached_on_bus() {
+        request.ask_press(&entry.id);
         deliver.on_bus(&entry.id, entry.is_image, &uris, &handing)
     } else {
-        app.command(&[], places).map_or(Reply::NotStarted, |command| deliver.start(&entry.id, &command, &handing))
+        app.command(&[], places).map_or(Reply::NotStarted, |command| {
+            request.ask_press(&entry.id);
+            deliver.start(&entry.id, &command, &handing)
+        })
     };
     let app = App::from(entry);
     match reply {
@@ -1783,6 +1831,7 @@ mod tests {
             "RUNE_X",
             "WAYLAND_SOCKET",
             "XDG_ACTIVATION_TOKEN",
+            "DESKTOP_STARTUP_ID",
             "MALLOC_ARENA_MAX",
             "INVOCATION_ID",
             "LISTEN_FDS",
@@ -2378,8 +2427,41 @@ mod tests {
     fn pressed(files: usize, token: Option<&str>) -> Request {
         let (request, (tx, rx)) = (Request::new(files), std::sync::mpsc::channel());
         tx.send(token.map(str::to_string)).unwrap();
-        request.for_press(rx);
+        request.for_press(Box::new(move |_| rx));
         request
+    }
+
+    #[test]
+    fn the_token_is_asked_for_the_app_that_comes_forward_and_only_once_one_is_found() {
+        let w = World::new("press-named");
+        w.app("flatpak", "org.a", "image/png;");
+        w.app("flatpak", "org.b", "text/plain;");
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let pressed = |files| {
+            let (request, asked) = (Request::new(files), asked.clone());
+            request.for_press(Box::new(move |app| {
+                asked.lock().unwrap().push(app.to_string());
+                std::sync::mpsc::channel().1
+            }));
+            request
+        };
+        let noted = Pressed(Mutex::default());
+        // No such app, and no such file.
+        start("org.none", &w.places(), &Disks::default(), &noted, &pressed(1));
+        open(&[w.0.join("files/none.png")], None, &w.places(), &Disks::default(), &noted, &pressed(1));
+        assert_eq!(*asked.lock().unwrap(), Vec::<String>::new());
+        let text = w.0.join("files/b.txt");
+        fs::write(&text, "").unwrap();
+        // Found, and not started: it needs a terminal.
+        w.entry("flatpak", "org.term", "Type=Application\nName=org.term\nExec=view %f\nTerminal=true\nMimeType=text/plain;\n");
+        start("org.term", &w.places(), &Disks::default(), &noted, &pressed(1));
+        assert_eq!(*asked.lock().unwrap(), Vec::<String>::new(), "started");
+        open(std::slice::from_ref(&text), Some("org.term"), &w.places(), &Disks::default(), &noted, &pressed(1));
+        assert_eq!(*asked.lock().unwrap(), Vec::<String>::new(), "given a file");
+        // The caller names no app: the one that the file's kind gives.
+        open(&[text], None, &w.places(), &Disks::default(), &noted, &pressed(1));
+        start("org.a", &w.places(), &Disks::default(), &noted, &pressed(1));
+        assert_eq!(*asked.lock().unwrap(), ["org.b", "org.a"]);
     }
 
     #[test]
@@ -2427,6 +2509,7 @@ mod tests {
     #[test]
     fn a_token_that_did_not_arrive_goes_with_what_is_sent_next() {
         let (request, places) = (pressed(1, Some("abc")), World::new("token-again").places());
+        request.ask_press("org.a");
         let handing = Handing { is_in_front: true, ..Handing::new(&request, &[0], app("org.a"), &places) };
         let token = Some("abc".to_string());
         assert_eq!((handing.press_token(), handing.press_token()), (token.clone(), None));

@@ -147,11 +147,12 @@ pub fn stat_path(path: &str, follow: bool) -> std::io::Result<libc::stat> {
 
 /// syncfs(2) on the file system of `fd`.
 pub fn syncfs(fd: RawFd) -> std::io::Result<()> {
-    // SAFETY: a plain call on an open descriptor.
-    if unsafe { libc::syncfs(fd) } != 0 {
-        return Err(last_err());
-    }
-    Ok(())
+    // SAFETY: a plain call on an open descriptor. Its error is read inside the
+    // step, whose end makes calls of its own.
+    crate::slow::timed("syncing a file system", || match unsafe { libc::syncfs(fd) } {
+        0 => Ok(()),
+        _ => Err(last_err()),
+    })
 }
 
 const BTRFS_SUPER_MAGIC: i64 = 0x9123_683E;
@@ -200,8 +201,16 @@ pub fn clone_tree(fd: RawFd) -> Res<OwnedFd> {
 
 /// Set and clear mount attributes of the mount at `fd` (not recursive).
 pub fn set_attr(fd: RawFd, set: u64, clear: u64) -> Res<()> {
+    mount_setattr(fd, MountAttr { attr_set: set, attr_clr: clear, propagation: 0, userns_fd: 0 })
+}
+
+/// Take the mount at `fd` out of its peer group.
+pub fn set_private(fd: RawFd) -> Res<()> {
+    mount_setattr(fd, MountAttr { attr_set: 0, attr_clr: 0, propagation: libc::MS_PRIVATE, userns_fd: 0 })
+}
+
+fn mount_setattr(fd: RawFd, a: MountAttr) -> Res<()> {
     let e = c("")?;
-    let a = MountAttr { attr_set: set, attr_clr: clear, propagation: 0, userns_fd: 0 };
     // SAFETY: mount_setattr on a descriptor with an empty path.
     let r = unsafe {
         libc::syscall(SYS_MOUNT_SETATTR, fd, e.as_ptr(), libc::AT_EMPTY_PATH as libc::c_uint, &a as *const MountAttr,

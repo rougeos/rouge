@@ -1,12 +1,11 @@
 ---
 id: T1260
 title: Settings — Connect the saved update preference to the shared app service
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:50Z
-blocked: Waiting for OS T516 and Kit T1254, then shared checks on both Linux targets and landing.
+updated: 2026-12-24T09:09Z
 parent: T852
 ---
 
@@ -34,3 +33,12 @@ Keep the real design in T372. No windows, preview changes or calls on the person
 - 2026-12-24T05:50Z Verified 41 Settings checks, controller structure, strict types and lock consistency. Reconstructed the supplied patch in a second index and matched the signed commit tree at 018bec52e. Sent to Kit for the shared run after T1254.
   - No real changes to the computer were made. T852 still covers the screen and installed service.
 - 2026-12-24T05:50Z blocked: Waiting for OS T516 and Kit T1254, then shared checks on both Linux targets and landing.
+- 2026-12-24T08:52Z blocked: Landed on main in 911b4bab1. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 911b4bab1. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z done
+
+## Result
+
+Settings follows the confirmed automatic update policy, including after a missing reply. Landed in 911b4bab1.

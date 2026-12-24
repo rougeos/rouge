@@ -108,16 +108,25 @@ export const useDefaultApps = controller(function useDefaultApps(query: string):
       if (result.kind === "apps" && result.reason === "choicesUnreadable") {
         setBlocked(current => current ?? "choicesUnreadable");
       }
-      // Follow Kit's canonical kind after an alias. Only Kit's row or
-      // answer reaches the page, never the text from the link.
+      // An alias can reveal a change to a row already in the unfiltered
+      // list. Recheck the whole list once, keeping the canonical invitation.
       const fileKind = result.kind === "apps" ? result.fileKind : request.fileKind;
+      const row = list.kind === "kinds" && fileKind !== request.fileKind
+        ? list.kinds.find(item => item.fileKind === fileKind) : undefined;
+      if (row && result.kind === "apps") {
+        const names = new Map(result.apps.map(app => [app.id, app.name]));
+        if (row.defaultId !== result.defaultId || row.defaultFrom !== result.defaultFrom || row.reason !== result.reason
+          || row.apps.length !== names.size || row.apps.some(app => names.get(app.id) !== app.name)) {
+          setList(current => current === list ? { kind: "loading" } : current);
+        }
+      }
       setSelection(current => current === request
         ? { kind: "invited", fileKind, detail: { snapshot, answer: result } }
         : current);
     };
     void read();
     return () => { active = false; };
-  }, [request, snapshot]);
+  }, [request, snapshot, list]);
 
   const detail = selected ? { ...selected, kind: "apps" as const }
     : request ? { kind: "loading" as const }

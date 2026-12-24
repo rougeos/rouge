@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-24i   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-24j   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -407,9 +407,15 @@ Patches added after this base, with the checks their authors named (not reverted
 | A virtual row inside boxes of its own keeps its place, and macOS goes by it (`virtual-row-places-in-slots.patch`, `83eae7fa`, in the pin from `44833b14`) | `os.mac.reader-rows`, in lists and tables of 12,000 rows | T1121 |
 | VoiceOver says a row with nothing inside by its name alone (`voiceover-bare-rows.patch`, `01210810`, in the pin from `44833b14`) | `os.mac.reader-rows`; heard with VoiceOver | T1121 |
 | What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, `79ce3dba`, in the pin from `44833b14`) | behaviour `unseen-exit`: `.stood-still` fails without it; `.clear` and `.inside` fail when it lets too much stay; `.early` has a second rule under it, in the scene, and fails only without both | T442 |
-| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`, in the pin from `44833b14`) | behaviour `launch-token`, which looks for the name once kit gives it (T662, step 3) | T662 |
+| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`, in the pin from `44833b14`) | behaviour `launch-token` (`launch-token.app-opening`). Without the patch kit does not build (`launches.rs`) | T662 |
 | A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`), which fails without it; heard with Orca | T1122 |
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca | T1122 |
+| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build once T1191 is in | T1191 |
+| A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca | T1213 |
+| The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`, in the pin from `be2f9afa`) | behaviour `main` (`caret.frames-a-cycle`), which fails without it | T520 |
+| VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `be2f9afa`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
+| A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca | T1226 |
+| What is inside a list's row says its place and the size of the list as they are now, also when only other rows changed (`a11y-row-insides-follow-the-list.patch`, `be2f9afa`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`, `assistive.table.places`), which fail without it | T1226 |
 
 ## Worth offering upstream
 
@@ -499,6 +505,12 @@ This is the renderer's part of the running list of patches that their own projec
 | A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`) | yes | a window's token names its app already |
 | A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`) | yes | a plain fault: nothing was said as the arrows moved |
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`) | yes | with the row places it stands on |
+| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`) | yes | an overlay has the call already |
+| A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`) | yes | a plain fault: a long list was said to have one item |
+| The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`) | yes | fewer wakes, nothing to see |
+| VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`) | yes | the system's own tables tell theirs so |
+| A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`) | yes | a plain fault: a screen reader goes on saying the count it first read |
+| What is inside a list's row says its place and the size of the list as they are now, also when only other rows changed (`a11y-row-insides-follow-the-list.patch`, `be2f9afa`) | yes | a plain fault: a row keeps the old size of its table until it is drawn anew |
 
 ## The patches
 
@@ -2385,6 +2397,21 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `06c272d1` (in `44833b14`, tag `pin-2026-12-24i`), on `5e470ddd`.
 
+### A launch from an ordinary window carries a token (T1191)
+
+- **What**: `window-launch-token.patch`. `AppHandle::launch_press()` takes the person's last
+  press or key, on any thread, and `AppHandle::activation_token(press, app_id, reply)` asks for a token with it,
+  once the app that is launched is known. `reply` is called once, with none where no token can be had.
+- **Why**: without one, an app that runs only asks for attention when an ordinary window launches it, and nothing
+  shows as opening.
+- **The press is kept apart** (`rune-window`, `latest_launch_serial`): the serial the renderer had is forgotten as
+  the pointer or the keyboard leaves, which a press near an edge or on a menu's item does before a busy app has acted.
+- **The request is the app's, not a window's**: the window of the press may close meanwhile.
+- **With it, in kit**: `backend-rune`'s `launches.rs` (`ask_token`, `press_token`). It compiles only with the patch.
+- **Tests**: none in the renderer. Behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `bb6af1ef` (in `be2f9afa`, tag `pin-2026-12-24j`), on `44833b14`.
+
 ### Linux: an application's name for assistive clients (T981)
 
 - **What**: `linux-app-name.patch` (the fork's commit `df9f0069`). `rune_a11y::linux::set_app_name(name)`
@@ -2588,14 +2615,21 @@ size.
   - With no such layer, a frame has the same draws, passes and bytes as before, with a blur at rest in
     it or none.
   - On a paravirtual Apple GPU, the time on the GPU: 5.6 ms a frame before and 6.0 after at half
-    opacity, 5.4 and 5.7 tilted. 1 KB more memory. Not measured on a physical card.
+    opacity, 5.4 and 5.7 tilted. 1 KB more memory.
+  - On a desktop graphics card (Vulkan), read on 2026-12-24: 3% more time on the GPU for a frame, at half
+    opacity and tilted alike. With no such layer, the same draws, passes and bytes.
   - On Mesa's software driver: 245 and 258 ms at half opacity, 260 and 275 tilted.
   - The first frame of the first motion also compiles the one or two pipelines it draws with, about 30 ms
     of processor time each on a hosted Linux runner. The renderer's own first blur takes 40 there.
+  - On the graphics card that frame took a fifth longer than the one with the renderer's own first blur,
+    long enough to miss several frames at 60 Hz (it was read off screen). It happens once for each cache
+    the driver keeps. With the pipeline kept, it takes about a millisecond.
+  - Nothing compiles it ahead: our apps do not turn on the renderer's warming of effects, and this
+    pipeline is not among them. T1046 is the task for what a first opening waits for.
   - On the Mac the shader is compiled from source once, about a quarter of a second in the first run
     after an install. The system keeps it: 3 to 5 ms in later runs. Only a place in the renderer's
-    precompiled libraries would take that first one away, and those are binary files to make again at
-    each move of the pin.
+    precompiled libraries would take that first one away. T465 has them built again at the next move, and
+    this shader can be put among them then.
 - **Needs**: the renderer's runtime shader compiler, as its shader is not among the precompiled ones.
   An app's start registers it, and our build includes it.
 - **Not covered**: the software painter, as before. A layer that also filters, blends, masks or
@@ -2621,11 +2655,22 @@ size.
 - **Partial redraws**: a change elsewhere in the window still draws only its own part again. One
   within the blur's reach, on the screen, draws the blur again with it.
 - **Tests**: none in the renderer. Behaviour `blur-layers`, on Linux and on the macOS job, and the
-  `blurred-*` checks of `apps/prototypes/test/window-motion.mjs` on a GPU painter. `blur-layers` comes to
-  `main` with the pin that carries this patch, since it fails without; until then it is on
-  `kit/t1123-blur-through`.
+  `blurred-*` checks of `apps/prototypes/test/window-motion.mjs` on a GPU painter. `blur-layers` came
+  with the pin that carries this patch, since it fails without.
 - **Upstream**: changes what a blur inside such a layer reads, which upstream has by design (CSS's
   Backdrop Root); ours only, unless they want it as a choice.
+- **In the pin** since 2026-12-24: `4b12fe45` (in `be2f9afa`, tag `pin-2026-12-24j`), on `bb6af1ef`.
+
+### Text caret: no wake for a step that draws the same frame (T520)
+
+- **What**: `caret-blink-unchanged-wakes.patch`. The first step of each fade in the blink cycle
+  holds the opacity already on screen, and the runtime woke and drew a frame for it. The solid and
+  hidden times now sleep through that step: eight frames a cycle of our theme's, not ten. The
+  opacities drawn and their times are unchanged.
+- **Tests**: the renderer's one test that lists the wake times is updated (not compiled, as none of
+  them are). Behaviour `main`, `caret.frames-a-cycle`, which fails without it.
+- **Upstream**: fewer wakes, nothing to see; a candidate to offer with the blink cycle.
+- **In the pin** since 2026-12-24: `b034f397` (in `be2f9afa`, tag `pin-2026-12-24j`), on `be3eb972`.
 
 ### Motion: what leaves is let go as unseen only if it has no ink by now (T442)
 
@@ -2682,8 +2727,8 @@ size.
   (`xdg_activation_token_v1.set_app_id`).
 - **Why**: the desktop shows an app as opening from the press on. The compositor knows of the press by the token, and
   of the app only if the token names it.
-- **With it, in kit**: `backend-rune`'s `launches.rs` will name the app of `startApp`, `openFileWith` and
-  `openSettings` (T662, step 3). Until that lands nothing of ours calls it.
+- **With it, in kit**: `backend-rune`'s `launches.rs` names the app of `startApp`, `openFileWith` and `openSettings`
+  (T662, step 3).
 - **Not covered**: a token asked for by an ordinary window, for which the renderer has no call that names the press.
 - **Tests**: none in the renderer. `packages/apps/test/openFile.test.mjs`, and behaviour `launch-token`.
 - **Upstream**: a candidate.
@@ -2807,6 +2852,55 @@ size.
 - **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `44833b14` (in `44833b14`, tag `pin-2026-12-24i`), on `f0b62a69`.
+
+### Linux: a list box says the size of its set (T1213)
+
+- **What**: `linux-list-box-size.patch`.
+
+  A list that builds only the rows near its view was read as "List with 1 item". A list box now states
+  its own size of set, or the one its items state, through any boxes between them.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `be3eb972` (in `be2f9afa`, tag `pin-2026-12-24j`), on `4b12fe45`.
+
+### macOS: VoiceOver says a column header that can be pressed as a sort button (T1213)
+
+- **What**: `voiceover-sort-button-macos.patch`.
+
+  The system's own tables tell theirs as a button with the sort subrole. Ours was a cell, so VoiceOver
+  said "cell" and nothing of what a press does.
+
+- **Tests**: none in the renderer. In the framework: `os.mac.reader-rows` (`.table.rows`), which fails without it.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `39db39f1` (in `be2f9afa`, tag `pin-2026-12-24j`), on `b034f397`.
+
+### Linux: a table says when its row count changes (T1226)
+
+- **What**: `linux-table-row-count.patch`.
+
+  A screen reader keeps the count it read until the table's attributes change. A table whose rows came or
+  went was read with the old count. It now says so once an update, when the count is another.
+
+  Left as it is: when the focus enters a table in the same moment as its rows change, Orca 50.3 says the
+  count it had. It takes the focus before the change of the table, in whatever order the two are sent, and
+  it reads the count from its own memory. Only a new identity for the table would cure that, at the risk of
+  the focus and of the scroll position.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `657d2fc3` (in `be2f9afa`, tag `pin-2026-12-24j`), on `39db39f1`.
+
+### What is inside a list's row follows the list (T1226)
+
+- **What**: `a11y-row-insides-follow-the-list.patch`.
+
+  Only a row's own box was read again when its list changed. An item inside that box kept its old place
+  and size of set until it was drawn anew. All of a row is read again now.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table.count`, `assistive.table.places`), which fail without it.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `be2f9afa` (in `be2f9afa`, tag `pin-2026-12-24j`), on `657d2fc3`.
 
 ## Open
 

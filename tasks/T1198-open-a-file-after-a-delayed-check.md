@@ -1,11 +1,11 @@
 ---
 id: T1198
 title: Open a file after a delayed check without taking focus from a later press
-status: in-progress
+status: done
 owner: t1191-launch-token
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:32Z
+updated: 2026-12-24T07:44Z
 parent: T1191
 ---
 
@@ -19,8 +19,8 @@ Agree on a public way to open a checked document without taking focus from an un
 
 ## Done when
 
-- [ ] Show how Files should retain the initiating action or forgo foreground activation after the wait. Verify the documented behavior with a later key in the same app, a change of window and a normal immediate request.
-- [ ] Tell Apps what it can use for Open and Open With. Leave file identity checks and the choice of Quick Look controls in Files.
+- [x] Show how Files should retain the initiating action or forgo foreground activation after the wait. Verify the documented behavior with a later key in the same app, a change of window and a normal immediate request.
+- [x] Tell Apps what it can use for Open and Open With. Leave file identity checks and the choice of Quick Look controls in Files.
 
 ## Log
 
@@ -31,3 +31,10 @@ Agree on a public way to open a checked document without taking focus from an un
 - 2026-12-24T05:27Z gh-51514920180 (cccad8c90): all green. launch-token passes with the four new cases; an app started as a child by our own launch does not take the keyboard after a later key (window-kept-line, point 8: nothing to change).
   - With the kept press not handed on: window-kept-key, -window, -line and the apps test fail. With a window's press never taken: window-kept fails with every earlier window case.
 - 2026-12-24T05:32Z ACCEPTED at cccad8c90, read by the coordinator, code and job (gh-51514920180): the four new cases pass as built, and each deliberate fault fails the cases it should. It goes into the next tree after T1191. Not seen yet: macOS and x86_64 (the tree's full run); the limit of 10 seconds is held by the compositor's own unit tests only.
+- 2026-12-24T07:44Z checked: Show how Files should retain the initiating action or forgo foreground activation after the wait. Verify the documented behavior with a later key in the same app, a change of window and a normal immediate request.
+- 2026-12-24T07:44Z checked: Tell Apps what it can use for Open and Open With. Leave file identity checks and the choice of Quick Look controls in Files.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in c5352dd98: takePress() keeps a press for a later start; Files uses it since a59edc9e3; kit run 51534947132 and desktop run 51534951840, read job by job.

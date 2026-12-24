@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T20:43Z
-blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
+updated: 2026-12-24T08:46Z
+blocked: Awaiting the installed read-only grant in T844, a full runtime check in T1017 and PDF delivery in T701. T643 and T685 cover motion and how other documents open.
 ---
 
 ## Goal
@@ -108,3 +108,6 @@ Lean: 1
 - 2026-12-23T20:38Z Kit found one helper out of 60 still alive after a 15 second timeout in the earlier sandbox trial. T1026 verified Preview behavior against that earlier version with a controlled launcher. T1029 follows the new method at 13b60dc54. Kit T1016 is checking real processes.
 - 2026-12-23T20:43Z Reviewed T1029 against the revised Kit reader. The generated Preview trial closed 96 documents and released all 36 registered pictures with a controlled launcher. For future repeat launches, wait for the previous view to unmount or use a separate window lifetime.
   - Kit reports 180 real cancellations per architecture in 78671ab77. The longest took 57 ms on x86_64 and 79 ms on arm64. T844 and T1017 still cover installed access and delivery.
+- 2026-12-24T08:46Z The one-image window from T910 is on main as d8c3c17a4. T643 keeps the approved layout. The shared gesture sample in T1120 awaits feedback.
+  - OS landed the confined picture reader in f63033f09. The x86_64 rerun 51504923165 passed after restoring the test platform’s file type data. I checked the earlier arm64 run in T1313. Its test app read JPEG and PNG and the helper refused an unconfined read. This covers the shared extension on a substitute runtime, before installing Preview.
+- 2026-12-24T08:46Z blocked: Awaiting the installed read-only grant in T844, a full runtime check in T1017 and PDF delivery in T701. T643 and T685 cover motion and how other documents open.

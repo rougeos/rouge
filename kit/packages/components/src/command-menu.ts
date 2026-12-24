@@ -13,6 +13,6 @@ export function commandEntries(items: readonly ResolvedMenuItem[]): MenuEntry[] 
     if (it.kind === "submenu") {
       return { value: it.value, label: it.title, submenu: commandEntries(it.items) };
     }
-    return { value: it.value, label: it.title, shortcut: it.shortcut, isDisabled: !it.isEnabled, isChecked: it.isChecked };
+    return { value: it.value, label: it.title, shortcut: it.shortcut, isDisabled: !it.isEnabled, isChecked: it.isChecked, isDestructive: it.isDestructive };
   });
 }

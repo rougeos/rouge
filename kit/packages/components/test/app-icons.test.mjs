@@ -200,6 +200,138 @@ test("what nothing shows is let go, the first left first, and never what is show
   assert.equal(names().at(-1), "a", "read again");
 });
 
+test("ahead: two at a time in their order, after all that is shown, and each once", async () => {
+  const { icons, end, names } = store();
+  icons.show(iconOf("a"), 32, () => {});
+  icons.readAhead(["a", "b", "c", "d", "e"].map((name) => iconOf(name)), 32);
+  assert.deepEqual(names(), ["a"], "what is shown first");
+  await end("a");
+  assert.deepEqual(names(), ["a", "b", "c"]);
+  await end("b");
+  assert.deepEqual(names(), ["a", "b", "c", "d"]);
+  // Two are shown now, one of them ahead: neither waits for a place, and nothing new begins ahead.
+  let told = 0;
+  icons.show(iconOf("x"), 32, () => told++);
+  const stopE = icons.show(iconOf("e"), 32, () => told++);
+  assert.deepEqual(names().slice(4), ["x", "e"]);
+  icons.readAhead(["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
+  await end("c");
+  await end("d");
+  await end("x");
+  assert.deepEqual(names().slice(4), ["x", "e"], "one that is shown is still read");
+  await end("e");
+  assert.deepEqual([names().slice(6), told], [["f"], 2]);
+  await end("f");
+  stopE();
+  await settled();
+  icons.readAhead(["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
+  await settled();
+  assert.equal(names().length, 7, "all are there");
+  assert.equal(icons.image(iconOf("f"), 32).name, "f");
+});
+
+test("ahead: a shown one that is left before its turn holds up nothing", async () => {
+  const { icons, end, names } = store();
+  const [stopA, stopB, stopC] = ["a", "b", "c"].map((name) => icons.show(iconOf(name), 32, () => {}));
+  icons.readAhead([iconOf("d")], 32);
+  await end("a");
+  assert.deepEqual(names(), ["a", "b", "c"]);
+  stopA();
+  stopB();
+  stopC();
+  await settled();
+  assert.deepEqual(names(), ["a", "b", "c", "d"], "those that are read for nobody any more do not count");
+});
+
+test("ahead: ended, it begins none; what is being read is kept, and a later call goes on", async () => {
+  const { icons, end, names } = store();
+  const all = ["a", "b", "c", "d", "e"].map((name) => iconOf(name));
+  const stop = icons.readAhead(all, 32);
+  stop();
+  await end("a");
+  await end("b");
+  assert.deepEqual([names(), icons.image(iconOf("b"), 32).name], [["a", "b"], "b"]);
+  // The end of an earlier one does not end a later one.
+  icons.readAhead(all, 32);
+  stop();
+  await end("c");
+  await end("d");
+  assert.deepEqual(names(), ["a", "b", "c", "d", "e"]);
+});
+
+test("ahead: one that gives no picture is not read again until it is shown or drawn anew", async () => {
+  const { icons, end, fail, names } = store();
+  const all = ["a", "b", "c"].map((name) => iconOf(name));
+  icons.readAhead(all, 32);
+  await end("a", false);
+  await fail("b");
+  await end("c");
+  icons.readAhead(all, 32);
+  await settled();
+  assert.deepEqual(names(), ["a", "b", "c"]);
+  icons.show(iconOf("b"), 32, () => {});
+  assert.deepEqual(names(), ["a", "b", "c", "b"]);
+  await end("b");
+  icons.readAhead([iconOf("a", "2"), iconOf("b"), iconOf("c"), iconOf("d")], 32);
+  assert.deepEqual(names().slice(4), ["a", "d"], "the changed one and the new one, and no other");
+  // An app that went and comes back is a new one.
+  await end("a", false);
+  await end("d");
+  icons.readAhead([iconOf("d")], 32);
+  icons.readAhead([iconOf("a", "2"), iconOf("d")], 32);
+  assert.deepEqual(names().slice(6), ["a"]);
+});
+
+test("ahead: it stops where there is no room, and lets none go for another", async () => {
+  const bytes = 10 * 10 * 4;
+  const { icons, released, end, names } = store(3 * bytes);
+  const all = ["a", "b", "c", "d", "e"].map((name) => iconOf(name));
+  icons.show(iconOf("x"), 10, () => {});
+  await end("x");
+  icons.readAhead(all, 10);
+  await end("a");
+  await end("b");
+  assert.deepEqual([names(), released], [["x", "a", "b"], []], "what is shown takes room too");
+  icons.readAhead(all, 10);
+  await settled();
+  assert.equal(names().length, 3);
+  // One that is gone leaves its room.
+  icons.readAhead(all.slice(1), 10);
+  assert.deepEqual([names().slice(3), released], [["c"], ["a"]]);
+});
+
+test("ahead: at another size the pictures of the one before go, those still shown once they are not", async () => {
+  const { icons, reads, released, end } = store();
+  const all = ["a", "b", "c"].map((name) => iconOf(name));
+  const stop = icons.show(iconOf("a"), 48, () => {});
+  icons.show(iconOf("other"), 16, () => {})();
+  await end("a");
+  await end("other");
+  const stopAhead = icons.readAhead(all, 48);
+  await end("b");
+  stopAhead();
+  icons.readAhead(all, 96);
+  assert.deepEqual(released, ["b"], "one that is being read goes as it ends");
+  await end("c", true, 48);
+  assert.deepEqual(released, ["b", "c"]);
+  stop();
+  await settled();
+  assert.deepEqual(released, ["b", "c", "a"]);
+  for (const name of ["a", "b", "c"]) await end(name, true, 96);
+  assert.deepEqual(reads.map(({ name, side }) => `${name} ${side}`), ["a 48", "other 16", "b 48", "c 48", "a 96", "b 96", "c 96"]);
+  assert.equal(icons.image(iconOf("other"), 16).name, "other", "another place's size stays");
+  // And back.
+  icons.readAhead(all, 48);
+  await end("a", true, 48);
+  assert.deepEqual(released, ["b", "c", "a", "a", "b", "c"]);
+  const stopAgain = icons.show(iconOf("a"), 48, () => {});
+  icons.readAhead(all, 96);
+  icons.readAhead(all, 48);
+  stopAgain();
+  await settled();
+  assert.equal(icons.image(iconOf("a"), 48).name, "a", "the size before is this one again");
+});
+
 test("one that a render shows elsewhere is not let go on the way", async () => {
   const { icons, released, end, names } = store(0);
   const stop = icons.show(iconOf("a"), 32, () => {});
@@ -249,6 +381,18 @@ test("a new value of the source with the same icon reads nothing; another icon d
   act(() => shown.update(tree(undefined)));
   act(() => shown.unmount());
   assert.deepEqual(asked, ["a.svg 21", "a.svg left", "b.svg 21", "b.svg left"]);
+});
+
+test("a small place takes the picture of a larger one that shows the same apps", (t) => {
+  const asked = [];
+  t.mock.method(appIcons, "show", (icon, side) => {
+    asked.push(`${icon.file} ${side}`);
+    return () => {};
+  });
+  let shown;
+  act(() => { shown = create(h(AppIcon, { icon: iconOf("a"), size: 22, decodedSize: 48, standIn: null, testID: "icon" })); });
+  assert.deepEqual([asked, shown.root.find((node) => node.type === "view" && node.props.testID === "icon").props.style], [["a.svg 48"], { w: 22, h: 22 }]);
+  act(() => shown.unmount());
 });
 
 test("the icons of many: the same map until one of them changes, whatever the order", async (t) => {

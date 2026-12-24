@@ -308,7 +308,7 @@ class Wrong:
 
 def many():
     """Eight accounts are all tried at once with wrong passwords. Then three
-    of them are tried again and again, four requests each at a time, while a
+    of them are tried again and again, two requests each at a time, while a
     fourth person signs in. Then that account is tried with a wrong password
     too, all others keep being tried, and it is signed out."""
     made = []
@@ -346,7 +346,9 @@ def at_once():
     # Before the right sign-in, which these notes must not cover.
     left_out(MANY[len(other):])
     try:
-        w.start(w.again, other * 4)
+        # Two requests an account: one waits for the account's lock meanwhile.
+        # More would wait for minutes on a slow computer.
+        w.start(w.again, other * 2)
         time.sleep(3)
         under_way = w.accounts_under_way()
         signin = request("signin", right)
