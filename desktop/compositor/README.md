@@ -1031,7 +1031,11 @@ shares no build with the renderer.
   they are compiled, but no check draws them until a real screen runs it. The frame log counts
   these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
-  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
+  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. One that only
+  a material's blur shows is not covered: it is told of each frame, and its feedback is
+  `presented`, like one on the screen (T1514; `render.rs`, `seen_through`: what the blur of each
+  material the pass shows draws of what is behind it, so nothing hidden there by an opaque window
+  or out of its reach). It does not keep the screen on by that. A surface's
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.

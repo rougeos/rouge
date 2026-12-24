@@ -1628,15 +1628,35 @@ where
 }
 
 /// `elems` drawn into a picture of `region` (the pass's pixels), over `clear`.
+/// The elements that the blur of the material at `i` shows, of those behind it: what its picture
+/// is made from, but for what another of them hides there. None of an element that is no
+/// material, or is drawn without.
+pub(crate) fn read_by<R>(elems: &[OutElem<R>], i: usize, out: Size<i32, Physical>, scale: f64) -> Vec<Id>
+where
+    R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let OutElems::Material(MaterialElement { tex: Some((_, at)), .. }) = &elems[i] else { return Vec::new() };
+    let region = region_of(*at, Rectangle::from_size(out), scale);
+    let behind: Vec<Moved<'_, OutElem<R>>> = picture_of(&elems[start(elems, i)..], region, scale);
+    // The tracker's own answer to what such a picture draws (`draw_onto`), without drawing it.
+    let Ok((_, states)) = OutputDamageTracker::new(region.size, scale, Transform::Normal).damage_output(0, &behind) else { return Vec::new() };
+    behind.iter().map(|e| e.id().clone()).filter(|id| states.element_was_presented(id.clone())).collect()
+}
+
+/// `elems` that meet `region`, as a picture of it alone has them.
+fn picture_of<E: Element>(elems: &[E], region: Rect, scale: f64) -> Vec<Moved<'_, E>> {
+    let sc = Scale::from(scale);
+    elems.iter().filter(|e| meets(e.geometry(sc), region)).map(|e| Moved { inner: e, by: region.loc }).collect()
+}
+
 pub(crate) fn draw_onto<R>(r: &mut R, target: &mut R::Framebuffer<'_>, elems: &[OutElem<R>], region: Rect, scale: f64, clear: [f32; 4]) -> Result<(), String>
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let sc = Scale::from(scale);
-    let moved: Vec<Moved<'_, OutElem<R>>> = elems.iter().filter(|e| meets(e.geometry(sc), region)).map(|e| Moved { inner: e, by: region.loc }).collect();
     let mut dt = OutputDamageTracker::new(region.size, scale, Transform::Normal);
-    dt.render_output(r, target, 0, &moved, clear).map_err(|e| format!("{e:?}"))?;
+    dt.render_output(r, target, 0, &picture_of(elems, region, scale), clear).map_err(|e| format!("{e:?}"))?;
     Ok(())
 }
 

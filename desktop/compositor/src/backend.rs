@@ -1,7 +1,10 @@
 //! The two backends behind one type, and the headless one: an output with
 //! no screen, drawn into a buffer of our own, for checks.
 
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashSet,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
@@ -11,6 +14,7 @@ use smithay::{
         renderer::{
             Bind, ImportDma, Offscreen, Renderer,
             damage::OutputDamageTracker,
+            element::Id,
             gles::{GlesRenderbuffer, GlesRenderer},
             pixman::PixmanRenderer,
         },
@@ -154,6 +158,14 @@ impl Backend {
                     crate::render::round_program(r);
                 }
             }
+        }
+    }
+
+    /// What the last pass showed through a material's blur alone (render.rs, `seen_through`).
+    pub fn seen_through(&self) -> &HashSet<Id> {
+        match self {
+            Backend::Headless(h) => &h.shrink.seen_through,
+            Backend::Udev(u) => &u.shrink.seen_through,
         }
     }
 
