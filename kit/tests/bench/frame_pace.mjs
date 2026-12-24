@@ -11,10 +11,13 @@
 //
 // What it reads, for each window (T: the screen's refresh):
 //   drawn     frames the window gave to the desktop, a second (wl_surface.commit with a buffer)
-//   shown     those that came to the screen, a second, and the refreshes between two, as a middle and a worst
+//   shown     those that came to the screen, a second, and the refreshes between two, as a middle and a worst;
+//             a window that only moves does not ask the desktop when its frames are shown: `not asked`
 //   to screen from a frame given to the desktop to the refresh that shows it, ms
 //   app       from a frame on the screen, as the app hears of it, to the next one given, ms
 //   callback  from a frame given to the desktop's word that the next may be drawn, ms
+//   then      from that word to the next frame given, ms
+//   buffer    from a frame given to its buffer free again, ms, and how many buffers the window had
 //   extra     commits with no buffer, a second: nothing to show, and a pass of the desktop all the same
 // and from the frame log, where the module has it: the time a frame waits for a picture to draw in (acquire)
 // and is held as it is handed over (present), ms. The desktop's own passes are read from its control socket,
@@ -124,7 +127,7 @@ function steps(events) {
   const named = args => /[@#](\d+)/.exec(args)?.[1];
   const all = [];
   const waiting = new Map(); // surface -> what goes with its next commit
-  const callbacks = new Map(), feedbacks = new Map(), heard = new Map();
+  const callbacks = new Map(), feedbacks = new Map(), heard = new Map(), called = new Map(), buffers = new Map();
   let step;
   const windowOf = surface => {
     const title = tops.get(surface);
@@ -133,7 +136,7 @@ function steps(events) {
   };
   for (const e of events) {
     if (e.mark) {
-      if (e.mark.what === "begins") all.push((step = { ...e.mark, windows: {} }));
+      if (e.mark.what === "begins") all.push((step = { ...e.mark, windows: {} })), heard.clear(), called.clear();
       else if (step) Object.assign(step, { ends_ns: e.mark.monotonic_ns, cpu_ms: e.mark.cpu_ms, between: e.mark.between }), (step = undefined);
       continue;
     }
@@ -143,7 +146,7 @@ function steps(events) {
     else if (at === "xdg_surface.get_toplevel") titles.set(news(e.args), roles.get(e.id));
     else if (at === "xdg_toplevel.set_title") tops.set(titles.get(e.id), /"(.*)"/.exec(e.args)?.[1]);
     else if (at === "wl_surface.destroy") tops.delete(e.id);
-    else if (at === "wl_surface.attach") next(e.id).hasBuffer = !/^nil/.test(e.args);
+    else if (at === "wl_surface.attach") next(e.id).buffer = /^wl_buffer[@#](\d+)/.exec(e.args)?.[1];
     else if (at === "wl_surface.frame") (next(e.id).callbacks ??= []).push(news(e.args));
     else if (at === "wp_presentation.feedback") (next(e.id = /wl_surface[@#](\d+)/.exec(e.args)?.[1]).feedbacks ??= []).push(news(e.args));
     else if (at === "wl_surface.commit" && e.isSent) {
@@ -151,17 +154,25 @@ function steps(events) {
       waiting.delete(e.id);
       const w = windowOf(e.id);
       const commit = { at: e.at, surface: e.id };
-      if (w && with_.hasBuffer) {
-        const last = heard.get(e.id);
-        if (last !== undefined) commit.afterShown = e.at - last;
-        heard.delete(e.id);
+      if (with_.buffer) buffers.set(with_.buffer, commit);
+      if (w && with_.buffer) {
+        for (const [when, key] of [[heard, "afterShown"], [called, "afterCall"]]) {
+          if (when.has(e.id)) commit[key] = e.at - when.get(e.id);
+          when.delete(e.id);
+        }
+        commit.buffer = with_.buffer;
         w.commits.push(commit);
       } else if (w) w.extra++;
       for (const id of with_.callbacks ?? []) callbacks.set(id, commit);
       for (const id of with_.feedbacks ?? []) feedbacks.set(id, commit);
     } else if (at === "wl_callback.done" && callbacks.has(e.id)) {
-      callbacks.get(e.id).calledAfter ??= e.at - callbacks.get(e.id).at;
+      const commit = callbacks.get(e.id);
+      commit.calledAfter ??= e.at - commit.at;
+      called.set(commit.surface, e.at);
       callbacks.delete(e.id);
+    } else if (at === "wl_buffer.release" && buffers.has(e.id)) {
+      buffers.get(e.id).releasedAfter = e.at - buffers.get(e.id).at;
+      buffers.delete(e.id);
     } else if (at === "wp_presentation_feedback.presented" && feedbacks.has(e.id)) {
       const commit = feedbacks.get(e.id), [hi, lo, ns, refresh] = e.args.split(",").map(v => Number(v));
       feedbacks.delete(e.id);
@@ -208,8 +219,8 @@ function table(name, program, stderr, log, seen) {
       const gaps = shown.slice(1).map((f, i) => (f.shown - shown[i].shown) / refresh);
       const each = key => c.map(f => f[key]).filter(v => v !== undefined);
       lines.push(
-        `    ${title.padEnd(8)} drawn ${round(c.length / seconds).padStart(5)}/s  shown ${round(shown.length / seconds).padStart(5)}/s every ${pair(gaps)} T`
-        + `  to screen ${pair(each("toScreen"))}  app ${pair(each("afterShown"))}  callback ${pair(each("calledAfter"))}  extra ${round(w.extra / seconds)}/s`,
+        `    ${title.padEnd(8)} drawn ${round(c.length / seconds).padStart(5)}/s  shown ${shown.length ? `${round(shown.length / seconds)}/s every ${pair(gaps)} T, to screen ${pair(each("toScreen"))}, app ${pair(each("afterShown"))}` : "not asked"}`
+        + `  callback ${pair(each("calledAfter"))}  then ${pair(each("afterCall"))}  buffer ${pair(each("releasedAfter"))} of ${new Set(c.map(f => f.buffer)).size}  extra ${round(w.extra / seconds)}/s`,
       );
     }
     for (const [nodes, f] of frameLog(log, s.monotonic_ns, s.ends_ns)) {
