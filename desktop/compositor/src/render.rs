@@ -2231,6 +2231,10 @@ pub struct FrameLog {
     pub late: u64,
     /// Wake-ups for a pass that waited.
     pub pace_wakes: u64,
+    /// The longest pass remembered, and how long after a refresh a pass draws by it (null: at
+    /// once), in µs, as of the last picture shown.
+    pub worst_us: f64,
+    pub wait_us: Option<f64>,
     /// The last passes that drew, the card's work included: [ms since start, µs].
     pub whole: VecDeque<[f64; 2]>,
 }
@@ -2470,6 +2474,8 @@ impl Comp {
             );
         }
         (self.frames.waited, self.frames.late) = (self.pace.waited, self.pace.late);
+        let (worst, wait) = self.pace.report(Instant::now(), frame);
+        (self.frames.worst_us, self.frames.wait_us) = (worst.as_micros() as f64, wait.map(|w| w.as_micros() as f64));
         if self.pace.tells(Instant::now(), frame, self.dirty) {
             self.before_frame();
         }

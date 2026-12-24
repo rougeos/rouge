@@ -3229,7 +3229,8 @@ def late_pass(renderer, target, work):
         f = frames()
         took = sorted(us / 1000 for _, us in f["whole"])
         print(f"    passes: the middle of the last {len(took)} took {middle(took):.1f} ms, the longest {took[-1]:.1f}; "
-              f"{f['waited']} had waited, {f['late']} too late, {f['pace_wakes']} wake-ups, of {f['drawn']} frames", flush=True)
+              f"{f['waited']} had waited, {f['late']} too late, {f['pace_wakes']} wake-ups, of {f['drawn']} frames; "
+              f"the longest remembered {f['worst_us'] / 1000:.1f} ms, so a pass waits {(f['wait_us'] or 0) / 1000:.1f} ms after a refresh", flush=True)
         half, late = middle(after), sum(d > 25 for d in after)
         check(len(after) >= 60 and half < 25,
               f"{renderer}: beside a window that moves, an app that answers in 4 ms is on the screen at the next refresh: "

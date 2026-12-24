@@ -118,6 +118,12 @@ impl Pace {
         PARTS.checked_sub(u32::try_from(parts).ok()?).filter(|left| *left > 0).map(|left| part * left)
     }
 
+    /// For the frame log: the longest pass remembered, and how long after a refresh a pass draws by it
+    /// (None: at once).
+    pub fn report(&self, now: Instant, frame: Duration) -> (Duration, Option<Duration>) {
+        (self.worst(now), self.wait(now, frame))
+    }
+
     /// Whether the clients are told in the refresh that began at `began`: once in each.
     fn tell(&mut self, began: Instant) -> bool {
         self.told.replace(began) != Some(began)
