@@ -221,7 +221,7 @@ impl Builder<'_> {
                         label: n.props.label.clone(),
                         pressed: st.press.as_ref().and_then(|s| s.color),
                         hovered: st.hover.as_ref().and_then(|s| s.color),
-                        ring: st.focus_visible.as_ref().and_then(|f| f.ring.clone()).or_else(|| st.focus.as_ref().and_then(|f| f.ring.clone())),
+                        ring: st.focus_visible.as_ref().and_then(|f| f.ring).or_else(|| st.focus.as_ref().and_then(|f| f.ring)),
                         forced_ring: forced,
                         disabled: n.props.disabled,
                     });

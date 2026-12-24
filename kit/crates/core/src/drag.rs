@@ -295,7 +295,7 @@ pub fn toward_end(travel: [f32; 2], is_rtl: bool) -> [f32; 2] {
 
 /// The axes that no `axis` constraint of the list holds.
 fn moving_axes(constraints: &[Constraint]) -> [bool; 2] {
-    let is_held = |other: Axis| constraints.iter().any(|c| *c == Constraint::Axis { axis: other });
+    let is_held = |other: Axis| constraints.contains(&Constraint::Axis { axis: other });
     [!is_held(Axis::Y), !is_held(Axis::X)]
 }
 

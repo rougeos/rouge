@@ -265,8 +265,8 @@ fn convert(v: &Value) -> InspectNode {
     let raw = s("role").unwrap_or_default();
     let mut states: Vec<String> = v.get("states").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
     // The window's default button: a button, with a state that says so.
-    if raw.eq_ignore_ascii_case("default-button") || raw.eq_ignore_ascii_case("defaultbutton") {
-        if !states.iter().any(|x| x == "default") { states.push("default".into()) }
+    if (raw.eq_ignore_ascii_case("default-button") || raw.eq_ignore_ascii_case("defaultbutton")) && !states.iter().any(|x| x == "default") {
+        states.push("default".into())
     }
     // A column header's sort order, as a state: `ascending` or `descending`.
     if let Some(sd) = s("sort") {
