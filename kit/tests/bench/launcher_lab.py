@@ -11,8 +11,10 @@ be on, as in the test image. It prints one table:
 - from the key to the refresh that shows the panel, by the compositor's own clock. Where the screen's driver
   answers sooner than a refresh can come, it says so: that is no time on the screen;
 - from a letter to the last refresh it changed: the refreshes are counted every 2 ms or so, and the time is
-  that much too long at the most. The words are typed twice. The first time the apps they find have icons that
-  no list has shown yet, so the last change is the last icon's; the second time it is the results';
+  that much too long at the most. The words are typed twice. The first time no list has shown the apps they
+  find: an icon that was not read ahead is the last change. The second time it is the results;
+- what the session used of a processor from the apps' coming until all was calm again: their names, their
+  icons read by the base's helper, and whatever else the session did meanwhile;
 - the memory of the desktop's program at rest, shared out.
 
 It needs root for one thing, a keyboard of its own (/dev/uinput), and is the session's user from then on. It
@@ -179,6 +181,14 @@ def data_folder(pid):
     return own if own.startswith("/") else os.path.join(env[b"HOME"].decode(), ".local", "share")
 
 
+def session_time(pid):
+    """What all processes of the session's unit have used, those that ended too, in seconds."""
+    with open(f"/proc/{pid}/cgroup") as f:
+        unit = next(l.strip().split("::", 1)[1] for l in f if l.startswith("0::"))
+    with open(f"/sys/fs/cgroup{unit}/cpu.stat") as f:
+        return int(next(l.split()[1] for l in f if l.startswith("usage_usec"))) / 1e6
+
+
 def processor_time(pid):
     """What that process and those it started have used, in seconds."""
     parents, used = {}, {}
@@ -189,7 +199,7 @@ def processor_time(pid):
         except OSError:
             continue
         p = int(path.split("/")[2])
-        parents[p], used[p] = int(rest[1]), int(rest[11]) + int(rest[12])
+        parents[p], used[p] = int(rest[1]), sum(map(int, rest[11:15]))
     its = {pid}
     while more := {p for p, parent in parents.items() if parent in its} - its:
         its |= more
@@ -356,7 +366,7 @@ class Launcher:
 
 def at_rest(pid):
     """Once the desktop's program has nothing left to do."""
-    time.sleep(2)
+    time.sleep(3)  # an app is seen, and its icon begun, within that
     end, before, calm = time.monotonic() + 60, processor_time(pid), 0
     while calm < 3:
         if time.monotonic() > end:
@@ -390,13 +400,17 @@ def measure(launcher, apps, pid):
         raise Stop("two pictures of the same results differ: something draws over the panel")
     columns, frame, is_early = [], 1e6 / launcher.output["refresh_mhz"], False
     for n in APPS:
+        apps.remove()
+        at_rest(pid)
+        used = session_time(pid)
         apps.install(n)
         at_rest(pid)
+        used = session_time(pid) - used
         if launcher.results() == with_none:
             raise Stop(f"the launcher does not list the {n} apps")
         times = launcher.times()
         at_rest(pid)
-        columns.append([*map(spread, times), f"{memory(pid):.0f} MB"])
+        columns.append([*map(spread, times), f"{used:.1f} s", f"{memory(pid):.0f} MB"])
         # The key comes at any moment of a refresh, so half of the openings wait for more than half of one.
         is_early |= statistics.median(times[0]) < frame / 2
     apps.close()
@@ -444,9 +458,9 @@ def main():
         print(f"The launcher's times (T972), {time.strftime('%Y-%m-%d %H:%M')}, {launcher.backend}")
         print(f"{w} x {h} at scale {launcher.output['scale']:g}, {hz:.1f} Hz: one frame is {1000 / hz:.1f} ms. The median / the 95th percentile / the most.\n")
         rows = [f"From the key to the refresh that shows the panel, {OPENINGS} times", "The compositor draws one frame, the last 64",
-                *(f"From a {which} letter to its {what}, {n} times" for what in ("results", "last icon, the first time those apps are found")
+                *(f"From a {which} letter to its {what}, {n} times" for what in ("results", "last change, the first time those apps are found")
                   for which, n in (("first", len(WORDS)), ("later", sum(map(len, WORDS)) - len(WORDS)))),
-                "The desktop's program at rest"]
+                "Processor time from the apps' coming until all was calm", "The desktop's program at rest"]
         print("| | " + " | ".join(f"{n} apps" for n in APPS) + " |\n|" + " --- |" * (len(APPS) + 1))
         for row, cells in zip(rows, zip(*columns)):
             print(f"| {row} | " + " | ".join(cells) + " |")

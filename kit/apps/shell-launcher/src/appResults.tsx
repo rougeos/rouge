@@ -5,6 +5,7 @@ import { AppIcon, Column, Icon, Row } from "@rouge-kit/components";
 import { appWindow } from "@rouge-kit/icons";
 import { Tr, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { ICON_SIZE } from "./useIconsAhead.ts";
 import type { LauncherApp } from "./useLauncherApps.ts";
 
 //
@@ -83,7 +84,7 @@ export const AppResults: FC<AppResultsProps> = props => {
           $selected={i === selected}
           onPress={() => onOpen(app)}
         >
-          <AppIcon icon={app.icon} size={22} standIn={<Icon icon={appWindow} size={18} />} />
+          <AppIcon icon={app.icon} size={22} decodedSize={ICON_SIZE} standIn={<Icon icon={appWindow} size={18} />} />
           <Name role="none">{app.name}</Name>
         </Item>
       ))}

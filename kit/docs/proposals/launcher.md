@@ -48,7 +48,28 @@ launcher in one program):
 
 A key that comes in the very frame of the closing waits for the next one: 33 ms.
 
-Not measured yet: a real screen, and a graphics card.
+On two machines with a graphics card and a screen of 60 Hz, one frame 16.7 ms (M, 2026-12-24, with
+`kit/tests/bench/launcher_lab.py`, before the icons were read ahead, "Kept warm"). The median, the 95th
+percentile and the most, in ms:
+
+| | 40 apps | 500 apps |
+| --- | --- | --- |
+| A laptop: from the key to the refresh that shows it, 30 times | 26, 32, 32 | 25, 33, 35 |
+| From the first letter to its last change, 16 times | 73, 154, 154 | 139, 157, 157 |
+| From a later letter to its last change, 53 times | 33, 67, 132 | 32, 149, 149 |
+| The program's memory at rest | 124 MB | 134 MB |
+| A desktop machine: from the key to the driver's answer, 30 times | 2.6, 2.9, 5.5 | 1.8, 2.1, 4.4 |
+| From the first letter to its last change, 16 times | 42, 106, 106 | 101, 115, 115 |
+| From a later letter to its last change, 53 times | 4, 65, 98 | 3, 99, 112 |
+| The program's memory at rest | 138 MB | 159 MB |
+
+- **The last change after a letter is an icon,** not a result. On a hosted runner the names came once, at 37 to
+  47 ms, and the icons one by one until 155 to 203 (gh-51530335653). Both machines' times fit that.
+- **The second machine's driver answers the first change after a pause at once,** and only the next one at
+  the refresh. The refresh that shows the panel comes 1 to 16 ms after that answer, 8 at the median. So it is
+  on the screen in about 10 ms, 22 at the most: worked out from the two, not measured.
+
+Not measured yet: the same with the icons read ahead.
 
 So it is C. The owner asked for "speed speed speed" (D174), and A cannot give one frame: the key goes
 to the shell, which draws, and the picture comes back. C also needs no queue for the first letters.
@@ -155,8 +176,15 @@ The program is never ended then either.
 ## Kept warm
 
 - The panel's picture, the list, and the names prepared for searching.
-- The icons, decoded at one size: 37 KB each at scale 2, so 1.5 MB for 40 apps and 18 MB for 500. With many
-  apps, only those of the first pages are kept.
+- The icons, decoded at one size, the grid's 48 points, which the results draw smaller: no difference to
+  see beside one decoded for them, at scale 1 and 2. 37 KB each at scale 2, so 1.5 MB for 40 apps, and
+  16 MB at the most: with more than some 450 apps, those of the last pages are read as they are shown.
+  - They are read while nobody sees the panel, from a second after it is made, and only while no icon that is
+    shown is left to read. Each once: then nothing runs, until an app comes or changes. At another scale all
+    of them are read anew, and the pictures of the scale before go.
+  - Before that, each app's icon was decoded the first time it was found, two at a time and at a size of its
+    own: with 500 apps the first letter's last icon came after 177 ms at the median, and after 48 ms, with its
+    results, once they are read ahead (M, gh-51530335653: hosted, with a stand-in for the picture helper).
 - Not kept: files, and anything that needs a process of its own. They come with T143.
 - The blur of what is behind the panel cannot be prepared. The compositor makes it for the first frame with
   the panel in it. Without a graphics card, on hosted runners with a display of 1200 by 800 at scale 1 and
@@ -178,8 +206,7 @@ The program is never ended then either.
 - **From the key to the picture, in the compositor alone:** from the key event's own time to the page flip
   of the first frame with the panel in it. The control socket gives the last ones. No capture is needed, and
   it can be read on any machine.
-- **From a letter to its results:** from the same event time to the first frame on the screen that has
-  both the letter and its results, with the framework's record of drawn frames (as `key_delay.py` does).
+- **From a letter to its results:** from the key to the last frame that it changed, by the compositor's count of frames.
 - **With 40 and 500 apps.** Without a graphics card on a hosted runner. With one on the test PC, by the
   base system's coordinator, with one command: `kit/tests/bench/launcher_lab.py`.
 - **Targets,** from the design: one frame at the median, two at the 95th percentile, for both. The key meets
