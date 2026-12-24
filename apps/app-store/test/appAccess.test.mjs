@@ -1147,6 +1147,36 @@ test("complete sources appear as they finish in List order, including empty, mis
   assert.ok(c.calls.every((call, i) => call.origin === store.inventory.sources[i] && call.locale === "fr"));
 });
 
+test("late catalogs match a full sort and preserve every earlier result", async t => {
+  const c = catalogSession(t);
+  const sources = ["first", "middle", "empty", "broken", "last"].map(name => ({ ...source, name }));
+  const store = { inventory: appsService.list.read({ apps: [], sources }), isStale: false };
+  await c.show(store);
+  const batch = ["Sketch 10", "Éditeur", "Sketch 2", "E\u0301diteur", "Sketch 02", "Sketch 2"].map((name, index) => ({
+    ...entry("stable", "editor", id + index), name,
+  }));
+  const snapshots = [];
+  const read = search => [
+    search.allFor(store),
+    ...["", "éditeur", "sketch 2", "editor"].map(query => search.matchesFor(store, query)),
+  ];
+  for (const index of [1, 2, 3, 4, 0]) {
+    if (index === 3) await c.calls[index].fail();
+    else await c.calls[index].answer(index === 2 ? [] : batch);
+    const catalogs = c.current.sources.flatMap(item => item.kind === "ready" ? [item.catalog] : []);
+    snapshots.push([c.current.search, read(prepareSearch(store, catalogs, "fr"))]);
+    for (const [published, expected] of snapshots) {
+      const actual = read(published);
+      expected.forEach((rows, i) => {
+        assert.equal(actual[i].length, rows.length);
+        rows.forEach((row, j) => assert.equal(actual[i][j], row));
+      });
+    }
+  }
+  assert.deepEqual(c.current.search.matchesFor(store, "éditeur").map(row => row.source),
+    ["first", "first", "middle", "middle", "last", "last"]);
+});
+
 test("page and icon use the offered branch while query and selection changes reuse the catalogs", async t => {
   const s = await session(t, useStoreInventory);
   const c = catalogSession(t);

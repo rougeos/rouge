@@ -1,11 +1,11 @@
 ---
 id: T1108
 title: Image tests: an answer from the serial console is framed, and a missing fact is not read as wrong
-status: in-progress
+status: done
 owner: t341 agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:44Z
+updated: 2026-12-24T00:47Z
 parent: T341
 ---
 
@@ -19,9 +19,9 @@ A fact that is missing is not a fact that is false. The test says that it was no
 
 ## Done when
 
-- [ ] An answer stands between two marks, and nothing outside them is read as part of it: unit tests for a prompt before the first line and for an answer with no newline at its end
-- [ ] A fact a test asks for and the answer does not hold is reported as not read, with the answer beside it, and the test is inconclusive, never false; with a unit test
-- [ ] G6 holds the play set's apps back while the client on anvil is measured
+- [x] An answer stands between two marks, and nothing outside them is read as part of it: unit tests for a prompt before the first line and for an answer with no newline at its end
+- [x] A fact a test asks for and the answer does not hold is reported as not read, with the answer beside it, and the test is inconclusive, never false; with a unit test
+- [x] G6 holds the play set's apps back while the client on anvil is measured
 
 ## Log
 
@@ -52,3 +52,8 @@ A fact that is missing is not a fact that is false. The test says that it was no
   - G6's client is alone on the screen and fills 1.000 of its window; the screen was looked at.
   - G3 and G5 found every fact they asked for.
   - Ready to land.
+- 2026-12-24T00:47Z checked: An answer stands between two marks, and nothing outside them is read as part of it: unit tests for a prompt before the first line and for an answer with no newline at its end
+- 2026-12-24T00:47Z checked: A fact a test asks for and the answer does not hold is reported as not read, with the answer beside it, and the test is inconclusive, never false; with a unit test
+- 2026-12-24T00:47Z checked: G6 holds the play set's apps back while the client on anvil is measured
+- 2026-12-24T00:47Z Landed on main at 87eb2f712 with T756. Read by the coordinator: run 51465062233 and the difference.
+- 2026-12-24T00:47Z done

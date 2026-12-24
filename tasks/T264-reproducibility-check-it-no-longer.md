@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T00:32Z
+updated: 2026-12-24T02:15Z
 ---
 
 ## Goal
@@ -71,3 +71,9 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - Cause: the element installs the memory and seconds its own compile took, and the processor count, which are the build machine's and not the source's.
   - Until then the rust job is red for that one file, and that is the right answer. This branch lands with it known.
   - The first daily run after the pin is the green run on main this task asks for.
+- 2026-12-24T02:15Z Run 51465304482 has ended after 156 minutes, every job far from its limit. 246 elements were built again; 245 are identical to what main ships.
+  - A correction to the entry above: the image job compared 53 elements, not 60. I had counted today's list; main's run is some commits older and does not have seven of them. All 53 are identical, the three images among them.
+  - Kernel: 3 of 3, 105 minutes on an EPYC 7763, the slowest processor. Node: 1 of 1, 87 minutes on an EPYC 9V45.
+  - freedesktop-sdk's part: 185 of 185, 156 minutes on a Xeon 8573C. 184 were built; cryptsetup its own cache serves again, so that copy was compared.
+  - bootc and the framework: 4 of 5, 50 minutes on an EPYC 9V74, red for the one known file.
+  - The 245 verdicts are saved in one file of 12 kB for the next run.

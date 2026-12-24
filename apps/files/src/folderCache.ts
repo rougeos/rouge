@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
 import {
-  identifyEntries, moveWithoutReplacing, openRegularFile, type DirectoryIdentities, type FileFacts,
+  createFolder, identifyEntries, moveWithoutReplacing, openRegularFile, type DirectoryIdentities, type FileFacts,
   type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
@@ -53,7 +53,12 @@ interface ListedFolder {
   readonly listing: FolderSnapshot;
 }
 
-interface SelectedFiles extends ListedFolder {
+interface TransferDestination extends ListedFolder {
+  // A local chooser selected this entry in its parent before we listed it.
+  readonly chosenIdentity?: Uint8Array;
+}
+
+export interface SelectedFiles extends ListedFolder {
   readonly entries: readonly FolderEntry[];
 }
 
@@ -157,12 +162,12 @@ export class FolderCache {
   // the batch and reopen its path after it, including every ancestor.
   private async readSelection(
     { path, selected }: Pick<WindowState, "path" | "selected">, signal: AbortSignal, identify: typeof identifyEntries,
-    shown?: FolderSnapshot, mode?: "save",
+    shown?: FolderSnapshot, mode?: "save" | "parent",
   ) {
     const folder = this.folders.get(path);
     const listing = folder?.snapshot;
     const stamp = folder?.stamp;
-    if (!folder || !listing || !stamp || listing.error || !selected.length) return;
+    if (!folder || !listing || !stamp || listing.error || (!selected.length && mode !== "parent")) return;
     if (shown && listing !== shown) return;
     // Mounting the first view resubscribes after prepareForOpen. Without a
     // watch that triggers another read, even for an unchanged directory.
@@ -188,7 +193,7 @@ export class FolderCache {
       listed = folderIndex(listing);
       // Only Save may ask Kit about a name absent from this listing.
       const names = mode === "save" ? selected : selected.filter(name => listed.has(name));
-      if (!names.length || (shown && names.length !== selected.length)) return;
+      if ((!names.length && mode !== "parent") || (shown && names.length !== selected.length)) return;
       result = await identify(parent, names.map(name => name.startsWith("\0") ? nameBytes(name) : name));
       if (result.entries.length !== names.length) return;
       // Restoration needs a proven parent. A chooser also needs to know why
@@ -284,11 +289,11 @@ export class FolderCache {
     return result.kind === "queued" ? { kind: "queued", id: result.ids[0] } : result;
   }
 
-  startCopies(source: SelectedFiles, destination: ListedFolder, signal: AbortSignal) {
+  startCopies(source: SelectedFiles, destination: TransferDestination, signal: AbortSignal) {
     return this.startSelection("copy", source, source.entries, destination, signal);
   }
 
-  startMoves(source: SelectedFiles, destination: ListedFolder, signal: AbortSignal) {
+  startMoves(source: SelectedFiles, destination: TransferDestination, signal: AbortSignal) {
     return this.startSelection("move", source, source.entries, destination, signal);
   }
 
@@ -297,7 +302,7 @@ export class FolderCache {
     operation: TransferRequest["operation"],
     source: ListedFolder,
     selection: FolderEntry | readonly FolderEntry[],
-    destination: ListedFolder,
+    destination: TransferDestination,
     signal: AbortSignal,
   ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
     if (signal.aborted) return { kind: "canceled" };
@@ -354,6 +359,11 @@ export class FolderCache {
         || targetProof.directory.kind !== "identified" || !targetProof.directory.identity.length
         || originProof.entries.length !== names.size) return { kind: "unsupported" };
 
+      // A fresh listing and both stamps can all belong to a replacement.
+      // Compare the open directory with the original choice before admission.
+      if (destination.chosenIdentity !== undefined
+        && Buffer.compare(targetProof.directory.identity, destination.chosenIdentity) !== 0) return stale;
+
       const jobs = [];
       let index = 0;
       for (const name of names) {
@@ -380,7 +390,26 @@ export class FolderCache {
     }
   }
 
+  // Save creates immediately. A browser prompt must keep the parent that
+  // was shown when naming began, even if the listing has since refreshed.
   async createFolder(path: string, name: string): Promise<void> {
+    await this.makeFolder(path, name);
+  }
+
+  async prepareCreateFolder(path: string, shown: FolderSnapshot, signal: AbortSignal) {
+    if (!shown) throw staleEntry();
+    const proof = await this.readSelection({ path, selected: [] }, signal, this.identify, shown, "parent");
+    if (!proof || signal.aborted) throw staleEntry();
+    const { directory } = proof.result;
+    if (directory.kind === "failed") throw Object.assign(new Error(), { code: directory.code });
+    if (directory.kind !== "identified" || !directory.identity.length) {
+      throw Object.assign(new Error(), { code: "ENOTSUP" });
+    }
+    const original = { identity: directory.identity, signal };
+    return (name: string) => this.makeFolder(path, name, original);
+  }
+
+  private async makeFolder(path: string, name: string, original?: { identity: Uint8Array; signal: AbortSignal }) {
     if (!isTextName(name)) {
       throw Object.assign(new TypeError(), { code: "EINVAL" });
     }
@@ -393,17 +422,70 @@ export class FolderCache {
       throw Object.assign(new Error(), { code: "ESTALE" });
     }
     const handle = await this.openDirectory(path);
+    let refreshed: FolderSnapshot | undefined;
     try {
       const { dev, ino } = await handle.stat({ bigint: true });
       if (identity !== `${dev}:${ino}` || identity !== folder.identity || this.folders.get(path) !== folder) {
         throw Object.assign(new Error(), { code: "ESTALE" });
       }
-      await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
+      if (original) {
+        await this.checkEditParent(path, handle, original.identity);
+        if (original.signal.aborted || this.closed) throw staleEntry();
+        const made = await createFolder(handle, name);
+        switch (made.kind) {
+          case "created": case "unproven": break;
+          case "exists": throw Object.assign(new Error(), { code: "EEXIST" });
+          case "invalidName": throw Object.assign(new TypeError(), { code: "EINVAL" });
+          case "unsupported": throw Object.assign(new Error(), { code: "ENOTSUP" });
+          case "noSpace": throw Object.assign(new Error(), { code: "ENOSPC" });
+          case "failed": throw Object.assign(new Error(), { code: made.code });
+        }
+        // Both outcomes may have left a folder. Never retry or remove it by name.
+        try {
+          await this.refreshEdit(path, undefined, path, name);
+          if (made.kind === "unproven") return "unverified" as const;
+          refreshed = folder.snapshot;
+          if (!refreshed || refreshed.error || folderIndex(refreshed).get(name)?.kind !== "directory") {
+            return "unverified" as const;
+          }
+          const { directory: child } = await this.identify(made.folder, []);
+          if (child.kind !== "identified" || !child.identity.length || !await this.currentStamp(path, handle)) {
+            return "unverified" as const;
+          }
+          // Keep the child open through the last comparison. A later action
+          // still has to check its own target, as a name can change again.
+          const status = await movedItem({ directory: handle, name }, child.identity, this.identify);
+          if (status !== "confirmed") return status;
+        } catch {
+          return "unverified" as const;
+        } finally {
+          if (made.kind === "created") await made.folder.close().catch(() => {});
+        }
+      } else {
+        await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
+      }
     } finally {
-      await handle.close();
+      if (original) await handle.close().catch(() => {});
+      else await handle.close();
     }
+    if (original) {
+      // A late watch may be for our own write. Give it one read to confirm
+      // the same listing, after the last identity read and both closes.
+      if (folder.isStale && folder.pending) await folder.pending.promise;
+      if (this.folders.get(path) !== folder || folder.isStale || folder.snapshot !== refreshed) {
+        return "unverified" as const;
+      }
+    } else {
+      await this.refreshEdit(path, undefined, path, name);
+    }
+    return "confirmed" as const;
+  }
 
-    await this.refreshEdit(path, undefined, path, name);
+  private async checkEditParent(path: string, parent: FileHandle, identity: Uint8Array) {
+    const { directory: now } = await this.identify(parent, []);
+    if (now.kind === "failed") throw Object.assign(new Error(), { code: now.code });
+    if (now.kind !== "identified" || !now.identity.length) throw Object.assign(new Error(), { code: "ENOTSUP" });
+    if (Buffer.compare(identity, now.identity) !== 0 || !await this.currentStamp(path, parent)) throw staleEntry();
   }
 
   // Capture while the editor still shows this listing. Nothing remains
@@ -427,11 +509,8 @@ export class FolderCache {
       const parent = await this.pinFolder(path).catch(missingFolder);
       if (!parent) throw staleEntry();
       try {
-        const { directory: now } = await this.identify(parent, []);
-        if (now.kind === "failed") throw Object.assign(new Error(), { code: now.code });
-        if (now.kind !== "identified" || !now.identity.length) throw Object.assign(new Error(), { code: "ENOTSUP" });
-        if (Buffer.compare(directory.identity, now.identity) !== 0 || !await this.currentStamp(path, parent)
-          || signal.aborted || this.closed) throw staleEntry();
+        await this.checkEditParent(path, parent, directory.identity);
+        if (signal.aborted || this.closed) throw staleEntry();
 
         const target = { directory: parent, name };
         const result = await this.moveEntry({ directory: parent, name: entryBytes(key) }, target, { item });
