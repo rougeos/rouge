@@ -14,6 +14,7 @@ import { build } from "esbuild";
 import { createElement, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
 import { provisionData } from "./appData.mjs";
+import { chooserWindows, fileRequests, fileRequestServer } from "./chooserInput.mjs";
 
 // Replace only the launch boundary and the view. Use the real Files startup,
 // controller subscriptions, directory reads and SQLite writes.
@@ -26,7 +27,6 @@ const bundle = join(dir, "launch.mjs");
 await build({
   stdin: {
     contents: `
-      export { fileRequests, fileRequestServer } from "./src/fileRequests.ts";
       export { startFiles } from "./src/startFiles.tsx";
       export { useTransferWindow } from "./src/useTransferWindow.ts";
       export { openFilesDb } from "./src/openFilesDb.ts";
@@ -87,7 +87,7 @@ await build({
     },
   }],
 });
-const { fileRequests, fileRequestServer, host, startFiles, openFilesDb, FilesWindows, useTransferWindow } =
+const { host, startFiles, openFilesDb, FilesWindows, useTransferWindow } =
   await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -1851,16 +1851,17 @@ test("Kit routes two choosers independently through matching, Replace and delive
   assert.equal(b.parent, undefined);
   assert.equal(b.isModal, false);
   assert.deepEqual(active(), [["a", false], ["b", false]]);
-  a.presented();
+  const [open, save] = await chooserWindows(a, b);
+  open.shown();
   const [files, draft] = await Promise.all([listed(a.dialog), listed(b.dialog)]);
   assert.equal(files.isMatching, true);
   assert.deepEqual(active(), [["a", true], ["b", false]]);
-  b.presented();
-  assert.equal(await b.dialog.confirm(draft), "askReplace");
+  save.shown();
+  assert.equal(await save.confirm(draft), "askReplace");
   assert.equal(pins.length, 0);
   const handoff = [];
   b.dialog.subscribe(() => { if (!b.dialog.get()) handoff.push(active()); });
-  await b.dialog.confirm(draft, "replace");
+  await save.confirm(draft, "replace");
   await settled.get("b").promise;
   assert.deepEqual(handoff, [[["a", true], ["b", false]]]);
   assert.deepEqual(active(), [["a", true]]);
@@ -1872,7 +1873,7 @@ test("Kit routes two choosers independently through matching, Replace and delive
   a.dialog.subscribe(() => { if (!a.dialog.get()?.isMatching) ready.resolve(); });
   await ready.promise;
   a.dialog.update(a.dialog.get(), { selected: ["\0ff", "\\xFF"] });
-  await a.dialog.confirm(a.dialog.get());
+  await open.confirm(a.dialog.get());
   await settled.get("a").promise;
   assert.deepEqual(replies, [["b", "chosen", 1, undefined], ["a", "chosen", 2, 0]]);
   assert.deepEqual(Buffer.from(pins[1].picked.folder), folder);
@@ -1916,6 +1917,83 @@ function chooserTurn() {
   return { caller, pins, released, turn, next: () => next.promise };
 }
 
+test("desktop confirmation needs its own shown chooser, a fresh input and the original state", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { server, get } = fileRequestServer(session);
+  const a = chooserTurn();
+  const b = chooserTurn();
+  const opening = server.choose({ kind: "open", picks: "files", allowsSeveral: false, id: "a", filters: [] }, a.turn);
+  const saving = server.choose({ kind: "save", name: "note", id: "b", filters: [] }, b.turn);
+  const [open, save] = get();
+  const [first, second] = await chooserWindows(open, save);
+  const shown = await listed(open.dialog);
+  const selected = open.dialog.update(shown, { selected: ["note"] });
+  const draft = await listed(save.dialog);
+  first.shown();
+  assert.deepEqual(server.active().map(r => r.isWaitingForPerson), [true, false]);
+  assert.equal(await second.confirm(draft), undefined);
+  second.shown();
+  assert.equal(await save.dialog.confirm(draft), undefined);
+  const submit = () => save.dialog.confirm(draft);
+  for (const [event, early] of [["press", "pointer"], ["dpress", "shown"], ["submit", "focus"],
+    ["keydown", "repeat"], ["action", "shown"]]) {
+    assert.equal(await second.input(submit, event, early), undefined);
+  }
+  assert.equal(await second.input(() => Promise.resolve().then(submit)), undefined);
+  assert.equal(await second.input(submit, "submit"), "askReplace");
+  const replace = () => save.dialog.confirm(draft, "replace");
+  await second.input(replace, "keydown", "repeat");
+  save.dialog.update(draft, { name: "other" });
+  const same = save.dialog.update(save.dialog.get(), { name: "note" });
+  await second.input(replace);
+  await second.confirm(same, "replace");
+  assert.equal(b.pins.length, 0);
+  assert.equal(await second.confirm(same), "askReplace");
+
+  const pin = a.next();
+  const pending = first.input(() => open.dialog.confirm(selected), "dpress");
+  const finish = await pin;
+  await first.input(() => open.dialog.confirm(selected), "keydown", "repeat");
+  assert.equal(a.pins.length, 1);
+  assert.equal(b.pins.length, 0);
+  second.escape();
+  assert.equal(save.dialog.get(), undefined);
+  assert.equal((await saving).kind, "canceled");
+  assert.equal(open.dialog.get(), selected);
+  finish({ kind: "pinned", choice: {} });
+  await pending;
+  assert.equal((await opening).kind, "chosen");
+});
+
+test("desktop confirmation rejects a previous window's frame after immediate id reuse", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { server, get } = fileRequestServer(session);
+  const request = { kind: "save", name: "note", id: "same", filters: [] };
+  const a = chooserTurn();
+  const first = server.choose(request, a.turn);
+  const [old] = get();
+  const [before] = await chooserWindows(old);
+  const prior = await listed(old.dialog);
+  a.caller.abort();
+  const b = chooserTurn();
+  const second = server.choose(request, b.turn);
+  const [next] = get();
+  const [after] = await chooserWindows(next);
+  assert.notEqual(next.windowKey, old.windowKey);
+  assert.notEqual(before.root, after.root);
+  before.shown();
+  assert.equal(server.active()[0].isWaitingForPerson, false);
+  const draft = await listed(next.dialog);
+  assert.equal(await after.confirm(draft), undefined);
+  after.shown();
+  assert.equal(await after.confirm(prior), undefined);
+  assert.equal(await after.input(() => next.dialog.confirm(draft), "action"), "askReplace");
+  after.input(next.dialog.cancel, "press", "shown");
+  assert.equal(next.dialog.get(), undefined);
+  assert.deepEqual(await Promise.all([first, second]), [{ kind: "canceled" }, { kind: "canceled" }]);
+  assert.deepEqual([a.pins.length, b.pins.length], [0, 0]);
+});
+
 test("only the current pin of a draft can win, and a slow check keeps Cancel available", { timeout: 5000 }, async t => {
   const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [{ kind: "missing" }] }));
   const { server, get } = fileRequestServer(session);
@@ -1923,26 +2001,28 @@ test("only the current pin of a draft can win, and a slow check keeps Cancel ava
   const result = server.choose({ kind: "save", name: "draft", id: "a", filters: [] }, turn);
   const [view] = get();
   const { dialog } = view;
-  view.presented();
+  const [input] = await chooserWindows(view);
+  input.shown();
   const draft = await listed(dialog);
   const old = next();
-  const checking = dialog.confirm(draft);
+  const checking = input.confirm(draft);
   const finishOld = await old;
   assert.deepEqual(server.active(), [{ id: "a", isWaitingForPerson: true }]);
   dialog.update(draft, { name: "another" });
   dialog.update(dialog.get(), { name: "draft" });
   assert.deepEqual(released, [1]);
   const retry = next();
-  const second = dialog.confirm(dialog.get());
+  const second = input.confirm(dialog.get());
   (await retry)({ kind: "noAnswer" });
   await second;
   const failed = get()[0];
   assert.equal(failed.dialog, view.dialog);
   assert.equal(failed.presented, view.presented);
+  assert.equal(failed.windowKey, view.windowKey);
   assert.deepEqual(failed.check, { kind: "noAnswer" });
   assert.equal(view.check, undefined);
   const winner = next();
-  const confirmed = dialog.confirm(dialog.get());
+  const confirmed = input.confirm(dialog.get());
   const finish = await winner;
   const waiting = get();
   assert.equal(waiting[0].check.kind, "checking");
@@ -1969,10 +2049,12 @@ test("a Save timeout keeps the original evidence available for a deliberate retr
   const { pins, turn, next } = chooserTurn();
   const result = server.choose({ kind: "save", name: "note", id: "a", filters: [] }, turn);
   const { dialog } = get()[0];
+  const [input] = await chooserWindows(get()[0]);
+  input.shown();
   const shown = await listed(dialog);
-  assert.equal(await dialog.confirm(shown), "askReplace");
+  assert.equal(await input.confirm(shown), "askReplace");
   const started = next();
-  const pending = dialog.confirm(shown, "replace");
+  const pending = input.confirm(shown, "replace");
   (await started)({ kind: "noAnswer" });
   await pending;
   assert.equal(get()[0].check.kind, "noAnswer");
@@ -1980,7 +2062,7 @@ test("a Save timeout keeps the original evidence available for a deliberate retr
   assert.equal(dialog.reviewFor(shown), undefined);
   assert.equal(pins.length, 1);
   const second = next();
-  const retry = dialog.confirm(shown, "replace");
+  const retry = input.confirm(shown, "replace");
   (await second)({ kind: "pinned", choice: {} });
   await retry;
   assert.equal((await result).kind, "chosen");
@@ -1995,10 +2077,12 @@ test("a changed Save retires Replace before reload and respects an edit or calle
     const { caller, turn, next, pins, released } = chooserTurn();
     const result = server.choose({ id, kind: "save", name: "note", filters: [] }, turn);
     const { dialog } = get()[0];
+    const [input] = await chooserWindows(get()[0]);
+    input.shown();
     const shown = await listed(dialog);
-    assert.equal(await dialog.confirm(shown), "askReplace");
+    assert.equal(await input.confirm(shown), "askReplace");
     const started = next();
-    const pending = dialog.confirm(shown, "replace");
+    const pending = input.confirm(shown, "replace");
     const pin = await started;
     const entered = Promise.withResolvers();
     const gate = Promise.withResolvers();
@@ -2006,7 +2090,7 @@ test("a changed Save retires Replace before reload and respects an edit or calle
     pin({ kind: "changed", items: [0] });
     await entered.promise;
     refresh.mock.restore();
-    await dialog.confirm(shown, "replace");
+    await input.confirm(shown, "replace");
     assert.equal(pins.length, 1);
     if (id === "edit") dialog.update(dialog.get(), { name: "other" });
     else caller.abort();
@@ -2038,12 +2122,13 @@ test("caller loss, local Cancel and shutdown retire pins without confusing the n
     const [view] = get();
     previous?.presented();
     assert.deepEqual(server.active(), [{ id: "a", isWaitingForPerson: false }]);
-    view.presented();
+    const [input] = await chooserWindows(view);
+    input.shown();
     previous = view;
     const { dialog } = view;
     dialog.update(await listed(dialog), { selected: ["note"] });
     const started = next();
-    const checking = dialog.confirm(dialog.get());
+    const checking = input.confirm(dialog.get());
     const finish = await started;
     if (reason === "lost") caller.abort();
     else if (reason === "cancel") dialog.cancel();
@@ -2067,10 +2152,11 @@ test("a held Open choice is released once on Cancel during refresh or caller los
     const result = server.choose({ id, kind: "open", picks: "files", allowsSeveral: false, filters: [] }, turn);
     const [view] = get();
     const { dialog } = view;
-    view.presented();
+    const [input] = await chooserWindows(view);
+    input.shown();
     dialog.update(await listed(dialog), { selected: ["note"] });
     const started = next();
-    const checking = dialog.confirm(dialog.get());
+    const checking = input.confirm(dialog.get());
     const pin = await started;
     const entered = Promise.withResolvers();
     const gate = Promise.withResolvers();
@@ -2122,11 +2208,13 @@ test("a changed draft retires the exact failed check and superseded replies stay
   const { turn, next, released } = chooserTurn();
   const result = server.choose({ kind: "save", name: "draft", id: "a", filters: [] }, turn);
   const { dialog } = get()[0];
+  const [input] = await chooserWindows(get()[0]);
+  input.shown();
   await listed(dialog);
   for (const reply of [{ kind: "changed", items: [0] }, { kind: "notAllowed", items: [0] },
     { kind: "folderUnavailable" }, { kind: "superseded" }]) {
     const started = next();
-    const pending = dialog.confirm(dialog.get());
+    const pending = input.confirm(dialog.get());
     (await started)(reply);
     await pending;
     assert.deepEqual(get()[0].check, reply.kind === "superseded" ? undefined : reply);
