@@ -135,7 +135,7 @@ A full run of the base in under 40 minutes (T1491, from the week's performance r
 
 The review's other stages move code and change no behaviour, so they wait for a day when no open branch touches the same file, in this order: one table for the parts of the accounts test (T1498, with T1491 or before it), the image checks out of `base.yml` (T1499), the integrity tests split along their groups (T1500, T1501), the accounts test split (T1502). The front end over systemd-homed, which nothing uses, goes after the account service's changes of these days (T1503).
 
-Everything waits in the middle of a start on a computer with an Nvidia card (T1495, from the same review): while the graphics driver wakes the card, the kernel lets no other module finish loading, and the service manager stands still with it. The change is small. It runs beside the other work and holds up nothing.
+Everything waited in the middle of a start on a computer with an Nvidia card (T1495, from the same review). Found: the driver holds the kernel's console lock while it starts the card, and the service manager, the journal and the login service all opened the console meanwhile; the boot splash program we do not use made them. The repair is small and is in its full run ([24-performance.md](24-performance.md), section 12.13).
 
 The memory guard (T1308) belongs to it: when memory runs out apps are paused and the person chooses (D173, D197), where today an app would be ended. Its design was tried and accepted on 2026-12-24 ([spec 32](32-guarantees-base-system.md) section 2.2). The service is being built with pausing switched off; it is switched on with the desktop's dialog (T1485). The lock screen's password check looks at room in the same way (T1305).
 

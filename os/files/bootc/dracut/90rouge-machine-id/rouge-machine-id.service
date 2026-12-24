@@ -10,7 +10,6 @@ Before=initrd.target initrd-switch-root.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/rouge/machine-id-from-tpm /sysroot/etc/machine-id
-StandardOutput=journal+console
 # One more group of calls is refused (os/docs/service.md, task T1228).
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM

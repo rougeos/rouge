@@ -6,13 +6,14 @@
 Description=TEST/dev IMAGE: the test account dev, signed in
 Requires=rouge-accounts.service
 After=rouge-accounts.service rouge-machine-area.service rouge-dev-keys.service sshd.service systemd-logind.service systemd-user-sessions.service
+# The text prompts after it (50-rouge-prompt-after-accounts.conf says why).
+Before=getty@tty1.service serial-getty@ttyS0.service serial-getty@ttyAMA0.service
 ConditionPathExists=/run/rouge-dev/keys-given
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/rouge-test/dev/rouge-dev user
-StandardOutput=journal+console
 TimeoutStartSec=5min
 # One more group of calls is refused (os/docs/service.md, task T1228).
 SystemCallFilter=~@aio
