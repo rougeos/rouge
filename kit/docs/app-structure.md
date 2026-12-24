@@ -655,7 +655,8 @@ What changes for an app that declares it:
   4 CPUs). A full collection was tried: it keeps the young generation's high-water size
   (74 to 85 MB of heap pages at rest after hard use, against 8 MB). It gives back
   what is dead, not what the app holds: a cache kept in the worker across the close costs its size
-  for as long as the app is kept, so keep there only what makes the next window fast.
+  for as long as the app is kept, so keep there only what makes the next window fast. An app at rest
+  with its window open is collected too, by a rule of its own: "Its memory at rest", below.
 
 - **What a program it starts inherits.** `MALLOC_ARENA_MAX=2` and the `KIT_` variables
   (`KIT_APP_ID`, `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS`), as any app's child inherits
@@ -693,6 +694,40 @@ export const App: FC = () => {
 The state of an app with windows to restore lives in the database, not in `useState` (D501): the
 controller that holds the open windows retires one in `onClose`. The check is `lifetime` in the
 behaviour suite (`packages/components/test/lifetime.py`).
+
+## Its memory at rest
+
+JavaScript memory grows while an app draws, and V8 gives the empty part back only at a collection,
+which an app at rest never asks for. So the framework asks for one, once an app has been at rest for
+15 s (T1086; `packages/react/src/release.ts`). There is nothing to call. What it gives back in our own
+apps, and what the next change of the screen then costs, is in
+[records/app-memory.md](records/app-memory.md).
+
+An app is at rest when, for the whole 15 s:
+
+- no event reached it and it drew nothing new;
+- it has said of no work that it is under way (`setUnfinishedWork`);
+- its thread ran next to nothing, at most 1 ms in a second, so a timer that works without drawing
+  counts as work;
+- nobody pressed a key, moved the pointer over its windows, scrolled or dragged, and nothing moved in
+  them. A blinking caret is not motion.
+
+It makes no difference whether its window is in front, hidden or on another desktop. After the first
+collection there is another only once the app has worked again and its heap has grown by 4 MB.
+
+What this asks of an app:
+
+- **A timer that repeats keeps the app from resting** if it draws or works more often than every 15 s.
+  An app that shows the seconds is never at rest and gets nothing; its memory stays as large as its
+  busiest moment made it. Tick once a minute where minutes are shown, as the bar does.
+- **Do not poll.** Watch the file or the folder, and look again rarely as a safety net. Tasks looked at
+  each of its 800 files every 2 s, and so never rested.
+- **Say what is under way.** A copy that runs in another process is not seen from here: with
+  `setUnfinishedWork` it is.
+
+To see what an app of yours does, start it with `KIT_TRACE=1` and leave it alone. A `trace-rest` line
+says `collected`, or what held it; one with `worked` names the event or the `commit` that ended a rest.
+The check is `rest` in the behaviour suite (`packages/components/test/rest.py`).
 
 ## Launches
 
