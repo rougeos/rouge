@@ -162,6 +162,10 @@ Each entry says what changed, and one of:
   fast Escape is pressed.
 - **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
 
+- **Note. Elements with the same classes share them** (T1100; [lists.md](lists.md), "Equal class lists are
+  one"): a window of many elements holds less memory, and its first batch is applied in about half the time.
+  Nothing to change in an app. Build the native module again.
+
 - **Note. A list's records take a quarter of the memory** (T1145; [lists.md](lists.md), "What a record
   weighs"): 7 to 8 MB less in Files over 3,000 files, and a folder's rows are read faster. Nothing to change in
   an app. Records with the same fields share their names, so write `null` for a field one has not, and do
