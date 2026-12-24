@@ -241,8 +241,10 @@ def leave(work, rows, one=False):
             desk.end()
 
 
-def on_a_desk(work, record, body, offers=False):
+def on_a_desk(work, record, body, offers=False, without=()):
     record.put_back()
+    for gone in without:
+        os.remove(os.path.join(work, gone))
     desk = Desk(work, offers)
     runs = []
     try:
@@ -309,8 +311,6 @@ def run(work):
               {"launches": got, "is": desk.rects(), "coming": desk.coming()}, s)
 
     def nothing(desk, start):
-        # The session is there, and the desktop has nothing for it.
-        os.remove(os.path.join(work, "state", "windows.json"))
         s = start(args=("--open", folder))
         got = s.given(1)
         judge("nothing", s.kinds() == ["open"], {"launches": got}, s)
@@ -352,8 +352,10 @@ def run(work):
         body.__name__ = how
         return body
 
-    for body in (back, pressed, with_open, while_busy, never_answered, unknown, nothing, new_session):
+    for body in (back, pressed, with_open, while_busy, never_answered, unknown, new_session):
         on_a_desk(work, record, body)
+    # The session is there, and the desktop has no record to have windows for it from.
+    on_a_desk(work, record, nothing, without=("state/windows.json",))
     on_a_desk(work, record, running, offers=True)
     for how in ("silent", "gone"):
         on_a_desk(work, record, hostile(how))
