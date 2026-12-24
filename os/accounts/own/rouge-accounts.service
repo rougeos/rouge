@@ -53,8 +53,9 @@ RestrictRealtime=yes
 # the service opens everything in a folder with openat2 (spec 26 section 9).
 # userdb's 320 connection threads, the requests and their children.
 TasksMax=1024
-# Each password derivation takes up to 512 MiB (argon2id, spec 26 section
-# 4); the cap leaves room for several at once and bounds a runaway.
+# Each password derivation takes 512 MiB (argon2id, spec 26 section 4; an
+# older slot may take less); the cap leaves room for several at once and
+# bounds a runaway.
 MemoryMax=75%
 
 [Install]

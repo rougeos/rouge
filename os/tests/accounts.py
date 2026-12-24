@@ -387,6 +387,15 @@ def large_ok(ld):
     beyond = [r["partition_used"] - r["image_allocated"] for r in rounds]
     return beyond[1] - beyond[0] < LARGE_BOUNDS["leak_mib"] << 20
 
+# What a password's key slot has: passes, KiB, threads (os/accounts/src/luks.rs).
+PASSWORD_SLOT = ("12", "524288", "4")
+
+
+def password_slots(dump):
+    """These numbers of every argon2id slot in a luksDump."""
+    return re.findall(r"PBKDF:\s*argon2id\s+Time cost:\s*(\d+)\s+Memory:\s*(\d+)\s+Threads:\s*(\d+)", dump)
+
+
 def standard_folders_ok(sf):
     """O30: what the guest read of a new account (u1) and an older one (u2)."""
     new, old = sf.get("new", {}), sf.get("old", {})
@@ -435,8 +444,9 @@ def part_o():
                     "$(du -B1 $d/$u.home | cut -f1) $(lsattr $d/$u.home 2>/dev/null | cut -c1-22)\"; done; "
                     "getent passwd u1 u2; getent group u1 u2; id u1; id u2; id -Gn u1; id -Gn u2; "
                     "getent shadow u1 || echo 'u1: no shadow entry'; "
-                    "cryptsetup luksDump $d/u1.home | grep -E '^Version|^Label|^Subsystem|^  [0-9]+: (luks2|rouge-account)|PBKDF|Cipher:|Memory|Threads' ; "
                     "rouge-accounts list")
+    _, dump = b.run("cryptsetup luksDump /var/lib/rouge/homes/u1.home | grep -E '^Version|^Label|^Subsystem|"
+                    "^  [0-9]+: (luks2|rouge-account)|PBKDF|Cipher:|Time cost|Memory|Threads|Iterations'")
     users_ok = re.search(r"^u1:[^:]*:\d+:\d+:[^:]*:/home/u1:", out, re.M) and \
         re.search(r"^u2:[^:]*:\d+:\d+:[^:]*:/home/u2:", out, re.M)
     groups = [l for l in out.splitlines() if re.fullmatch(r"[\w ]+", l.strip() or "-")]
@@ -445,11 +455,14 @@ def part_o():
     sh_line = next((l for l in out.splitlines() if l.startswith("u1:") and l.count(":") >= 8), None)
     shadow_ok = "u1: no shadow entry" in out or (sh_line is not None and sh_line.split(":")[1][:1] in ("!", "*"))
     record("O2", "Create two users through the service; the system knows them through userdb",
-           "each folder is a LUKS2 image with btrfs inside; its root holds exactly apps, config and user "
+           "each folder is a LUKS2 image with btrfs inside, its password slot and its volume key's digest with the fixed "
+           "numbers (T1135); its root holds exactly apps, config and user "
            "(spec 04 section 1.1, D25); getent and id know both users from the service (userdb), u1 in wheel "
            "(administrator) and u2 not; no usable password hash in the shadow database (locked or absent)",
-           ok and bool(users_ok) and wheel_ok and shadow_ok,
-           json.dumps(res, indent=1) + f"\nusers {bool(users_ok)} wheel {wheel_ok} shadow {shadow_ok}\n" + out)
+           ok and bool(users_ok) and wheel_ok and shadow_ok and password_slots(dump) == [PASSWORD_SLOT]
+           # The recovery key's slot and the volume key's digest.
+           and re.findall(r"Iterations:\s*(\d+)", dump) == ["1000", "1000"],
+           json.dumps(res, indent=1) + f"\nusers {bool(users_ok)} wheel {wheel_ok} shadow {shadow_ok}\n" + out + "\n" + dump)
 
     b.ag("prep", "u1", "in")
     sf = b.ag("standardfolders", "u1", "u2")["result"]
@@ -503,11 +516,13 @@ def part_o():
     a_last = b.ag_raw("rouge-accounts admin u1 off")
     rc, before = b.run("sha256sum /var/lib/rouge/area/accounts/key; cat /etc/machine-id; "
                        "rouge-accounts list")
-    ok = p.get("ok") and '"ok":true' in a_on and '"ok":true' in a_off and "last administrator" in a_last
+    _, slots = b.run("cryptsetup luksDump /var/lib/rouge/homes/u1.home | grep -E 'PBKDF|Time cost|Memory|Threads'")
+    ok = p.get("ok") and '"ok":true' in a_on and '"ok":true' in a_off and "last administrator" in a_last \
+        and password_slots(slots) == [PASSWORD_SLOT]
     record("O4", "Change a password (without the recovery key); mark an account administrator and back",
-           "passwd succeeds with the current password only; admin on and off succeed; demoting the last "
-           "administrator is refused (D131)",
-           ok, json.dumps(p)[:800] + "\n" + a_on + "\n" + a_off + "\n" + a_last)
+           "passwd succeeds with the current password only, and its slot has the fixed numbers (T1135); admin on and "
+           "off succeed; demoting the last administrator is refused (D131)",
+           ok, json.dumps(p)[:800] + "\n" + slots + "\n" + a_on + "\n" + a_off + "\n" + a_last)
 
     b.poweroff()
     b.boot()

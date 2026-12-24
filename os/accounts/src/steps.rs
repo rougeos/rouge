@@ -123,7 +123,7 @@ pub fn authenticate(rec: &Record, keys: &dyn Keys, secret: &[u8]) -> Res<(u32, V
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kdf {
-    /// argon2id, about a second.
+    /// argon2id with the fixed numbers of luks.rs, about a second.
     Password,
     /// PBKDF2 at the minimum: the secret is 256 random bits.
     Recovery,
