@@ -48,27 +48,19 @@ launcher in one program):
 
 A key that comes in the very frame of the closing waits for the next one: 33 ms.
 
-On two machines with a graphics card and a screen of 60 Hz, one frame 16.7 ms (M, 2026-12-24, with
+On a laptop with a screen of 60 Hz, one frame 16.7 ms (M, 2026-12-24, with
 `kit/tests/bench/launcher_lab.py`, before the icons were read ahead, "Kept warm"). The median, the 95th
 percentile and the most, in ms:
 
 | | 40 apps | 500 apps |
 | --- | --- | --- |
-| A laptop: from the key to the refresh that shows it, 30 times | 26, 32, 32 | 25, 33, 35 |
+| From the key to the refresh that shows it, 30 times | 26, 32, 32 | 25, 33, 35 |
 | From the first letter to its last change, 16 times | 73, 154, 154 | 139, 157, 157 |
 | From a later letter to its last change, 53 times | 33, 67, 132 | 32, 149, 149 |
 | The program's memory at rest | 124 MB | 134 MB |
-| A desktop machine: from the key to the driver's answer, 30 times | 2.6, 2.9, 5.5 | 1.8, 2.1, 4.4 |
-| From the first letter to its last change, 16 times | 42, 106, 106 | 101, 115, 115 |
-| From a later letter to its last change, 53 times | 4, 65, 98 | 3, 99, 112 |
-| The program's memory at rest | 138 MB | 159 MB |
 
 - **The last change after a letter is an icon,** not a result. On a hosted runner the names came once, at 37 to
-  47 ms, and the icons one by one until 155 to 203 (gh-51530335653). Both machines' times fit that.
-- **The second machine's driver answers the first change after a pause at once,** and only the next one at
-  the refresh. The refresh that shows the panel comes 1 to 16 ms after that answer, 8 at the median. So it is
-  on the screen in about 10 ms, 22 at the most: worked out from the two, not measured.
-
+  47 ms, and the icons one by one until 155 to 203 (gh-51530335653). The laptop's times fit that.
 - **A single late time here can be the bar's clock,** which changes at each minute's start: a letter typed 50 ms
   before that has its last change after 104 to 108 ms instead of 57 (M, gh-51538178710: hosted). The script took
   that frame for the letter's. It now types none so near to a minute's start.
