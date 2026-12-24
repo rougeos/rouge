@@ -49,7 +49,8 @@ const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", ca
 async function session(t, useController = useAppAccess, readerCount = 0) {
   const calls = [];
   function call(method, parameters, { signal, onProgress }) {
-    if (method === appsService.watch || method === appsService.install || method === appsService.remove || method === appsService.cancel) {
+    if (method === appsService.watch || method === appsService.install || method === appsService.update ||
+        method === appsService.remove || method === appsService.cancel) {
       assert.equal(useController, useStoreActions);
       if (method !== appsService.watch) assert.equal(onProgress, undefined);
       else assert.deepEqual(parameters, {});
@@ -778,6 +779,7 @@ async function installedPage(t, row, selection = { id }) {
   await s.select(selection);
   await s.calls[0].answer(row);
   assert.equal(s.current.remove, undefined);
+  assert.equal(s.current.update, undefined);
   await s.calls[1].progress(snapshot());
   return s;
 }
@@ -938,6 +940,154 @@ test("a source-less no-change Remove still reconciles the acknowledged job and r
   assert.equal(s.current.remove, undefined);
   assert.equal(s.current.install, undefined);
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "Remove", "List", "Access"]);
+});
+
+const updatable = { ...account, update: true, update_missing: undefined };
+const currentList = { ...available, apps: [updatable] };
+const updating = { ...selectedJob, kind: "update" };
+
+test("Update needs a complete account set, known system inventory and enabled sources for every branch", async t => {
+  const s = await installedPage(t, { ...available, apps: [{ ...updatable, place: "image" }] });
+  assert.equal(s.current.update, undefined);
+  for (const change of [
+    { apps: [{ ...updatable, others: undefined }] },
+    { apps: [{ ...updatable, others: [{ ...beta, installation: undefined }] }] },
+    { apps: [updatable, account] },
+    { apps: [account] },
+    { apps: [{ ...updatable, update: false }] },
+    { image_apps: undefined }, { image_apps: "not-known" },
+    { sources: [source] },
+    { sources: [source, { ...source, name: "second", state: "off" }] },
+    { sources: [{ ...source, state: "off" }, available.sources[1]] },
+  ]) {
+    await act(s.current.store.reload);
+    await s.calls.at(-1).answer({ ...currentList, ...change });
+    assert.equal(s.current.update, undefined);
+  }
+  assert.equal(typeof s.current.remove, "function");
+  assert.ok(s.calls.every(c => ["List", "Watch", "Access"].includes(c.method)));
+});
+
+test("Update retires on a different source, a contradictory report, a reload and incoming work", async t => {
+  const s = await installedPage(t, currentList);
+  const first = s.current.update;
+  await s.select({ id, offer: { source: "second" } });
+  assert.equal(s.current.update, undefined);
+  await s.select(page);
+  await act(first);
+  await s.calls.at(-1).finish({ kind: "failed", error: "com.rougeos.Apps.SourceOff", parameters: {} });
+  assert.equal(s.current.update, undefined);
+  assert.equal(typeof s.current.remove, "function");
+  await s.select({ id });
+  await s.calls[2].answer({ ...account, commit: "replacement", access: empty });
+  assert.equal(s.current.update, undefined);
+  await act(s.current.store.reload);
+  await s.calls.at(-1).answer(currentList);
+  const beforeReload = s.current.update;
+  await act(() => { s.current.store.reload(); beforeReload(); });
+  await s.calls.at(-1).answer(currentList);
+  const beforeJob = s.current.update;
+  await act(() => {
+    s.calls[1].deliver(snapshot({ ...updating, by: "itself", source: "second" }));
+    beforeJob();
+  });
+  assert.equal(s.current.update, undefined);
+  await s.calls[1].progress(snapshot());
+  await act(() => { beforeJob(); beforeReload(); });
+  assert.equal(typeof s.current.update, "function");
+  assert.ok(!s.calls.some(c => c.method === "Update"));
+});
+
+test("Update and Remove exclude one another even when Look has the installed commit", async t => {
+  for (const method of ["Update", "Remove"]) {
+    const s = await installedPage(t, currentList, { id, offer: { source: account.source } });
+    await s.calls[2].answer({ ...listing, can: "AlreadyInstalled", commit: account.commit });
+    const { update, remove } = s.current;
+    const [first, other] = method === "Update" ? [update, remove] : [remove, update];
+    await act(() => { first(); other(); first(); });
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", method]);
+    assert.deepEqual(s.calls.at(-1).parameters, { id, installations: ["stable-id", "beta-id"] });
+    assert.equal(s.current.request.kind, method.toLowerCase());
+    assert.equal(s.current.update, undefined);
+    assert.equal(s.current.remove, undefined);
+    await s.unmount();
+  }
+});
+
+test("Update uses the refreshed List for the next launch and running copies, even with an older job retained", async t => {
+  const s = await installedPage(t, currentList, page);
+  await s.calls[2].answer({ ...listing, can: "AlreadyInstalled" });
+  await act(s.current.update);
+  await s.calls.at(-1).answer({ job: updating.job });
+  await s.calls[1].progress(snapshot(updating));
+  assert.equal(s.current.cancel, undefined);
+  await s.calls[1].progress(snapshot({ ...updating, step: "done", changed: true, restart: true }));
+  const latest = { commit: "newest", version: "2", count: 1 };
+  const older = { commit: "old", version: "2", count: 2 };
+  const staged = { ...updatable, commit: latest.commit, version: latest.version, update: false, restart: true, open: [latest, older] };
+  await s.calls.at(-1).answer({ ...available, apps: [staged] });
+  const copy = s.current.store.page.installed;
+  assert.equal(copy.commit, "newest");
+  assert.deepEqual(copy.needsRestart, { kind: "value", value: true });
+  assert.deepEqual(copy.openBuilds.value.map(b => [b.commit.value, b.version.value, b.count]), [["newest", "2", 1], ["old", "2", 2]]);
+  assert.equal(s.current.update, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "Update", "List", "Access"]);
+  await act(s.current.store.rereadLocal);
+  await s.calls.at(-1).answer({ ...available, apps: [{ ...staged, open: undefined, restart: undefined }] });
+  assert.equal(s.current.store.page.installed.needsRestart.kind, "missing");
+  assert.equal(s.current.store.page.installed.openBuilds.kind, "missing");
+  await act(s.current.store.rereadLocal);
+  await s.calls.at(-1).answer({ ...available, apps: [{ ...staged, open: [latest], restart: false }] });
+  const running = s.current.store.page.installed;
+  assert.equal(running.openBuilds.value[0].commit.value, running.commit);
+  assert.deepEqual(running.needsRestart, { kind: "value", value: false });
+  assert.equal(s.current.job.needsRestart, true);
+});
+
+test("a source or installation refusal withdraws Update until a local reread", async t => {
+  for (const error of ["SourceOff", "UnknownSource", "InImage", "NotInstalled"]) {
+    const s = await installedPage(t, currentList);
+    await act(s.current.update);
+    await s.calls.at(-1).finish({ kind: "failed", error: "com.rougeos.Apps." + error, parameters: {} });
+    assert.equal(s.current.update, undefined);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Update", "List"]);
+    await s.unmount();
+  }
+});
+
+test("a replaced branch, lost Update or failed job needs a fresh local reading and deliberate retry", async t => {
+  for (const outcome of ["Changed", "unknown", "failed", "unchanged"]) {
+    const s = await installedPage(t, currentList);
+    const old = s.current.update;
+    await act(old);
+    const write = s.calls.at(-1);
+    if (outcome === "Changed") {
+      await write.finish({ kind: "failed", error: "com.rougeos.Apps.Changed", parameters: {} });
+    } else if (outcome === "unknown") {
+      await write.finish({ kind: "unknown", reason: "closed" });
+      assert.equal(s.current.update, undefined);
+      await s.calls.at(-1).answer(snapshot());
+    } else {
+      const result = outcome === "failed" ? { step: "failed", error: "Offline" } : { step: "done", changed: false, restart: false };
+      await s.calls[1].progress(snapshot({ ...updating, ...result }));
+      await write.answer({ job: updating.job });
+    }
+    assert.equal(s.current.update, undefined);
+    const replaced = { ...updatable, others: [{ ...beta, installation: "replacement" }] };
+    await s.calls.at(-1).answer({ ...available, apps: [replaced] });
+    await act(old);
+    if (outcome === "failed") assert.equal(s.current.job.error, "Offline");
+    if (outcome === "unchanged") assert.equal(s.current.job.hasChanged, false);
+    if (outcome === "unknown") assert.equal(s.current.request.reply.kind, "unknown");
+    if (outcome === "Changed") assert.equal(s.current.request.reply.error, "com.rougeos.Apps.Changed");
+    assert.deepEqual(s.calls.map(c => c.method), [
+      "List", "Watch", "Access", "Update", ...(outcome === "unknown" ? ["Watch"] : []), "List", "Access",
+    ]);
+    await act(s.current.update);
+    assert.deepEqual(s.calls.filter(c => c.method === "Update").map(c => c.parameters.installations),
+      [["stable-id", "beta-id"], ["stable-id", "replacement"]]);
+    await s.unmount();
+  }
 });
 
 test("an empty inventory distinguishes known absence, incomplete coverage and a failed reread", async t => {

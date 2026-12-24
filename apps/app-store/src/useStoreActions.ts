@@ -7,7 +7,7 @@ import type { StoreInventoryController } from "./useStoreInventory.ts";
 import { useStoreJobs } from "./useStoreJobs.ts";
 
 interface Request {
-  readonly kind: "install" | "remove";
+  readonly kind: "install" | "update" | "remove";
   readonly build: Pick<OfferedApp, "id" | "source" | "commit">;
   readonly reply: { readonly kind: "sending" } | ServiceResult<{ readonly job: string }>;
   /** An answer to Cancel says nothing about the outcome of the job. */
@@ -16,11 +16,13 @@ interface Request {
 }
 
 export interface StoreActionsController {
-  /** The last request for this app, with the source and build it named. */
+  /** The last request for this app, with the build shown at the press. */
   readonly request: Request | undefined;
-  /** Only the exact job acknowledged by the service, while retained. */
+  /** The acknowledged job, while retained. Its restart flag is from completion.
+   *  For what is running now, use page.installed.openBuilds and needsRestart. */
   readonly job: AppJob | undefined;
   readonly install: (() => void) | undefined;
+  readonly update: (() => void) | undefined;
   readonly remove: (() => void) | undefined;
   readonly cancel: (() => void) | undefined;
 }
@@ -42,7 +44,7 @@ export const useStoreActions = controller(function useStoreActions(
   const isCurrent = page?.isCurrent;
   const [requests, setRequests] = useState(new Map<string, Request & { reading: object }>());
   // Cancel can return after the job ends or another press for the same build.
-  const update = useCallback((request: Request, change: Partial<Pick<Request, "cancelReply" | "isPending">>) => {
+  const revise = useCallback((request: Request, change: Partial<Pick<Request, "cancelReply" | "isPending">>) => {
     setRequests(previous => {
       const latest = previous.get(request.build.id);
       if (latest?.build !== request.build) return previous;
@@ -69,7 +71,7 @@ export const useStoreActions = controller(function useStoreActions(
   useEffect(() => {
     if (!request?.isPending || request.reply.kind === "sending" || !isCurrent?.()) return;
     const finish = () => {
-      update(request, { isPending: false });
+      revise(request, { isPending: false });
       rereadLocal();
     };
     if (request.reply.kind === "unknown" || isMissing) {
@@ -86,29 +88,32 @@ export const useStoreActions = controller(function useStoreActions(
     }
     // Watch can report the end before the start call answers.
     if (!jobId || (job && finished(job))) finish();
-  }, [request, jobId, job, isBusy, isMissing, source, call, rereadLocal, isCurrent, update]);
+  }, [request, jobId, job, isBusy, isMissing, source, call, rereadLocal, isCurrent, revise]);
 
-  const ready = useRef<(() => void) | undefined>(undefined);
-  const take = (action: () => void) => {
+  // Taking either Update or Remove must also retire the other action
+  // before React renders the pending request.
+  const ready = useRef<StoreActionsController | undefined>(undefined);
+  const take = () => {
     const signal = lifetime.current?.signal;
-    if (ready.current !== action || !isCurrent?.() || current(source) !== jobs || !signal || signal.aborted) return;
+    if (ready.current !== actions || !isCurrent?.() || current(source) !== jobs || !signal || signal.aborted) return;
     ready.current = undefined;
     return signal;
   };
-  function start(action: () => void, app: Request["build"],
-    operation: { kind: "install" } | { kind: "remove"; installations: readonly string[] }) {
-    const signal = take(action);
+  function start(app: Request["build"],
+    operation: { kind: "install" } | { kind: "update" | "remove"; installations: readonly string[] }) {
+    const signal = take();
     if (!signal) return;
     const { kind } = operation;
     const build = { id: app.id, source: app.source, commit: app.commit };
     setRequests(previous => new Map(previous).set(build.id, { kind, build, reading, reply: { kind: "sending" }, isPending: true }));
     const result = operation.kind === "install" ? call(appsService.install, build, { signal }) :
-      call(appsService.remove, { id: build.id, installations: operation.installations }, { signal });
+      call(appsService[operation.kind], { id: build.id, installations: operation.installations }, { signal });
     void result.then(reply => {
       if (signal.aborted) return;
       const error = reply.kind === "failed" && appsServiceError(reply.error);
       const isPending = reply.kind === "done" || reply.kind === "unknown" || error === "Changed" ||
-        (kind === "remove" && (error === "InImage" || error === "NotInstalled"));
+        (kind !== "install" && (error === "InImage" || error === "NotInstalled")) ||
+        (kind === "update" && (error === "SourceOff" || error === "UnknownSource"));
       setRequests(previous => new Map(previous).set(build.id, { kind, build, reading, reply, isPending }));
     });
   }
@@ -116,9 +121,7 @@ export const useStoreActions = controller(function useStoreActions(
   const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
   const canStart = !request?.isPending && !isBusy;
   const canInstall = canStart && inventory?.imageApps === "known" && page?.source?.isOn && !page.installed && offer?.can === "yes";
-  const install = canInstall ? function install() {
-    start(install, offer, { kind: "install" });
-  } : undefined;
+  const install = canInstall ? () => start(offer, { kind: "install" }) : undefined;
 
   // The account copy can be removed even if the system inventory is
   // incomplete or the source is off. Never take just one of its branches.
@@ -129,9 +132,16 @@ export const useStoreActions = controller(function useStoreActions(
   const installations = canStart && !hasChanged && copy?.place === "account" && copy.source && copy.commit &&
     (!page.selection.offer || page.selection.offer.source === copy.source) &&
     (!offer || offer.can === "AlreadyInstalled" || offer.can === "not-known") ? installationsOf(copy) : undefined;
-  const remove = copy && installations ? function remove() {
-    start(remove, copy, { kind: "remove", installations });
-  } : undefined;
+  const remove = copy && installations ? () => start(copy, { kind: "remove", installations }) : undefined;
+
+  // List decides whether there is an update, even at the same commit.
+  // The service picks the newest build for each installed branch.
+  const lookError = page?.offered?.kind === "failed" && appsServiceError(page.offered.error);
+  const canUpdate = installations && inventory?.imageApps === "known" && copy?.hasUpdate.kind === "value" &&
+    copy.hasUpdate.value && lookError !== "SourceOff" && lookError !== "UnknownSource" &&
+    copy.otherBranches.kind === "value" && [copy, ...copy.otherBranches.value].every(branch =>
+      inventory.sources.some(source => source.name === branch.source && source.isOn));
+  const update = canUpdate ? () => start(copy, { kind: "update", installations }) : undefined;
 
   const commit = page?.selection.offer?.commit ?? offer?.commit;
   const canCancel = request?.kind === "install" && request.isPending &&
@@ -140,17 +150,18 @@ export const useStoreActions = controller(function useStoreActions(
     job.source === request.build.source && page?.source?.name === job.source &&
     page.offered?.kind !== "changed" && (commit === undefined || commit === request.build.commit) &&
     (job.step === "waiting" || job.step === "preparing" || job.step === "downloading");
-  const cancel = canCancel ? function cancel() {
-    const signal = take(cancel);
+  const cancel = canCancel ? () => {
+    const signal = take();
     if (!signal) return;
-    update(request, { cancelReply: { kind: "sending" } });
+    revise(request, { cancelReply: { kind: "sending" } });
     void call(appsService.cancel, { job: job.job }, { signal }).then(cancelReply => {
-      if (!signal.aborted) update(request, { cancelReply });
+      if (!signal.aborted) revise(request, { cancelReply });
     });
   } : undefined;
+  const actions = { request, job, install, update, remove, cancel };
   useLayoutEffect(() => {
-    ready.current = install ?? remove ?? cancel;
+    ready.current = actions;
     return () => { ready.current = undefined; };
-  }, [install, remove, cancel]);
-  return { request, job, install, remove, cancel };
+  });
+  return actions;
 });
