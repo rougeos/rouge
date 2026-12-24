@@ -73,6 +73,8 @@ unit)
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
   # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
+  # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
+  stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
   # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
   # (tests/ci/locks.py; T570).
   stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
