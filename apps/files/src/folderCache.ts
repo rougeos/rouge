@@ -962,7 +962,8 @@ export class FolderCache {
   // A thumbnail reader only borrows the file. Even after cancellation it
   // keeps the file until it finishes. Never publish pixels for an old row.
   async readThumbnail<T>(
-    path: string, entry: FolderEntry, signal: AbortSignal, read: (file: OpenFile) => Promise<T | undefined>,
+    path: string, entry: FolderEntry, signal: AbortSignal,
+    read: (file: OpenFile, facts: FileFacts) => Promise<T | undefined>,
   ): Promise<T | StaleListing | undefined> {
     const source = await this.preview(path, entry, signal, "thumbnail");
     if ("kind" in source) {
@@ -970,7 +971,7 @@ export class FolderCache {
     }
     try {
       signal.throwIfAborted();
-      const picture = await read(source.file);
+      const picture = await read(source.file, source.facts);
       return picture === undefined ? undefined : await source.recheck() ?? picture;
     } finally {
       await source.file.close();
@@ -1081,7 +1082,7 @@ export class FolderCache {
       }
       return check();
     };
-    return { file, recheck };
+    return { file, facts, recheck };
   }
 
   // A window may open in the same turn as a rename, before the watch fires.

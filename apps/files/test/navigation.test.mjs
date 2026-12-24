@@ -64,7 +64,10 @@ await build({
           export function Files({ onVisit }) {
             const view = useWindowState();
             const navigation = useNavigation(view, onVisit);
-            host.browser = { ...view, ...navigation, sidebar: useSidebar(), snapshot: useFolder(view.state.path).snapshot };
+            const sidebar = useSidebar();
+            const { snapshot } = useFolder(view.state.path);
+            host.browser = { ...view, ...navigation, sidebar, snapshot,
+              openFolder: key => navigation.openFolder(key, snapshot) };
             return null;
           }
         `,
