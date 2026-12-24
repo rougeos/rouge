@@ -557,6 +557,11 @@ def signals(work, side):
         judge(f"{at}.shown", [k for k in told() if k[1] == "shown"] == [["a", "shown"], ["b", "shown"]]
               and shown["a"]["ms"] < asked < shown["b"]["ms"] < now and all(abs(e["at"] - e["ms"]) < 1000 for e in shown.values()), {"told": s.events("signal"), "asked": asked}, s)
 
+        if side.name == "ours":
+            # The press on its menu is to reach `a`, which `b` opened over.
+            side.apart(s)
+            s.focus("b")
+            time.sleep(QUIET_S)
         n = len(told())
         s.focus("a")
         wait_for(lambda: ["a", "focus"] in told(n), 3, 0.02)
