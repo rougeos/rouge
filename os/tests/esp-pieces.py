@@ -61,7 +61,6 @@ FOLDER = "rouge-test"
 # writes it.
 CUT_FOLDER = "rouge-cut"
 BUNDLE_SIZE = 14 << 20
-REGISTRY = "10.0.2.2:5000"
 UNITS = ("rouge-esp-pieces.service", "rouge-esp-pieces-confirm.service")
 
 # The test's selector, in the images (see this file's header).
@@ -261,9 +260,10 @@ def lines(text):
 
 
 def switch(v, tag):
+    registry = f"10.0.2.2:{A.port}"
     v.run("mkdir -p /etc/containers/registries.conf.d && printf '[[registry]]\\nlocation = \"%s\"\\n"
-          f"insecure = true\\n' {REGISTRY} > /etc/containers/registries.conf.d/50-rouge-test.conf")
-    rc, out = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -4; echo rc=${{PIPESTATUS[0]}}",
+          f"insecure = true\\n' {registry} > /etc/containers/registries.conf.d/50-rouge-test.conf")
+    rc, out = v.run(f"bootc switch {registry}/rouge-test:{tag} 2>&1 | tail -4; echo rc=${{PIPESTATUS[0]}}",
                     timeout=1800)
     return "rc=0" in out, out
 
@@ -506,6 +506,7 @@ def main():
     ap.add_argument("--only", default="EC")
     ap.add_argument("--seed", type=int, default=int(time.time()))
     ap.add_argument("--work-dir", default="/var/tmp")
+    ap.add_argument("--port", type=int, default=5000, help="the registry's (a Mac has 5000 taken)")
     A = ap.parse_args()
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-esp-", dir=A.work_dir)
@@ -518,7 +519,7 @@ def main():
             ap.error("--code and --vars without --keys")
         A.vars_template = A.vars
     reg = subprocess.Popen([sys.executable, os.path.join(HERE, "oci-registry.py"), "--layout", A.layout,
-                            "--port", "5000", "--log", os.path.join(A.out, "registry-log.jsonl")])
+                            "--port", str(A.port), "--log", os.path.join(A.out, "registry-log.jsonl")])
     try:
         time.sleep(1)
         if "E" in A.only:
