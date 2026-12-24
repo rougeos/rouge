@@ -1030,7 +1030,7 @@ shares no build with the renderer.
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
 - **When a client may draw again** (T609). Frame callbacks go out when a frame's pass begins, before
-  anything of it is composed, so a client draws its next frame while the compositor draws this one,
+  anything of it is composed (where the pass waits, below, at the refresh), so a client draws its next frame while the compositor draws this one,
   and its callback does not tell how long that takes (a blur behind another's window). A surface that
   a frame uncovers gets its callback one refresh after that frame's pass began. The presentation time
   is the hardware's; where there is none (a virtual screen, the headless one) it is when the pass
@@ -1055,6 +1055,46 @@ shares no build with the renderer.
   that much earlier; one that needs more than what is left of the refresh misses far fewer. Only a
   window that is drawing all the time waits for callbacks: one at rest draws at once on a press,
   before and after alike.
+- **A pass draws as late as its own work allows** (T1390, `src/pace.rs`). A pass that drew at the
+  refresh had nothing of what a client draws in answer to it, and that came to the screen a whole
+  refresh later than it could. So the refresh and the pass come apart. At the refresh the clients are
+  told that they may draw. The pass draws later: before the next refresh by what a pass may take,
+  with 2 ms to spare, in eighths of a refresh.
+  - What a pass may take is the longest of the last 120 that drew, the card's work included, but for
+    the single longest: a window that opens costs one long pass, and counted it would take the wait
+    away for two seconds.
+  - At once, as before: at rest, with no time of the screen's own, before 8 passes are measured, and
+    where passes are so long that nothing could be left to wait for. What is asked for after the
+    planned instant is drawn at once too.
+  - A picture that came a refresh late for having waited makes every pass draw at once for 1 s. Where
+    that happens again soon after, for twice as long each time, up to 60 s, with 1 ms more to spare.
+  - What the wait tells a client (the point of T609): by trying when a commit still makes a refresh
+    it can find the instant, and so what a pass may take, to within an eighth of a refresh (2.1 ms at
+    60 Hz). Without the rounding it could find it as finely as it can time its own commits. It is the
+    longest pass but one, of others' windows too.
+  - The control socket's frame log says `waited`, `late`, `pace_wakes`, `worst_us`, `wait_us` and
+    `whole` (the last passes' time, the card's work included).
+  - Measured on the headless screen with refreshes of its own (`ROUGE_COMPOSITOR_TEST_FLIPS`, the
+    check `late_pass`), pixman on a hosted arm64 runner, 60 Hz, 10 s a row, one run, one window that
+    changes at each refresh, `ROUGE_COMPOSITOR_TEST_DRAW_MS`; press to screen is 100 presses at
+    times of no rule (a fixed interval falls into step with the passes and measures that):
+
+  | The compositor draws for | The client draws for | Refreshes missed of 600, before / with | Press to screen, mean ms, before / with |
+  | --- | --- | --- | --- |
+  | nothing | 4 ms | none / none | 42 / 25 |
+  | nothing | 10 ms | none / none | 42 / 25 |
+  | nothing | 14 ms | none / 1 | 41 / 26 |
+  | 3 ms | 4 ms | none / 1 | 42 / 28 |
+  | 3 ms | 10 ms | none / 3 | 42 / 24 |
+  | 3 ms | 14 ms | none / none | 42 / 41 |
+  | 8 ms | 4 ms | none / none | 43 / 25 |
+  | 8 ms | 10 ms | none / none | 42 / 41 |
+  | 8 ms | 14 ms | none / none | 41 / 41 |
+  | 14 ms | any | none / none | 40 to 42 / 41 |
+
+    A client that needs more than what is left after the wait is told late in some refreshes and not
+    in others, and can lose a few. The real machines have not been measured, and the 2 ms are a guess
+    until they have.
 - **The pointer.** Our vector set when there is a painter (above, and
   [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
   every shape a client names. A client's own cursor surface is drawn instead when it sets one, if

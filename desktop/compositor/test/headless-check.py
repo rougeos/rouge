@@ -3491,6 +3491,110 @@ def callback_times(renderer, target, work):
         listener.close()
 
 
+def late_pass(renderer, target, work):
+    """T1390: an app that draws in answer to a refresh is on the screen at the
+    next one, also beside a window that moves: the compositor's pass waits for
+    it. With the screen's refreshes of its own (ROUGE_COMPOSITOR_TEST_FLIPS):
+    a frame is shown at the refresh after its pass, and said to be shown then.
+    A pass that is too late for having waited brings the early start back, and
+    at rest nothing is drawn or woken."""
+    rt = os.path.join(work, renderer + "-late-pass")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-late-pass",
+                                 {"ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    moving, a = None, None
+    frames = lambda: ask(ctl, {"cmd": "frames"})["frames"]
+    middle = lambda v: sorted(v)[len(v) // 2]
+
+    def paced(ms):
+        """The client answers each callback in 4 ms for `ms`: for each frame,
+        how long after its callback it was shown; and how long after the frame
+        before was shown it got that callback."""
+        got = json.loads(a(f"pace {ms} 4", 30))
+        told, shown = got["told"], got["shown"]
+        # (The first frame answers no callback.)
+        return ([s - t for t, s in zip(told[1:], shown[1:]) if s], [t - s for t, s in zip(told[1:], shown) if s],
+                sum(s is None for s in shown))
+
+    def missed(ms, before=None):
+        """While the client paces, or since `before`: pictures whose pass had
+        waited, and those of them that were too late."""
+        before = before or frames()
+        paced(ms)
+        now = frames()
+        return now["waited"] - before["waited"], now["late"] - before["late"]
+
+    def draw_for(ms):
+        ask(ctl, {"cmd": "test_draw_time", "ms": ms})
+
+    def passes_wait():
+        """The start's long passes (cold shaders) are forgotten, and a pass
+        waits as long as short ones let it."""
+        return wait_for(lambda: (frames()["wait_us"] or 0) >= 8000, 15)
+
+    try:
+        # (Larger than the client's window, which is placed over its middle.)
+        moving = subprocess.Popen([os.path.join(target, "examples", "test-client"), "600", "400", "336699", "moving", "animate"],
+                                  env=cenv, stdout=subprocess.DEVNULL)
+        wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
+        a = Probe(target, cenv)
+        a("toplevel 200 150 3355aa")
+        drawn = frames()["drawn"]
+        time.sleep(0.5)
+        drawn = frames()["drawn"] - drawn
+        check(drawn >= 20, f"{renderer}: the other window moves, not covered: {drawn} frames in half a second (T1390)")
+        check(passes_wait(), f"{renderer}: with the start's passes forgotten, a pass waits 8 ms or more after a refresh: {frames()['wait_us']} us (T1390)")
+        after, told, unshown = paced(3000)
+        f = frames()
+        took = sorted(us / 1000 for _, us in f["whole"])
+        print(f"    passes: the middle of the last {len(took)} took {middle(took):.1f} ms, the longest {took[-1]:.1f}; "
+              f"{f['waited']} had waited, {f['late']} too late, {f['pace_wakes']} wake-ups, of {f['drawn']} frames; "
+              f"the longest remembered {f['worst_us'] / 1000:.1f} ms, so a pass waits {(f['wait_us'] or 0) / 1000:.1f} ms after a refresh", flush=True)
+        half, late = middle(after), sum(d > 25 for d in after)
+        check(len(after) >= 60 and half < 25,
+              f"{renderer}: beside a window that moves, an app that answers in 4 ms is on the screen at the next refresh: "
+              f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
+        check(abs(middle(told)) < 3, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
+        check(unshown <= 1, f"{renderer}: and its frames are not drawn over before they are shown, but for one as it begins: {unshown} were not (T1390)")
+        # A pass that is suddenly long, and every one after it.
+        passes_wait()
+        before = frames()
+        draw_for(6)
+        waited, late = missed(500, before)
+        check(late == 1 and waited <= 3,
+              f"{renderer}: a pass suddenly 6 ms long is too late once, and the passes after it draw at once: "
+              f"{late} too late, {waited} that had waited (T1390)")
+        time.sleep(1.2)
+        waited, late = missed(1500)
+        check(waited >= 30 and late <= 2,
+              f"{renderer}: after a second they wait again, by what a pass now takes: {waited} that had waited, {late} too late (T1390)")
+        # A computer whose every pass takes most of a refresh: no waiting.
+        draw_for(14)
+        missed(500)
+        waited, late = missed(1000)
+        check(waited == 0 and late == 0,
+              f"{renderer}: where a pass takes 14 ms no pass waits: {waited} that had, {late} too late (T1390)")
+        draw_for(0)
+        moving.terminate()
+        moving.wait(5)
+        time.sleep(0.5)
+        keys = ("drawn", "empty", "pace_wakes", "overdue_wakes")
+        before = frames()
+        time.sleep(1.0)
+        now = frames()
+        rose = {k: now[k] - before[k] for k in keys if now[k] != before[k]}
+        check(before["pace_wakes"] > 0 and not rose,
+              f"{renderer}: at rest nothing is drawn or woken for a second: {rose or 'nothing'}, "
+              f"after {before['pace_wakes']} wake-ups of passes that waited (T1390)")
+    finally:
+        if moving:
+            moving.terminate()
+            moving.wait(5)
+        if a:
+            a.close()
+        stop(comp, log)
+
+
 def cascade(renderer, target, work):
     """New windows cascade from the centre by the first step no open
     window holds: a closed window frees its step."""
@@ -23217,6 +23321,7 @@ STEP_SECONDS = {
     # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
     "drag_picture": (40, 40),
     "callback_times": (4, 4),
+    "late_pass": (16, 16),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
     "nobody_there": (17, 17),
@@ -23354,7 +23459,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
+    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
