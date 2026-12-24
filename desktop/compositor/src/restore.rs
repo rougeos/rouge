@@ -6,8 +6,13 @@
 //! its order, and has it all written, for the last time as the session ends.
 //!
 //! - **The record is waited for** `FIRST` before the first picture. One that comes
-//!   later gives its places, and its windows are set aside: nothing comes back into
-//!   the middle of what the person has begun.
+//!   later is as good, for `LATE` and as long as the person has done nothing: no
+//!   window is open, and no key or button asked for anything. After that it gives its
+//!   places, and its windows are set aside: nothing comes back into the middle of what
+//!   the person has begun. If the session ends before it is read, it stays as it was.
+//! - **Not before the session is in front** once, with its input devices open
+//!   (udev.rs): after a sign-in it starts behind the sign-in screen. That is also when
+//!   it is seen whether Shift is held, which sets aside all of it, at a sign-in alone.
 //! - **Who an app is** is taken as its window shows (apps.rs, `Which`), and stays
 //!   so. A program that is no installed app's is not started again. Whether an app
 //!   can be started is the desktop's program's to find out.
@@ -19,15 +24,20 @@
 //! - **The keyboard** goes to the one that had it and to no other, if nobody has it
 //!   and the person has not gone elsewhere (a button pressed, or a key that asks for
 //!   something), and only with no key down. Under the lock (lock.rs) it has it as
-//!   that opens. No window that comes back asks for attention. What the person's own press opened comes forward as ever.
-//! - **An end that is told** (ending.rs): what is open is written there and then,
-//!   and whoever told it is answered once it is on the disk. From then on nothing
-//!   changes in it, whatever goes, and no app is started. If the compositor is still
-//!   there `STAYS` after a word that cannot be taken back, it goes on, and sets aside
-//!   the windows that went meanwhile.
+//!   that opens. No window that comes back asks for attention. What the person's own
+//!   press opened comes forward as ever.
+//! - **An end that is told** (ending.rs, login.rs): what is open is written there and
+//!   then, and that the end was on purpose (guard.rs), and whoever told it is answered
+//!   once both are on the disk. From then on nothing changes in it, whatever goes, and
+//!   no app is started. Only the person's own word on it still counts. If the
+//!   compositor is still there `STAYS` later, it goes on, puts the guard's marks back,
+//!   and sets aside the windows that went meanwhile.
 //! - **An end that nobody told** (the compositor alone is asked to stop): an app that
 //!   went in the last `GOES` counts as open, unless the person was seen to close its
 //!   window. One that they quit themselves by its own menu comes back once, by that.
+//!   (An end of ours is always told, or is the compositor's alone. In one that is
+//!   neither, and takes longer than the time between two writes, what went early is
+//!   written as gone.)
 //! - **An end by a fault** leaves the guard as it is (guard.rs), and the record as at
 //!   any other write.
 //! - **The desktop's program says back** (`Say`) which app it has started and which
@@ -52,7 +62,7 @@ use smithay::{
 use crate::{
     apps::{self, Which},
     dialogs,
-    entries::{Entries, Entry, Name, Verdict},
+    entries::{Entries, Entry, Name, Verdict, Went},
     guard::Guard,
     record::{self, Kept, Opened},
     sessions,
@@ -61,10 +71,14 @@ use crate::{
 
 /// How long the first picture waits for the record.
 pub const FIRST: Duration = Duration::from_millis(100);
+/// How long after the session came to the front it may still come.
+const LATE: Duration = Duration::from_secs(5);
 /// How long after the last window came back a fault is still one of the restore.
 const SETTLES: Duration = Duration::from_secs(60);
-const GOES: Duration = Duration::from_secs(5);
-const STAYS: Duration = Duration::from_secs(10);
+/// How long an end that was told may take. All of a person's programs have 30 s
+/// together to end (specs/34-session.md, section 5), and before that the login
+/// service waits for 5 s at the most: past both there is none.
+const STAYS: Duration = Duration::from_secs(45);
 /// For how long a window counts as closed by the person after they asked for it:
 /// its app may ask them something first.
 const CLOSES: Duration = Duration::from_secs(60);
@@ -127,10 +141,13 @@ pub type Answer = Box<dyn FnOnce()>;
 
 /// The session is ending: what was open then is written.
 struct Pause {
-    open: Vec<Entry>,
+    /// All of it, whatever the person's word on this end is.
+    kept: Kept,
     answers: Vec<Answer>,
-    /// When it is over by itself. None: it can be taken back.
-    until: Option<Duration>,
+    /// When it is over by itself.
+    until: Duration,
+    /// It cannot be taken back.
+    is_final: bool,
 }
 
 #[derive(Default)]
@@ -148,8 +165,12 @@ pub struct Restore {
     has_begun: bool,
     /// When the guard's first mark goes. None: a restore is under way.
     settles: Option<Duration>,
-    went: Vec<(Duration, Entry)>,
-    /// The person's presses that asked for something, up to when this began.
+    went: Went,
+    /// The session has been in front, and its input devices open.
+    is_in_front: bool,
+    /// Since when.
+    began: Duration,
+    /// The person's presses that asked for something, up to then.
     commands: u64,
     /// The window that is to have the keyboard once no key is down.
     keyboard_for: Option<Window>,
@@ -159,10 +180,15 @@ pub struct Restore {
     is_changed: bool,
     /// What the desktop's program was told last.
     told: serde_json::Value,
-    /// Shift was down as the person signed in.
-    pub is_held_off: bool,
+    /// The person has just signed in.
+    pub is_sign_in: bool,
+    /// Shift was down as they did.
+    is_held_off: bool,
     /// How many times faster than the clock its time runs: 1 but in the check.
     pub speed: Option<u32>,
+    /// For the check: Shift, and a session that starts behind another.
+    pub test_shift: bool,
+    pub test_behind: bool,
 }
 
 impl Restore {
@@ -188,12 +214,37 @@ impl Comp {
     /// Before the first picture.
     pub fn restore_begins(&mut self) {
         self.restore.has_begun = true;
+        if self.backend.has_input() && !self.restore.test_behind {
+            self.restore_in_front();
+        }
         match self.sessions.opened(FIRST) {
-            Some(opened) => self.record_opened(opened, false),
-            None if self.sessions.is_kept() => {
-                tracing::warn!("the last session's record is not read after {} ms: no app is opened by itself this time", FIRST.as_millis());
+            Some(opened) => {
+                self.record_opened(opened, false);
+                self.restore_follow();
             }
+            None if self.sessions.is_kept() => tracing::warn!("the last session's record is not read after {} ms", FIRST.as_millis()),
             None => {}
+        }
+    }
+
+    /// The session is in front, and its input devices are open. The first time.
+    pub fn restore_in_front(&mut self) {
+        if std::mem::replace(&mut self.restore.is_in_front, true) {
+            return;
+        }
+        let is_shift_down = self.backend.is_shift_down() || self.restore.test_shift;
+        let commands = self.activation.presses.commands();
+        let r = &mut self.restore;
+        r.is_held_off = r.is_sign_in && is_shift_down;
+        (r.began, r.commands) = (r.now(), commands);
+        r.is_changed |= self.sessions.is_kept();
+        r.entries.begins(r.began);
+        if !r.is_held_off {
+            return;
+        }
+        tracing::info!("Shift is held at the sign-in: no app is opened by itself this time");
+        if r.entries.set_aside(date()) {
+            self.sessions.changed();
         }
     }
 
@@ -202,33 +253,43 @@ impl Comp {
         if self.restore.has_begun
             && let Some(opened) = self.sessions.opened(Duration::ZERO)
         {
-            self.record_opened(opened, true);
+            self.record_opened(opened, false);
         }
         self.end_answered();
         self.restore.is_changed = true;
     }
 
-    fn record_opened(&mut self, Opened { kept, verdict, guard }: Opened, is_late: bool) {
+    /// `is_last`: the compositor ends.
+    fn record_opened(&mut self, Opened { kept, verdict, guard }: Opened, is_last: bool) {
         let Kept { places, entries, is_on } = kept;
         self.sessions.places_read(places);
+        let is_nothing_done = self.space.elements().next().is_none() && self.activation.presses.commands() == self.restore.commands;
         let r = &mut self.restore;
-        let verdict = if is_late || r.is_held_off { Verdict::SetAside } else { verdict };
+        let now = r.now();
+        let is_in_time = !r.is_in_front || (is_nothing_done && now < r.began + LATE);
+        // (As the session ends nothing is set aside that was not.)
+        let is_as_it_was = is_last || r.pause.is_some() || (is_in_time && !r.is_held_off);
         let is_on = *r.is_on.get_or_insert(is_on);
         r.order = entries.iter().map(|e| (e.app.clone(), e.name.clone())).collect();
-        r.entries = Entries::from_disk(if is_on { entries } else { Vec::new() }, verdict, date(), r.now());
+        r.entries = Entries::from_disk(if is_on { entries } else { Vec::new() }, if is_as_it_was { verdict } else { Verdict::SetAside }, date(), now);
         // (With nothing to come back the mark goes at once.)
-        (r.guard, r.settles, r.commands) = (guard, Some(r.now()), self.activation.presses.commands());
+        (r.guard, r.settles) = (guard, Some(now));
+        let open = self.entries_open();
+        let r = &mut self.restore;
+        r.entries.are_here(&open);
         if r.entries.is_under_way() {
             tracing::info!("the apps of the last session come back");
         } else if !r.entries.offered().is_empty() {
             tracing::info!("the apps of the last session are offered");
         }
         // (The session ends already: what is open could not be written before.)
-        if self.restore.pause.is_some() {
+        if r.pause.is_some() {
             let kept = self.kept_at_end(false);
-            self.sessions.write(kept);
+            if let Some(p) = &mut self.restore.pause {
+                p.kept = kept;
+            }
+            self.end_written();
         }
-        self.restore_follow();
     }
 
     /// After each turn of the loop.
@@ -237,7 +298,8 @@ impl Comp {
             self.restore_follow();
         }
         let Some(w) = self.restore.keyboard_for.take() else { return };
-        if !self.may_have_keyboard(&w) {
+        // (Its app may have hidden it again.)
+        if self.space.element_location(&w).is_none() || !self.may_have_keyboard(&w) {
             return;
         }
         if self.is_key_down() {
@@ -248,33 +310,58 @@ impl Comp {
     }
 
     fn restore_follow(&mut self) {
-        let r = &mut self.restore;
-        let now = r.now();
-        if r.pause.as_ref().is_some_and(|p| p.until.is_some_and(|until| now >= until)) {
+        let now = self.restore.now();
+        if self.restore.pause.as_ref().is_some_and(|p| now >= p.until) {
             tracing::warn!("the session was to end and has not: what is open is kept again");
-            return self.end_is_over(true);
+            self.end_is_over(true);
         }
-        if r.pause.is_none() && r.entries.follow(now, date()) {
+        let r = &mut self.restore;
+        if r.pause.is_none() && r.is_in_front && r.entries.follow(now, date()) {
             self.sessions.changed();
         }
-        let r = &mut self.restore;
-        r.settles = if r.entries.is_under_way() { None } else { r.settles.or(Some(now + SETTLES)) };
-        let is_restoring = r.settles.is_none_or(|at| now < at);
-        if let Some(g) = &mut r.guard
-            && g.restores(is_restoring)
-        {
-            self.sessions.guard_written(g);
-        }
-        let ends = r.pause.as_ref().map(|p| p.until);
-        let due = match ends {
-            Some(until) => until,
-            None => [r.entries.due(), r.settles.filter(|at| now < *at)].into_iter().flatten().min(),
+        self.guard_follows(now);
+        let r = &self.restore;
+        let due = match &r.pause {
+            Some(p) => Some(p.until),
+            None => [r.entries.due().filter(|_| r.is_in_front), r.settles.filter(|at| now < *at)].into_iter().flatten().min(),
         };
         self.restore_waits(due, now);
         let told = self.restore_told();
         if told != self.restore.told {
             self.restore.told = told;
             self.feed_restore();
+        }
+    }
+
+    /// The guard's first mark, as it is to be now. As the session ends, its end is
+    /// written.
+    fn guard_follows(&mut self, now: Duration) {
+        let r = &mut self.restore;
+        if r.pause.is_some() || r.guard.is_none() {
+            return;
+        }
+        r.settles = if r.entries.is_under_way() { None } else { r.settles.or(Some(now + SETTLES)) };
+        let is_restoring = r.settles.is_none_or(|at| now < at);
+        if r.guard.as_mut().is_some_and(|g| g.restores(is_restoring)) {
+            // (It goes once the record says what was set aside: record.rs.)
+            if !is_restoring {
+                let kept = self.kept_now([]);
+                self.sessions.write(kept);
+            }
+            self.guard_given();
+        }
+    }
+
+    fn guard_given(&self) {
+        if let Some(g) = &self.restore.guard {
+            self.sessions.guard_written(g);
+        }
+    }
+
+    /// What could not be written, with the record's next write (sessions.rs).
+    pub fn guard_given_again(&self) {
+        if self.sessions.has_failed() {
+            self.guard_given();
         }
     }
 
@@ -300,11 +387,13 @@ impl Comp {
         }
     }
 
-    /// For the state line of the piece that starts them. No app is started while
-    /// the guard for it is not on the disk.
+    /// For the state line of the piece that starts them. No app is started while the
+    /// guard for it is being written. If that fails nothing comes back by itself
+    /// (guard.rs), but what the person asked for does: the offer that they took is
+    /// written as one until its windows are here (entries.rs).
     pub fn restore_told(&self) -> serde_json::Value {
         let r = &self.restore;
-        let is_held = r.pause.is_some() || !self.sessions.is_guarded();
+        let is_held = r.pause.is_some() || !r.is_in_front || !self.sessions.is_guarded();
         let starts = if is_held { Vec::new() } else { r.entries.starts() };
         serde_json::json!({ "on": r.is_on(), "start": starts, "offer": r.entries.offered() })
     }
@@ -328,9 +417,10 @@ impl Comp {
         let commands = self.activation.presses.commands();
         let r = &mut self.restore;
         let now = r.now();
+        // (As the session ends nothing changes but by the person's word on that, and by
+        // the setting, which is for the next one.)
+        let is_ending = r.pause.is_some();
         for s in said {
-            // (As the session ends nothing changes; the setting is for the next one.)
-            let is_ending = r.pause.is_some();
             match s {
                 Say::Setting(on) => {
                     r.is_on = Some(on);
@@ -350,6 +440,9 @@ impl Comp {
             }
         }
         r.is_changed = true;
+        if is_ending {
+            self.end_written();
+        }
         self.sessions.changed();
     }
 
@@ -396,7 +489,7 @@ impl Comp {
             self.returns_home(w, rect, sessions::rect_from(entry.place.room));
             sessions::with(w, |s| s.is_returned = true);
         }
-        if entry.aside.is_some() {
+        if entry.is_aside() {
             return None;
         }
         let rank = self.restore.rank(&app, name.as_ref());
@@ -456,7 +549,7 @@ impl Comp {
         if name.is_none() && client.is_some_and(|c| self.sessions.are_used_by(&c.id())) {
             return None;
         }
-        Some(Entry { app, name, place: self.place_now(w)?, had_keyboard, aside: None })
+        Some(Entry { app, name, place: self.place_now(w)?, had_keyboard, aside: None, is_taken: false })
     }
 
     /// The window that has the keyboard, or gets it back: from the desktop's own
@@ -495,14 +588,16 @@ impl Comp {
     /// A window goes for good, while it is still in the list of those shown.
     pub fn restore_window_goes(&mut self, w: &Window) {
         let now = self.restore.now();
-        self.restore.went.retain(|(at, _)| now < *at + GOES);
         self.restore.keyboard_for.take_if(|k| k == w);
-        let Some((name, closed)) = sessions::with(w, |s| (s.last_name(), s.closed)) else { return };
+        let Some((app, name, closed)) = sessions::with(w, |s| (s.app.clone(), s.last_name(), s.closed)) else { return };
         let had_keyboard = self.window_with_keyboard().as_ref() == Some(w);
-        if closed.is_none_or(|at| now >= at + CLOSES)
-            && let Some(entry) = self.entry_of(w, name, had_keyboard)
-        {
-            self.restore.went.push((now, entry));
+        if closed.is_some_and(|at| now < at + CLOSES) {
+            // (One that came as the session was to end has its entry still.)
+            if let Some(app) = app {
+                self.restore.entries.is_here(&app, name.as_ref());
+            }
+        } else if let Some(entry) = self.entry_of(w, name, had_keyboard) {
+            self.restore.went.push(entry, now);
         }
     }
 
@@ -513,12 +608,12 @@ impl Comp {
         if self.restore.pause.is_none() {
             tracing::info!("the session ends, by {by}: what is open is written");
             let kept = self.kept_at_end(false);
-            self.restore.pause = Some(Pause { open: kept.entries.clone(), answers: Vec::new(), until: None });
-            self.sessions.write(kept);
+            self.restore.pause = Some(Pause { kept, answers: Vec::new(), until: now + STAYS, is_final });
+            self.end_written();
         }
         if let Some(p) = &mut self.restore.pause {
-            if is_final {
-                p.until.get_or_insert(now + STAYS);
+            if is_final && !p.is_final {
+                (p.until, p.is_final) = (now + STAYS, true);
             }
             p.answers.push(answer);
         }
@@ -529,10 +624,34 @@ impl Comp {
     /// The word is taken back: nothing was ended by it.
     pub fn end_taken_back(&mut self) {
         // (A word that cannot be taken back came too.)
-        if self.restore.pause.as_ref().is_some_and(|p| p.until.is_none()) {
+        if self.restore.pause.as_ref().is_some_and(|p| !p.is_final) {
             tracing::info!("the session goes on");
             self.end_is_over(false);
         }
+    }
+
+    /// The end that was told: what is open, and then that it was on purpose, while
+    /// there is time for it.
+    fn end_written(&mut self) {
+        let Some(p) = &self.restore.pause else { return };
+        let mut kept = self.as_wanted(p.kept.clone());
+        kept.is_on = self.restore.is_on();
+        self.sessions.write(kept);
+        self.guard_ends();
+    }
+
+    fn guard_ends(&self) {
+        if self.restore.guard.is_some() {
+            self.sessions.guard_written(&Guard::at_end());
+        }
+    }
+
+    /// By the person's setting, and their word on this end.
+    fn as_wanted(&self, mut kept: Kept) -> Kept {
+        if self.restore.keeps_open == Some(false) || !self.restore.is_on() {
+            kept.entries.clear();
+        }
+        kept
     }
 
     /// Whoever told the end is answered once all of it is on the disk.
@@ -547,28 +666,33 @@ impl Comp {
     /// The end did not come, or was taken back. `goes_on`: some windows went.
     fn end_is_over(&mut self, goes_on: bool) {
         let Some(p) = self.restore.pause.take() else { return };
-        self.restore.keeps_open = None;
         let open = self.entries_open();
+        let were = self.as_wanted(p.kept).entries;
         let r = &mut self.restore;
+        r.keeps_open = None;
+        // (Nobody could be started meanwhile.)
+        r.entries.begins(r.now());
         for e in &open {
             r.entries.is_here(&e.app, e.name.as_ref());
         }
-        if goes_on && r.is_on() {
-            r.entries.went(p.open, &open, date());
+        if goes_on {
+            r.entries.went(were, &open, date());
         }
         r.is_changed = true;
+        // It runs on: the marks are there again.
+        self.guard_given();
         self.sessions.changed();
     }
 
     /// `is_untold`: the compositor itself was asked to stop, and knew of no end.
     fn kept_at_end(&mut self, is_untold: bool) -> Kept {
         self.places_noted(true);
-        let now = self.restore.now();
-        let is_gone = |e: &Entry| !self.is_app_there(&e.app);
-        let went = self.restore.went.iter().rev().filter(|(at, e)| is_untold && now < *at + GOES && is_gone(e)).map(|(_, e)| e.clone());
+        let (now, is_there) = (self.restore.now(), self.apps_there());
+        let went = self.restore.went.at(now).filter(|e| is_untold && !is_there(&e.app)).cloned();
         let mut kept = self.kept_now(went);
-        if self.restore.keeps_open == Some(false) {
-            kept.entries.clear();
+        // (What is still to come of an offer that they took comes back like the rest.)
+        for e in kept.entries.iter_mut().filter(|e| e.is_taken) {
+            (e.aside, e.is_taken) = (None, false);
         }
         kept
     }
@@ -579,13 +703,18 @@ impl Comp {
         if let Some(opened) = self.sessions.opened(record::LAST) {
             self.record_opened(opened, true);
         }
-        if self.restore.pause.is_none() {
+        if self.restore.pause.is_some() {
+            // (An end that was told is written, unless that failed.)
+            if self.sessions.has_failed() {
+                self.end_written();
+            }
+        } else {
             let kept = self.kept_at_end(is_asked);
+            let kept = self.as_wanted(kept);
             self.sessions.write(kept);
-        }
-        if let Some(g) = self.restore.guard.as_mut().filter(|_| is_asked) {
-            g.ends();
-            self.sessions.guard_written(g);
+            if is_asked {
+                self.guard_ends();
+            }
         }
         self.sessions.end();
         if let Some(p) = self.restore.pause.take() {

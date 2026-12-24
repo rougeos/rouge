@@ -362,9 +362,10 @@ impl Comp {
         self.seen_with(Some(window)).of.remove(&window.client()?.id())
     }
 
-    /// Whether a program of the app is connected.
-    pub fn is_app_there(&self, id: &str) -> bool {
-        self.seen().has(id)
+    /// Of which apps a program is connected.
+    pub fn apps_there(&self) -> impl Fn(&str) -> bool + use<> {
+        let seen = self.seen();
+        move |id| seen.has(id)
     }
 
     /// The windows that never showed, and since when they are there.

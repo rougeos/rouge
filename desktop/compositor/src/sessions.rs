@@ -266,6 +266,11 @@ impl Sessions {
         }
     }
 
+    /// What was given last, of the record or of the guard, is to be given again.
+    pub fn has_failed(&self) -> bool {
+        self.record.as_ref().is_some_and(|r| r.has_failed() || r.has_guard_failed())
+    }
+
     pub fn is_guarded(&self) -> bool {
         self.record.as_ref().is_none_or(Record::is_guarded)
     }
@@ -299,7 +304,7 @@ impl Sessions {
             "sessions": self.live.len(),
             "windows": self.live.values().map(|l| l.windows.len()).sum::<usize>(),
             "on_disk": self.record.is_some(),
-            "due": self.is_due || self.is_changed,
+            "due": self.is_due || self.is_changed || self.is_writing(),
         })
     }
 }
@@ -370,6 +375,7 @@ impl Comp {
                 state.places_noted(false);
                 let kept = state.kept_now([]);
                 state.sessions.write(kept);
+                state.guard_given_again();
             }
             TimeoutAction::Drop
         });
@@ -528,6 +534,7 @@ impl Comp {
         if let (Some(tl), Some(live)) = (toplevel, self.sessions.live.get_mut(&session)) {
             live.windows.insert(name.clone(), tl.clone());
         }
+        self.name_had_no_more(&session, Some(&name));
         with(&w, |s| {
             s.returning = known.map(|place| (place, Some(object.clone())));
             s.named = Some(Named { session, name, is_new: true, object });
@@ -554,9 +561,10 @@ impl Comp {
         *is_changed = true;
         with(&w, |s| {
             if let Some(n) = &mut s.named {
-                n.name = name;
+                n.name.clone_from(&name);
             }
         });
+        self.name_had_no_more(&session, Some(&name));
         None
     }
 
@@ -569,6 +577,7 @@ impl Comp {
         if let Some(live) = self.sessions.live.get_mut(&session) {
             live.windows.remove(name);
         }
+        self.name_had_no_more(&session, Some(name));
         self.sessions.places.forget(&app, &session, name);
         self.entries_forget(&app, &session, Some(name));
     }
@@ -576,8 +585,17 @@ impl Comp {
     fn session_forgotten(&mut self, session: &XdgSessionV1, id: Option<&String>) {
         let (Some(app), Some(id)) = (self.sessions.of(session, id).map(|l| l.app.clone()), id) else { return };
         self.session_ends(id, true);
+        self.name_had_no_more(id, None);
         self.sessions.places.forget_session(&app, id);
         self.entries_forget(&app, id, None);
+    }
+
+    /// A name that is forgotten, or that another window has now, is not that of a
+    /// window that had it before (`None`: all names of the session).
+    fn name_had_no_more(&self, session: &str, name: Option<&str>) {
+        for w in self.space.elements().chain(&self.unmapped) {
+            with(w, |s| s.had.take_if(|had| had.session == session && name.is_none_or(|name| had.name == name)));
+        }
     }
 
     fn entries_forget(&mut self, app: &Owner, session: &str, name: Option<&str>) {
