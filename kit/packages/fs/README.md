@@ -1,11 +1,12 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Seven today: renaming an item without
+What Node's own calls cannot do safely with a person's files. Eight today: renaming an item without
 ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving or
-copying one to another folder in the same way, moving one to the Trash and back, opening an item only
-if it is a regular file, knowing later whether an item is still the same one, and telling which links
-lead to a folder inside the person's home. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no
-service behind it.
+copying one to another folder in the same way, making a folder and having it open, moving an item to
+the Trash and back, opening one only if it is a regular file, knowing later whether an item is still
+the same one, and telling which links lead to a folder inside the person's home. Everything else an app
+does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no service
+behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
 
@@ -37,7 +38,8 @@ export const useRename = controller(function useRename(folder: string): RenameCo
 });
 ```
 
-- **`directory`** is a directory the app opened: a `FileHandle`, or its descriptor. The rename
+- **`directory`** is a directory the app opened: a `FileHandle`, the folder that
+  [`createFolder`](#createfolderdirectory-name--mode-) gave, or a descriptor. The rename
   happens in that directory even if its path has come to name another one, and the app may close it
   as soon as the call has returned its promise.
 - **`from` and `to`** are names of single entries of it, never paths. A string is passed as UTF-8.
@@ -186,6 +188,72 @@ name already is `copied`, and a cancel can take a moment, in `finalizing` and on
   back is not noticed.
 - To move a file to another volume, do not delete the source on `copied` alone: the name may not have
   reached the disk yet. That is not part of this package today.
+
+## `createFolder(directory, name, { mode })`
+
+Makes a folder in an open one, only if its name is free, and gives it open. It is the folder that was
+made, whatever comes under its name afterwards, so nothing an app writes into it goes anywhere else.
+
+```ts
+const made = await createFolder(archive, "Trips", { mode: 0o700 });
+if (made.kind !== "created") {
+  return made.kind;
+}
+const { folder } = made;
+try {
+  return await copyWithoutReplacing({ directory: trips, name: "Map.jpg" }, { directory: folder, name: "Map.jpg" });
+} finally {
+  await folder.close();
+}
+```
+
+- **`folder`** is what every operation here takes as a `directory`, `createFolder` too. Whoever made it
+  closes it, as a file of [`openRegularFile`](#openregularfiledirectory-name).
+- **`mode`** is its permissions, less what the process's mask takes away: `0o777`, as for `mkdir`. For a
+  copy give `0o700`, so that nobody else sees it half filled, and set the source's permissions and date
+  when it is full: `fchmod` and `futimes` with `folder.fd`.
+- It does not block: it runs on Node's thread pool.
+
+| `kind` | |
+| --- | --- |
+| `created` | Made, and `folder` is open. |
+| `exists` | An item has the name: a file, a folder (an empty one too) or a link, whatever it leads to. |
+| `unproven` | **The folder was made and may still be there**, but it is not shown to be the one that has the name. `reason` is `otherItem` (another item has it by now, or none) or `failed` (it could not be opened, for the system's `code`). |
+| `unsupported` | Nothing proves an item here (as [`identifyEntries`](#identifyentriesdirectory-names) says): a share, a FAT or exFAT stick. On macOS, always. |
+| `noSpace` | The volume is full, or the person's share of it. |
+| `invalidName` | As for the rename. |
+| `failed` | Any other reason, as the system's `code`. `ENOENT` is a `directory` that was removed. |
+
+- **Only `created` and `unproven` changed anything.** After `unproven`, tell the person that a folder can
+  have been left. Do not go on in the folder of that name, and do not remove it by its name: it can be
+  another program's.
+- **On `unsupported`, do not begin a copy.** The answer comes before anything is made.
+
+**What shows that it is the folder just made.** The system makes a folder and opens it in two calls, and
+another program can put another one there in between. So the folder is looked at once it is open: it is on
+the same volume and the person's own, it is empty, and it was not born before the call.
+
+- What that does not tell apart is an empty folder of the person's, made in the same few milliseconds: the
+  clock that files are dated by goes in steps of that size.
+- **On a volume that keeps no date of birth**, as an ext4 one made with small inodes, it can also be an
+  older empty folder of the person's.
+- If the computer's clock is set back between the two calls, the right folder looks too old: `unproven`.
+
+### Copying a folder with all it holds
+
+There is no operation for it; an app walks the source and copies folder by folder
+([proposals/copying-a-folder.md](../../docs/proposals/copying-a-folder.md) has each step). One rule is
+easy to miss:
+
+**Before it lists a folder of the source, the copy compares it with every folder it has made that is
+open**, from the top one down to where it is, by `dev` and `ino`. If it is one of them, it stops. Otherwise
+a copy can go into itself without an end, in three ways:
+
+- the destination is inside the source;
+- the copy is moved into the source while it runs;
+- a part of the copy is moved into the source while it runs.
+
+A look before the start finds only the first, and a comparison with the top folder alone misses the third.
 
 ## The Trash: `moveToTrash`, `putBack`, `readTrashRecord`
 
@@ -429,6 +497,15 @@ The open:
   moment of the open is opened and closed again, never read. Enough to develop an app on made-up
   files; not for a person's own.
 
+The new folder:
+
+- **Linux**: `mkdirat`, which never replaces, then `openat` with `O_DIRECTORY` and `O_NOFOLLOW`. No call does
+  both (read in the source of Linux 7.4). The date of birth is `statx`'s; the time of the call is read from
+  the kernel's coarse clock, the one it dates files by, so the right folder is never the older one. The
+  empty folder is read through `/proc`.
+- **macOS**: `unsupported`, at once. Node cannot list an open folder or make anything in one there, so an app
+  could not go on.
+
 The rename, and the move, which is the same call given two folders:
 
 - **Linux**: `renameat2` with `RENAME_NOREPLACE`.
@@ -459,6 +536,8 @@ The operations are in `kit_core::fs`, with the same results:
 - `open_regular_file` (`crates/core/src/fs/open.rs`): `Result<File, OpenError>`.
 - `copy_without_replacing` (`crates/core/src/fs/copy.rs`): `Result<Copied, CopyError>`. It blocks until
   the end, so give it a thread; a `CopyControl` shared with it has the count and the cancel.
+- `create_folder` (`crates/core/src/fs/folder.rs`): `Result<File, CreateFolderError>`; its `Unproven` is
+  the one after which a folder can have been left.
 - `move_to_trash`, `put_back` and `read_trash_record` (`crates/core/src/fs/trash.rs`):
   `Result<OsString, TrashError>`, `Result<bool, TrashError>` (true if the record is left) and
   `Result<TrashRecord, RecordError>`.
@@ -475,6 +554,8 @@ They block, as `std::fs` does: call them away from the interface thread. The Rus
 - `cargo test -p kit-core fs::`: the operations, with 4,000 renames and 4,000 moves against another
   thread that creates the new name, and 4,000 opens of an entry that another thread keeps changing.
   The other volume is the memory file system at `/dev/shm`, on Linux only.
+  - The new folder: 10,000 on each volume, with another thread that keeps putting an older one in its
+    place.
   - The identities are checked on every volume at hand that gives them, and on the folders in
     `KIT_FS_VOLUMES` (a list as in `PATH`), which must.
   - For the links, the kernel's `/proc` stands for a disk that does not answer. `KIT_FS_HANGS` names a

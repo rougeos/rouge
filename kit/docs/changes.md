@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. Making a folder and having it open: `createFolder` of `@rouge-kit/fs`** (T1164;
+  [packages/fs/README.md](../packages/fs/README.md#createfolderdirectory-name--mode-)), for an app that copies
+  a folder with all it holds.
+  - It gives the folder that was made, open, also if another program takes its name at once. A taken name is
+    `exists`, and nothing is merged.
+  - After `unproven` a folder can have been left: tell the person, and do not remove it by its name.
+  - `unsupported`, before anything is made: on a share, on a FAT or exFAT stick, and always on macOS.
+  - The README has the rule that keeps a copy out of itself: compare each folder of the source with every
+    folder of the copy that is open. A look before the start is not enough.
+  - Every operation of the package takes the open folder as its `directory`. The type of such a parameter is
+    now `OpenDirectory`: a `FileHandle`, that folder, or a descriptor.
 - **Act, in an app that reads `InstalledApp.isInImage`: it can be `undefined`, for "not known"** (T1159;
   [packages/system/README.md](../packages/system/README.md), "Calling a service of the system's"). The apps
   that come with the system cannot always be read, and the list then used to say that there are none.

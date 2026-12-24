@@ -1,9 +1,8 @@
 // The record of an item in the Trash (README.md). The operation is the framework's core's
 // (crates/core/src/fs/trash.rs), run by the native module on Node's thread pool.
-import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, nameBytes, type EntryName } from "./entry.ts";
+import { directoryDescriptor, nameBytes, type EntryName, type OpenDirectory } from "./entry.ts";
 
 /** What is known of an item in the Trash. Another program's record can leave any of it out. */
 export interface TrashRecord {
@@ -39,7 +38,7 @@ export type TrashRecordResult =
  * caller's code (an argument of another type) or a native module that is missing or older than this
  * package.
  */
-export async function readTrashRecord(trash: FileHandle | number, name: EntryName): Promise<TrashRecordResult> {
+export async function readTrashRecord(trash: OpenDirectory, name: EntryName): Promise<TrashRecordResult> {
   // No `await` before the native call: it duplicates the descriptor, which the caller may close
   // as soon as it has the promise.
   const directory = directoryDescriptor(trash, "readTrashRecord");

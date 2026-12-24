@@ -389,34 +389,14 @@ mod sys {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::Scratch;
+    use super::super::tests::{Scratch, volumes};
     use super::*;
     use std::collections::HashSet;
     use std::fs::{self, File};
     use std::os::fd::AsFd;
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
-    use std::path::{Path, PathBuf};
     use std::time::Instant;
-
-    /// Folders to check in, one for each volume at hand that gives identities: the temporary folder,
-    /// the memory file system, this workspace's build folder, and those in `KIT_FS_VOLUMES` (a list
-    /// as in `PATH`), which must give them.
-    fn volumes() -> Vec<PathBuf> {
-        let mut found = Vec::new();
-        for path in [std::env::temp_dir(), "/dev/shm".into(), Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target")] {
-            if File::open(&path).is_ok_and(|d| identify_entries(d.as_fd(), [""; 0]).directory.is_ok()) {
-                found.push(path);
-            }
-        }
-        for path in std::env::var_os("KIT_FS_VOLUMES").iter().flat_map(|v| std::env::split_paths(v).collect::<Vec<_>>()) {
-            let d = File::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-            identify_entries(d.as_fd(), [""; 0]).directory.unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-            found.push(path);
-        }
-        assert!(!found.is_empty(), "no volume here gives identities");
-        found
-    }
 
     fn one(s: &Scratch, name: &[u8]) -> Result<Identity, IdentityError> {
         identify_entries(s.dir().as_fd(), [OsStr::from_bytes(name)]).entries.pop().unwrap()
@@ -478,7 +458,7 @@ mod tests {
     #[test]
     fn a_descriptor_that_only_leads_to_an_item_identifies_it() {
         use std::os::unix::fs::OpenOptionsExt;
-        let pinned = |path: &Path| File::options().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(path).unwrap();
+        let pinned = |path: &std::path::Path| File::options().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(path).unwrap();
         for v in volumes() {
             let s = Scratch::within(&v, "pinned");
             s.write(b"a", "one");
@@ -487,7 +467,7 @@ mod tests {
             fs::rename(s.path(b"b"), s.path(b"a")).unwrap();
             assert_eq!(identify_pinned(s.dir().as_fd(), file.as_fd()).unwrap(), a, "its name is another's");
         }
-        let shm = identify_pinned(File::open("/dev").unwrap().as_fd(), pinned(Path::new("/dev/shm")).as_fd());
+        let shm = identify_pinned(File::open("/dev").unwrap().as_fd(), pinned("/dev/shm".as_ref()).as_fd());
         assert!(matches!(shm, Err(IdentityError::Unavailable(Unavailable::OtherMount))), "{shm:?}");
     }
 

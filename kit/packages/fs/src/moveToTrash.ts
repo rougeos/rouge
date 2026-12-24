@@ -1,9 +1,8 @@
 // Moving an item to the Trash without ever replacing one there (README.md). The operation is the
 // framework's core's (crates/core/src/fs/trash.rs), run by the native module on Node's thread pool.
-import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName, types } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions } from "./entry.ts";
+import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
 
 /** What the Trash records of an item. */
@@ -47,7 +46,7 @@ export type TrashResult =
  */
 export async function moveToTrash(
   from: Entry,
-  trash: FileHandle | number,
+  trash: OpenDirectory,
   record: TrashedFrom,
   options: ItemOptions = {},
 ): Promise<TrashResult> {
