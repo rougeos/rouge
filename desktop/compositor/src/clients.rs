@@ -414,7 +414,8 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         // The process itself, in a sandbox or not: who started it is outside.
         let process = pid.map(Process::connected_now);
         let asked = process.and_then(|p| state.started_for(p));
-        let data = ClientState { peer: Some(peer), app: app.cloned(), app_by_unit, process, asked, ..ClientState::default() };
+        let raised = crate::app_scale::Raised::read(state.scale_switch.as_deref());
+        let data = ClientState { peer: Some(peer), app: app.cloned(), app_by_unit, process, asked, raised, ..ClientState::default() };
         if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
             tracing::warn!("client: {e}");
         }

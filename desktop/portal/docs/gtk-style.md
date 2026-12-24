@@ -1,0 +1,57 @@
+# The text size of GTK apps
+
+GTK's controls are a third larger than ours, so the compositor shows GTK apps at three quarters of their size (T761, D235). Their text would then be too small. It is raised by a third first, so that it ends at our 13 px.
+
+This page is about the program that raises it, `rouge-gtk-style`, and the switch it leaves for the compositor. How the scale works is in the compositor's README, and what was tried is in [the study](../../docs/proposals/gtk-three-quarters.md).
+
+**It is off.** Sandboxed apps are not given the two files yet (T1188). "On" before that would shrink their text.
+
+## What it does
+
+`rouge-gtk-style on` runs once at the session's start, before the compositor, and ends:
+
+1. It takes the switch away.
+2. It writes our part into two files of the account's settings: `gtk-4.0/gtk.css` and `gtk-3.0/gtk.css`.
+3. It writes the switch, with the names of the folders whose file is in place.
+
+`rouge-gtk-style off` takes the switch away, then our part. A file with nothing else in it goes too.
+
+It has no name on the bus, and nothing of an app's reaches it. The one word in its unit is what turns the scale on or off.
+
+## The two files
+
+Our part stands at the top, between two lines of its own:
+
+```css
+/* rouge: begin: the desktop writes this part at each sign-in. Yours goes after its end, and wins. */
+window, popover, tooltip { font-size: 13pt; }
+/* rouge: end */
+```
+
+GTK 3's has one rule more, for Firefox. It takes the font of its tabs from GTK 3 and is not scaled.
+
+- **A person's own text stays**, and comes after ours, so it wins.
+- **An `@import` of theirs goes on working** below our part: GTK 4 and GTK 3 take one anywhere in the file (read in `parse_at_keyword` of [GTK 4.22.0](https://gitlab.gnome.org/GNOME/gtk/-/blob/4.22.0/gtk/gtkcssprovider.c) and [3.24.51](https://gitlab.gnome.org/GNOME/gtk/-/blob/3.24.51/gtk/gtkcssprovider.c); not tried). Sandboxed apps are not given the file it names.
+- **A file is whole at every moment.** The new one is written beside it and renamed. One that is right already is not written again.
+- **No link is followed**, neither for a file nor for its folder. Sandboxed apps would get nothing through one.
+- **Left as it is**, with a line in the journal: a link, a file that is not text or is over 1 MB, and one where a line of ours is missing or there twice. Apps of that GTK version then keep their own size.
+
+## The switch
+
+`$XDG_RUNTIME_DIR/rouge-gtk-style`, for example:
+
+```
+gtk-3.0
+gtk-4.0
+```
+
+- The compositor looks at it when an app connects, and scales the apps of the versions named. What it finds then holds for as long as the app runs, as the style file does.
+- It is written last and taken away first, so no app is scaled without the raised text.
+- Sandboxed apps do not see this folder. A program outside a sandbox could write the switch, and gain larger or smaller windows of GTK apps by it.
+- No file, or anything but a plain one, is "off".
+
+## Checks
+
+- Unit tests in `src/bin/rouge-gtk-style.rs`: each case above, on folders of their own.
+- The compositor's step `app_scaled` (`desktop/compositor/test/headless-check.py`): which apps are scaled, by toolkit and by switch.
+- Not checked: the unit in an image.

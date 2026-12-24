@@ -66,6 +66,8 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 
 **It does not stay up half working.** When the bus is gone, a signal cannot be sent, or the file's thread has ended, the program ends with an error, and the service manager starts it again. It then signals every value once.
 
+**A second program**, `rouge-gtk-style` (`src/bin/`), shares the crate and nothing else: it raises the text of GTK apps at the session's start and ends ([docs/gtk-style.md](docs/gtk-style.md)).
+
 **A new interface** is a module with its own state and its own task, served beside the others in `main.rs`:
 
 - No lock is shared with another interface, and no handler reads a file, starts a program and waits, or does any other blocking work: one thread answers for all of them.

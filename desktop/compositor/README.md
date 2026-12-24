@@ -296,9 +296,11 @@ shares no build with the renderer.
     A window the person moved stays where they put it, even behind the strip (whether it should
     move too is the owner's question), and a window still inside gets nothing. Nothing moves back
     when a zone shrinks or goes.
-- **An app drawn smaller, a trial** (T761, decision D235; `src/app_scale.rs`; what it showed is in
-  [the report](../docs/proposals/gtk-three-quarters.md)). Off: nothing is scaled
-  unless `--trial-app-scale APPID=F` names an app (F from 0.5 to 1; the decision's is 0.75).
+- **GTK's apps drawn smaller** (T761, decision D235; `src/app_scale.rs`; what the trial showed is in
+  [the report](../docs/proposals/gtk-three-quarters.md)): F, three quarters, of their size.
+  - Which: those whose toolkit is GTK 4 or GTK 3 (T755's answer), if the session's switch names that
+    version, the file `rouge-gtk-style` in `XDG_RUNTIME_DIR`. It is there once these apps' text was
+    raised for it ([gtk-style.md](../portal/docs/gtk-style.md)). No switch: nothing is scaled, as now.
   - The app keeps its own points: it opens at the size it wants and is told a scale of F times the
     screen's. Its window is that many times smaller in ours. A buffer drawn at the scale told covers
     its pixels one for one, so an app that draws at any scale (GTK 4) is as sharp as by itself. One
@@ -310,15 +312,16 @@ shares no build with the renderer.
     distances (a wheel's steps are left as they are) and gestures. Inside the compositor a window is
     in our points as any other. Smithay's client scale (`set_client_scale`) is not used: it leaves
     out xdg-shell and the fractional scale, and rounds a surface to whole points of ours.
-  - The factor belongs to the client: every window and popup of a named app's connection has it. It is
-    taken when the app id is set, before the first configure.
+  - The factor belongs to the client: every window and popup of its connection has it. It is set when
+    its toolkit is known, before the first configure, and by the switch as it was when it connected.
+    An app whose toolkit is known too late is not scaled.
   - Filling windows (maximized, fullscreen) are asked for a size rounded up; what is over, less
     than a point, is cut at the area's edge.
   - `windows` on the control socket gives `factor`, and `own`: the size in the app's points.
   - Not done: a touch screen and text input (the compositor has neither yet; each needs its places
     converted with the factor, at the same edge), pointer constraints (not offered), the corners of
     a scaled window with a server frame on the software renderer (not looked at since they are cut
-    another way there, T563), and which apps are to be scaled (a rule shared with T755).
+    another way there, T563).
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -1822,7 +1825,6 @@ session: `rouge-compositor`. Options:
 --no-shell-folders                read no folder of shell pieces
 --shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
---trial-app-scale APPID=F         a trial (T761): the app with this id drawn at F of its size (0.5 to 1; repeatable)
 --wallpaper gradient|none         what is behind everything (default gradient; none: a plain color, for checks)
 ```
 
