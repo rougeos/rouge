@@ -183,6 +183,30 @@ Each entry says what changed, and one of:
   - With one window there is nothing to change. For an `open`, a link or an action it comes forward as the
     handler returns, no longer before it is called; for an `activate`, at once as before.
   - Act, if your handler returns `false` for another reason: that now means that the app refused.
+- **New. A row far down a list says its true place to a screen reader** (T1121; [lists.md](lists.md), "A row's
+  place, for assistive technology"): "row 18 of 40", though only the rows near the view exist. Nothing to
+  change where a row of a `TemplateList` is one `row`, `option`, `treeitem`, `listitem` or `article`.
+  - Rows that are no items, such as headings between them, are left out of the count with `countedField`: the
+    name of a record field that is `true` for the rows that count. `Sidebar` does so by itself.
+  - On macOS VoiceOver's cursor walks a long list, table and sidebar to the last row and back, and a table's
+    header is no longer its first row.
+  - For that a `List` is an outline to macOS, as the system's own lists are. The inspect tree on a Mac says so:
+    `tree` and `treeitem`. A check there that looks for `listbox` or `option` in a list has to follow. A row
+    says its `aria-label` alone, as before. On Linux nothing changes.
+- **Note. On macOS, VoiceOver says the row that the arrow keys select in a list, a table and a sidebar** (T1084),
+  and its press on a table's cell selects the row. Nothing to change in an app.
+  - Give each row its name as before. A row's icon without a name of its own is not read on macOS.
+  - VoiceOver's cursor selects no row as it comes to it. The person presses the row.
+  - The row's place ("Row 3 of 12,000") is said as VoiceOver steps into the list, and its name alone at each
+    row after that, as in the system's own table.
+  - Linux is as it was, but for tables: the next entry but one.
+- **New. A result that the arrow keys choose under a field is said by a screen reader when the field names it**
+  (T1122; [lists.md](lists.md), "Results under a field, for assistive technology"): `aria-activedescendant` on
+  the field, with the `testID` of the chosen row. The focus stays in the field. Without the name
+  VoiceOver says nothing of the choice, so an app with a search field over its results should have it.
+- **Note. On Linux a screen reader says the row that the arrow keys select in a `Table`** (T1122). Before, it said
+  the table's name and nothing after. It counts the rows without the header: "table with 4 rows". Nothing to
+  change in an app.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

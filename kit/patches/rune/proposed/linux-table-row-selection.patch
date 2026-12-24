@@ -1,0 +1,190 @@
+Subject: [PATCH] Linux: a table tells its reader when another row is selected
+
+A screen reader on Linux follows the selection by `SelectionChanged`, sent by the container, and then
+asks the container's `Selection` interface what is selected. The bridge sent it for items only
+(`ListBoxOption`, `TreeItem`, ...), and a table's `Row` is not one: moving through a `grid` with the
+arrow keys said nothing, and `NSelectedChildren` was 0 with a row selected.
+
+A row that says whether it is selected now counts as an item there: the table sends
+`SelectionChanged`, and `Selection` lists its rows. A row that does not say (a header, a table that
+only shows) stays out. macOS and Windows already tell a row's selection as an item's.
+
+Not covered: a grid whose cells are selected one by one. Its cells are told through `Table`, as before.
+
+Applies after "VoiceOver says a row with nothing inside by its name alone", but needs nothing of it.
+
+To check: a `grid` with three `row`s that carry `selected`, and Orca. Press a row, then Down: Orca says
+the next row. Before, it said the table's name and then nothing.
+---
+ .../2026-12-24-linux-table-row-selection.md        |    1 
+ crates/rune-a11y/src/linux/adapter_tests.rs        |   50 ++++++++++++++++++++
+ crates/rune-a11y/src/linux/handler.rs              |    4 +-
+ crates/rune-a11y/src/linux/node.rs                 |   10 ++--
+ crates/rune-a11y/src/linux/wrapper.rs              |   18 +++++++
+ 5 files changed, 76 insertions(+), 7 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-24-linux-table-row-selection.md b/changelog/unreleased/2026-12-24-linux-table-row-selection.md
+new file mode 100644
+index 000000000..4619bc358
+--- /dev/null
++++ b/changelog/unreleased/2026-12-24-linux-table-row-selection.md
+@@ -0,0 +1 @@
++- **Accessibility:** on Linux a table tells its reader when another row is selected, and its `Selection` interface lists the selected rows. Orca says each row as the arrow keys move through a table, as it does in a list.
+diff --git a/crates/rune-a11y/src/linux/adapter_tests.rs b/crates/rune-a11y/src/linux/adapter_tests.rs
+index aa34749e5..d681361f5 100644
+--- a/crates/rune-a11y/src/linux/adapter_tests.rs
++++ b/crates/rune-a11y/src/linux/adapter_tests.rs
+@@ -651,6 +651,56 @@ fn text_changes(log: &Arc<Mutex<Vec<TestSignal>>>) -> Vec<(NodeId, bool, i32, i3
+         .collect()
+ }
+ 
++#[test]
++fn a_tables_selected_row_is_told_by_its_table() {
++    let row = |selected: Option<bool>| {
++        let mut row = Node::new(Role::Row);
++        if let Some(selected) = selected {
++            row.set_selected(selected);
++        }
++        row
++    };
++    let (mut adapter, log) = build_adapter(TreeUpdate {
++        nodes: vec![
++            (NodeId(0), with_children(Role::Window, &[NodeId(1)])),
++            (NodeId(1), with_children(Role::Grid, &[NodeId(2), NodeId(3), NodeId(4)])),
++            (NodeId(2), row(None)),
++            (NodeId(3), row(Some(true))),
++            (NodeId(4), row(Some(false))),
++        ],
++        tree: Some(TreeInfo::new(NodeId(0))),
++        tree_id: TreeId::ROOT,
++        focus: NodeId(0),
++        kind: UpdateKind::Full,
++    });
++    let selected = |adapter: &TreeAdapter| {
++        let table = adapter.platform_node(NodeId(1));
++        (table.n_selected_children(), table.selected_child(0))
++    };
++    assert_eq!(selected(&adapter), (Ok(1), Ok(Some(NodeId(3)))));
++    assert_eq!(adapter.platform_node(NodeId(1)).is_child_selected(1), Ok(true));
++    log.lock().unwrap().clear();
++
++    adapter.update(update(vec![(NodeId(3), row(Some(false))), (NodeId(4), row(Some(true)))]));
++
++    let told = log
++        .lock()
++        .unwrap()
++        .iter()
++        .filter(|sig| {
++            matches!(
++                sig,
++                TestSignal::Event(Event::Object {
++                    target: NodeIdOrRoot::Node(NodeId(1)),
++                    event: ObjectEvent::SelectionChanged,
++                })
++            )
++        })
++        .count();
++    assert_eq!(told, 1);
++    assert_eq!(selected(&adapter), (Ok(1), Ok(Some(NodeId(4)))));
++}
++
+ #[test]
+ fn hiding_and_unhiding_generic_container_retires_and_reregisters_descendant_interfaces() {
+     let mut already_hidden = Node::new(Role::Button);
+diff --git a/crates/rune-a11y/src/linux/handler.rs b/crates/rune-a11y/src/linux/handler.rs
+index d8edef1dc..76e287e26 100644
+--- a/crates/rune-a11y/src/linux/handler.rs
++++ b/crates/rune-a11y/src/linux/handler.rs
+@@ -12,7 +12,7 @@ use crate::tree::{BridgeChangeHandler, ChangeFlags, NodeRef, TreeView};
+ 
+ use super::adapter::{TreeAdapter, node_selection_state, node_text};
+ use super::wire::{InterfaceSet, ObjectEvent, Politeness, State};
+-use super::wrapper::NodeWrapper;
++use super::wrapper::{NodeWrapper, is_selection_item};
+ 
+ fn is_included_in(tree: TreeView<'_>, id: NodeId) -> bool {
+     tree.node_by_id(id)
+@@ -20,7 +20,7 @@ fn is_included_in(tree: TreeView<'_>, id: NodeId) -> bool {
+ }
+ 
+ fn selection_container_id(node: &NodeRef<'_>) -> Option<NodeId> {
+-    if !node.is_item_like() {
++    if !is_selection_item(node) {
+         return None;
+     }
+     let c = node.selection_container(&filter)?;
+diff --git a/crates/rune-a11y/src/linux/node.rs b/crates/rune-a11y/src/linux/node.rs
+index 0163d6e99..d8ae550fe 100644
+--- a/crates/rune-a11y/src/linux/node.rs
++++ b/crates/rune-a11y/src/linux/node.rs
+@@ -20,7 +20,7 @@ use super::wire::{
+     NodeIdOrRoot, RelationType, Result, ScrollType, State, StateSet,
+     atspi_scroll_type_to_scroll_hint,
+ };
+-use super::wrapper::NodeWrapper;
++use super::wrapper::{NodeWrapper, is_selection_item, selected_items};
+ 
+ struct Once<F, T>(Option<F>, Option<T>);
+ trait TreeContextCb {
+@@ -580,12 +580,12 @@ impl PlatformNode {
+ 
+     pub(crate) fn n_selected_children(&self) -> Result<i32> {
+         self.resolve_for_selection(|node| {
+-            i32::try_from(node.items(filter).filter(|i| i.is_selected() == Some(true)).count()).map_err(|_| Error::TooManyChildren)
++            i32::try_from(selected_items(&node).count()).map_err(|_| Error::TooManyChildren)
+         })
+     }
+ 
+     pub(crate) fn selected_child(&self, idx: usize) -> Result<Option<NodeId>> {
+-        self.resolve_for_selection(|node| Ok(node.items(filter).filter(|i| i.is_selected() == Some(true)).nth(idx).map(|i| i.id())))
++        self.resolve_for_selection(|node| Ok(selected_items(&node).nth(idx).map(|i| i.id())))
+     }
+ 
+     pub(crate) fn select_child(&self, child_index: usize) -> Result<bool> {
+@@ -605,7 +605,7 @@ impl PlatformNode {
+ 
+     pub(crate) fn deselect_selected_child(&self, selected_child_index: usize) -> Result<bool> {
+         self.resolve_for_selection_with_context(|node, tree, context| {
+-            let Some(child) = node.items(filter).filter(|c| c.is_selected() == Some(true)).nth(selected_child_index) else { return Ok(false); };
++            let Some(child) = selected_items(&node).nth(selected_child_index) else { return Ok(false); };
+             if child.is_clickable(&filter) {
+                 let (target_node, target_tree) = tree.locate_node(child.id()).ok_or(Error::Defunct)?;
+                 context.do_action(ActionRequest { action: Action::Click, target_tree, target_node, data: None });
+@@ -618,7 +618,7 @@ impl PlatformNode {
+ 
+     pub(crate) fn is_child_selected(&self, child_index: usize) -> Result<bool> {
+         self.resolve_for_selection(|node| {
+-            Ok(node.filtered_children(filter).nth(child_index).is_some_and(|c| c.is_item_like() && c.is_selected() == Some(true)))
++            Ok(node.filtered_children(filter).nth(child_index).is_some_and(|c| is_selection_item(&c) && c.is_selected() == Some(true)))
+         })
+     }
+ 
+diff --git a/crates/rune-a11y/src/linux/wrapper.rs b/crates/rune-a11y/src/linux/wrapper.rs
+index 2c4a2dfb7..e1f61809f 100644
+--- a/crates/rune-a11y/src/linux/wrapper.rs
++++ b/crates/rune-a11y/src/linux/wrapper.rs
+@@ -18,6 +18,24 @@ use super::wire::{
+     ObjectEvent, Politeness, Property, State, StateSet, WindowBounds,
+ };
+ 
++/// Whether a container that offers a selection offers `node`: an item, or a table's row that says
++/// whether it is selected.
++pub(crate) fn is_selection_item(node: &NodeRef<'_>) -> bool {
++    node.is_item_like() || (node.role() == Role::Row && node.is_selected().is_some())
++}
++
++/// The items of `container` that are selected, for its `Selection` interface.
++pub(crate) fn selected_items<'a>(
++    container: &NodeRef<'a>,
++) -> impl DoubleEndedIterator<Item = NodeRef<'a>> + use<'a> {
++    container
++        .filtered_children(|child: &NodeRef<'_>| match filter(child) {
++            FilterResult::Include if !is_selection_item(child) => FilterResult::ExcludeNode,
++            other => other,
++        })
++        .filter(|item| item.is_selected() == Some(true))
++}
++
+ pub(crate) struct NodeWrapper<'a>(pub(crate) &'a NodeRef<'a>);
+ 
+ impl NodeWrapper<'_> {
