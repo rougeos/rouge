@@ -101,12 +101,14 @@ The image's build runs `cargo test` for the account service, and that leaves out
 
 Its jobs run side by side, one test at a time in each. The longest tests are named in the workflow (`ALONE`) and have a job each; every other test, a new one too, is in the part `others`. A name there that is no test fails the run.
 
-| Part | Measured (run 51377534470, where all ran one after the other) |
+| Part | Its tests, measured (run 51388073962) |
 | --- | --- |
-| `others`, 31 tests | 438 s |
-| `two_folders_share_and_hand_back` | 682 s |
+| `others`, 31 tests | 576 s |
+| `two_folders_share_and_hand_back` | 805 s |
 | `a_full_partition_cannot_reach_an_open_folder` | 426 s |
-| Each job's setup, the build included | 47 s |
+| Each job's setup, the build included | 47 s (run 51377534470) |
+
+The runners differ: a run before it took 438 s and 682 s for the first two.
 
 The 15 others (8 in `folder.rs`, 6 in `session.rs`, 1 in `record.rs`) do not run there yet.
 

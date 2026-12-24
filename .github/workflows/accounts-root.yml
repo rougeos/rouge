@@ -51,7 +51,7 @@ jobs:
     needs: parts
     name: space, as root, ${{ matrix.part }} (x86_64)
     runs-on: ubuntu-24.04
-    # Three times the longest part, about 12 min with its setup.
+    # More than twice the longest part, 14 min with its setup.
     timeout-minutes: 36
     strategy:
       fail-fast: false
