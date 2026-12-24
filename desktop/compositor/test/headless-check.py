@@ -8604,6 +8604,18 @@ def app_scaled(renderer, target, work):
             check(w.get("factor") == (1 if want != 1 else 0.75), f"{name}: the next app follows it: {w.get('factor')} (switched)")
             gone(pr)
 
+        # Switched between an app's connection and its first window: as it was when it connected, by
+        # when it has read its style file or is about to.
+        for before, after, want in ((both, (), 0.75), ((), both, 1)):
+            turn(*before)
+            pr = gtk(cenv)
+            pr("scrolled")  # (Answered: it is connected.)
+            turn(*after)
+            pr("toplevel 300 300 3355aa fractional")
+            w = window(ctl) or {}
+            check(w.get("factor") == want, f"{name}: the switch changed after an app connected and before its first window: {w.get('factor')} (want {want}) (connected)")
+            gone(pr)
+
         # What is no plain file counts as none, and holds nobody up.
         for what in ("a pipe", "a link", "a folder"):
             turn()
