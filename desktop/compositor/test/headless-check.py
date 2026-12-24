@@ -1014,7 +1014,11 @@ def behind(renderer, target, work):
     reads each press and drop at the place where it was made."""
     rt = os.path.join(work, renderer + "-behind")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-behind", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    # A press or a key asks the client whether it answers, and the end of that
+    # wait wakes the loop, which then sends what it holds: put far off, so
+    # that what arrives here arrives with nothing else happening.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-behind",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600000"})
     a, b = Probe(target, cenv), Probe(target, cenv)
 
     def do(cmd, **more):
