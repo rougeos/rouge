@@ -7,15 +7,16 @@ For each of `list`, `table` and `sidebar`, under `os.mac.reader-rows`:
 - `.rows`: its rows are its own children, with no group or scroll area in between, where VoiceOver
   stops on the way in. A sidebar's row starts with its name and not with its icon, which is read as
   "image". A list's row holds nothing and has no words for its role: VoiceOver says its name alone.
-  Each names its columns, without which VoiceOver does not say the rows.
+  Each names its columns, without which VoiceOver does not say the rows. A table's header is no row
+  but a group, as in the system's own: VoiceOver's command for the headers goes to no other.
 - `.arrows`: an arrow key selects the next row, and the notification VoiceOver follows is told.
 - `.press`: a press from a screen reader selects the row, in a table by its cell.
 
 For the list, the table and the sidebar of test/app/longLists.tsx, 12,000 rows, 12,000 and 60 (T1121):
 - `.long`: a client that goes by the index each row states, and asks each to scroll into view, comes to
   every row in turn, on to the last and back, while no more than MOST_ROWS are told at once. The count
-  of rows is the true one, with the table's header. The first 60 rows and the last 60. With `--whole`,
-  every row of the list, down and back, in some minutes: `list.whole`.
+  of rows is the true one. The first 60 rows and the last 60. With `--whole`, every row of the list,
+  down and back, in some minutes: `list.whole`.
 
     KIT_ADDON=… python3 packages/components/test/reader_rows_mac.py   # after building the bundles
 
@@ -38,8 +39,7 @@ KINDS = {
     "sidebar": ("fs-accent", "Accent sidebar", "AXOutline", 1),
 }
 NAMES = [f"{kind}.{what}" for kind in KINDS for what in ("rows", "arrows", "press")]
-# For each long one: its rows, and the index of the first (a table's header has the one before).
-LONG = {"list": (12000, 0), "table": (12000, 1), "sidebar": (60, 0)}
+LONG = {"list": 12000, "table": 12000, "sidebar": 60}
 # The most rows that may be told at once: those in a view of 560 pt, and a few past each edge.
 MOST_ROWS = 40
 WHOLE = "--whole" in sys.argv
@@ -75,7 +75,7 @@ def reader(w, *args, seconds=60):
 
 
 def ask_long(w, verdict):
-    for kind, (rows, first) in LONG.items():
+    for kind, rows in LONG.items():
         name = f"Long {kind}"
         reader(w, "read", name)
         far = min(rows, 60)
@@ -83,10 +83,10 @@ def ask_long(w, verdict):
         def walk(row, steps):
             """From a row, so many further (or back): what was walked, and whether each was the next."""
             began = time.time()
-            got = json.loads(reader(w, "walk", name, first + row - 1, steps, seconds=60 + abs(steps) / 10))
+            got = json.loads(reader(w, "walk", name, row - 1, steps, seconds=60 + abs(steps) / 10))
             got["s"] = round(time.time() - began, 1)
             want = [f"Row {row + (i if steps > 0 else -i)}" for i in range(abs(steps) + 1)]
-            return got, got["names"] == want and got["most"] <= MOST_ROWS and got["count"] == rows + first
+            return got, got["names"] == want and got["most"] <= MOST_ROWS and got["count"] == rows
 
         def judge(what, *walks):
             verdict(f"{kind}.{what}", all(ok for _, ok in walks), [
@@ -114,8 +114,9 @@ def ask(w, verdict):
         levels = [c for c in children if c["role"] in ("AXGroup", "AXScrollArea")]
         rows = [c for c in children if c["name"] in ROWS]
         icons = [c for c in rows if c.get("first", [""])[0] == "AXImage"]
+        is_counted = seen["rows"] == ROWS and seen.get("header") == (["AXGroup", "Name"] if kind == "table" else None)
         is_said = kind != "list" or all(c.get("words") == "" for c in rows)
-        verdict(f"{kind}.rows", seen["role"] == role and [c["name"] for c in rows] == ROWS and not levels and not icons and is_said and seen.get("columns") == columns, seen)
+        verdict(f"{kind}.rows", seen["role"] == role and [c["name"] for c in rows] == ROWS and is_counted and is_said and not levels and not icons and seen.get("columns") == columns, seen)
 
         # The press above selected a row in the middle, so there is one above it.
         above = ROWS[ROWS.index(seen["selected"][0]) - 1]

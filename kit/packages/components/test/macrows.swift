@@ -2,15 +2,18 @@
 // system's accessibility interface (AXUIElement), for reader_rows_mac.py. macOS only. NAME is the
 // element's own name, in the process PID.
 //   macrows PID read NAME           one JSON line: its role, how many columns it names, the names of
-//                                   its selected rows, and its children, each with its role, its name
-//                                   and the first element inside it, or if there is none the words for
-//                                   its role, which VoiceOver then says after the name
+//                                   its selected rows and of all its rows, its header's role and the
+//                                   name of the first element there, and its children, each with its
+//                                   role, its name and the first element inside it, or if there is none
+//                                   the words for its role, which VoiceOver then says after the name
 //   macrows PID press NAME ROW      presses the row, in a table by its first cell, where VoiceOver's
 //                                   cursor is; "pressed", or the answer
 //   macrows PID watch NAME SECONDS  "watching", then the name of each notification told of it
 //   macrows PID walk NAME INDEX STEPS  goes as VoiceOver's cursor does in a table and an outline: to
 //                                   the row that states INDEX, then to the next index (the one before,
-//                                   with STEPS below zero), each row asked to scroll into view. One JSON
+//                                   with STEPS below zero), each row asked to scroll into view. As
+//                                   VoiceOver, it reads the index of the first row told and counts on
+//                                   from there, so the rows told have to follow each other. One JSON
 //                                   line: the rows' names, the most rows told at once, and the count of
 //                                   rows the element states. It ends early at an index no row states.
 // Exit status 3: the system does not let this process read other apps (the Accessibility
@@ -47,7 +50,9 @@ guard let holder = named(args[3], in: app) else { exit(4) }
 switch args[2] {
 case "read":
     var line: [String: Any] = ["role": role(holder), "selected": (elements(holder, kAXSelectedRowsAttribute) ?? []).map(name)]
+    line["rows"] = (elements(holder, kAXRowsAttribute) ?? []).map(name)
     if let columns = elements(holder, kAXColumnsAttribute) { line["columns"] = columns.count }
+    if let header = read(holder, kAXHeaderAttribute) { line["header"] = [role(header as! AXUIElement), elements(header as! AXUIElement, kAXChildrenAttribute)?.first.map(name) ?? ""] }
     line["children"] = (elements(holder, kAXChildrenAttribute) ?? []).map { child -> [String: Any] in
         var c: [String: Any] = ["role": role(child), "name": name(child)]
         if let first = elements(child, kAXChildrenAttribute)?.first {
@@ -80,16 +85,16 @@ case "walk":
     guard args.count > 5, var index = Int(args[4]), let steps = Int(args[5]) else { exit(2) }
     var most = 0
     var names: [String] = []
-    // The rows told follow each other, all but a table's header: the wanted one is found by its
-    // distance from the last. Asking each for its index would be 25 questions a step.
+    func told(_ i: Int) -> AXUIElement? {
+        var v: CFArray?
+        return i >= 0 && AXUIElementCopyAttributeValues(holder, kAXRowsAttribute as CFString, i, 1, &v) == .success ? (v as? [AXUIElement])?.first : nil
+    }
     func row(_ wanted: Int) -> AXUIElement? {
         for _ in 0..<250 {
-            let rows = elements(holder, kAXRowsAttribute) ?? []
-            most = max(most, rows.count)
-            if let last = rows.last, let end = read(last, "AXIndex") as? Int {
-                let i = rows.count - 1 - (end - wanted)
-                if rows.indices.contains(i), read(rows[i], "AXIndex") as? Int == wanted { return rows[i] }
-            }
+            var count: CFIndex = 0
+            AXUIElementGetAttributeValueCount(holder, kAXRowsAttribute as CFString, &count)
+            most = max(most, count)
+            if let first = told(0), let start = read(first, "AXIndex") as? Int, let found = told(wanted - start), read(found, "AXIndex") as? Int == wanted { return found }
             usleep(4_000)
         }
         return nil
