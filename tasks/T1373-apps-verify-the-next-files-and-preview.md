@@ -1,0 +1,32 @@
+---
+id: T1373
+title: Apps — Verify the next Files and Preview changes together with Kit window restoration
+status: in-progress
+owner: Apps coordinator
+area: apps
+created: 2026-12-24
+updated: 2026-12-24T09:54Z
+blocked: Waiting for Kit’s next joint build on both Linux targets and comparison with main. The combined local candidate is 63d4df3ed.
+parent: T118
+---
+
+## Goal
+
+Review the five changes after the tenth build. Check Trash and Put Back, browser actions that compete for a source name, app removal from two browsers and picture sizing with the new desktop placement rules.
+
+Check for changes to the tested sources as Kit brings them together. Keep the results separate from a desktop restart and the owner’s design rounds.
+
+## Done when
+
+- [x] Compare each signed change with the Kit candidate. Exercise the affected controllers on Linux arm64 in combination and confirm that the picture placement and launch records remain intact.
+- [ ] Read the joint jobs on both targets for the final revision. Check the individual cases, record failures or omissions and compare the accepted tree with main before closing the five tasks.
+
+## Log
+
+- 2026-12-24T09:47Z started
+- 2026-12-24T09:48Z Applied all five reviewed changes to de37be97c in a separate index. The result matches Apps in 63d4df3ed exactly, tree 2bac50db2. The candidate has not yet taken the launcher repair in its test setup. Sent the difference to Kit.
+- 2026-12-24T09:53Z The combined Linux arm64 run passed strict types and structural checks on all five apps. Of 655 checks, 654 passed and one skipped. The 46 mounted Store records matched the prior run. The Settings comparison read the wrong output stream. Its ten records from the combined log match. Repeating with separate capture and the browser window IDs.
+- 2026-12-24T09:54Z Repeated the Linux arm64 run with separate capture for Settings. All ten recordings matched T1366, including the diagnostic. All 23 cross-window app removal cases and 46 Store cases matched. The 654 checks passed again. The no-decoder check skips on Linux.
+  - All nine Preview frames opted out of saved placement and retained their content sizes. In 20 mounted browser scenarios and two filter controls, all 18 final IDs matched the first frame. The recorded host does not prove native desktop restart.
+- 2026-12-24T09:54Z checked: Compare each signed change with the Kit candidate. Exercise the affected controllers on Linux arm64 in combination and confirm that the picture placement and launch records remain intact.
+- 2026-12-24T09:54Z blocked: Waiting for Kit’s next joint build on both Linux targets and comparison with main. The combined local candidate is 63d4df3ed.
