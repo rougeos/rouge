@@ -180,7 +180,7 @@ fn account(address: &str) -> Apps {
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     let rules = rules(&dir);
-    Apps { account: dir, image: Some(root().join("none")), folders, rules, helper: built("rouge-apps-names") }
+    Apps { account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
 }
 
 /// Gives an account another source, by the same key.
@@ -288,16 +288,32 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(apps.list().unwrap().apps[0].update, Ok(true));
 
     // The image carries it too: another build may be older.
-    let with_image = Apps { image: Some(apps.account.clone()), account: account("http://127.0.0.1:1/ok").account, ..apps.clone() };
+    let with_image = Apps { image: apps.account.clone(), account: account("http://127.0.0.1:1/ok").account, ..apps.clone() };
     let list = with_image.list().unwrap();
     assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update), (Place::Image, true, &Err("never-asked")));
     assert_eq!(list.shared_disk, Ok(0), "the image's own runtime is not the account's");
     assert_eq!(with_image.look(EDITOR, SOURCE).err(), Some(Reason::InImage));
     assert_eq!(with_image.access(EDITOR).map(|a| a.place), Ok(Place::Image));
-    let both = Apps { image: Some(apps.account.clone()), ..apps };
+    let both = Apps { image: apps.account.clone(), ..apps };
     let app = both.list().unwrap().apps.remove(0);
     assert_eq!((app.place, app.in_image, app.update), (Place::Account, true, Err("not-known")));
     assert_eq!(both.look(EDITOR, SOURCE).err(), Some(Reason::InImage));
+
+    // An image without apps, or whose apps cannot be read: the account's own
+    // are an answer without them, and nothing is made in their place.
+    let broken = fresh("broken");
+    std::fs::create_dir(broken.join("repo")).unwrap();
+    for image in [root().join("nowhere"), fresh("empty"), broken] {
+        let before = image.join("repo").exists();
+        let without = Apps { image: image.clone(), ..both.clone() };
+        let app = without.list().unwrap().apps.remove(0);
+        assert_eq!((app.id.as_str(), app.place, app.in_image), (EDITOR, Place::Account, false), "{}", image.display());
+        assert_eq!(without.access(EDITOR).map(|a| a.place), Ok(Place::Account));
+        assert_eq!(without.look(EDITOR, SOURCE).map(|l| l.can), Ok(Can::AlreadyInstalled));
+        assert_eq!(refresh(&without), Ok(false));
+        assert_eq!(image.join("repo").exists(), before);
+        assert!(!image.join("repo/config").exists());
+    }
 
     // Turned off.
     sh(&both.account, &format!("flatpak remote-modify --user --disable {SOURCE}"));

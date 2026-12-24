@@ -69,7 +69,6 @@ mod ffi {
     #[link(name = "flatpak")]
     extern "C" {
         pub fn flatpak_get_default_arch() -> Text;
-        pub fn flatpak_get_system_installations(c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_new_for_path(path: Object, is_user: c_int, c: Object, e: Failure) -> Object;
         pub fn flatpak_installation_list_installed_refs(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_remotes(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
@@ -393,19 +392,14 @@ pub fn running() -> Vec<String> {
 pub struct Installation(Object);
 
 impl Installation {
-    /// The one at a path, as a person's own. Made anew for each call: it
-    /// keeps what it read of its sources.
+    /// The one at a path, as a person's own: for that Flatpak never asks its
+    /// system helper. Made anew for each call: it keeps what it read of its
+    /// sources.
     pub fn at(path: &Path) -> Result<Installation, Error> {
         let path = name(&path.to_string_lossy());
         // SAFETY: never null; the reference is ours.
         let file = Object(NonNull::new(unsafe { ffi::g_file_new_for_path(path.as_ptr()) }).expect("a file"));
         call(|e| unsafe { ffi::flatpak_installation_new_for_path(file.ptr(), 1, null_mut(), e) }).map(|i| Installation(Object(i)))
-    }
-
-    /// The image's.
-    pub fn of_image() -> Result<Vec<Installation>, Error> {
-        let all = call(|e| unsafe { ffi::flatpak_get_system_installations(null_mut(), e) })?;
-        Ok(objects(all).into_iter().map(Installation).collect())
     }
 
     pub fn installed(&self) -> Result<Vec<Installed>, Error> {

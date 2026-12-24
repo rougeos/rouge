@@ -1575,7 +1575,7 @@ def part_ct():
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
-APPS_CHECKS = 39  # so that one that is not reached fails
+APPS_CHECKS = 43  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2260,7 +2260,10 @@ def part_fp():
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
            "manager with no person's folder; the service runs hardened, sees Flatpak's folder and the list of open apps and nothing else of the person's, "
-           "and has the image's language; List, "
+           "and has the image's language; its caller is a person as on a real computer, an administrator with a session at the seat: for them Flatpak makes its folder for "
+           "the whole computer by itself, and that is where T1142's fault showed; with nothing at /var/lib/flatpak the first List answers and makes "
+           "nothing there, and an empty folder there or one with an app changes no answer; "
+           "the image's own apps are said to be the image's, and cost no answer when they cannot be read (T1142); List, "
            "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
            "app, an unknown source, a source that does not answer and no network are each their own error, within "
            "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "

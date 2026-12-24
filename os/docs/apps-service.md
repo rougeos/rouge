@@ -113,6 +113,8 @@ For an app with `in_image: true`, `update` is true only when the source has some
 
 Only Flatpak apps are listed. Files, Settings and the other parts of the desktop are not.
 
+An app that someone installed for the whole computer (`flatpak install --system`) is not listed either: apps are installed for an account. If the system's own apps cannot be read, the account's are listed without them, and the journal says so.
+
 **`shared_disk`** is what the runtimes and extensions installed in this account take, all together, in bytes. Two versions of a runtime both count.
 
 - Not in it: anything of the system's own image, an app's `disk`, and the person's data.

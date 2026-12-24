@@ -12,13 +12,19 @@ use std::time::UNIX_EPOCH;
 
 /// Our own apps' ids: from our own source, or not at all.
 const RESERVED: &str = "com.rougeos.";
+/// The installation that comes with the system (T515), the only one read beside
+/// the account's. Flatpak's own list of them is not asked (T1142): a setting
+/// can change it, and /var/lib/flatpak is always in it, where nothing of ours
+/// is. Flatpak makes that one or writes to it by opening it, and this service
+/// can do neither.
+const IMAGE: &str = "/usr/share/rouge/flatpak/core";
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Apps {
     /// The account's installation.
     pub account: PathBuf,
-    /// The image's; None for where Flatpak finds it.
-    pub image: Option<PathBuf>,
+    /// The image's.
+    pub image: PathBuf,
     pub folders: Folders,
     /// The socket of rouge-apps-rules.
     pub rules: PathBuf,
@@ -30,7 +36,7 @@ impl Apps {
     pub fn of_account(account: PathBuf, rules: PathBuf) -> Apps {
         Apps {
             account,
-            image: None,
+            image: IMAGE.into(),
             folders: Folders::of_image(),
             rules,
             helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
@@ -45,13 +51,19 @@ impl Apps {
         self.open()?.installed().map_err(|e| failed("the account's apps", &e))
     }
 
-    fn in_image(&self) -> Result<Vec<Installed>, Reason> {
-        let places = match &self.image {
-            Some(path) => Installation::at(path).map(|i| vec![i]),
-            None => Installation::of_image(),
+    /// None on an image without them. One that cannot be read is said in the
+    /// log and left out: the account's own apps are an answer without it.
+    fn in_image(&self) -> Vec<Installed> {
+        let installed = match self.image.join("repo").try_exists() {
+            // Not opened: Flatpak would make it.
+            Ok(false) => return Vec::new(),
+            Ok(true) => Installation::at(&self.image).and_then(|i| i.installed()).map_err(|e| plain(&e)),
+            Err(e) => Err(e.to_string()),
         };
-        let all = places.and_then(|p| p.iter().map(Installation::installed).collect::<Result<Vec<_>, _>>());
-        Ok(all.map_err(|e| failed("the image's apps", &e))?.into_iter().flatten().collect())
+        installed.unwrap_or_else(|why| {
+            eprintln!("rouge-apps: the image's apps are left out: {why}");
+            Vec::new()
+        })
     }
 
     /// A source that may be asked: one of the image's, on in this account,
@@ -68,7 +80,7 @@ impl Apps {
     }
 
     pub fn list(&self) -> Result<ListAnswer, Reason> {
-        let (account, image) = (self.in_account()?, self.in_image()?);
+        let (account, image) = (self.in_account()?, self.in_image());
         let known = sources::of_image(&self.folders);
         let installation = self.open()?;
         let remotes = installation.remotes().map_err(|e| failed("the account's sources", &e))?;
@@ -147,7 +159,7 @@ impl Apps {
 
     pub fn look(&self, id: &str, source: &str) -> Result<LookAnswer, Reason> {
         let (source, remote) = self.source(source)?;
-        let (account, image) = (self.in_account()?, self.in_image()?);
+        let (account, image) = (self.in_account()?, self.in_image());
         if current(&image).contains_key(id) {
             return Err(Reason::InImage);
         }
@@ -238,7 +250,7 @@ impl Apps {
     }
 
     pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
-        let (account, image) = (self.in_account()?, self.in_image()?);
+        let (account, image) = (self.in_account()?, self.in_image());
         let (app, place) = match (current(&account).get(id), current(&image).get(id)) {
             (Some(app), _) => (*app, Place::Account),
             (None, Some(app)) => (*app, Place::Image),
