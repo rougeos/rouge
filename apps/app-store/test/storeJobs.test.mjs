@@ -77,10 +77,10 @@ test("two pages share one Watch, including a preempted download and a missed Wai
   await s.show(first, other);
   assert.equal(s.calls.length, 1);
   const [stream] = s.calls;
-  assert.equal(s.view().jobs.kind, "unknown");
+  assert.equal(s.view().snapshot.kind, "unknown");
   assert.equal(s.view().page, undefined);
   await stream.send([]);
-  assert.deepEqual(s.view().jobs, { kind: "value", value: [] });
+  assert.deepEqual(s.view().snapshot, { kind: "value", value: { jobs: [], updates: { kind: "value", value: "on" } } });
   assert.deepEqual(s.view().page, []);
   const renders = s.readers[0].length;
   await stream.send([]);
@@ -88,7 +88,7 @@ test("two pages share one Watch, including a preempted download and a missed Wai
   await stream.send([{ ...automatic, step: "downloading", percent: 82 }]);
   assert.equal(s.view().page[0].percent, 82);
   await stream.send([{ ...manual, step: "downloading", percent: 51 }, { ...automatic, step: "waiting" }]);
-  assert.equal(s.view().jobs, s.view(1).jobs);
+  assert.equal(s.view().snapshot, s.view(1).snapshot);
   assert.equal(s.view().page[0].step, "waiting");
   assert.equal(s.view().page[0].percent, undefined);
   assert.equal(s.view(1).page[0].percent, 51);
@@ -117,7 +117,7 @@ test("a completed group leaves each failure, shared work and next-launch result 
     { job: "group", kind: "update_all", by: "person", id_missing: "many", ...finished },
   ];
   await stream.send(jobs);
-  const rows = s.view().jobs.value;
+  const rows = s.view().snapshot.value.jobs;
   assert.deepEqual(rows.map(row => row.job), jobs.map(row => row.job));
   assert.equal(rows[1].appId.reason, "shared");
   assert.equal(rows[4].appId.reason, "many");
@@ -154,7 +154,7 @@ test("a disconnect retires the reading and callbacks, closing the last reader ca
   const past = [{ ...automatic, step: "downloading", percent: 94 }];
   await old.send(past);
   await old.end(closed);
-  assert.equal(s.view().jobs.kind, "unknown");
+  assert.equal(s.view().snapshot.kind, "unknown");
   assert.equal(s.view(1).page, undefined);
   await old.send(past);
   assert.equal(s.view().page, undefined);
@@ -167,12 +167,12 @@ test("a disconnect retires the reading and callbacks, closing the last reader ca
   await s.show();
   assert.equal(fresh.signal.aborted, true);
   await s.show(first);
-  assert.equal(s.view().jobs.kind, "unknown");
+  assert.equal(s.view().snapshot.kind, "unknown");
   const reopened = s.calls[2];
   await fresh.send(past);
   await fresh.end(closed);
   await reopened.end({ kind: "notSent", reason: "noService" });
-  assert.equal(s.view().jobs.kind, "noService");
+  assert.equal(s.view().snapshot.kind, "noService");
   await tick(1_000);
   assert.equal(s.calls.length, 4);
   await s.calls[3].send([]);

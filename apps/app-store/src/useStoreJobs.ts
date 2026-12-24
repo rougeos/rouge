@@ -1,16 +1,17 @@
 import { controller } from "@rouge-kit/react";
-import { appsService, followService, useSystemValue, type AppJob, type OwnSource, type SystemValue } from "@rouge-kit/system";
+import { appsService, followService, useSystemValue, type AppJob, type AppJobs, type OwnSource, type SystemValue } from "@rouge-kit/system";
 
 export interface StoreJobsController {
-  /** The latest complete list. Match a request by job ID, even after it ends. */
-  readonly jobs: SystemValue<readonly AppJob[]>;
+  /** One reply for jobs and automatic updates. Only on or off confirms
+   *  the setting. "not-readable" means updates pause until it is set again. */
+  readonly snapshot: SystemValue<AppJobs>;
   /** Every retained job for this app. A specific source requires an exact match. */
   readonly page: readonly AppJob[] | undefined;
 }
 
 // One source per Store process. Kit starts it for the first reader and stops it
 // after the last. Only the read is repeated when the connection is lost.
-export function storeJobs(follow = followService): OwnSource<readonly AppJob[]> {
+export function storeJobs(follow = followService): OwnSource<AppJobs> {
   return {
     family: "store.jobs",
     name: "store.jobs",
@@ -25,15 +26,15 @@ export function storeJobs(follow = followService): OwnSource<readonly AppJob[]> 
         let previous: string | undefined;
         const end = await follow(appsService.watch, {}, {
           signal,
-          onProgress: ({ jobs }) => {
+          onProgress: snapshot => {
             if (signal.aborted) return;
             delay = 1_000;
             // Ignore heartbeats, but never merge rows or keep a high-water
             // mark. A background download can start over between answers.
-            const text = JSON.stringify(jobs);
+            const text = JSON.stringify(snapshot);
             if (text === previous) return;
             previous = text;
-            onValue(jobs);
+            onValue(snapshot);
           },
         });
         if (signal.aborted) return;
@@ -54,12 +55,12 @@ export function storeJobs(follow = followService): OwnSource<readonly AppJob[]> 
 }
 
 export const useStoreJobs = controller(function useStoreJobs(
-  source: OwnSource<readonly AppJob[]>, page?: { readonly id: string; readonly source?: string },
+  source: OwnSource<AppJobs>, page?: { readonly id: string; readonly source?: string },
 ): StoreJobsController {
-  const jobs = useSystemValue(source);
-  const matches = jobs.kind === "value" && page ? jobs.value.filter(job =>
+  const snapshot = useSystemValue(source);
+  const matches = snapshot.kind === "value" && page ? snapshot.value.jobs.filter(job =>
     job.appId.kind === "value" && job.appId.value === page.id &&
     (page.source === undefined || job.source === page.source),
   ) : undefined;
-  return { jobs, page: matches };
+  return { snapshot, page: matches };
 });
