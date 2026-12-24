@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Act, in an app that reads `InstalledApp.isInImage`: it can be `undefined`, for "not known"** (T1159;
+  [packages/system/README.md](../packages/system/README.md), "Calling a service of the system's"). The apps
+  that come with the system cannot always be read, and the list then used to say that there are none.
+  - Compare with `true` and `false`. `undefined` is shown as "not known", never as "not there", and nothing
+    that needs a no (removing an app for good) goes on with it. `!isInImage` is now wrong.
+  - **New: `InstalledApps.imageApps`** is `known` or `not-known`. With `not-known`, an app that is not in
+    the list may still be there. Known and none in the list is a system that comes with none.
+  - `hasUpdate` and an offer's `can` say `not-known` then. Only `can: "yes"` lets an app offer an install.
+  - With a service from before this, every list is `not-known`, and a no is `undefined`.
+  - An id is in the list once: a second row of one is left out, and the log says so.
+  - For tests: `unreadableImage` of `@rouge-kit/system/testing`.
+
 - **Note. A full run of the checks answers in about 19 minutes instead of 32** (T1127;
   [ci.md](ci.md), "The behaviour shards").
   - The behavior checks run in five shards. `unit-pictures` is now two jobs, `unit` and `pictures`: those are the
