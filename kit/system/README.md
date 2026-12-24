@@ -415,7 +415,8 @@ such start (also if it was over already). `refused` has the manager's words, or 
 app does not end. `unavailable`: the manager or the bus went.
 
 A write needs no list. One that comes before the first, or while the manager reloads, goes to the manager all the
-same, which says whether there is such a start; one that is no app's is refused.
+same, which says whether there is such a start; one that is no app's is refused. So is the id of all zeros: for the
+manager it means the unit of whoever asks, the app's own.
 
 An app that no longer reads its pipe and does not close it holds its helper in the middle of a line, as in every
 family: what it asked for then waits too.

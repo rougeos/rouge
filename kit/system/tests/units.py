@@ -162,7 +162,8 @@ try:
            json.dumps(helper.state))
     manager = Manager()
     report(helper.has([], []), "a-manager-comes", str(helper.state))
-    manager.runs("dbus.service", start(9))
+    # (One that is no app's, with a start's id that no other has.)
+    manager.runs("dbus.service", "0f" * 16)
     manager.is_now(NOTES, "failed", start(8), result="core-dump", code=3, status=11)
     second = Helper()
     report(second.has([], []), "what-failed-before-is-not-told", str(second.state))
@@ -268,10 +269,15 @@ try:
     manager.step({"refuses": None})
     # Six hundred that are over, and come first on the list: what runs is told, and what starts then.
     many = [f"app-org.example.N{i}@1.service" for i in range(600)]
-    manager.step({"reloads": [dict(unit=unit, active="failed", sub="failed", start=f"{i:032x}") for i, unit in enumerate(many)]})
+    manager.step({"reloads": [dict(unit=unit, active="failed", sub="failed", start=f"{i + 1:032x}") for i, unit in enumerate(many)]})
     time.sleep(0.5)
     manager.runs("app-org.example.New@1.service", start("f"))
-    report(helper.has([notes, photos, ("New", "f", "running")], []), "what-runs-goes-before-what-is-over", str(helper.now()))
+    report(helper.has([notes, photos, ("New", "f", "running")], []), "past-the-most-what-is-over-gives-way", str(helper.now()))
+    # Of more than are kept, those that run are read: by one that knew none of them.
+    second = Helper()
+    second.until(lambda: second.now() is not None)
+    report(sorted(second.now()[0]) == [("New", "f", "running"), notes, photos], "what-runs-is-read-first", str(second.now()))
+    second.proc.stdin.close()
     manager.step({"reloads": [{"removed": unit} for unit in many + ["app-org.example.New@1.service"]]})
     helper.has([notes, photos], [])
     # One removed while the list is read, and there again as it is read.
@@ -374,6 +380,22 @@ try:
     helper.end(8, start(6))
     report(helper.answer(8, 2) == ("refused", "not this one"), "end.the-manager-refuses", str(helper.answers.get(8)))
     manager.step({"refuses": None})
+
+    # The id of all zeros is no start: the manager takes it for the unit of whoever asks, the app's own.
+    manager.step(dict(unit=PHOTOS, active="active", sub="running", start=start(6), caller=True))
+    manager.step({"holds": "ListUnitsByPatterns"})
+    early = Helper()
+    held = manager.word(2)
+    early.end(1, start(0))
+    result, word = early.answer(1, 2), manager.word(0.5)
+    report(held == {"held": "ListUnitsByPatterns"} and result == ("invalid", "it names the start to end") and word is None,
+           "end.no-start-is-not-the-apps-own", f"{result}, {word}")
+    early.end(2, "0f" * 16)
+    result, word = early.answer(2, 2), manager.word(0.5)
+    report(result == ("refused", "it is no app's") and word is None, "end.one-that-is-no-apps", f"{result}, {word}")
+    manager.step({"holds": False})
+    early.proc.stdin.close()
+    manager.called.clear()
 
     # Asked for before the list has come: neither lost nor said to be over.
     manager.step({"holds": True})

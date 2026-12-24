@@ -9,7 +9,8 @@
 //!
 //! Its standard input takes one line of JSON a step:
 //! - `{"unit":"app-org.example.A@1.service","active":"active","sub":"running","start":"<32 digits>","job":0,
-//!   "result":"success","code":0,"status":0}`: a unit is so now, and it says so;
+//!   "result":"success","code":0,"status":0}`: a unit is so now, and it says so; with `"caller":true` it
+//!   is the unit of who asks, which the id of all zeros means;
 //! - `{"removed":"app-…"}`: the unit has gone, and it says so;
 //! - `{"forged":{…}}`: another connection than the manager's says a change, in the same words;
 //! - `{"quietly":[…]}`: the steps in it, a unit's or `removed`, come to be and nothing is said of them;
@@ -199,7 +200,11 @@ impl Units {
             },
             "GetUnitByInvocationID" => {
                 let id: Vec<u8> = call.body().deserialize()?;
-                let start: String = id.iter().map(|b| format!("{b:02x}")).collect();
+                let start: String = if id.iter().all(|byte| *byte == 0) {
+                    self.all.values().find(|step| step["caller"] == json!(true)).map(|step| text(step, "start").to_string()).unwrap_or_default()
+                } else {
+                    id.iter().map(|b| format!("{b:02x}")).collect()
+                };
                 if started(&start) {
                     conn.reply(&header, &path_of_start(&start)).await?;
                 } else {

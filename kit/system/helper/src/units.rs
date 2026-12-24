@@ -422,7 +422,7 @@ fn spawn_word(conn: &Connection, manager: &str, tx: &Sender<Event>, word: ToSay)
 }
 
 async fn say_word(conn: &Connection, manager: &str, word: &ToSay) -> zbus::Result<Answer> {
-    let id = bytes_of(&word.start).unwrap_or_default();
+    let Some(id) = bytes_of(&word.start) else { return Ok(Answer::Refused("it is no start".into())) };
     let reply = conn.call_method(Some(manager), ROOT, Some(MANAGER), "GetUnitByInvocationID", &(id,)).await?;
     let path: OwnedObjectPath = reply.body().deserialize()?;
     match word.word {
@@ -771,8 +771,10 @@ fn start(properties: &Properties) -> Option<String> {
     if bytes.len() == 16 { bytes.iter().map(digits).collect() } else { None }
 }
 
+/// The bytes of a start's id. Zeros are none: to the manager they mean the unit of whoever asks,
+/// which would be the app's own.
 fn bytes_of(start: &str) -> Option<Vec<u8>> {
-    let is_one = start.len() == 32 && start.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    let is_one = start.len() == 32 && start.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) && start.bytes().any(|b| b != b'0');
     is_one.then(|| (0..16).filter_map(|i| u8::from_str_radix(&start[2 * i..2 * i + 2], 16).ok()).collect())
 }
 
@@ -1280,6 +1282,7 @@ mod tests {
         }
         assert!(matches!(parse(b"{}"), Err((None, _))));
         assert_eq!(bytes_of(&hex(0xab)), Some(vec![0xab; 16]));
+        assert_eq!(bytes_of(&hex(0)), None, "to the manager, the unit of whoever asks");
     }
 
     fn asks(id: u64, start: u8) -> Vec<u8> {
