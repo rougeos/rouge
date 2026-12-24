@@ -53,6 +53,8 @@ mod paint;
 mod painter;
 mod paragraph;
 mod picture;
+#[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
+mod popup_exit;
 #[cfg(feature = "overlay-surfaces")]
 mod popups;
 mod platform;

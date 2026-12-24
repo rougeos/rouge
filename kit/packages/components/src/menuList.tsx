@@ -2,8 +2,11 @@
 // menuBar.tsx, select.tsx): one list-like popup in the window's overlay layer (components.md,
 // sections 10 to 12; docs/overlays.md).
 //
-// The popup appears complete and in place in the frame after the press that opens it, and is
-// gone in the frame after it closes (D70): no motion. Items highlight under the pointer and with
+// The popup appears complete and in place in the frame after the press that opens it (D70), and
+// leaves with the standard exit (D229; the owner, 2026-12-23, T291: "For dropdowns and menus:
+// instant entrance, and standard exit."). It is gone for the pointer, the keys and assistive tools
+// in the frame after it closes: only its picture fades. A menu that another one replaces goes at
+// once (the layer's rule, docs/overlays.md). Items highlight under the pointer and with
 // the keyboard (the one list-like place where the pointer changes anything); keys as on the Mac:
 // Up and Down move, Home and End jump, typing a label's first letters moves to it, Return and
 // Space choose, Escape, Tab and a press outside close. Focus goes into the popup when it opens
@@ -169,6 +172,7 @@ const Surface = tiwi.view`
   border-line-1
   dark:border-line-2
   shadow-menu
+  exit-scale
 `;
 
 // The rows' column.

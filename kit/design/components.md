@@ -168,7 +168,7 @@ Not a component in the reference (it uses plain text nodes), but every component
   - **Shortcut:** secondary, right-aligned, at least 32 px from the label, optical lift. Ours: tertiary, lighter than the label (T125).
   - **Check:** secondary 14 px check mark, 12 px from the shortcut column, for the selected item.
 - **Item states:** rest (no fill), highlighted by pointer or keyboard (`fill-2`; never on a disabled item), disabled (faded, skipped by the keyboard), selected (check shown).
-- **Motion:** none: the popup appears and disappears at once. It stays mounted until it has fully closed, and the trigger knows whether it is.
+- **Motion:** none: the popup appears and disappears at once. It stays mounted until it has fully closed, and the trigger knows whether it is. Ours (the owner, 2026-12-23, T291): "instant entrance, and standard exit", a fade that shrinks to 96% in 0.2 s (T760).
 
 ## 11. Menu
 
@@ -345,6 +345,6 @@ Steps 1 to 3 give the gallery something to show and exercise most of the styling
 
 - **Loading buttons:** the reference has no busy state on buttons; dialogs disable their buttons instead. A library probably needs one.
 - **Select placement:** answered (T125): over the trigger at the selected item, as macOS pop-up buttons.
-- **Popup motion:** the reference's menus and tooltips appear with no animation; dialogs fade and scale. Whether our popups get a short fade is a choice to make.
+- **Popup motion:** the reference's menus and tooltips appear with no animation; dialogs fade and scale. Answered for menus, selects and popovers (T291, T760): menus and selects open at once and fade as they leave, popovers fade both ways. Open for tooltips and dialogs.
 - **Drop zone accessibility:** needs a non-drag alternative by design.
 - **Banner tones:** only the amber notice exists.
