@@ -57,6 +57,12 @@ test("the piece that takes the system keys says so after its feed (T555)", () =>
   assert.doesNotMatch(shellPiece({ hasWindow: false, name: "Menu bar", readsShellFeed: true }, { name: "menu-bar", installed: "/opt/bar" }), /keys/);
 });
 
+test("the piece that is told how each app is says so (T662)", () => {
+  const decl = { hasWindow: false, name: "Desktop", readsShellFeed: true, readsAppStates: true };
+  assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\napps = yes$/m);
+  assert.doesNotMatch(shellPiece({ ...decl, readsAppStates: undefined }, { name: "shell", installed: "/opt/shell" }), /apps =/);
+});
+
 test("the piece with the launcher names its panel as the compositor knows it (T972)", () => {
   const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, takesSystemKeys: true, launcherSurface: "launcher" };
   const text = shellPiece(decl, { name: "shell", installed: "/opt/shell", launcher: "/opt/bin/kit-react", order: 20, reserves: true });

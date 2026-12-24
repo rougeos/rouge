@@ -14,6 +14,7 @@
     "opens",
     "opensReadOnly",
     "opensWithin",
+    "readsAppStates",
     "readsShellFeed",
     "runsWithoutWindow",
     "size",

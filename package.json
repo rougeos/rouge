@@ -24,6 +24,7 @@
     "kit/apps/prototypes",
     "kit/apps/dev-strip",
     "kit/apps/shell",
+    "kit/apps/shell-app-states",
     "kit/apps/shell-background",
     "kit/apps/shell-feed",
     "kit/apps/shell-launcher",

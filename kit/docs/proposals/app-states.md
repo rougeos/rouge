@@ -118,6 +118,8 @@ the same table later.
   runs in, as "Keeping the screen on" does it, and never the one the window claims. What is in no app's unit
   is in a list of its own. The lines are in the
   [compositor's README](../../../desktop/compositor/README.md) ("How each app is").
+- **The hook** is `useAppStates` of `@rouge-kit/shell-app-states`
+  ([shell-surfaces.md](../shell-surfaces.md#how-each-app-is)).
 - **A launch that starts nothing** is not the compositor's to know: it does not see units. The hook leaves out an
   open launch whose app has no unit 2 s after it began.
 - **Both the list and the word that ends a process are for the shell's own pieces only.** No app is offered

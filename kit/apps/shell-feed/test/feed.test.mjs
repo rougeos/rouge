@@ -6,7 +6,18 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
-if (process.argv[2] === "program") {
+if (process.argv[2] === "apps") {
+  globalThis.__kitShellFeed = 3;
+  const { askApps, endProgram, watchApps } = await import("../src/index.ts");
+  watchApps((told) => {
+    process.stdout.write(`SAW ${JSON.stringify(told ?? null)}\n`);
+    if (told?.programs.length === 1) {
+      askApps();
+      askApps("com.example.Notes");
+      endProgram(told.programs[0].program);
+    }
+  });
+} else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
   const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
   const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
@@ -25,8 +36,8 @@ if (process.argv[2] === "program") {
   say("at first", now ?? null);
 } else {
   /** What the program saw of `writes`, each written on its own, and what it said back. */
-  const seen = async (writes) => {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "program"], { stdio: ["ignore", "pipe", "inherit", "pipe"], timeout: 20_000 });
+  const seen = async (writes, program = "program") => {
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), program], { stdio: ["ignore", "pipe", "inherit", "pipe"], timeout: 20_000 });
     const closed = once(child, "close");
     let out = "";
     let back = "";
@@ -78,6 +89,33 @@ if (process.argv[2] === "program") {
       ["focus", null],
       ["capsLock", null],
     ]);
+  });
+
+  test("how each app is comes whole at each change, and the program can ask and end (T662)", async () => {
+    const claims = { app_id: "com.example.Notes", title: "Notes" };
+    const lines = [
+      { feed: 1 },
+      { focus: null },
+      { focus: { ...claims, id: "com.example.Notes" }, apps: [{ id: "com.example.Notes", windows: 1, answers: true }, null, { id: 3 }], programs: [] },
+      // Only what is not about the apps changed: nothing is said.
+      { focus: { ...claims, title: "Other", id: "com.example.Notes" }, apps: [{ id: "com.example.Notes", windows: 1, answers: true }, null, { id: 3 }], programs: [] },
+      {
+        focus: { ...claims, program: 7 },
+        apps: [{ id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, late: true } }],
+        programs: [{ program: 7, ...claims, windows: 2, answers: false }],
+      },
+    ];
+    const { saw, back } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "apps");
+    assert.deepEqual(saw, [
+      [{ id: "com.example.Notes", windows: 1, answers: true }, [], { id: "com.example.Notes" }],
+      [
+        { id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, isLate: true } },
+        [{ program: 7, claimed: { appId: "com.example.Notes", title: "Notes" }, windows: 2, answers: false }],
+        { program: 7 },
+      ],
+      undefined,
+    ].map((told) => (told === undefined ? null : { apps: [told[0]], programs: told[1], focus: told[2] })));
+    assert.equal(back, '{"apps":"ask"}\n{"apps":"ask","id":"com.example.Notes"}\n{"apps":"end","program":7}\n');
   });
 
   test("a feed of another version is not read", async () => {

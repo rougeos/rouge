@@ -275,8 +275,32 @@ not a state, so every one comes, in order, and a held level repeats from the com
 
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
-`watchCapsLock`, `watchSystemKeys` and `watchLauncher`. A part watches there in a controller, and
-never opens the descriptor itself.
+`watchCapsLock`, `watchSystemKeys`, `watchLauncher` and `watchApps`. A part watches there in a
+controller, and never opens the descriptor itself.
+
+### How each app is
+
+The one piece that also declares `readsAppStates` (the desktop's program; `apps = yes` in its piece
+file, T662) is told of every app: how many windows it has, whether it answers, and since when it is
+opening. The lines and the words back are in desktop/compositor/README.md, "How each app is".
+
+A part reads it joined with how the starts of the apps went (`apps.runs`), by one hook of
+`@rouge-kit/shell-app-states` (`apps/shell-app-states`):
+
+```tsx
+const { states, focused, ask, dismiss, end } = useAppStates();
+```
+
+- **`states`**: a row for each app and each program by itself, with how it is: `"open"`, `"opening"`,
+  `"takingLong"`, `"notAnswering"`, `"quitUnexpectedly"` or `"couldNotOpen"`. What each means is in
+  [proposals/app-states.md](proposals/app-states.md).
+- **`focused`**: the row whose window has the keyboard.
+- **`ask(row)`** at a press on its icon or its menu, and **`ask()`** once a second while a list of the
+  apps is open: they are asked whether they answer.
+- **`dismiss(row)`** takes away the mark of one that ended.
+- **`end(row)`** is Force Quit. Work that was not saved is lost, so it is for the person's own word alone.
+- A row's `appId` is found by the unit it runs in. A `program` has none: its `claimed` name and title are
+  its own words, to be shown as text and never acted on.
 
 ## The launcher's panel
 
@@ -408,6 +432,9 @@ Declared once, in the `kit` section of the app's `package.json`:
   and of Caps Lock on that feed (the menu bar; above). `kit-react shell-piece` writes
   `keys = system`. The first piece in start order that asks has them; another starts without
   them. The default is `false`.
+- **`readsAppStates`**: with `readsShellFeed`, `true` for the one piece told how each app is
+  ("How each app is", above). `kit-react shell-piece` writes `apps = yes`. The first piece in start
+  order that asks has it. The default is `false`.
 - **`launcherSurface`**: with `readsShellFeed` and an `id`, the name of the piece's surface that is
   the launcher's panel (above). `kit-react shell-piece` writes `launcher = <id>.<name>`. The first
   piece in start order that asks has it. There is none by default.
