@@ -803,6 +803,10 @@ jobs:
         echo "$line"
         { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - name: The renderer's Metal libraries were built from its shaders (macos.metal-libraries, T465)
+      # Under a second when they were. When not, a warning, and their patch for the fork is made here.
+      if: ${{ !cancelled() }}
+      run: kit/tests/ci/metal-libraries
     - name: A flick through the system, with its momentum after the lift (scroll.mac-flick.glides, and under reduced motion)
       # T457: the one check that runs a window on macOS. A gesture posted through the system's
       # event tap needs the runner's session to take synthetic input; where it does not, the

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The macOS job's look at the renderer's precompiled Metal libraries (T465; patches/rune/README.md,
+# "The Metal libraries"). Older than the pinned renderer's shaders, they draw nothing wrong, but an
+# app's first start is slower: a warning, not a failure, and the patch for the fork is made here,
+# in about four minutes, and kept with the job's logs. It fails when they can no longer be made.
+set -euo pipefail
+kit=$(cd "$(dirname "$0")/../.." && pwd); tool=$kit/patches/rune/metal-libraries
+logs=${KIT_CI_LOGS:-$kit/../build/ci-logs}; mkdir -p "$logs"
+say() { printf '%s\n' "$1"; printf '%s\n' "$1" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"; }
+rev=$(grep -m1 -oE 'rougeos/rune", rev = "[0-9a-f]+' "$kit/Cargo.toml" | grep -oE '[0-9a-f]{40}')
+src=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/rune-*/"${rev:0:7}"*)
+if line=$("$tool" check "$src"); then say "PASS macos.metal-libraries: $line"; exit; fi
+echo "::warning title=macos.metal-libraries::$line"
+copy=$(mktemp -d "${RUNNER_TEMP:-/tmp}/metal-libraries.XXXXXX"); t=$(date +%s)
+cp -R "$src/." "$copy"
+if CARGO_BUILD_JOBS=3 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  "$tool" make "$copy" "$logs/metal-libraries.patch" >"$logs/metal-libraries.log" 2>&1; then
+  say "STALE macos.metal-libraries: $line. Their patch is metal-libraries.patch in this job's logs ($(( $(date +%s) - t )) s)"
+else
+  tail -30 "$logs/metal-libraries.log"
+  say "FAIL macos.metal-libraries: older than the shaders, and they could not be made again (metal-libraries.log)"
+  exit 1
+fi

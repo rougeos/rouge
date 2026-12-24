@@ -669,6 +669,11 @@ pass, and the fork's gate then runs the check in the macOS test VM (`patches/run
 step 5). It adds about 3 minutes to the job (its window's build, 140 s on a fresh runner, and
 about 25 s of check).
 
+Before it, `macos.metal-libraries` (T465; `tests/ci/metal-libraries`) compares the pinned renderer's
+shaders with the libraries built from them, in under a second. When they are older, the job warns,
+makes them again in about four minutes and leaves the patch for the fork in its logs
+(`patches/rune/README.md`, "The Metal libraries").
+
 A second check runs the menus of T535 there: `os.mac`
 (`packages/components/test/overlay_surfaces_mac.py`), the app of
 `packages/components/test/app/overlaySurfaces.tsx` in a 360 by 240 window without its title bar,

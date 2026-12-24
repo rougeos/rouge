@@ -51,6 +51,57 @@ What to know:
 - A feature of ours that is off by default and needs the patch is named on the same build:
   `--features kit-backend-rune/NAME`.
 
+## The Metal libraries
+
+On macOS the renderer takes its shaders from libraries built ahead (`*.metallib`, in the fork),
+when they were built from the shaders it holds. Otherwise it compiles them as an app starts, and
+nothing is drawn wrong. So a patch that changes a shader, or a port that carries one onto new
+shaders, makes every first start slower until the libraries are made again. They were older than
+the shaders from the port of 2026-12-21, which took upstream's, until T465.
+
+**Whether they are up to date**, on any system, in under a second and with no build:
+
+```sh
+kit/patches/rune/metal-libraries check <a checkout of the fork>
+```
+
+It compares the shaders with the digest written beside the libraries when they were made
+(`crates/rune-gpu/src/shaders/metal-libraries.sha256`, ours). It sees a shader that changed, not a
+pipeline whose bindings changed under the same shader.
+
+**Making them again** needs a Mac with a graphics card and Xcode's Metal compiler. A GitHub-hosted
+`macos-15` runner has both, and takes three to four minutes:
+
+```sh
+kit/patches/rune/metal-libraries make <a clean checkout of the fork> <the patch to write>
+```
+
+- The macOS job does it by itself: when the pin's libraries are older than its shaders, it warns
+  and leaves `metal-libraries.patch` in its logs. Apply that on the fork, as one commit, and pin it.
+- It runs the renderer's own `scripts/precompile-metal-shaders.sh`. That script gets the shaders'
+  text from two of the renderer's tests; ours come from a small program instead
+  (`metal_libraries.rs`), so none of the renderer's tests is compiled or run. If upstream changes
+  the script or its list of shaders, `make` stops and names what to read.
+- It ends by making every pipeline once more with the new libraries, and fails if one of them was
+  still compiled.
+- The result is the same bytes each time with the same Xcode (16.4, twice on 2026-12-23): 17
+  libraries, 2.9 MB with those for iOS, and their tables. As a patch, 1.0 MB.
+
+**What stale ones cost**, on a hosted runner on 2026-12-23, launch to first frame, medians of seven
+starts by turns, three apps, two runs:
+
+| | stale | made again |
+| --- | --- | --- |
+| no shaders kept from an earlier start | 540 to 756 ms | 226 to 262 ms |
+| kept | 180 to 239 ms | 156 to 220 ms |
+
+The first use of an effect gains too: a backdrop blur's shaders take 13 ms instead of 180. A
+runner's graphics card is a virtual one, on which the renderer keeps no pipelines of its own, so a
+real Mac's figures differ and are not measured.
+
+What is drawn does not change: the canvas's 279 entries, light and dark, at scales 1 and 2, are the
+same bit for bit with both, but for the 5 or 6 pictures that differ between any two runs.
+
 ## Moving to a newer upstream
 
 Every two to four weeks (D215, 2026-12-21; it was at least once a week before upstream rewrote
@@ -81,6 +132,8 @@ the current base. Each move comes with a dated reading of upstream's direction i
    and run `cargo update -p rune`. The `rune` line lists the renderer's default features but
    `hunspell` (T257): compare it with `default` in the fork's `crates/rune/Cargo.toml` and add
    what is new.
+   Then `metal-libraries check` on the new tip ("The Metal libraries" above). Where it says they are
+   older than the shaders, make them again as the branch's last commit, before the pin.
 3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
    the canvas on macOS, before the pin lands on `main`. "What proves each patch" below names the
    check that fails when each patch is lost: read each of them in the run, and where a patch was
@@ -130,12 +183,6 @@ the current base. Each move comes with a dated reading of upstream's direction i
      apps/prototypes/test/window-motion.mjs --live` on the prototypes' canvas
      (`kit-canvas dev apps/prototypes`, `RUNE_CPU_FIRST=off`); passes when the `blurred-*`
      checks pass. Needs the GPU painter: on the software painter they are known gaps.
-   - **Metal libraries** (`5c1ddd2d`): a stale library is not drawn wrong, because the renderer
-     compiles the WGSL at run time when a library's source hash is unknown (`rune-gpu`'s
-     `metal/shader.rs`), so no picture can fail. What passes: the source hash of each shader
-     the corners patch changes is in the libraries' tables (`builtin_table.rs`,
-     `metal_table.rs`, `metallib_hash.rs`), after regenerating them as in the corners patch's
-     note. Needs Xcode's Metal compiler on a Mac.
    - **Trackpad release from the events' own times** (`e1d0b2a4`): only a window on macOS
      stamps events with the system's time; headless and on Linux the two clocks are the same.
      The live comparison of docs/scrolling.md ("The same gestures posted through the system"),
@@ -712,12 +759,8 @@ This is the renderer's part of the running list of patches that their own projec
   and reaches 1.53 r along each edge; its pill is flattened at the ends, and a ring around it
   was uneven.
 - **Precompiled shaders**: the macOS and iOS Metal libraries (`*.metallib`) and their tables are
-  regenerated for the new shader source (2026-12-16, with Xcode's Metal compiler on a Mac), so
-  the GPU path on macOS uses precompiled shaders again and Rune's own freshness test of the
-  libraries passes. The shader source is printed by a small standalone program, not by Rune's
-  `scripts/precompile-metal-shaders.sh`, which compiles Rune's whole test suite at full
-  optimisation to do it and ran a 32 GB Mac out of memory. **Known gap**: the precompiled Windows
-  shaders (DXBC) are not regenerated; to do when Windows becomes a target.
+  made again after a change to a shader ("The Metal libraries" above). **Known gap**: the
+  precompiled Windows shaders (DXBC) are not regenerated; to do when Windows becomes a target.
 - **In the pin since** 2026-12-16 (`5c1ddd2d7`, three commits). Before that date this section
   described a patch that existed only in a working copy: the framework drew Rune's own
   continuous corner until then.

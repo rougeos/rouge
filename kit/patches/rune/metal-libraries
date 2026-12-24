@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""The renderer's precompiled Metal libraries: whether they match its shaders, and making them again.
+
+On macOS the renderer takes its shaders from libraries built ahead (`*.metallib`) when they were
+built from the shaders it holds, and otherwise compiles them as an app starts. So a patch of ours
+that changes a shader makes every first start slow until they are built again (T465).
+
+    metal-libraries check RENDERER         # any system, no build: exit 1 when the shaders have changed
+    metal-libraries make RENDERER PATCH    # a Mac with a graphics card and Xcode: builds them in place,
+                                           # and writes the change to PATCH
+
+RENDERER is a clean checkout of our fork. `make` runs the renderer's own maker
+(scripts/precompile-metal-shaders.sh), whose two test runs are replaced by one small program
+(metal_libraries.rs beside this file): nothing of the renderer's tests is compiled or run. It
+writes the shaders' digest in SHADERS, which `check` compares.
+"""
+import hashlib, os, pathlib, re, subprocess, sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+SCRIPT = "scripts/precompile-metal-shaders.sh"
+# The renderer's list of its built-in shaders, a function in a test's source: read as text.
+LIST = "crates/rune-light/tests/builtin_shaders.rs"
+EXAMPLES = "crates/rune-light/examples"
+SHADERS = "crates/rune-gpu/src/shaders/metal-libraries.sha256"
+
+
+def stop(why):
+    sys.exit(f"metal-libraries: {why}")
+
+
+def shader_list(root):
+    """The renderer's `builtin_shader_inventory` and its helpers, as Rust."""
+    text = (root / LIST).read_text()
+    start, end = text.find("fn gi_section("), text.find("fn parse_string_array")
+    if not 0 <= start < end or "fn builtin_shader_inventory()" not in text[start:end]:
+        stop(f"{LIST} no longer holds the list of shaders where it was: read it and change this script")
+    return text[start:end]
+
+
+def digest(root):
+    """Of the list and every shader's text: the files it names, and in a Rust file its shaders only."""
+    names = shader_list(root)
+    files = sorted(set(re.findall(r'include_str!\("([^"]+)"\)', names)))
+    if len(files) < 30:
+        stop(f"only {len(files)} files named in {LIST}: read it and change this script")
+    sha = hashlib.sha256(names.encode())
+    for name in files:
+        text = (root / os.path.dirname(LIST) / name).read_text()
+        if name.endswith(".rs"):
+            text = "\0".join(re.findall(r'r#"(.*?)"#', text, re.S))
+        sha.update(f"{name}\0{len(text)}\0{text}".encode())
+    return sha.hexdigest()
+
+
+def check(root):
+    now, file = digest(root), root / SHADERS
+    built = file.read_text().split()[0] if file.exists() else None
+    if built == now:
+        print("the Metal libraries were built from these shaders")
+        return 0
+    print(f"the Metal libraries are {'older than the shaders' if built else 'not known to match the shaders'}: "
+          f"built from {built}, the shaders are {now}. On macOS every first start compiles them (T465); "
+          "make them again with kit/patches/rune/metal-libraries make (kit/patches/rune/README.md)")
+    return 1
+
+
+def make(root, patch):
+    script = (root / SCRIPT).read_text()
+    flags = re.search(r'NATIVE_METAL_COMPILE_FLAGS:\s*&str\s*=\s*"([^"]+)"', (root / "crates/rune-render-core/src/metallib.rs").read_text())
+    run = "cargo run --locked -p rune-light --features rune/metal-backend,rune/metal-wgsl-compiler --example kit_metal_libraries --"
+    for test, instead in (("render_suites", f"{run} uber '{flags[1]}'" if flags else None), ("builtin_shaders", f"{run} pipelines")):
+        script, n = re.subn(rf"cargo test [^\n>]*--test {test}\b[^\n>]*", lambda _: instead + " ", script)
+        if n != 1 or not instead:
+            stop(f"{SCRIPT} no longer runs --test {test} once: read it and change this script")
+    if "cargo test" in script:
+        stop(f"{SCRIPT} has a test run this script does not know: read it and change this script")
+    # Afterwards, with the new libraries: every pipeline once more, and none may be compiled.
+    script += f"""
+RUNE_GPU_BACKEND=metal {run} pipelines >"$cap/after.txt"
+cat "$cap/after.txt"
+grep -qx 'compiled at run time: Some(0)' "$cap/after.txt" || {{ echo "error: the new libraries lack some pipelines" >&2; exit 1; }}
+"""
+    ours = {f"{EXAMPLES}/kit_metal_libraries.rs": (HERE / "metal_libraries.rs").read_text(),
+            f"{EXAMPLES}/kit_metal_inventory.rs": shader_list(root),
+            "scripts/kit-metal-libraries.sh": script}
+    try:
+        for name, text in ours.items():
+            (root / name).write_text(text)
+        subprocess.run(["sh", root / "scripts/kit-metal-libraries.sh"], check=True, cwd=root)
+    finally:
+        for name in ours:
+            (root / name).unlink(missing_ok=True)
+    (root / SHADERS).write_text(f"{digest(root)}  the shaders the Metal libraries were built from (kit/patches/rune/metal-libraries)\n")
+    subprocess.run(["git", "add", "--all", "crates"], check=True, cwd=root)
+    with open(patch, "wb") as out:
+        subprocess.run(["git", "diff", "--cached", "--binary"], check=True, cwd=root, stdout=out)
+    print(f"{patch}: {patch.stat().st_size} bytes")
+    return 0
+
+
+args = [pathlib.Path(a).resolve() for a in sys.argv[2:]]
+if sys.argv[1:2] == ["check"] and len(args) == 1:
+    sys.exit(check(*args))
+if sys.argv[1:2] == ["make"] and len(args) == 2:
+    sys.exit(make(*args))
+sys.exit(__doc__)
