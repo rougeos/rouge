@@ -65,7 +65,6 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 
 | Tool | What it does |
 | --- | --- |
-| `boot-qemu` | Boots a raw disk under QEMU with UEFI and a TPM, and waits for a login prompt on the serial console. No workflow or script calls it (`mac-vm` names it in a comment only); spec 08 section 3 still names it for the Mac. |
 | `bst` | Runs BuildStream in freedesktop-sdk's pinned `bst2` container, with `buildstream.conf` (`BST_CACHE`, `BST_RUNTIME`, `BST_IMAGE`). |
 | `bst-fetch-retry` | Runs a BuildStream command again when it failed while fetching sources, three attempts in all by default ([docs/ci.md](docs/ci.md), task T138). |
 | `build-again` | The reproducibility check: builds elements once more and compares each with what `main` ships, the images layer by layer (`pending`, `check`, `prove`, `merge`, `self-test`; `repro.yml`, [docs/ci.md](docs/ci.md), task T264). |
@@ -96,7 +95,6 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `lab-tag` | Moves the lab's moving tag `rouge-lab:lab` (with `--profile dev`, `rouge-dev:latest`) to the image a run of `main` pushed and tested, or says why not. Run by `base.yml`'s jobs `lab tag` and `dev tag`; `check`, `rehearse` and `self-test` change nothing (task T214). |
 | `load-image` | Loads a zstd-compressed OCI archive into podman's storage under a name, streaming; the archive is deleted when loaded (task T084). |
 | `mac-vm` | Our aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (`make`, `start`, `ssh`, `shot`, `stop`, `status`, `test`, and `test-delivery`, our packaged apps on arm64; [docs/mac-vm.md](docs/mac-vm.md), task T209). |
-| `make-disk` | Installs an OCI archive to a raw disk with `bootc install to-disk`. No workflow or script calls it. |
 | `make-disk-subvol` | Builds the two-partition layout of D101 (an EFI system partition, and btrfs with `@os`, `@homes` and `@machine`) and installs an image into it with `bootc install to-filesystem`. |
 | `oci-labels` | Sets labels in the configuration of an OCI layout's one image without touching a layer, with a `self-test` (task T325). |
 | `own-cache` | Exports our elements' artifacts at their current keys into a directory for GitHub's cache, and imports one back (`export`, `import`, `export-keys`; [08](../specs/08-base-build.md) section 4.2). |
@@ -104,7 +102,6 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `own-elements` | The one list of our own elements: what `base.yml` caches (`cache`, `kernel`, `node`, `kit`, `kitbuild`) and the groups `repro.yml` builds again (`again-kernel`, `again-node`, `again-rust`, `again-image`). A new element of ours is added here; `own-elements check`, run in the lint job, fails when an element file is in no cache list or in no group, and is not of a kind left out on purpose (T411, T264). |
 | `pack-oci` | Writes a checked-out OCI layout as a reproducible tar, compressed with zstd on the way for an `OUTFILE.tar.zst`. |
 | `product-absent` | Checks that no product image element depends on an element named in `os/files/product-absent` (`check`, `self-test`; task T257). |
-| `repack-image` | A diagnostic: rewrites an image's single layer through podman. No workflow or script calls it. |
 | `seal-image` | The sealing step: signs systemd-boot, computes the composefs digest, and builds one signed UKI, keeping the source image's layers ([08](../specs/08-base-build.md) section 7.1). |
 | `service-check` | What a service may install, and its user's number, checked ([docs/service.md](docs/service.md), task T213). |
 | `service-check-test` | The self-test of `service-check`: one fault planted in each case; some cases run only as root or on Linux. |
@@ -139,7 +136,6 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | [dev.yml](../.github/workflows/dev.yml) | Called by `base.yml` once per architecture: on `main` with our kernel (x86_64 after the lab job), or on a work branch whose head commit names `[dev]` | The TEST/dev image `rouge-dev` and its installer disks (D189). On `main` it pushes `rouge-dev:SHA-ARCH`; anywhere else it rehearses against a registry on the runner. On aarch64 it also starts the installer disk to a login (`os/tests/dev-start.py`). `base.yml`'s job `dev tag` then moves `latest` and replaces the Release. |
 | [kernel.yml](../.github/workflows/kernel.yml) | By hand only; a push that changes the kernel already builds it in `base.yml` | Builds our kernel alone, with its wall time and peak disk recorded. |
 | [repro.yml](../.github/workflows/repro.yml) | Once a day on `main`; by hand | The reproducibility check: builds again every element whose present key has no verdict yet, in five jobs, and compares each with what `main`'s last green run ships ([docs/ci.md](docs/ci.md)). |
-| [layers-series.yml](../.github/workflows/layers-series.yml) | By hand only | The finished measurement of [29](../specs/29-image-layers.md) section 13.5 (`layer-series.py`). |
 
 `kit.yml` belongs to the app framework, not to the OS. `reference/fedora-bootc/` is the earlier Fedora image, kept as a comparison baseline only ([its README](../reference/fedora-bootc/README.md)).
 
@@ -188,7 +184,6 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 | `test_kargs.py`, `test_machine_id.py`, `test_machine_secret.py`, `test_variant_check.py`, `test_node_modules.py` | `base.yml`, the lint job | unit tests of tools and of files the image installs |
 | `updates.py` | `updates.yml` | [29](../specs/29-image-layers.md) 13.4, 14; [08](../specs/08-base-build.md) 10.1; [docs/install.md](docs/install.md) |
 | `dev-start.py` | `dev.yml`, `dev start` (aarch64) | D189, T214: the arm64 installer disk starts to a login |
-| `layer-series.py` | `layers-series.yml`, by hand | [29](../specs/29-image-layers.md) 13.5: a measurement, no pass or fail |
 | (shell in the workflow) | `base.yml`, the lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 |
 
 Which tests run in which job is written where it is decided, and not repeated here: [`integrity_groups.py`](tests/integrity_groups.py) for `integrity.py`, [`accounts.yml`](../.github/workflows/accounts.yml) and [docs/ci.md](docs/ci.md) ("The accounts jobs after a build") for `accounts.py`, [`updates.yml`](../.github/workflows/updates.yml) for `updates.py`.
