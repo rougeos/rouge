@@ -55,6 +55,7 @@ use kit_artwork::song::{Digest, song};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::sync::oneshot;
+use tokio::task::JoinSet;
 use tokio::time::Instant;
 use zbus::message::Type as MessageType;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -492,22 +493,49 @@ fn spawn_list(conn: &Connection, tx: &Sender<Event>) {
 /// The names of the namespace now, with their owners, until there are more of either than are kept.
 async fn players_now(conn: &Connection) -> zbus::Result<Listed> {
     let names: Vec<String> = conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "ListNames", &()).await?.body().deserialize()?;
+    let mut names = names.into_iter().filter(|name| is_player_name(name));
     let mut players = Vec::new();
     let mut owners = HashSet::new();
-    for (i, name) in names.into_iter().filter(|name| is_player_name(name)).enumerate() {
-        if i == MAX_NAMES || owners.len() > MAX_PLAYERS {
-            return Ok(Listed { players, is_more: true });
+    let mut asked = 0;
+    loop {
+        // The owners are asked for together, as many at once as there are players kept: each answer
+        // waits behind the signals there are for the helper, so that one after another, on a busy bus
+        // and a slow computer, many names take longer than the step is given.
+        let mut asks = JoinSet::new();
+        let mut answers = Vec::new();
+        for (i, name) in names.by_ref().take(MAX_PLAYERS.min(MAX_NAMES - asked)).enumerate() {
+            let conn = conn.clone();
+            asks.spawn(async move { (i, owner_of(&conn, &name).await, name) });
+            answers.push(None);
         }
-        let owner: String = match conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &(&name,)).await {
-            Ok(reply) => reply.body().deserialize()?,
-            // Gone between the two calls.
-            Err(zbus::Error::MethodError(error, ..)) if error.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner" => continue,
-            Err(e) => return Err(e),
-        };
-        owners.insert(owner.clone());
-        players.push((name, owner));
+        if answers.is_empty() {
+            break;
+        }
+        asked += answers.len();
+        while let Some(done) = asks.join_next().await {
+            let (i, owner, name) = done.expect("a call for a name's owner");
+            answers[i] = Some((owner?, name));
+        }
+        // In the list's order, which gives the players their numbers.
+        for (owner, name) in answers.into_iter().flatten() {
+            let Some(owner) = owner else { continue };
+            owners.insert(owner.clone());
+            players.push((name, owner));
+        }
+        if owners.len() > MAX_PLAYERS {
+            break;
+        }
     }
-    Ok(Listed { players, is_more: false })
+    Ok(Listed { players, is_more: names.next().is_some() })
+}
+
+/// Who owns a name of the bus; nobody for one that went since it was listed.
+async fn owner_of(conn: &Connection, name: &str) -> zbus::Result<Option<String>> {
+    match conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &(name,)).await {
+        Ok(reply) => Ok(Some(reply.body().deserialize()?)),
+        Err(zbus::Error::MethodError(error, ..)) if error.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner" => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 fn is_player_name(name: &str) -> bool {
