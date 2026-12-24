@@ -259,6 +259,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1273 updates the selected app across its installed branches. Check whether a running version will change at the next launch.
   - In T1274 prepare a read-only check of the Store and Settings on an image with T516. Compare their first readings and later changes. Keep T931 available for the earlier image.
   - T1279 reads the automatic update setting from the Store’s existing subscription. The Updates page needs to know when Settings changes the switch even if every job stays the same.
+  - T1281 checks the open Store page after an automatic update or a removal requested elsewhere. A job can finish while the person is reading the old permissions.
   - T889 measures offline browsing and search from each source’s AppStream catalog. Keep the selected source and app together through a refresh. Ask for build details when the person opens the app page.
   - T979 checks that the description and pictures on an open page belong to the branch the service now offers, even when a refresh replaces the catalog at the same location.
   - T987 keeps the other branches available for an exact lookup on the app page while showing one search result per source and app. Retire the old listings when the inventory changes.
@@ -290,6 +291,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1251 checks whether Quit can be accepted while a note is being saved. Compare protecting the edit before a blocked write with registering a draft after the write fails.
   - In T1253 measure the cost of asking Kit to protect each edit on Linux. Include a burst of typing and separate keystrokes.
   - In T1259 protect the edit before saving in the Notes controller. Kit T1257 is reducing the Linux cost of a short save without delaying local Quit protection.
+  - T1283 checks what remains after a failed save when the session ends. Test a temporary failure and a change made in another editor. Keep the choice about a separate recovery copy in T977.
   - A forced end can still lose the rejected text. T977 asks whether Notes should try a separate private recovery file after a failed write (Q526).
 - Settings storage (T802) shows what uses space by app, file and user, with OS accounting in T803. T813 calculates the account breakdown and ranks apps and files. T831 checks which categories have complete readings and distinguishes an account installation from the copy in the system image. Keep shared runtimes and unmatched usage separate. Coordinate the Storage pane with Kit T372.
   - In T805 the owner chose one Other People total for ordinary accounts and individual totals for administrators ([D526](../decisions/D526-storage-by-account.md)). Check both replies with OS T803.
