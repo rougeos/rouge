@@ -529,11 +529,10 @@ def pointer_and_closing():
                 stayed.append({"round": i, "field": d.field()})
             d.chord()
             d.type("gh")
-            if not wait_for(lambda: d.field() == "gh", 3, 0.02):
+            typed = wait_for(lambda: d.field() == "gh", 3, 0.02)
+            time.sleep(0.3)  # what the panel's going had still to say has been heard
+            if not typed or d.field() != "gh":
                 lost.append({"round": i, "field": d.field()})
-            time.sleep(0.3)
-            if d.field() != "gh" and not lost:
-                lost.append({"round": i, "field_later": d.field()})
             d.key(ESC)
             wait_for(lambda: d.field() == "", 3, 0.02)
             closed()
