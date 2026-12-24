@@ -1135,7 +1135,8 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.control-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
-    - name: A menu's Copy, Paste and Undo reach the field with the focus (edit-menu.mac, T1094)
+    - &mac-edit-menu
+      name: A menu's Copy, Paste and Undo reach the field with the focus (edit-menu.mac, T1094)
       # The Linux part's own script and app, with the native module and the workspace above; its presses
       # and keys are posted through the system. UNJUDGED (2): no press reached the window.
       if: ${{ !cancelled() }}
@@ -1341,6 +1342,7 @@ jobs:
     - *mac-window-stays
     - *mac-several
     - *mac-control-tab
+    - *mac-edit-menu
     - *mac-back-forward
     - *mac-first-size
     - *mac-scroll-into-view
