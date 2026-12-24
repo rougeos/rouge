@@ -18,7 +18,10 @@ The checks:
   `.picture`: a picture taken mid-roll has no ink above or below it.
 - `animated-number.exit-window`, `.enter-window`: the leaving digit fades from the start of its
   way and is gone (opacity 0.02 or less) once it has travelled three quarters of a line; the
-  entering one shows nothing until it is less than 70% of a line from its place.
+  entering one shows nothing until it is less than 70% of a line from its place. The leaving one is
+  also seen with half its ink or more after a fifth of its way, which takes it about 35 ms: when no
+  frame was drawn then and the two around it are over 30 ms apart (a loaded machine), it prints
+  UNJUDGED.
 - `animated-number.settled`: after a change has settled, the number's picture is byte for byte the
   picture of the same value drawn from nothing (9 to 10, 10 to 9, a jump of 1000, after the
   streams).
@@ -288,6 +291,10 @@ TRAIL = 3
 # this from its place.
 EXIT_GONE = 0.75
 ENTER_HIDDEN = 0.7
+# From where the leaving digit is looked for with half its ink (it has that until 0.37 of the line),
+# and how far apart two frames may be and still be sure to show it there.
+EXIT_SEEN = 0.2
+EXIT_FRAME_MS = 30
 
 
 def blur_fades(timed, row, old, new):
@@ -319,7 +326,8 @@ def blur_fades(timed, row, old, new):
 def windows(timed, row, old, new):
     """The roll's fades against its travel (a share of the digit's own height)."""
     late, early, shown = [], [], 0.0
-    for _, f in timed:
+    before = skipped_ms = None
+    for at, f in timed:
         r = f.get(row, {}).get("rect")
         o, n = f.get(old), f.get(new)
         if not r:
@@ -328,13 +336,21 @@ def windows(timed, row, old, new):
             t = abs(o["rect"][1] - r[1]) / max(o["rect"][3], 1)
             if t >= EXIT_GONE + 0.02 and o["opacity"] > 0.02:
                 late.append([round(t, 2), round(o["opacity"], 3)])
-            if t >= 0.2 and o["opacity"] >= 0.5:
+            if t >= EXIT_SEEN and o["opacity"] >= LEAVE_FLOOR:
                 shown = max(shown, t)
+            if t < EXIT_SEEN:
+                before = at
+        # The first frame past that point, with the digit or already without it.
+        if before is not None and at > before and skipped_ms is None:
+            skipped_ms = at - before
         if n and not n.get("exiting"):
             t = abs(n["rect"][1] - r[1]) / max(n["rect"][3], 1)
             if t >= ENTER_HIDDEN + 0.02 and n["opacity"] > 0.02:
                 early.append([round(t, 2), round(n["opacity"], 3)])
-    check("animated-number.exit-window", shown > 0 and not late, {"travelled at half ink or more": round(shown, 2), "ink after three quarters": late[:6]})
+    if not shown and not late and skipped_ms is not None and skipped_ms > EXIT_FRAME_MS:
+        unjudged("animated-number.exit-window", f"no frame showed the leaving digit between {EXIT_SEEN} of the line and half its ink: the two around it are {round(skipped_ms, 1)} ms apart (a loaded machine)")
+    else:
+        check("animated-number.exit-window", shown > 0 and not late, {"travelled at half ink or more": round(shown, 2), "ink after three quarters": late[:6]})
     check("animated-number.enter-window", not early, {"ink farther than 70%": early[:6]})
 
 
