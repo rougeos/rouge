@@ -233,8 +233,8 @@ impl Record {
     pub fn end(self) {
         self.0.set(|s| s.is_over = true);
         let waits = |s: &mut Slot| s.next.is_some() || s.is_writing;
-        let (_, waited) = self.0.changed.wait_timeout_while(self.0.slot(), LAST, waits).unwrap_or_else(|e| e.into_inner());
-        if waited.timed_out() {
+        let waited = self.0.changed.wait_timeout_while(self.0.slot(), LAST, waits).unwrap_or_else(|e| e.into_inner());
+        if waited.1.timed_out() {
             tracing::warn!("windows' places: the last ones are not on the disk after {} ms", LAST.as_millis());
         }
     }
