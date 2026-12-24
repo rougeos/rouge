@@ -1754,9 +1754,26 @@ What a client can and cannot do today:
   hot spots is no one's. `ROUGE_CURSOR_RECOGNITION=off` turns it off. The cursor debug mark
   (`ROUGE_CURSOR_DEBUG=on`, or the control socket's `cursor_debug`) is our own drawing, never a
   client's.
-- Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
-  queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
-  drops the client when a message does not fit. Commits to surfaces that are not shown draw
+- A client that stops reading for a while (`src/behind.rs`, T1486; step `behind`): an app busy
+  with a large file, under a moving pointer. The kernel's socket buffer takes about 280 sends,
+  and wayland-backend (0.3.17) ends a client whose own store is full.
+  - Its store is 32 KiB once it has had the pointer or the keyboard (4 KiB until then). Once its
+    socket is full, movements take half of it and it is sent no more (pointer motion,
+    scrolling, gesture updates, a drag's motion): about 580 motions or 300 scrolls, divided by
+    the wl_pointer objects on its connection, each of which gets them all. So a short stall
+    loses nothing, such as a drawing app's stroke. A client that reads gets every movement.
+  - The other half is for what the person does meanwhile, some 600 presses and releases.
+    Buttons, keys, drops, a scroll's stop, enters and leaves are never held. The place it has not
+    been told goes first, as a press or a drop carries none. A window the pointer has left is owed
+    nothing.
+  - While its socket is full it is watched for room, once at a time, so that what was done
+    reaches it, with the present place, as soon as it reads again. Nothing wakes the loop
+    meanwhile.
+  - What it asked for and has not read that is a descriptor of ours (a keymap, a format table)
+    counts with what its process or app holds (`src/clients.rs`, `relieve`).
+- Floods. A client that never reads is disconnected when its store is full. What is kept for it:
+  the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
+  an app's 512 connections, 16 MiB of store. Commits to surfaces that are not shown draw
   nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
   the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
   they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
