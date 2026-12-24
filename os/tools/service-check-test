@@ -35,10 +35,12 @@ ALLOWED = open(os.path.join(REPO, "os/files/services/example/allowed-paths"), en
 # write a register of their own.
 VREG = "".join(l + "\n" for l in REGISTRY.splitlines() if l.split()[:1] == ["reserved"] or l.split()[:1] == ["rouge-example"])
 SYSUSERS = '# The skeleton\'s user.\nu rouge-example 850 "Rouge example service" / -\n'
-SERVICE = "[Unit]\nRequires=rouge-example.socket\n\n[Service]\nExecStart=/usr/libexec/rouge-example/rouge-example\nUser=rouge-example\n"
+# What every unit of ours refuses (task T1228).
+NO_AIO = "[Service]\nSystemCallFilter=~@aio\n"
+SERVICE = "[Unit]\nRequires=rouge-example.socket\n\n[Service]\nExecStart=/usr/libexec/rouge-example/rouge-example\nUser=rouge-example\nSystemCallFilter=~@aio\n"
 SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\n\n[Install]\nWantedBy=sockets.target\n"
 USER_SOCKET = "[Socket]\nListenStream=%t/rouge-example/socket\nSocketMode=0600\nDirectoryMode=0700\n\n[Install]\nWantedBy=default.target\n"
-USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\n"
+USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\nSystemCallFilter=~@aio\n"
 
 
 class Fixture:
@@ -85,8 +87,8 @@ class Fixture:
         self.write(self.root, "usr/lib/sysusers.d/basic.conf", "g wheel -\nu nobody 65534 \"Nobody\" -\n")
         self.write(self.root, "etc/passwd", "root:x:0:0::/root:/bin/sh\nrouge-example:x:850:850::/:/usr/bin/nologin\n")
         self.write(self.root, "etc/group", "root:x:0:\nwheel:x:10:root\nrouge-example:x:850:\n")
-        self.write(self.root, f"{UNIT}/rouge-machine-area.service", "x\n")
-        self.write(self.root, f"{UNIT}/rouge-example.service", "x\n")
+        self.write(self.root, f"{UNIT}/rouge-machine-area.service", NO_AIO)
+        self.write(self.root, f"{UNIT}/rouge-example.service", NO_AIO)
 
     @staticmethod
     def write(top, rel, text, mode="w"):
@@ -155,6 +157,12 @@ def unit(fx, rel, text):
     return fx.paths()
 
 
+def filtered(fx, *filters):
+    """The skeleton's system unit with these SystemCallFilter= lines."""
+    return unit(fx, f"{UNIT}/rouge-example.service",
+                SERVICE.replace("SystemCallFilter=~@aio\n", "".join(f"SystemCallFilter={f}\n" for f in filters)))
+
+
 def link(fx, rel, target, listed=True):
     fx.link(rel, target)
     if listed:
@@ -171,7 +179,7 @@ def module_uid(fx, text, where="usr/lib/modprobe.d/50-rouge-xv.conf", unit=True)
     """A module's option that names a service's user, in an image with that
     service's unit (the speakers' protection, D405)."""
     if unit:
-        fx.write(fx.root, f"{UNIT}/rouge-audio-dsp.service", "x\n")
+        fx.write(fx.root, f"{UNIT}/rouge-audio-dsp.service", NO_AIO)
     fx.write(fx.root, where, text)
     return fx.users()
 
@@ -274,6 +282,21 @@ CASES = [
      lambda fx: (allow(fx, f"{USER_UNIT}/graphical-session.target.wants/rouge-example-user.service"),
                  link(fx, f"{USER_UNIT}/graphical-session.target.wants/rouge-example-user.service", "../rouge-example-user.service", False))[1], 0, ""),
     ("ok: a usage error", "", lambda fx: ["nonsense"], 2, ""),
+    # The calls every unit of ours refuses.
+    ("ok: a unit that refuses @aio after @system-service", "",
+     lambda fx: filtered(fx, "@system-service", "~@privileged @resources @aio"), 0, ""),
+    ("ok: a unit that refuses io_uring's three calls by name", "",
+     lambda fx: filtered(fx, "@system-service", "~io_uring_setup io_uring_enter io_uring_register"), 0, ""),
+    ("units: a unit that does not refuse @aio", "",
+     lambda fx: filtered(fx, "@system-service", "~@privileged @resources"), 1, "must refuse @aio"),
+    ("units: a unit that refuses two of the three", "",
+     lambda fx: filtered(fx, "~io_uring_setup io_uring_enter"), 1, "must refuse @aio"),
+    ("units: a later line that allows them again", "",
+     lambda fx: filtered(fx, "~@aio", "@system-service"), 1, "must refuse @aio"),
+    ("units: an empty line that takes the filter back", "",
+     lambda fx: filtered(fx, "~@aio", ""), 1, "must refuse @aio"),
+    ("units: a unit of the base in the image that does not refuse @aio", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", "[Service]\n"), fx.users())[1], 1, "must refuse @aio"),
     # Allowed paths: the bound, the service's own list, folders.
     ("paths: a file in the bound that its own list leaves out", "",
      lambda fx: (fx.write(fx.out, "usr/share/rouge-example/data", "x\n"), fx.paths())[1], 1, "not in os/files/services/example/allowed-paths"),

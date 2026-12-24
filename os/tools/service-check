@@ -27,7 +27,8 @@ merges. So it keeps what a service may install small, and reads little.
         Alias=, Also= or RequiredBy=; WantedBy= only the targets the bound
         allows; Listen...= only under /run/NAME/, and in a user unit only under
         %t/NAME/ with SocketMode=0600 and DirectoryMode=0700; Service= and
-        Unit= only its own units. A service that the registry says runs as
+        Unit= only its own units; SystemCallFilter= refuses @aio or io_uring's
+        three calls. A service that the registry says runs as
         the person has no system unit and no sysusers.d file. rouge-portal
         alone may also install its bus file and the portal front end's two
         files, whose content is read: the bus file starts only its own unit,
@@ -138,6 +139,14 @@ NOT_AS_PERSON = ("usr/lib/systemd/system/", "usr/lib/sysusers.d/")
 USER_SOCKET = {"SocketMode": "0600", "DirectoryMode": "0700"}
 UNIT_KINDS = (".service", ".socket", ".timer")
 NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
+# One more group of calls is refused in every unit of ours (task T1228):
+# `~@aio`, or, in a unit whose program needs the older calls of that group,
+# these three by name.
+URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
+# Not held to it: the desktop's own units, which it changes itself, and the
+# App Store's two until its branch that refuses the three lands.
+NOT_HELD = ("rouge-compositor.service", "rouge-session@.service", "rouge-portal.service",
+            "rouge-dev-apps.service", "rouge-apps.service", "rouge-apps-rules@.service")
 
 
 def pattern(p, name):
@@ -449,6 +458,30 @@ def unit_lines(full, bad, p):
     return out
 
 
+def refuses_uring(lines):
+    """Whether a unit's SystemCallFilter= lines, taken in order as systemd
+    takes them, end up refusing URING."""
+    refused = set()
+    for s, k, v in lines:
+        if s != "Service" or k != "SystemCallFilter":
+            continue
+        words = {w.partition(":")[0] for w in v.lstrip("~").split()}
+        named = URING if "@aio" in words else URING & words
+        if not v:
+            refused.clear()
+        elif v.startswith("~"):
+            refused |= named
+        else:
+            refused -= URING if words & {"@system-service", "@known"} else named
+    return refused == URING
+
+
+def check_refused(p, lines, bad):
+    if p.endswith(".service") and os.path.basename(p) not in NOT_HELD and not refuses_uring(lines):
+        bad.append(f"{p}: SystemCallFilter= must refuse @aio (~@aio), or, where the older calls of that group "
+                   f"are needed, {' '.join(sorted(URING))}, with the reason in a comment")
+
+
 def own_unit(value, name):
     """VALUE names one of the service's own units."""
     stem, dot, kind = value.rpartition(".")
@@ -460,6 +493,7 @@ def check_unit(p, full, name, bad):
     where = next((w for w in WANTED_BY if p.startswith(w)), None)
     lines = unit_lines(full, bad, p)
     users = [v for s, k, v in lines if s == "Service" and k == "User"]
+    check_refused(p, lines, bad)
     if where == "usr/lib/systemd/system/" and p.endswith(".service") and users != [name]:
         bad.append(f"{p}: User= must be {name} (it is {users or 'not set'}): a system service runs as its own user")
     is_user = where == "usr/lib/systemd/user/"
@@ -783,7 +817,8 @@ def check_module_uids(root, users, bad):
 
 def check_base_units(root, users, reserved, bad):
     """Every rouge-* unit in the image is a registered service's or a
-    reserved name's, so the reserved list cannot fall behind."""
+    reserved name's, so the reserved list cannot fall behind; and each one
+    refuses what every unit of ours refuses."""
     names = list(users) + reserved
     for d in ("usr/lib/systemd/system", "usr/lib/systemd/user", "etc/systemd/system", "etc/systemd/user"):
         for path in sorted(glob.glob(os.path.join(root, d, "rouge-*"))):
@@ -791,6 +826,9 @@ def check_base_units(root, users, reserved, bad):
             if not any(stem == n or stem.startswith(n + "-") for n in names):
                 bad.append(f"{d}/{os.path.basename(path)}: a unit of the base that the reserved list does not cover "
                            "(add its name to os/files/services/users)")
+            # A link is another file's unit, or a masked one.
+            if os.path.isfile(path) and not os.path.islink(path):
+                check_refused(f"{d}/{os.path.basename(path)}", unit_lines(path, bad, path), bad)
 
 
 def cmd_users(root):
