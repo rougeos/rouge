@@ -83,6 +83,7 @@ config:
     # Only these four, the trial in its own repository alone, and no bwrap in
     # any commit.
     test "$(ls -A "%{install-root}" | sort | tr '\n' ' ')" = "platform refs.txt repo tests "
+    command -v grep > /dev/null || { echo "no grep: the checks below would pass by themselves"; exit 1; }
     if grep -F org.example. refs.txt; then echo "a trial is in what would be published"; exit 1; fi
     for r in repo tests; do
       for ref in $(ostree --repo=$r refs); do
