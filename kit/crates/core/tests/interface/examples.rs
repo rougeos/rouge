@@ -336,6 +336,8 @@ pub fn events() -> Vec<Event> {
         Event::DisplayScale { scale: 1.5, root: Some(7) },
         Event::WindowResized { width: 640.5, height: 480.5, root: None },
         Event::WindowResized { width: 640.5, height: 480.5, root: Some(7) },
+        Event::WindowShown { root: 7, ms: 1765.5, shown: "display" },
+        Event::WindowFocus { root: 7, on: true, ms: 1765.5 },
         Event::Size { id: 7, w: 30.5, h: 40.5 },
         Event::Dismiss { id: 7 },
         Event::Load { id: 7, width: 640, height: 480 },

@@ -249,6 +249,8 @@ pub struct Host {
     /// The window was active or had the keyboard since it was last left: only then does leaving
     /// it close the open overlays (`overlay::window_left`), never in a window that starts behind.
     pub window_in_use: bool,
+    /// What the node in the window was told of it (signals.rs).
+    pub(crate) signals: crate::signals::Signals,
     /// What the app calls the window, as the renderer was last told. None: by the app's name.
     pub title: Option<String>,
     /// The other program's window that it belongs to, and whether it holds that one, as the

@@ -71,6 +71,7 @@ mod rows;
 mod scene;
 mod shape;
 mod shell;
+mod signals;
 #[cfg(target_os = "linux")]
 mod start;
 mod template;

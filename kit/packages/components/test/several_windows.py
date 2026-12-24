@@ -31,6 +31,13 @@ The app's own window, the first, closed while `b` stays (nothing may lean on it)
 - `.own-first.sign-out`: with only `b` open, SIGTERM ends the app, told `ended`, with 0. It starts with
   both, on sway `b` wholly over `a`: its first frame is told all the same.
 
+What a window tells of itself (`windowshown`, `windowfocus`):
+
+- `.signals.shown`: each its own first frame, once, at a time between the command and now.
+  `.signals.focus`: the keyboard's going from one to the other, and nothing for a menu of its own.
+- `.signals.late`: one without content tells nothing while another draws, and its frame is told after it
+  was given some. `.signals.taken-over`: another `<Window>` of the same `id` hears both for itself.
+
 A window that is another's (a file dialog, in an app that is asked for one):
 
 - `.dialog.no-window`: in an app started with none, it is the first; one opened after it stays as it
@@ -209,12 +216,12 @@ class Several:
     def window(self, id):
         return self.windows().get(f"Window {id}")
 
-    def events(self, kind, **want):
+    def events(self, event, /, **want):
         try:
             all_ = [json.loads(l) for l in open(self.out).read().splitlines() if l.endswith("}")]
         except OSError:
             return []
-        return [e for e in all_ if e["event"] == kind and all(e.get(k) == v for k, v in want.items())]
+        return [e for e in all_ if e["event"] == event and all(e.get(k) == v for k, v in want.items())]
 
     def closed(self):
         return [e["id"] for e in self.events("window-closed")]
@@ -510,6 +517,65 @@ def sign_out(work, side):
         s.stop()
 
 
+def signals(work, side):
+    """What a window tells of itself (`windowshown`, `windowfocus`): each its own, and in time."""
+    at = f"several.{side.name}.signals"
+    s = Several(work, side, "signals")
+    told = lambda n=0: [[e["id"], e["kind"]] for e in s.events("signal")[n:]]
+    try:
+        s.rest("a")
+        asked = time.time() * 1000
+        s.set("a", "b")
+        s.rest("a", "b")
+        wait_for(lambda: ["b", "focus"] in told(), 3, 0.02)
+        shown = {e["id"]: e for e in s.events("signal", kind="shown")}
+        now = time.time() * 1000
+        judge(f"{at}.shown", [k for k in told() if k[1] == "shown"] == [["a", "shown"], ["b", "shown"]]
+              and shown["a"]["ms"] < asked < shown["b"]["ms"] < now and all(abs(e["at"] - e["ms"]) < 1000 for e in shown.values()), {"told": s.events("signal"), "asked": asked}, s)
+
+        n = len(told())
+        s.focus("a")
+        wait_for(lambda: ["a", "focus"] in told(n), 3, 0.02)
+        time.sleep(QUIET_S)
+        moved = told(n)
+        n = len(told())
+        s.click("a", "menu-a")
+        opened = wait_for(lambda: find(s.tree("a"), "menu-a-menu"), 3, 0.05)
+        time.sleep(QUIET_S)
+        s.side.key("Escape")
+        wait_for(lambda: not find(s.tree("a"), "menu-a-menu"), 3, 0.05)
+        time.sleep(QUIET_S)
+        judge(f"{at}.focus", sorted(moved) == [["a", "focus"], ["b", "blur"]] and opened and told(n) == [], {"moved": moved, "menu_opened": bool(opened), "with_a_menu": told(n)}, s)
+
+        # One whose content comes late, while the others draw.
+        s.side.close(s.window("b"))
+        s.opened("a")
+        n = len(told())
+        s.cmd("blank", id="c")
+        for _ in range(3):
+            s.cmd("tick", id="a")
+            time.sleep(QUIET_S / 2)
+        early, filled = told(n), time.time() * 1000
+        s.cmd("fill", id="c")
+        s.opened("a", "c")
+        wait_for(lambda: ["c", "focus"] in told(n), 3, 0.02)
+        late = [e for e in s.events("signal")[n:] if e["kind"] == "shown"]
+        judge(f"{at}.late", not [k for k in early if k[0] == "c"] and [e["id"] for e in late] == ["c"] and late[0]["ms"] > filled, {"before": early, "filled": filled, "after": s.events("signal")[n:]}, s)
+
+        # Another `<Window>` in its place: nothing changes on the screen, and it hears both for itself.
+        n, was, before = len(told()), s.window("c")["id"], time.time() * 1000
+        s.cmd("swap", id="c")
+        wait_for(lambda: len(told(n)) >= 2, 3, 0.02)
+        time.sleep(QUIET_S)
+        again = s.events("signal")[n:]
+        judge(f"{at}.taken-over", sorted(told(n)) == [["c", "focus"], ["c", "shown"]] and all(e["ms"] > before for e in again) and s.window("c")["id"] == was,
+              {"told": again, "before": before}, s)
+    except (InspectError, TypeError, KeyError) as e:
+        judge(f"{at}.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
+    finally:
+        s.stop()
+
+
 def dialog(work, side):
     at = f"several.{side.name}.dialog"
     s = Several(work, side, "dialog", ids="", args=("--windowless",))
@@ -594,6 +660,7 @@ def cost(work, side):
 def run(work, side):
     series(work, side)
     sign_out(work, side)
+    signals(work, side)
     dialog(work, side)
     plain(work, side)
 

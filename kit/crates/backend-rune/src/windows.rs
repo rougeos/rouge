@@ -426,6 +426,11 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
     crate::window::belong_as_it_says(h);
     // Its first content, and the frame that shows it (KIT_TRACE_LAUNCH).
     crate::launches::first_content(slot, has_content, tx);
+    // The node in it is told how its window stands (signals.rs).
+    if has_content {
+        crate::signals::has_content(h, tx);
+    }
+    crate::signals::focus(h);
     let may = WindowControls { closable: said.closable, minimizable: said.minimizable };
     if crate::window::set_controls(slot, may) {
         crate::shape::controls_said(may, tx);

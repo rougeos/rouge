@@ -6,12 +6,15 @@
 //                                      the first frame that shows it is on screen, with `ms` from the line
 //   {"cmd":"tick","id":"b"}            changes the text of that window; answers once it is on screen
 //   {"cmd":"title","id":"b","to":"T"}  gives it another title
+//   {"cmd":"blank","id":"c"}           renders one more, with nothing in it
+//   {"cmd":"fill","id":"c"}            gives that one its content
+//   {"cmd":"swap","id":"c"}            puts another `<Window>` of the same `id` in its place
 //   {"cmd":"work"}, {"cmd":"done"}     it has work under way, or none (`setUnfinishedWork`)
 //   {"cmd":"state"}                    the names of the windows it renders
 //
 // What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
 // resized by them, a key that no element used and which window heard it, a press, a menu's choice, a
-// launch, a quit asked, and `closing`.
+// launch, a quit asked, `closing`, and what each window tells of itself (`signal`).
 //
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
 import { appendFileSync, rmSync } from "node:fs";
@@ -19,7 +22,7 @@ import { createServer } from "node:net";
 import { useContext, useEffect, useLayoutEffect, useState, type FC } from "react";
 import { Button, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
 import {
-  addKeyListener, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type WindowSize,
+  addKeyListener, addWindowSignalListener, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type WindowSize,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -61,8 +64,9 @@ const Line = tiwi.text`
 //
 
 /** What the check changes from outside, by the window's name. */
-const fromSocket: { set: (ids: readonly string[]) => void; tick: Record<string, () => void>; title: Record<string, (to: string) => void> } = { set: () => {}, tick: {}, title: {} };
+const fromSocket: { set: (ids: readonly string[]) => void; swap: (id: string) => void; fill: Record<string, () => void>; tick: Record<string, () => void>; title: Record<string, (to: string) => void> } = { set: () => {}, swap: () => {}, fill: {}, tick: {}, title: {} };
 let rendered: readonly string[] = [];
+const blank = new Set<string>();
 
 interface ContentProps {
   readonly id: string;
@@ -90,6 +94,18 @@ const Content: FC<ContentProps> = props => {
   );
 };
 
+interface EarProps {
+  readonly id: string;
+}
+
+/** Hears what its window tells of itself, also while nothing else is in it. */
+const Ear: FC<EarProps> = props => {
+  const { id } = props;
+  const surface = useContext(SurfaceContext);
+  useEffect(() => surface && addWindowSignalListener(({ kind, ms, isConfirmed }) => note({ event: "signal", id, kind, ms, isConfirmed }), surface), [id, surface]);
+  return null;
+};
+
 interface OneProps {
   readonly id: string;
   readonly onClose: () => void;
@@ -98,28 +114,35 @@ interface OneProps {
 const One: FC<OneProps> = props => {
   const { id, onClose } = props;
   const [title, setTitle] = useState(`Window ${id}`);
+  const [isBlank, setBlank] = useState(blank.has(id));
   useEffect(() => {
     fromSocket.title[id] = setTitle;
+    fromSocket.fill[id] = () => setBlank(false);
   }, [id]);
   return (
     <Window id={id} title={title} initialSize={SIZES[id]} minSize={MINIMUMS[id]}
       onClose={() => { note({ event: "window-closed", id }); onClose(); }}
       onResizeEnd={(size) => note({ event: "resized", id, size: [size.width, size.height] })}>
-      <WindowFrame title={title} isAppWindow testID={`frame-${id}`}>
-        <Content id={id} />
-      </WindowFrame>
+      <Ear id={id} />
+      {!isBlank && (
+        <WindowFrame title={title} isAppWindow testID={`frame-${id}`}>
+          <Content id={id} />
+        </WindowFrame>
+      )}
     </Window>
   );
 };
 
 const App: FC = () => {
   const [ids, setIds] = useState<readonly string[]>(isWindowlessStart() ? [] : START);
+  const [swaps, setSwaps] = useState<Record<string, number>>({});
   useEffect(() => {
     fromSocket.set = setIds;
+    fromSocket.swap = (id) => setSwaps((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
   }, []);
   useEffect(() => onLaunch((launch) => note({ event: "launch", kind: launch.kind })), []);
   rendered = ids;
-  return ids.map((id) => <One key={id} id={id} onClose={() => setIds((now) => now.filter((other) => other !== id))} />);
+  return ids.map((id) => <One key={`${id} ${swaps[id] ?? 0}`} id={id} onClose={() => setIds((now) => now.filter((other) => other !== id))} />);
 };
 
 onClosing((reason) => note({ event: "closing", reason }));
@@ -145,6 +168,18 @@ if (SOCK) {
       } else if (cmd === "tick") {
         onceShown();
         fromSocket.tick[id]!();
+      } else if (cmd === "blank") {
+        // Its first frame waits for its content: nothing to wait for here.
+        blank.add(id);
+        fromSocket.set([...rendered, id]);
+        answer({});
+      } else if (cmd === "fill") {
+        blank.delete(id);
+        onceShown();
+        fromSocket.fill[id]!();
+      } else if (cmd === "swap") {
+        onceShown();
+        fromSocket.swap(id);
       } else if (cmd === "title") {
         fromSocket.title[id]!(to);
         answer({});
