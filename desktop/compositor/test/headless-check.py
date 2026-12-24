@@ -12627,9 +12627,9 @@ def toolkits(renderer, target, work):
         for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
                                        (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
-                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6"), "qt-widgets", 6),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickWidgets.so.6"), "qt-widgets", 6),
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6"), "unknown", 1),
-                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickWidgets.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6WebEngineCore.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
             p = app(cenv, *files)
             p("toplevel 300 300 3355aa")
             w = window(ctl)
@@ -21277,8 +21277,8 @@ STEP_SECONDS = {
     "fill_wallpaper": (5, 6),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
-    # T755: 10.6 and 34.3 s pixman, 10.5 and 34.3 s gles on run 51354134611.
-    "toolkits": (11, 11),
+    # T755: 12.6 s on either renderer on run 51520037534; 34.3 s on run 51354134611.
+    "toolkits": (13, 13),
     "glides": (34, 34),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
