@@ -16,6 +16,7 @@ mod damage;
 mod decorations;
 mod dialogs;
 mod display_props;
+mod drag;
 mod feed;
 mod foreign;
 mod frames;
@@ -523,6 +524,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         event_loop
             .run(None, &mut state, |state| {
                 state.activation_follow();
+                state.drag_follow();
                 state.pointer_follow();
                 state.sessions_follow();
                 let _ = state.dh.flush_clients();

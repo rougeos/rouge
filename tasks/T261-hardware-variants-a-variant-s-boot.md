@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T18:26Z
+updated: 2026-12-24T21:25Z
 ---
 
 ## Goal
@@ -164,3 +164,22 @@ Lean: 1
 - 2026-12-24T18:13Z Stage 3 design page sent to the coordinator (build/t261/design.md); waiting for its answer before building.
 - 2026-12-24T18:18Z The Mac coordinator's rules for its selector are agreed and go into the variant guide: which bundle it starts, what it reports as skipped, and that a retry is really started. The design page is accepted; stage 3 is being built.
 - 2026-12-24T18:26Z Stage 3 built as agreed and pushed to base/boot-pieces: create-and-delete bundles, confirm at boot-complete.target, one retry, rollback follows the image, room reckoned first, element rouge/esp-pieces.bst; 41 unit tests and the updater's self-test pass on the Mac. base.yml carries the branch trigger line. Waiting for the full run.
+- 2026-12-24T18:32Z Read by the coordinator at 46796cfec: the form is right. One point before the merge: at shutdown the bundle that started the computer is never deleted, also when an older version is installed again. Four small ones beside it. Both outside readings are running.
+- 2026-12-24T18:35Z Review round 1: the five points are in one local commit (not pushed); 47 unit tests, the updater's self-test and service-check pass.
+  - waiting for the outside readings; the run on 46796cfec goes on
+- 2026-12-24T18:42Z The outside reading is judged (one of two; the other harness is out of usage until 26 December). Two points must be done: installing a version again after a going back must bring its bundle first, and a retry must not need room for three. The rest makes the program shorter: no change of mount flags, one place that writes, an update held back first and let go when its bundle is there.
+  - Open with the Mac coordinator: whether an image's kernel also starts on the bundle of the image before it, and how far back both promises reach.
+- 2026-12-24T18:42Z Settled with the Mac coordinator: both promises are given. A new kernel also starts on the bundle before it, as far as an update; until 1.0 over one release, from 1.0 on over six months. A change that cannot keep that goes out in two releases.
+  - What holds an old computer to the release in between is not built: a task of its own.
+- 2026-12-24T18:49Z Review round 2 done in one commit, main merged, not pushed yet: 54 unit tests and the updater's self-test pass.
+  - waiting for the run on 46796cfec to end, also for part E's measured time
+- 2026-12-24T20:25Z Run 51643604558 on 46796cfec (stage 3, before the reviews): all green, VM test of the bundle included. Part E 14.3 min, its test step 6 min.
+  - round 2 is not pushed yet: told the coordinator the expected time of part E first
+- 2026-12-24T20:25Z Run 51643604558 is green: 241 tests pass, 6 recorded as always, none failed. The new part E takes 14 minutes with its preparation, less than the other groups, so it stays one part. The second round is read by the OS coordinator and accepted; it goes up next with one full run. The merge waits for T1487.
+- 2026-12-24T20:26Z Round 2 pushed (37dd54795), full run 51661288065 started.
+- 2026-12-24T21:05Z Run 51661288065: part E is red in E4 and E7 to E10; E1 to E3, E5, E6 and the power cuts pass. With its agent.
+- 2026-12-24T21:05Z Run 51661288065 part E red. E4 is the test (the stand-in selector was not seen by rouge-update's call), fixed locally. E7 to E10 are one fault of the program: a start deletes the bundle it started on, then refuses every write until the next restart.
+  - rule sent to the coordinator; nothing pushed
+- 2026-12-24T21:07Z Rule of the deleted-under-us bundle built as approved: local commit 568154a33, for the second outside reading (T1487) too; 61 unit tests pass, the new ones seen red without the change.
+- 2026-12-24T21:09Z 568154a33 (the note about a bundle a start deleted under itself) is read by the OS coordinator and accepted. It goes into the second outside reading with the rest. Next: the agent's own trial, one push, a full run.
+- 2026-12-24T21:25Z Tried in VMs on the Mac (aarch64 under HVF): E1 to E10 all pass with 568154a33. Pushed; full run started.

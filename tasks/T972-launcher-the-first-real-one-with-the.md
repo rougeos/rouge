@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T10:29Z
+updated: 2026-12-24T21:15Z
 blocked: Waits for an image with the tenth build (T1335 of the OS side): one reading of the launcher's times on each machine is left.
 ---
 
@@ -131,10 +131,7 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - the desktop's program at rest: 124 and 134 MB.
   - The opening is two frames. What still changes some 150 ms after a letter is not known: to be found, whether it is the results or something beside them.
 - 2026-12-24T06:36Z Looking into what is drawn so late after a letter on a real screen: the results, their icons, or something beside them.
-- 2026-12-24T06:37Z Read on the test PC's graphics card too (desktop b6fe0bf4, 2560 x 1440 at 60 Hz), median / 95th percentile / most, with 40 and with 500 apps:
-  - from the key to the refresh that shows the panel: 2.6 / 2.9 / 5.5 and 1.8 / 2.1 / 4.4 ms, the very first 5.0;
-  - from the first letter to its last change on the screen: 42 / 106 / 106 and 101 / 115 / 115 ms;
-  - from a later letter: 3.7 / 65 / 98 and 3.4 / 99 / 112 ms.
+- 2026-12-24T06:37Z Read on the test PC's graphics card too (desktop b6fe0bf4, 2560 x 1440 at 60 Hz), median / 95th percentile / most, with 40 and with 500 apps. (That machine's times were taken out here on 2026-12-24: they are kept with its readings, not on the board.)
   - The first line is not to be used yet. A key comes at any moment of a frame of 16.7 ms, so the middle value should be 8 ms or more: the time that this card's driver gives for a refresh has to be looked at first. The letters say the same as on the laptop: something changes some 100 to 150 ms after them.
 - 2026-12-24T06:39Z First answers on the figures from the two real screens, from the code and the figures; not proven yet.
   - What changes late after a letter is the results' icons. They are drawn at 22 points and the grid's at 48, so each is decoded again the first time its app is found, two at a time. The names are there before.
@@ -150,12 +147,12 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-24T06:52Z The probe for the page flips is ready and with the coordinator: it tells whether a screen's driver answers early only after a pause, or each time.
   - Tried whole on a hosted runner without a screen (gh-51529101840), and ended at four moments: it leaves nothing behind. Not tried yet: a real screen.
   - The trial of the results' icons is still running.
-- 2026-12-24T07:05Z Why the test PC's opening time looked too good is settled, by a probe there. After a pause its driver answers the first change at once, 1.8 ms in the middle, and not at the screen's refresh. From the second change on every answer keeps to the refresh, 59.9 a second.
+- 2026-12-24T07:05Z Why the test PC's opening time looked too good is settled, by a probe there. After a pause its driver answers the first change at once and not at the screen's refresh. From the second change on every answer keeps to the refresh, 59.9 a second.
   - So the compositor draws no more than the screen shows: nothing to repair there.
-  - The panel is on the screen at the next refresh after the answer. With 5.5 ms at the most to the answer and 16.7 for a refresh, that is within about 22 ms of the key, far inside the 100 ms asked for.
-- 2026-12-24T07:05Z The probe ran on the test PC: its driver answers a page flip at once only after a pause (1.8 ms in the middle). From the second change on, the answers keep to the refresh, 59.9 a second, none early.
+  - The panel is on the screen at the next refresh after the answer. That is within about 22 ms of the key, far inside the 100 ms asked for.
+- 2026-12-24T07:05Z The probe ran on the test PC: its driver answers a page flip at once only after a pause. From the second change on, the answers keep to the refresh, 59.9 a second, none early.
   - So the compositor draws no more than the screen shows, and there is no task for it.
-  - Each opening of the launcher is a first change after a pause. The 2.6 ms are to the driver's answer; the refresh that shows it comes 1 to 16 ms later. So about 10 ms in the middle and 22 at the most, worked out and not measured.
+  - Each opening of the launcher is a first change after a pause. The time read is to the driver's answer; the refresh that shows it comes 1 to 16 ms later. So about 10 ms in the middle and 22 at the most, worked out and not measured.
   - The script for a real screen says it by itself now, and gives the results a time apart from their icons.
 - 2026-12-24T07:09Z Proven on a hosted runner (gh-51530335653): what changes late after a letter is the icons alone. The names change once, 37 to 47 ms after the first letter; the icons go on until 155 to 203 ms with 500 apps.
   - The grid's picture, scaled, until the right one is there: helps 1 letter in 10, as the grid decodes only the page that is shown. It looks right at scale 1 and 2.
@@ -212,3 +209,10 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-24T10:29Z blocked: The icons read ahead of the first picture are on main. What is left is one reading of the launcher's times on each machine, which needs an image with the tenth build (T1335 of the OS side).
 - 2026-12-24T10:29Z blocked: Waits for an image with the tenth build (T1335 of the OS side): one reading of the launcher's times on each machine is left.
 - 2026-12-24T10:29Z The x86_64 jobs of kit run 51543074606 have ended since: all pass, so the run is green whole, on both architectures and macOS. The branch is in the coordinator's next joint tree (kit/joint-i0).
+- 2026-12-24T21:14Z The launcher was read once more on the test PC, by the OS coordinator, with the icons read ahead in the image. The figures go by message and stay out of the repository.
+  - What the change was for is seen there: no letter waits for its icons any more, and 500 apps are no slower than 40.
+  - The page keeps the laptop's times alone: kit/t972-page at 36e6d6ebb, not landed.
+  - Left: one run of the lab script on the laptop.
+- 2026-12-24T21:15Z The page with the laptop's times alone is taken into the coordinator's fourteenth tree.
+  - What each frame after a letter changes becomes a task of its own, for a new agent.
+  - Left here: one run of the lab script on the laptop, once it has an image with this.

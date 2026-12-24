@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T18:35Z
+updated: 2026-12-24T21:32Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -214,3 +214,38 @@ Lean: 1
 - 2026-12-24T18:35Z Step 3 works on the trial branch: the new check `windows_come_back` passes with its 56 cases, four times in a row (gh-51643615200, arm64), with the 363 unit tests, `windows_return` (79) and the linter.
   - The check found one fault of the code: a program started from a terminal counted as the terminal as its first window showed. Repaired.
   - Now each of 55 pieces of the code is taken away once, to see that the check catches it (three hosted jobs). Then the clean commits, the desktop workflow and the report.
+- 2026-12-24T19:09Z Step 3: each of 55 pieces of the code was taken away once (gh-51644957567, gh-51644973731, gh-51644989483). 50 were caught.
+  - Of the five others one was a fault of the code: an app that names no windows and went just before an end that nobody told did not count as open. Repaired, with a case of its own. Three cases of the check were made sharper; the fifth is a unit test's.
+  - These run again now (gh-51650157502).
+- 2026-12-24T19:30Z Step 3 is on `kit/t426-entries` at 36a640945, seven commits to be read one at a time, from main with step 2 and the lock (T1360) in it.
+  - The permission that the lock reads says whether the person has just signed in; it is read in one place.
+  - Two gaps closed on the way: which window had the keyboard is known also behind the lock and while the desktop's own panel has it.
+  - All 55 faults are caught now (gh-51650157502); the merged code passes its 370 unit tests and the check's 59 cases, three times (gh-51651361365).
+  - The `desktop` workflow runs: 51653003854.
+- 2026-12-24T19:34Z Kit coordinator: step 3's code (36a640945) is with an outside reader, and I have read all of it. The second reader's service is not available before 26 December. Findings come in one message.
+- 2026-12-24T19:46Z Kit coordinator: step 3 read whole, by me and by an outside reader.
+  - The shape stands. Seven points must be repaired before it lands: when the guard's mark may go, a shutdown that is taken back, how long an end may take (the OS allows 30 s, ours waited 10), a bound on windows that come and go fast, Shift at sign-in, a record that is read late, and a slow disk at a clean end.
+  - Eight small ones go with them. Five were not taken, with the reason.
+  - Its desktop run 51653003854 is red for one thing only: the check's own table of what programs are offered does not have the new protocol yet.
+- 2026-12-24T19:49Z Kit coordinator: a check of step 1 on main (windows_return) can fail by chance: it looks at the record while its last write is still under way. Seen once, on arm64, in run 51653505813; the compositor does what it should. Repaired with step 3, which can say when a write is over.
+- 2026-12-24T19:50Z Step 3 came back from its first review (kit coordinator and one outside reader): seven points before it lands, eight small ones. None needs a new design. In work.
+  - The `desktop` run 51653003854 was red for one thing: the check's own table of what each program is offered does not have the new global. Everything else passed on both types.
+- 2026-12-24T20:12Z Step 3's first review is answered in the code (on the trial branch): all seven points, the eight small ones and the three later ones, each with a check or a unit test.
+  - It builds, 376 unit tests pass and clippy is clean. The new cases of the check are running, and so is the measurement of what the bus library costs.
+  - The library now comes as the portal has it: 45 crates are new to the compositor, and none is new to the image.
+- 2026-12-24T21:13Z Step 3: the review's repairs are on the branch as readable commits, with main merged in; the whole desktop check runs now.
+  - Before it, on hosted runners: 376 unit tests, 79 cases of the step five times over, and 741 cases of the 14 steps beside it.
+  - 86 faults were put in, one at a time, and 85 are caught. The one that is not makes no difference that anybody could see.
+  - Main's new rule for an app that shows no token (T1396) met ours in the merge: a window whose app the person has just opened from the shell comes forward, though it is one that comes back. That has its own case.
+- 2026-12-24T21:27Z The repairs after the first outside review are read by the coordinator, the code whole: they are right.
+  - Still to come: the desktop run on 5bfd6b051, and the second outside reader, which waits for T1487.
+- 2026-12-24T21:31Z The desktop run on 5bfd6b051 is read whole by the coordinator (51667960261): every job passes, 6,074 checks on each processor type and none failed, the portal's 415 and the touchpad's 32. Every step of main's last run is there, and the new one, windows_come_back.
+  - The step runs with the processor's painter only: nothing in it depends on how a picture is drawn.
+  - Step 3 is ready to land but for the second outside reader (T1487).
+- 2026-12-24T21:32Z Step 3 is ready to be landed or read again: kit/t426-entries at 5bfd6b051. The desktop check is green on both processor types (run 51667960261, 6,074 checks on each).
+  - All findings of the first review are answered; the table is with the coordinator. The library for the login service adds 2.4 MB to the file and about 2 MB of memory.
+  - Not shown yet: a real sign-in with Shift held, and the first picture's time with a full record. Both need an image with this code.
+  - The second outside reader comes after this. What steps 4 and 5 must know is in the design page.
+- 2026-12-24T21:32Z Step 3 is accepted by the coordinator, with the choice made in the merge: a window that comes back, of an app that the person has just opened from the shell, comes forward. It is their own press.
+  - 86 faults were put in one at a time, and 85 are caught. The last changes nothing that anybody could see.
+  - It lands once the second outside reader has been heard (T1487). Step 4 goes to a new agent after that.

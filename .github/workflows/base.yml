@@ -21,11 +21,12 @@ name: base
 
 on:
   # main gets its own runs, so that it has a tested head and a warm cache
-  # that every branch can restore from. A work branch that needs builds adds
-  # its own name here, on that branch only. A push that changes only
-  # Markdown under os/ starts no run (the pattern with `!`).
+  # that every branch can restore from. Work branches (base/<name>) get runs
+  # too, with no edit here: a push that needs no build says [skip ci] in its
+  # head commit's message. A push that changes only Markdown under os/ starts
+  # no run (the pattern with `!`).
   push:
-    branches: [main, base/desktop-pin12]
+    branches: [main, 'base/**']
     paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never

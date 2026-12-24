@@ -131,6 +131,7 @@ owner's design round, with the dock (T780).
 | A new window or dialog of the client that has the keyboard | yes, as before |
 | An open window of the client that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
 | The first window of a program that the person's last press started, with no token | yes |
+| The first window of an app in a sandbox that the shell's token named, with no token ("An app that shows no token") | yes, and it uses the press |
 | A new window of the app that press went to, the press still good and not typing (a control in a window behind, or in the bar) | yes, and it uses the press |
 | A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s of the last that went (a splash screen, then the app's window) | yes: one, however many went. One that opens while a menu or a held button has the input opens as any does then, on top without the keyboard, and another may still follow |
 | A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
@@ -164,6 +165,28 @@ text.
 The client's own windows do not get the typing test while it has the keyboard. Someone who presses Ctrl+N and
 types on at once would end up in the old window. Once the client has lost the keyboard, a press that was typing
 counts for nothing: the person's own click has brought another window forward, and theirs must not take it back.
+
+### An app that shows no token
+
+Some toolkits never read the token they are started with: GLFW does not, in 3.3, 3.4 or its main branch **(R)**, and
+`winit` leaves it to each program. SDL 2 and 3 use it. An installed app is started by the service manager, so it is
+not "started by another app" either. A GLFW window (Fedora 44's library, both processor types) started with the
+token opened behind, with the mark; from the sandbox of the named app it opened in front, with the keyboard **(M)**.
+
+So its window counts as one that showed the token when all of these hold:
+
+- A piece of the shell asked for the token, for a press of its own, and named the app (`set_app_id`).
+- The app had no window as the token was made.
+- The window is the first shown of a client that came through a sandbox's socket, and that sandbox gives the same
+  app id. What the client says of itself, its window's app id included, counts for nothing.
+- The press would still bring a window forward, as for a token that is shown: still the last one, not used, at most
+  10 s old, the screen not locked since.
+
+One token brings one window forward, by being shown or by the name, whichever comes first.
+
+The names are compared whole. The launcher names a desktop entry, and a Flatpak may export more entries than the one
+named after it (`<app id>.<more>`): an app started from one of those gets nothing by its name. A prefix would hand one
+app the launch of another.
 
 ## The values
 
@@ -253,7 +276,8 @@ other window in front and the keyboard in it. The token was given under both of 
   and uses the token it was started with
   ([change](https://ayakael.net/mirrors/electron/commit/c9c8f5b3a3038d3ed8bbe8e4533396df64ee1231)).
 
-**A rule by app id is not built** (the kit coordinator, 2026-12-23). It would have let the window of an app that
+**A rule by the app id that a window claims is not built** (the kit coordinator, 2026-12-23; "An app that shows no
+token" goes by the sandbox's word instead). It would have let the window of an app that
 does not hand its token in count as asked for, by the app id the window claims; of Chromium's cases only `--app`
 needs it, a second window of a web app that is already open, and a program with no sandbox could have used it to
 pose as another app once:
@@ -416,7 +440,8 @@ A token that opens something may name the app it is for, with the protocol's `se
 the apps is then told that this one is opening, until a window of its shows, for 10 s at most (`src/apps.rs`; README,
 "How each app is"). An app that runs is asked whether it answers.
 
-- **It gives the token nothing.** Which window comes forward is judged as above, whatever the token names.
+- **It gives the token nothing.** A window that shows the token is judged as above, whatever the token names. The
+  name counts only for a window that shows none ("An app that shows no token").
 - **Nobody in a sandbox names an app.** What it says there is left aside, and the token is as good as without it.
 - **Nor does a program that was only just started** for the person's press, for as long as it is not known whether it
   was ("Started by another app"). Its token may still bring a window forward later; the app is then not told as opening.
@@ -441,6 +466,11 @@ clients and input through the control socket. Each is seen to fail first.
 7. Used while a layer surface holds the keyboard: the window gets it afterwards.
 8. From a press on a window behind: nothing until the release, then the asked window over the pressed one.
 9. A modifier, a scroll or a movement in between does not end it.
+
+**By the app's name** (the step `named_app`, T1396): its first window in front; not one more, nor another app's,
+nor an id with no sandbox or said by a window alone; not after a press or a key, a lock, a token shown first, a
+window the app had already, one its client showed before, or a token that an app asked for; of two launches, only
+the second.
 
 **A token that must be refused** (each: the keyboard and the order of the windows unchanged, a mark set)
 

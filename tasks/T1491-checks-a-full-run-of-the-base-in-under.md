@@ -1,0 +1,52 @@
+---
+id: T1491
+title: Checks: a full run of the base in under 40 minutes
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-24
+updated: 2026-12-24T21:41Z
+parent: T1342
+---
+
+## Goal
+
+Every change to the base waits for a full run before it lands, several times a day. Two parts of it can be shorter without testing less.
+
+After the image is built, the last test ends 25 minutes later, because nine test groups take 20 to 25 minutes each. On x86_64 about 8 minutes go into bringing the caches in before the build begins; on aarch64 it is 4.
+
+The aim: a full run without a new desktop in under 40 minutes, where it takes 45 to 60 today.
+
+## Done when
+
+- [ ] No test group takes more than about 15 minutes, by more groups and not by fewer checks: the number of checks is the same before and after
+- [x] It is known why the caches take twice as long on x86_64, and what can be cut there is cut
+- [ ] Three full runs after it, beside three before it
+
+## Log
+
+- 2026-12-24T19:12Z A third part, seen on 12-24 at 19:12Z: five runs build the same kernel at the same time. New kernel options (T905) landed at 18:15Z; that build takes 87 to 89 minutes, and a branch cannot use what another branch's run has built, nor can main.
+  - So main and the four branches that had taken main over each build it again, and each run gets about an hour longer.
+  - What to do from now on, at no cost: a change of the kernel lands alone, and no branch takes main over before main's image job has saved it.
+  - To look at in this task: whether main can take over the kernel that the branch's green run built, without trusting anything that a stranger could have put there.
+- 2026-12-24T20:49Z started
+- 2026-12-24T20:49Z On base/checks-short, full run 51664624215 started.
+  - Accounts in ten jobs, integrity in eleven groups, updates in seven parts; the same tests, four update results more are wanted (R1 to R4).
+  - Longer than 15 minutes alone, left whole: Part P's power cuts (13 min of tests), the Flatpak tests (11), rouge-install I1 to I3 (10).
+  - x86_64 caches: the import copied some 20 GB of objects (2 to 5 minutes); now hard-linked. The restore of the 5.8 GB freedesktop-sdk entry stays.
+- 2026-12-24T20:53Z The change up to 123804c08 is read in full by the OS coordinator and accepted; what is left is the run's proof. It lands after T1305, whose new test part then gets its row in the table.
+- 2026-12-24T21:38Z Full run 51664624215 passed: 46.4 min, every job and verdict green.
+  - Last test job ends 23 min after the x86_64 image is ready (25 before); the TEST-image half 19 min after it.
+  - Longest jobs: P-power 18.6, credentials 17.4, rouge-install 17.2, FP 16.5 min; each a single part or test.
+  - The cache import took 20 s (112 to 323 s in three runs before).
+  - Not under 40 yet: the image job (23.1) and then the product images' job (to 28.5) and the credentials group after it set the end.
+  - base/password-check merged in and its LK tests placed; pushed without a run of its own.
+- 2026-12-24T21:38Z checked: It is known why the caches take twice as long on x86_64, and what can be cut there is cut
+- 2026-12-24T21:38Z Checks compared, run 51664624215 against password-check's full run 51646315908.
+  - Integrity and updates: the same result IDs, plus one time result for each new job. Accounts: the same but LK1 to LK6, not merged in yet at that run.
+  - Look only, main taking over a branch run's kernel: possible through a run artifact, not recommended now; the reasons are in the agent's report.
+- 2026-12-24T21:41Z The last full run is 51671871547, on 897c42535.
+  - The products job now builds two elements at once, so the two images are composed side by side.
+  - It already waited only for the image job's saves, not for the TEST image.
+  - PC is one test and is not cut: its halves share the sealing start, so a cut needs one more boot, and both halves would still seal both images.
+  - The group's preparation alone was 12.4 min in run 51664624215 (load 147 s, seal 281 s, install 224 s), tests 302 s.

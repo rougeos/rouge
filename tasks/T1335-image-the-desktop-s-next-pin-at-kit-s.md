@@ -1,11 +1,11 @@
 ---
 id: T1335
 title: Image: the desktop's next pin, at Kit's ninth joint build
-status: in-progress
+status: done
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:08Z
+updated: 2026-12-24T21:16Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ It brings the Store's and Settings' first real installs and removals (T1254, T12
 - [x] The image is built at the commit Kit landed, with all suites green
 - [x] The Store installs, opens and removes a test app in the image's own test, through the apps service
 - [x] The compositor's folder for its state exists with mode 0700 and nothing else of a person is written there
-- [ ] Apps and Kit are told, with what an app's author notices
+- [x] Apps and Kit are told, with what an app's author notices
 
 ## Log
 
@@ -64,3 +64,13 @@ It brings the Store's and Settings' first real installs and removals (T1254, T12
 - 2026-12-24T18:08Z checked: The image is built at the commit Kit landed, with all suites green
 - 2026-12-24T18:08Z checked: The Store installs, opens and removes a test app in the image's own test, through the apps service
 - 2026-12-24T18:08Z checked: The compositor's folder for its state exists with mode 0700 and nothing else of a person is written there
+- 2026-12-24T19:48Z Its last item waits for main's run 51640776557, which builds the new kernel; its image is expected at about 20:00Z and its tests half an hour later.
+- 2026-12-24T21:16Z Main's run 51640776557 is green: 239 pass, 6 recorded as always, 0 fail; F14 passes its 67 checks, with the App Store's own script among them. Its image is on the test PC, and its branch is deleted.
+- 2026-12-24T21:16Z checked: Apps and Kit are told, with what an app's author notices
+- 2026-12-24T21:16Z done
+
+## Result
+
+The image holds Kit's tenth desktop build (the ninth inside it), published as 1.20261224.5090 after main's run 51640776557 (239 pass, 0 fail).
+
+Kit and Mac have read what an author notices; the message to Apps waits in its mailbox until it listens again.

@@ -237,6 +237,7 @@ pub fn attach_onto(tree: RawFd, onto: RawFd) -> Res<()> {
 
 const LOOP_CTL_GET_FREE: libc::c_ulong = 0x4C82;
 const LOOP_CONFIGURE: libc::c_ulong = 0x4C0A;
+const LO_FLAGS_READ_ONLY: u32 = 1;
 const LO_FLAGS_AUTOCLEAR: u32 = 4;
 
 #[repr(C)]
@@ -284,7 +285,13 @@ pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
         // SAFETY: an all-zero loop_config is valid; fields set below.
         let mut cfg: LoopConfig = unsafe { std::mem::zeroed() };
         cfg.fd = image.as_raw_fd() as u32;
-        cfg.info.lo_flags = LO_FLAGS_AUTOCLEAR;
+        // SAFETY: F_GETFL takes no argument.
+        let flags = unsafe { libc::fcntl(image.as_raw_fd(), libc::F_GETFL) };
+        if flags < 0 {
+            return Err(format!("loop device for {label}: the image's access mode: {}", last_err()));
+        }
+        let read_only = flags & libc::O_ACCMODE == libc::O_RDONLY;
+        cfg.info.lo_flags = LO_FLAGS_AUTOCLEAR | if read_only { LO_FLAGS_READ_ONLY } else { 0 };
         for (i, b) in label.bytes().take(63).enumerate() {
             cfg.info.lo_file_name[i] = b;
         }
