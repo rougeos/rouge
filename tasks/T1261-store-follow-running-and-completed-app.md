@@ -1,12 +1,11 @@
 ---
 id: T1261
 title: Store — Follow running and completed app jobs through Kit
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:52Z
-blocked: Landed on main in 0f79d047f. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+updated: 2026-12-24T09:09Z
 parent: T851
 ---
 
@@ -37,3 +36,11 @@ Use generated or recorded replies through the shared methods. Leave the design, 
   - The public group kind is passed through. The raw fixture still uses the service spelling. All replies came from controlled inputs.
 - 2026-12-24T05:53Z blocked: Waiting for Kit T1254 after OS T516, shared checks on both Linux targets and landing.
 - 2026-12-24T08:52Z blocked: Landed on main in 0f79d047f. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 0f79d047f. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z done
+
+## Result
+
+The Store shares one job subscription across its pages and checks again after reconnecting. Landed in 0f79d047f.

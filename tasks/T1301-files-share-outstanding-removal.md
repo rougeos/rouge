@@ -1,12 +1,11 @@
 ---
 id: T1301
 title: Files — Share outstanding removal confirmations across windows
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:52Z
-blocked: Landed on main in 85473d891. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+updated: 2026-12-24T09:09Z
 parent: T771
 ---
 
@@ -19,7 +18,7 @@ Start at T1265. Bind this to the Files session through the existing injected rec
 ## Done when
 
 - [x] With two mounted readers, accept one confirmation per app until its result and a fresh inventory. Retire stale questions and reads across views, even after the first window closes. Cover overlapping choices, replacement, lost reply and unrelated work.
-- [ ] Preserve both explicit choices and the existing default. Never reinterpret erase as keep. Verify focused tests, types and structure and review the combined tree on both Linux architectures before landing.
+- [x] Preserve both explicit choices and the existing default. Never reinterpret erase as keep. Verify focused tests, types and structure and review the combined tree on both Linux architectures before landing.
 
 ## Log
 
@@ -36,3 +35,12 @@ Start at T1265. Bind this to the Files session through the existing injected rec
   - The signed change 35987e5f7 follows 67126f11f. Types and structure passed. I repeated the complete Files suite on macOS with 457 passes and 89 skips. T1302 follows the exact job. No real removal is enabled.
 - 2026-12-24T07:16Z blocked: Waiting for the shared check after T1265 with Kit T1254 on both Linux architectures, then landing on main.
 - 2026-12-24T08:52Z blocked: Landed on main in 85473d891. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 85473d891. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z checked: Preserve both explicit choices and the existing default. Never reinterpret erase as keep. Verify focused tests, types and structure and review the combined tree on both Linux architectures before landing.
+- 2026-12-24T09:09Z done
+
+## Result
+
+An active job retires questions about that app across windows. An erase choice cannot become an app-only request. Landed in 85473d891.

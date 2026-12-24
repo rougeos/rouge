@@ -1,12 +1,11 @@
 ---
 id: T1322
 title: Files — Name a browser from its first frame for desktop restore
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:52Z
-blocked: Landed on main in 728904e8b. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+updated: 2026-12-24T09:09Z
 parent: T118
 ---
 
@@ -19,7 +18,7 @@ A new window may reserve an opaque key, but only a successful visit creates a sa
 ## Done when
 
 - [x] On the actual Files and Kit launch path, show the failure before the change and the same ID from the first frame after it. Check visible and windowless starts, an early Open, a refused visit, close and reopen, an early resize and old callbacks. No stray rows or recycled IDs.
-- [ ] Compare the public behavior with T426 step 2, review and verify the change on both Linux targets and main. Keep the desktop restart trial separate.
+- [x] Compare the public behavior with T426 step 2, review and verify the change on both Linux targets and main. Keep the desktop restart trial separate.
 
 ## Log
 
@@ -38,3 +37,12 @@ A new window may reserve an opaque key, but only a successful visit creates a sa
 - 2026-12-24T08:00Z Read and taken into the ninth build by kit's coordinator.
 - 2026-12-24T08:01Z Kit accepted 2ce3a9625 as 186cb10b2. The complete Files tree matches. Kit reports 62 launch checks and 10 Linux skips locally. Both hosted results remain pending.
 - 2026-12-24T08:52Z blocked: Landed on main in 728904e8b. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 728904e8b. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z checked: Compare the public behavior with T426 step 2, review and verify the change on both Linux targets and main. Keep the desktop restart trial separate.
+- 2026-12-24T09:09Z done
+
+## Result
+
+Files supplies its window identity on the first frame. The immediate identity check rose from 9 to 18 out of 18 with all 20 Open outcomes preserved. T426 keeps the installed restart trial. Landed in 728904e8b.

@@ -296,6 +296,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1274 prepare a read-only check of the Store and Settings on an image with T516. Compare their first readings and later changes. Keep T931 available for the earlier image.
   - T1330 takes the read-only Store and Settings comparison to the image with the new service. Check the installed list and update setting without starting a job.
   - In T1349 run one install, update and removal through the Store controller and Kit client against the image test’s local app. Rehearse with recorded replies before the disposable test in OS T1335.
+  - In T1352 repeat the same sequence and read-only checks with the shared Store actions in T1344. Verify that a second observer sees the jobs without repeating a write.
   - T1279 reads the automatic update setting from the Store’s existing subscription. The Updates page needs to know when Settings changes the switch even if every job stays the same.
   - T1281 checks the open Store page after an automatic update or a removal requested elsewhere. A job can finish while the person is reading the old permissions.
   - T1286 refreshes the affected page from local records. After a disconnect the service can return the same jobs even though the installed version has changed.

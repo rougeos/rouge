@@ -1,12 +1,11 @@
 ---
 id: T1302
 title: Files — Follow a confirmed app removal through its own job and inventory
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:52Z
-blocked: Landed on main in 66a146900. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+updated: 2026-12-24T09:09Z
 parent: T771
 ---
 
@@ -19,7 +18,7 @@ Keep the recipient disconnected from the interface. Exercise it only against gen
 ## Done when
 
 - [x] With two readers, follow one complete set of branches. Cover a job that ends before its receipt, interruption, reconnect, stale and unrelated jobs, a lost reply and a reinstall. Confirm only the exact outcome and never repeat Remove automatically.
-- [ ] Check for a fresh list after the outcome, no background connection while idle, no removal for an erase choice, no action without evidence and no interference with unrelated apps. Check types, structure and the relevant tests. Verify both Linux targets before landing.
+- [x] Check for a fresh list after the outcome, no background connection while idle, no removal for an erase choice, no action without evidence and no interference with unrelated apps. Check types, structure and the relevant tests. Verify both Linux targets before landing.
 
 ## Log
 
@@ -41,3 +40,12 @@ Keep the recipient disconnected from the interface. Exercise it only against gen
 - 2026-12-24T07:26Z blocked: Waiting for the joint Kit and T1254 checks on both Linux targets and landing with T1301.
 - 2026-12-24T07:33Z Kit confirmed the order for the shared check. T1301 and T1302 follow T1265 once the apps service reaches main.
 - 2026-12-24T08:52Z blocked: Landed on main in 66a146900. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 66a146900. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z checked: Check for a fresh list after the outcome, no background connection while idle, no removal for an erase choice, no action without evidence and no interference with unrelated apps. Check types, structure and the relevant tests. Verify both Linux targets before landing.
+- 2026-12-24T09:09Z done
+
+## Result
+
+Files follows the acknowledged app-only removal and rereads the inventory. Erasure stays disabled. This used controlled replies. Landed in 66a146900.

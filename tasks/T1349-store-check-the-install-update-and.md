@@ -37,3 +37,4 @@ Prepare a reproducible offline rehearsal first. Arrange the two builds and verif
   - The image build workspace linked 31 local packages and seven pinned tools. The 229,889 byte bundle included only React, the reconciler and scheduler as third-party modules. The two separately bundled copies matched byte for byte.
 - 2026-12-24T09:08Z Signed the reviewed test alone as af175e8a1. It stays outside the regular unit suite and the signed-in session. OS T1335 owns the disposable guest and the independently read repository commits.
 - 2026-12-24T09:08Z blocked: The reviewed controller test is ready for OS T1335. The disposable guest must still try it on both architectures.
+- 2026-12-24T09:08Z Main 246585f2b matches the signed test exactly. I compared the Apps, Kit and desktop trees and the lock file with 175e31b88. The only change is the new test. Sent the pin, entry and bundle measurements to OS and notified Kit.

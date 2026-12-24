@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T08:57Z
-blocked: Store actions landed in 175e31b88. T1320 awaits x86_64. T1349 covers the disposable installation test. T508 design and the installed window remain open.
+updated: 2026-12-24T09:09Z
+blocked: The controllers passed the Apps checks on both Linux targets. OS T1335 and Apps T1349 still need the disposable image run. The T508 design and installed window checks remain open.
 parent: T508
 ---
 
@@ -82,3 +82,4 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-24T08:21Z With T1332 I verified 24 generated group and page cases. T1337 adds one owner for an explicit Update All. The choice to take over automatic work is in T1338.
   - An active service job can be shared across callers. A group can end successfully with app failures, so the individual outcomes remain visible.
 - 2026-12-24T08:57Z blocked: Store actions landed in 175e31b88. T1320 awaits x86_64. T1349 covers the disposable installation test. T508 design and the installed window remain open.
+- 2026-12-24T09:09Z blocked: The controllers passed the Apps checks on both Linux targets. OS T1335 and Apps T1349 still need the disposable image run. The T508 design and installed window checks remain open.
