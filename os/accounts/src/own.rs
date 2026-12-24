@@ -426,7 +426,7 @@ fn op_signin(req: &Value) -> R {
 
 /// The sign-in itself, with the password's bytes in their one form.
 fn signin_with(name: &str, pw: &[u8]) -> R {
-    let r = with_user_as(name, true, || {
+    with_user_as(name, true, || {
         let t0 = Instant::now();
         let rec = record(name)?;
         let home = folder::home_of(name);
@@ -440,6 +440,7 @@ fn signin_with(name: &str, pw: &[u8]) -> R {
             // shrink): every block allocated and watched again, or
             // it is not handed over (review 2, finding 2).
             let adopted = if space::is_registered(name) { None } else { Some(adopt(name)?) };
+            note_signin(name);
             return Ok(json!({"already": true, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
         }
         let cleared = folder::clear_stale(name)?;
@@ -501,15 +502,12 @@ fn signin_with(name: &str, pw: &[u8]) -> R {
         drop(held);
         let space_v = space::report()["open"][name].clone();
         let session = crate::session::at_signin(&home, rec.uid, rec.gid);
+        note_signin(name);
         Ok(json!({"already": false, "slot": slot, "activate_seconds": activated, "cleared": cleared,
                   "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64(),
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
                   "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v}))
-    });
-    if r.is_ok() {
-        note_signin(name);
-    }
-    r
+    })
 }
 
 /// `signin` in its framed form (task T1306, signin.rs): the line gives the
@@ -525,7 +523,8 @@ fn framed_signin(stream: &mut UnixStream, req: &Value, length: usize, early: &mu
     signin::answered(r, kind)
 }
 
-/// The notes are changed one at a time: the count of sign-ins is the greatest
+/// The notes are changed under the account's lock, then this one: no sign-out
+/// or wipe comes between a sign-in and its note. They are changed one at a time: the count of sign-ins is the greatest
 /// of all of them and one.
 fn notes_lock() -> &'static Mutex<()> {
     static L: Mutex<()> = Mutex::new(());

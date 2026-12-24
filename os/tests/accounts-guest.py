@@ -2130,6 +2130,20 @@ def cmd_framed(user, other):
     signin(pw)
     signout(user)
     res["later_user"] = listed()
+    # A sign-out that could not save. The service's own mark of a close cut
+    # short after its flush failed (folder.rs) makes it end that way.
+    signin(pw)
+    before = listed()[user]["last_signin"]
+    os.makedirs("/run/rouge/accounts/closing", exist_ok=True)
+    with open(f"/run/rouge/accounts/closing/{user}", "w") as f:
+        f.write("data_may_be_lost")
+    ok, reply, _ = signout(user)
+    res["lost_signout"] = reply.get("data_may_be_lost")
+    res["unsaved"] = listed()[user]
+    res["unsaved_same_place"] = res["unsaved"]["last_signin"] == before
+    signin(pw)
+    res["after_next_signin"] = listed()[user]
+    signout(user)
     return res
 
 

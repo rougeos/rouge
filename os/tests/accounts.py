@@ -640,7 +640,8 @@ def part_o():
            "`signin` with a length and the password's bytes after the line answers wrong, unavailable (account; request "
            "for bytes past the length and for none) and done, the last also in three pieces, leaving the folder closed "
            "after a wrong one; `list` then ranks by last sign-in whoever signed in last and says of nobody that "
-           "anything was not saved",
+           "anything was not saved; after a sign-out that says data_may_be_lost it says so of that account, its place "
+           "unchanged, until the account's next sign-in",
            framed.get("wrong") == {"ok": False, "answer": "wrong", "seconds": 0}
            and framed.get("state_after_wrong") == "inactive"
            and framed.get("unknown", {}).get("reason") == "account"
@@ -650,7 +651,10 @@ def part_o():
            and framed.get("already") == {"ok": True, "answer": "done", "already": True}
            and one.get("u2", {}).get("last_signin", 0) > (one.get("u1", {}).get("last_signin") or 0) > 0
            and two.get("u1", {}).get("last_signin", 0) > (two.get("u2", {}).get("last_signin") or 0) > 0
-           and not any(v.get("unsaved") for v in two.values()), json.dumps(framed))
+           and not any(v.get("unsaved") for v in two.values())
+           and framed.get("lost_signout") is True and framed.get("unsaved", {}).get("unsaved") is True
+           and framed.get("unsaved", {}).get("state") == "inactive" and framed.get("unsaved_same_place") is True
+           and framed.get("after_next_signin", {}).get("unsaved") is False, json.dumps(framed))
     record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",
