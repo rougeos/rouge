@@ -322,6 +322,51 @@ gets the wait of 300 ms, as GTK 3 does. For both, when the pointer leaves the wi
 at all: a stop at once set GTK 3 gliding by 407 to 445 points (3 of 3), and later the app no longer has
 the pointer.
 
+## KDE's apps
+
+KDE's apps of widgets first came out as unknown, so nothing was divided for them. Looked at on
+2026-12-23 (T755), in two jobs on a hosted arm64 runner, with the apps from Flathub on KDE's runtime
+6.11 (Qt 6.11.3).
+
+**Why.** KDE's style for widgets, Breeze (`breeze6.so`), itself asks for `libQt6Quick`. So an app of
+widgets that wears it maps both of Qt's libraries, and which of the two draws could not be told.
+
+| What it has open at its first window | The apps | Known as |
+| --- | --- | --- |
+| widgets | Ark, qBittorrent | Qt Widgets, as before |
+| widgets and Quick, for Breeze alone | KCalc, Kate, Okular, Gwenview | Qt Widgets, unknown before |
+| the same and `libQt6QuickWidgets` | Dolphin | unknown |
+| widgets, Quick and `libQt6QuickControls2` (they are written in QML) | Elisa, KClock, Filelight | unknown |
+
+Nothing more of these was open 8 s later.
+
+**The distance**, for 100 points of a finger, 25 frames of 4 points with a pause after every third.
+The feel was set to 1, so that only the division is seen. It was read from pictures, by the rows of
+pixels that came back higher up. A plain scroll area of Qt's that says its own position ran beside
+them, in Qt's style and in Breeze, and said the same numbers as its pictures.
+
+| | Before | With the rule |
+| --- | --- | --- |
+| A plain scroll area in Breeze | 600 | 100 |
+| Kate (moves by whole lines of 14) | 420 | 70 |
+| Okular | 1,200 | 200 |
+| Gwenview, its thumbnails | 1,260 | 209 |
+| Dolphin, its icons | 839 | 839, unknown |
+| Elisa, a list | 600 | 600, unknown |
+| Ark, a list (whole rows of 18) | 90 | 90 |
+
+- **Breeze changes no distance.** What differs is the app: Kate, Okular and Gwenview each move by a
+  multiple of their own. Dividing by 6 brings all three nearer, and none to exactly 100. The app's
+  name could tell them apart, and it is not used.
+- **Dolphin goes too far as well.** It has `libQt6QuickWidgets` without `libQt6QuickControls2`, and
+  the three programs in QML have the controls, so that would tell it from them. The other programs
+  that show Quick inside widgets were not looked at, a web page in a window of widgets among them.
+- **A program in QML can go too far too.** Elisa moves 6 for 1, where a plain Flickable moves 1 for 1
+  (above). It has `libKirigami` open, as KClock and Filelight do. Whether that is the reason was not
+  looked at.
+- Not measured: KCalc, KClock and Filelight, which showed nothing that scrolls; a flick, which now
+  gets the compositor's glide in the four apps that became known; x86_64.
+
 ## Running it
 
 (What these toolkits' windows hold in their first frame is another trial, `first_frame.py` beside this
