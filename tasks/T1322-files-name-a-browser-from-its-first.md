@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:01Z
-blocked: Awaiting both Linux checks in the shared Kit build and verification on main.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in 728904e8b. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T118
 ---
 
@@ -37,3 +37,4 @@ A new window may reserve an opaque key, but only a successful visit creates a sa
 - 2026-12-24T07:57Z blocked: Awaiting both Linux checks in the shared Kit build and verification on main.
 - 2026-12-24T08:00Z Read and taken into the ninth build by kit's coordinator.
 - 2026-12-24T08:01Z Kit accepted 2ce3a9625 as 186cb10b2. The complete Files tree matches. Kit reports 62 launch checks and 10 Linux skips locally. Both hosted results remain pending.
+- 2026-12-24T08:52Z blocked: Landed on main in 728904e8b. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.

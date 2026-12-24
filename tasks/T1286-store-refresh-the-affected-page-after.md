@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:46Z
-blocked: Waiting for the Kit T1254 group after OS T516, including the Store checks on both Linux targets.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in f6b9391af. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T851
 ---
 
@@ -34,3 +34,4 @@ Treat a gap in Watch as a reason to check local state. An unchanged list of jobs
 - 2026-12-24T06:46Z Reviewed the controller and signed 5f69ad732 after c885f9962. Verified the signature and patch. Reran all 92 checks plus 21 trial cases. In a separate socket replay an Update lost its answer, an external update replaced the installed build and a reconnect with empty history revealed a removal.
   - Expired completed rows needed no reread. There was one write, the old Remove did nothing and all connections closed. An empty first response alone cannot date the initial inventory. Requested a shared Kit run after T516.
 - 2026-12-24T06:46Z blocked: Waiting for the Kit T1254 group after OS T516, including the Store checks on both Linux targets.
+- 2026-12-24T08:52Z blocked: Landed on main in f6b9391af. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
