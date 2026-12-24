@@ -1152,6 +1152,95 @@ fn the_person_does_not_wait_for_the_services_own() {
 }
 
 #[test]
+fn updates_that_are_turned_off_stop() {
+    let Played { jobs, say, tasks, .. } = played(fresh("state"));
+    jobs.begin().unwrap();
+    let off = || jobs.set_updates(Updates::Off, &|| true).unwrap();
+    let on = || jobs.set_updates(Updates::On, &|| true).unwrap();
+    let own = || jobs.ask(Ask::All, By::Itself);
+    let downloads = |s: &JobStep| *s == JobStep::Downloading { percent: 0 };
+    let part_of = |all: &str| {
+        until(&jobs, all, downloads);
+        let list = jobs.list().jobs;
+        list[list.iter().position(|j| j.job == *all).unwrap() - 1].job.clone()
+    };
+
+    // One that downloads, with one of the person's behind it.
+    let all = own().unwrap();
+    let its = part_of(&all);
+    until(&jobs, &its, |s| *s == JobStep::Preparing);
+    let theirs = jobs.ask(install_of("B"), By::Person).unwrap();
+    off();
+    for job in [&all, &its] {
+        assert_eq!(until(&jobs, job, is_end).step, JobStep::Cancelled);
+    }
+    until(&jobs, &theirs, |s| *s == JobStep::Preparing);
+    assert_eq!(own(), Err(Reason::TooLate), "a round that began before");
+
+    // One that waits.
+    on();
+    let all = own().unwrap();
+    off();
+    assert_eq!(until(&jobs, &all, |_| true).step, JobStep::Cancelled);
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    until(&jobs, &theirs, is_end);
+    has_asked(&tasks, &["pull org.example.A", "clean false", "pull org.example.B", "clean false"]);
+
+    // One that is being put in place goes on to its end.
+    on();
+    let all = own().unwrap();
+    let its = part_of(&all);
+    say.send(Word::Pulled(part())).unwrap();
+    until(&jobs, &its, |s| *s == JobStep::Installing);
+    off();
+    assert_eq!(until(&jobs, &its, |_| true).step, JobStep::Installing);
+    say.send(Word::Placed { restart: false }).unwrap();
+    assert_eq!((until(&jobs, &its, is_end).step, until(&jobs, &all, is_end).step), (DONE, JobStep::Cancelled));
+
+    // One that the person asked for as well is theirs.
+    on();
+    let all = own().unwrap();
+    let its = part_of(&all);
+    assert_eq!(jobs.ask(Ask::All, By::Person), Ok(all.clone()));
+    off();
+    until(&jobs, &its, |s| *s == JobStep::Preparing);
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    assert!(matches!(until(&jobs, &its, is_end).step, JobStep::Failed { .. }));
+    assert_eq!((until(&jobs, &all, is_end).step, until(&jobs, &all, is_end).by), (JobStep::Done { changed: false, restart: false }, By::Person));
+    // Or only a part of it.
+    on();
+    let all = own().unwrap();
+    let its = part_of(&all);
+    assert_eq!(jobs.ask(Ask::Update { id: "org.example.A".into(), installations: None }, By::Person), Ok(its.clone()));
+    off();
+    assert_eq!(until(&jobs, &all, |_| true).step, JobStep::Cancelled);
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    assert!(matches!(until(&jobs, &its, is_end).step, JobStep::Failed { .. }));
+}
+
+#[test]
+fn a_round_is_made_once_a_day_also_on_a_full_disk() {
+    const DAY: u64 = 24 * 3600;
+    let state = fresh("state");
+    // Nothing can be written in this place.
+    std::fs::create_dir_all(state.join("round/in-the-way")).unwrap();
+    let Played { jobs, say, tasks, .. } = played(state.clone());
+    jobs.begin().unwrap();
+    let round = |now: u64| {
+        say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+        assert!(jobs.make_round(now));
+    };
+    round(10 * DAY);
+    assert!(!jobs.make_round(10 * DAY + 600) && !jobs.make_round(11 * DAY - 1));
+    round(11 * DAY);
+    // Written down, it outlives the service.
+    std::fs::remove_dir_all(state.join("round")).unwrap();
+    round(12 * DAY);
+    assert!(!played(state).jobs.make_round(12 * DAY + 600));
+    has_asked(&tasks, &["pull org.example.A", "clean false"].repeat(3));
+}
+
+#[test]
 fn a_cut_job_is_said_and_its_second_half_goes_on() {
     let state = fresh("state");
     let before = played(state.clone());

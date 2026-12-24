@@ -387,6 +387,7 @@ For whoever draws the switch, there are three states:
 | **not known** | `updates_missing` is there | no value, and the reason |
 
 - `updates_missing` is `not-readable`: what was saved cannot be read. No updates are made until it is set again, because the person may have turned them off. The store shows it too, with the switch's place in Settings.
+- Turning them off cancels the jobs that are the service's own, `by: "itself"`: those that wait and the one that downloads. One that is being put in place goes on to its end. A job that the person asked for as well is theirs, `by: "person"`, and is not touched.
 - `SetUpdates` that fails gives an error, and the old value holds. If no answer came within 30 seconds, it is not known which one holds.
 - **To be sure after that, open a new `Watch` and believe its first answer.** It is the state at that moment, read under the same lock as every write. No write is begun for a caller that has left.
 - `Watch` has the same field beside `jobs`, so that a second window sees a change.

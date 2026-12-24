@@ -68,6 +68,7 @@ Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
 # kernel's file cache included: 181 MB in a Refresh, 1 MB at rest; 81 tasks
 # with eight Looks at once. About twice that.
 MemoryMax=384M
+MemorySwapMax=0
 # Past it the kernel ends one process, a call's: not the service with it.
 OOMPolicy=continue
 TasksMax=200

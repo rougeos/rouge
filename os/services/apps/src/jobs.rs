@@ -101,6 +101,9 @@ struct Board {
     is_unclean: bool,
     /// The first half that runs, to be stopped.
     pull: Option<UnixStream>,
+    /// When the last round of the service's own updates began, also where it
+    /// could not be written down.
+    round: Option<u64>,
     given: u64,
 }
 
@@ -156,7 +159,7 @@ impl Jobs {
         let entries = saved.jobs.into_iter().map(cut).collect();
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         Jobs {
-            board: Mutex::new(Board { entries, updates, pulled: saved.pulled, is_unclean, pull: None, given: 0 }),
+            board: Mutex::new(Board { entries, updates, pulled: saved.pulled, is_unclean, pull: None, round: None, given: 0 }),
             changed: Condvar::new(),
             worker,
             halves,
@@ -205,13 +208,18 @@ impl Jobs {
 
     // ---- the callers
 
-    /// The job that does this already; or why there can be none now.
-    fn there(board: &Board, ask: &Ask) -> Result<Option<String>, Reason> {
-        let mut active = board.entries.iter().filter(|e| e.is_active());
-        if let Some(same) = active.clone().find(|e| e.ask == *ask && !e.is_cancelled) {
-            return Ok(Some(same.job.clone()));
+    /// The job that does this already; or why there can be none now. One of
+    /// the service's own is the person's from the moment they ask for it too.
+    fn there(board: &mut Board, ask: &Ask, by: By) -> Result<Option<String>, Reason> {
+        let same = board.entries.iter().find(|e| e.is_active() && e.ask == *ask && !e.is_cancelled).map(|e| e.job.clone());
+        if let Some(same) = same {
+            if by == By::Person {
+                let of_it = |e: &&mut Entry| e.job == same || e.parent.as_ref() == Some(&same);
+                board.entries.iter_mut().filter(of_it).for_each(|e| e.by = by);
+            }
+            return Ok(Some(same));
         }
-        if ask.id().is_some() && active.any(|e| e.ask.id() == ask.id()) {
+        if ask.id().is_some() && board.entries.iter().any(|e| e.is_active() && e.ask.id() == ask.id()) {
             return Err(Reason::Busy);
         }
         let waiting = board.entries.iter().filter(|e| e.step == JobStep::Waiting && e.parent.is_none()).count();
@@ -230,9 +238,13 @@ impl Jobs {
 
     /// The job for a call: the one that is there, or a new one.
     pub fn ask(&self, ask: Ask, by: By) -> Result<String, Reason> {
-        if let Some(job) = Self::there(&self.lock(), &ask)? {
+        let mut board = self.lock();
+        if let Some(job) = Self::there(&mut board, &ask, by)? {
+            self.save(&board);
+            self.tell(board);
             return Ok(job);
         }
+        drop(board);
         let may = match &ask {
             Ask::All => Ok(None),
             _ => match self.worker.answer(&Call::Change(ask.clone()), &|_| {}) {
@@ -243,8 +255,14 @@ impl Jobs {
         };
         let mut board = self.lock();
         // Another caller may have been faster.
-        if let Some(job) = Self::there(&board, &ask)? {
+        if let Some(job) = Self::there(&mut board, &ask, by)? {
+            self.save(&board);
+            self.tell(board);
             return Ok(job);
+        }
+        // Or the person, who said no in the meantime.
+        if by == By::Itself && board.updates != Ok(Updates::On) {
+            return Err(Reason::TooLate);
         }
         let (source, step) = match may {
             Ok(source) => (source, JobStep::Waiting),
@@ -266,16 +284,24 @@ impl Jobs {
 
     pub fn cancel(&self, job: &str) -> Result<(), Reason> {
         let mut board = self.lock();
+        self.cut(&mut board, job, &|_| true)?;
+        self.save(&board);
+        self.tell(board);
+        Ok(())
+    }
+
+    /// Cancels a job; of an `UpdateAll`, the parts that `is` says.
+    fn cut(&self, board: &mut Board, job: &str, is: &dyn Fn(&Entry) -> bool) -> Result<(), Reason> {
         let entry = board.entry(job).ok_or(Reason::UnknownJob)?;
         if !entry.is_active() || matches!(entry.step, JobStep::Installing | JobStep::Removing) {
             return Err(Reason::TooLate);
         }
         if entry.ask == Ask::All {
             entry.is_cancelled = true;
-            let parts: Vec<String> = board.entries.iter().filter(|e| e.parent.as_deref() == Some(job) && e.is_active()).map(|e| e.job.clone()).collect();
-            parts.iter().for_each(|part| self.stop(&mut board, part));
+            let parts: Vec<String> = board.entries.iter().filter(|e| e.parent.as_deref() == Some(job) && e.is_active() && is(e)).map(|e| e.job.clone()).collect();
+            parts.iter().for_each(|part| self.stop(board, part));
             if !parts.is_empty() {
-                self.end_of_part(&mut board, job);
+                self.end_of_part(board, job);
             } else if let Some(entry) = board.entry(job) {
                 // It waits, or still asks the sources: no part is made of
                 // what they answer.
@@ -283,13 +309,11 @@ impl Jobs {
             }
         } else {
             let parent = entry.parent.clone();
-            self.stop(&mut board, job);
+            self.stop(board, job);
             if let Some(parent) = parent {
-                self.end_of_part(&mut board, &parent);
+                self.end_of_part(board, &parent);
             }
         }
-        self.save(&board);
-        self.tell(board);
         Ok(())
     }
 
@@ -338,6 +362,15 @@ impl Jobs {
         let read = state::load(&self.state, UPDATES, 64);
         if saved.is_ok() || !matches!(read, Ok(None)) {
             board.updates = read.ok().flatten().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("not-readable");
+        }
+        if board.updates == Ok(Updates::Off) {
+            // What the service began by itself ends with it, but for what is
+            // being put in place.
+            let own: Vec<String> = board.entries.iter().filter(|e| e.is_active() && e.by == By::Itself).map(|e| e.job.clone()).collect();
+            for job in own {
+                let _ = self.cut(&mut board, &job, &|e| e.by == By::Itself);
+            }
+            self.save(&board);
         }
         let setting = Setting(board.updates);
         self.tell(board);
@@ -564,14 +597,15 @@ impl Jobs {
     }
 
     /// Whether a round was begun.
-    fn make_round(&self, now: u64) -> bool {
+    pub fn make_round(&self, now: u64) -> bool {
         // One that cannot be read may be the person's no.
         if self.setting().0 != Ok(Updates::On) {
             return false;
         }
-        let last: Option<u64> = state::load(&self.state, ROUND, 64).ok().flatten().and_then(|b| serde_json::from_slice(&b).ok());
+        let written: Option<u64> = state::load(&self.state, ROUND, 64).ok().flatten().and_then(|b| serde_json::from_slice(&b).ok());
         // One in the future is from a clock that was wrong.
-        if last.is_some_and(|last| last <= now && now - last < DAY.as_secs()) {
+        let last = [written, self.lock().round].into_iter().flatten().filter(|last| *last <= now).max();
+        if last.is_some_and(|last| now - last < DAY.as_secs()) {
             return false;
         }
         // Not known is no: else a network manager that does not say would end
@@ -580,18 +614,20 @@ impl Jobs {
             return false;
         }
         let Ok(job) = self.ask(Ask::All, By::Itself) else { return false };
+        let mut board = self.lock();
         let end = loop {
-            self.wait(Duration::from_secs(60));
-            let mut board = self.lock();
             match board.entry(&job) {
                 Some(entry) if entry.is_active() => {}
                 Some(entry) => break entry.step,
                 None => break JobStep::Cancelled,
             }
+            board = self.changed.wait(board).unwrap_or_else(PoisonError::into_inner);
         };
         // Without a network it was no round: the next look tries again. So
         // does the next day after one that somebody cancelled.
         if !matches!(end, JobStep::Failed { error: Reason::Offline, .. }) {
+            board.round = Some(now);
+            drop(board);
             if let Err(e) = state::save(&self.state, ROUND, now.to_string().as_bytes(), 64) {
                 eprintln!("rouge-apps: the round is not written down: {e}");
             }

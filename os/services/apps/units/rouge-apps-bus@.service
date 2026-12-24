@@ -40,5 +40,6 @@ SystemCallErrorNumber=EPERM
 LimitCORE=0
 Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
 MemoryMax=64M
+MemorySwapMax=0
 TasksMax=16
 RuntimeMaxSec=10

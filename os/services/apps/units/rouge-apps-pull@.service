@@ -47,6 +47,7 @@ Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
 # Flatpak holds a file that a maker keeps on their own site in memory, twice: a
 # graphics driver has some 400 MB, and took 1.1 GB.
 MemoryMax=2G
+MemorySwapMax=0
 TasksMax=64
 # rouge-apps ends it after 12 hours, and it ends when rouge-apps does.
 RuntimeMaxSec=13h

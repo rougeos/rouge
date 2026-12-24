@@ -38,6 +38,7 @@ SystemCallErrorNumber=EPERM
 LimitCORE=0
 Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
 MemoryMax=2G
+MemorySwapMax=0
 TasksMax=256
 # A script that never ends. A cut is safe: the old build or the new one is
 # there.

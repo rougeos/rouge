@@ -334,7 +334,8 @@ method Settings() -> (
   updates_missing: ?string
 )
 
-# Answers with what was saved, read back.
+# Answers with what was saved, read back. Off cancels the service's own jobs, but
+# for one that is being put in place.
 method SetUpdates(on: bool) -> (
   updates: ?(on, off),
   # not-readable
