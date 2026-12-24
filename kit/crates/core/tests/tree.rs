@@ -111,7 +111,7 @@ fn an_unreadable_value_in_a_template_costs_only_itself() {
             {"kind": "text", "props": {"text": "new"}, "bind": {"shown": {"shout": {"f": "name"}}}}]});
     t.apply(Op::Create { id: 1, kind: Kind::TList, props: props(json!({"template": template, "key": "name"})) }).unwrap();
     let row = t.lists[&1].template.clone().expect("the template is kept");
-    let rec = json!({"name": "Bread", "on": "true"});
+    let rec = json!({"name": "Bread", "on": "true"}).into();
     let p = row.props_for(&rec, 0.0).unwrap();
     assert_eq!(p.label.as_deref(), Some("Bread"));
     let kept = kit_core::props::Props::decode(&props(json!({"tw": {"h": 24, "opacity": 0.5}}))).unwrap();
