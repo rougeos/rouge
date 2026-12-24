@@ -8,6 +8,8 @@
 //!
 //! Nothing here polls: between changes every thread sleeps. One reading is by the clock, that of
 //! the apps' folders every five minutes (folders.rs).
+#[path = "../../../crates/core/src/app_folders.rs"]
+mod app_folders;
 mod apps;
 mod artwork;
 mod bus;
