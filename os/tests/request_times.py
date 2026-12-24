@@ -19,7 +19,7 @@ import sys
 # `condition`); without a row of its own, it has the limit of the plain kind.
 # None is above 10 s without its reason.
 # Provisional, until every request of a run has been measured.
-LIMITS = {(k, ""): (10, "") for k in ("create", "signin", "signout", "passwd", "update", "wipe")}
+LIMITS = {(k, ""): (10, "") for k in ("create", "signin", "signout", "passwd", "update", "wipe", "admin", "status", "list", "space", "signout-all", "ping")}
 LIMITS["signout", "programs that do not end when asked"] = (10, "")
 
 
@@ -86,6 +86,11 @@ def row(r, limits):
     return k if k in limits else (r["op"], "")
 
 
+def limit(op, condition=""):
+    """The most seconds a request may take."""
+    return LIMITS[row({"op": op, "condition": condition}, LIMITS)][0]
+
+
 def judge(requests, faults=(), limits=None):
     """(what is wrong, the table's lines). Nothing collected is wrong too."""
     limits = LIMITS if limits is None else limits
@@ -97,7 +102,7 @@ def judge(requests, faults=(), limits=None):
     lines = [f"{'request':<52} {'times':>5} {'middle':>8} {'slowest':>8} {'limit':>6}  left out"]
     for k, rs in sorted(rows.items()):
         name = k[0] + (f", {k[1]}" if k[1] else "")
-        limit = limits.get(k, (None,))[0]
+        most = limits.get(k, (None,))[0]
         timed = sorted((r for r in rs if r.get("out") is None), key=lambda r: r["seconds"])
         out = {}
         for r in rs:
@@ -105,13 +110,13 @@ def judge(requests, faults=(), limits=None):
                 out[r["out"]] = out.get(r["out"], 0) + 1
         s = [r["seconds"] for r in timed]
         lines.append(f"{name:<52} {len(s):>5} " + (f"{s[len(s) // 2]:>8.2f} {s[-1]:>8.2f}" if s else f"{'-':>8} {'-':>8}")
-                     + f" {limit if limit is not None else 'none':>6}  " + ", ".join(f"{n} {w}" for w, n in sorted(out.items())))
-        if limit is None:
+                     + f" {most if most is not None else 'none':>6}  " + ", ".join(f"{n} {w}" for w, n in sorted(out.items())))
+        if most is None:
             bad.append(f"{name}: a kind of request with no limit")
             continue
         for r in timed:
-            if r["seconds"] > limit:
-                bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {limit} s ({r['part']}, boot {r['boot']}"
+            if r["seconds"] > most:
+                bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {most} s ({r['part']}, boot {r['boot']}"
                            + (f", refused: {r['error']}" if not r["ok"] else "") + ")")
     return bad, lines
 

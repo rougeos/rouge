@@ -1357,6 +1357,66 @@ def part_p(kind, name):
            or outcome["inconclusive"], note=note)
 
 
+# --- the hard conditions (task T1117) --------------------------------------------
+
+HC = os.path.join(HERE, "hard-conditions-guest.py")
+HC_KEPT = "/var/lib/rouge/homes/.ag-kept"
+HC_CONDITIONS = {
+    "HC1": ("commit", "each request is made within 50 ms of the start of another commit of the partition, and one more is "
+            "begun every 100 ms while it runs (before T1107, a creation then took 34 s)"),
+    "HC2": ("writing", "another account is signed in and writes and flushes without a pause, at least 8 MiB during each request, "
+            "or in the second it began in"),
+    "HC3": ("full", "another account is signed in with all the free space in its folder, and the partition is filled to 256 MiB "
+            "above the system's reserve; at each request it has at most 512 MiB there"),
+    "HC4": ("two", "two accounts make each request at the same moment, and both are at work at once"),
+    "HC5": ("restart", "each request is made within 3 s of a start of the service: after a restart, or for the sign-out after a "
+            "kill, which leaves the folder open"),
+    "HC6": ("start", "the first request is made as soon as the machine's console answers, the others at once after it, all "
+            "within 60 s of the service's start"),
+}
+
+
+def part_hc():
+    """HC1 to HC6: what a person waits for, at the moments when it is most
+    likely to be slow, each made on purpose and shown to have been."""
+    b = Box("HC")
+    b.boot()
+    b.push(HC, "/run/ag/hc.py")
+    for tid, (cond, how) in HC_CONDITIONS.items():
+        t0 = time.time()
+        if cond == "start":
+            b.run(f"mkdir -p {HC_KEPT} && cp /run/ag/ag.py /run/ag/hc.py {HC_KEPT}/ && sync", check=True)
+            b.poweroff()
+            b.boot(prepare=False)
+            b.run(f"mkdir -p /run/ag && cp {HC_KEPT}/* /run/ag/", check=True)
+        _, out = b.run(f"python3 /run/ag/hc.py {cond} 2>> /run/ag/driver.err", timeout=900)
+        if cond == "start":
+            b.prepare()
+            b.prepared = True
+        try:
+            r = last_json(out)
+        except ValueError:
+            _, err = b.run("tail -c 3000 /run/ag/driver.err", timeout=60)
+            record(tid, f"Hard condition: {cond} (harness error)", "-", "error", out[-2000:] + "\n" + err)
+            continue
+        slow = [q for q in r["requests"] if not q["ok"] or q["seconds"] > request_times.limit(q["op"], r["condition"])]
+        record(tid, f"An account is made, signed in to, its password changed, signed out of and wiped {r['condition']}",
+               f"{how}; every request succeeds, within its limit as its caller sees it (os/tests/request_times.py)",
+               r["shown"] and not slow, "\n".join(json.dumps(q) for q in r["requests"]) + f"\n{time.time() - t0:.0f} s in all")
+    b.crashscan("0")
+    b.poweroff()
+
+
+def part_trial(name, script, *args):
+    b = Box(name)
+    b.boot()
+    b.push(os.path.join(HERE, script), "/run/ag/trial.py")
+    rc, out = b.run("python3 /run/ag/trial.py " + " ".join(f"'{a}'" for a in args) + " 2> /run/ag/trial.err", timeout=1800)
+    _, err = b.run("tail -c 2000 /run/ag/trial.err", timeout=60)
+    record(name, f"Trial {script}", "recorded", "recorded", f"rc {rc}\n{out}\n{err}")
+    b.poweroff()
+
+
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
 
 SG = os.path.join(HERE, "service-guest.py")
@@ -2422,7 +2482,10 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+UNSTRESSED = ("STEPS", "DELAY", "O", "HC", "FP", "F4", "SV", "CT", "AD")  # parts with no stress line
+PARTS = {"STEPS": lambda: part_trial("STEPS", "trial-steps-guest.py", 5),
+         "DELAY": lambda: part_trial("DELAY", "trial-delay-guest.py", json.dumps({k: v[0] for (k, c), v in request_times.LIMITS.items() if not c})),
+         "O": part_o, "HC": part_hc, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -2468,8 +2531,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "CT", "AD") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "CT", "AD") else None
+            record(f"S-{part}" if part not in UNSTRESSED else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in UNSTRESSED else None
         record_times(part)
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
