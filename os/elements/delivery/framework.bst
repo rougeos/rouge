@@ -136,7 +136,8 @@ config:
     [ ${#commit} -eq 40 ] || { echo "source-commit is '$commit'"; exit 1; }
     branch=${commit:0:12}-%{platform-branch}
     serves=$(node kit/packages/cli/interface/serves.mjs)
-    echo "$serves" | grep -Eqx '([0-9]+)\.[0-9]+-\1\.[0-9]+' || { echo "serves is '$serves'"; exit 1; }
+    # Both ends of one number. (No grep in this sandbox.)
+    [[ $serves =~ ^([0-9]+)\.[0-9]+-([0-9]+)\.[0-9]+$ && ${BASH_REMATCH[1]} = "${BASH_REMATCH[2]}" ]] || { echo "serves is '$serves'"; exit 1; }
     printf '[Runtime]\nname=%{framework-id}\n\n[Rouge Framework]\nserves=%s\n' "$serves" | tee "%{install-root}/metadata"
     # directory: where the app mounts the extension, below /app. libraries and
     # start: below that directory.
