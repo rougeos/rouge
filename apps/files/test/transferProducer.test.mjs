@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
-import { transferProducer } from "../src/transferProducer.ts";
+import { sourceMoves, transferProducer } from "../src/transferProducer.ts";
 import { FolderCache } from "../src/folderCache.ts";
 import { folderRows } from "../src/folderRows.ts";
 import { TransferQueue } from "../src/transferQueue.ts";
@@ -91,7 +91,7 @@ async function controlled(t, refresh, now) {
   }, async (...edit) => {
     changed.push(edit);
     return refresh?.();
-  }), now);
+  }, sourceMoves()), now);
   t.after(() => {
     globalThis.__kitHost = previous;
     for (const call of calls) call.finish(canceled);
@@ -170,6 +170,37 @@ for (const action of [request, move]) {
     assert.equal(calls.length, 0);
   });
 }
+
+test("a submitted Move reserves the exact source through Cancel, then allows Retry", async t => {
+  const { queue, binding, calls } = await controlled(t);
+  const raw = { ...move, name: "\0ff" };
+  queue.enqueue(raw, binding);
+  const held = await until(() => calls[0]);
+  queue.cancel(row(queue));
+  queue.enqueue(raw, { ...binding, item: Buffer.of(9) });
+  const refused = await until(() => row(queue, 1).result);
+  assert.deepEqual(refused, { kind: "failed", code: "EBUSY" });
+  assert.equal(calls.length, 1);
+
+  // A literal escape and another name for the same item stay independent.
+  queue.enqueue({ ...move, name: "\\xFF" }, binding);
+  const literal = await until(() => calls[1]);
+  assert.equal(literal.name.toString(), "\\xFF");
+  literal.finish({ kind: "missing" });
+  queue.enqueue({ ...request, name: raw.name }, binding);
+  const copy = await until(() => calls[2]);
+  assert.ok(copy.control);
+  copy.finish(copied);
+  held.finish({ kind: "exists" });
+  await until(() => queue.snapshot().transfers.every(entry => entry.result));
+  assert.deepEqual(row(queue).result, canceled);
+  assert.deepEqual(row(queue, 3).result, copied);
+
+  queue.retry(row(queue, 1));
+  assert.deepEqual(await until(() => row(queue, 1).result), { kind: "otherItem" });
+  assert.deepEqual([...calls[3].name], [255]);
+  assert.deepEqual([...calls[3].item], [9]);
+});
 
 test("Kit's first poll can give zero and a count together, without a measured interval", async t => {
   t.mock.timers.enable({ apis: ["setInterval"] });

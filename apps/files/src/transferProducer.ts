@@ -5,9 +5,26 @@ import { copyWithoutReplacing, identifyEntries, moveWithoutReplacing, type Entry
 import { nameBytes } from "./byteNames.ts";
 import type { TransferProducer, TransferResult } from "./transferQueue.ts";
 
+// One per Files session. Reserve the entry, so separate hard links remain
+// independent and a replacement cannot start a second move at the same name.
+export function sourceMoves() {
+  const active = new Set<string>();
+  return async function moveSource<T>(parent: Uint8Array, name: string, run: () => Promise<T>) {
+    const key = Buffer.from(parent).toString("hex") + "/" + name;
+    if (active.has(key)) return { kind: "failed", code: "EBUSY" } as const;
+    active.add(key);
+    try {
+      return await run();
+    } finally {
+      active.delete(key);
+    }
+  };
+}
+
 export function transferProducer(
   pin: (path: string) => Promise<FileHandle>,
   refresh: (path: string, key: string | undefined, destination: string, name: string) => Promise<void>,
+  moveSource: ReturnType<typeof sourceMoves>,
 ): TransferProducer {
   return async (request, { binding, signal, onProgress }) => {
     if ((request.operation !== "copy" && request.operation !== "move") || !binding.item.length) return { kind: "unsupported" };
@@ -43,7 +60,8 @@ export function transferProducer(
       const item = binding.item;
       let result: TransferResult;
       if (request.operation === "move") {
-        const move = await moveWithoutReplacing(originEntry, targetEntry, { item });
+        const move = await moveSource(binding.sourceParent, name, () =>
+          moveWithoutReplacing(originEntry, targetEntry, { item }));
         if (move.kind !== "moved") return move;
 
         result = { kind: "moved", destinationStatus: await movedItem(targetEntry, item) };

@@ -48,7 +48,7 @@ after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
 
 // A private generated Home on one volume. Only the native exercise
 // supplies Kit itself. The others control each reply independently.
-async function fixture(t, operations, base = build) {
+async function fixture(t, operations, base = build, moveEntry) {
   if (base === build) await mkdir(build, { recursive: true });
   const volume = await mkdtemp(join(base, "home-trash-"));
   const root = join(volume, "files");
@@ -57,13 +57,14 @@ async function fixture(t, operations, base = build) {
   const note = join(root, "Work/note");
   await writeFile(note, "new");
   if (!operations) await writeFile(join(volume, files, "note"), "old");
-  const cache = new FolderCache(root);
-  const trash = await cache.openHomeTrash(volume, operations ?? {
+  const io = operations ?? {
     identifyEntries: async (_, names) => ({ directory: identified(parent), entries: names.map(() => identified(item)) }),
     readTrashRecord: async () => record,
     moveToTrash: assert.fail,
     putBack: assert.fail,
-  });
+  };
+  const cache = new FolderCache(root, io.identifyEntries, undefined, moveEntry);
+  const trash = await cache.openHomeTrash(volume, io);
   if (!operations) assert.ok(trash);
   t.mock.method(fs, "watch", () => { throw new Error("no watches"); });
   syncBuiltinESMExports();
@@ -654,6 +655,54 @@ test("refused, changed or unproven sources stay in place", async t => {
   await assert.rejects(cache.moveToTrash(trash, "Work", listing, "note"), { code: "ESTALE" });
   assert.equal(await readFile(note, "utf8"), "new");
 });
+
+for (const first of ["Trash", "Rename"]) {
+  test(first + " keeps its source through browser close until the operation settles", async t => {
+    const started = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    const calls = [];
+    const attempt = async kind => {
+      calls.push(kind);
+      if (calls.length === 1) {
+        started.resolve();
+        await gate.promise;
+        throw new Error("lost reply");
+      }
+      return { kind: "missing" };
+    };
+    const home = await fixture(t, undefined, build, () => attempt("Rename"));
+    home.trash.fs.moveToTrash = () => attempt("Trash");
+    const app = await browser(t, home);
+    const other = app.windows.open();
+    other.update(app.view.get());
+    t.after(() => other.finish("ended"));
+    const edit = other.beginRename(home.cache, home.listing, "note");
+    await edit.ready;
+    const rename = () => edit.confirm("renamed");
+    const trash = () => app.current.move();
+    let pending;
+    await act(async () => {
+      pending = first === "Trash" ? trash() : assert.rejects(rename(), /lost reply/);
+      await started.promise;
+    });
+    (first === "Trash" ? app.view : other).finish("closed");
+    try {
+      if (first === "Trash") await assert.rejects(rename(), { code: "EBUSY" });
+      else {
+        await act(trash);
+        assert.deepEqual(app.current.answer, { kind: "failed", code: "EBUSY" });
+      }
+      assert.deepEqual(calls, [first]);
+    } finally {
+      gate.resolve();
+      await act(() => pending);
+    }
+    // The failure must release the reservation without retrying either command.
+    assert.deepEqual(calls, [first]);
+    assert.equal((await home.cache.moveToTrash(home.trash, "Work", home.listing, "note")).kind, "missing");
+    assert.deepEqual(calls, [first, "Trash"]);
+  });
+}
 
 test("close before delivery refuses the operation, a late success remains committed", async t => {
   for (const before of [true, false]) {

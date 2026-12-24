@@ -15,7 +15,7 @@ import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
 import type { WindowState } from "./windowState.ts";
 
-import { movedItem, transferProducer } from "./transferProducer.ts";
+import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts";
 import { TransferQueue, type TransferHost, type TransferProducer, type TransferRequest } from "./transferQueue.ts";
 
 export interface FolderEntry {
@@ -93,6 +93,7 @@ class Folder {
 export class FolderCache {
   private readonly home: string;
   private readonly identify: typeof identifyEntries;
+  private readonly moveSource = sourceMoves();
   private readonly moveEntry: typeof moveWithoutReplacing;
   private readonly openFile: typeof openRegularFile;
   private readonly folders = new Map<string, Folder>();
@@ -120,7 +121,7 @@ export class FolderCache {
       ? transferProducer(path => {
         if (this.closed) throw staleEntry();
         return this.openDirectory(path);
-      }, this.refreshEdit.bind(this))
+      }, this.refreshEdit.bind(this), this.moveSource)
       : async () => ({ kind: "unsupported" });
     this.transfers = new TransferQueue(produce, undefined, transferHost);
   }
@@ -548,7 +549,8 @@ export class FolderCache {
         if (signal.aborted || this.closed) throw staleEntry();
 
         const target = { directory: parent, name };
-        const result = await this.moveEntry({ directory: parent, name: entryBytes(key) }, target, { item });
+        const result = await this.moveSource(directory.identity, key, () =>
+          this.moveEntry({ directory: parent, name: entryBytes(key) }, target, { item }));
         switch (result.kind) {
           case "moved": break;
           case "exists": throw Object.assign(new Error(), { code: "EEXIST" });
@@ -570,8 +572,8 @@ export class FolderCache {
     };
   }
 
-  // Keep the listed name byte-for-byte. Kit alone decides whether the
-  // destination is free, in the same operation that moves the entry.
+  // Direct move for the low-level checks. Browser commands use the bound
+  // producer, which verifies the selected item and reserves its source.
   async move(path: string, key: string, destination: string): Promise<MoveResult> {
     if (process.platform !== "linux") {
       return { kind: "unsupported" };
@@ -692,9 +694,9 @@ export class FolderCache {
 
       // Kit compares this identity before the no-replace move. The
       // comparison and the move are separate system calls in both directions.
-      const result = await trash.fs.moveToTrash(
+      const result = await this.moveSource(directory.identity, name, () => trash.fs.moveToTrash(
         { directory: parent, name: bytes }, trash.directory, { path: original, deletedAt: new Date() }, { item: item.identity },
-      );
+      ));
       if (result.kind !== "trashed") return result;
       const key = nameKey(Buffer.from(result.name));
       // The move committed. Its record describes the source before rename,
