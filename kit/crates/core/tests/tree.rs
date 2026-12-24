@@ -418,6 +418,20 @@ fn a_window_that_is_taken_out_is_whole_until_it_is_let_go() {
 }
 
 #[test]
+fn two_windows_may_each_have_an_element_of_the_same_id() {
+    let mut t = Tree::default();
+    apply(
+        &mut t,
+        r#"[["c",1,"window",{}],["c",2,"view",{"id":"search"}],["a",1,2,0],["a",0,1,0],["c",3,"window",{}],["c",4,"view",{"id":"search"}],["a",3,4,0],["a",0,3,0]]"#,
+    );
+    assert_eq!((t.find_key_in(1, "search"), t.find_key_in(3, "search"), t.find_key_in(3, "sort")), (Some(2), Some(4), None));
+    // The one window of an app that has no node for it.
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",2,"view",{"id":"search"}],["a",0,2,0]]"#);
+    assert_eq!(t.find_key_in(kit_core::ROOT, "search"), Some(2));
+}
+
+#[test]
 fn a_window_says_what_it_is_called() {
     let mut t = Tree::default();
     apply(&mut t, r#"[["c",1,"window",{"window":{"id":"browser","title":"Documents"}}],["a",0,1,0],["c",2,"window",{}],["a",0,2,0]]"#);

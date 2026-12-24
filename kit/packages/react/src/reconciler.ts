@@ -1944,11 +1944,11 @@ export const native = {
   hasSystemMenus: () => thread.connected && (hasSystemMenus ??= !!request<boolean>({ op: "system-menus" })),
   /** Opens a menu the system shows. `onClose` is called once, when it is gone, with the chosen
    *  item's value or undefined; never after the function returned is called, which does not close
-   *  the menu (nothing can but the person). */
-  openSystemMenu: (menu: SystemMenu, onClose: (value: string | undefined) => void) => {
+   *  the menu (nothing can but the person). `surface` (`SurfaceContext`) is the window it opens in. */
+  openSystemMenu: (menu: SystemMenu, onClose: (value: string | undefined) => void, surface?: Surface) => {
     const id = thread.nextSystemMenu++;
     thread.systemMenus.set(id, onClose);
-    request({ op: "system-menu", id, ...menu });
+    request({ op: "system-menu", id, root: surface && elementOf(surface), ...menu });
     return () => { thread.systemMenus.delete(id); };
   },
 };

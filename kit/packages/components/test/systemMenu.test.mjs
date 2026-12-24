@@ -9,7 +9,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h } from "react";
+import { createElement as h, Fragment } from "react";
 import { styleCompilerEsbuild } from "../../style/src/plugins.mjs";
 
 const pkg = fileURLToPath(new URL("..", import.meta.url));
@@ -17,7 +17,7 @@ mkdirSync(join(pkg, "node_modules"), { recursive: true });
 const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
-  stdin: { contents: `export { render } from "@rouge-kit/react"; export { Button, ContextMenu, Menu, Select } from "./src/index.ts";`, resolveDir: pkg, loader: "ts" },
+  stdin: { contents: `export { render, Window } from "@rouge-kit/react"; export { Button, ContextMenu, Menu, Select } from "./src/index.ts";`, resolveDir: pkg, loader: "ts" },
   outfile: join(dir, "menus.mjs"), bundle: true, platform: "node", format: "esm", jsx: "automatic", jsxImportSource: "@rouge-kit/react",
   define: { "process.env.NODE_ENV": '"development"' },
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:sqlite", "bun:jsc", "node:*"],
@@ -25,9 +25,10 @@ await build({
   plugins: [styleCompilerEsbuild()], logLevel: "error",
 });
 
-// The fake host: the tree's nodes by test id, whether an overlay was drawn, and the menus asked for.
+// The fake host: the tree's nodes by test id, its windows by their `id`, whether an overlay was drawn, and the menus asked for.
 let send;
 const nodes = new Map();
+const windows = new Map();
 const overlays = [];
 const menus = [];
 globalThis.__kitHost = {
@@ -35,6 +36,7 @@ globalThis.__kitHost = {
   apply(json) {
     for (const [op, id, , props] of JSON.parse(json).ops) {
       if (op !== "c" || !props) continue;
+      if (props.window?.id) windows.set(props.window.id, id);
       if (props.id) nodes.set(props.id, id);
       if (props.overlay) overlays.push(props.overlay);
     }
@@ -48,7 +50,7 @@ globalThis.__kitHost = {
   },
   dropBytes() {},
 };
-const { render, Button, ContextMenu, Menu, Select } = await import(pathToFileURL(join(dir, "menus.mjs")).href);
+const { render, Window, Button, ContextMenu, Menu, Select } = await import(pathToFileURL(join(dir, "menus.mjs")).href);
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 const picked = [];
@@ -142,8 +144,25 @@ test("a context menu opens at the press", async () => {
   assert.deepEqual(await closed(m, "copy"), ["copy"]);
 });
 
+test("in an app of several windows, a menu names the one it was asked for in", async () => {
+  assert.equal((await asked(() => press("edit"))).root, undefined, "no window named by an app of one");
+  render(h(Fragment, null, ["a", "b"].map((id) =>
+    h(Window, { key: id, id }, h("view", null,
+      h(Menu, { label: "Edit", entries, testID: `edit-${id}`, trigger: h(Button, null, "Edit"), onAction: (v) => picked.push(v) }),
+      h(ContextMenu, { label: "More", entries, testID: `area-${id}`, onAction: (v) => picked.push(v), children: h("view", null) }))))));
+  await settle();
+  for (const id of ["a", "b"]) {
+    const m = await asked(() => press(`edit-${id}`));
+    assert.deepEqual([m.root, m.anchor], [windows.get(id), `edit-${id}`]);
+    assert.deepEqual(await closed(m, "copy"), ["copy"]);
+    const at = await asked(() => send({ t: "context", id: nodes.get(`area-${id}`), x: 40, y: 60 }));
+    assert.deepEqual([at.root, at.at], [windows.get(id), [40, 60]]);
+    assert.deepEqual(await closed(at, "copy"), ["copy"]);
+  }
+});
+
 test("the answer of a menu whose component is gone goes nowhere", async () => {
-  const m = await asked(() => press("edit"));
+  const m = await asked(() => press("edit-a"));
   render(h("view", null));
   await settle();
   assert.deepEqual(await closed(m, "copy"), []);

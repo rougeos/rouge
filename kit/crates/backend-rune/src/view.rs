@@ -668,7 +668,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if on
                 && is_dialog
                 && let Some(key) = tx.focused().map(str::to_string)
-                && h.tree().find_key(&key).is_some_and(|id| h.tree().nodes[&id].props.autofocus)
+                && h.tree().find_key_in(h.root, &key).is_some_and(|id| h.tree().nodes[&id].props.autofocus)
             {
                 tx.scroll_into_view(key);
             }

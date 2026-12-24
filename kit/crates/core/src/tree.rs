@@ -755,9 +755,15 @@ impl Tree {
         }
     }
 
-    /// The node with this key, if any (keys are unique when the interface gives unique ids).
+    /// The node with this key, if any (keys are unique when the interface gives unique ids). In an app
+    /// of several windows that show the same, each has one: [`Tree::find_key_in`].
     pub fn find_key(&self, key: &str) -> Option<NodeId> {
         self.nodes.iter().find(|(_, n)| n.key == key).map(|(id, _)| *id)
+    }
+
+    /// The node with this key that is drawn for `root`.
+    pub fn find_key_in(&self, root: NodeId, key: &str) -> Option<NodeId> {
+        self.nodes.iter().find(|(id, n)| n.key == key && self.root_of(**id) == Some(root)).map(|(id, _)| *id)
     }
 
     /// Whether node `id` is `around` or inside it.

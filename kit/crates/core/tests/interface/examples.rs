@@ -251,7 +251,7 @@ pub fn requests() -> Vec<Value> {
                 {"label": "More", "isDisabled": true, "entries": [{"value": "upper", "label": "Upper", "isDestructive": true}]},
             ],
         }),
-        json!({"op": "system-menu", "id": 8, "at": [12.0, 34.5], "entries": []}),
+        json!({"op": "system-menu", "id": 8, "root": 9, "at": [12.0, 34.5], "entries": []}),
         json!({"op": "activationToken", "req": 3}),
         json!({"op": "unfinished", "summary": "Copying", "window": "transfer"}),
         json!({"op": "quit", "asks": true}),

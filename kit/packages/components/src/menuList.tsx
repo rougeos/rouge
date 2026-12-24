@@ -60,9 +60,9 @@
 // menu's answer is its onPick or onClose. Not in a preview, nor for a menu bar's menus.
 import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
-import { native, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
+import { native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
 import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
@@ -299,6 +299,7 @@ export const MenuList: FC<MenuListProps> = props => {
 
   // The system's menu, if it shows ours. What it answers goes to the handlers of the last render.
   const isSystem = !isPreview && !openSubmenu && !keysTo && !onSide && native.hasSystemMenus();
+  const surface = useContext(SurfaceContext);
   const answer = useRef({ onPick, onClose });
   answer.current = { onPick, onClose };
   useEffect(() => {
@@ -306,7 +307,8 @@ export const MenuList: FC<MenuListProps> = props => {
     const place = overlay.at ? { at: overlay.at } : { anchor: control ?? overlay.anchor };
     const isOn = (e: MenuItem) => (role === "listbox" ? e.value === selected : !!e.isChecked);
     const look = { minWidth: role === "menu" ? MIN_WIDTH : undefined, gap: overlay.gap, iconSize: m.icon, iconStroke: ICON_STROKE };
-    return native.openSystemMenu({ ...place, ...look, entries: systemEntries(entries, isOn), selected }, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)));
+    const menu = { ...place, ...look, entries: systemEntries(entries, isOn), selected };
+    return native.openSystemMenu(menu, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)), surface);
   }, []);
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));

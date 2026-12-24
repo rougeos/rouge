@@ -346,6 +346,9 @@ fn decodes_a_menu_shown_by_the_system() {
         ]
     );
     assert_eq!(menu(r#"{"op":"system-menu","id":1,"at":[12,34.5],"entries":[]}"#).unwrap().1.place, MenuPlace::Point(12.0, 34.5));
+    // The window it opens in, when the app says which.
+    assert_eq!(m.root, None);
+    assert_eq!(menu(r#"{"op":"system-menu","id":1,"root":9,"anchor":"edit","entries":[]}"#).unwrap().1.root, Some(9));
     // Where it opens, its number and its lines are all needed.
     for bad in [
         r#"{"op":"system-menu","id":1,"entries":[]}"#,

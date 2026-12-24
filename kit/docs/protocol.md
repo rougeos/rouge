@@ -617,6 +617,8 @@ sends a menu as data instead of drawing it as an overlay:
 - `id` is the client's own number for this menu, named back when it closes.
 - Where it opens is one of `anchor`, the test id of an element in the window (the menu opens below
   it, at its start, and is at least as wide), and `at`, a point `[x, y]` in window points.
+- `root` is the element of the `<Window>` it opens in. Left out, it is the window with that element, or
+  for a point the one the person used last.
 - `selected`, for a select: the chosen item's value. That item then lies over the anchor.
 - `minWidth` is the narrowest it and its submenus may be, and `gap` the space between the anchor and
   the menu below it, both in points and 0 when absent.

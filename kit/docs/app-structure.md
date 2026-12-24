@@ -772,6 +772,8 @@ export const App: FC = () => {
 - **Each has its own** title, sizes, `isClosable`, `onClose` and `onResizeEnd`, and its own focus, menus and
   dialogs. A key goes to the window that has the keyboard: a `<CommandWindow>` hears those of the
   `<Window>` it is in. `useDisplayScale` is that window's.
+- **A `testID` is unique in its window**, not in the app: two windows that show the same screen may have the
+  same ones. A check says which window it means (`surface`).
 - **Closing one leaves the others**, the first one too: nothing of the app hangs from the window it started
   with. `onClose` is called for the one the person closed.
 - **One that makes way for another.** When one commit takes a window away and brings another with an `id` of
