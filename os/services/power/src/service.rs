@@ -4,10 +4,10 @@
 //! Never awaits D-Bus or disk I/O directly:
 //! - Hardware writes travel through a `watch` slot to the `logind` writer task;
 //!   outcomes arrive back as `LogindEvent::Write(WriteReport)`.
-//! - State persistence (debounced brightness + `SetPreferences`) runs on the
-//!   dedicated `StateSaver` `std::thread`.
+//! - State persistence runs on the dedicated `StateSaver` `std::thread` with
+//!   one unified desired-state slot and sequence-numbered preference waiters.
 //! - Idle timeout and sensor-claim state travel in `watch` channels.
-//! - Fade, startup-ALS, rate-limited ALS, and debounce deadlines are absolute
+//! - Fade, startup-ALS, rate-limited ALS, and save deadlines are absolute
 //!   instants tracked outside the `select!` loop so unrelated events never
 //!   reset them.
 
@@ -19,10 +19,9 @@ use tokio::time::Instant;
 use crate::engine::{BrightnessWrite, FADE_STEP_MS, PowerEngine, PowerStateSnapshot};
 use crate::logind::{DesiredHardwareTargets, LogindEvent, WriteReport};
 use crate::sensor::SensorEvent;
-use crate::state::{CommitError, PrefCompletion, SaverEvent, StateSaver};
+use crate::state::{CommitError, SaveFinish, StateSaver};
 use crate::varlink::{
-    INTERFACE, IncomingCommand, VarlinkReply, VarlinkRequest, effective_reply_json, error_json,
-    prefs_reply_json, state_reply_json,
+    IncomingCommand, VarlinkReply, VarlinkRequest, effective_reply_json, state_reply_json,
 };
 use crate::wayland::WaylandIdleEvent;
 
@@ -56,9 +55,9 @@ pub fn sync_fade_deadline(fade_deadline: &mut Option<Instant>, engine: &PowerEng
     }
 }
 
-/// Run the event-only main loop until `stop_rx` triggers or an `Unsure` state
-/// error requires restarting from disk. Returns `true` when the process should
-/// exit with a non-zero status code.
+/// Run the event-only main loop until `stop_rx` triggers, an established
+/// system D-Bus connection drops, or an `Unsure` state error requires
+/// restarting from disk. Returns `true` when the process should exit non-zero.
 pub async fn run_service_loop(
     mut engine: PowerEngine,
     mut saver: StateSaver,
@@ -72,7 +71,6 @@ pub async fn run_service_loop(
     let mut fade_deadline: Option<Instant> = None;
     let mut exit_failure = false;
 
-    // Emit initial targets non-blockingly into the writer's watch slot.
     let startup_writes = engine.flush_writes(now_ms());
     push_writes(&ch.desired_tx, &mut write_seq, &startup_writes);
     sync_watch(&ch.idle_timeout_tx, engine.preferences().keyboard_idle_timeout_sec);
@@ -118,36 +116,14 @@ pub async fn run_service_loop(
             }
 
             _ = sleep_until_opt(save_deadline), if save_deadline.is_some() => {
-                saver.start_brightness_save_if_due();
+                saver.start_save_if_due();
             }
 
             raw = saver.wait_raw(), if saver.has_in_flight() => {
-                let t = now_ms();
-                let ev = saver.finish_raw(raw, engine.persisted_state());
-                let mut completions = Vec::new();
-                match ev {
-                    SaverEvent::BrightnessSaved => {}
-                    SaverEvent::BrightnessFailed(CommitError::NotSaved(e)) => {
-                        eprintln!("rouge-power: failed to save state.json: {e}");
+                if let SaveFinish::Unsure(acks) = saver.finish_raw(raw) {
+                    for ack in acks {
+                        let _ = tokio::time::timeout(FAILED_FLUSH_TIMEOUT, ack).await;
                     }
-                    SaverEvent::BrightnessFailed(CommitError::Unsure(e)) => {
-                        eprintln!("rouge-power: unsure state.json save ({e}); exiting cleanly to restart from disk");
-                        exit_failure = true;
-                        break;
-                    }
-                    SaverEvent::PreferencesDone(done) => completions.push(done),
-                }
-                if apply_pref_completions(
-                    completions,
-                    &mut engine,
-                    &mut saver,
-                    &ch,
-                    &mut write_seq,
-                    &mut fade_deadline,
-                    t,
-                )
-                .await
-                {
                     exit_failure = true;
                     break;
                 }
@@ -183,6 +159,11 @@ pub async fn run_service_loop(
                     LogindEvent::Write(WriteReport::Failed { target, message }) => {
                         eprintln!("rouge-power: SetBrightness({target:?}) failed: {message}");
                     }
+                    LogindEvent::BusDisconnected => {
+                        eprintln!("rouge-power: system D-Bus connection closed; exiting for restart");
+                        exit_failure = true;
+                        break;
+                    }
                 }
                 sync_watch(&ch.state_tx, engine.snapshot());
                 sync_fade_deadline(&mut fade_deadline, &engine);
@@ -199,6 +180,11 @@ pub async fn run_service_loop(
                     SensorEvent::LuxMlux(mlux) => engine.on_als_lux_mlux(mlux, t),
                     SensorEvent::NoData => engine.on_als_no_data(t),
                     SensorEvent::Unavailable => engine.on_als_unavailable(t),
+                    SensorEvent::BusDisconnected => {
+                        eprintln!("rouge-power: sensor D-Bus connection closed; exiting for restart");
+                        exit_failure = true;
+                        break;
+                    }
                 };
                 push_writes(&ch.desired_tx, &mut write_seq, &writes);
                 sync_watch(&ch.state_tx, engine.snapshot());
@@ -241,7 +227,7 @@ pub async fn run_service_loop(
         }
     }
 
-    if !exit_failure && !saver.is_broken() {
+    if !saver.is_broken() {
         match saver
             .flush_on_shutdown(engine.persisted_state(), SHUTDOWN_FLUSH_TIMEOUT)
             .await
@@ -299,76 +285,24 @@ async fn handle_varlink_command(
             false
         }
         VarlinkRequest::SetPreferences(params) => {
-            if let Some(immediate) =
-                saver.submit_preferences(params, engine.persisted_state(), cmd.reply_tx)
-            {
-                return apply_pref_completions(
-                    vec![immediate],
-                    engine,
-                    saver,
-                    ch,
-                    write_seq,
-                    fade_deadline,
-                    now_ms,
-                )
-                .await;
+            let writes = engine.set_preferences(
+                params.auto_brightness,
+                params.keyboard_idle_timeout_sec,
+                now_ms,
+            );
+            push_writes(&ch.desired_tx, write_seq, &writes);
+            sync_watch(&ch.idle_timeout_tx, engine.preferences().keyboard_idle_timeout_sec);
+            sync_watch(&ch.auto_claim_tx, engine.wants_sensor_claim());
+            sync_watch(&ch.state_tx, engine.snapshot());
+            sync_fade_deadline(fade_deadline, engine);
+            if let Some(ack) = saver.schedule_preferences(engine.persisted_state(), cmd.reply_tx) {
+                let _ = tokio::time::timeout(FAILED_FLUSH_TIMEOUT, ack).await;
+                return true;
             }
             false
         }
         VarlinkRequest::Subscribe => false,
     }
-}
-
-async fn apply_pref_completions(
-    initial: Vec<PrefCompletion>,
-    engine: &mut PowerEngine,
-    saver: &mut StateSaver,
-    ch: &ServiceChannels,
-    write_seq: &mut u64,
-    fade_deadline: &mut Option<Instant>,
-    now_ms: u64,
-) -> bool {
-    let mut pending = initial;
-    while !pending.is_empty() {
-        for done in std::mem::take(&mut pending) {
-            match done.result {
-                Ok(()) => {
-                    let writes = engine.set_preferences(
-                        done.params.auto_brightness,
-                        done.params.keyboard_idle_timeout_sec,
-                        now_ms,
-                    );
-                    push_writes(&ch.desired_tx, write_seq, &writes);
-                    sync_watch(&ch.idle_timeout_tx, engine.preferences().keyboard_idle_timeout_sec);
-                    sync_watch(&ch.auto_claim_tx, engine.wants_sensor_claim());
-                    sync_watch(&ch.state_tx, engine.snapshot());
-                    sync_fade_deadline(fade_deadline, engine);
-                    let _ = done
-                        .reply_tx
-                        .send(VarlinkReply::plain(prefs_reply_json(engine.preferences())));
-                }
-                Err(CommitError::NotSaved(e)) => {
-                    eprintln!("rouge-power: failed to save state.json: {e}");
-                    let _ = done
-                        .reply_tx
-                        .send(VarlinkReply::plain(error_json(&format!("{INTERFACE}.Failed"))));
-                }
-                Err(CommitError::Unsure(e)) => {
-                    eprintln!(
-                        "rouge-power: unsure state.json save ({e}); exiting cleanly to restart from disk"
-                    );
-                    let (reply, flushed_rx) =
-                        VarlinkReply::with_flush_ack(error_json(&format!("{INTERFACE}.Failed")));
-                    let _ = done.reply_tx.send(reply);
-                    // Point 26: let the connection task flush Failed before exit.
-                    let _ = tokio::time::timeout(FAILED_FLUSH_TIMEOUT, flushed_rx).await;
-                    return true;
-                }
-            }
-        }
-        pending = saver.pump_after_event(engine.persisted_state());
-    }
-    false
 }
 
 fn push_writes(

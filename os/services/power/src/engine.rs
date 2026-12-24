@@ -736,8 +736,12 @@ impl PowerEngine {
     }
 
     /// Precedence 3: Wayland `ext_idle_notifier_v1` v2 input-idle event
-    /// (`get_input_idle_notification`).
+    /// (`get_input_idle_notification`). Ignores `Idled` when idle dimming is
+    /// disabled (`keyboard_idle_timeout_sec == 0`).
     pub fn set_keyboard_idle(&mut self, idle: bool, now_ms: u64) -> Vec<BrightnessWrite> {
+        if idle && self.prefs.keyboard_idle_timeout_sec == 0 {
+            return Vec::new();
+        }
         if self.keyboard_idle == idle {
             return Vec::new();
         }
@@ -814,9 +818,11 @@ impl PowerEngine {
         }
     }
 
-    /// Preview the target basis-point level that `step_brightness` will apply,
-    /// starting from the currently visible level (`current_bps`) for display
-    /// and awake keyboard, clamping display to `[display_min_bps, 10000]`.
+    /// Preview the target basis-point level that `step_brightness` will apply:
+    /// - Display starts from `current_bps` (what the user currently sees).
+    /// - Keyboard starts from `fade_target_bps` when awake (or awake target
+    ///   when dimmed by lid/idle) so stepping down right after waking during
+    ///   fade-in does not store `0`.
     pub fn preview_step_level(&self, target: Target, delta_bps: i16) -> u16 {
         let (base, min_bps) = match target {
             Target::Display => (self.disp.current_bps, self.display_min_bps()),
@@ -824,7 +830,7 @@ impl PowerEngine {
                 let b = if self.lid_closed || self.keyboard_idle {
                     self.compute_keyboard_awake_target()
                 } else {
-                    self.kbd.current_bps
+                    self.kbd.fade_target_bps
                 };
                 (b, 0)
             }
@@ -845,7 +851,10 @@ impl PowerEngine {
     }
 
     /// Apply preference updates (`SetPreferences`).
-    /// Unchanged `auto_brightness` does NOT clear an active manual hold.
+    /// - Unchanged `auto_brightness` does NOT clear an active manual hold.
+    /// - Turning `auto_brightness` OFF keeps lights at their current levels
+    ///   (updating `display_manual_bps` / `keyboard_manual_bps`) and clears
+    ///   all ALS history so later re-enabling starts fresh in the new room.
     pub fn set_preferences(
         &mut self,
         auto_brightness: Option<bool>,
@@ -855,29 +864,57 @@ impl PowerEngine {
         if let Some(enabled) = auto_brightness
             && enabled != self.prefs.auto_brightness
         {
-            self.prefs.auto_brightness = enabled;
             if !enabled {
+                if self.disp.is_available() {
+                    self.display_manual_bps = self
+                        .disp
+                        .current_bps
+                        .clamp(self.display_min_bps(), BPS_MAX);
+                }
+                if self.kbd.is_available() {
+                    self.keyboard_manual_bps = if !self.lid_closed && !self.keyboard_idle {
+                        self.kbd.current_bps.min(BPS_MAX)
+                    } else {
+                        self.compute_keyboard_awake_target().min(BPS_MAX)
+                    };
+                }
+                self.prefs.auto_brightness = false;
                 self.awaiting_initial_als = false;
-            }
-            self.disp.override_active = false;
-            self.disp.override_anchor_mlux = None;
-            if !self.awaiting_initial_als {
-                let fade = self.profile.display.as_ref().map(|d| d.fade_ms).unwrap_or(0);
-                let disp_target = self.compute_display_target();
-                self.disp.set_target(disp_target, fade, now_ms);
-            }
+                self.smoothed_mlux = None;
+                self.kbd_bright_suppressed = false;
+                self.disp.clear_als_tracking();
+                self.kbd.clear_als_tracking();
+                self.disp.override_active = false;
+                self.disp.override_anchor_mlux = None;
+                self.kbd.override_active = false;
+                self.kbd.override_anchor_mlux = None;
+                // Keep lights right where they are without fading back to stale levels.
+                self.disp.set_target(self.display_manual_bps, 0, now_ms);
+                if !self.lid_closed && !self.keyboard_idle {
+                    self.kbd.set_target(self.keyboard_manual_bps, 0, now_ms);
+                }
+            } else {
+                self.prefs.auto_brightness = true;
+                self.disp.override_active = false;
+                self.disp.override_anchor_mlux = None;
+                if !self.awaiting_initial_als {
+                    let fade = self.profile.display.as_ref().map(|d| d.fade_ms).unwrap_or(0);
+                    let disp_target = self.compute_display_target();
+                    self.disp.set_target(disp_target, fade, now_ms);
+                }
 
-            self.kbd.override_active = false;
-            self.kbd.override_anchor_mlux = None;
-            if !self.lid_closed && !self.keyboard_idle {
-                let ramp = self
-                    .profile
-                    .keyboard
-                    .as_ref()
-                    .map(|k| k.ramp_ms)
-                    .unwrap_or(0);
-                let kbd_target = self.compute_keyboard_awake_target();
-                self.kbd.set_target(kbd_target, ramp, now_ms);
+                self.kbd.override_active = false;
+                self.kbd.override_anchor_mlux = None;
+                if !self.lid_closed && !self.keyboard_idle {
+                    let ramp = self
+                        .profile
+                        .keyboard
+                        .as_ref()
+                        .map(|k| k.ramp_ms)
+                        .unwrap_or(0);
+                    let kbd_target = self.compute_keyboard_awake_target();
+                    self.kbd.set_target(kbd_target, ramp, now_ms);
+                }
             }
         }
         if let Some(timeout) = keyboard_idle_timeout_sec {

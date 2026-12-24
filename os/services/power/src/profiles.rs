@@ -583,14 +583,39 @@ fn load_profiles_inner(
         let meta = match fs::symlink_metadata(dir) {
             Ok(m) => m,
             Err(e) if e.kind() == io::ErrorKind::NotFound && !require_exist => continue,
+            Err(e) if !strict => {
+                eprintln!("rouge-power: skipping unreadable profile dir {}: {e}", dir.display());
+                continue;
+            }
             Err(e) => return Err(format!("dir {}: {e}", dir.display())),
         };
         if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-            return Err(format!("refusing non-directory or symlink {}", dir.display()));
+            let msg = format!("refusing non-directory or symlink {}", dir.display());
+            if !strict {
+                eprintln!("rouge-power: skipping profile dir ({msg})");
+                continue;
+            }
+            return Err(msg);
         }
+        let entries = match fs::read_dir(dir) {
+            Ok(rd) => rd,
+            Err(e) if !strict => {
+                eprintln!("rouge-power: skipping unreadable profile dir {}: {e}", dir.display());
+                continue;
+            }
+            Err(e) => return Err(format!("list {}: {e}", dir.display())),
+        };
         let mut paths = Vec::new();
-        for e in fs::read_dir(dir).map_err(|e| format!("list {}: {e}", dir.display()))? {
-            let p = e.map_err(|e| format!("read {}: {e}", dir.display()))?.path();
+        for e in entries {
+            let entry = match e {
+                Ok(entry) => entry,
+                Err(e) if !strict => {
+                    eprintln!("rouge-power: skipping unreadable entry in {}: {e}", dir.display());
+                    continue;
+                }
+                Err(e) => return Err(format!("read {}: {e}", dir.display())),
+            };
+            let p = entry.path();
             if p.extension().and_then(|s| s.to_str()) == Some("json") {
                 paths.push(p);
             }
@@ -678,6 +703,39 @@ pub fn read_system_machine_ids() -> Result<Vec<String>, String> {
         Path::new(SYSFS_DT_COMPATIBLE),
         Path::new(SYSFS_DMI_PRODUCT_NAME),
     )
+}
+
+/// Fault-tolerant runtime profile resolver (B7): logs ONE line and returns
+/// `None` (generic fallback) on any unreadable profile directory or ambiguous
+/// multi-profile match, so the service NEVER fails to start.
+pub fn resolve_profile_lenient(dirs: &[PathBuf], machine_ids: &[String]) -> Option<HardwareProfile> {
+    let loaded = match load_profiles_from_dirs(dirs, false) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("rouge-power: {e}; falling back to generic profile");
+            return None;
+        }
+    };
+    match match_profile(&loaded, machine_ids) {
+        Ok(matched) => matched.cloned(),
+        Err(e) => {
+            eprintln!("rouge-power: {e}; falling back to generic profile");
+            None
+        }
+    }
+}
+
+/// Fault-tolerant runtime loader for default system profile directories (B7).
+pub fn load_profile_for_machine() -> Option<HardwareProfile> {
+    let dirs = match default_profile_dirs() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("rouge-power: profile directory discovery failed ({e}); falling back to generic profile");
+            return None;
+        }
+    };
+    let machine_ids = read_system_machine_ids().unwrap_or_default();
+    resolve_profile_lenient(&dirs, &machine_ids)
 }
 
 /// Select the unique profile claiming this machine across all its identifiers.

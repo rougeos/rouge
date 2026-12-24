@@ -136,7 +136,7 @@ pub fn acquire_instance_lock(
             format!("lock path {} is not a regular file", lock_path.display()),
         ));
     }
-    fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o600))?;
+    file.set_permissions(fs::Permissions::from_mode(0o600))?;
 
     let start = Instant::now();
     loop {

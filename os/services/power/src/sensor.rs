@@ -58,6 +58,8 @@ pub enum SensorEvent {
     NoData,
     /// No ambient light sensor available (`HasAmbientLight == false` or no proxy).
     Unavailable,
+    /// An established system D-Bus connection unexpectedly closed.
+    BusDisconnected,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -155,7 +157,7 @@ pub async fn run_sensor_with_transport<T: SensorTransport>(
             OwnerOutcome::Done => return,
             OwnerOutcome::Reappeared => continue,
             OwnerOutcome::WaitForReappear => {
-                if !wait_for_service_reappear(&mut transport, &mut shutdown_rx).await {
+                if !wait_for_service_reappear(&mut transport, &tx, &mut shutdown_rx).await {
                     return;
                 }
             }
@@ -165,6 +167,7 @@ pub async fn run_sensor_with_transport<T: SensorTransport>(
 
 async fn wait_for_service_reappear<T: SensorTransport>(
     transport: &mut T,
+    tx: &mpsc::Sender<SensorEvent>,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> bool {
     loop {
@@ -176,7 +179,10 @@ async fn wait_for_service_reappear<T: SensorTransport>(
                     return true;
                 }
                 Some(_) => continue,
-                None => return false,
+                None => {
+                    let _ = tx.send(SensorEvent::BusDisconnected).await;
+                    return false;
+                }
             },
         }
     }
@@ -239,7 +245,7 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
                         return OwnerOutcome::Reappeared;
                     }
                     None => {
-                        let _ = tx.send(SensorEvent::Unavailable).await;
+                        let _ = tx.send(SensorEvent::BusDisconnected).await;
                         return OwnerOutcome::Done;
                     }
                 }
@@ -253,6 +259,10 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
             res = auto_claim_rx.changed() => {
                 if res.is_err() {
                     return OwnerOutcome::Done;
+                }
+                if !*auto_claim_rx.borrow_and_update() {
+                    // C1: release any claim that may have succeeded on the wire.
+                    let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
                 }
                 continue;
             }
@@ -269,6 +279,8 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
             }
             Err(_) => {
                 eprintln!("rouge-power: ambient light ClaimLight timed out after 3s");
+                // C1: release any late claim before returning to waiting.
+                let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
                 if tx.send(SensorEvent::NoData).await.is_err() {
                     return OwnerOutcome::Done;
                 }
@@ -384,7 +396,7 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
                         return OwnerOutcome::Reappeared;
                     }
                     None => {
-                        let _ = tx.send(SensorEvent::Unavailable).await;
+                        let _ = tx.send(SensorEvent::BusDisconnected).await;
                         return OwnerOutcome::Done;
                     }
                 }
@@ -437,12 +449,20 @@ impl ZbusSensorTransport {
             .map_err(|e| format!("sensor props member: {e}"))?
             .build();
 
-        let owner_stream = MessageStream::for_match_rule(owner_rule, &conn, Some(8))
-            .await
-            .map_err(|e| format!("subscribe sensor owner: {e}"))?;
-        let props_stream = MessageStream::for_match_rule(props_rule, &conn, Some(32))
-            .await
-            .map_err(|e| format!("subscribe sensor props: {e}"))?;
+        let owner_stream = tokio::time::timeout(
+            CLAIM_TIMEOUT,
+            MessageStream::for_match_rule(owner_rule, &conn, Some(8)),
+        )
+        .await
+        .map_err(|_| "subscribe sensor owner timed out".to_string())?
+        .map_err(|e| format!("subscribe sensor owner: {e}"))?;
+        let props_stream = tokio::time::timeout(
+            CLAIM_TIMEOUT,
+            MessageStream::for_match_rule(props_rule, &conn, Some(32)),
+        )
+        .await
+        .map_err(|_| "subscribe sensor props timed out".to_string())?
+        .map_err(|e| format!("subscribe sensor props: {e}"))?;
 
         let owner = query_name_owner(&conn, SENSOR_SERVICE).await;
 
@@ -565,7 +585,7 @@ impl SensorTransport for ZbusSensorTransport {
 
     async fn next_signal(&mut self) -> Option<ProxySignal> {
         while let Some(msg) = self.signals.next().await {
-            let Ok(msg) = msg else { continue };
+            let Ok(msg) = msg else { return None };
             let header = msg.header();
             let member = header.member().map(|m| m.as_str());
             let sender = header.sender().map(|s| s.as_str());

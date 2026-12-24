@@ -16,18 +16,16 @@
 //!   exists on disk) so a first user choice matching startup sysfs still writes.
 //! - Dedicated plain `std::thread` saver executes ONE save at a time (never
 //!   `spawn_blocking`, never blocks the Tokio main loop):
-//!   - `SetBrightness` / `StepBrightness` apply immediately and debounce-save
-//!     after `SAVE_DEBOUNCE` (1 s). Failed `NotSaved` never clears a newer
-//!     waiting debounce deadline.
-//!   - `SetPreferences` hands the preference intent + reply channel to the
-//!     saver so the main loop stays responsive to keys/events while saving,
-//!     replies only after save succeeds/fails, and keeps any concurrent
-//!     brightness edits in memory.
-//!   - `SaveError::Unsure` marks the store permanently broken and returns
-//!     `CommitError::Unsure` so the caller gets `Failed` and the service exits
-//!     non-zero to restart cleanly from disk.
+//!   - Knows only the newest desired `PersistedState` (`desired_seq`) and a
+//!     single due instant: preference changes are due immediately, brightness
+//!     changes are due after `SAVE_DEBOUNCE` (1 s) unless already due sooner.
+//!   - `SetPreferences` waiters hold `(target_seq, reply_tx)` and are answered
+//!     once a save capturing `seq >= target_seq` completes (or fails).
+//!   - `SaveError::NotSaved` answers waiters up to `saved_seq` with `Failed`
+//!     (changes hold in memory until sign-out) without dropping newer edits.
+//!   - `SaveError::Unsure` marks the store broken, answers all waiters with
+//!     `Failed` (flushing before exit), and exits non-zero to restart from disk.
 
-use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fs::{self, DirBuilder};
 use std::io;
@@ -44,7 +42,7 @@ use tokio::time::Instant;
 
 use crate::policy::{MAX_IDLE_TIMEOUT_SEC, Preferences};
 use crate::profiles::BPS_MAX;
-use crate::varlink::{SetPreferencesParams, VarlinkReply};
+use crate::varlink::{INTERFACE, VarlinkReply, error_json, prefs_reply_json};
 
 pub const STATE_FILE: &str = "state.json";
 pub const STATE_UNREADABLE_FILE: &str = "state.json.unreadable";
@@ -85,16 +83,6 @@ impl PersistedState {
         }
     }
 
-    pub fn with_preferences(mut self, p: SetPreferencesParams) -> Self {
-        if let Some(v) = p.auto_brightness {
-            self.auto_brightness = v;
-        }
-        if let Some(v) = p.keyboard_idle_timeout_sec {
-            self.keyboard_idle_timeout_sec = v.min(MAX_IDLE_TIMEOUT_SEC);
-        }
-        self
-    }
-
     pub fn validate(&self) -> Result<(), String> {
         if self.version != STATE_VERSION {
             return Err(format!("unsupported state version {}", self.version));
@@ -121,7 +109,7 @@ impl PersistedState {
     }
 }
 
-/// Strict object-only deserializer that rejects unknown fields, duplicate keys,
+/// Strict object-only deserializer rejecting unknown fields, duplicate keys,
 /// array-form structs, null values, and missing required fields.
 impl<'de> Deserialize<'de> for PersistedState {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
@@ -270,8 +258,8 @@ fn validate_single_abs_dir(var_name: &str, v: OsString) -> io::Result<PathBuf> {
 }
 
 /// Ensure the state directory exists, is not a symlink, and has mode `0700`.
-/// Returns `Ok(true)` when the directory is writable, or `Ok(false)` when it
-/// exists as a real directory but cannot be chmodded (read-only/permission).
+/// Returns `Ok(true)` when writable, or `Ok(false)` when it exists as a real
+/// directory but cannot be chmodded (read-only/permission).
 pub fn ensure_state_dir(dir: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(dir) {
         Ok(m) => {
@@ -303,10 +291,6 @@ pub fn ensure_state_dir(dir: &Path) -> io::Result<bool> {
     }
 }
 
-/// Returns `true` ONLY when an I/O error from `rouge_peer::state::load` means
-/// the file itself is bad by content or type (oversized/non-regular `InvalidData`,
-/// or symlink `ELOOP` / `is_symlink`). Transient I/O, `PermissionDenied`, and
-/// read-only filesystem errors return `false`.
 fn is_content_or_type_error(dir: &Path, err: &io::Error) -> bool {
     if err.kind() == io::ErrorKind::InvalidData {
         return true;
@@ -338,11 +322,7 @@ fn try_quarantine_unreadable_state(dir: &Path, reason: &str) -> Result<(), Strin
 
 #[derive(Debug)]
 pub enum CommitError {
-    /// Save failed before replacing `state.json`; prior in-memory and on-disk
-    /// state remain unchanged.
     NotSaved(String),
-    /// Save failed after rename (e.g. dir sync failed) or store is already
-    /// broken; the service must stop and restart from disk.
     Unsure(String),
 }
 
@@ -369,14 +349,6 @@ pub struct StateStore {
 }
 
 impl StateStore {
-    /// Load `state.json` from `dir`, or initialize in memory with
-    /// `default_state` if absent (`last_saved = None`).
-    ///
-    /// Quarantines `state.json` to `state.json.unreadable` ONLY on content or
-    /// type errors (corrupt JSON, validation error, oversized, `InvalidData`,
-    /// or symlink). On `PermissionDenied`, read-only filesystem, I/O errors,
-    /// or rename failure: leaves `state.json` untouched, logs once, runs in
-    /// memory with defaults, and disables disk saves (`read_only_memory_mode = true`).
     pub fn load_or_init(dir: PathBuf, default_state: PersistedState) -> Result<Self, String> {
         default_state.validate()?;
         let dir_writable = match ensure_state_dir(&dir) {
@@ -455,7 +427,6 @@ impl StateStore {
         })
     }
 
-    /// Test constructor with injectable save function (`last_saved = Some(initial)`).
     pub fn with_save_fn(dir: PathBuf, initial: PersistedState, save_fn: SaveFn) -> Self {
         Self {
             dir,
@@ -467,8 +438,6 @@ impl StateStore {
         }
     }
 
-    /// Test constructor simulating first sign-in where `state.json` does not yet
-    /// exist on disk (`last_saved = None`).
     pub fn with_save_fn_unsaved(dir: PathBuf, initial: PersistedState, save_fn: SaveFn) -> Self {
         Self {
             dir,
@@ -496,17 +465,15 @@ impl StateStore {
         self.broken.is_some()
     }
 
-    /// Spawn the dedicated `std::thread` saver coordinator with default 1 s debounce.
     pub fn into_saver(self) -> StateSaver {
         self.into_saver_with_debounce(SAVE_DEBOUNCE)
     }
 
-    /// Spawn the dedicated `std::thread` saver coordinator with custom debounce.
     pub fn into_saver_with_debounce(self, debounce: Duration) -> StateSaver {
         StateSaver::spawn(self, debounce)
     }
 
-    /// Synchronous save used by unit tests (no-op in `read_only_memory_mode`).
+    /// Synchronous commit used by unit tests (no-op in `read_only_memory_mode`).
     pub fn commit(&mut self, next: PersistedState) -> Result<(), CommitError> {
         if let Some(ref why) = self.broken {
             return Err(CommitError::Unsure(why.clone()));
@@ -536,29 +503,9 @@ impl StateStore {
     }
 }
 
-/// A pending `SetPreferences` request handed to the saver so the main loop
-/// stays responsive while disk I/O runs on the dedicated saver `std::thread`.
-pub struct PendingPrefRequest {
-    pub params: SetPreferencesParams,
-    pub reply_tx: oneshot::Sender<VarlinkReply>,
-}
-
-/// Completed `SetPreferences` outcome returned to the main loop.
-pub struct PrefCompletion {
-    pub params: SetPreferencesParams,
-    pub reply_tx: oneshot::Sender<VarlinkReply>,
-    pub result: Result<(), CommitError>,
-}
-
-/// High-level saver events returned to the main loop.
-pub enum SaverEvent {
-    BrightnessSaved,
-    BrightnessFailed(CommitError),
-    PreferencesDone(PrefCompletion),
-}
-
 enum SaverJob {
     Save {
+        seq: u64,
         target: PersistedState,
         bytes: Vec<u8>,
     },
@@ -571,34 +518,38 @@ enum SaverJob {
 
 /// Raw result sent from the dedicated saver `std::thread` back to Tokio.
 pub struct RawSaveDone {
+    saved_seq: u64,
     saved_target: PersistedState,
     result: Result<(), SaveError>,
 }
 
-enum InFlight {
-    Brightness,
-    Preferences(PendingPrefRequest),
+/// Outcome of processing one completed background save.
+pub enum SaveFinish {
+    Ok,
+    NotSaved,
+    /// Store is permanently broken; caller must await every flush ack (bounded)
+    /// and exit non-zero so the service restarts cleanly from disk.
+    Unsure(Vec<oneshot::Receiver<()>>),
 }
 
-/// Non-blocking persistence coordinator backed by ONE plain `std::thread`.
+/// Unified single-slot non-blocking saver backed by ONE plain `std::thread`.
 ///
-/// Guarantees:
-/// - Never calls `tokio::task::spawn_blocking` (never holds up Tokio shutdown).
-/// - Executes at most one disk save at a time so disk never moves backward.
-/// - `SetPreferences` never blocks the main loop: keys/events continue while
-///   disk saves, and brightness edits made during save are never overwritten.
-/// - `last_saved: Option<PersistedState>` ensures a first user choice matching
-///   the initial sysfs/default level still writes `state.json`.
-/// - Failed `NotSaved` never clears a newer waiting brightness debounce.
+/// Tracks only the newest desired `PersistedState` (monotonic `desired_seq`)
+/// and a single `due` deadline:
+/// - Preference changes apply in memory immediately and make saving due NOW,
+///   storing `(target_seq, reply_tx)` waiters answered when `saved_seq >= target_seq`.
+/// - Brightness changes make saving due after `SAVE_DEBOUNCE` (1 s), unless
+///   already due sooner.
 pub struct StateSaver {
     job_tx: std_mpsc::Sender<SaverJob>,
     done_rx: mpsc::UnboundedReceiver<RawSaveDone>,
     debounce: Duration,
     last_saved: Option<PersistedState>,
     desired: PersistedState,
-    debounce_deadline: Option<Instant>,
-    in_flight: Option<InFlight>,
-    queued_prefs: VecDeque<PendingPrefRequest>,
+    desired_seq: u64,
+    due: Option<Instant>,
+    in_flight: bool,
+    waiters: Vec<(u64, oneshot::Sender<VarlinkReply>)>,
     read_only_memory_mode: bool,
     broken: Option<String>,
 }
@@ -615,9 +566,10 @@ impl StateSaver {
             .spawn(move || {
                 while let Ok(job) = job_rx.recv() {
                     match job {
-                        SaverJob::Save { target, bytes } => {
+                        SaverJob::Save { seq, target, bytes } => {
                             let result = save_fn(&dir, STATE_FILE, &bytes, STATE_MAX);
                             let _ = done_tx.send(RawSaveDone {
+                                saved_seq: seq,
                                 saved_target: target,
                                 result,
                             });
@@ -637,9 +589,10 @@ impl StateSaver {
             debounce,
             last_saved: store.last_saved,
             desired: store.current,
-            debounce_deadline: None,
-            in_flight: None,
-            queued_prefs: VecDeque::new(),
+            desired_seq: 0,
+            due: None,
+            in_flight: false,
+            waiters: Vec::new(),
             read_only_memory_mode: store.read_only_memory_mode,
             broken: store.broken,
         }
@@ -662,221 +615,159 @@ impl StateSaver {
     }
 
     pub fn has_in_flight(&self) -> bool {
-        self.in_flight.is_some()
+        self.in_flight
     }
 
-    /// Next debounce wakeup instant ONLY when idle (no save in flight, not
-    /// broken, not read-only). `None` at rest for zero wakeups.
+    /// Next wakeup instant when idle and dirty (zero wakeups at rest).
     pub fn debounce_deadline(&self) -> Option<Instant> {
-        if self.in_flight.is_none()
-            && self.broken.is_none()
-            && !self.read_only_memory_mode
-            && self.queued_prefs.is_empty()
-        {
-            self.debounce_deadline
+        if !self.in_flight && self.broken.is_none() && !self.read_only_memory_mode {
+            self.due
         } else {
             None
         }
     }
 
-    /// Record a new manual brightness target and arm the 1 s debounce timer
-    /// without blocking the caller.
+    /// Record a brightness change and schedule a save after `SAVE_DEBOUNCE`
+    /// unless a save is already due sooner.
     pub fn schedule_brightness(&mut self, next: PersistedState) {
         self.desired = next;
         if self.broken.is_some() || self.read_only_memory_mode {
-            self.debounce_deadline = None;
+            self.due = None;
             return;
         }
-        if self.last_saved == Some(self.desired) && self.in_flight.is_none() {
-            self.debounce_deadline = None;
-        } else {
-            self.debounce_deadline = Some(Instant::now() + self.debounce);
+        if self.last_saved == Some(self.desired) && !self.in_flight && self.waiters.is_empty() {
+            self.due = None;
+            return;
         }
+        self.desired_seq = self.desired_seq.wrapping_add(1).max(1);
+        let at = Instant::now() + self.debounce;
+        self.due = Some(match self.due {
+            Some(existing) => existing.min(at),
+            None => at,
+        });
     }
 
-    /// Launch a debounced brightness save if due and idle.
-    pub fn start_brightness_save_if_due(&mut self) {
-        if self.broken.is_some()
-            || self.read_only_memory_mode
-            || self.in_flight.is_some()
-            || !self.queued_prefs.is_empty()
-        {
-            return;
-        }
-        self.debounce_deadline = None;
-        if self.last_saved == Some(self.desired) {
-            return;
-        }
-        self.launch_brightness_save(self.desired);
-    }
-
-    /// Submit a non-blocking `SetPreferences` save request.
+    /// Record an already-applied preference change, make saving due NOW, and
+    /// register `reply_tx` to be answered once the save completes (or fails).
     ///
-    /// Returns `Some(PrefCompletion)` immediately ONLY when no disk save is
-    /// needed (broken store, `read_only_memory_mode`, or exact state already
-    /// on disk and idle); otherwise enqueues/starts the save on the dedicated
-    /// `std::thread` and returns `None` immediately so the main loop stays free.
-    pub fn submit_preferences(
+    /// Returns `Some(flushed_rx)` ONLY when the store is already broken (`Unsure`).
+    pub fn schedule_preferences(
         &mut self,
-        params: SetPreferencesParams,
-        current_engine_state: PersistedState,
+        next: PersistedState,
         reply_tx: oneshot::Sender<VarlinkReply>,
-    ) -> Option<PrefCompletion> {
-        if let Some(ref why) = self.broken {
-            return Some(PrefCompletion {
-                params,
-                reply_tx,
-                result: Err(CommitError::Unsure(why.clone())),
-            });
+    ) -> Option<oneshot::Receiver<()>> {
+        self.desired = next;
+        if self.broken.is_some() {
+            let (reply, ack) =
+                VarlinkReply::with_flush_ack(error_json(&format!("{INTERFACE}.Failed")));
+            let _ = reply_tx.send(reply);
+            return Some(ack);
         }
         if self.read_only_memory_mode {
-            return Some(PrefCompletion {
-                params,
-                reply_tx,
-                result: Ok(()),
-            });
+            let _ = reply_tx.send(VarlinkReply::plain(prefs_reply_json(next.preferences())));
+            return None;
         }
-        let candidate = current_engine_state.with_preferences(params);
-        if self.in_flight.is_none()
-            && self.queued_prefs.is_empty()
-            && self.last_saved == Some(candidate)
-        {
-            self.desired = candidate;
-            self.debounce_deadline = None;
-            return Some(PrefCompletion {
-                params,
-                reply_tx,
-                result: Ok(()),
-            });
+        if !self.in_flight && self.waiters.is_empty() && self.last_saved == Some(self.desired) {
+            self.due = None;
+            let _ = reply_tx.send(VarlinkReply::plain(prefs_reply_json(next.preferences())));
+            return None;
         }
-        self.queued_prefs
-            .push_back(PendingPrefRequest { params, reply_tx });
-        if self.in_flight.is_none() {
-            return self.try_launch_next_pref(current_engine_state);
+        self.desired_seq = self.desired_seq.wrapping_add(1).max(1);
+        self.waiters.push((self.desired_seq, reply_tx));
+        self.due = Some(Instant::now());
+        if !self.in_flight {
+            self.start_save_if_due();
         }
         None
     }
 
-    /// Cancel-safe wait for the saver thread to report completion of the
-    /// currently in-flight save. Call only when `has_in_flight()` is true.
+    /// Launch one background save if idle and due.
+    pub fn start_save_if_due(&mut self) {
+        if self.in_flight || self.broken.is_some() || self.read_only_memory_mode {
+            return;
+        }
+        self.due = None;
+        if self.last_saved == Some(self.desired) {
+            self.answer_waiters_up_to(self.desired_seq, Ok(self.desired.preferences()));
+            return;
+        }
+        let target = self.desired;
+        let seq = self.desired_seq;
+        let bytes = match format_state(&target) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("rouge-power: failed to serialize state.json: {e}");
+                self.answer_waiters_up_to(seq, Err(()));
+                return;
+            }
+        };
+        if self.job_tx.send(SaverJob::Save { seq, target, bytes }).is_ok() {
+            self.in_flight = true;
+        } else {
+            self.answer_waiters_up_to(seq, Err(()));
+        }
+    }
+
+    /// Cancel-safe wait for the saver thread to report completion.
     pub async fn wait_raw(&mut self) -> Option<RawSaveDone> {
         self.done_rx.recv().await
     }
 
-    /// Process a completed save reported by `wait_raw`.
-    pub fn finish_raw(
-        &mut self,
-        raw: Option<RawSaveDone>,
-        current_engine_state: PersistedState,
-    ) -> SaverEvent {
-        let kind = self.in_flight.take();
+    /// Apply a completed save from `wait_raw`, answering due `SetPreferences`
+    /// waiters and scheduling any follow-up save if newer changes arrived.
+    pub fn finish_raw(&mut self, raw: Option<RawSaveDone>) -> SaveFinish {
+        self.in_flight = false;
         let Some(done) = raw else {
             let msg = "saver thread exited unexpectedly".to_string();
-            self.broken = Some(msg.clone());
-            self.debounce_deadline = None;
-            return match kind {
-                Some(InFlight::Preferences(req)) => SaverEvent::PreferencesDone(PrefCompletion {
-                    params: req.params,
-                    reply_tx: req.reply_tx,
-                    result: Err(CommitError::Unsure(msg)),
-                }),
-                _ => SaverEvent::BrightnessFailed(CommitError::Unsure(msg)),
-            };
+            eprintln!("rouge-power: {msg}; exiting cleanly to restart from disk");
+            self.broken = Some(msg);
+            self.due = None;
+            return SaveFinish::Unsure(self.fail_all_waiters_with_ack());
         };
 
-        match kind {
-            Some(InFlight::Preferences(req)) => match done.result {
-                Ok(()) => {
-                    self.last_saved = Some(done.saved_target);
-                    SaverEvent::PreferencesDone(PrefCompletion {
-                        params: req.params,
-                        reply_tx: req.reply_tx,
-                        result: Ok(()),
-                    })
+        match done.result {
+            Ok(()) => {
+                self.last_saved = Some(done.saved_target);
+                self.answer_waiters_up_to(done.saved_seq, Ok(done.saved_target.preferences()));
+                if self.last_saved == Some(self.desired) {
+                    self.due = None;
+                    self.answer_waiters_up_to(self.desired_seq, Ok(self.desired.preferences()));
+                } else if !self.waiters.is_empty() || self.due.is_some_and(|d| d <= Instant::now())
+                {
+                    self.start_save_if_due();
+                } else if self.due.is_none() {
+                    self.due = Some(Instant::now() + self.debounce);
                 }
-                Err(SaveError::NotSaved(e)) => SaverEvent::PreferencesDone(PrefCompletion {
-                    params: req.params,
-                    reply_tx: req.reply_tx,
-                    result: Err(CommitError::NotSaved(e.to_string())),
-                }),
-                Err(SaveError::Unsure(e)) => {
-                    let msg = e.to_string();
-                    self.broken = Some(msg.clone());
-                    self.debounce_deadline = None;
-                    SaverEvent::PreferencesDone(PrefCompletion {
-                        params: req.params,
-                        reply_tx: req.reply_tx,
-                        result: Err(CommitError::Unsure(msg)),
-                    })
-                }
-            },
-            Some(InFlight::Brightness) | None => match done.result {
-                Ok(()) => {
-                    self.last_saved = Some(done.saved_target);
-                    if self.last_saved == Some(self.desired) {
-                        self.debounce_deadline = None;
-                    } else if self.queued_prefs.is_empty() {
-                        // A newer brightness change arrived while saving: if its
-                        // debounce already elapsed, launch one follow-up save now;
-                        // otherwise keep the armed debounce deadline!
-                        let due_now = self
-                            .debounce_deadline
-                            .is_none_or(|dl| dl <= Instant::now());
-                        if due_now {
-                            self.debounce_deadline = None;
-                            self.launch_brightness_save(self.desired);
-                        }
+                SaveFinish::Ok
+            }
+            Err(SaveError::NotSaved(e)) => {
+                eprintln!("rouge-power: failed to save state.json: {e}");
+                self.answer_waiters_up_to(done.saved_seq, Err(()));
+                // Keep any newer waiting edits scheduled (never drop newer debounce or waiters).
+                if self.desired_seq > done.saved_seq {
+                    if !self.waiters.is_empty() {
+                        self.due = Some(Instant::now());
+                        self.start_save_if_due();
+                    } else if self.due.is_none() {
+                        self.due = Some(Instant::now() + self.debounce);
                     }
-                    // If a preference save was waiting behind this brightness save,
-                    // start it right now (if no brightness follow-up took the slot).
-                    let _ = current_engine_state;
-                    SaverEvent::BrightnessSaved
                 }
-                Err(SaveError::NotSaved(e)) => {
-                    // Point 23: keep `last_saved` unchanged AND NEVER clear a
-                    // newer waiting `debounce_deadline`!
-                    SaverEvent::BrightnessFailed(CommitError::NotSaved(e.to_string()))
-                }
-                Err(SaveError::Unsure(e)) => {
-                    let msg = e.to_string();
-                    self.broken = Some(msg.clone());
-                    self.debounce_deadline = None;
-                    SaverEvent::BrightnessFailed(CommitError::Unsure(msg))
-                }
-            },
-        }
-    }
-
-    /// Called by the main loop right after handling a `SaverEvent` (and
-    /// applying any succeeded preferences to `engine`) so any queued
-    /// `SetPreferences` starts immediately and any concurrent brightness edits
-    /// stay scheduled for persistence.
-    pub fn pump_after_event(
-        &mut self,
-        latest_engine_state: PersistedState,
-    ) -> Vec<PrefCompletion> {
-        self.desired = latest_engine_state;
-        let mut immediate = Vec::new();
-        while self.in_flight.is_none() && !self.queued_prefs.is_empty() {
-            if let Some(done) = self.try_launch_next_pref(latest_engine_state) {
-                immediate.push(done);
-            } else {
-                break;
+                SaveFinish::NotSaved
+            }
+            Err(SaveError::Unsure(e)) => {
+                let msg = e.to_string();
+                eprintln!(
+                    "rouge-power: unsure state.json save ({msg}); exiting cleanly to restart from disk"
+                );
+                self.broken = Some(msg);
+                self.due = None;
+                SaveFinish::Unsure(self.fail_all_waiters_with_ack())
             }
         }
-        if !self.read_only_memory_mode
-            && self.broken.is_none()
-            && self.last_saved != Some(self.desired)
-            && self.debounce_deadline.is_none()
-            && self.in_flight.is_none()
-            && self.queued_prefs.is_empty()
-        {
-            self.debounce_deadline = Some(Instant::now() + self.debounce);
-        }
-        immediate
     }
 
-    /// Flush any in-flight or pending dirty state on shutdown within `timeout`.
+    /// Flush any in-flight or dirty pending state on shutdown within `timeout`,
+    /// answering all remaining `SetPreferences` waiters before exit.
     pub async fn flush_on_shutdown(
         &mut self,
         latest_desired: PersistedState,
@@ -884,45 +775,67 @@ impl StateSaver {
     ) -> Result<(), CommitError> {
         self.desired = latest_desired;
         if self.read_only_memory_mode {
+            self.answer_waiters_up_to(u64::MAX, Ok(latest_desired.preferences()));
             let _ = self.job_tx.send(SaverJob::Stop);
             return Ok(());
         }
-        if let Some(ref why) = self.broken {
+        if let Some(why) = self.broken.clone() {
+            self.answer_waiters_up_to(u64::MAX, Err(()));
             let _ = self.job_tx.send(SaverJob::Stop);
-            return Err(CommitError::Unsure(why.clone()));
+            return Err(CommitError::Unsure(why));
         }
 
         let deadline = Instant::now() + timeout;
-        if self.in_flight.is_some() {
+        if self.in_flight {
             match tokio::time::timeout_at(deadline, self.done_rx.recv()).await {
                 Ok(Some(done)) => {
-                    self.in_flight = None;
+                    self.in_flight = false;
                     match done.result {
-                        Ok(()) => self.last_saved = Some(done.saved_target),
-                        Err(SaveError::NotSaved(_)) => {}
+                        Ok(()) => {
+                            self.last_saved = Some(done.saved_target);
+                            self.answer_waiters_up_to(
+                                done.saved_seq,
+                                Ok(done.saved_target.preferences()),
+                            );
+                        }
+                        Err(SaveError::NotSaved(_)) => {
+                            self.answer_waiters_up_to(done.saved_seq, Err(()));
+                        }
                         Err(SaveError::Unsure(e)) => {
                             let msg = e.to_string();
                             self.broken = Some(msg.clone());
+                            self.answer_waiters_up_to(u64::MAX, Err(()));
                             let _ = self.job_tx.send(SaverJob::Stop);
                             return Err(CommitError::Unsure(msg));
                         }
                     }
                 }
                 Ok(None) | Err(_) => {
+                    self.answer_waiters_up_to(u64::MAX, Err(()));
                     let _ = self.job_tx.send(SaverJob::Stop);
-                    return Err(CommitError::NotSaved("shutdown wait for in-flight save timed out".into()));
+                    return Err(CommitError::NotSaved(
+                        "shutdown wait for in-flight save timed out".into(),
+                    ));
                 }
             }
         }
 
-        self.debounce_deadline = None;
+        self.due = None;
         if self.last_saved == Some(self.desired) {
+            self.answer_waiters_up_to(u64::MAX, Ok(self.desired.preferences()));
             let _ = self.job_tx.send(SaverJob::Stop);
             return Ok(());
         }
 
         let target = self.desired;
-        let bytes = format_state(&target).map_err(CommitError::NotSaved)?;
+        let bytes = match format_state(&target) {
+            Ok(b) => b,
+            Err(e) => {
+                self.answer_waiters_up_to(u64::MAX, Err(()));
+                let _ = self.job_tx.send(SaverJob::Stop);
+                return Err(CommitError::NotSaved(e));
+            }
+        };
         let (reply_tx, reply_rx) = oneshot::channel();
         if self
             .job_tx
@@ -932,83 +845,59 @@ impl StateSaver {
             })
             .is_err()
         {
+            self.answer_waiters_up_to(u64::MAX, Err(()));
             return Err(CommitError::NotSaved("saver thread unavailable".into()));
         }
         let res = match tokio::time::timeout_at(deadline, reply_rx).await {
             Ok(Ok(Ok(()))) => {
                 self.last_saved = Some(target);
+                self.answer_waiters_up_to(u64::MAX, Ok(target.preferences()));
                 Ok(())
             }
-            Ok(Ok(Err(SaveError::NotSaved(e)))) => Err(CommitError::NotSaved(e.to_string())),
+            Ok(Ok(Err(SaveError::NotSaved(e)))) => {
+                self.answer_waiters_up_to(u64::MAX, Err(()));
+                Err(CommitError::NotSaved(e.to_string()))
+            }
             Ok(Ok(Err(SaveError::Unsure(e)))) => {
                 let msg = e.to_string();
                 self.broken = Some(msg.clone());
+                self.answer_waiters_up_to(u64::MAX, Err(()));
                 Err(CommitError::Unsure(msg))
             }
-            Ok(Err(_)) | Err(_) => Err(CommitError::NotSaved("shutdown flush timed out".into())),
+            Ok(Err(_)) | Err(_) => {
+                self.answer_waiters_up_to(u64::MAX, Err(()));
+                Err(CommitError::NotSaved("shutdown flush timed out".into()))
+            }
         };
         let _ = self.job_tx.send(SaverJob::Stop);
         res
     }
 
-    fn launch_brightness_save(&mut self, target: PersistedState) {
-        let bytes = match format_state(&target) {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!("rouge-power: failed to serialize state.json: {e}");
-                return;
+    fn answer_waiters_up_to(&mut self, max_seq: u64, outcome: Result<Preferences, ()>) {
+        let mut remaining = Vec::new();
+        for (seq, tx) in self.waiters.drain(..) {
+            if seq <= max_seq {
+                let json = match outcome {
+                    Ok(prefs) => prefs_reply_json(prefs),
+                    Err(()) => error_json(&format!("{INTERFACE}.Failed")),
+                };
+                let _ = tx.send(VarlinkReply::plain(json));
+            } else {
+                remaining.push((seq, tx));
             }
-        };
-        if self.job_tx.send(SaverJob::Save { target, bytes }).is_ok() {
-            self.in_flight = Some(InFlight::Brightness);
         }
+        self.waiters = remaining;
     }
 
-    fn try_launch_next_pref(
-        &mut self,
-        current_engine_state: PersistedState,
-    ) -> Option<PrefCompletion> {
-        let req = self.queued_prefs.pop_front()?;
-        if let Some(ref why) = self.broken {
-            return Some(PrefCompletion {
-                params: req.params,
-                reply_tx: req.reply_tx,
-                result: Err(CommitError::Unsure(why.clone())),
-            });
-        }
-        let candidate = current_engine_state.with_preferences(req.params);
-        if self.last_saved == Some(candidate) {
-            return Some(PrefCompletion {
-                params: req.params,
-                reply_tx: req.reply_tx,
-                result: Ok(()),
-            });
-        }
-        let bytes = match format_state(&candidate) {
-            Ok(b) => b,
-            Err(e) => {
-                return Some(PrefCompletion {
-                    params: req.params,
-                    reply_tx: req.reply_tx,
-                    result: Err(CommitError::NotSaved(e)),
-                });
+    fn fail_all_waiters_with_ack(&mut self) -> Vec<oneshot::Receiver<()>> {
+        let mut acks = Vec::with_capacity(self.waiters.len());
+        for (_, tx) in self.waiters.drain(..) {
+            let (reply, ack) =
+                VarlinkReply::with_flush_ack(error_json(&format!("{INTERFACE}.Failed")));
+            if tx.send(reply).is_ok() {
+                acks.push(ack);
             }
-        };
-        if self
-            .job_tx
-            .send(SaverJob::Save {
-                target: candidate,
-                bytes,
-            })
-            .is_err()
-        {
-            return Some(PrefCompletion {
-                params: req.params,
-                reply_tx: req.reply_tx,
-                result: Err(CommitError::NotSaved("saver thread stopped".into())),
-            });
         }
-        self.in_flight = Some(InFlight::Preferences(req));
-        None
+        acks
     }
 }

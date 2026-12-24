@@ -2,10 +2,13 @@
 //! `rouge-power` binary entry point.
 //!
 //! Startup order:
-//! 1. Load hardware profiles & discover sysfs read-only.
-//! 2. Load/initialize persisted state (`state.json`).
-//! 3. Install `SIGTERM`/`SIGINT` signal handlers.
-//! 4. Acquire single-instance `flock` (`$XDG_RUNTIME_DIR/rouge-power/lock`).
+//! 1. Install `SIGTERM`/`SIGINT` signal handlers.
+//! 2. Acquire single-instance `flock` (`$XDG_RUNTIME_DIR/rouge-power/lock`)
+//!    BEFORE reading sysfs or `state.json` (prevents a second instance from
+//!    reading stale state while the first instance is flushing on shutdown).
+//! 3. Load hardware profiles (falling back to generic on any error) & discover
+//!    sysfs read-only.
+//! 4. Load/initialize persisted state (`state.json`).
 //! 5. Bind Varlink socket (`$XDG_RUNTIME_DIR/rouge-power/power`, `0700`/`0600`).
 //! 6. Spawn `varlink`, `logind` writer, `sensor`, and optional `wayland`
 //!    tasks beside the event-only main loop (never waiting on D-Bus/Wayland
@@ -22,10 +25,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use rouge_power::engine::{HardwareCapabilities, PowerEngine};
 use rouge_power::logind::{DesiredHardwareTargets, LogindEvent, spawn_logind_writer_task};
 use rouge_power::policy::{self, Preferences};
-use rouge_power::profiles::{
-    HardwareProfile, default_profile_dirs, load_profiles_from_dirs, match_profile,
-    read_system_machine_ids,
-};
+use rouge_power::profiles::{HardwareProfile, load_profile_for_machine};
 use rouge_power::sensor::{SensorEvent, spawn_sensor_task};
 use rouge_power::service::{ServiceChannels, run_service_loop};
 use rouge_power::state::{PersistedState, StateStore, resolve_state_dir};
@@ -49,16 +49,43 @@ fn main() -> ExitCode {
 }
 
 async fn run() -> ExitCode {
-    // 1. Load matching hardware profile and discover sysfs devices read-only.
-    let (profile, caps) = match load_profile_and_hardware() {
-        Ok(pair) => pair,
+    // 1. Install SIGTERM / SIGINT handlers first.
+    let mut sigterm = match signal(SignalKind::terminate()) {
+        Ok(s) => s,
         Err(e) => {
-            eprintln!("rouge-power: hardware/profile initialization failed: {e}");
+            eprintln!("rouge-power: failed to install SIGTERM handler: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut sigint = match signal(SignalKind::interrupt()) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("rouge-power: failed to install SIGINT handler: {e}");
             return ExitCode::FAILURE;
         }
     };
 
-    // 2. Load or initialize persisted state ($XDG_STATE_HOME/rouge-power/state.json).
+    // 2. Acquire single-instance lock file BEFORE reading sysfs or state.json.
+    let socket_path = match resolve_socket_path() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("rouge-power: runtime socket path error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let instance_lock = match acquire_instance_lock(&socket_path, INSTANCE_LOCK_WAIT) {
+        Ok(lock) => lock,
+        Err(e) => {
+            eprintln!("rouge-power: {e}; exiting");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    // 3. Load matching hardware profile (never fails: falls back to generic on
+    //    unreadable dirs or ambiguous matches) and discover sysfs read-only.
+    let (profile, caps) = load_profile_and_hardware();
+
+    // 4. Load or initialize persisted state ($XDG_STATE_HOME/rouge-power/state.json).
     let state_dir = match resolve_state_dir() {
         Ok(d) => d,
         Err(e) => {
@@ -82,38 +109,6 @@ async fn run() -> ExitCode {
         }
     };
     let initial_persisted = store.current();
-
-    // 3. Install SIGTERM / SIGINT handlers before binding the socket.
-    let mut sigterm = match signal(SignalKind::terminate()) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("rouge-power: failed to install SIGTERM handler: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let mut sigint = match signal(SignalKind::interrupt()) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("rouge-power: failed to install SIGINT handler: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-
-    // 4. Acquire single-instance lock file BEFORE touching the socket.
-    let socket_path = match resolve_socket_path() {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!("rouge-power: runtime socket path error: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let instance_lock = match acquire_instance_lock(&socket_path, INSTANCE_LOCK_WAIT) {
-        Ok(lock) => lock,
-        Err(e) => {
-            eprintln!("rouge-power: {e}; exiting");
-            return ExitCode::FAILURE;
-        }
-    };
 
     // 5. Bind the Varlink Unix socket ($XDG_RUNTIME_DIR/rouge-power/power, 0700 / 0600).
     let listener = match bind_socket(&socket_path) {
@@ -211,13 +206,9 @@ async fn run() -> ExitCode {
     }
 }
 
-fn load_profile_and_hardware() -> Result<(HardwareProfile, HardwareCapabilities), String> {
-    let dirs = default_profile_dirs()?;
-    let loaded = load_profiles_from_dirs(&dirs, false)?;
-    let machine_ids = read_system_machine_ids().unwrap_or_default();
-    let matched = match_profile(&loaded, &machine_ids)?;
-
-    let (pref_panel, pref_kbd) = match matched {
+fn load_profile_and_hardware() -> (HardwareProfile, HardwareCapabilities) {
+    let matched = load_profile_for_machine();
+    let (pref_panel, pref_kbd) = match matched.as_ref() {
         Some(p) => (
             p.devices.panel_backlight_name.as_deref(),
             p.devices.kbd_led_name.as_deref(),
@@ -239,10 +230,10 @@ fn load_profile_and_hardware() -> Result<(HardwareProfile, HardwareCapabilities)
                 "rouge-power: matched hardware profile '{}' ({})",
                 p.id, p.model_name
             );
-            p.clone()
+            p
         }
         None => {
-            eprintln!("rouge-power: no machine profile matched; using generic linear fallback");
+            eprintln!("rouge-power: using generic linear fallback profile");
             HardwareProfile::generic_fallback(
                 discovered.keyboard.as_ref().map(|d| d.name.clone()),
                 discovered.panel.as_ref().map(|d| d.name.clone()),
@@ -257,5 +248,5 @@ fn load_profile_and_hardware() -> Result<(HardwareProfile, HardwareCapabilities)
         profile.devices.panel_backlight_name = Some(p.name.clone());
     }
 
-    Ok((profile, caps))
+    (profile, caps)
 }

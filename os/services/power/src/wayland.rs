@@ -240,7 +240,7 @@ fn run_wayland_blocking(
                 .map_err(|e| format!("dispatch_pending: {e}"))?;
             let _ = conn.flush();
 
-            let Some(read_guard) = conn.prepare_read() else {
+            let Some(read_guard) = queue.prepare_read() else {
                 continue;
             };
 

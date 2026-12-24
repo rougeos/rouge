@@ -29,7 +29,7 @@ use rouge_power::logind::{
 use rouge_power::policy::{self, Preferences};
 use rouge_power::profiles::{
     CurvePoint, GENERIC_DISPLAY_MIN_BPS, HardwareProfile, collect_default_profile_dirs,
-    load_profiles_from_dirs, load_profiles_strict, match_profile,
+    load_profiles_from_dirs, load_profiles_strict, match_profile, resolve_profile_lenient,
 };
 use rouge_power::sensor::{
     CLAIM_TIMEOUT, LightProperties, OwnerChange, ProxySignal, SensorEvent, SensorTransport,
@@ -38,7 +38,7 @@ use rouge_power::sensor::{
 use rouge_power::service::{ServiceChannels, run_service_loop, sync_fade_deadline};
 use rouge_power::state::{
     CommitError, PersistedState, SAVE_DEBOUNCE, STATE_FILE, STATE_MAX, STATE_UNREADABLE_FILE,
-    SaverEvent, StateStore, parse_state,
+    SaveFinish, StateStore, parse_state,
 };
 use rouge_power::sysfs;
 use rouge_power::varlink::{
@@ -211,6 +211,12 @@ p.wait()
     }
 
     async fn stop(mut self) {
+        if let Some(pid) = self.child.id() {
+            let _ = std::process::Command::new("kill")
+                .args(["-TERM", &pid.to_string()])
+                .status();
+            let _ = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;
+        }
         let _ = self.child.kill().await;
         let _ = self.child.wait().await;
         let _ = fs::remove_dir_all(&self.dir);
@@ -350,16 +356,20 @@ fn strict_precedence_inactive_lid_idle_manual_als() {
     assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
     assert_eq!(engine.snapshot().display.effective_bps, 1_336);
 
-    // Turning auto_brightness off restores remembered per-user manual levels.
+    // B2: Turning auto_brightness off keeps lights right where they are
+    // (updating manual levels) instead of jumping to stale levels from days ago.
     let _ = engine.set_preferences(Some(false), None, 2_100);
     let w = engine.flush_writes(2_900);
     confirm_writes(&mut engine, &w);
     assert!(!engine.snapshot().prefs.auto_brightness);
-    assert_eq!(engine.snapshot().display.effective_bps, 5_000);
-    assert_eq!(engine.snapshot().keyboard.effective_bps, 4_000);
+    assert_eq!(engine.snapshot().display.effective_bps, 1_336);
+    assert_eq!(engine.snapshot().display.manual_bps, 1_336);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
+    assert_eq!(engine.snapshot().keyboard.manual_bps, 5_500);
 
-    // Re-enable auto_brightness for precedence checks.
+    // Re-enable auto_brightness and feed fresh reading (B1 cleared old ALS history).
     let _ = engine.set_preferences(Some(true), None, 2_950);
+    let _ = engine.on_als_lux_mlux(8_000, 3_000);
     let w = engine.flush_writes(3_800);
     confirm_writes(&mut engine, &w);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
@@ -391,7 +401,7 @@ fn strict_precedence_inactive_lid_idle_manual_als() {
     let _ = engine.on_als_no_data(40_200);
     let w = engine.flush_writes(41_000);
     confirm_writes(&mut engine, &w);
-    assert_eq!(engine.snapshot().display.effective_bps, 5_000);
+    assert_eq!(engine.snapshot().display.effective_bps, 1_336);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 8_000);
 
     assert_eq!(policy::initial_manual_bps(Some(128), Some(255)), 5_020);
@@ -1576,9 +1586,9 @@ async fn point_23_failed_save_preserves_newer_debounce_and_none_last_saved_write
         .debounce_deadline()
         .expect("first choice matching startup level must still arm save when last_saved == None");
     tokio::time::sleep_until(dl).await;
-    saver_first.start_brightness_save_if_due();
+    saver_first.start_save_if_due();
     let raw = saver_first.wait_raw().await;
-    assert!(matches!(saver_first.finish_raw(raw, init), SaverEvent::BrightnessSaved));
+    assert!(matches!(saver_first.finish_raw(raw), SaveFinish::Ok));
     assert_eq!(saver_first.last_saved(), Some(init));
     assert!(dir.join(STATE_FILE).exists());
 
@@ -1592,7 +1602,7 @@ async fn point_23_failed_save_preserves_newer_debounce_and_none_last_saved_write
     saver.schedule_brightness(s1);
     let dl1 = saver.debounce_deadline().unwrap();
     tokio::time::sleep_until(dl1).await;
-    saver.start_brightness_save_if_due();
+    saver.start_save_if_due();
     assert!(saver.has_in_flight());
 
     // While s1's failing save is in flight, a newer target s2 arrives!
@@ -1601,18 +1611,15 @@ async fn point_23_failed_save_preserves_newer_debounce_and_none_last_saved_write
 
     // Wait for s1 to fail with NotSaved.
     let raw1 = saver.wait_raw().await;
-    assert!(matches!(
-        saver.finish_raw(raw1, s2),
-        SaverEvent::BrightnessFailed(CommitError::NotSaved(_))
-    ));
+    assert!(matches!(saver.finish_raw(raw1), SaveFinish::NotSaved));
     // Newer waiting debounce MUST still be armed!
     let dl2 = saver
         .debounce_deadline()
         .expect("failed save must NOT clear newer waiting debounce deadline");
     tokio::time::sleep_until(dl2).await;
-    saver.start_brightness_save_if_due();
+    saver.start_save_if_due();
     let raw2 = saver.wait_raw().await;
-    assert!(matches!(saver.finish_raw(raw2, s2), SaverEvent::BrightnessSaved));
+    assert!(matches!(saver.finish_raw(raw2), SaveFinish::Ok));
     assert_eq!(saver.last_saved(), Some(s2));
     assert_eq!(CALL_COUNT.load(Ordering::SeqCst), 2);
     let on_disk = StateStore::load_or_init(dir.clone(), init).unwrap().current();
@@ -3115,6 +3122,514 @@ async fn inflight_write_race_100_50_100_recovers_for_display_and_keyboard() {
     let _ = stop_tx.send(());
     let _ = shut_tx.send(true);
     let _ = loop_task.await;
+    let _ = writer_task.await;
+    let _ = fs::remove_dir_all(&dir);
+}
+
+// =========================================================================
+// Final-round A (unified saver), B1-B3/B7, C1-C2, and D (bus disconnect)
+// =========================================================================
+
+#[tokio::test]
+async fn saver_a1_set_preferences_while_brightness_save_in_flight() {
+    fn slow_save_200ms(dir: &Path, name: &str, data: &[u8], max: usize) -> Result<(), SaveError> {
+        std::thread::sleep(Duration::from_millis(200));
+        rouge_peer::state::save(dir, name, data, max)
+    }
+
+    let dir = unique_temp_dir("saver-a1");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver = StateStore::with_save_fn(dir.clone(), init, slow_save_200ms)
+        .into_saver_with_debounce(Duration::from_millis(20));
+    let engine = j313_engine(true, false);
+
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(true);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: None,
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    // Trigger brightness save and wait until it is in flight on the saver thread.
+    let (b_tx, b_rx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::SetBrightness { target: Target::Display, level_bps: 7_200 },
+            reply_tx: b_tx,
+        })
+        .await
+        .unwrap();
+    let _ = b_rx.await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // Now send SetPreferences WHILE the brightness save is in flight!
+    let (p_tx, p_rx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::SetPreferences(SetPreferencesParams {
+                auto_brightness: Some(false),
+                keyboard_idle_timeout_sec: Some(90),
+            }),
+            reply_tx: p_tx,
+        })
+        .await
+        .unwrap();
+
+    // Must reply cleanly once saved (never hangs, never loses the preference).
+    let pref_reply = tokio::time::timeout(Duration::from_secs(2), p_rx)
+        .await
+        .expect("SetPreferences must complete after in-flight brightness save")
+        .unwrap();
+    assert!(pref_reply.json.contains("\"auto_brightness\":false"));
+    assert!(pref_reply.json.contains("\"keyboard_idle_timeout_sec\":90"));
+    assert_eq!(state_rx.borrow().display.manual_bps, 7_200);
+
+    let on_disk = StateStore::load_or_init(dir.clone(), init).unwrap().current();
+    assert!(!on_disk.auto_brightness);
+    assert_eq!(on_disk.keyboard_idle_timeout_sec, 90);
+    assert_eq!(on_disk.display_manual_bps, 7_200);
+
+    let _ = stop_tx.send(());
+    assert!(!loop_task.await.unwrap());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn saver_a2_set_brightness_while_preferences_save_in_flight() {
+    fn slow_save_250ms(dir: &Path, name: &str, data: &[u8], max: usize) -> Result<(), SaveError> {
+        std::thread::sleep(Duration::from_millis(250));
+        rouge_peer::state::save(dir, name, data, max)
+    }
+
+    let dir = unique_temp_dir("saver-a2");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver = StateStore::with_save_fn(dir.clone(), init, slow_save_250ms)
+        .into_saver_with_debounce(Duration::from_millis(30));
+    let engine = j313_engine(true, false);
+
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(true);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: None,
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    // Start slow SetPreferences save.
+    let (p_tx, p_rx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::SetPreferences(SetPreferencesParams {
+                auto_brightness: Some(false),
+                keyboard_idle_timeout_sec: None,
+            }),
+            reply_tx: p_tx,
+        })
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+
+    // While SetPreferences is saving, set brightness -> replies immediately AND is persisted!
+    let (b_tx, b_rx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::SetBrightness { target: Target::Display, level_bps: 8_400 },
+            reply_tx: b_tx,
+        })
+        .await
+        .unwrap();
+    let b_reply = tokio::time::timeout(Duration::from_millis(100), b_rx).await.unwrap().unwrap();
+    assert!(b_reply.json.contains("\"effective_bps\":8400"));
+
+    // Wait for SetPreferences reply, then wait for follow-up brightness save to land on disk.
+    let p_reply = tokio::time::timeout(Duration::from_secs(2), p_rx).await.unwrap().unwrap();
+    assert!(p_reply.json.contains("\"auto_brightness\":false"));
+    assert_eq!(state_rx.borrow().display.manual_bps, 8_400);
+
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let on_disk = StateStore::load_or_init(dir.clone(), init).unwrap().current();
+    assert!(!on_disk.auto_brightness);
+    assert_eq!(on_disk.display_manual_bps, 8_400, "brightness changed during pref save must be persisted");
+
+    let _ = stop_tx.send(());
+    assert!(!loop_task.await.unwrap());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn saver_a3_shutdown_flush_during_inflight_brightness_and_preference_saves() {
+    fn slow_save_150ms(dir: &Path, name: &str, data: &[u8], max: usize) -> Result<(), SaveError> {
+        std::thread::sleep(Duration::from_millis(150));
+        rouge_peer::state::save(dir, name, data, max)
+    }
+
+    // Case 1: Shutdown during an in-flight brightness save with a newer brightness pending.
+    let dir1 = unique_temp_dir("saver-a3-bright");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver1 = StateStore::with_save_fn(dir1.clone(), init, slow_save_150ms)
+        .into_saver_with_debounce(Duration::from_millis(15));
+    let engine1 = j313_engine(true, false);
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, _) = watch::channel(engine1.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(true);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+
+    let loop1 = tokio::spawn(run_service_loop(
+        engine1,
+        saver1,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: None,
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+    let (t1, r1) = oneshot::channel();
+    cmd_tx.send(IncomingCommand { request: VarlinkRequest::SetBrightness { target: Target::Display, level_bps: 6_100 }, reply_tx: t1 }).await.unwrap();
+    let _ = r1.await;
+    tokio::time::sleep(Duration::from_millis(40)).await; // 6100 now in flight
+    let (t2, r2) = oneshot::channel();
+    cmd_tx.send(IncomingCommand { request: VarlinkRequest::SetBrightness { target: Target::Display, level_bps: 9_300 }, reply_tx: t2 }).await.unwrap();
+    let _ = r2.await;
+    let _ = stop_tx.send(()); // SIGTERM while 6100 is in flight and 9300 is newest!
+    assert!(!loop1.await.unwrap());
+    assert_eq!(StateStore::load_or_init(dir1.clone(), init).unwrap().current().display_manual_bps, 9_300);
+    let _ = fs::remove_dir_all(&dir1);
+
+    // Case 2: Shutdown during an in-flight SetPreferences save with a newer brightness pending ->
+    // waiter is answered AND newest state lands on disk!
+    let dir2 = unique_temp_dir("saver-a3-prefs");
+    let saver2 = StateStore::with_save_fn(dir2.clone(), init, slow_save_150ms)
+        .into_saver_with_debounce(Duration::from_millis(500));
+    let engine2 = j313_engine(true, false);
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, _) = watch::channel(engine2.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(true);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+
+    let loop2 = tokio::spawn(run_service_loop(
+        engine2,
+        saver2,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: None,
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+    let (ptx, prx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::SetPreferences(SetPreferencesParams {
+                auto_brightness: Some(false),
+                keyboard_idle_timeout_sec: Some(45),
+            }),
+            reply_tx: ptx,
+        })
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    let (btx, brx) = oneshot::channel();
+    cmd_tx.send(IncomingCommand { request: VarlinkRequest::SetBrightness { target: Target::Display, level_bps: 8_800 }, reply_tx: btx }).await.unwrap();
+    let _ = brx.await;
+    let _ = stop_tx.send(()); // Shutdown during in-flight SetPreferences!
+    assert!(!loop2.await.unwrap());
+    let p_reply = tokio::time::timeout(Duration::from_secs(1), prx).await.unwrap().unwrap();
+    assert!(p_reply.json.contains("\"auto_brightness\":false"));
+    let final_disk = StateStore::load_or_init(dir2.clone(), init).unwrap().current();
+    assert!(!final_disk.auto_brightness);
+    assert_eq!(final_disk.keyboard_idle_timeout_sec, 45);
+    assert_eq!(final_disk.display_manual_bps, 8_800);
+    let _ = fs::remove_dir_all(&dir2);
+}
+
+#[tokio::test]
+async fn saver_a4_not_saved_replies_failed_and_keeps_preference_in_memory() {
+    fn always_not_saved(_: &Path, _: &str, _: &[u8], _: usize) -> Result<(), SaveError> {
+        Err(SaveError::NotSaved(io::Error::other("ENOSPC")))
+    }
+
+    let dir = unique_temp_dir("saver-a4");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver = StateStore::with_save_fn(dir.clone(), init, always_not_saved).into_saver();
+    let engine = j313_engine(true, false);
+
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(true);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: None,
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    let (ptx, prx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::SetPreferences(SetPreferencesParams {
+                auto_brightness: Some(false),
+                keyboard_idle_timeout_sec: Some(120),
+            }),
+            reply_tx: ptx,
+        })
+        .await
+        .unwrap();
+
+    let reply = tokio::time::timeout(Duration::from_secs(2), prx).await.unwrap().unwrap();
+    assert!(
+        reply.json.contains("com.rougeos.Power.Failed"),
+        "NotSaved must answer waiter with Failed; got {}",
+        reply.json
+    );
+    // Preference change holds in memory until sign-out!
+    assert!(!state_rx.borrow().prefs.auto_brightness);
+    assert_eq!(state_rx.borrow().prefs.keyboard_idle_timeout_sec, 120);
+
+    let _ = stop_tx.send(());
+    assert!(!loop_task.await.unwrap());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn b1_b2_b3_c2_auto_off_clears_als_and_keeps_levels_kbd_step_uses_target_and_idle_zero_ignores_idled() {
+    let mut engine = j313_engine(true, false);
+
+    // Room 1: 100 lux -> display 5200 bps, keyboard suppressed (0 bps after 1200 ms fade_out).
+    let _ = engine.on_als_lux_mlux(100_000, 1_000);
+    let _ = engine.flush_writes(2_500);
+    assert_eq!(engine.snapshot().display.effective_bps, 5_200);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 0);
+
+    // B2: Turning auto_brightness OFF keeps display at 5200 (never jumps back to 5000).
+    let _ = engine.set_preferences(Some(false), None, 2_600);
+    assert_eq!(engine.snapshot().display.effective_bps, 5_200);
+    assert_eq!(engine.snapshot().display.manual_bps, 5_200);
+
+    // B1: Turning auto_brightness back ON immediately in a dark room (8 lux):
+    // because ALS history was cleared on OFF, the VERY FIRST reading at 8 lux
+    // locks EMA immediately to 8 lux (zero carryover from 100 lux!) and moves both lights!
+    let _ = engine.set_preferences(Some(true), None, 2_700);
+    let _ = engine.on_als_lux_mlux(8_000, 2_800);
+    let _ = engine.flush_writes(4_000);
+    assert_eq!(engine.snapshot().display.effective_bps, 1_336);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
+
+    // B2 while keyboard is idle: turning auto OFF saves awake target (5500), NOT 0!
+    let _ = engine.set_keyboard_idle(true, 4_500);
+    let _ = engine.flush_writes(6_000);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 0);
+    let _ = engine.set_preferences(Some(false), None, 6_100);
+    assert_eq!(engine.snapshot().keyboard.manual_bps, 5_500);
+
+    // B3: Keyboard StepBrightness during fade-in from idle (0 -> 5500 over 350 ms)
+    // starts from fade_target_bps (5500), NOT current_bps (~786)!
+    let _ = engine.set_keyboard_idle(false, 7_000);
+    let _ = engine.flush_writes(7_050); // early in fade-in: current_bps ~ 786
+    assert!(engine.snapshot().keyboard.effective_bps < 1_500);
+    let (stepped_kbd, _) = engine.step_brightness(Target::Keyboard, -500, 7_050);
+    assert_eq!(
+        stepped_kbd, 5_000,
+        "keyboard StepBrightness during wake fade-in must step from fade_target_bps (5500 -> 5000)"
+    );
+
+    // C2: When keyboard_idle_timeout_sec == 0, WaylandIdleEvent::Idled is ignored!
+    let _ = engine.set_preferences(None, Some(0), 8_000);
+    let idle_writes = engine.set_keyboard_idle(true, 8_100);
+    assert!(idle_writes.is_empty());
+    assert!(!engine.snapshot().keyboard.dimmed);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 5_000);
+}
+
+#[test]
+fn b7_profiles_ambiguous_match_and_unreadable_dir_fall_back_to_generic() {
+    let root = unique_temp_dir("b7-profiles");
+    let dir_ok = root.join("ok");
+    let dir_bad = root.join("unreadable");
+    fs::create_dir_all(&dir_ok).unwrap();
+    fs::create_dir_all(&dir_bad).unwrap();
+
+    // Two distinct profile IDs claiming the same compatible ("apple,j313").
+    fs::write(dir_ok.join("a.json"), J313_PROFILE_JSON).unwrap();
+    fs::write(
+        dir_ok.join("b.json"),
+        J313_PROFILE_JSON.replace(r#""id": "apple-j313""#, r#""id": "apple-j313-dup""#),
+    )
+    .unwrap();
+    fs::set_permissions(&dir_bad, fs::Permissions::from_mode(0o000)).unwrap();
+
+    // Runtime loader skips the unreadable dir cleanly without failing!
+    let loaded = load_profiles_from_dirs(&[dir_bad.clone(), dir_ok.clone()], false)
+        .expect("unreadable dir must be skipped at runtime");
+    assert_eq!(loaded.len(), 2);
+
+    // Ambiguous match returns None (generic fallback) instead of failing startup!
+    let resolved = resolve_profile_lenient(&[dir_bad.clone(), dir_ok.clone()], &["apple,j313".into()]);
+    assert!(resolved.is_none(), "ambiguous match must fall back to generic profile");
+
+    fs::set_permissions(&dir_bad, fs::Permissions::from_mode(0o700)).unwrap();
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[tokio::test(start_paused = true)]
+async fn c1_sensor_releases_light_on_claim_timeout_and_auto_off_during_claim() {
+    // Sub-case 1: ClaimLight times out at 3 s -> calls release_light once!
+    let (_sig_tx1, sig_rx1) = mpsc::channel(4);
+    let stats1 = SensorStats::default();
+    let mock1 = MockSensor {
+        has_als: true,
+        claim_hangs: true,
+        initial_props: LightProperties { has_ambient_light: true, unit: String::new(), level: None },
+        signals: sig_rx1,
+        stats: stats1.clone(),
+    };
+    let (_auto_tx1, auto_rx1) = watch::channel(true);
+    let (ev_tx1, mut ev_rx1) = mpsc::channel(8);
+    let (shut_tx1, shut_rx1) = watch::channel(false);
+    let t1 = tokio::spawn(run_sensor_with_transport(mock1, auto_rx1, ev_tx1, shut_rx1));
+    assert_eq!(ev_rx1.recv().await, Some(SensorEvent::Present(true)));
+    assert_eq!(ev_rx1.recv().await, Some(SensorEvent::NoData));
+    assert_eq!(stats1.release_calls.load(Ordering::SeqCst), 1, "must call release_light on ClaimLight timeout");
+    let _ = shut_tx1.send(true);
+    let _ = t1.await;
+
+    // Sub-case 2: auto_claim flips false DURING hanging ClaimLight -> calls release_light once!
+    let (_sig_tx2, sig_rx2) = mpsc::channel(4);
+    let stats2 = SensorStats::default();
+    let mock2 = MockSensor {
+        has_als: true,
+        claim_hangs: true,
+        initial_props: LightProperties { has_ambient_light: true, unit: String::new(), level: None },
+        signals: sig_rx2,
+        stats: stats2.clone(),
+    };
+    let (auto_tx2, auto_rx2) = watch::channel(true);
+    let (ev_tx2, mut ev_rx2) = mpsc::channel(8);
+    let (shut_tx2, shut_rx2) = watch::channel(false);
+    let t2 = tokio::spawn(run_sensor_with_transport(mock2, auto_rx2, ev_tx2, shut_rx2));
+    assert_eq!(ev_rx2.recv().await, Some(SensorEvent::Present(true)));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(stats2.claim_calls.load(Ordering::SeqCst), 1);
+    auto_tx2.send(false).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(stats2.release_calls.load(Ordering::SeqCst), 1, "must call release_light when auto turns off during ClaimLight");
+    let _ = shut_tx2.send(true);
+    let _ = t2.await;
+}
+
+#[tokio::test]
+async fn d_bus_disconnect_exits_service_loop_with_failure() {
+    let bus = PrivateDbus::start("d-bus-drop").await;
+    let client_conn = zbus::connection::Builder::address(bus.addr.as_str())
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+
+    let dir = unique_temp_dir("d-bus-drop-state");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver = StateStore::with_save_fn(dir.clone(), init, rouge_peer::state::save).into_saver();
+    let engine = j313_engine(true, false);
+
+    let (desired_tx, desired_rx) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, _) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(true);
+    let (_cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(8);
+    let (logind_tx, logind_rx) = mpsc::channel::<LogindEvent>(16);
+    let (_stop_tx, stop_rx) = oneshot::channel::<()>();
+    let (shut_tx, shut_rx) = watch::channel(false);
+
+    let writer_task = tokio::spawn(run_logind_writer_with_conn(
+        client_conn,
+        desired_rx,
+        logind_tx,
+        shut_rx,
+    ));
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: Some(logind_rx),
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    // Kill the established private D-Bus broker -> loop MUST exit with failure!
+    bus.stop().await;
+    let exit_failure = tokio::time::timeout(Duration::from_secs(3), loop_task)
+        .await
+        .expect("service loop must exit when established D-Bus disconnects")
+        .unwrap();
+    assert!(exit_failure, "bus disconnect must exit non-zero for restart");
+
+    let _ = shut_tx.send(true);
     let _ = writer_task.await;
     let _ = fs::remove_dir_all(&dir);
 }

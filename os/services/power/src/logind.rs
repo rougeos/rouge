@@ -88,6 +88,8 @@ pub enum LogindEvent {
     LidClosed(bool),
     Reconnected { active: bool, lid_closed: bool },
     Write(WriteReport),
+    /// An established system D-Bus connection unexpectedly closed.
+    BusDisconnected,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -480,7 +482,14 @@ pub async fn run_logind_writer_with_conn(
     let mut kbd_state = ChannelApplyState::default();
 
     if current_owner.is_some() {
-        attached = attach_session(&conn, &events_tx, &mut disp_state, &mut kbd_state).await;
+        attached = attach_session(
+            &conn,
+            &mut desired_rx,
+            &events_tx,
+            &mut disp_state,
+            &mut kbd_state,
+        )
+        .await;
     } else {
         eprintln!(
             "rouge-power: org.freedesktop.login1 not present at startup; watching NameOwnerChanged"
@@ -488,24 +497,6 @@ pub async fn run_logind_writer_with_conn(
     }
 
     loop {
-        if let Some(ref mut sess) = attached
-            && desired_rx.has_changed().unwrap_or(false)
-        {
-            let snapshot = desired_rx.borrow_and_update().clone();
-            if !apply_snapshot_with_writer(
-                &mut sess.writer,
-                &snapshot,
-                &mut disp_state,
-                &mut kbd_state,
-                &events_tx,
-            )
-            .await
-            {
-                return Ok(());
-            }
-            continue;
-        }
-
         let is_attached = attached.is_some();
         let mut sess_stream_opt = attached.as_mut().map(|s| &mut s.session_stream);
 
@@ -517,6 +508,8 @@ pub async fn run_logind_writer_with_conn(
             DesiredChanged(bool),
         }
 
+        // Handle desired_rx fairly inside select! alongside owner/lid/session
+        // signals so rapid slider drags never starve D-Bus events (B4).
         let wake = tokio::select! {
             _ = shutdown_rx.changed() => Wake::Shutdown,
             msg = owner_stream.next() => Wake::OwnerMsg(msg),
@@ -527,7 +520,7 @@ pub async fn run_logind_writer_with_conn(
                     None => std::future::pending().await,
                 }
             }, if is_attached => Wake::SessionMsg(msg),
-            res = desired_rx.changed(), if is_attached => Wake::DesiredChanged(res.is_ok()),
+            res = desired_rx.changed() => Wake::DesiredChanged(res.is_ok()),
         };
 
         match wake {
@@ -547,9 +540,29 @@ pub async fn run_logind_writer_with_conn(
                     {
                         return Ok(());
                     }
+                } else {
+                    // B5: Detached after an earlier attach failure (or timeout):
+                    // retry attach once on the next desired-target event (no timer).
+                    let _ = desired_rx.borrow_and_update();
+                    if current_owner.is_none() {
+                        current_owner = query_name_owner(&conn, LOGIND_SERVICE).await;
+                    }
+                    if current_owner.is_some() {
+                        attached = attach_session(
+                            &conn,
+                            &mut desired_rx,
+                            &events_tx,
+                            &mut disp_state,
+                            &mut kbd_state,
+                        )
+                        .await;
+                    }
                 }
             }
-            Wake::OwnerMsg(None) | Wake::ManagerMsg(None) => return Ok(()),
+            Wake::OwnerMsg(None | Some(Err(_))) | Wake::ManagerMsg(None | Some(Err(_))) => {
+                let _ = events_tx.send(LogindEvent::BusDisconnected).await;
+                return Ok(());
+            }
             Wake::OwnerMsg(Some(Ok(msg))) => {
                 let header = msg.header();
                 if header.sender().map(|s| s.as_str()) != Some(DBUS_SERVICE) {
@@ -567,14 +580,18 @@ pub async fn run_logind_writer_with_conn(
                             kbd_state.reset_applied();
                         }
                         OwnerChange::Appeared => {
-                            attached =
-                                attach_session(&conn, &events_tx, &mut disp_state, &mut kbd_state)
-                                    .await;
+                            attached = attach_session(
+                                &conn,
+                                &mut desired_rx,
+                                &events_tx,
+                                &mut disp_state,
+                                &mut kbd_state,
+                            )
+                            .await;
                         }
                     }
                 }
             }
-            Wake::OwnerMsg(Some(Err(_))) => continue,
             Wake::ManagerMsg(Some(Ok(msg))) => {
                 let header = msg.header();
                 let sender = header.sender().map(|s| s.as_str());
@@ -592,8 +609,7 @@ pub async fn run_logind_writer_with_conn(
                     }
                 }
             }
-            Wake::ManagerMsg(Some(Err(_))) => continue,
-            Wake::SessionMsg(None) => {
+            Wake::SessionMsg(None | Some(Err(_))) => {
                 attached = None;
             }
             Wake::SessionMsg(Some(Ok(msg))) => {
@@ -620,13 +636,13 @@ pub async fn run_logind_writer_with_conn(
                     }
                 }
             }
-            Wake::SessionMsg(Some(Err(_))) => continue,
         }
     }
 }
 
 async fn attach_session(
     conn: &Connection,
+    desired_rx: &mut watch::Receiver<DesiredHardwareTargets>,
     events_tx: &mpsc::Sender<LogindEvent>,
     disp_state: &mut ChannelApplyState,
     kbd_state: &mut ChannelApplyState,
@@ -680,6 +696,9 @@ async fn attach_session(
 
     disp_state.reset_applied();
     kbd_state.reset_applied();
+    // Mark any stale pre-reconnect/pre-lid-close target as seen before
+    // Reconnected triggers fresh targets from the engine (B4).
+    let _ = desired_rx.borrow_and_update();
     let _ = events_tx
         .send(LogindEvent::Reconnected { active, lid_closed })
         .await;
