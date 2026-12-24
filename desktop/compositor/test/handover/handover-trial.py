@@ -8,15 +8,17 @@ the two change places?
     python3 handover-trial.py            the trial, as root, over the network; about a minute
 
 WHAT IT DOES. It starts a second compositor of ours on a free virtual terminal, in a login session
-of its own, behind the one in front; if that fails, in front of it. It switches there and back, ten times more in a row, and kills
-the second one (never the first) at the moment of a switch. If no compositor of ours is in front, it
-starts a first one too. A keyboard made in software presses Ctrl+Alt+F-keys and nothing else.
+of its own, behind the one in front. If it does not get ready there, that is said, and it is started
+in front instead. It switches there and back, ten times more in a row, and kills the second one
+(never the first) at the moment of a switch. If no compositor of ours is running, it starts a first
+one too. A keyboard made in software presses Ctrl+Alt+F-keys and nothing else.
 
 IF THE NETWORK DROPS. The trial goes on without it: it runs in a unit of its own. Until it ends the
-screen shows the session that was in front, one plain color with a pointer (the second compositor),
-or, after a kill, a text console. Then the terminal that was in front comes back by itself. That is
-done three times over: by the trial, by its unit when it ends in any way (240 s at most), and by a
-timer started before anything else (270 s). Its report stays in /run/rouge-handover/report.txt.
+screen shows the session that was in front, one plain color with a pointer (the second compositor)
+or a text console (before the second starts in front, and after a kill). Then the terminal that was
+in front comes back by itself. That is done three times over: by the trial's unit when it ends in
+any way, by that unit's own limit (240 s), and by a timer started before anything else (270 s). The
+report stays in /run/rouge-handover/report.txt.
 
 IF THE SCREEN DOES NOT COME BACK in five minutes, the card's driver hangs. Then only a restart
 helps, by the network or by the power. Nothing is written outside /run and no unit, setting or
@@ -28,7 +30,7 @@ every 2 ms (debugfs, dri/N/state). "Neither" in the report is time in which that
 neither compositor. "Sets the mode" means that a real screen may go black though the state shows a
 picture: only a capture of the screen tells how long.
 """
-import argparse, ctypes, fcntl, glob, os, re, shutil, signal, struct, subprocess, sys, threading, time
+import argparse, fcntl, glob, os, re, shutil, signal, struct, subprocess, sys, threading, time
 
 RUN = "/run/rouge-handover"
 REPORT, BACK, LOOP = f"{RUN}/report.txt", f"{RUN}/back.sh", f"{RUN}/handover-trial.py"

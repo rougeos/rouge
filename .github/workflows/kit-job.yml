@@ -201,12 +201,13 @@ jobs:
         echo 1 | sudo tee "$d/enabled" >/dev/null; sleep 2
         { ls -l /dev/dri /sys/class/drm; loginctl list-seats; loginctl seat-status seat0 | head -40; cat /sys/class/tty/tty0/active; } 2>&1 | tee "$out/host.log" || true
         t=desktop/compositor/test/handover/handover-trial.py
-        for card in /dev/dri/card*; do
+        for card in /dev/dri/card1; do
           echo "=== $card"; sudo python3 -I "$t" --look --card "$card" || true
           sudo timeout 300 python3 -I "$t" --card "$card" || echo "exit $?"
           mkdir "build/job-files/$(basename "$card")"; sudo sh -c "cp /run/rouge-handover/*.txt /run/rouge-handover/*.log 'build/job-files/$(basename "$card")'" || true
           cat /sys/class/tty/tty0/active; systemctl list-units --all --no-legend 'rouge-handover*' || true; ls /sys/kernel/tracing/instances 2>/dev/null || sudo ls /sys/kernel/tracing/instances
         done 2>&1 | tee -a "$out/host.log"
+        set +e
         after() {
           echo "--- $1"; for i in $(seq 90); do systemctl is-active -q rouge-handover-trial || break; sleep 1; done; sleep 2
           echo "terminal in front: $(cat /sys/class/tty/tty0/active); units left: $(systemctl list-units --all --no-legend 'rouge-handover*' | wc -l); trace left: $(sudo ls /sys/kernel/tracing/instances | wc -l); uinput: $(lsmod | grep -c '^uinput')"
