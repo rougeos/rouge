@@ -347,13 +347,15 @@ impl Comp {
             }
             let mut frame = AxisFrame::new(InputTime::from_micros(t)).source(AxisSource::Finger);
             let mut any = false;
-            let points = self.points_under();
             for (i, axis) in [Axis::Horizontal, Axis::Vertical].into_iter().enumerate() {
                 match say {
                     Say::Scroll(by) => {
-                        let v = self.scroll_rest.step(i, by[i] / points);
+                        let (v, angle) = self.finger_step(i, by[i]);
                         if v != 0.0 {
                             frame = frame.value(axis, v);
+                            if let Some(a) = angle {
+                                frame = frame.v120(axis, a as i32);
+                            }
                             any = true;
                         }
                     }

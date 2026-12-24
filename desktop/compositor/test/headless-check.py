@@ -13183,6 +13183,7 @@ def toolkits(renderer, target, work):
 
     def app(cenv, *files):
         # Each in a folder of its own, none where a system has it.
+        cenv = dict(cenv, PROBE_V120="1")
         maps = []
         for f in files:
             at = os.path.join(rt, f"some where {len(probes)}", f)
@@ -13203,7 +13204,7 @@ def toolkits(renderer, target, work):
     def got(p):
         r = p("scrolled").split()
         p("scrolled-reset")
-        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9]}
+        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9], "v120": (int(r[11]), int(r[12]))}
 
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
@@ -13213,7 +13214,10 @@ def toolkits(renderer, target, work):
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickWidgets.so.6"), "qt-widgets", 6),
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6"), "unknown", 1),
-                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6WebEngineCore.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6WebEngineCore.so.6"), "qt-widgets", 6),
+                                       (("libQt6Widgets.so.6", "libQt6QuickControls2.so.6", "libQt6Quick.so.6", "libQt6WebEngineCore.so.6"), "qt-widgets", 6), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6", "libqqc2desktopstyleplugin.so"), "qt-kde", 1),
+                                       (("libQt6Widgets.so.6", "libQt6WebEngineCore.so.6", "libqqc2desktopstyleplugin.so"), "qt-kde", 1)):
             p = app(cenv, *files)
             p("toplevel 300 300 3355aa")
             w = window(ctl)
@@ -13227,8 +13231,15 @@ def toolkits(renderer, target, work):
             stroke(ctl, 0.1, 200, dx=0.05)
             s = got(p)
             # (With nothing divided each step is cut to the protocol's, as before T755.)
-            down, across = (20, 10) if factor != 1 else (200 * int(0.1 * 256) / 256, 200 * int(0.05 * 256) / 256)
-            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < 0.1 and abs(s["h"] * factor - across) < 0.1,
+            down, across = (20, 10) if factor != 1 or toolkit == "qt-kde" else (200 * int(0.1 * 256) / 256, 200 * int(0.05 * 256) / 256)
+            # KDE's desktop style gets the wheel's angle beside the distance, 2 units a point, in steps
+            # of half a point; nothing else gets one.
+            angle = 2 if toolkit == "qt-kde" else 0
+            near = 0.6 if angle else 0.1
+            check(g["v120"] == (0, 60 * angle) and abs(s["v120"][0] - 10 * angle) <= 1 and abs(s["v120"][1] - 20 * angle) <= 1
+                  and (not angle or (s["v"] * 2, s["h"] * 2) == (s["v120"][1], s["v120"][0])),
+                  f"{name}: {toolkit}: the wheel's angle beside the distance: {g} {s}")
+            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < near and abs(s["h"] * factor - across) < near,
                   f"{name}: {toolkit}: 60 points of a finger move its content by {g['v'] * factor:.2f}, 20 slow ones by {s['v'] * factor:.2f} "
                   f"and 10 across by {s['h'] * factor:.2f}: {g} {s}")
             ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
