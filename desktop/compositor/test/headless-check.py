@@ -2845,6 +2845,13 @@ def windows_return(renderer, target, work):
         o("s open l " + OPEN + long)
         r = o("s remove one " + long), o("s rename l shorter"), o("s close l"), o("s open l " + OPEN + "shorter"), o("s close l")
         says(r == ("", "", "", NONE, ""), f"removed under such a name, a window is in the session no more: {r}")
+        o("s open l " + OPEN + long)
+        drag("l", 40, 30)
+        was = at("l")
+        o("s rename l short")
+        o("s close l")
+        r = o("s open l " + OPEN + "short"), at("l"), o("s close l")
+        says(r[0].endswith("window-restored") and r[1] == was, f"one that had such a name is kept by the shorter one it is given: {r}, was {was}")
         one, two = app(), app()
         it = one("s get x - 1").split()[-1]
         one("s open l " + OPEN.replace("in=one", "in=x") + long)
@@ -2889,6 +2896,9 @@ def windows_return(renderer, target, work):
             r = q(line())
             says(r == want, f"{what}: {r}")
         q = fresh()
+        r = q("s open v " + OPEN + long), q("s open y " + OPEN + long)
+        says(r == (NONE, SESSION + "1"), f"nor has a second window a name that is too long to be kept: {r}")
+        q = fresh()
         q("s close w")
         r = q("s open v " + OPEN + "w add")
         says(r == SESSION + "1", f"a name that is known is not added, also when its window is closed: {r}")
@@ -2914,6 +2924,18 @@ def windows_return(renderer, target, work):
         r = q("s open main " + OPEN + "main"), at("main")
         says(r[0].endswith("window-restored") and r[1] == was, f"and the open one is where it was last, though it opened first: {r}, was {was}")
         q("s close main")
+        # More open at once than an app has places: those that came first have them.
+        for k in range(65):
+            if k == 64:
+                time.sleep(0.05)
+                settled()
+            q(f"s open o{k} 60 40 3355aa in=one server name=o{k}")
+        time.sleep(0.05)
+        settled()
+        names, first = {k["name"] for k in its()}, {f"o{k}" for k in range(64)}
+        says(names == first, f"with 65 open the last one has no place, and takes no open one's: {sorted(first - names)} went, {sorted(names - first)} came")
+        for k in range(65):
+            q(f"s close o{k}")
         film = [k for k in places()["places"] if k["app"] == FILM]
         for k in range(20):
             q(f"s get s{k} - 1")
