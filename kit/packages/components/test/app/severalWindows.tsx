@@ -3,13 +3,16 @@
 // that the check changes from outside. A socket at SEVERAL_SOCK takes one JSON line and answers one:
 //
 //   {"cmd":"set","ids":["a","b"]}      renders the windows of these names, in this order; answers once
-//                                      the first frame that shows it is on screen, with `ms` from the line
+//                                      the first frame that shows it is on screen, with `ms` from the line;
+//                                      with "blank":["b"], those have nothing in them, and it answers at once
 //   {"cmd":"tick","id":"b"}            changes the text of that window; answers once it is on screen
 //   {"cmd":"title","id":"b","to":"T"}  gives it another title
 //   {"cmd":"blank","id":"c"}           renders one more, with nothing in it
 //   {"cmd":"fill","id":"c"}            gives that one its content
 //   {"cmd":"swap","id":"c"}            puts another `<Window>` of the same `id` in its place
-//   {"cmd":"work"}, {"cmd":"done"}     it has work under way, or none (`setUnfinishedWork`)
+//   {"cmd":"work"}, {"cmd":"done"}     it has work under way, or none (`setUnfinishedWork`); with "id", in
+//                                      that window
+//   {"cmd":"heir","id":"c"}            the next window that the person closes makes way for this one
 //   {"cmd":"state"}                    the names of the windows it renders
 //
 // What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
@@ -66,6 +69,7 @@ const Line = tiwi.text`
 /** What the check changes from outside, by the window's name. */
 const fromSocket: { set: (ids: readonly string[]) => void; swap: (id: string) => void; fill: Record<string, () => void>; tick: Record<string, () => void>; title: Record<string, (to: string) => void> } = { set: () => {}, swap: () => {}, fill: {}, tick: {}, title: {} };
 let rendered: readonly string[] = [];
+let heir: string | undefined;
 const blank = new Set<string>();
 
 interface ContentProps {
@@ -142,7 +146,7 @@ const App: FC = () => {
   }, []);
   useEffect(() => onLaunch((launch) => note({ event: "launch", kind: launch.kind })), []);
   rendered = ids;
-  return ids.map((id) => <One key={`${id} ${swaps[id] ?? 0}`} id={id} onClose={() => setIds((now) => now.filter((other) => other !== id))} />);
+  return ids.map((id) => <One key={`${id} ${swaps[id] ?? 0}`} id={id} onClose={() => { const next = heir; heir = undefined; setIds((now) => now.flatMap((other) => (other !== id ? other : next ?? []))); }} />);
 };
 
 onClosing((reason) => note({ event: "closing", reason }));
@@ -155,14 +159,15 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd, id, ids, to } = JSON.parse(buf.slice(0, nl));
+      const { cmd, id, ids, to, blank: withNothing = [] } = JSON.parse(buf.slice(0, nl));
       const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
       const onceShown = () => {
         const asked = Date.now();
         void notifyOnNextCommit().then(({ ms }) => answer({ ms: Math.round((ms - asked) * 10) / 10 }));
       };
       if (cmd === "set") {
-        if (ids.length) onceShown();
+        for (const one of withNothing) blank.add(one);
+        if (ids.length && !withNothing.length) onceShown();
         else answer({});
         fromSocket.set(ids);
       } else if (cmd === "tick") {
@@ -177,14 +182,18 @@ if (SOCK) {
         blank.delete(id);
         onceShown();
         fromSocket.fill[id]!();
+      } else if (cmd === "heir") {
+        heir = id;
+        answer({});
       } else if (cmd === "swap") {
-        onceShown();
+        if (withNothing.length) answer({});
+        else onceShown();
         fromSocket.swap(id);
       } else if (cmd === "title") {
         fromSocket.title[id]!(to);
         answer({});
       } else if (cmd === "work") {
-        setUnfinishedWork({ summary: "Copying 214 photos", onQuitRequest: () => note({ event: "quit-request" }) });
+        setUnfinishedWork({ summary: "Copying 214 photos", windowId: id, onQuitRequest: () => note({ event: "quit-request" }) });
         answer({});
       } else if (cmd === "done") {
         setUnfinishedWork(undefined);

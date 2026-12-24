@@ -599,7 +599,7 @@
     {"anchor":"edit","entries":[{"icon":{"o":"M4 12h16","v":20},"isChecked":true,"label":"Copy","shortcut":"Mod+C","value":"copy"},{"separator":true},{"group":"Change"},{"entries":[{"isDestructive":true,"label":"Upper","value":"upper"}],"isDisabled":true,"label":"More"}],"gap":2.0,"iconSize":14.0,"iconStroke":1.5,"id":7,"minWidth":160.0,"op":"system-menu","selected":"copy"},
     {"at":[12.0,34.5],"entries":[],"id":8,"op":"system-menu"},
     {"op":"activationToken","req":3},
-    {"op":"unfinished","summary":"Copying"},
+    {"op":"unfinished","summary":"Copying","window":"transfer"},
     {"asks":true,"op":"quit"},
     {"op":"closeWindow","root":7},
     {"launch":"chosen","op":"launch"},

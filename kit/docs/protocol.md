@@ -337,6 +337,10 @@ Of the two first sizes, what counts is what the node says when its window is sho
   `windowresized`, `windowclosed`) carry `root`, the number of the window's node, once it has one.
   `windowshown` and `windowfocus` are said of a node alone: one that takes over an open window hears both
   for itself.
+- **A node that makes way for another.** When a batch removes one and adds another with an `id` of its own, the
+  first one's window stays as it was until the other has its first frame on the screen, 500 ms at most; when
+  the other goes before that, for the one in its place, or no longer. The interface has nothing more to do
+  with it: what is told of it names a node that is gone, and is dropped.
 - **An app that takes every node away.** One that runs without a window has none then. In any other the
   window used last stays, empty, and draws the next node; the app ends when the person closes it.
 - **Frames.** A batch draws a frame in the windows it changed, and in no other.
@@ -585,7 +589,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 | `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes the window that no node is in, after the batches sent before the request are applied. The React client sends `false` for the window its start opened when the app shows none. While the tree has a `window` node it does nothing: such windows open and close with their nodes. Returns `true`; an error for any other app. |
-| `{"op":"unfinished","summary":S\|null}` | What the app is doing that a quit would cut short, in one line, or `null` when there is nothing any more (T858; `setUnfinishedWork`). Answers whether the app may start it: `false` once a quit was accepted, and then nothing is kept (T1055). `true` for `null` |
+| `{"op":"unfinished","summary":S\|null,"window":ID}` | What the app is doing that a quit would cut short, in one line, or `null` when there is nothing any more (T858; `setUnfinishedWork`). Answers whether the app may start it: `false` once a quit was accepted, and then nothing is kept (T1055). `true` for `null`. `window`: the `id` of the window it is in, when it is one's: only that one's close then waits for the app's answer, and the last one's |
 | `{"op":"quit"}` | Ends the app, with `closing` `quit`. With `"asks":true`, as its Quit command: with work under way it is asked first (`quitrequest`). |
 | `{"op":"closeWindow","root":N}` | A window's Close Window command: as the person's close of the window whose node is `root`; without one, of the window they used last. |
 | `{"op":"system-menus"}` | Whether the system shows this app's menus, the same for the life of the process (below, "A menu shown by the system"). |

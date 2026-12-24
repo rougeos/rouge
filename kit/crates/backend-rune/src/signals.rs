@@ -66,6 +66,7 @@ fn ask(node: NodeId, tx: &mut Tx) {
         };
         h.signals.shown = Some((node, at));
         crate::emit(Event::WindowShown { root: node, ms: wall(at), shown });
+        windows::is_on_screen(h, tx);
     });
 }
 

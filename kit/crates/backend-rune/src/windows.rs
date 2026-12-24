@@ -14,7 +14,9 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use kit_core::props::WindowProps;
 use kit_core::protocol::WindowControls;
@@ -61,6 +63,8 @@ struct Window {
     /// Its close is held while the app answers it (closing.rs): that hold's number.
     held: Option<u64>,
     used: u64,
+    /// The app has taken it away, and it stays on the screen for the one in its place. It is not open.
+    leaving: Option<Leaving>,
 }
 
 fn table() -> MutexGuard<'static, Table> {
@@ -82,7 +86,7 @@ impl Table {
         let loose = if has_nodes { None } else { Some(self.last_used().map_or(OWN_WINDOW, |w| w.slot)) };
         let mut changed = Vec::new();
         for w in &mut self.windows {
-            let draws = w.node.unwrap_or(if loose == Some(w.slot) { ROOT } else { NOWHERE });
+            let draws = w.node.or(w.leaving.map(|l| l.node)).unwrap_or(if loose == Some(w.slot) { ROOT } else { NOWHERE });
             if std::mem::replace(&mut w.draws, draws) != draws {
                 changed.push(w.slot);
             }
@@ -98,7 +102,8 @@ impl Table {
 
 /// At the app's start, before its loop runs: its own window, open or not.
 pub(crate) fn start(handle: AppHandle<Host>, is_open: bool) {
-    table().windows = vec![Window { slot: OWN_WINDOW, handle, node: None, draws: ROOT, id: None, is_open, is_others_dialog: false, held: None, used: 0 }];
+    table().windows =
+        vec![Window { slot: OWN_WINDOW, handle, node: None, draws: ROOT, id: None, is_open, is_others_dialog: false, held: None, used: 0, leaving: None }];
 }
 
 /// Whether a window of the app is open. One counts from the batch that opens it on, however late its
@@ -163,9 +168,15 @@ pub(crate) fn others() -> Vec<AppHandle<Host>> {
     table().windows.iter().filter(|w| w.slot != OWN_WINDOW).map(|w| w.handle.clone()).collect()
 }
 
-/// The node in a window, for the events that name it. None for a window that no node is in.
+/// The node in a window, for the events that name it, also of one that stays for another: what comes
+/// of that one is nobody's. None for a window that no node is in.
 pub(crate) fn node_of(slot: Slot) -> Option<NodeId> {
-    table().get(slot).and_then(|w| w.node)
+    table().get(slot).and_then(|w| w.node.or(w.leaving.map(|l| l.node)))
+}
+
+/// Whether the app calls the window by this `id`.
+pub(crate) fn is_called(slot: Slot, id: &str) -> bool {
+    table().get(slot).is_some_and(|w| w.id.as_deref() == Some(id))
 }
 
 /// The open window whose node `node` is.
@@ -298,75 +309,217 @@ fn place(windows: &[Has], asked: &[(NodeId, Option<&str>)], goes_on: bool) -> Pl
     placed
 }
 
+/// How long a window that the app has taken away stays for the first frame of the one in its place.
+const STAYS_FOR: Duration = Duration::from_millis(500);
+
+/// Why a window that the app has taken away is still there: another came in the same batch, and
+/// something stays on the screen until that one is on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Leaving {
+    /// Its node, which the tree keeps for it.
+    node: NodeId,
+    /// The window it stays for.
+    until: Slot,
+    /// Which of the stays it is, for its bound.
+    number: u64,
+}
+
+/// What a batch has changed of the windows.
+pub(crate) struct Moves {
+    before: HashMap<NodeId, Slot>,
+    after: HashMap<NodeId, Slot>,
+    /// Those that draw another root from here on.
+    changed: Vec<Slot>,
+    opened: Vec<Slot>,
+    /// Those whose held close it has answered.
+    answered: Vec<Slot>,
+    closes: Vec<Slot>,
+    /// Roots that are to be drawn again though nothing in them changed.
+    touched: Vec<NodeId>,
+}
+
+/// Which window stays for which: those that go in a batch and the ones that come, each in the tree's
+/// order, two by two, and what is over for the last that comes. `is_shown`: it has something on the
+/// screen, or nothing would be missed. And those that `stay` already, for one that goes itself: for the
+/// one in its place now, or no more. What each window stays for, if for any.
+fn stays(closes: &[Slot], opened: &[Slot], is_shown: impl Fn(Slot) -> bool, stay: &[(Slot, Slot)]) -> Vec<(Slot, Option<Slot>)> {
+    let in_place_of = |slot: Slot| closes.iter().position(|s| *s == slot).map(|i| opened.get(i).or(opened.last()).copied());
+    let new = closes.iter().map(|slot| (*slot, in_place_of(*slot).flatten().filter(|_| is_shown(*slot))));
+    new.chain(stay.iter().filter_map(|(slot, until)| Some((*slot, in_place_of(*until)?)))).collect()
+}
+
+/// After a batch's operations have been applied to the tree, by the app's own state: which window draws
+/// what from here on. The nodes of those that close at once are deleted.
+pub(crate) fn place_all(program: &Rc<Program>) -> Moves {
+    let asked: Vec<(NodeId, Option<String>)> = program.tree().windows().map(|(node, id)| (node, id.map(str::to_string))).collect();
+    let dialogs: Vec<NodeId> = asked.iter().map(|(node, _)| *node).filter(|node| program.tree().window_props(*node).is_some_and(|p| p.parent.is_some())).collect();
+    let (mut opened, mut answered, mut touched) = (Vec::new(), Vec::new(), Vec::new());
+    let mut stay_for = Vec::new();
+    let t = &mut *table();
+    let before = t.drawing();
+    t.closed.retain(|node| asked.iter().any(|(n, _)| n == node));
+    let placed = {
+        let windows: Vec<Has> =
+            t.windows.iter().filter(|w| w.leaving.is_none()).map(|w| Has { slot: w.slot, node: w.node, id: w.id.as_deref(), is_open: w.is_open, used: w.used }).collect();
+        let asked: Vec<_> = asked.iter().filter(|(node, _)| !t.closed.contains(node)).map(|(node, id)| (*node, id.as_deref())).collect();
+        place(&windows, &asked, crate::closing::runs_without_window())
+    };
+    let id_of = |node: &NodeId| asked.iter().find(|(n, _)| n == node).and_then(|(_, id)| id.clone());
+    for node in placed.seconds.iter().filter(|node| !t.seconds.contains(node)) {
+        let which = id_of(node).map_or_else(|| "without an id".to_string(), |id| format!("with the id {id:?}"));
+        eprintln!("kit: another <Window> {which} is open: this one is not shown");
+    }
+    t.seconds = placed.seconds;
+    let mut went = Vec::new();
+    for w in &mut t.windows {
+        if placed.closes.contains(&w.slot) {
+            w.is_open = false;
+            answered.extend(w.held.take().map(|_| w.slot));
+            went.extend(w.node.map(|node| (w.slot, node)));
+        }
+        // One left open with nothing in it takes the next node, whatever its `id`.
+        if w.node.is_some_and(|node| !placed.to.iter().any(|(n, _)| *n == node)) {
+            (w.node, w.id, w.is_others_dialog) = (None, None, false);
+        }
+    }
+    for (node, to) in &placed.to {
+        let slot = match to {
+            To::Window(slot) => *slot,
+            To::Own => OWN_WINDOW,
+            To::New => {
+                t.last_slot += 1;
+                let handle = make(program, t.last_slot);
+                t.windows.push(Window {
+                    slot: t.last_slot,
+                    handle,
+                    node: None,
+                    draws: NOWHERE,
+                    id: None,
+                    is_open: false,
+                    is_others_dialog: false,
+                    held: None,
+                    used: 0,
+                    leaving: None,
+                });
+                t.last_slot
+            }
+        };
+        t.uses += 1;
+        let uses = t.uses;
+        let w = t.get(slot).expect("in the table");
+        if w.node != Some(*node) {
+            // What its close was held for: the app has put something else in it.
+            answered.extend(w.held.take().map(|_| slot));
+        }
+        if !std::mem::replace(&mut w.is_open, true) {
+            // The one opened last is in front.
+            w.used = uses;
+            opened.push(slot);
+        }
+        (w.node, w.id, w.is_others_dialog) = (Some(*node), id_of(node), dialogs.contains(node));
+    }
+    let staying: Vec<(Slot, Slot)> = t.windows.iter().filter_map(|w| Some((w.slot, w.leaving?.until))).collect();
+    let mut closes = Vec::new();
+    for (slot, until) in stays(&placed.closes, &opened, crate::first_content::is_released, &staying) {
+        let node = went.iter().find(|(s, _)| *s == slot).map(|(_, node)| *node);
+        let w = t.get(slot).expect("in the table");
+        w.leaving = match (until, w.leaving, node) {
+            (Some(until), Some(was), _) => Some(Leaving { until, ..was }),
+            (Some(until), None, Some(node)) => {
+                let number = NEXT_STAY.fetch_add(1, Ordering::Relaxed) + 1;
+                stay_for.push((slot, number));
+                Some(Leaving { node, until, number })
+            }
+            _ => {
+                closes.push(slot);
+                None
+            }
+        };
+    }
+    let changed = t.redraw(!asked.is_empty());
+    let first = asked.first().map(|(node, _)| *node);
+    let was_first = std::mem::replace(&mut t.first, first);
+    if was_first != first && first.is_some_and(|node| program.tree().drawn_in(node).nth(1).is_some()) {
+        touched.extend(was_first.into_iter().chain(first));
+    }
+    // The tree keeps those of the windows that stay, and no other.
+    let kept: Vec<NodeId> = t.windows.iter().filter_map(|w| Some(w.leaving?.node)).collect();
+    let gone: Vec<NodeId> = program.tree().left().iter().filter(|node| !kept.contains(node)).copied().collect();
+    gone.into_iter().for_each(|node| program.let_go(node));
+    for (slot, number) in stay_for {
+        crate::trace_window("stays", &format!(r#""window":{slot}"#));
+        end_in_time(slot, number);
+    }
+    Moves { before, after: t.drawing(), changed, opened, answered, closes, touched }
+}
+
+static NEXT_STAY: AtomicU64 = AtomicU64::new(0);
+
+/// A window that stays goes when its time is over, whatever has become of the one it stays for.
+fn end_in_time(slot: Slot, number: u64) {
+    let _ = std::thread::Builder::new().name("kit-window-stays".into()).spawn(move || {
+        std::thread::sleep(STAYS_FOR);
+        let Some(h) = crate::HANDLE.get() else { return };
+        h.app.update_if(move |h: &mut Host, tx: &mut Tx| {
+            leave(h, tx, "bound", |w, stays| w == slot && stays.number == number);
+            false
+        });
+    });
+}
+
+/// The first frame of the window `slot` with its content is on the screen: those that stayed for it go.
+pub(crate) fn is_on_screen(h: &mut Host, tx: &mut Tx) {
+    let slot = h.slot;
+    leave(h, tx, "shown", |_, stays| stays.until == slot);
+}
+
+/// The person closes a window that the app has taken away already and that stays for another.
+pub(crate) fn leaves_now(h: &mut Host, tx: &mut Tx) -> bool {
+    let slot = h.slot;
+    leave(h, tx, "closed", |w, _| w == slot)
+}
+
+/// The windows of those that stay for which `goes` is true close, by any state `h` of the program.
+/// Whether there was one.
+fn leave(h: &mut Host, tx: &mut Tx, why: &str, goes: impl Fn(Slot, Leaving) -> bool) -> bool {
+    let gone: Vec<(Slot, NodeId)> = {
+        let t = &mut *table();
+        let gone: Vec<_> = t.windows.iter_mut().filter_map(|w| Some((w.slot, w.leaving.take_if(|stays| goes(w.slot, *stays))?.node))).collect();
+        if !gone.is_empty() {
+            let has_nodes = h.program.tree().windows().next().is_some();
+            t.redraw(has_nodes);
+        }
+        gone
+    };
+    if gone.is_empty() {
+        return false;
+    }
+    let program = h.program.clone();
+    for (slot, node) in &gone {
+        crate::trace_window("leaves", &format!(r#""window":{slot},"why":"{why}""#));
+        program.let_go(*node);
+    }
+    let (programs, effects) = program.take_effects();
+    for effect in programs {
+        h.effect(effect, tx);
+    }
+    for (slot, node) in &gone {
+        let of_it = effects.iter().filter(|(place, _)| *place == Place::Root(*node)).map(|(_, effect)| effect.clone()).collect();
+        let share = Share { root: Some(NOWHERE), effects: of_it, closes: of_slot(*slot).map(Drawer::Window), ..Share::default() };
+        program.shares.borrow_mut().entry(*slot).or_default().add(share);
+        if let Some(w) = of_slot(*slot) {
+            drawers::take_share(&Drawer::Window(w));
+        }
+    }
+    true
+}
+
 /// After a batch has been applied to the tree, by the app's own state `h`: opens the windows of the
 /// nodes that came, closes those of the nodes that went, and leaves each its share of what the batch
 /// asks. The app's own window's is for `h` to take next.
-pub(crate) fn after_batch(h: &mut Host, mut batch: Left) {
+pub(crate) fn after_batch(h: &mut Host, mut batch: Left, moves: Moves) {
     let program = h.program.clone();
-    let asked: Vec<(NodeId, Option<String>)> = program.tree().windows().map(|(node, id)| (node, id.map(str::to_string))).collect();
-    let dialogs: Vec<NodeId> = asked.iter().map(|(node, _)| *node).filter(|node| program.tree().window_props(*node).is_some_and(|p| p.parent.is_some())).collect();
-    let (before, after, changed);
-    let (mut opened, mut answered) = (Vec::new(), Vec::new());
-    let closes;
-    {
-        let t = &mut *table();
-        before = t.drawing();
-        t.closed.retain(|node| asked.iter().any(|(n, _)| n == node));
-        let placed = {
-            let windows: Vec<Has> = t.windows.iter().map(|w| Has { slot: w.slot, node: w.node, id: w.id.as_deref(), is_open: w.is_open, used: w.used }).collect();
-            let asked: Vec<_> = asked.iter().filter(|(node, _)| !t.closed.contains(node)).map(|(node, id)| (*node, id.as_deref())).collect();
-            place(&windows, &asked, crate::closing::runs_without_window())
-        };
-        let id_of = |node: &NodeId| asked.iter().find(|(n, _)| n == node).and_then(|(_, id)| id.clone());
-        for node in placed.seconds.iter().filter(|node| !t.seconds.contains(node)) {
-            let which = id_of(node).map_or_else(|| "without an id".to_string(), |id| format!("with the id {id:?}"));
-            eprintln!("kit: another <Window> {which} is open: this one is not shown");
-        }
-        t.seconds = placed.seconds;
-        for w in &mut t.windows {
-            // One left open with nothing in it takes the next node, whatever its `id`.
-            if w.node.is_some_and(|node| !placed.to.iter().any(|(n, _)| *n == node)) {
-                (w.node, w.id, w.is_others_dialog) = (None, None, false);
-            }
-            if placed.closes.contains(&w.slot) {
-                w.is_open = false;
-                answered.extend(w.held.take().map(|_| w.slot));
-            }
-        }
-        for (node, to) in &placed.to {
-            let slot = match to {
-                To::Window(slot) => *slot,
-                To::Own => OWN_WINDOW,
-                To::New => {
-                    t.last_slot += 1;
-                    let handle = make(&program, t.last_slot);
-                    t.windows.push(Window { slot: t.last_slot, handle, node: None, draws: NOWHERE, id: None, is_open: false, is_others_dialog: false, held: None, used: 0 });
-                    t.last_slot
-                }
-            };
-            t.uses += 1;
-            let uses = t.uses;
-            let w = t.get(slot).expect("in the table");
-            if w.node != Some(*node) {
-                // What its close was held for: the app has put something else in it.
-                answered.extend(w.held.take().map(|_| slot));
-            }
-            if !std::mem::replace(&mut w.is_open, true) {
-                // The one opened last is in front.
-                w.used = uses;
-                opened.push(slot);
-            }
-            (w.node, w.id, w.is_others_dialog) = (Some(*node), id_of(node), dialogs.contains(node));
-        }
-        closes = placed.closes;
-        changed = t.redraw(!asked.is_empty());
-        let first = asked.first().map(|(node, _)| *node);
-        let was_first = std::mem::replace(&mut t.first, first);
-        if was_first != first && first.is_some_and(|node| program.tree().drawn_in(node).nth(1).is_some()) {
-            batch.touched.extend(was_first.into_iter().chain(first));
-        }
-        after = t.drawing();
-    }
+    let Moves { before, after, changed, opened, answered, closes, touched } = moves;
     for slot in answered {
         crate::trace_window("close-answered", &format!(r#""open":{}"#, is_open(slot)));
     }
@@ -374,7 +527,10 @@ pub(crate) fn after_batch(h: &mut Host, mut batch: Left) {
         opens(h, slot);
     }
 
-    let (effects, touched) = (std::mem::take(&mut batch.effects), std::mem::take(&mut batch.touched));
+    let effects = std::mem::take(&mut batch.effects);
+    // One that stays is drawn as it is.
+    let stays: Vec<NodeId> = program.tree().left().to_vec();
+    let touched = std::mem::take(&mut batch.touched).into_iter().filter(|root| !stays.contains(root)).chain(touched).collect();
     let (mut shares, undrawn) = share_out(effects, touched, changed, &before, &after);
     for slot in &closes {
         shares.entry(*slot).or_default().closes = of_slot(*slot).map(Drawer::Window);
@@ -731,6 +887,23 @@ mod tests {
         let one = [open(0, Some(5), BROWSER)];
         assert_eq!(place(&one, &[(9, BROWSER), (5, BROWSER)], false), Placed { to: vec![(5, To::Window(0))], closes: vec![], seconds: vec![9] });
         assert_eq!(place(&[open(0, None, None)], &[(5, None), (9, None)], false), Placed { to: vec![(5, To::Window(0))], closes: vec![], seconds: vec![9] });
+    }
+
+    #[test]
+    fn a_window_stays_for_the_one_in_its_place() {
+        let all = |_| true;
+        assert_eq!(stays(&[0], &[1], all, &[]), vec![(0, Some(1))]);
+        // With none in its place, or with nothing of it on the screen, it goes at once.
+        assert_eq!(stays(&[0], &[], all, &[]), vec![(0, None)]);
+        assert_eq!(stays(&[0], &[1], |_| false, &[]), vec![(0, None)]);
+        // Two for two, and what is over for the last.
+        assert_eq!(stays(&[0, 1, 2], &[3, 4], all, &[]), vec![(0, Some(3)), (1, Some(4)), (2, Some(4))]);
+        // The one it stays for is replaced before its first frame: it stays for that one's, or no longer.
+        let is_old = |slot| slot == 0;
+        assert_eq!(stays(&[1], &[2], is_old, &[(0, 1)]), vec![(1, None), (0, Some(2))]);
+        assert_eq!(stays(&[1], &[], is_old, &[(0, 1)]), vec![(1, None), (0, None)]);
+        // What becomes of the others is nothing to it.
+        assert_eq!(stays(&[5], &[6], all, &[(0, 1)]), vec![(5, Some(6))]);
     }
 
     #[test]

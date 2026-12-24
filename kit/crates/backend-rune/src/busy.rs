@@ -537,7 +537,7 @@ pub fn app_gone(why: &str) {
     if CLOSING.load(Ordering::Acquire) || GONE.swap(true, Ordering::AcqRel) {
         return;
     }
-    crate::unfinished::set(None);
+    crate::unfinished::set(None, None);
     let gone = json!({"event": "app-gone", "why": why, "at": now_ms()});
     if crate::first_content::is_unseen() {
         eprintln!("{gone}");
@@ -601,7 +601,7 @@ pub(crate) fn window_gone() {
 /// again. The work the app said it had under way goes with it, and the line says so.
 fn end_failed(error: &str) -> ! {
     let cut = if crate::unfinished::is_under_way() { ", and the work it had under way was cut short" } else { "" };
-    crate::unfinished::set(None);
+    crate::unfinished::set(None, None);
     // The launches still waiting for the app's code (T714).
     #[cfg(target_os = "linux")]
     crate::bus::app_loaded(false);

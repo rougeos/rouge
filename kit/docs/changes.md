@@ -59,6 +59,8 @@ Each entry says what changed, and one of:
   - A second `<Window>` was not drawn until now. It is, when it has an `id` that no open one has. Two without
     an `id` still count as one.
   - The page says what a view keeps and loses when it moves into a window of its own.
+  - One that a commit replaces by another stays on the screen until the other is there.
+  - `setUnfinishedWork` takes a `windowId`, when the work is one window's: the others then close at once.
   - A launch brings the window used last forward, as before. Choosing another, and bringing one forward from
     the app, come next.
   - The commands of each `<CommandWindow>` are kept by window: a second one's no longer replace the first's.
