@@ -1680,10 +1680,11 @@ impl Comp {
         // A key that is not a modifier is the person's last press, sent to
         // the focused client or to none (a VT switch, the launcher's key); a
         // system key is none (the volume says nothing of where the person is),
-        // nor is a key dropped while an app opens: it went nowhere.
+        // nor is a key dropped while an app opens: it went nowhere. Nor is
+        // any key under the lock, also one that goes to another terminal.
         // A modifier or a release names the press before it.
         let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
-        if pressed && modifier == Some(false) && (kept != Some(0) || is_launcher) {
+        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher) {
             self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), stroke);
             if let Some(c) = to {
                 self.activation.presses.sent(c, serial.into());

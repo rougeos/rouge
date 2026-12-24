@@ -1096,8 +1096,6 @@ impl Comp {
 
     /// The card taken back and the next frame drawn on it now, whole.
     fn take_screen(&mut self) -> Result<(), String> {
-        // Before that frame is made: whether it shows the desktop or the cover.
-        self.lock_on(crate::lock::Event::Front, "the session is in front");
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         // Activating re-reads the CRTC's state from the kernel (the console
         // may have changed it) and makes the next frame a full commit.
@@ -1116,7 +1114,13 @@ impl Comp {
             })
         });
         u.flip.taken(Instant::now());
-        let Some((modeset, kernel, ours)) = state else { return self.set_up_screen() };
+        let Some((modeset, kernel, ours)) = state else {
+            // Before the scene of its first commit is made. (If that fails, the
+            // permission to open is used up all the same, and the password is
+            // asked.)
+            self.lock_on(crate::lock::Event::Front, "the session is in front");
+            return self.set_up_screen();
+        };
         let kernel_state = if modeset {
             format!("differs from ours (its mode {}, ours {}): the first frame sets the mode", mode_name(&kernel), mode_name(&ours))
         } else {
@@ -1129,6 +1133,10 @@ impl Comp {
         // The shrink way's picture drawn whole at the first frame back,
         // as the screen's buffers are.
         u.shrink.reset();
+        // The card is ours. Before the frame is made: whether it shows the
+        // desktop or the cover.
+        self.lock_on(crate::lock::Event::Front, "the session is in front");
+        let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         u.active = true;
         if let Some(t) = u.flip_watchdog.take() {
             self.handle.remove(t);

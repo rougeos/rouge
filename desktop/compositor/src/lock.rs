@@ -384,9 +384,12 @@ impl Lock {
         })
     }
 
-    /// The frame of the scene made last is handed to the screen.
+    /// The frame of the scene made last is handed to the screen. One with
+    /// anything of the desktop ends what was seen now: an order that comes
+    /// before it is on the screen is not yet a locked screen.
     pub fn queued(&mut self) {
         self.queued = self.made;
+        self.seen &= self.queued;
     }
 
     /// The frame handed over last is on the screen.
@@ -706,6 +709,34 @@ mod tests {
         assert!(l.is_said());
         l.on(Event::Front, Instant::now(), SEC);
         assert!(!l.is_said());
+    }
+
+    #[test]
+    fn a_frame_of_the_desktop_on_its_way_is_no_locked_screen() {
+        for event in [Event::Order, Event::Sleep] {
+            let mut l = at(Stage::Open, Start::Locked);
+            let t0 = Instant::now();
+            l.on(Event::Sleep, t0, SEC);
+            l.prepare(1.0);
+            l.queued();
+            l.on_screen();
+            assert!(l.is_said());
+            // It opens, and a frame of that is handed over. (The stage began
+            // half its time ago: the cover is not whole.)
+            l.on(Event::Right, t0, SEC);
+            l.since = t0.checked_sub(OPENING / 2).unwrap();
+            l.prepare(1.0);
+            l.queued();
+            l.on(event, Instant::now(), SEC);
+            assert!(!l.is_said(), "that frame is still to come: {event:?}");
+            l.on_screen();
+            assert!(!l.is_said(), "and it is on the screen: {event:?}");
+            l.prepare(1.0);
+            l.queued();
+            assert!(!l.is_said(), "{event:?}");
+            l.on_screen();
+            assert!(l.is_said(), "{event:?}");
+        }
     }
 
     #[test]
