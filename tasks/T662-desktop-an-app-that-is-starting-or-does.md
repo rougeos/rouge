@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:40Z
+updated: 2026-12-24T03:53Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -145,3 +145,10 @@ What exists: the launch knows when it was asked and when the first window came, 
   - Both open choices stand: a second launch keeps the first one's number, and a program only just started, with its press unconfirmed, names nobody.
   - It lands with step 3 and the token's name in the tree after the seventh. Once the seventh is on main, main is merged into kit/t662-apps once and settled there; that tree's run judges x86_64.
   - Step 2 is merged into the three branches on top (kit/t662-system 9adfe4908, kit/t662-token-name 0e20189f2, kit/t662-hook 200d5c850). Two hosted jobs check the last two: gh-51502348058 and gh-51502371544.
+- 2026-12-24T03:53Z Steps 3 and 4 with step 2 merged in: both hosted jobs have passed their checks (arm64).
+  - kit/t662-token-name at 0e20189f2, with both proposed renderer patches (gh-51502348058): the module compiles, 34 app tests, and 205 checks of launch-token and launches, none failed.
+  - Four of launches are not judged: that machine gives a process no namespace of its own.
+  - launch-token.app-opening passes now that it expects both apps to be told of. With the naming taken out it read none, on the head before (gh-51494732574).
+  - kit/t662-hook at 200d5c850, which holds kit/t662-system (gh-51502371544): lock check, types, tests of five packages (372), and 397 checks of the system helper, none failed.
+  - The job is marked failed: its last command was a search for failures that found none. Every check in it ended with 0.
+  - Not run on these heads: Clippy (not in hosted jobs), the kit workflow, x86_64.

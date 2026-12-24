@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:02Z
+updated: 2026-12-24T04:52Z
 ---
 
 ## Goal
@@ -52,3 +52,10 @@ For each piece of work given to Sonnet, the log says what came back: how many re
 - 2026-12-24T03:30Z T276, stage 1 (Sonnet 5.6): a kernel rule in BPF, its loader, two units, an element, six image tests and a page: 1,300 lines, 120k tokens, 27 min after the study.
   - First reading: the shape accepted, two faults found by reading the kernel's source (a file of the system judged by the disk underneath it; the loader's own check never run, which the agent had said itself), and six small points. A second reading follows.
 - 2026-12-24T04:02Z Two more pieces read. T276's code by Sonnet, second reading: both faults and all six points repaired as asked, accepted (312k tokens in all, with its study 515k). T1136's trial by Sonnet: every limit but one proven on a machine; its sign-out measurement compared the wrong area of the screen, which it found and repaired itself.
+- 2026-12-24T04:17Z Sonnet 5.6, T1188 and T1176, whole: accepted after one repair, which my own reading found (a link in the place of a style file). One push, one full run, green the first time.
+  - Sonnet 5.6, T783 step 1 code: accepted at the first reading with two small points; the outside review found one of the two as well, and more on states left by a cut. Being checked.
+  - Sonnet 5.6, T276 stage 1: accepted at the second reading; thirteen points from the outside reviews, none of which refuses anything in the logging state.
+- 2026-12-24T04:43Z One more Opus piece to compare with: T516's second half (install, update, remove; 4,650 lines). Accepted for its first push at the first whole reading, with three small points. About 211,000 tokens in its last context.
+  - One more Sonnet piece begun: T1223 with T1228.
+- 2026-12-24T04:45Z T276's first stage (Sonnet): accepted at the third reading, all of it. Thirteen points came from the two outside readers and were all put in at the first try; one thing I had asked for myself was wrong, and the agent found that by trying it. About 199,000 tokens in its last context.
+- 2026-12-24T04:52Z T516's second half (Opus), after the reading: three small points, all in at the first try, and a narrowing of its own that was worth taking. About 268,000 tokens in its last context. It pushed before its last trial had ended, by reading an older result, and said so itself.

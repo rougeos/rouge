@@ -30,7 +30,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1216 check why entering the chosen folder in an Open or Save dialog can stall when the folder is available. Keep the checks for Back, selection and the final destination.
    - Protect documents saved through an app’s own dialog (T1082). On the arm64 image, gedit, KWrite and LibreOffice lost documents saved to a temporary Home even on normal exit. OS tried a private Home on disk in T1071. If the owner chooses it, include those files in storage totals (T802) and let people inspect and copy them out before erasing app data (T771).
    - In T1091 rebuild Files and check the other existing app bundles against the framework interface Kit now requires at launch (T427).
-   - T704 measured a 26% increase in the time to the first frame of Files on the image. In T1093 compare the two sets of 40 launches, locate the delay and check which launch changes the measurement covers.
+   - Keep measuring the first frame of Files separately from its first usable listing (T1093). T704 measured a 26% increase without a graphics card and 6% on the test PC with its card. The later image in T1110 measured increases of 2% and 3%, within the 10% limit.
 2. **Build the first read-only Files window in `apps/files/`.** Kit landed the root workspace and [generator](../kit/docs/making-an-app.md) in T244. Review the existing design with the owner before visual verification.
    - T483 reads actual directories and keeps a bounded local cache fresh. Measure cold opens, likely subfolders, the first click of a double click and warm opens after closing the last window. Treat pointer prediction as a candidate.
    - The owner approved [Browse Home](16-files-app.md#first-read-only-window) in T484 on 2026-12-22. Check the real read-only window against a generated Home, including names beginning with a dot, changes on disk and folders first in either sort direction. OS T493 covers standard folder names. Kit T521 and T523 cover filled icons, table contrast, padding and per-row icon color.
@@ -38,6 +38,8 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1015 keep the browser’s last chosen window size with its SQLite window key. Kit T565 reports a finished resize and fits the restored window to the available screen. Explicit close still retires that window.
    - T1013 and Kit T1001 limit the Open action in the read-only browser to folders. In T1105 check folder actions and file selection with a Linux assistive client. Add document actions when connecting the chooser in T644.
    - In T1112 make a single assistive Open enter an unselected folder. One Back should return to the original folder with the opened row selected. Keep the checks that discard callbacks from earlier visits.
+   - T1224 checks the row count and selection that Orca announces when entering a folder and going Back. Kit T1122 supplies the corrected count for tables with a header.
+   - With Kit in T1226 follow the stale count after opening a folder. The reader reported the three rows from Home in a folder with just one file.
    - **Resizable sidebar (T875, Kit T822).** Try the shared two-pane control in Files first. Keep the preferred width and hidden state with the window. A narrower window must not overwrite that preference. Try the divider with the keyboard and return focus to the folder when the sidebar closes.
    - T994 brings the shared filename and empty table controls from T861 and T871 into the T866 recovery design. Keep the revision and extension readable when two filenames start alike.
    - T526 checks that two Linux filenames that decode to the same text still have distinct rows and can each be opened and restored. In T722 keep typed names and saved byte keys distinct across restore, edits and opening a document.
@@ -68,6 +70,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1175 checks that Files stops before copying its own output. The destination or one of its children can move into the source after the first check. Include a child that Files has already finished and closed.
    - T1182 repeats that trial on disk with Kit’s T1164 operation. Check whether the open directory it returns can also prevent selecting a different folder after New Folder in T1177.
    - T1219 fills the destination partway through a folder copy. Check what remains when Retry encounters a file that already arrived.
+   - T1225 checks what speed and progress to show after retrying a failed file when the copy has yet to reach the next file in the folder.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.
@@ -80,6 +83,8 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T953 four views of 1,000 short transfers spent 506 ms rebuilding the list over the batch. In T955 reuse unchanged rows. Keep speed readings current and actions available as soon as the queue changes.
    - T799 keeps transfers in Files. In T856 restore a dedicated window for collapsed work when the last browser closes and offer to finish or stop safely on explicit Quit. T881 asks what Files should retain for reporting an interruption after a crash. Never replay a transfer automatically.
    - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
+   - T1227 measures how long a second folder waits behind a large one before Files names a window. Kit waits up to half a second for each answer.
+   - T1231 compares the Linux launch times with the Mac, where closing watches on large folders delayed the next request.
    - In T1211 keep the browser and outstanding requests alive if Files cannot save a visit to a folder another app asked it to open.
    - T1215 checks local folder visits, selection and history while the window database is full or another writer holds it. Check what stays open and whether the next action works.
    - In T1218 check that Search shows the text that filtered the list even after the database refused to clear a selection.
@@ -135,6 +140,8 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T891 opens the window database in the app’s own data folder (D513). Keep the existing state for the shipped ID and check a separate installation under a trial ID (Kit T883).
    - T903 follows a selection from the Linux Files entry point into that database. Measure the cost of checking item identity through Kit T794, including large selections. Keep ordinary launches fresh until the desktop supplies a window key (T423, T426).
    - In T1113 review how Kit’s proposed restart and Force Quit behavior (T426, T662) interacts with Files window keys, the background process and unfinished work.
+   - T1229 checks when Files names the initial window. Kit’s revised restore proposal reads its identity from the first frame. T1214 can supply it on a later frame.
+   - In T1232 bring two named browsers back in one render with generated folders. Keep their selection and size independent and leave unrequested rows alone. Coordinate the launch change with Kit T426 step 2.
    - Keep thumbnails across sign-outs in the app’s cache, excluded from history and backups (T682, D513). Use memory alone for real images until OS T756 and Kit T757 establish the excluded location. T759 verified that the window database can reopen without a usable cache. In T758, reusing 60 generated thumbnails helped at 5 ms of simulated decoding per image and cost time at zero delay. Ask Kit for checked pixels from one decode (T768) and measure real images before choosing the format or budget.
    - T934 measured first and repeat visits with the image helper. A large grid thumbnail used 36 times the pixels of a list thumbnail. In T938 measure what survives a return to the list after scrolling in the grid, then take the budget and sharing options to the owner.
    - Resolve thumbnail retention in T939 before enabling disk writes. Keep checking the original on every reuse, even if the thumbnail outlives it.
@@ -219,6 +226,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1220 prepares the list of grants to show for an offered or installed app. Omit only the two default style grants from that list. An app’s explicit request for the same file stays visible.
   - In T913, read the installed apps and their sources together. Keep the selected source through a refresh and request access details only for the open app page. Make it clear when a service failure leaves only an older answer.
   - T928 follows a catalog refresh that the person requests. Keep progress with its source, then check the local inventory again. A disconnected Store cannot tell whether the server stopped.
+  - In T1233 check whether pressing a Reload action left over from an earlier page can fetch details for a different app. A catalog refresh should end with local reads until the person chooses another page or requests the details again.
   - T931 checks installed apps and access on the development image. Exercise the Store controller with local reads only and compare it with the answers from OS T807.
   - T1156 found that omitting unreadable system apps could make an uncertain update look available. OS T1158 and Kit T1159 cover incomplete readings. OS T1142 covers the lab check.
   - T1162 follows an incomplete list through the Store. Keep known account apps and matching access details. Check that an app missing from the answer stays unconfirmed and that the Store offers no uncertain update or installation.

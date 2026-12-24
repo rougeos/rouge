@@ -2,10 +2,10 @@
 id: T1198
 title: Open a file after a delayed check without taking focus from a later press
 status: queued
-owner: unassigned
+owner: t1191-launch-token
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T03:10Z
+updated: 2026-12-24T04:08Z
 parent: T1191
 ---
 
@@ -21,3 +21,7 @@ Agree on a public way to open a checked document without taking focus from an un
 
 - [ ] Show how Files should retain the initiating action or forgo foreground activation after the wait. Verify the documented behavior with a later key in the same app, a change of window and a normal immediate request.
 - [ ] Tell Apps what it can use for Open and Open With. Leave file identity checks and the choice of Quick Look controls in Files.
+
+## Log
+
+- 2026-12-24T04:08Z assigned: t1191-launch-token
