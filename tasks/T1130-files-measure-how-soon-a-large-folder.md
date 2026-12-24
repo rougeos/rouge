@@ -5,7 +5,7 @@ status: in-progress
 owner: Files listing agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:25Z
+updated: 2026-12-24T00:29Z
 parent: T775
 ---
 
@@ -19,7 +19,7 @@ Try the data path for this operation independently of how a view remembers its s
 
 - [x] Compare existing entry facts and the authoritative source of file size and modification time. Respect original filename keys, unknown values and directory grouping. Keep scope separate from the storage decision in T637.
 - [x] Measure a generated large listing. Record time to first rows and to a complete sort, work per entry, cache and invalidation costs. Check a changed item, two names that look alike, and a selection followed through the sort.
-- [ ] Recommend the smallest change that exposes the information without holding up opening a folder. Report any missing support to the relevant team and schedule the interface in a separate design round.
+- [x] Recommend the smallest change that exposes the information without holding up opening a folder. Report any missing support to the relevant team and schedule the interface in a separate design round.
 
 ## Log
 
@@ -34,3 +34,12 @@ Try the data path for this operation independently of how a view remembers its s
   - All five edits delivered watch events with the same folder stamp, same listing and no subscriber notification. Checking one exact item and sorting matched a full reread, median 9.29 vs 105.99 ms after the ordinary watch refresh.
   - Sort work on the main thread reached 29.12 ms. Trying the sort on the same worker.
 - 2026-12-24T00:25Z checked: Measure a generated large listing. Record time to first rows and to a complete sort, work per entry, cache and invalidation costs. Check a changed item, two names that look alike, and a selection followed through the sort.
+- 2026-12-24T00:27Z On the same cached 12,000 rows, 12 alternating pairs gave identical Modified orders. Moving the sort to the scan worker used 0.22 ms of main-thread CPU at the median, compared with 5.84 ms on the main thread.
+  - Wall time varied widely. A slow lookup can delay the worker. Give up on stale replies at once and check for cancellation between individual entries.
+  - Recommend a separate facts cache for active views. Kit identity and stored view choices can stay unchanged. Apps has the proposal for a separate design round.
+- 2026-12-24T00:28Z The scratch report includes the repeat commands and raw samples. Each large scan made 12,000 no-follow calls and shared the two values. A retained facts table and one order took 252,000 bytes of array payload.
+  - Both similar numeric names and the in-memory byte-name collision retained distinct keys. The changed item followed its order through five edits. All generated folders were removed.
+  - These are controller measurements on a warm Mac filesystem. Visible frames, Linux, persistence and design review are separate.
+- 2026-12-24T00:29Z Reviewed the paired measurements. Keep the existing Name listing usable and fetch dates and sizes together when needed. Five in-place edits showed why an unchanged folder stamp is insufficient. Track changes to the individual item when its key is known.
+  - The separate List design is scheduled in T1133. No missing Kit or OS capability was identified for this trial.
+- 2026-12-24T00:29Z checked: Recommend the smallest change that exposes the information without holding up opening a folder. Report any missing support to the relevant team and schedule the interface in a separate design round.
