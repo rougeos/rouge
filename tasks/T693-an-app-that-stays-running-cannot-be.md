@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:12Z
+updated: 2026-12-24T01:39Z
 blocked: ten starts and quits of Files in a row on an image that holds it (the base system's side, at its next pin)
 ---
 
@@ -53,3 +53,9 @@ A person gets there by quitting and opening Files four times in a minute, or aft
 - 2026-12-24T01:12Z On the test PC, with the image that holds the change: 80 clean stops and starts of Files in a row, every one opened a window, no wait.
   - A press while Files closes: 6 of 6 opened.
   - A press within about a second after a crash is lost, 7 of 7, when sent straight over the bus: the dying program keeps its name until its memory is written out, and takes the call with it. Sent to the desktop's coordinator with two ways out.
+- 2026-12-24T01:35Z The press right after a crash, begun on kit/t693-dying-owner: first a trial on a hosted runner of what the kernel shows of a program while its memory is written out.
+- 2026-12-24T01:39Z A press right after a crash: written on kit/t693-dying-owner 75bfe756e, being checked in gh-51484308561 (the opener's tests three times, the launches and lifetime parts, and once with the look taken out).
+  - Before it sends, the opener looks at the process that holds the app's name. The kernel says when that process's memory is being written out or let go, and from then on none of its code runs. To such a one nothing is sent; the opener waits until it is gone, 10 s at most, and has the app started.
+  - How it is known that the first press was not handled: there is no first. A press is sent once, to the next process. The unit's state was not used: it cannot tell an app that crashed before the press from one that the press crashed.
+  - Known limit: a crash in the moment between the look and the call is answered "not known", as today, and nothing is sent again.
+  - Measured on two hosted runners, which write a crashed program out through the same service as our image: that state covers the whole time from the crash until the name is free, 0.4 to 0.5 s for a program of 300 MB and 1.9 to 3.4 s for one of 1.5 GB.

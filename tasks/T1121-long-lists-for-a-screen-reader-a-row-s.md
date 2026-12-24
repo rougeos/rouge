@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:24Z
+updated: 2026-12-24T01:43Z
 ---
 
 ## Goal
@@ -36,11 +36,11 @@ The plain arrow keys do go on past the edge: they move the selection, and the li
 
 ## Done when
 
-- [ ] A log entry or a page says what each platform's reader needs from a long list, with the public guidance of both, before any code.
+- [x] A log entry or a page says what each platform's reader needs from a long list, with the public guidance of both, before any code.
 - [ ] On macOS and on Linux a row says its true place and the list's true size, in a list, a table and a sidebar longer than its view.
 - [ ] A reader's own step past the last row in view scrolls the list and comes to the next row, up to the last, and back up to the first.
-- [ ] The template list of 12,000 rows does not send its rows to anybody: the number of rows told to a reader is measured, before and after.
-- [ ] With no reader there is no more work done than before, counted.
+- [x] The template list of 12,000 rows does not send its rows to anybody: the number of rows told to a reader is measured, before and after.
+- [x] With no reader there is no more work done than before, counted.
 
 ## Log
 
@@ -107,3 +107,21 @@ The plain arrow keys do go on past the edge: they move the selection, and the li
   - With a reader: 978 elements visited at the start, 3,147 after the 120 scrolls; 52 more places asked.
   - A second finding, from a window of my own on the macOS test VM: VoiceOver's command for a table's headers answers "No header available" unless the header is a group, as in the Mac's own table. As a group it is found: "In headers". Ours is a group now, in the same patch.
   - Both are merged into the second piece (58f8548d5). Running: both pieces on Linux with the count again (gh-51482081293).
+- 2026-12-24T01:29Z macOS trial 2 is read (51478726857, on 96a95ca0d): 56 PASS, 0 FAIL, 1 KNOWN (T621, older).
+  - The list as an outline, walked as VoiceOver's cursor goes: all 12,000 rows down to Row 12000 and all the way back to Row 1. At most 26 rows were told at any moment.
+  - A step takes 23 ms on the way down and 31 ms on the way up. The way up is slower, and I do not know why yet.
+  - Its rows hold nothing and have no words for their role, so the name alone is said.
+  - It still had the table's header as a row. Trial 3 has the header as a group and is started.
+- 2026-12-24T01:33Z Heard on the macOS test VM with trial 2's module: the long list, as an outline.
+  - Stepping into it says "In Long list, table, Row 3 of 12,000 Row 3, Row 3". Each step after it says the row's name alone: "Row 4", "Row 5".
+  - VoiceOver's own cursor went from Row 3 to Row 27, past the last row in view (Row 17), and back up to Row 5. The list scrolled with it both ways.
+  - The place is said on stepping in, not at each row, as in the Mac's own table. On stepping in, the row's name is said twice: once as the selected row, once as the row the cursor is on.
+- 2026-12-24T01:41Z Both pieces on Linux are read (gh-51482081293, on 58f8548d5, all three patches).
+  - The reader checks, tables, menus over a table and the main part: 225 PASS, 0 FAIL. The core's unit tests pass (369, 3, 23, 11).
+  - What is done while nothing reads, counted again over 120 scrolls: nothing. No element visited, no row looked up, no place asked, and the sidebar's records are no longer gone through.
+  - With a reader: at most 28 of the list's 12,000 rows are told.
+  - A difference to know: stepping into a table or a sidebar VoiceOver says "selected" after the row. In a list it does not, since the row holds nothing. Passing over a selected row says it in none of the three, and not in an AXList before either (each tried in my own window).
+- 2026-12-24T01:41Z checked: A log entry or a page says what each platform's reader needs from a long list, with the public guidance of both, before any code.
+- 2026-12-24T01:41Z checked: With no reader there is no more work done than before, counted.
+- 2026-12-24T01:43Z The number of rows told on macOS, before the patches and after, in the same window with 17 rows in view: list 19 and 19, table 19 with its header and 19, sidebar 17 and 17. No row more is told than before. On the way through the whole list it is at most 26.
+- 2026-12-24T01:43Z checked: The template list of 12,000 rows does not send its rows to anybody: the number of rows told to a reader is measured, before and after.

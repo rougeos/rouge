@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:23Z
+updated: 2026-12-24T01:42Z
 blocked: The coordinator reads the design page before any code is written
 parent: T340
 ---
@@ -56,3 +56,8 @@ The rule is the owner's (D241): "Yes, while the app's window can be seen. The me
 - 2026-12-24T01:01Z blocked: The coordinator reads the design page before any code is written
 - 2026-12-24T01:22Z The design page (desktop/portal/docs/screen-on.md on kit/t1119-portal-awake) is read and accepted by the coordinator, with one addition: what happens when the compositor restarts while requests are open. The older bus name stays out for now, the coordinator's decision. The question on music and sleep waits until something puts the machine to sleep by itself.
 - 2026-12-24T01:23Z started: The coordinator read the design page (4919c6b85): build it as written. The older name stays out. To add: what happens when the compositor restarts while requests are open. T761 comes first.
+- 2026-12-24T01:42Z The first cut of the code is written, on kit/t1119-portal-awake (154e14c12)
+  - The compositor: a small protocol of ours, rouge_awake_v1, by which the portal's service names the apps that ask. It counts while any window of that app is seen, with the same list and the same stop as before. Not offered to apps in a sandbox.
+  - The service: takes a request at once, follows the app's own connection to the bus, and ends the request with it. An app that is gone before its request arrives is found gone.
+  - When the compositor goes, the requests stay: the service connects again while an app asks, and says its list again. Its name is asked of the person's service manager each time, for the service may be older than the session.
+  - The service builds, its clippy is clean and its unit tests pass (first cut). The checks of both parts run now, for the first time. Not yet ready for the outside readers.

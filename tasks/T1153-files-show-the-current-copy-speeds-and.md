@@ -5,7 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:33Z
+updated: 2026-12-24T01:43Z
+blocked: Waiting for T797 design review before native window and queue verification in T856.
 parent: T797
 ---
 
@@ -17,8 +18,8 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 
 ## Done when
 
-- [ ] Show how the last window stays open for unresolved work. Keep the controls for returning an individual transfer to the group. Use the shared meter for the full queue and each visible group, including an empty copy.
-- [ ] Keep the source name distinct from the proposed and final destinations in Keep Both. Draw the result at the usual and narrow sizes and review it in T797.
+- [x] Show how the last window stays open for unresolved work. Keep the controls for returning an individual transfer to the group. Use the shared meter for the full queue and each visible group, including an empty copy.
+- [x] Keep the source name distinct from the proposed and final destinations in Keep Both. Draw the result at the usual and narrow sizes and review it in T797.
 - [ ] After the owner approves, verify with the native windows and live queue under T856. Check keyboard, close and stop paths and Linux on both architectures before landing.
 
 ## Log
@@ -26,3 +27,13 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 - 2026-12-24T01:31Z started
 - 2026-12-24T01:31Z Comparing the existing simulated transfer design with the current Files queue and Kit window controls. Keeping the registered trial unchanged.
 - 2026-12-24T01:33Z The design branch uses the current Files sources and the existing Kit window controls. Matched an available local host. Kit T804 needs only its progress bar source and one export in this worktree.
+- 2026-12-24T01:37Z The first 1× light and dark drawings reused the matched host under the Apps lock. The copy rates are 123.5 and 41 MB/s. The all-job strip and the group show 164.5 MB/s, including one active empty copy with no speed label. Correcting the short byte unit in that row.
+- 2026-12-24T01:39Z The original and proposed names are separate in each conflict. Keep Both updates only the destination and the simulated Documents listing. The normal frame drew in 1.8 seconds. The following minute had 0 to 6% CPU idle, so the remaining offscreen drawings are waiting without a lock.
+- 2026-12-24T01:41Z Drew nine states at 1× in both appearances, including the last browser closed, a detached move and Keep Both. With both Show All and Collapse present, the group subtitle dropped the speed unit. The count now moves to the title in that arrangement. Repeating these drawings when memory pressure clears.
+- 2026-12-24T01:42Z The revised 1× set drew nine states in light and dark in 5.0 seconds. With the archive separate, the toolbar now shows 123.5 MB/s, the separate move shows 41 MB/s and the strip shows 164.5 MB/s. The retained PDF names both the original and the final Documents destination.
+  - With no browser, unresolved transfers have dimmed close and minimize controls. Rejoin remains available. A detached frame still overlaps the group at the compact size. These are simulated starting states only, awaiting design review.
+- 2026-12-24T01:42Z checked: Show how the last window stays open for unresolved work. Keep the controls for returning an individual transfer to the group. Use the shared meter for the full queue and each visible group, including an empty copy.
+- 2026-12-24T01:42Z blocked: Waiting for Apps review of the separate design and the T797 handoff. Native checks follow design approval.
+- 2026-12-24T01:43Z Reviewed the normal and compact frames, including a completed Keep Both copy, at 6c1aa5d18. Registered three examples in T797. The local Kit T804 progress bar overlay is separate from the signed Apps change.
+- 2026-12-24T01:43Z checked: Keep the source name distinct from the proposed and final destinations in Keep Both. Draw the result at the usual and narrow sizes and review it in T797.
+- 2026-12-24T01:43Z blocked: Waiting for T797 design review before native window and queue verification in T856.
