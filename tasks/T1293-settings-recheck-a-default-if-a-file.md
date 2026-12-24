@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:54Z
+updated: 2026-12-24T06:56Z
+blocked: Awaiting both Linux results and landing with Kit.
 parent: T645
 ---
 
@@ -17,7 +18,7 @@ Reconcile this discrepancy in the existing controller without making a preferenc
 
 ## Done when
 
-- [ ] Retire the stale choice before it can be pressed. Keep the selected type and the full list consistent after the new reading or a failed refresh. Cover changed, missing and unchanged viewers, filtering, a change of page and an overlapping save. No loop or automatic preference writes.
+- [x] Retire the stale choice before it can be pressed. Keep the selected type and the full list consistent after the new reading or a failed refresh. Cover changed, missing and unchanged viewers, filtering, a change of page and an overlapping save. No loop or automatic preference writes.
 - [ ] Verify the current controller against the original failure and the previous Settings cases with generated replies. Hand off the reviewed change for the shared Kit checks on both Linux targets before landing.
 
 ## Log
@@ -26,3 +27,9 @@ Reconcile this discrepancy in the existing controller without making a preferenc
 - 2026-12-24T06:53Z Comparing an alias lookup against the complete canonical row, including viewers, names and the effective default. A mismatch should hide the offer until one new list arrives. The tests will use a hidden selection and a held writer, without changing the visible design.
 - 2026-12-24T06:54Z Four focused cases failed before the fix. A viewer replacement with the same ID, a change of default source, a missing viewer and a refresh during a save all left the old list in place.
   - With the controller change, all 38 Settings checks passed, including the 21 invitation and writer cases. Strict types, controller structure and whitespace passed. Rechecking the original PNG trace separately.
+- 2026-12-24T06:55Z The original PNG trace now retires the earlier offer, issues one full list read and presents PairSystem before a fresh explicit save. No preference call occurred during reconciliation. In a separate trace, a PDF selection in the same turn as a delayed alias answer stayed on PDF without another read.
+  - The two-file candidate on kit/t1293-settings-alias is ready for coordinator review. Run bash build/t1293/replay and bash build/t1293/replay png. The 38 local tests passed. Shared Linux checks remain with the coordinator and T1290 still covers changes after the last reading.
+- 2026-12-24T06:55Z checked: Retire the stale choice before it can be pressed. Keep the selected type and the full list consistent after the new reading or a failed refresh. Cover changed, missing and unchanged viewers, filtering, a change of page and an overlapping save. No loop or automatic preference writes.
+- 2026-12-24T06:56Z Reviewed and signed 85c443638. Matched the patch and verified its signature. Reran the 38 Settings tests, types, controller structure and PNG trace. The old name disappeared before another press and a PDF selection made while waiting was preserved.
+  - Kit has the change for a shared Linux run. A replacement after the latest read still needs T1290.
+- 2026-12-24T06:56Z blocked: Awaiting both Linux results and landing with Kit.
