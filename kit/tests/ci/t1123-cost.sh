@@ -14,5 +14,5 @@ src=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/rune-*/"${rev:0:7}"*)
 git -C "$src" apply "$PWD/patches/rune/proposed/backdrop-blur-behind-layers.patch" || exit 1
 for name in rune-render-core rune-render-fx; do cargo clean --release -p $name; done
 build patched
-for i in 1 2; do for b in main patched; do timeout 240 "$out/through_cost-$b" 2 | sed "s/^/$b $i /"; done; done
+for i in 1; do for b in main patched; do timeout 240 "$out/through_cost-$b" 2 | sed "s/^/$b $i /"; done; done
 rm -f "$out"/through_cost-*

@@ -11,6 +11,8 @@ opacity means, at every pixel. A tilted or a stretched one has no such picture b
 middle of the panel, the stripes must be as faint as they are at rest.
 
 - `blur-layers.painter`: the window is drawn by the GPU painter.
+- `blur-layers.rest`: at rest the panel is blurred, without which the others say nothing. On macOS
+  the system's Reduce Transparency turns every blur off: the workflow's job turns that off first.
 - `blur-layers.fade`: at half opacity, every pixel is halfway between without and at rest.
 - `blur-layers.within`: a fading group in a fading group (a quarter in all).
 - `blur-layers.over`: a fading panel over another fading panel, which it blurs as it stands.
@@ -90,6 +92,8 @@ def main():
         a.stop()
     check("blur-layers.painter", on in ("gpu", "gpu-software"), {"drawn on": on})
     for page, found in pages.items():
+        seen = {name: stripes(found[f"{name}-rest"]) for name in ("within", "over", "tilt", "stretch")}
+        check(f"blur-layers.rest.{page}", max(seen.values()) <= NEAR, seen)
         for name, share in (("fade", 0.5), ("within", 0.25), ("over", 0.5)):
             seen = between(found[f"{name}-without"], found[f"{name}-rest"], found[f"{name}-held"], share)
             check(f"blur-layers.{name}.{page}", seen["pixels off"] == 0, seen)

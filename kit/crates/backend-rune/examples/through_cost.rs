@@ -4,7 +4,7 @@
 //!   through_cost [ROUNDS]
 //!
 //! The window is a blurred sheet with a white content over most of it. `plain`: without its blur.
-//! `rest`: at rest. `fade`: at half opacity. `tilt`: turned by 2 degrees. For each, in a process of
+//! `rest`: at rest. `fade`: in a group at half opacity. `tilt`: in a group turned by 2 degrees. For each, in a process of
 //! its own, one JSON line: the first frame (its pipelines made in it), the later ones on the CPU
 //! (prepare and encode), on the GPU (24 frames in one submission, from submit to done), the draws and
 //! passes of a frame, and the bytes the renderer holds.
@@ -23,14 +23,16 @@ fn view(s: &Desk, _: &mut Cx<Desk>) -> El {
         .children((0..10).map(|r| row().w_full().gap(30.0).children((0..15).map(move |c| square(r * 15 + c)))));
     let lines = (0..24).map(|i| el().size(300.0 + ((i * 53 + s.tick) % 400) as f32, 12.0).radius(4.0).fill(oklch(0.6, 0.0, 0.0)));
     let content = col().pin(Some(220.0), Some(8.0), Some(8.0), Some(8.0)).radius(10.0).fill(Color::WHITE).px(16.0).py(16.0).gap(18.0).children(lines);
-    let mut sheet = el().pin(Some(120.0), Some(50.0), None, None).size(1200.0, 800.0).radius(16.0).fill(Color::WHITE.alpha(0.55)).child(content);
+    let mut sheet = el().size(1200.0, 800.0).radius(16.0).fill(Color::WHITE.alpha(0.55)).child(content);
     if s.how != "plain" {
         sheet = sheet.backdrop_blur(rune::BackdropBlur::new(30.0).saturate(2.4));
     }
-    sheet = match s.how {
-        "fade" => sheet.opacity(0.5),
-        "tilt" => sheet.rotate_x(-0.035).perspective(2400.0),
-        _ => sheet,
+    // Around the sheet, as a window's motion is: a sheet that fades itself was always blurred.
+    let around = el().pin(Some(120.0), Some(50.0), None, None).size(1200.0, 800.0).child(sheet);
+    let sheet = match s.how {
+        "fade" => around.opacity(0.5),
+        "tilt" => around.rotate_x(-0.035).perspective(2400.0),
+        _ => around,
     };
     el().w_full().h_full().fill(oklch(0.8, 0.08, 250.0)).child(wallpaper).child(sheet)
 }
