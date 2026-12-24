@@ -337,17 +337,20 @@ def input_goes_to_its_window(s, at):
         heard[id] = [[e["id"], e["key"]] for e in s.events("key")[before:]]
     judge(f"{at}.keys", heard == {i: [[i, "z"]] for i in "ab"}, {"heard": heard}, s)
 
-    values = {}
+    values, places = {}, {}
     for id in "ab":
         s.focus(id)
-        s.click(id, f"field-{id}")
-        wait_for(lambda: "focused" in (find(s.tree(id), f"field-{id}") or {}).get("states", []), 3, 0.02)
+        s.click(id, "field")
+        wait_for(lambda: "focused" in (find(s.tree(id), "field") or {}).get("states", []), 3, 0.02)
         for _ in range(1 if id == "a" else 2):
             s.side.key("k")
-        wait_for(lambda: s.said(id, f"field-{id}") in ("k", "kk"), 3, 0.05)
+        wait_for(lambda: s.said(id, "field") in ("k", "kk"), 3, 0.05)
         time.sleep(QUIET_S)
-        values[id] = [s.said(i, f"field-{i}") for i in "ab"]
+        values[id] = [s.said(i, "field") for i in "ab"]
+        places[id] = s.cmd("place", id=id).get("place")
     judge(f"{at}.field", values["a"][0] == "k" and values["b"] == ["k", "kk"] and len(s.events("key")) == 2, {"after": values}, s)
+    # Both fields have the same id: each window looks its own up.
+    judge(f"{at}.focus-place", all((places[i] or {}).get("rect") for i in "ab"), {"places": places}, s)
 
     s.focus("b")
     s.click("b", "press-b")
@@ -362,8 +365,8 @@ def input_goes_to_its_window(s, at):
 
 def menu(s, at):
     s.focus("b")
-    s.click("b", "menu-b")
-    is_open = lambda id: find(s.tree(id), "menu-b-menu") is not None
+    s.click("b", "menu")
+    is_open = lambda id: find(s.tree(id), "menu-menu") is not None
     opened = wait_for(lambda: is_open("b"), 3, 0.05)
     in_a = is_open("a")
     # The popup's parent, to the display server, is the surface of the toplevel called "Window b".
@@ -441,7 +444,7 @@ def closes(s, at):
     s.set("a", "b")
     s.rest("a", "b")
     b = s.window("b")
-    judge(f"{at}.again", b and b["id"] != was and b["size"] == SIZES["b"] and s.said("b", "line-b") == "b at 0" and s.said("b", "field-b") != "kk",
+    judge(f"{at}.again", b and b["id"] != was and b["size"] == SIZES["b"] and s.said("b", "line-b") == "b at 0" and s.said("b", "field") != "kk",
           {"window": b, "line": s.said("b", "line-b")}, s)
 
 
@@ -568,11 +571,11 @@ def signals(work, side):
         time.sleep(QUIET_S)
         moved = told(n)
         n = len(told())
-        s.click("a", "menu-a")
-        opened = wait_for(lambda: find(s.tree("a"), "menu-a-menu"), 3, 0.05)
+        s.click("a", "menu")
+        opened = wait_for(lambda: find(s.tree("a"), "menu-menu"), 3, 0.05)
         time.sleep(QUIET_S)
         s.side.key("Escape")
-        wait_for(lambda: not find(s.tree("a"), "menu-a-menu"), 3, 0.05)
+        wait_for(lambda: not find(s.tree("a"), "menu-menu"), 3, 0.05)
         time.sleep(QUIET_S)
         judge(f"{at}.focus", sorted(moved) == [["a", "focus"], ["b", "blur"]] and opened and told(n) == [], {"moved": moved, "menu_opened": bool(opened), "with_a_menu": told(n)}, s)
 
@@ -780,6 +783,18 @@ def comes_forward(work, side):
         judge_front("launch.too-slow", "e", ready and came and 350 <= took <= 1200, arrived)
         print(f"INFO {at}.launch.too-slow: the one used last after {took} ms", flush=True)
 
+        # Two at once, and one refused between them: each answer is its own launch's, the first's comes last.
+        for n in range(3):
+            time.sleep(0.6 if n else 0)  # A machine too slow for it: once more, after the last answer.
+            ready = away()
+            arrived, since = launch(f"first-{n}", to="a", after=450)
+            refused, _ = launch(f"between-{n}", to=False)
+            second, at_ = launch(f"second-{n}", to="b")
+            if at_ - since < 0.35:
+                break
+        came = wait_for(lambda: is_at("b"), 0.45 - (at_ - since), 0.01)
+        judge_front("launch.two-at-once", "a", ready and came and refused and second, arrived)
+
         s.cmd("set", ids=["a", "b"])
         wait_for(lambda: not s.window("e"), 3, 0.02)
         s.focus("b")
@@ -855,6 +870,17 @@ def plain(work, side):
         s.stop()
 
 
+def come_and_go(s, mb):
+    """Forty windows, each in the place of the one before: nothing is kept of them."""
+    after = []
+    for n in range(50):
+        s.set("b", f"x{n}")
+        if n in (9, 49):
+            time.sleep(QUIET_S)
+            after.append(mb())
+    judge("several.sway.come-and-go", after[1] - after[0] < 10, {"after_10_mb": after[0], "after_50_mb": after[1]}, s)
+
+
 def cost(work, side):
     """What a second and a third take, and what the first leaves, in an app of each kind."""
     seen = {}
@@ -874,6 +900,8 @@ def cost(work, side):
             s.opened("b", "c")
             time.sleep(1)
             seen[name] = {"mb": memory, "ms": ms, "first_closed_mb": mb()}
+            if name == "kept":
+                come_and_go(s, mb)
         finally:
             s.stop()
     # Room for a loaded runner: 25 ms and 1 to 11 MB a window were read there (docs/ci.md).

@@ -17,6 +17,7 @@
 //   {"cmd":"plan","of":"F"}            what a launch with a folder of the name F does: renders the windows
 //                                      "ids", and answers "to", "after" so many milliseconds
 //   {"cmd":"bring","id":"a"}           `bringForward`
+//   {"cmd":"place","id":"a"}           where the focus is in that window: "place", with none left out
 //   {"cmd":"state"}                    the names of the windows it renders
 //
 // What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
@@ -27,10 +28,10 @@
 import { appendFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename } from "node:path";
-import { useContext, useEffect, useLayoutEffect, useState, type FC } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { Button, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
 import {
-  addKeyListener, addWindowSignalListener, bringForward, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type WindowSize,
+  addKeyListener, addWindowSignalListener, bringForward, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type HostNode, type WindowSize,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -72,7 +73,7 @@ const Line = tiwi.text`
 //
 
 /** What the check changes from outside, by the window's name. */
-const fromSocket: { set: (ids: readonly string[]) => void; swap: (id: string) => void; fill: Record<string, () => void>; tick: Record<string, () => void>; title: Record<string, (to: string) => void>; fixed: Record<string, (to: boolean) => void> } = { set: () => {}, swap: () => {}, fill: {}, tick: {}, title: {}, fixed: {} };
+const fromSocket: { set: (ids: readonly string[]) => void; swap: (id: string) => void; fill: Record<string, () => void>; tick: Record<string, () => void>; title: Record<string, (to: string) => void>; fixed: Record<string, (to: boolean) => void>; place: Record<string, () => Promise<unknown>> } = { set: () => {}, swap: () => {}, fill: {}, tick: {}, title: {}, fixed: {}, place: {} };
 let rendered: readonly string[] = [];
 let heir: string | undefined;
 const blank = new Set<string>();
@@ -86,18 +87,21 @@ const Content: FC<ContentProps> = props => {
   const [presses, setPresses] = useState(0);
   const [ticks, setTicks] = useState(0);
   const surface = useContext(SurfaceContext);
+  const page = useRef<HostNode>(null);
   useEffect(() => addKeyListener(({ key }) => note({ event: "key", id, key }), surface), [id, surface]);
   // As its `<CommandWindow>` would.
   useLayoutEffect(() => native.publishCommands(() => ({ menus: [`Menus of ${id}`] }), surface), [id, surface]);
   useEffect(() => {
     fromSocket.tick[id] = () => setTicks((n) => n + 1);
+    fromSocket.place[id] = async () => page.current && (await native.focusPlace(page.current));
   }, [id]);
+  // The field and the menu have the same id in every window, as in an app with two of one kind.
   return (
-    <Page id={`page-${id}`}>
+    <Page ref={page} id={`page-${id}`}>
       <Line id={`line-${id}`}>{`${id} at ${ticks}`}</Line>
       <Button testID={`press-${id}`} onPress={() => { note({ event: "press", id }); setPresses((n) => n + 1); }}>{`pressed ${presses}`}</Button>
-      <TextInput testID={`field-${id}`} label={`Field of ${id}`} />
-      <Menu testID={`menu-${id}`} label={`Menu of ${id}`} entries={ENTRIES} onAction={(value) => note({ event: "menu", id, value })}
+      <TextInput testID="field" label={`Field of ${id}`} />
+      <Menu testID="menu" label={`Menu of ${id}`} entries={ENTRIES} onAction={(value) => note({ event: "menu", id, value })}
         trigger={<Button>Menu</Button>} />
     </Page>
   );
@@ -206,6 +210,8 @@ if (SOCK) {
       } else if (cmd === "heir") {
         heir = id;
         answer({});
+      } else if (cmd === "place") {
+        void fromSocket.place[id]!().then((place) => answer({ place }));
       } else if (cmd === "swap") {
         if (withNothing.length) answer({});
         else onceShown();
