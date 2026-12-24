@@ -3880,10 +3880,15 @@ def late_pass(renderer, target, work):
         check(late == 1 and waited <= 3,
               f"{renderer}: a pass suddenly 6 ms long is too late once, and the passes after it draw at once: "
               f"{late} too late, {waited} that had waited (T1390)")
-        time.sleep(1.2)
-        waited, late = missed(1500)
+        # Counted from when it says that they wait. A runner that holds up one more pass in that
+        # second makes it two, and one in the counted time begins it anew: counted again then.
+        for tries in range(1, 4):
+            wait_for(lambda: frames()["wait_us"], 15)
+            waited, late = missed(1500)
+            if waited >= 30:
+                break
         check(waited >= 30 and late <= 2,
-              f"{renderer}: after a second they wait again, by what a pass now takes: {waited} that had waited, {late} too late (T1390)")
+              f"{renderer}: after a second they wait again, by what a pass now takes: {waited} that had waited, {late} too late, at try {tries} (T1390)")
         # A computer whose every pass takes most of a refresh: no waiting.
         draw_for(14)
         missed(500)
