@@ -97,8 +97,8 @@ class Keyboard:
     def __init__(self):
         self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
-        # With a whole keyboard's keys, or the system does not take it for one.
-        for code in range(1, 128):
+        # With a whole keyboard's keys, or the system does not take it for one; not the power key (116).
+        for code in (*range(1, 112), COMMAND):
             fcntl.ioctl(self.fd, UI_SET_KEYBIT, code)
         fcntl.ioctl(self.fd, UI_DEV_SETUP, struct.pack("<4H80sI", 6, 0x1209, 0x0103, 1, OURS.encode(), 0))
         fcntl.ioctl(self.fd, UI_DEV_CREATE)
