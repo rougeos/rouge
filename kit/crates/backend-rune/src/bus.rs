@@ -2374,10 +2374,7 @@ impl Deferred {
             if gate.is_shut || is_unowned {
                 return false;
             }
-            if let Some(t) = token(&platform_data) {
-                crate::launches::keep_token(Some(t));
-            }
-            crate::launches::deliver(launch);
+            crate::launches::deliver(launch, token(&platform_data));
             true
         });
         let (reply, answer) = match judged {
@@ -2559,10 +2556,7 @@ impl Interface for Application {
         if let Some(answer) = self.closed(&gate, ctx) {
             return answer.result(&self.id);
         }
-        if let Some(t) = token(&platform_data) {
-            crate::launches::keep_token(Some(t));
-        }
-        crate::launches::deliver(launch);
+        crate::launches::deliver(launch, token(&platform_data));
         gate.has_given = true;
         // While the app's code loads, the reply is deferred, and answered once that is settled.
         let is_waiting = gate.code == Code::Loads && ctx.defer().map(|reply| gate.wait(reply)).is_some();

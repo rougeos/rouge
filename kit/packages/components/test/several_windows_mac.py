@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""An app of several windows on macOS (T820; the Linux checks are several_windows.py's, with the same
+app, test/app/severalWindows.tsx, which here ends with its last window). Each window has its title bar
+hidden, so its three buttons lie over its content and the inspect interface says where. Two windows, `a`
+the app's first and `b` opened after it; input is posted through the system (CGEvent,
+apps/tasks/test/macpointer.swift):
+
+- `os.mac.several.open`: each is on the screen at its own size, with buttons of its own.
+- `os.mac.several.buttons`: `b` that may not be closed has its close button off, and `a` all three on,
+  whichever of the two is in front; and once `b` may be closed, both have all three.
+- `os.mac.several.front`: `bringForward` puts `a` in front of `b`, and `b` in front of `a`.
+- `os.mac.several.own-first`: a press on `a`'s close button closes `a` alone, told of `a`. `b` stays, draws
+  what changes, and its close button goes off and on as before.
+- `os.mac.several.again`: `a` opened again is on the screen at its own size, with its buttons.
+- `os.mac.several.last`: a press on the close button of each, and the app ends with the last, with 0 and
+  `closing` `closed`.
+
+macOS only, with a display and a session that takes posted input (the workflow's macOS runner).
+
+    KIT_ADDON=… python3 packages/components/test/several_windows_mac.py   # after building the bundle
+
+Exit status: 1 with a failure, 2 when a check could not be judged, else 0."""
+import json, os, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.append(os.path.join(KIT, "tests", "conformance"))
+from verdicts import check, failures, not_judged, unjudged  # noqa: E402
+from kitapp import find, inspect_path, line_call  # noqa: E402
+
+CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
+NODE = os.environ.get("KIT_NODE", "node")
+BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
+POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+# As the app has them (severalWindows.tsx).
+SIZES = {"a": [420, 300], "b": [520, 360]}
+ALL, NO_CLOSE = [True, True, True], [False, True, True]
+
+
+def wait_for(f, timeout, step=0.02):
+    end = time.time() + timeout
+    while time.time() < end:
+        v = f()
+        if v:
+            return v
+        time.sleep(step)
+    return None
+
+
+class App:
+    def __init__(self, work, pointer):
+        # Relative to KIT, the app's folder too: macOS holds a socket's path to 104 bytes.
+        self.inspect, self.sock = (inspect_path(os.path.relpath(os.path.join(work, n), KIT)) for n in ("i.sock", "a.sock"))
+        self.err_path, self.out_path, self.pointer = os.path.join(work, "app.err"), os.path.join(work, "out.jsonl"), pointer
+        env = dict(os.environ, KIT_INSPECT=self.inspect, SEVERAL_SOCK=self.sock, SEVERAL_OUT=self.out_path, SEVERAL_IDS="a")
+        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "380x280", "--title-bar", "hidden"],
+                                  cwd=KIT, env=env, stdout=subprocess.DEVNULL, stderr=open(self.err_path, "w"))
+
+    def log(self):
+        return open(self.err_path, errors="replace").read()
+
+    def is_ready(self):
+        there = lambda: '"first-frame"' in self.log() and all(os.path.exists(os.path.join(KIT, s)) for s in (self.inspect, self.sock))
+        return wait_for(lambda: there() or self.p.poll() is not None, 30, 0.05) and self.p.poll() is None
+
+    def run(self, *a):
+        return subprocess.run([self.pointer, *map(str, a)], capture_output=True, text=True, timeout=30).stdout
+
+    def cmd(self, cmd, **more):
+        return line_call(self.sock, {"cmd": cmd, **more}, 10)
+
+    def asked(self, op, id):
+        r = line_call(self.inspect, {"op": op, "surface": id}, 30)
+        if "error" in r:
+            raise RuntimeError(f"{op} of {id}: {r['error']}")
+        return r["ok"]
+
+    def on_screen(self):
+        """Its windows on the screen, front to back: each by its name, told by its size, and its place."""
+        found = []
+        for line in self.run("own", self.p.pid).splitlines():
+            layer, x, y, w, h = (float(n) for n in line.split())
+            name = next((i for i, size in SIZES.items() if size == [w, h]), f"{w:.0f}x{h:.0f}")
+            if layer == 0:
+                found.append((name, x, y))
+        return found
+
+    def names(self):
+        return [name for name, _, _ in self.on_screen()]
+
+    def buttons(self, *ids):
+        return {id: self.asked("window", id)["buttons"] for id in ids}
+
+    def events(self, kind):
+        try:
+            return [e for e in map(json.loads, open(self.out_path)) if e["event"] == kind]
+        except OSError:
+            return []
+
+    def closed(self):
+        return [e["id"] for e in self.events("window-closed")]
+
+    def press_close(self, id):
+        """A press on the close button of the window in front, which is `id`; why not, when it can not be made."""
+        front = (self.on_screen() or [None])[0]
+        lights = sorted(self.asked("window", id)["controls"])
+        if not front or front[0] != id or len(lights) != 3:
+            return {"in front": front, "wanted": id, "buttons": lights}
+        x, y = front[1] + lights[0][0] + lights[0][2] / 2, front[2] + lights[0][1] + lights[0][3] / 2
+        top = self.run("top", x, y).strip()
+        if top != str(self.p.pid):
+            return {"at": [x, y], "pid there": top, "ours": self.p.pid}
+        self.run("click", x, y)
+        return None
+
+    def end(self):
+        self.p.terminate()
+        try:
+            self.p.wait(5)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+
+
+def judge(app):
+    at = "os.mac.several"
+    seen = lambda **more: {**more, "log": app.log()[-1500:]}
+    if not app.is_ready():
+        check(f"{at}.open", False, seen(status=app.p.poll()))
+        return
+    app.cmd("set", ids=["a", "b"])
+    both = wait_for(lambda: sorted(app.names()) == ["a", "b"], 5)
+    places = {id: len(app.asked("window", id)["controls"]) for id in "ab"}
+    first = app.buttons("a", "b")
+    check(f"{at}.open", both and places == {"a": 3, "b": 3} and first == {"a": ALL, "b": ALL},
+          {"on_screen": app.on_screen(), "controls": places, "buttons": first})
+
+    fronts, held = {}, {}
+    app.cmd("fixed", id="b", to=True)
+    for id in "aba":
+        app.cmd("bring", id=id)
+        fronts[f"{len(fronts)} {id}"] = bool(wait_for(lambda: app.names()[:1] == [id], 5))
+        app.cmd("tick", id="b")
+        held[f"{len(held)} {id} in front"] = app.buttons("a", "b")
+    app.cmd("fixed", id="b", to=False)
+    freed = wait_for(lambda: app.buttons("a", "b") == {"a": ALL, "b": ALL}, 5)
+    check(f"{at}.buttons", all(v == {"a": ALL, "b": NO_CLOSE} for v in held.values()) and freed, {"b not closable": held, "freed": app.buttons("a", "b")})
+    check(f"{at}.front", all(fronts.values()), fronts)
+
+    # `a`, the app's first, is in front.
+    stopped = app.press_close("a")
+    gone = wait_for(lambda: app.names() == ["b"], 5)
+    if stopped or not (gone or app.closed()):
+        not_judged(f"{at}.own-first", "no press reached the window", {"stopped": stopped, "on_screen": app.on_screen()})
+        return
+    app.cmd("tick", id="b")
+    app.cmd("fixed", id="b", to=True)
+    off = wait_for(lambda: app.buttons("b") == {"b": NO_CLOSE}, 5)
+    app.cmd("fixed", id="b", to=False)
+    on = wait_for(lambda: app.buttons("b") == {"b": ALL}, 5)
+    check(f"{at}.own-first", gone and app.closed() == ["a"] and not app.events("closing") and off and on,
+          {"on_screen": app.on_screen(), "closed": app.closed(), "closing": app.events("closing"), "off": bool(off), "on": bool(on)})
+
+    app.cmd("set", ids=["a", "b"])
+    back = wait_for(lambda: sorted(app.names()) == ["a", "b"], 5)
+    check(f"{at}.again", back and app.buttons("a", "b") == {"a": ALL, "b": ALL}, {"on_screen": app.on_screen(), "buttons": app.buttons("a", "b")})
+
+    for id in "ab":
+        app.cmd("bring", id=id)
+        wait_for(lambda: app.names()[:1] == [id], 5)
+        stopped = stopped or app.press_close(id)
+        wait_for(lambda: app.p.poll() is not None or id not in app.names(), 5)
+    code = None if stopped else wait_for(lambda: app.p.poll() is not None, 5) and app.p.returncode
+    if stopped or (code is None and app.closed() == ["a"]):
+        not_judged(f"{at}.last", "no press reached the window", {"stopped": stopped, "closed": app.closed()})
+        return
+    reasons = [e["reason"] for e in app.events("closing")]
+    check(f"{at}.last", code == 0 and app.closed() == ["a", "a", "b"] and reasons == ["closed"], seen(status=code, closed=app.closed(), closing=reasons))
+
+
+def main():
+    if sys.platform != "darwin":
+        print("UNJUDGED os.mac.several: SKIPPED, macOS only", flush=True)
+        return 0
+    os.chdir(KIT)
+    os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="sm-", dir=os.path.join(KIT, "build")) as work:
+        pointer = os.path.join(work, "macpointer")
+        built = subprocess.run(["swiftc", "-O", "-o", pointer, POINTER_SRC], capture_output=True, text=True)
+        if built.returncode != 0:
+            check("os.mac.several.helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
+            return 1
+        app = App(work, pointer)
+        try:
+            judge(app)
+        finally:
+            app.end()
+    return 1 if failures else 2 if unjudged else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

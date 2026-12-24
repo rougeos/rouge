@@ -35,7 +35,7 @@ EXAMPLE = os.path.join(HERE, "app", "dist", "fileDialog.mjs")
 EXAMPLE_SIZE = (860, 560)
 # The one app that is asked for dialogs, by its id (crates/backend-rune/src/bus/dialogs.rs).
 FILES, ASKER = "com.rougeos.Files", "com.rougeos.test.Asker"
-KIT_SECTION = {"id": "com.rougeos.test.WindowParent", "runsWithoutWindow": True, "size": [420, 260], "titleBar": "hidden"}
+KIT_SECTION = {"id": "com.rougeos.test.WindowParent", "runsWithoutWindow": True, "opens": ["inode/directory"], "size": [420, 260], "titleBar": "hidden"}
 # Of the framework (crates/backend-rune/src/busy.rs) and of the fixture.
 LETS_GO_S, STUCK_S, LATER_S = 3.0, 6.0, 1.0
 ALONE = "a window is shown on its own"
@@ -464,23 +464,43 @@ def beside_its_own(work, session, asker):
                 ask(session.ctl, {"cmd": cmd, "x": window["x"] + x, "y": window["y"] + y})
             return bool(wait_for(lambda: next((w["focused"] for w in windows(session) if w["id"] == window["id"]), False), 5))
 
+        def launched(method, *args):
+            three = asker.window("three", (1200, 800))
+            before = click(by_title(session, "three"), 40, 40)
+            token = ask(session.ctl, {"cmd": "test_token"})["token"]
+            code = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", KIT_SECTION["id"], "--object-path", "/" + KIT_SECTION["id"].replace(".", "/"),
+                                   "--method", f"org.freedesktop.Application.{method}", *args, f"{{'activation-token': <'{token}'>}}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            came = wait_for(lambda: by_title(session, "Ordinary")["focused"], 5)
+            seen = {"then_another_app": before, "status": code.returncode, "has_it_now": [w["title"] for w in windows(session) if w["focused"]], "dialogs": pairs(session), "error": code.stderr[-200:]}
+            asker.close_window(three)
+            wait_for(lambda: not by_title(session, "three"), 5)
+            return before and code.returncode == 0 and bool(came) and seen["dialogs"] == BOTH, seen
+
         on_top = [w for w in dialogs(session) if w["title"] == "Open"][-1]
         used = click(on_top, on_top["width"] // 2, on_top["height"] - 40)
-        three = asker.window("three", (1200, 800))
-        before = click(by_title(session, "three"), 40, 40)
-        token = ask(session.ctl, {"cmd": "test_token"})["token"]
-        code = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", KIT_SECTION["id"], "--object-path", "/" + KIT_SECTION["id"].replace(".", "/"),
-                               "--method", "org.freedesktop.Application.Activate", f"{{'activation-token': <'{token}'>}}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        came = wait_for(lambda: by_title(session, "Ordinary")["focused"], 5)
-        check("window-parent.beside-its-own.launch", used and before and code.returncode == 0 and bool(came) and pairs(session) == BOTH,
-              {"a_dialog_was_used": used, "then_another_app": before, "status": code.returncode, "has_it_now": [w["title"] for w in windows(session) if w["focused"]], "dialogs": pairs(session), "error": code.stderr[-200:]})
-        asker.close_window(three)
+        ok, seen = launched("Activate")
+        check("window-parent.beside-its-own.launch", used and ok, {"a_dialog_was_used": used, **seen})
+        # With a folder it waits for the app's word, and this app says none. The dialog is under the ordinary
+        # window by now, so it is given the keyboard with no press.
+        ask(session.ctl, {"cmd": "test_focus", "id": on_top["id"]})
+        used = bool(wait_for(lambda: next(w["focused"] for w in windows(session) if w["id"] == on_top["id"]), 5))
+        ok, seen = launched("Open", f"['file://{work}']")
+        check("window-parent.beside-its-own.launch-with-a-folder", used and ok, {"a_dialog_was_used": used, **seen})
         own("wp-done")
         left = becomes_pairs([("two", True)])
         left = (left[0] and bool(wait_for(lambda: len(dialogs(session)) == 2, 5)), left[1])
         first, stays = by_title(session, "one"), ordinary()
         check("window-parent.beside-its-own.one-lets-go", left[0] and first["dialog"]["held_by"] is None and stays == alone,
               {"dialogs": left[1], "the_first": first["dialog"], "the_ordinary_one": stays})
+        # A window of the app's own stays for the one that a commit brings in its place; a dialog of another
+        # app's does not, however late that one has content.
+        own("wp-instead")
+        at = time.monotonic()
+        went = becomes_pairs([], 3)
+        after_s, before = time.monotonic() - at, by_title(session, "Instead")
+        shown = wait_for(lambda: by_title(session, "Instead"), LATER_S + 3)
+        check("window-parent.beside-its-own.goes-at-once", went[0] and after_s < 0.3 and not before and bool(shown),
+              {"after_s": round(after_s, 3), "dialogs": went[1], "the_other_was_there": bool(before), "and_came": bool(shown)})
     asker.close_window(one)
     asker.close_window(two)
 
