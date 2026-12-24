@@ -2978,7 +2978,8 @@ mod tests {
     /// the request's.
     #[test]
     fn a_request_that_reaches_no_bus_keeps_its_press() {
-        use kit_core::apps::{Disks, Folder, Owner, Places, Request, SETTINGS, open_settings};
+        use kit_core::apps::{Disks, Places, Request, SETTINGS, open_settings};
+        use kit_core::entries::{Folder, Owner};
         let root = std::env::temp_dir().join(format!("kit-press-{}", std::process::id()));
         let applications = root.join("applications");
         std::fs::create_dir_all(&applications).unwrap();
