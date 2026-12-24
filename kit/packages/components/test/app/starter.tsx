@@ -6,7 +6,7 @@
 // (`openFile`), Return in the field and the item of the menu on a secondary press on sw-area are as
 // sw-app. sw-more opens
 // a second window, whose button sw-closes starts that app and closes the window in the same turn;
-// sw-leaves starts that app and ends this one (`quit`) in the same turn.
+// sw-leaves starts that app and, once it has its answer, ends this one (`quit`).
 // What became of an app's start is a line on standard error ("shell-started: JSON").
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -75,8 +75,8 @@ const Starter: FC = () => {
     setHasMore(false);
   };
 
-  const startAndLeave = () => {
-    void startNamed();
+  const startAndLeave = async () => {
+    await startNamed();
     quit();
   };
 

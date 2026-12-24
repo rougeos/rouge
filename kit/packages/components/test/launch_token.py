@@ -46,8 +46,9 @@ only a token brings an app forward:
 - `launch-token.window-file`: `openFile` of a file whose app does not run and is found from the
   file's kind: its window comes to the front, and it was shown as opening by its name.
 - `launch-token.window-closes`: a button that starts the app and closes its own window, the other
-  one of the two staying; `.window-last`: a button that starts it and ends the other app, its only
-  window with it.
+  one of the two staying; `.window-last`: a button that starts it and, with the answer, ends the
+  other app, its only window with it. (An app that ends in the same turn as it asks starts nothing:
+  the request has not left it yet.)
 
 - `launch-token.log`: the compositor's log and the apps' hold no line with a token in it (the
   variable's name, or the text a second start was given).
@@ -486,15 +487,18 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         first = bus_owner(FIRST_TOO["id"])
         check("launch-token.window-first", s and s["focused"] and named() == before + 1, {"good_tokens": [before, named()], "window": s})
 
-        # Last of the window's cases: the other app ends with it.
+        # Last of the window's cases: the other app ends with it. Its window going would bring the one
+        # under it forward by itself, so the token is looked for too.
         ready = person_in_other()
         with open(named_app, "w") as f:
             f.write(APP["id"])
+        before, heard = named(), len(app.events("launch"))
         click(*in_other("sw-leaves"))
         gone = wait_for(lambda: all(w["id"] != theirs["id"] for w in windows()), 10, 0.02)
-        wait_for(lambda: state()["front"] == "app" and state()["keyboard"] == ["app"], 10, 0.02)
+        arrived = wait_for(lambda: len(app.events("launch")) > heard, 10, 0.02)
         time.sleep(STILL_S)
-        check("launch-token.window-last", ready and gone and state() == came, {"gone": gone, "state": state(), "wanted": came})
+        seen = {"gone": gone, "arrived": arrived, "good_tokens": [before, named()], "state": state(), "wanted": came}
+        check("launch-token.window-last", ready and gone and arrived and named() == before + 1 and state() == came, seen)
 
         # What each start was given, in turn: a command is given none, and asks for its own.
         wanted = [False] + [True] * (ROUNDS + 1) + [False, True] * COMMANDS + [False, True, True] + [True] * (ROUNDS + 3)
