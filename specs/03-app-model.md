@@ -21,6 +21,8 @@ Research date: 2026-12-10. Facts were checked on the web on that date and are ci
 
 **Decided (D21): every app the user installs is a Flatpak.** There is one way to install an app, and it is the store. Dev environments and agent environments are containers ([05](05-agent-runtime.md)); they are a different product surface, not a second app model (section 2).
 
+**Decided (D413, 2026-12-23): no program runs outside a sandbox except the system's own.** A downloaded AppImage or executable file does not start, and nothing is built to make one work. Not enforced yet: how is Q170.
+
 **Decided (D203, 2026-12-21): our own apps.** D21 covers what the user installs. The desktop's own pieces, Settings and Files ship in the OS image and are not Flatpaks; they are not installed, not in the store and not removable, and update with the OS. Such a system app runs as the user with no privilege of its own (anything privileged goes through a service that checks its caller), parses no content the user did not write inside its own process (a sandboxed helper does), and has the unit protections that cost nothing on by default (the base system's conditions, agreed 2026-12-19). Its folder is still `~/apps/<id>/`, and its data goes in `~/apps/<id>/data/`, the place a Flatpak app's data is put (section 4.4), so that an app keeps its data whichever way it ships; the app creates that folder itself at its first start. Most of our apps ship individually as signed Flatpaks from our registry (T118). They share a signed framework Flatpak with Node, the native module, launcher and fonts. The base system proposes its form, name, registry format and signing process (T245), using the image's Node element (T231).
 
 [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md) replaced the earlier installer-only plan for core Flatpaks. Section 4 describes the read-only copy in the image and updates in each account. Whether the store can ship this way depends on the permission trial (T288, Q212).
@@ -182,7 +184,9 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 | `cache` | `XDG_CACHE_HOME` |
 | `tmp` | `TMPDIR` and `/var/tmp` |
 
-`cache` and `tmp` are btrfs subvolumes, so history and backups leave them out. `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory. The apps of the image get the same folders in a second step.
+`cache` and `tmp` are btrfs subvolumes, so history and backups leave them out. `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
+
+An app of the image has `data`, `cache` and `tmp` there too, made and named to it by the image's launcher at each start; its settings and state stay the session's. It has no sandbox, so the folders are a convention and not a barrier. The rules for both kinds of app are in [os/docs/apps.md](../os/docs/apps.md#the-folders-of-an-app).
 
 ### 4.5 Host session XDG locations
 
@@ -190,7 +194,7 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 ### 4.6 Temporary files
 
-A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp`, which is its `tmp` folder and its `TMPDIR` (section 4.4). An app that runs as a plain program of the image gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when the app stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. Both are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
+A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp`, which is its `tmp` folder and its `TMPDIR` (section 4.4). An app of ours in the image has its `tmp` folder in `TMPDIR` (section 4.4). Any other program that runs as an app's service gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when it stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. `/tmp` and that folder are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
 
 ### 4.7 Installing and updating (D410)
 

@@ -87,6 +87,8 @@ test("each thing a row shows is sent when it changes, alone", async () => {
     [{ title: msg("empty", "Empty") }, "title", "Empty"],
     [{ subtitle: undefined }, "hasSubtitle", false],
     [{ icon: undefined }, "hasIcon", false],
+    [{ isIconFilled: true }, "isIconFilled", true],
+    [{ iconTone: "accent" }, "iconInk", "accent"],
     [{ accessory: 0 }, "accessory", "0"],
     [{ avatar: "QC" }, "avatar", "QC"],
     [{ badge: 2 }, "badge", "2"],
@@ -99,6 +101,22 @@ test("each thing a row shows is sent when it changes, alone", async () => {
     // And back.
     assert.deepEqual(keys(await sent({ items: notes() })), ["c"], JSON.stringify(change));
   }
+});
+
+test("an icon's ink is its row's or its own tone, by the selection", async () => {
+  const items = notes({ a: { iconTone: "accent" }, b: { iconTone: "secondary" }, c: { iconTone: "primary" }, d: { iconTone: "accent", isDisabled: true } });
+  for (const [props, inks] of [
+    [{ selected: [] }, ["accent", "secondary", "row", "row"]],
+    // On a gray fill (an accent list without the focus among them) its own tone; on the tint the row's
+    // ink, the tone again in an inactive window. The accent with the focus: test/row-icon-ink.mjs.
+    [{ selected: ["a", "b", "c"], look: "fill" }, ["accent", "secondary", "row", "row"]],
+    [{ selected: ["a", "b", "c"], look: "tint" }, ["row-accent", "row-secondary", "row", "row"]],
+    [{ selected: ["a", "b", "c"], look: "accent" }, ["accent", "secondary", "row", "row"]],
+  ]) {
+    const records = await list()({ items, selectionMode: "multiple", ...props });
+    assert.deepEqual(records.map((r) => r.iconInk), inks, JSON.stringify(props));
+  }
+  assert.deepEqual((await list()({ items: notes() })).map((r) => [r.iconInk, r.isIconFilled]), Array(4).fill(["row", false]), "an item that asks for nothing");
 });
 
 test("another icon is sent", async () => {

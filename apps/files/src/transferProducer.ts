@@ -1,7 +1,7 @@
 // One transfer attempt. The queue validates Home-relative keys and keeps the
 // original selection across waits, retries and a change of target name.
 import type { FileHandle } from "node:fs/promises";
-import { copyWithoutReplacing, identifyEntries, moveWithoutReplacing } from "@rouge-kit/fs";
+import { copyWithoutReplacing, identifyEntries, moveWithoutReplacing, type Entry } from "@rouge-kit/fs";
 import { nameBytes } from "./byteNames.ts";
 import type { TransferProducer, TransferResult } from "./transferQueue.ts";
 
@@ -46,20 +46,7 @@ export function transferProducer(
         const move = await moveWithoutReplacing(originEntry, targetEntry, { item });
         if (move.kind !== "moved") return move;
 
-        // Kit compares the source just before a rename by name. The
-        // destination may differ by the time we look. A rename happened
-        // either way, so never retry or try to put anything back.
-        let destinationStatus: "confirmed" | "changed" | "unverified" = "unverified";
-        try {
-          const { entries: [found] } = await identifyEntries(to, [targetEntry.name]);
-          if (found?.kind === "missing") destinationStatus = "changed";
-          if (found?.kind === "identified" && found.identity.length) {
-            destinationStatus = Buffer.compare(found.identity, item) === 0 ? "confirmed" : "changed";
-          }
-        } catch {
-          // No evidence about the destination. Keep the committed result.
-        }
-        result = { kind: "moved", destinationStatus };
+        result = { kind: "moved", destinationStatus: await movedItem(targetEntry, item) };
       } else {
         result = await copyWithoutReplacing(originEntry, targetEntry, { item, signal, onProgress });
         if (result.kind !== "copied") return result;
@@ -78,4 +65,20 @@ export function transferProducer(
       await Promise.allSettled([from?.close(), to?.close()]);
     }
   };
+}
+
+// Kit compares the source immediately before rename, in a separate
+// system call. After success, check the new name on the same pin.
+// Even a failed check means the move completed. Never retry or undo it.
+export async function movedItem(entry: Entry, item: Uint8Array, identify = identifyEntries) {
+  try {
+    const { entries: [found] } = await identify(entry.directory, [entry.name]);
+    if (found?.kind === "missing") return "changed";
+    if (found?.kind === "identified" && found.identity.length) {
+      return Buffer.compare(found.identity, item) === 0 ? "confirmed" : "changed";
+    }
+  } catch {
+    // No evidence about the destination.
+  }
+  return "unverified";
 }

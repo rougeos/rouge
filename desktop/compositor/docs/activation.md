@@ -402,6 +402,8 @@ the apps is then told that this one is opening, until a window of its shows, for
 
 - **It gives the token nothing.** Which window comes forward is judged as above, whatever the token names.
 - **Nobody in a sandbox names an app.** What it says there is left aside, and the token is as good as without it.
+- **Nor does a program that was only just started** for the person's press, for as long as it is not known whether it
+  was ("Started by another app"). Its token may still bring a window forward later; the app is then not told as opening.
 - Our own launches do not name it yet: that is the framework's, a step later.
 
 ## The checks

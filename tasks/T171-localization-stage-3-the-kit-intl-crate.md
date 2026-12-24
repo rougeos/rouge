@@ -5,7 +5,8 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T22:46Z
+updated: 2026-12-24T01:31Z
+blocked: Step 2 is finished and waits for the coordinator to land it: kit/t171-formats at abc57a66c, its whole run green (51456338126). Tried again now, nothing pushed: it merges with today's main without a conflict, and with the seventh tree (kit/joint-g0, b0a37d6cf) with one, in the dated list of kit/docs/changes.md, where both entries stay. Step 3 waits for the first program in the image that reads the file.
 parent: T165
 ---
 
@@ -81,3 +82,14 @@ Three later stages of the plan (4, 5 and 7) and the base system's part (T172) bu
 - 2026-12-23T22:46Z Step 1 is on main (the fifth tree, b93445ce6). Main is merged into kit/t171-formats, now abc57a66c, with no conflict: the branch changes only step 2's files.
   - Its full run is started: 51456338126, with macOS and x86_64. About an hour, since x86_64 starts after arm64.
   - Nothing is pushed to the branch until it has ended.
+- 2026-12-23T23:31Z Step 3's questions are answered by the OS coordinator (their message of 23:31Z).
+  - The file is /usr/share/kit/formats, and a service's messages are /usr/share/kit/messages/<service>/<language>.json.
+  - All of the library's languages go in, 927 KB, with no list of ours: the image already has every language the C library knows.
+  - I write the element, on a branch, as part of the desktop's elements, at the same commit as the programs that read it. It is built once for both architectures. The OS coordinator reviews it.
+  - It lands with the first program in the image that reads the file, not before.
+- 2026-12-23T23:51Z Step 2's whole run is green: 51456338126 on kit/t171-formats at abc57a66c. arm64, x86_64, the compositor and macOS.
+  - No FAIL line in its logs. The crate's 29 tests passed on both architectures; its two by-hand ones are left out there, as meant.
+  - Not judged, and none of it is about this crate: on arm64 four launch checks that the hosted machine does not allow; on x86_64 the checks that need our compositor, which is built on arm64 only.
+  - The branch merges with today's main without a conflict (tried, not pushed). It waits for the coordinator to read the run and land it.
+- 2026-12-24T01:31Z blocked: Step 2 is finished and waits for the coordinator to land it: kit/t171-formats at abc57a66c, its whole run green (51456338126). Tried again now, nothing pushed: it merges with today's main without a conflict, and with the seventh tree (kit/joint-g0, b0a37d6cf) with one, in the dated list of kit/docs/changes.md, where both entries stay. Step 3 waits for the first program in the image that reads the file.
+- 2026-12-24T01:31Z Correction on the one conflict with the seventh tree, in kit/docs/changes.md: this branch has nothing of its own in that place. The tree's entries stay as they are, and the conflict is solved by taking them.

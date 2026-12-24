@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:11Z
+updated: 2026-12-24T01:37Z
 ---
 
 ## Goal
@@ -33,11 +33,11 @@ Heard on the macOS test VM on 2026-12-23, beside the Mac's own table, which says
 
 ## Done when
 
-- [ ] With VoiceOver on, the plain arrows in a list, a table and a sidebar say each row they come to, as in the Mac's own table.
-- [ ] VoiceOver's press on a table's cell selects its row.
-- [ ] In a sidebar VoiceOver says the row's name, not image.
-- [ ] A person goes into a list once to be at its rows.
-- [ ] On Linux a reader is told what it is told today: the reader checks there pass unchanged.
+- [x] With VoiceOver on, the plain arrows in a list, a table and a sidebar say each row they come to, as in the Mac's own table.
+- [x] VoiceOver's press on a table's cell selects its row.
+- [x] In a sidebar VoiceOver says the row's name, not image.
+- [x] A person goes into a list once to be at its rows.
+- [x] On Linux a reader is told what it is told today: the reader checks there pass unchanged.
 
 ## Log
 
@@ -77,3 +77,36 @@ Heard on the macOS test VM on 2026-12-23, beside the Mac's own table, which says
   - On Linux nothing changed: gh-51458192159, built with the patch, 232 PASS, 0 FAIL. The two stored trees a reader is given are identical, 114 and 312 objects.
   - Seen, and left as it is: with VoiceOver's cursor on the table itself and not inside it, a press clicks the middle of the table. It did so before, and the Mac's own table does the same.
   - Next: the new check on the runner, and a long table with several columns.
+- 2026-12-23T23:29Z The second trial, 51460899007: the product's lines are as before (42 PASS, 0 FAIL, 1 KNOWN), and my new check failed on its own helper, which did not compile. Repaired; the check now prints the compiler's words. The next trial takes the module of this run, as only the check changed.
+  - Heard in a table of 30 rows and two columns, eight of them in view or so: the arrows say each row whole (Invoice 9 333 KB), past the visible edge too.
+  - An older fault, found there and the same with the module from before the patch: VoiceOver's own cursor stops at the last row that is built (row 13 of 30), and says Row 11 of 13. The rows beyond are not in the tree. Not part of this task.
+  - Still to hear, before and after: a long list, where the patch took a scroll area out of VoiceOver's way.
+- 2026-12-23T23:41Z Heard before and after in a list and a sidebar of 40 rows, on the macOS test VM. The arrows were silent and are said; scroll area, group and image are gone.
+  - The patch had added a wrong count there, which is repaired: a list that scrolls holds only the rows near its view, so VoiceOver said Item 3, (4 of 12) in a list of 40.
+  - A row can state its own place. Tried in my own window: stated as 12 of 40 it is said so, and 0 of 0 is left unsaid. -1 is read as an enormous number.
+  - Now a list's row states its place when the renderer knows it. In a list that scrolls and does not know it, it states 0 of 0, and VoiceOver says the name alone, as in the Mac's own table. A list whose rows are all there is still counted.
+  - An older fault, the same before the patch, for a task of its own: rows out of view are not in the tree. VoiceOver's own cursor stops at the last one that is, skips rows in a long sidebar as it scrolls, and says Row 11 of 13 on the way into a table of 30.
+  - The full trial with this part is running, on 64d-something of kit/t1084-mac-trial; the check os.mac.reader-rows runs in it.
+- 2026-12-23T23:41Z Correction to the entry before: the full trial runs on 9bcd2faa0 of kit/t1084-mac-trial (the hash given there was not a real one). The patch and the check it carries are the head of kit/t1084-reader-lists.
+  - The run before it, 51464432222, failed on my check alone: the app builds its tree when it is first asked for, so the first read found no list. The check now asks again for up to 10 seconds.
+- 2026-12-23T23:43Z Heard with the module from before the patch, a list of 40 rows, VoiceOver's own cursor moved straight after the plain arrows: the six arrows say no row, and Control-Option-Down leaves the list for the button beside it.
+  - The same pass with the patch's second part waits for the module of the trial on 9bcd2faa0, which is still running.
+- 2026-12-23T23:55Z checked: With VoiceOver on, the plain arrows in a list, a table and a sidebar say each row they come to, as in the Mac's own table.
+- 2026-12-23T23:55Z checked: VoiceOver's press on a table's cell selects its row.
+- 2026-12-23T23:55Z checked: In a sidebar VoiceOver says the row's name, not image.
+- 2026-12-23T23:55Z checked: A person goes into a list once to be at its rows.
+- 2026-12-23T23:55Z checked: On Linux a reader is told what it is told today: the reader checks there pass unchanged.
+- 2026-12-23T23:55Z Ready for review: kit/t1084-reader-lists at 55d558845, merged with main. The full macOS trial passes with the whole patch, run 51465776765: 52 PASS, 0 FAIL, 1 KNOWN (T621), and nine of the 52 are the new os.mac.reader-rows.
+  - Heard with that module on the macOS test VM.
+  - A list of 40 rows: each arrow says the name alone (Item 4 to Item 9), with no wrong count. VoiceOver's own cursor goes on from there (Item 10, 11, 12), and its press selects the row it said.
+  - A list of four is still counted (Bravo, (2 of 4)). The table and the sidebar say each row.
+  - Linux: gh-51458192159 ran with the patch's first part, 232 PASS and 0 FAIL, the compared trees identical. The second part changes the macOS bridge only, so it was not run again there.
+  - Not verified: a real screen reader on Linux; the merge with main has had no run of its own; the renderer's own tests were not compiled, and one assertion in them is changed.
+  - The new check fails on a pin without the patch: the branch lands together with the pin that holds it.
+  - Older faults, the same before the patch, not repaired here.
+  - Rows out of view are not in the tree, so VoiceOver's own cursor stops at the last row that is (Item 12 of 40), and a table of 30 is Row 11 of 13.
+  - A table's header counts as a row: Row 3 of 5 for the second of four.
+  - A result chosen under a search field is not said while the focus is in the field.
+- 2026-12-23T23:55Z Read by the coordinator with the patch, and accepted. It lands with the renderer's next pin, in the seventh tree.
+- 2026-12-23T23:56Z Read and accepted by the kit coordinator. The patch goes into the renderer's next pin, and the branch lands with it. The older faults go on as T1121 (rows out of view) and T1122 (the header in the count; a result under a search field).
+- 2026-12-24T01:37Z Nothing is left to do on this side: accepted by the kit coordinator, and waiting for the renderer's next pin, with which the branch lands.

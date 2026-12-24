@@ -382,6 +382,7 @@ struct Book {
 #[derive(Default)]
 struct Afterwards {
     replies: Vec<(Reply<Answer>, Answer)>,
+    #[allow(clippy::type_complexity, reason = "a reply and what it is given, as `replies`")]
     lists: Vec<(Reply<Result<Listed, Answer>>, Result<Listed, Answer>)>,
     closed: Vec<Choice>,
 }
@@ -938,9 +939,9 @@ mod tests {
             is_refused
         };
         let names = ("names", Field::Names(vec![b"a".to_vec()]));
-        assert!(refused(&ALL[..2], "open", &[folders.clone()]) && !refused(&ALL[2..3], "open", &[folders]));
+        assert!(refused(&ALL[..2], "open", std::slice::from_ref(&folders)) && !refused(&ALL[2..3], "open", &[folders]));
         assert!(refused(&["save"], "open", &[]) && refused(&["openFiles"], "save", &[]) && refused(&["save"], "saveSeveral", &[names]));
-        assert!(refused(&ALL[..6], "open", &[filtered.clone()]) && !refused(&ALL, "open", &[filtered]));
+        assert!(refused(&ALL[..6], "open", std::slice::from_ref(&filtered)) && !refused(&ALL, "open", &[filtered]));
         // An empty list is no filter.
         assert!(!refused(&["openFiles"], "open", &[("filters", filters(0, 0, ""))]));
         assert_eq!(Serves::from_words(&["print".into()]), Err("print".into()));

@@ -1,7 +1,10 @@
 //! Row templates (docs/lists.md): expressions, formats, a node's props per record, and the
 //! records of a template list kept by the tree.
 
+use std::sync::Arc;
+
 use kit_core::image::{Source, pixels, put_pixels};
+use kit_core::props::Props;
 use kit_core::protocol::{Kind, Op, decode_batch};
 use kit_core::style::Length;
 use kit_core::template::{Expr, Format, ListData, TNode, format};
@@ -88,7 +91,7 @@ fn a_row_without_one_of_its_named_actions() {
         "bind": {"actionsDisabled": [{"f": "cannotOpen"}, null, null]}, "on": {"actions": [1, 2, 3]}
     }))
     .unwrap();
-    let of = |rec: serde_json::Value| t.props_for(&rec, 0.0).unwrap().actions;
+    let of = |rec: serde_json::Value| t.props_for(&rec, 0.0).unwrap().actions.clone();
     let (open, remove) = (Some("Open".to_string()), Some("Remove".to_string()));
     assert_eq!(of(json!({"cannotOpen": true})), [None, remove.clone(), None], "the others keep their places");
     assert_eq!(of(json!({"cannotOpen": false})), [open.clone(), remove.clone(), None]);
@@ -106,8 +109,8 @@ fn an_image_draws_the_pixels_a_field_names() {
     let wide = picture.id;
     let sides = |t: &TNode, rec: serde_json::Value| {
         let p = t.props_for(&rec, 0.0).unwrap();
-        let tw = p.tw.unwrap();
-        (p.image.map(|i| if let Source::Pixels(n) = i.source { n.id } else { 0 }), tw.w, tw.h, tw.radius)
+        let tw = p.tw.as_ref().unwrap();
+        (p.image.as_ref().map(|i| if let Source::Pixels(n) = &i.source { n.id } else { 0 }), tw.w, tw.h, tw.radius)
     };
     let points = |v: f32| Some(Length::Points(v));
     assert_eq!(sides(&image("contain"), json!({"picture": {"pixels": wide}})), (Some(wide), points(16.0), points(8.0), Some(3.0)), "the picture's shape in the box");
@@ -188,4 +191,26 @@ fn the_tree_keeps_records_by_splice() {
     assert!(l.changed[1] > l.changed[0], "only the replaced record is newer");
     assert!(l.template.is_some());
     assert!(tree.apply(Op::Records { id: 1, start: 0, delete: 0, records: vec![], drawings: vec![] }).is_err());
+}
+
+#[test]
+fn rows_share_the_templates_style_until_one_differs() {
+    let t = TNode::decode(&json!({"kind": "view", "props": {"tw": {"h": 24, "opacity": 1.0}, "style": {"w": 80}, "actions": ["Open", "Remove"]},
+        "bind": {"actionsDisabled": [{"f": "cannotOpen"}, null]},
+        "styles": [{"by": {"f": "on"}, "cases": {"true": {"opacity": 0.5}}}]}))
+    .unwrap();
+    let row = |rec: serde_json::Value| t.props_for(&rec, 0.0).unwrap();
+    let is_shared = |p: &Props| [(&p.tw, &t.props.tw), (&p.style, &t.props.style)].map(|(a, b)| Arc::ptr_eq(a.as_ref().unwrap(), b.as_ref().unwrap()));
+    let (plain, on) = (row(json!({})), row(json!({"on": true, "cannotOpen": true})));
+    assert_eq!(is_shared(&plain), [true, true]);
+    assert!(Arc::ptr_eq(plain.rare.as_ref().unwrap(), t.props.rare.as_ref().unwrap()));
+    // The row that differs has a style of its own, and only what differs is copied.
+    assert_eq!(is_shared(&on), [false, true]);
+    assert_eq!((on.tw.as_ref().unwrap().opacity, on.actions[0].as_deref()), (Some(0.5), None));
+    // Neither the template nor another row shows the change, one made before it or after.
+    for other in [&plain, &row(json!({}))] {
+        assert_eq!((other.tw.as_ref().unwrap().opacity, other.actions[0].as_deref()), (Some(1.0), Some("Open")));
+    }
+    // The same record without the difference is the template's again.
+    assert_eq!(is_shared(&row(json!({"on": false}))), [true, true]);
 }
