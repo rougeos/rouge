@@ -1,9 +1,11 @@
 # What an app opens: an open launch the app does not declare is refused before it runs
 
-T558, 2026-12-22. It follows the launches of [app-lifetime.md](app-lifetime.md), section 4, as
+**State: built** (T558). How it works now is in [app-structure.md](../app-structure.md), "Launches".
+
+It follows the launches of [app-lifetime.md](app-lifetime.md), section 4, as
 built in T486's step 2 ([app-structure.md](../app-structure.md), "Launches"). The coordinator chose
-option C below, and ruled on the points marked with its date; this is the design to build, with
-what is still to be measured marked so.
+option C below, and ruled on the points marked with its date. What was still to be
+measured then is marked so.
 
 ## The problem
 

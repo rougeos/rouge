@@ -1,8 +1,10 @@
 # Work under way: a window that stays, a question before the app quits, and one before the session ends (T858)
 
-**Status: agreed on 2026-12-23** by the coordinators of the apps (Files: T799, T856, D524), of the OS
-(T859, spec 34 section 5) and of Kit; their answers are under each one's points below. Steps 1
-to 4 are written. It holds only the interface, what each side does, and the steps.
+**State: partly built** (T858). Steps 1 to 4 are built: [app-structure.md](../app-structure.md).
+Step 5, the desktop's dialog, begins with a design round.
+
+Agreed on 2026-12-23 by the coordinators of the apps (Files: T799, T856, D524), of the OS
+(T859, spec 34 section 5) and of Kit; their answers are under each one's points below. It holds only the interface, what each side does, and the steps.
 
 How claims are marked: **(R)** read in our code or the renderer's at our pin; **(S)** read in the
 login service's source, systemd 261, not tried; **(A)** assumed.

@@ -1,12 +1,15 @@
 # Pictures an app did not make: `readPicture`
 
-Task T681. One call for every app that shows a picture or a PDF page nobody vouches for: Quick Look,
+**State: partly built** (T681). Built: the call
+([packages/pictures](../../packages/pictures/README.md)), and Files, Preview and Quick Look on it.
+Not yet: an app in a Flatpak (section 5).
+
+One call for every app that shows a picture or a PDF page nobody vouches for: Quick Look,
 Files' thumbnails, Preview. It starts the base's picture helper (T675, `os/docs/picture-helper.md`)
 with an open file and gives back pixels, or one word for why there are none. No app starts the
 helper itself, and nothing is decoded in the app's process.
 
-**Status: agreed with the kit coordinator (2026-12-23), and step 1 of section 8 is written:**
-[`packages/pictures`](../../packages/pictures/README.md). Nothing uses it yet.
+Agreed with the kit coordinator on 2026-12-23.
 
 ## 1. The interface
 

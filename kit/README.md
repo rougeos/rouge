@@ -170,7 +170,7 @@ anywhere the set-up above is in place, from `kit/`:
 | Pictures of every entry at scales 1 and 2, and the checks on them | `packages/components/test/snapshots.sh` (in a session) | pictures |
 | The canvas restarts and switches | `apps/canvas/test/restart.sh`, `switches.sh` | pictures |
 | Conformance: the demo and the canvas headless (inspect, accessibility, functional checks, screens, lists, threads, motion, scrolling, the canvas) | `tests/conformance/run.sh` (`--only GROUP,...`; the groups are listed at the end of `run.py`) | conformance |
-| Benchmarks (start-up, memory, interaction, typing, hot reload, lists, threads) | `tests/bench/bench.sh`, `hmr.sh`, `lists.sh`, the scripts' own headers | not run |
+| Benchmarks (start-up, memory, interaction, typing, hot reload, lists, threads) | `tests/bench/bench.sh`, `hmr.sh`, `lists.sh`; each one is in [tests/bench/README.md](tests/bench/README.md) | not run |
 
 A check prints one line per result: `PASS`, `FAIL`, `KNOWN` (a known failure with its task),
 `FIXED`, `UNJUDGED` (a timing on a machine too loaded to judge it: not a pass) or `REPORT` (a

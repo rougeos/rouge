@@ -1,6 +1,9 @@
 # Several windows in one app (T820)
 
-**Status: accepted by the kit coordinator, 2026-12-23. Step 1 is being built** (section 8). Today an app
+**State: partly built** (T820). Step 1 of section 8 is on `main`; step 2, several windows, is being
+built.
+
+Accepted by the kit coordinator on 2026-12-23. Today an app
 draws one window; a second `<Window>` is not drawn, and the app's log says so. Files needs several: New
 Window, transfers in a window of their own, and one dialog for each app that asks for a file (T935).
 

@@ -1,7 +1,8 @@
 # How an app states where a dragged element may go: declared constraints
 
-A proposal for the owner (T135), kept as the record of the choice. The owner chose on 2026-12-23
-(D233), and the first constraints are built: **[drags.md](../drags.md) says what exists.** Below, the
+**State: built** (T135; the owner's choice, D233). How it works now is in [drags.md](../drags.md).
+
+Kept as the record of the choice, made on 2026-12-23. The first constraints are built. Below, the
 declaration is still written as the prop `follow`; what was built is a base element, `Draggable`, with
 `place`, `handle`, `grab`, `constraints`, `drives` and `onDrag`.
 
