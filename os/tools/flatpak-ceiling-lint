@@ -41,7 +41,8 @@ know which names the image answers (patch 0007, ceiling_image_answers).
 "no-helper ROOT" checks that an image unpacked at ROOT has nothing of
 Flatpak's system helper, which installs for the whole machine: not its
 program, unit, bus name, polkit actions or rule, nor its user
-(os/elements/rouge/flatpak.bst leaves it out).
+(os/elements/rouge/flatpak.bst leaves it out); and no source for the whole
+machine, in either folder Flatpak reads them from.
 """
 import glob
 import os
@@ -279,6 +280,8 @@ def no_helper(root):
             with open(p, "rb") as f:
                 if user.search(f.read()):
                     bad.append(f"/{os.path.relpath(p, root)} has a user or a group called flatpak")
+    bad += [f"/{os.path.relpath(p, root)} is a source for the whole machine"
+            for top in ("etc", "usr/share") for p in sorted(glob.glob(os.path.join(root, top, "flatpak/remotes.d/*")))]
     for b in bad:
         print(f"Flatpak's system helper: {b}", file=sys.stderr)
     print(f"Flatpak's system helper: {'refused' if bad else 'not in the image'}")
@@ -377,6 +380,8 @@ def self_test():
             ("the helper: its actions", {"usr/share/polkit-1/actions/org.freedesktop.Flatpak.policy": ""}, 1),
             ("the helper: a rule for them", {"etc/polkit-1/rules.d/one.rules": 'action.id == "org.freedesktop.Flatpak.app-install"'}, 1),
             ("the helper: its user", {"usr/lib/sysusers.d/flatpak.conf": 'u flatpak - "Flatpak system helper" -\n'}, 1),
+            ("the helper: a source for the machine, in /etc", {"etc/flatpak/remotes.d/flathub.flatpakrepo": ""}, 1),
+            ("the helper: a source for the machine, in /usr", {"usr/share/flatpak/remotes.d/flathub.flatpakrepo": ""}, 1),
             ("the helper: its user, made", {"etc/passwd": "one:x:850:\nflatpak:x:970:\n"}, 1)):
         with tempfile.TemporaryDirectory() as root:
             for file, text in ({} if files is None else {**image, **files}).items():

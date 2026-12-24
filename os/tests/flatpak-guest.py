@@ -104,9 +104,19 @@ def manager(user):
     for name in ("cache", "flatpak"):
         rc, res[f"subvolume_{name}"] = sh(f"stat -c '%U %a %i %F' {home}/config/{name}; "
                                           f"btrfs subvolume show {home}/config/{name} | head -3")
-    rc, res["flathub_key_from_usr"] = sh(f"cmp /usr/share/rouge/flatpak/remotes/flathub.flatpakrepo "
-                                         f"/etc/flatpak/remotes.d/flathub.flatpakrepo && echo same-file-as-fdsdk; "
-                                         f"ls -l {home}/config/flatpak/repo/flathub.trustedkeys.gpg 2>&1")
+    # Flathub's address and key as the image has them, and the key in the account.
+    source = "/usr/share/rouge/flatpak/remotes/flathub.flatpakrepo"
+    sh(f"mkdir -p -m 700 {WORK}/keys; sed -n 's/^GPGKey=//p' {source} | base64 -d > {WORK}/keys/flathub")
+
+    def keys(path):
+        """The fingerprint of each key in a file, without its subkeys'."""
+        out = sh(f"GNUPGHOME={WORK}/keys gpg --batch --no-autostart --show-keys --with-colons {path} 2>&1")[1]
+        return re.findall(r"^pub:.*\n(?:(?!pub:|fpr:).*\n)*fpr:+([0-9A-F]+):", out + "\n", re.M) or out[-300:]
+    res["flathub"] = {"url": sh(f"sed -n 's/^Url=//p' {source}")[1], "key": keys(f"{WORK}/keys/flathub"),
+                      "account_key": keys(f"{home}/config/flatpak/repo/flathub.trustedkeys.gpg")}
+    # A source for the whole machine: Flatpak reads them from these two.
+    res["whole_machine_sources"] = [os.path.join(d, n) for d in ("/etc/flatpak/remotes.d", "/usr/share/flatpak/remotes.d")
+                                    if os.path.isdir(d) for n in sorted(os.listdir(d))]
     return res
 
 
@@ -307,6 +317,22 @@ def install(user):
     rc, out = sh("find /var/lib/flatpak -mindepth 1 -printf '%p %y %l\\n'")
     res["system_installation"] = sorted(l.strip() for l in out.splitlines())
     res["var_tmp_flatpak_cache"] = glob.glob("/var/tmp/flatpak-cache-*")
+    return res
+
+
+def one_flathub(user):
+    """Root's first Flatpak command makes the machine's own list of sources.
+    An account still has one Flathub, its own: an install that names it does
+    not ask which is meant. There is no network: the account's is stood in
+    for by an installation of its own, whose Flathub is the test's source."""
+    fp = f"FLATPAK_USER_DIR=/home/{user}/user/fg-one"
+    res = {"root": sh("flatpak remotes --system --columns=name 2>&1"), "made": os.path.isdir("/var/lib/flatpak/repo"),
+           "account": as_user(user, "flatpak remotes --columns=name,options 2>&1"),
+           "add": as_user(user, f"{fp} flatpak remote-add --user --gpg-import={WORK}/repo-dir/key.gpg flathub file://{WORK}/repo-dir/repo 2>&1")}
+    res["install"] = as_user(user, f"{fp} timeout 300 flatpak install -y --noninteractive flathub {APP} 2>&1")
+    res["list"] = as_user(user, f"{fp} flatpak list --app --columns=application,installation 2>&1")
+    as_user(user, f"rm -rf /home/{user}/user/fg-one")
+    sh("rm -rf /var/lib/flatpak/repo /var/lib/flatpak/.changed")
     return res
 
 
@@ -2111,6 +2137,8 @@ def main():
     step("greedy", lambda: greedy(user))
     step("ask", lambda: ask(user))
     step("leaks", lambda: leaks(user, stamp, dirs_before))
+    # After leaks: it writes under /var/lib/flatpak.
+    step("one_flathub", lambda: one_flathub(user))
     # Before the ceiling, which mounts over /usr/share, where GIO also looks.
     step("kinds", lambda: kinds(user))
     step("session_places", lambda: session_places(user))

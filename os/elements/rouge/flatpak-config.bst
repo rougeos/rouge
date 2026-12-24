@@ -23,9 +23,10 @@
 # - The remotes the image names, with their keys: Flathub's file, as
 #   freedesktop-sdk pins it (vm/config/flathub.bst), copied under /usr so
 #   that its key is verified with the rest of /usr (/etc is writable by
-#   root at run time). freedesktop-sdk's copy in /etc/flatpak/remotes.d
-#   only reaches the default system installation, where nothing is ever
-#   installed.
+#   root at run time). The image has no source for the whole machine, so
+#   not freedesktop-sdk's own copy in /etc/flatpak/remotes.d: nothing is
+#   installed there, and a second Flathub would make `flatpak install` in an
+#   account ask which of the two is meant, or fail.
 # - A user service that adds any of those remotes the user's installation
 #   lacks, when their session starts (enabled by rouge/presets.bst). Our own
 #   sources, which carry no key, are added and kept checked by it too

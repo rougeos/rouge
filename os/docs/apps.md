@@ -111,9 +111,10 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 
 ## Nothing is installed for the whole machine
 
-A Flatpak is installed in a person's account (`~/config/flatpak`) and nowhere else. Flatpak's system helper, which installs for the whole machine, is not in the image: not its program, its unit, its bus name, its polkit actions and rule, nor its user. `os/elements/rouge/flatpak.bst` leaves it out, and `os/tools/flatpak-ceiling-lint no-helper` checks each image.
+A Flatpak is installed in a person's account (`~/config/flatpak`) and nowhere else. Flatpak's system helper, which installs for the whole machine, is not in the image: not its program, its unit, its bus name, its polkit actions and rule, nor its user. `os/elements/rouge/flatpak.bst` leaves it out, and `os/tools/flatpak-ceiling-lint no-helper` checks each image, for the sources too.
 
 - **`flatpak install <app>`** goes to the account.
+- **Sources** are the account's too. The image has none for the whole machine: with a second Flathub there, Flatpak asks which of the two is meant, or fails. The one that each account gets is `/usr/share/rouge/flatpak/remotes/flathub.flatpakrepo`.
 - **With `--system`** it ends in an error, for an administrator too: "No remote refs found", or "Permission denied" for a file. Test `F2` of `os/tests/accounts.py` checks it.
 - **`/var/lib/flatpak`** holds the image's overrides, which our Flatpak applies to every account's apps (D108). It is in memory, and new at every start.
 
