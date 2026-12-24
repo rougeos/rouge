@@ -600,7 +600,9 @@ shares no build with the renderer.
   one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
   client *not answering*, in the log and in the control socket's `windows` (`answering`); its
   pong unmarks it. If the compositor itself looks for the pong more than 0.5 s late
-  (`OWN_LATENESS`), the client has the time once more, as what held us up may have held it up too.
+  (`OWN_LATENESS`), the client has the time once more, and no third time, as what held us up may have held it
+  up too. A client that destroys the `xdg_wm_base` it was asked through has answered: it runs, and no pong can
+  come there any more.
   An app is also pinged at a launch that names it and at the shell's word ("How each app is",
   below). Its look and its input are in "A window handled without its app" above; Force
   Quit is stage 5.
@@ -1099,23 +1101,30 @@ shares no build with the renderer.
     has a window: `"programs":[{"program":3,"app_id":"…","title":"…","windows":1,"answers":true}]`. The number
     is ours and never given again; the two strings are what its window in front claims. So is a program outside a
     sandbox whose windows all claim another app id than its unit's: a copy started in a terminal is not the
-    terminal. At most 64 are told, the oldest first.
+    terminal. At most 64 are told, the oldest first, and the focused one with them.
   - The focus says which of them it is: `"id"` or `"program"` beside the claims.
+  - An app whose sandbox gave it no id, or one that is none, is in neither list, and its window has neither word.
   - **An app that opens** has `"opening":{"since":8123456,"late":false}`, with or without a connection. It
     begins with a token that opens something (`docs/activation.md`) and names the app
     (`xdg_activation_token_v1.set_app_id`), if the app has no window. `since` is in milliseconds of
     `CLOCK_MONOTONIC`. It ends as a window of the app shows, or one that took the token. After 10 s it ends
-    by itself, or is `late` if such a window was made and still waits to be shown.
+    by itself, or is `late` if such a window was made since it began and still waits to be shown.
+  - One more token for that app gives it its 10 s anew, with a new `since`. If programs of the app connected
+    since it began and the last has gone, it ends 1 s later, unless one connects again: some programs look at
+    the display once, from a connection or a process of its own, before they really start.
   - A token of an app in a sandbox names nobody. 64 launches are known at once, and one of the shell's
     never goes for another's.
   - **Whether it answers** is the ping's word (above, "A window whose app is not answering"). An app is also
     asked as a token names it, and when the piece says so: `{"apps":"ask","id":"…"}` at a press on its icon or its
     menu, `{"apps":"ask"}` once a second while a list of the apps is open. The compositor has no timer of its own
     for it.
-  - One with windows is asked, and judged, through the connections that have one. One with none is so through all
-    of them, but for one that only opens: it came less than 10 s ago, or has made a window that never showed.
+  - One with windows is asked, and judged, through the connections that have one, and each has to answer. One with
+    none is asked through all of them, and one that answers is enough: there may be another that nobody reads.
+  - A connection that only opens is not asked: it came less than 10 s ago, or has a window that never showed, made
+    less than 10 s ago or since a launch that still goes on.
   - **A program is ended** with `{"apps":"end","program":3}`: SIGTERM, and SIGKILL 2 s later if it still runs,
-    through the kernel's descriptor of the process, taken when it connected. No app is: those go through the
+    through the kernel's descriptor of the process, taken when it connected. It is the program that opened the
+    connection: one that hands it to another is ended in its place. No app is ended here: those go through the
     person's service manager.
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control`, made with mode 0600 (a `--control-path` outside

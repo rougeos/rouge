@@ -57,6 +57,10 @@
 //!   drag-cancelled                               "cancelled N": the drags cancelled so far
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
 //!                                                `extra ... newbind` windows stay)
+//!   rebind N                                     bind xdg_wm_base N times more, then destroy every bind but
+//!                                                the last, which new windows are made on ("extra ... newbind"
+//!                                                apart)
+//!   app-id ID                                    set_app_id on the window
 //!   nopong on|off                                stop (or go on) answering pings, even while reading
 //!   pong-delay MS                                answer each ping MS after it came (0: at once)
 //!   input-empty                                  an empty input region on the toplevel's surface
@@ -2257,6 +2261,25 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["rebind", n] => {
+                let mut binds = Vec::new();
+                for _ in 0..n.parse::<usize>().unwrap() {
+                    let next = cx.globals.bind(&cx.qh, 1..=6, ()).expect("xdg_wm_base");
+                    binds.push(std::mem::replace(&mut cx.wm, next));
+                }
+                cx.roundtrip();
+                binds.drain(..).for_each(|wm| wm.destroy());
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["app-id", id] => match &win {
+                Some(wn) => {
+                    wn.toplevel.set_app_id(id.to_string());
+                    cx.roundtrip();
+                    "ok".into()
+                }
+                None => "no window".into(),
+            },
             ["nopong", on] => {
                 cx.state.nopong = *on == "on";
                 "ok".into()

@@ -170,7 +170,7 @@ use smithay::{
         },
         wayland_server::{Resource, protocol::wl_surface::WlSurface},
     },
-    desktop::{WindowSurfaceType, layer_map_for_output},
+    desktop::{Window, WindowSurfaceType, layer_map_for_output},
     wayland::{
         compositor::{get_parent, with_states},
         shell::xdg::XdgToplevelSurfaceData,
@@ -612,13 +612,22 @@ fn clean(s: &str, max: usize) -> String {
 /// The app id and the title a window's client says, ready for a line. Empty
 /// for a surface that is no toplevel.
 pub fn claims(s: &WlSurface) -> (String, String) {
+    said(s, |app_id, title| (clean(app_id, APP_ID_MAX), clean(title, TITLE_MAX)))
+}
+
+/// The first of them alone.
+pub fn app_id_of(s: &WlSurface) -> String {
+    said(s, |app_id, _| clean(app_id, APP_ID_MAX))
+}
+
+/// Cut in the library's lock: nothing longer is copied.
+fn said<R: Default>(s: &WlSurface, cut: impl FnOnce(&str, &str) -> R) -> R {
     with_states(s, |st| {
         let said = st.data_map.get::<XdgToplevelSurfaceData>().map(|d| {
             // A lock poisoned by a panic elsewhere is still read: the
-            // compositor does not die for a feed line. Cut in it: nothing
-            // longer is copied.
+            // compositor does not die for a feed line.
             let d = d.lock().unwrap_or_else(|e| e.into_inner());
-            (clean(d.app_id.as_deref().unwrap_or(""), APP_ID_MAX), clean(d.title.as_deref().unwrap_or(""), TITLE_MAX))
+            cut(d.app_id.as_deref().unwrap_or(""), d.title.as_deref().unwrap_or(""))
         });
         said.unwrap_or_default()
     })
@@ -630,6 +639,9 @@ impl Comp {
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
         let (keys, awake, launcher, apps) = (self.shell[i].keys, self.shell[i].awake, self.shell[i].launcher.is_some(), self.shell[i].apps);
+        if apps {
+            self.launches_look();
+        }
         let queue = Queue::new(self.feed_line((keys, awake, launcher, apps)));
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, apps, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
@@ -931,6 +943,15 @@ impl Comp {
     /// The windows that ask for attention may be others than before: a line
     /// only if the apps are.
     pub fn feed_attention(&mut self) {
+        let apps = self.asking();
+        if apps != self.feed.attention {
+            self.feed.attention = apps;
+            self.feed_update();
+        }
+    }
+
+    /// The apps whose windows ask for attention, as those say.
+    fn asking(&self) -> Vec<String> {
         let mut asking: Vec<_> = self
             .space
             .elements()
@@ -939,27 +960,27 @@ impl Comp {
         asking.sort_by_key(|(id, _)| *id);
         let mut apps: Vec<String> = Vec::new();
         for (_, w) in asking {
-            let Some(app) = w.toplevel().map(|t| claims(t.wl_surface()).0) else { continue };
+            let Some(app) = w.toplevel().map(|t| app_id_of(t.wl_surface())) else { continue };
             if apps.len() < ATTENTION_MAX && !apps.contains(&app) {
                 apps.push(app);
             }
         }
-        if apps != self.feed.attention {
-            self.feed.attention = apps;
-            self.feed_update();
-        }
+        apps
     }
 
     /// A window's title or app id changed: a line only if it has the focus,
     /// asks for attention under another app id, or says something else of the
-    /// apps (apps.rs). Whether it does is seen as the line is worked out, once
-    /// however many changes come, and not for each.
+    /// apps (apps.rs), which one in a sandbox never does. Whether it does is seen
+    /// as the line is worked out, once however many changes come, and not for
+    /// each.
     pub fn feed_changed(&mut self, surface: &WlSurface) {
-        self.feed_attention();
-        if self.feed.focus.as_ref() == Some(surface) {
+        let asks = |w: Window| w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention);
+        let is_shown_so = self.feed.focus.as_ref() == Some(surface) || !self.feed.attention.is_empty() && self.window_for_surface(surface).is_some_and(asks);
+        if is_shown_so {
             self.feed_update();
+        } else if surface.client().is_some_and(|c| crate::clients::app_of(&c).is_none()) {
+            self.feed_apps();
         }
-        self.feed_apps();
     }
 
     /// What `s` belongs to: a mapped toplevel (itself, its subsurface's
@@ -987,6 +1008,11 @@ impl Comp {
         } else {
             Owner::Unknown
         }
+    }
+
+    /// The window that has the focus, as the pieces are told.
+    pub fn feed_focused(&self) -> Option<&WlSurface> {
+        self.feed.focus.as_ref().filter(|s| self.feed_is_mapped(s))
     }
 
     fn feed_is_mapped(&self, s: &WlSurface) -> bool {
@@ -1022,7 +1048,12 @@ impl Comp {
         if self.feed.conns.is_empty() {
             return;
         }
+        // What the windows say may be another since.
+        self.feed.attention = self.asking();
         let kinds: HashSet<Kind> = self.feed.conns.values().map(Conn::kind).collect();
+        if kinds.iter().any(|(.., apps)| *apps) {
+            self.launches_look();
+        }
         let lines: HashMap<Kind, String> = kinds.into_iter().map(|k| (k, self.feed_line(k))).collect();
         self.feed.built += 1;
         self.feed.last_sent = Some(Instant::now());
@@ -1039,13 +1070,12 @@ impl Comp {
 
     /// The state line of a piece of that kind.
     fn feed_line(&self, (keys, awake, launcher, apps): Kind) -> String {
-        let focus = self.feed.focus.as_ref().filter(|s| self.feed_is_mapped(s));
-        let mut v = match focus.map(claims) {
+        let mut v = match self.feed_focused().map(claims) {
             Some((app_id, title)) => serde_json::json!({"focus": {"app_id": app_id, "title": title}}),
             None => serde_json::json!({"focus": null}),
         };
         if apps {
-            let told = self.apps_told(focus);
+            let told = self.apps_told();
             (v["apps"], v["programs"]) = (told.apps, told.programs);
             match told.focus {
                 Some(Which::App(id)) => v["focus"]["id"] = id.into(),

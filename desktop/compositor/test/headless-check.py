@@ -2131,6 +2131,10 @@ def app_states(renderer, target, work):
     def pings(p):
         return int(p("pings").split()[1])
 
+    def since(id):
+        return next((a["opening"]["since"] for a in now()["apps"] if a["id"] == id and "opening" in a), None)
+
+    OPENING, NOTHING = (0, True, "opening"), (0, True, None)
     try:
         bar, late = ShellProbe(listeners["bar"]), ShellProbe(listeners["late"])
         wait_for(lambda: len(states(bar)) >= 2 and len(states(late)) >= 2, 5)
@@ -2173,6 +2177,25 @@ def app_states(renderer, target, work):
         talk(f"toplevel 220 160 aa3355 app={TERM}")
         ok, r = comes(lambda: app(TALK), (1, True, None))
         expect(ok and app(TERM) == (1, True, None), f"an app in a sandbox is that app, whatever its window says: {r}, the terminal {app(TERM)}")
+        ask(ctl, {"cmd": "test_focus", "id": win(FILM)["id"]})
+        time.sleep(0.1)
+        built = lambda: ask(ctl, {"cmd": "feed"})["feed"]["built"]  # noqa: E731
+        n = built()
+        for word in (f"app-id {FILM}", "title Else", f"app-id {TERM}"):
+            talk(word)
+        time.sleep(0.1)
+        expect(built() == n, f"so nothing is worked out as its window says another: {built() - n}")
+        told = {}
+        for k, said in (("noid", {}), ("nodot", {"app": "talk"})):
+            b2 = Sandbox(rt, k, os.path.join(rt, name), engine="org.example.Sandbox", **said)
+            boxes.append(b2)
+            p2 = client(None, dict(plain, WAYLAND_DISPLAY=b2.path))
+            p2(f"toplevel 200 140 aa3355 app=org.example.{k}")
+            p2(f"title {k}")
+            ask(ctl, {"cmd": "test_focus", "id": win(f"org.example.{k}", True)["id"]})
+            told[k] = comes(lambda: now()["focus"], {"app_id": f"org.example.{k}", "title": k})[0], program(k), [a["id"] for a in now()["apps"]] == [TALK, TERM] or now()["apps"]
+            gone(p2)
+        expect(set(map(str, told.values())) == {"(True, None, True)"}, f"one whose sandbox gave it no id, or one that is none, is told as nobody: {told}")
 
         # Opening.
         t0 = time.monotonic() * 1000
@@ -2199,9 +2222,14 @@ def app_states(renderer, target, work):
         slides = service(SLIDES)
         slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
         ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        time.sleep(0.3)
+        n = pings(slides)
+        say(apps="ask", id=SLIDES)
+        time.sleep(0.2)
+        n = pings(slides) - n
         slides("redraw")
         ok2, r2 = comes(lambda: app(SLIDES), (1, True, None))
-        expect(ok and ok2, f"one whose window waits to be shown takes long: {r}, until it shows: {r2}")
+        expect(ok and n == 0 and ok2, f"one whose window waits to be shown takes long: {r}, and is not asked meanwhile ({n}), until it shows: {r2}")
         gone(slides)
         comes(lambda: app(SLIDES), None)
         launch(SLIDES)
@@ -2220,6 +2248,88 @@ def app_states(renderer, target, work):
         ok2, r2 = comes(lambda: app(SLIDES), None)
         expect(ok and ok2, f"a window that took the token counts as the app's: {r}, until it shows: {r2}")
         gone(other)
+
+        # A window that waited before the launch is not what it waits for, nor what keeps the app from being asked.
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        time.sleep(LATE + 0.1)
+        n = pings(slides)
+        launch(SLIDES)
+        ok, r = comes(lambda: app(SLIDES), OPENING, 1)
+        ok2, r2 = comes(lambda: app(SLIDES), NOTHING, 3)
+        n = pings(slides) - n
+        expect(ok and ok2 and n == 1, f"a window that never showed, from before the launch, does not hold it: {r}, then {r2}; the app is asked ({n})")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+
+        # A window that waits goes, and its program stays.
+        launch(SLIDES)
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        slides("drop-main")
+        ok2, r2 = comes(lambda: app(SLIDES), NOTHING, 1)
+        expect(ok and ok2, f"or until that window goes alone: {r}, {r2}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+
+        # The person tries again, and the programs of the app go.
+        launch(SLIDES)
+        comes(lambda: app(SLIDES), OPENING, 1)
+        first = since(SLIDES)
+        time.sleep(LATE - 0.4)
+        launch(SLIDES)
+        ok, r = stays(lambda: app(SLIDES), OPENING, 0.7)
+        second = since(SLIDES)
+        launch(SLIDES)
+        slides = service(SLIDES)
+        launch(SLIDES)
+        time.sleep(0.1)
+        gone(slides)
+        t0 = time.monotonic()
+        ok2, r2 = comes(lambda: app(SLIDES), None, 3)
+        t = time.monotonic() - t0
+        expect(ok and first is not None and second is not None and second - first >= (LATE - 0.5) * 1000, f"one more launch has the whole time again: {r}, {first} then {second}")
+        expect(ok2 and t < LATE - 0.4, f"its programs came and went: it opens no more, {t:.2f} s later: {r2}")
+        # (Held up from when the first has gone, so that the second is there in time however slow the
+        # machine is; tried again if we were slow ourselves.)
+        for _ in range(4):
+            launch(SLIDES)
+            slides = service(SLIDES)
+            launch(SLIDES)
+            slides.p.kill()
+            slides.p.wait()
+            t0 = time.monotonic()
+            ask(ctl, {"cmd": "frames"})
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stall:
+                stall.settimeout(5)
+                stall.connect(ctl)
+                stall.sendall(b'{"cmd":"test_stall","ms":500}\n')
+                t = time.monotonic() - t0
+                gone(slides)
+                slides = Probe(target, plain)
+                probes.append(slides)
+                stall.makefile().readline()
+            slides("pid")
+            if t < LATE / 20:
+                break
+            gone(slides)
+            comes(lambda: app(SLIDES), None, 3)
+        ok, r = stays(lambda: app(SLIDES), OPENING, 0.3)
+        expect(ok, f"one that comes again at once, as one that only looked at the display first, still opens: {r}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None, 3)
+
+        # Whose window says that it is another app, until it no longer does.
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={FILES}")
+        launch(SLIDES)
+        ok, r = comes(lambda: app(SLIDES), OPENING, 1)
+        slides(f"app-id {SLIDES}")
+        ok2, r2 = comes(lambda: app(SLIDES), (1, True, None), 0.5)
+        expect(ok and ok2, f"a window that turns out to be the app's ends its opening too: {r}, then {r2}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
 
         # Whose token names an app.
         launch(SLIDES, "none")
@@ -2248,6 +2358,10 @@ def app_states(renderer, target, work):
         ok3, r3 = comes(lambda: app(TALK), (2, True, None), 1)
         ok4, r4 = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
         expect(ok and ok2 and ok3 and ok4, f"an app in a sandbox ends no other's launch by naming it, with a window that is shown: {r}, {r2}; and one that shows then: {r3}, {r4}")
+        launch(SLIDES)
+        film("activate " + film(f"token none {SLIDES}").split()[-1])
+        ok, r = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
+        expect(ok, f"nor does any other program with a token for no press: {r}")
         gone(talk2)
         comes(lambda: app(SLIDES), None, 3)
 
@@ -2291,6 +2405,33 @@ def app_states(renderer, target, work):
         files("thaw")
         ok4, r4 = comes(lambda: app(FILES), (0, True, None), 3)
         expect(new == 0 and ok and ok2 and ok3 and ok4, f"an app with no window is asked by a launch, but not while it loads ({new}): {r}; one that hangs: {r2}, then {r3}, then {r4}")
+
+        # Another connection of an app with no window may be one that nobody reads.
+        deaf = service(FILES)
+        time.sleep(LATE + 0.1)
+        deaf("freeze")
+        say(apps="ask", id=FILES)
+        ok, r = stays(lambda: app(FILES), NOTHING, PING + 0.4)
+        expect(ok, f"one of its connections that answers is enough: {r}")
+        deaf.p.kill()
+        gone(deaf)
+
+        # Who destroys what it was asked through runs; and of many binds the last is kept.
+        time.sleep(1)
+        files("nopong on")
+        say(apps="ask", id=FILES)
+        ok, r = comes(lambda: app(FILES), (0, False, None), 3)
+        files("rebind 1")
+        ok2, r2 = comes(lambda: app(FILES), NOTHING, 1)
+        files("nopong off")
+        files("rebind 4")
+        n = pings(files)
+        time.sleep(1)
+        say(apps="ask", id=FILES)
+        ok3, n3 = comes(lambda: pings(files) - n, 1, 1)
+        expect(ok and ok2, f"an app that destroys the xdg_wm_base it was asked through answers again: {r}, then {r2}")
+        expect(ok3, f"it is asked through the fifth that it bound, the others gone: {n3}")
+        time.sleep(1)
         files(f"toplevel 240 170 5533aa app={FILES} nobuffer")
         n = pings(files)
         say(apps="ask", id=FILES)
@@ -2307,6 +2448,18 @@ def app_states(renderer, target, work):
         ok, r = stays(lambda: app(FILM), (1, True, None), 0.8)
         film("pong-delay 0")
         expect(ok and count("not answering") == n and count("ms late: the client has") == was + 1, f"held up itself, the compositor gives an app the time once more: {r}")
+        time.sleep(1)
+        was = count("ms late: the client has")
+        film("pong-delay 3500")
+        say(apps="ask", id=FILM)
+        for _ in range(2):
+            ask(ctl, {"cmd": "frames"})
+            ask(ctl, {"cmd": "test_stall", "ms": 1300})
+        ok, r = comes(lambda: app(FILM), (1, False, None), 1)
+        film("pong-delay 0")
+        ok2, r2 = comes(lambda: app(FILM), (1, True, None), 5)
+        more = count("ms late: the client has") - was
+        expect(ok and ok2 and more <= 1, f"and no third time: {r} after {more} more, then {r2}")
 
         # A program is ended, and no app.
         stubborn = client(None, ignores=True)

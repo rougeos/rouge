@@ -92,8 +92,8 @@ pub struct WinData {
     pub id: u64,
     /// Placed and shown (its first commit with content has arrived).
     pub mapped: bool,
-    /// It has been, once (apps.rs).
-    pub shown: bool,
+    /// It never has been, since then (apps.rs, `now`).
+    pub waiting: Option<std::time::Duration>,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
     /// Its corner radius in points, as declared (for now by the check's
@@ -1321,15 +1321,7 @@ impl Comp {
         if !shell.alive() {
             return;
         }
-        let backend = self.dh.backend_handle();
-        self.pings.retain(|k, _| backend.get_client_data(k.clone()).is_ok());
         let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, answering: true });
-        // A ping sent through a bind since destroyed can never be answered:
-        // forgotten, and this one goes through the window's own bind.
-        if p.pending.is_some() && !p.shell.alive() {
-            p.pending = None;
-            p.last = None;
-        }
         let now = std::time::Instant::now();
         if p.pending.is_some() || p.last.is_some_and(|t| now.duration_since(t) < PING_EVERY) {
             return;
@@ -1338,7 +1330,9 @@ impl Comp {
         // Its timer first: a ping with no end would be waited for always, and
         // no other sent.
         let delay = self.ping_delay;
-        let mut due = now + delay;
+        let due = now + delay;
+        let mut has_more = false;
+        let client = id.clone();
         let timer = smithay::reexports::calloop::timer::Timer::from_duration(delay);
         let inserted = self.handle.insert_source(timer, move |_, _, state| {
             // A client gone: its record goes, and nothing is said.
@@ -1350,19 +1344,12 @@ impl Comp {
                 && p.pending == Some(serial)
                 && p.answering
             {
-                // Sent through a bind since destroyed: no pong could come,
-                // so it marks nothing.
-                if !p.shell.alive() {
-                    p.pending = None;
-                    return smithay::reexports::calloop::timer::TimeoutAction::Drop;
-                }
                 // We are late ourselves: what held us up may have held up the
-                // client too, so it has the time once more.
-                let now = std::time::Instant::now();
-                let late = now.saturating_duration_since(due);
-                if late > OWN_LATENESS {
+                // client too, so it has the time once more, and no third time.
+                let late = std::time::Instant::now().saturating_duration_since(due);
+                if late > OWN_LATENESS && !has_more {
                     tracing::info!("the answer to a ping is looked at {} ms late: the client has {} ms more", late.as_millis(), delay.as_millis());
-                    due = now + delay;
+                    has_more = true;
                     return smithay::reexports::calloop::timer::TimeoutAction::ToDuration(delay);
                 }
                 p.answering = false;
@@ -1389,10 +1376,39 @@ impl Comp {
         // against the client (T357: CI's GLES runs marked an answering
         // client and lost its menu). Its pong, read before an expired
         // timer is (calloop), then counts.
-        let _ = self.dh.flush_clients();
+        let _ = self.dh.backend_handle().flush(Some(client));
         p.shell = shell;
         p.pending = Some(serial);
         p.last = Some(now);
+    }
+
+    /// The client answered through this bind of its, if it was asked there last.
+    fn answered(&mut self, shell: ShellClient) {
+        let Some((id, p)) = self.pings.iter_mut().find(|(_, p)| *p.shell == shell) else { return };
+        let is_there = self.dh.backend_handle().get_client_data(id.clone()).is_ok_and(|d| d.downcast_ref::<ClientState>().is_some_and(|c| !c.gone.load(Ordering::Relaxed)));
+        if !is_there {
+            return;
+        }
+        let id = id.clone();
+        p.pending = None;
+        if !p.answering {
+            p.answering = true;
+            tracing::info!("{} answers again", self.client_named(&id));
+            self.feed_apps();
+            // Its windows' dark layers go now, shown or not (S4).
+            for w in self.space.elements().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
+                if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+                    d.borrow_mut().frame.stuck_ended();
+                }
+            }
+            self.pointer_recheck = true;
+            self.schedule_redraw();
+            // Its modal dialogs hold their windows again.
+            let its: Vec<Window> = self.space.elements().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(&id)).cloned().collect();
+            for w in its {
+                self.holds_now(&w);
+            }
+        }
     }
 
     /// A client has just been marked not answering (D202, S1): what it
@@ -2246,6 +2262,8 @@ pub struct ClientState {
     /// The process or the app it is of, for a connection taken from a
     /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,
+    /// When it connected (apps.rs, `now`).
+    pub came: std::time::Duration,
     /// What it draws with (toolkit.rs).
     pub toolkit: std::sync::Mutex<crate::toolkit::Known>,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
@@ -2416,7 +2434,7 @@ impl Comp {
         };
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             let mut d = d.borrow_mut();
-            (d.mapped, d.shown) = (true, true);
+            (d.mapped, d.waiting) = (true, None);
         }
         // Judged before it is shown, by who has the keyboard now.
         let in_front = self.opens_in_front(window);
@@ -2935,28 +2953,14 @@ impl XdgShellHandler for Comp {
     }
 
     fn client_pong(&mut self, client: ShellClient) {
-        // The record whose last ping went through this xdg_wm_base.
-        let Some((id, p)) = self.pings.iter_mut().find(|(_, p)| *p.shell == client) else { return };
-        let id = id.clone();
-        p.pending = None;
-        if !p.answering {
-            p.answering = true;
-            tracing::info!("{} answers again", self.client_named(&id));
-            self.feed_apps();
-            // Its windows' dark layers go now, shown or not (S4).
-            for w in self.space.elements().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
-                if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                    d.borrow_mut().frame.stuck_ended();
-                }
-            }
-            self.pointer_recheck = true;
-            self.schedule_redraw();
-            // Its modal dialogs hold their windows again.
-            let its: Vec<Window> = self.space.elements().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(&id)).cloned().collect();
-            for w in its {
-                self.holds_now(&w);
-            }
-        }
+        self.answered(client);
+    }
+
+    /// Who destroys the bind that it was asked through runs, as one that sent
+    /// the pong, and none can come through it any more. (Not one that has gone,
+    /// and its binds with it.)
+    fn client_destroyed(&mut self, client: ShellClient) {
+        self.answered(client);
     }
 
     /// (Called when it changed, or was refused for a loop.)
@@ -2980,7 +2984,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, shown: false, step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None }));
         self.unmapped.push(window);
     }
 

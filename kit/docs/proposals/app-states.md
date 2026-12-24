@@ -46,6 +46,8 @@ being started, and the protocol has this for "a visual hint about what applicati
   Files opening a photo, and a launch that reaches a running app with no window.
 - The compositor then has an **open launch** of that app. It ends when a window of the app shows, or one
   that took the token.
+- A second press gives it its time anew. If the app's programs came and all went, it ends 1 s later, unless one
+  comes again: some toolkits look at the display first, from a connection of its own.
 - A launch with no press has no token, so nothing is shown as opening. The app's dot still appears.
 
 ### 2. The ping reaches the app's code
@@ -135,9 +137,9 @@ An app that does not take up the question before a quit (T858) is this state too
 - After that, one turn of its code in 3 s is enough.
 - A mark goes with the next answer, and nothing was done to the app meanwhile.
 - **When the machine is what is slow:** if the compositor's own timer fires more than 0.5 s late, it
-  gives the app the 3 s once more instead of marking.
-- **One that has just started** is not asked while it has no window: for 10 s from its first connection, and as
-  long as a window it made waits to be shown.
+  gives the app the 3 s once more instead of marking, and no third time.
+- **One that has just started** is not asked while it has no window: for 10 s from its first connection, and for
+  10 s from when it made a window that waits to be shown, or as long as the launch goes on that it waits for.
 - **When the desktop paused the app** (out of memory, D197), it is not judged. The memory guard has to
   tell the compositor before it pauses. It is not built, so this is for its design.
 - Sleep does not count: the timers stand still **(A)**.

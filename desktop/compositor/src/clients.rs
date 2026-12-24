@@ -181,8 +181,8 @@ pub struct Peer {
     /// Its number for the shell's piece that shows the apps, never given again
     /// (apps.rs).
     pub number: u64,
-    /// The kernel's descriptor of the process whose connection was its first
-    /// (of an app in a sandbox, which its unit ends, none).
+    /// The kernel's descriptor of the process whose connection was its first;
+    /// none for who came through a sandbox, whatever that says of it.
     pub process: Option<OwnedFd>,
     /// One of its connections was refused, and the log says so.
     told: AtomicBool,
@@ -299,9 +299,12 @@ impl Peers {
     fn one_more(&mut self, key: Key, process: impl FnOnce() -> Option<OwnedFd>) -> Option<Arc<Peer>> {
         self.known.retain(|_, p| p.strong_count() > 0);
         let share = key.share();
-        let Some(peer) = self.known.get(&key).and_then(Weak::upgrade) else {
+        // A process that has ended may have left its connections to another, and
+        // its number may be a third one's since: who comes now is not it.
+        let is_it = |p: &Arc<Peer>| p.process.as_ref().is_none_or(awake::still_runs);
+        let Some(peer) = self.known.get(&key).and_then(Weak::upgrade).filter(is_it) else {
             self.last += 1;
-            let process = if matches!(key, Key::App(..)) { None } else { process() };
+            let process = if matches!(key, Key::Process(_)) { process() } else { None };
             let peer = Arc::new(Peer { key: key.clone(), number: self.last, process, told: AtomicBool::new(false), kept: Mutex::default(), left: self.left.clone() });
             self.known.insert(key, Arc::downgrade(&peer));
             return Some(peer);
@@ -431,11 +434,11 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         // The process itself, in a sandbox or not: who started it is outside.
         let process = pid.map(Process::connected_now);
         let asked = process.and_then(|p| state.started_for(p));
-        let data = ClientState { peer: Some(peer), app: app.cloned(), app_by_unit, process, asked, ..ClientState::default() };
-        if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
-            tracing::warn!("client: {e}");
+        let data = Arc::new(ClientState { peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, process, asked, ..ClientState::default() });
+        match state.dh.insert_client(stream, data.clone()) {
+            Ok(_) => state.app_came(&data),
+            Err(e) => tracing::warn!("client: {e}"),
         }
-        state.feed_apps();
     }
     Ok(())
 }
@@ -622,6 +625,32 @@ mod tests {
         held.clear();
         assert!(peers.one_more(Key::Process(9), || None).is_some());
         assert!(!peers.known.contains_key(&Key::Process(7)));
+    }
+
+    #[test]
+    fn a_number_used_again_is_another_process() {
+        use std::os::fd::FromRawFd;
+        let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+        // SAFETY: the number of a child not waited for yet; a new descriptor, given to us.
+        let process = unsafe { OwnedFd::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, child.id(), 0) as libc::c_int) };
+        let mut peers = Peers::new(1024);
+        let first = peers.one_more(Key::Process(7), || Some(process)).unwrap();
+        assert_eq!(peers.one_more(Key::Process(7), || None).unwrap().number, first.number);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let second = peers.one_more(Key::Process(7), || None).unwrap();
+        assert_ne!(second.number, first.number);
+        assert_eq!(peers.one_more(Key::Process(7), || None).unwrap().number, second.number);
+    }
+
+    #[test]
+    fn who_comes_through_a_sandbox_is_no_process_to_end() {
+        let mut peers = Peers::new(1024);
+        for id in [None, Some("org.example.Film")] {
+            let app = App { engine: Some("s".into()), id: id.map(str::to_string), instance: None, context: 1 };
+            let peer = peers.one_more(Key::of_app(&app), || panic!("its process is asked for: {id:?}")).unwrap();
+            assert!(peer.process.is_none());
+        }
     }
 
     #[test]
