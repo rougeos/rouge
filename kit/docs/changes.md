@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. `trashed` and `restored` do not prove which item was moved** (T1357;
+  [packages/fs/README.md](../packages/fs/README.md#what-the-two-moves-promise)). The code is as it was; the words
+  promised too much. An item that takes the name between the comparison with `item` and the move is moved in its
+  place. Nothing is ever replaced or deleted. An app that offers Undo compares what arrived first.
+
 - **Act, for the base system and for whoever reads an app's entry; nothing to change in an app** (T1315). An
   installed app now opens when the program that asked has already ended (`gio launch`, a script).
   `kit-react service-files` writes `DBusActivatable=true` only for an app with `kit.opensWithin`, so a standard
