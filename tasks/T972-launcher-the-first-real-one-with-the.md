@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T06:46Z
+updated: 2026-12-24T08:17Z
 ---
 
 ## Goal
@@ -146,3 +146,56 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-24T06:46Z Both real screens have been read, so nothing is waited for there any more. Two trials run on hosted runners:
   - what changes late after a letter, with four ways to draw a result's icon;
   - the probe for the page flips.
+- 2026-12-24T06:52Z The probe for the page flips is ready and with the coordinator: it tells whether a screen's driver answers early only after a pause, or each time.
+  - Tried whole on a hosted runner without a screen (gh-51529101840), and ended at four moments: it leaves nothing behind. Not tried yet: a real screen.
+  - The trial of the results' icons is still running.
+- 2026-12-24T07:05Z Why the test PC's opening time looked too good is settled, by a probe there. After a pause its driver answers the first change at once, 1.8 ms in the middle, and not at the screen's refresh. From the second change on every answer keeps to the refresh, 59.9 a second.
+  - So the compositor draws no more than the screen shows: nothing to repair there.
+  - The panel is on the screen at the next refresh after the answer. With 5.5 ms at the most to the answer and 16.7 for a refresh, that is within about 22 ms of the key, far inside the 100 ms asked for.
+- 2026-12-24T07:05Z The probe ran on the test PC: its driver answers a page flip at once only after a pause (1.8 ms in the middle). From the second change on, the answers keep to the refresh, 59.9 a second, none early.
+  - So the compositor draws no more than the screen shows, and there is no task for it.
+  - Each opening of the launcher is a first change after a pause. The 2.6 ms are to the driver's answer; the refresh that shows it comes 1 to 16 ms later. So about 10 ms in the middle and 22 at the most, worked out and not measured.
+  - The script for a real screen says it by itself now, and gives the results a time apart from their icons.
+- 2026-12-24T07:09Z Proven on a hosted runner (gh-51530335653): what changes late after a letter is the icons alone. The names change once, 37 to 47 ms after the first letter; the icons go on until 155 to 203 ms with 500 apps.
+  - The grid's picture, scaled, until the right one is there: helps 1 letter in 10, as the grid decodes only the page that is shown. It looks right at scale 1 and 2.
+  - All icons decoded at rest: nothing is left to wait for, 48 ms instead of 177, with 500 apps.
+  - Proposed to the coordinator: one size for the grid and the results, decoded at rest, up to the 16 MB that the store keeps. Waiting for the word before it is built.
+- 2026-12-24T07:09Z The script for a real screen passed its whole trial again (gh-51530565023, 2e85a18f6 on kit/t972-lab): it gives the results and the last icon a time each, and says when a driver answers before a refresh can come. A run takes 124 s.
+- 2026-12-24T07:09Z Decided on the late icons: each app's icon is decoded once, at the grid's size, while the desktop is at rest, and the results draw the same picture. In the trial the last change after a first letter came at 48 ms instead of 177 (500 apps), and no letter showed a stand-in. It costs at most 16 MB. It goes into the tree after the next one.
+- 2026-12-24T07:11Z The coordinator's word: build "one size". Every icon is decoded once at the grid's 48 points, at rest, and the results draw the same picture; 16 MB at most.
+  - Built on the next joint tree, on kit/t972-icons.
+  - Measured with it: the processor's time of the real helper for 40 and 500 apps.
+  - A new check: with 60 apps, the first picture of a letter's results has every icon.
+- 2026-12-24T07:20Z The icons are read ahead, at one size: written on kit/t972-icons (9dedc2caa), not landed.
+  - The store reads them while nothing shown waits, two at a time, each once, and stops at 16 MB. 19 unit tests pass; each of 13 rules taken away makes one fail.
+  - The base's picture helper cannot run on a hosted runner: user namespaces are refused there (gh-51533687913). The launcher's check has a stand-in in its place. The real one's processor time becomes a row of the lab script's table.
+  - Two hosted jobs run now: the launcher's check with five faults put in, and the lab script with a search for the cause of the late single times.
+- 2026-12-24T07:23Z What reading all icons ahead costs, with the base's own picture helper: one run on the test PC (24 processors, idle), by the OS coordinator.
+  - 40 apps: 0.28 s of one processor for PNGs, 0.45 s for SVGs. The limit set for this was 2 s.
+  - 500 apps: 4.4 s, over 2.0 s by the clock.
+  - Not measured on the laptop, whose processor is slower.
+- 2026-12-24T07:35Z The launcher's check of its icons, on a hosted runner (gh-51534890473, arm64): it passes, four times of four, with 60 apps and a stand-in for the picture helper that takes 100 ms.
+  - At rest each icon is read once, the shown page's first, two at a time; then nothing runs.
+  - The first picture of a letter's results has every icon, for 22 results that no page had shown.
+  - A new app has only its own icon read. While the panel is open nothing is read for what it does not show.
+  - With the reading ahead taken out it fails: none of the 22 has its icon. Three other faults are seen too.
+  - The run ended as failed because one fault of mine was not put in (its text is there twice). That one runs again now, with a sixth.
+- 2026-12-24T07:46Z A gap in the launcher's check, found by the fault that was put in a second time (gh-51537257908): it did not see icons being read for apps that are not shown while the panel is open.
+  - The cause: the panel was opened before that reading had begun, so there was nothing to stop. The product's own code was right.
+  - Repaired (9a3d36e5f): the panel is opened twice, before the reading and in the middle of it. It runs now with three faults.
+  - The lab script's own trial passes whole (gh-51534908206). The search for the late single times did not run in that job, by a mistake in my script; it runs again in two jobs.
+- 2026-12-24T07:59Z The launcher's check, sharper by one more step (9957484ed).
+  - It now sees icons read for apps that are not shown while the panel is open (gh-51538963683; four of four pass without the fault).
+  - A second fault there, the reading that begins although the panel was opened, was missed: the check pressed the key before the program knew of the new scale. Repaired, and running again.
+  - The late single times, at scale 2: one of 217 ms fell 0.13 s after a minute's start, which is the bar's clock. One of 384 ms did not. What I think of that one, not shown yet: at scale 2 only some 455 icons fit in the 16 MB, so with 500 apps the last ones by name are read when they are first found. A job that notes each reading runs now.
+- 2026-12-24T08:08Z Two results, both on hosted runners.
+  - The launcher's check of its icons is whole (gh-51540955091, at 9957484ed): four of four pass, and all three faults of the panel being open are seen. With the four of the first run, seven faults in all.
+  - The bar's clock does make a letter look late (gh-51538178710, scale 1): typed 50 ms before a minute's start, its last change comes after 104 to 108 ms, four of four, against 57. Beside that no letter was late, of more than a thousand, with 40 and with 500 apps.
+  - Still open: the one of 384 ms at scale 2 with 500 apps. The job that notes each reading is running.
+- 2026-12-24T08:12Z The late times are explained, and the full run is started (kit run 51543074606, on 750536f49, with the base merged in).
+  - Two causes are shown: the bar's clock at a minute's start, and the 16 MB limit. At scale 2 with 500 apps 455 icons fit; the first letter that found eight of the others ended at 454 ms, against 133 at the median, once (gh-51540827245). With 440 apps none is left out.
+  - Not explained: four letters of 166 to 182 ms within 3 s of each other, in one pass of seven at scale 2 with 500 apps.
+  - Which cause made the two single times of the earlier trial cannot be said: it kept no time of day.
+  - Next: read the run, then hand the branch over.
+- 2026-12-24T08:17Z The icons read ahead are read by the coordinator at 750536f49 and accepted, and merged into the ninth build. The limit of 16 MB stays: more than 455 apps at scale 2 is rare, and only the first look at the last ones is late.
+  - Lands when the branch's own run and the build's run are read.

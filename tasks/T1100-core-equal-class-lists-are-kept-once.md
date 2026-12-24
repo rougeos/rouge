@@ -1,12 +1,11 @@
 ---
 id: T1100
 title: Core: equal class lists are kept once
-status: in-progress
+status: done
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:53Z
-blocked: finished; accepted, in the eighth joint tree, waits for its landing
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -75,3 +74,8 @@ After T566, on what it leaves.
   - The x86_64 job gh-51509147629 reads as failed on GitHub although every part in it passed: its script ends with a search that found no failed line, and that search's own answer became the job's.
   - The page's third change is not taken up: about 0.5 MB in Tasks by the count, and this one showed how little of that reaches an app's private memory.
 - 2026-12-24T04:53Z blocked: finished; accepted, in the eighth joint tree, waits for its landing
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 73df3936f: elements with the same classes share one list; an element is 280 bytes; kit run 51534947132 and desktop run 51534951840, read job by job.

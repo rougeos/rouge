@@ -1,11 +1,11 @@
 ---
 id: T1257
 title: Kit — Check work notifications that start a thread per short edit
-status: in-progress
+status: done
 owner: t1257-work-line
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:20Z
+updated: 2026-12-24T07:44Z
 parent: T1253
 ---
 
@@ -38,3 +38,8 @@ Check whether the same cost occurs with the login service responding. Consider a
 - 2026-12-24T06:20Z checked: With a controlled service, measure thread starts, requests and delays for a burst, spaced writes and sustained work. Confirm whether changes are worth making and give Apps the result.
 - 2026-12-24T06:20Z checked: If changing the implementation, check that clearing still releases the login service line promptly, a continuing draft stays protected and a new request cannot begin after Quit. Check idle cost and both Linux targets.
 - 2026-12-24T06:20Z Accepted at 44be56b68, read whole; in the next batch. A save of a few ms asks nothing of the login service, work is listed from its 100th ms, and the line goes on the call that ends the work. Its full run is the batch's.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in ccee640a5; kit run 51534947132 and desktop run 51534951840, read job by job.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T06:50Z
+updated: 2026-12-24T08:14Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -141,3 +141,34 @@ Lean: 1
   - the place of an open window can be dropped while those of closed ones are kept;
   - a terminal, which always draws another size than it was offered, can stay under a bar that comes later.
   - Each gets a check that fails today. Step 1 goes into the tree after the next one.
+- 2026-12-24T07:13Z Step 1's eleven repairs: written and compiled; ten other steps of the compositor's check pass with them. Of windows_return the case of a window that is hidden and shown again failed, by the probe, which did not say the title again; repaired (a2a369556) and running again.
+  - Step 2, meanwhile: its tests, its behaviour part (window-names), what an app writes, and the renderer's change as a proposed patch are written on kit/t426-names, with step 1's repairs merged in (fe58105ea). Its first build is under way; nothing of it has run yet.
+- 2026-12-24T07:27Z Step 2 compiled and ran for the first time, against the renderer with the proposed patch (gh-51533703256): the part window-names 18 PASS, the package's node tests 6 PASS. The job as a whole failed: the interface list has 294 fields where the code has 295, and the unit tests stopped there, so the core's tree tests have not run yet.
+  - Two of the 18 could have passed without the window having been moved at all; they judge the move now (7e1dad968), and the run is under way again.
+  - Not shown yet: that each of these checks fails without what it is for.
+  - Step 1's repairs (a2a369556): 324 unit tests and 141 checks of windows_return pass. Faults 14 to 26 are each caught; 1 to 13 are running, and so is the new check on the sources from before the repairs.
+- 2026-12-24T07:32Z Step 1's repairs: of the 26 faults put in, 24 are caught by a named check and 2 were caught by nothing (gh-51534306605, gh-51534322738).
+  - A window with a name over 128 bytes that the session does not hold (repair 1): the check did not try a second window by that name.
+  - An open window's place that goes for want of room (repair 3), where the session says which are open: with one window open its place is back at the next write, and nothing showed. The places' own unit test did catch it.
+  - Both have a case with a real client now (14bdbabf0), which is running with those two faults. The repairs themselves are unchanged.
+  - The new check on the sources from before the repairs stopped early: it fails there for repair 2, and had reached no other. A run that goes on past each such place is under way.
+- 2026-12-24T07:43Z Step 1's repairs: all 26 faults are caught by a named check now, after two cases more (gh-51534306605, gh-51534322738, gh-51536777979).
+  - The new check on the sources from before the repairs (gh-51537472633): all 65 of its judging places were reached there, and 24 fail; two of those only because the probe had gone. Repairs 1 to 10 each have at least one that fails there.
+  - Repair 11, the file, had only plain tests, which do not compile against the old sources. Two cases with the real compositor are written for it (565edd7a4), not run yet.
+  - The desktop workflow runs on a7b25bf87.
+  - Step 2: the second run is green (gh-51536048634): window-names 18 PASS, 638 unit tests, 6 node tests, against the renderer with the proposed patch. Its faults are running.
+- 2026-12-24T07:44Z The accepted page is on main in 734413ee0.
+- 2026-12-24T07:54Z Step 1: the desktop workflow is green on a7b25bf87, on both processors (51537714618).
+  - main is merged in, over the eighth tree's head, as the coordinator said. The conflicts were three, and none changed what either side does.
+  - New: in a session that names no state folder the compositor makes its own in the person's, with the rights 0700; one with other rights, of another owner or as a link is not used. Nested and headless keep nothing without STATE_DIRECTORY. Two checks that act as a session (session_ready, the framework's session_start) have a state folder of their own for it.
+  - Two cases for the file (repair 11) and two for that folder are in windows_return.
+  - The merged head 1ef1dfbca is being compiled for the first time, with the whole step, eight faults and the old code (gh-51540250786). The desktop workflow runs once after that.
+- 2026-12-24T08:08Z Step 1 read whole by the coordinator at 1ef1dfbca (sessions, places, record, and what changed in scale, mode and state) and accepted: each of the eleven repairs is there and has a check that fails on the old code. The folder is made for the person alone, and nothing is kept outside a session.
+  - It goes into the ninth build when its desktop run on that head has ended green on both processors.
+  - For later: the sign-in screen will run the same program in a session of its own, and has no windows to keep. It must then keep nothing (T1276's step 8).
+- 2026-12-24T08:14Z Step 2 (kit/t426-names): faults tried on 11989c290, hosted job gh-51538452757.
+  - Caught by a named check: the word before an id left out, every window by one name, isRestorable left out, the id file readable by everybody, the app's first size over the one it had, --size left to the desktop.
+  - The session's id not kept: only ended the check with an error of its own. The check now judges it.
+  - A name that stays its window's until the toplevel goes: caught by nothing. There is a new check on the order of the requests (names.at-once.let-go), not run yet.
+  - Two faults had no check named for them. One now expects the app to stop (the first commit does not wait), the other a unit test (a broken id file taken as it is). Neither has been tried yet.
+  - Step 1's merged head 1ef1dfbca is merged into the branch in my worktree. Not compiled yet: its run starts once step 1 is named.

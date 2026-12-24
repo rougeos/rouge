@@ -1,11 +1,11 @@
 ---
 id: T1226
 title: Table — Refresh the row count a screen reader reports after changing folders
-status: in-progress
+status: done
 owner: t1213-reader-words
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:45Z
+updated: 2026-12-24T07:44Z
 parent: T1224
 ---
 
@@ -18,7 +18,7 @@ See Apps T1224 and hosted arm64 gh-51510205509 on 02425fd8d. The earlier header 
 ## Done when
 
 - [x] Reproduce the difference between Orca and public table state, check both shrinking and growing in place, and locate the cause. Distinguish a missing notification from a reader issue.
-- [ ] Check the corrected behavior with a real reader using text output only. Keep the correct static row count and first folder activation. Coordinate the Files replay with Apps.
+- [x] Check the corrected behavior with a real reader using text output only. Keep the correct static row count and first folder activation. Coordinate the Files replay with Apps.
 
 ## Log
 
@@ -44,3 +44,17 @@ See Apps T1224 and hosted arm64 gh-51510205509 on 02425fd8d. The earlier header 
   - Taken as it is: two other counts within a tenth of a second. Orca drops a signal that repeats that fast and can say the first count until the next change. No timer is added for it.
 - 2026-12-24T06:35Z Apps' Files replay (T1278, gh-51526638784) still hears 3 rows for 5 when focus arrives with the rows. From the source: my signal goes out after the focus signal. Changed the attributes patch to send it first, with assistive.table.count.focus, at 1db42e37d; gh-51527869875 shows it before and after. Told apps-coordinator and kit-coordinator (#9552).
 - 2026-12-24T06:45Z Apps gh-51528077704 at 1db42e37d: with the signal sent first, Files still hears 3 on entry when focus comes with the rows. Order alone does not fix it. Checking Orca's event priority (gh-51529485881); my own run gh-51528417291 is still going.
+- 2026-12-24T06:56Z Orca still says the old count where focus enters the table together with new rows: it processes focus before attributes-changed whatever the order (gh-51528417291, gh-51529485881).
+  - Reverted 1db42e37d; head 37eb9ea8f has the same tree as d2cf24f35, which fixes NRows, row places and the other cases.
+  - Waiting for kit-coordinator: take the two patches and record the limit, or look for a larger change.
+- 2026-12-24T06:59Z Accepted at 37eb9ea8f, the same tree as in the next pin. The count and the places are right in what any reader can ask for.
+  - Left open and written down: when the focus enters a table in the same moment as its rows change, Orca 50.3 says the size it had read before. It takes the focus first, whatever order the signals come in, and it keeps the size of its own accord.
+  - A new identity for the table at each change would cure it and could lose the focus and the scroll position: not done.
+  - Telling Orca's project is the owner's call.
+- 2026-12-24T07:00Z kit-coordinator accepted 37eb9ea8f with the two patches (#9611): the table keeps its identity, no timer. The focus case stays a known Orca limit, which the coordinator writes down. Nothing left with t1213-reader-words; its listeners are ended.
+- 2026-12-24T07:44Z checked: Check the corrected behavior with a real reader using text output only. Keep the correct static row count and first folder activation. Coordinate the Files replay with Apps.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 1106105a0; kit run 51534947132 and desktop run 51534951840, read job by job. One limit of the reader itself is written down in 48efe73e1.

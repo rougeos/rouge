@@ -11,7 +11,7 @@ use rouge_audio_dsp::engine::{
     LeaseWriteError, PcmReadError, PcmWriteError, SignalPathBackend, WaitOutcome,
     MAX_CONSECUTIVE_XRUNS, RATE_SHIFT_BASE, STEADY_STEPS_TO_CLEAR_XRUN,
 };
-use rouge_audio_dsp::limiter::{max_sample_for_cdb, SpeakerLimiter};
+use rouge_audio_dsp::limiter::{max_sample_for_cdb, ProcessedBlock, SpeakerLimiter};
 use rouge_audio_dsp::profiles::{
     match_profile, SignalPathGuardConfig, SignalPathLimiterParams, SignalPathProfile,
     J313_MODEL_BOUNDS, KERNEL_GUARD_KIND_ALSA_SIGNAL_PATH_LEASE,
@@ -63,6 +63,7 @@ fn j313_test_profile() -> SignalPathProfile {
             ceiling_cdb: -3000,
             dc_blocker_hz: 20,
             idle_release_ms: 500,
+            dsp: None,
         },
     }
 }
@@ -107,6 +108,8 @@ struct FakeSignalPathBackend {
     fail_rate_shift_zero_once: bool,
     fail_revoke: bool,
     fail_revoke_always_after_grant: bool,
+    fail_drop_hw_after_grant: bool,
+    fail_drop_capture: bool,
     jump_on_audio_write_ns: Option<u64>,
     stop_on_sleep_count: Option<usize>,
     sleep_calls: usize,
@@ -142,6 +145,8 @@ impl FakeSignalPathBackend {
             fail_rate_shift_zero_once: false,
             fail_revoke: false,
             fail_revoke_always_after_grant: false,
+            fail_drop_hw_after_grant: false,
+            fail_drop_capture: false,
             jump_on_audio_write_ns: None,
             stop_on_sleep_count: None,
             sleep_calls: 0,
@@ -228,6 +233,9 @@ impl SignalPathBackend for FakeSignalPathBackend {
 
     fn drop_loopback_capture(&mut self) -> Result<(), String> {
         self.ops.push("drop_lb".into());
+        if self.fail_drop_capture {
+            return Err("injected loopback capture drop failure".into());
+        }
         Ok(())
     }
 
@@ -300,29 +308,46 @@ impl SignalPathBackend for FakeSignalPathBackend {
     fn drop_hw_playback(&mut self) -> Result<(), String> {
         self.ops.push("drop_hw".into());
         self.hw_prepared = false;
+        if self.fail_drop_hw_after_grant && self.ops.iter().any(|o| o == "lease:100") {
+            return Err("injected hw playback drop failure".into());
+        }
         Ok(())
     }
 
-    fn write_hw_period(&mut self, buf: &[i32], block_deadline_ns: u64) -> Result<(), PcmWriteError> {
-        let is_zero = buf.iter().all(|&s| s == 0);
-        if !is_zero {
-            if let Some(jump) = self.jump_on_audio_write_ns.take() {
-                self.now_ns = self.now_ns.saturating_add(jump);
-            }
+    fn write_hw_period(
+        &mut self,
+        block: &ProcessedBlock<'_>,
+        block_deadline_ns: u64,
+    ) -> Result<(), PcmWriteError> {
+        if let Some(jump) = self.jump_on_audio_write_ns.take() {
+            self.now_ns = self.now_ns.saturating_add(jump);
         }
         if self.now_ns >= block_deadline_ns {
             self.ops.push("write_hw_expired".into());
             return Err(PcmWriteError::TimedOut);
         }
-        self.ops.push(if is_zero {
-            "write_hw_zero".into()
-        } else {
-            "write_hw".into()
-        });
+        self.ops.push("write_hw".into());
         if let Some(res) = self.next_hw_write_results.pop_front() {
             res?;
         }
-        self.written_blocks.push(buf.to_vec());
+        self.written_blocks.push(block.samples().to_vec());
+        self.hw_write_ok_count += 1;
+        if self.stop_after_hw_writes == Some(self.hw_write_ok_count) {
+            self.stop = true;
+        }
+        Ok(())
+    }
+
+    fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+        if self.now_ns >= block_deadline_ns {
+            self.ops.push("write_hw_expired".into());
+            return Err(PcmWriteError::TimedOut);
+        }
+        self.ops.push("write_hw_zero".into());
+        if let Some(res) = self.next_hw_write_results.pop_front() {
+            res?;
+        }
+        self.written_blocks.push(vec![0i32; 512]);
         self.hw_write_ok_count += 1;
         if self.stop_after_hw_writes == Some(self.hw_write_ok_count) {
             self.stop = true;
@@ -1063,7 +1088,11 @@ impl SignalPathBackend for FreshnessProbeBackend {
         Ok(())
     }
 
-    fn write_hw_period(&mut self, buf: &[i32], block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+    fn write_hw_period(
+        &mut self,
+        _block: &ProcessedBlock<'_>,
+        block_deadline_ns: u64,
+    ) -> Result<(), PcmWriteError> {
         if !self.jumped
             && self.reads_completed == self.target_read
             && self.post_read_active_checked
@@ -1075,12 +1104,11 @@ impl SignalPathBackend for FreshnessProbeBackend {
         if self.now_ns >= block_deadline_ns {
             return Err(PcmWriteError::TimedOut);
         }
-        let is_zero = buf.iter().all(|&s| s == 0);
         let age = self.current_block_age_ns();
         if age > 25_000_000 {
             self.stale_hw_writes.push((
                 age,
-                is_zero,
+                false,
                 format!(
                     "read={} point={:?} jump_ms={}",
                     self.reads_completed,
@@ -1089,13 +1117,38 @@ impl SignalPathBackend for FreshnessProbeBackend {
                 ),
             ));
         }
-        if is_zero {
-            let idx = self.prefills_for_current_block;
-            self.prefills_for_current_block += 1;
-            self.maybe_jump(JumpAfter::Prefill(idx));
-        } else {
-            self.maybe_jump(JumpAfter::BlockWrite);
+        self.maybe_jump(JumpAfter::BlockWrite);
+        Ok(())
+    }
+
+    fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+        if !self.jumped
+            && self.reads_completed == self.target_read
+            && self.post_read_active_checked
+            && self.jump_point == JumpAfter::Limit
+        {
+            self.now_ns = self.now_ns.saturating_add(self.jump_ns);
+            self.jumped = true;
         }
+        if self.now_ns >= block_deadline_ns {
+            return Err(PcmWriteError::TimedOut);
+        }
+        let age = self.current_block_age_ns();
+        if age > 25_000_000 {
+            self.stale_hw_writes.push((
+                age,
+                true,
+                format!(
+                    "read={} point={:?} jump_ms={}",
+                    self.reads_completed,
+                    self.jump_point,
+                    self.jump_ns / 1_000_000
+                ),
+            ));
+        }
+        let idx = self.prefills_for_current_block;
+        self.prefills_for_current_block += 1;
+        self.maybe_jump(JumpAfter::Prefill(idx));
         Ok(())
     }
 
@@ -1721,4 +1774,70 @@ fn test_post_first_grant_volume_mismatch_revokes_and_exits_err() {
         &b.ops[gpos..]
     );
     assert!(!b.lease_held && !b.hw_prepared);
+}
+
+// Drop errors during release_lease_and_drop (hw playback OR loopback capture) must propagate
+// and exit the service Err rather than continuing to a next grant over un-dropped frames.
+#[test]
+fn test_drop_failure_on_release_propagates_err_and_prevents_next_grant() {
+    let profile = j313_test_profile();
+    let n = profile.limiter.period_frames * profile.limiter.channels;
+
+    // 1. Hardware playback drop fails after an underrun release -> service exits Err, never re-grants.
+    let mut b_hw = FakeSignalPathBackend::new(true);
+    b_hw.fail_drop_hw_after_grant = true;
+    b_hw.push_audio(full_scale_block(n, 0), PERIOD_NS_48K_256);
+    b_hw.push_audio(full_scale_block(n, 256), PERIOD_NS_48K_256);
+    b_hw.push_audio(full_scale_block(n, 512), PERIOD_NS_48K_256);
+    // 4 prefill zeros + 1st block ok, 2nd block hits Underrun triggering release_lease_and_drop.
+    for _ in 0..5 {
+        b_hw.next_hw_write_results.push_back(Ok(()));
+    }
+    b_hw.next_hw_write_results
+        .push_back(Err(PcmWriteError::Underrun));
+
+    let err_hw = run_signal_path_service(&profile, &mut b_hw)
+        .expect_err("hw playback drop error must exit Err");
+    assert!(
+        err_hw.contains("injected hw playback drop failure"),
+        "unexpected err: {err_hw}"
+    );
+    assert_eq!(
+        b_hw.ops.iter().filter(|o| o.as_str() == "lease:100").count(),
+        1,
+        "must NOT start a second grant after hw drop failure: {:?}",
+        b_hw.ops
+    );
+    assert!(!b_hw.lease_held);
+
+    // 2. Loopback capture drop fails on overrun release -> service exits Err, never re-grants.
+    let mut b_cap = FakeSignalPathBackend::new(true);
+    b_cap.fail_drop_capture = true;
+    b_cap.push_audio(full_scale_block(n, 0), PERIOD_NS_48K_256);
+    b_cap.read_script.push_back(ReadStep {
+        result: Err(PcmReadError::Overrun),
+        advance_ns: PERIOD_NS_48K_256,
+        set_active_after_read: None,
+        set_stop_after_read: false,
+        set_sleep_count: None,
+    });
+    b_cap.push_audio(full_scale_block(n, 256), PERIOD_NS_48K_256);
+
+    let err_cap = run_signal_path_service(&profile, &mut b_cap)
+        .expect_err("loopback capture drop error must exit Err");
+    assert!(
+        err_cap.contains("injected loopback capture drop failure"),
+        "unexpected err: {err_cap}"
+    );
+    assert_eq!(
+        b_cap
+            .ops
+            .iter()
+            .filter(|o| o.as_str() == "lease:100")
+            .count(),
+        1,
+        "must NOT start a second grant after capture drop failure: {:?}",
+        b_cap.ops
+    );
+    assert!(!b_cap.lease_held);
 }

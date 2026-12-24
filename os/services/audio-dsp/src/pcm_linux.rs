@@ -43,6 +43,7 @@ use crate::engine::{
     PcmReadError, PcmWriteError, SignalPathBackend, WaitOutcome, MAX_RATE_SHIFT_PPM,
     RATE_SHIFT_BASE,
 };
+use crate::limiter::ProcessedBlock;
 use crate::profiles::{known_model_bounds, SignalPathProfile};
 
 const MAX_ENUM_ITEMS: u32 = 256;
@@ -740,6 +741,7 @@ pub struct LinuxSignalPathBackend {
 
     period_frames: usize,
     channels: usize,
+    zero_buf: Vec<i32>,
     shutdown_done: bool,
     shutdown_result: Result<(), String>,
 }
@@ -1268,6 +1270,7 @@ impl LinuxSignalPathBackend {
                         checked_first_grant_volume: false,
                         period_frames: lim.period_frames,
                         channels: lim.channels,
+                        zero_buf: vec![0i32; lim.period_frames.saturating_mul(lim.channels)],
                         shutdown_done: false,
                         shutdown_result: Ok(()),
                     });
@@ -1371,6 +1374,127 @@ impl LinuxSignalPathBackend {
 impl Drop for LinuxSignalPathBackend {
     fn drop(&mut self) {
         let _ = self.safe_shutdown();
+    }
+}
+
+/// F2, F8, R4: Non-blocking bounded hardware playback write; rejects out-of-range frame counts
+/// and enforces the earlier of `now + HW_WRITE_POLL_NS` and `block_deadline_ns`.
+fn write_hw_samples(
+    hw_pcm_fd: c_int,
+    period_frames: usize,
+    channels: usize,
+    buf: &[i32],
+    block_deadline_ns: u64,
+) -> Result<(), PcmWriteError> {
+    if STOP_REQUESTED.load(Ordering::SeqCst) {
+        return Err(PcmWriteError::Interrupted);
+    }
+    let expected_samples = period_frames.saturating_mul(channels);
+    if buf.len() != expected_samples {
+        return Err(PcmWriteError::Io(format!(
+            "playback buffer len {} != expected {expected_samples}",
+            buf.len()
+        )));
+    }
+
+    let deadline_ns = boottime_ns()
+        .map_err(PcmWriteError::Io)?
+        .saturating_add(HW_WRITE_POLL_NS)
+        .min(block_deadline_ns);
+    let mut frames_written: usize = 0;
+
+    let timeout_err = |fd: c_int, written: usize, expected: usize| {
+        let _ = ioctl_noarg_retry_teardown(fd, SNDRV_PCM_IOCTL_DROP);
+        if written > 0 {
+            PcmWriteError::ShortWrite { written, expected }
+        } else {
+            PcmWriteError::TimedOut
+        }
+    };
+
+    loop {
+        if STOP_REQUESTED.load(Ordering::SeqCst) {
+            return Err(PcmWriteError::Interrupted);
+        }
+        if boottime_ns().map_err(PcmWriteError::Io)? >= deadline_ns {
+            return Err(timeout_err(hw_pcm_fd, frames_written, period_frames));
+        }
+        let rem_frames = period_frames.saturating_sub(frames_written);
+        let sample_off = frames_written.saturating_mul(channels);
+        let mut xfer = SndXferi {
+            result: 0,
+            // SAFETY: `sample_off < buf.len()` because `frames_written < period_frames`.
+            buf: unsafe { buf.as_ptr().add(sample_off) } as *mut c_void,
+            frames: rem_frames as u64,
+        };
+        let need_poll = match ioctl_once(hw_pcm_fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &mut xfer) {
+            Ok(()) => {
+                let Ok(wrote) = usize::try_from(xfer.result) else {
+                    let _ = ioctl_noarg_retry_teardown(hw_pcm_fd, SNDRV_PCM_IOCTL_DROP);
+                    return Err(PcmWriteError::Io(format!(
+                        "hw write invalid result {}",
+                        xfer.result
+                    )));
+                };
+                if wrote == 0 || wrote > rem_frames {
+                    let _ = ioctl_noarg_retry_teardown(hw_pcm_fd, SNDRV_PCM_IOCTL_DROP);
+                    return Err(PcmWriteError::Io(format!(
+                        "hw write frames {wrote} outside 1..={rem_frames}"
+                    )));
+                }
+                frames_written = frames_written.saturating_add(wrote);
+                if frames_written == period_frames {
+                    return Ok(());
+                }
+                true
+            }
+            Err(e) => match e.raw_os_error() {
+                Some(EAGAIN) => true,
+                Some(EINTR) => {
+                    if STOP_REQUESTED.load(Ordering::SeqCst) {
+                        return Err(PcmWriteError::Interrupted);
+                    }
+                    false
+                }
+                Some(EPIPE) => return Err(PcmWriteError::Underrun),
+                Some(ESTRPIPE) => return Err(PcmWriteError::Suspended),
+                _ => return Err(PcmWriteError::Io(format!("WRITEI_FRAMES: {e}"))),
+            },
+        };
+
+        if need_poll {
+            let rem_ns = deadline_ns.saturating_sub(boottime_ns().map_err(PcmWriteError::Io)?);
+            if rem_ns == 0 {
+                return Err(timeout_err(hw_pcm_fd, frames_written, period_frames));
+            }
+            let rem_ms = rem_ns.div_ceil(1_000_000).min(i32::MAX as u64) as c_int;
+            let mut pfd = PollFd {
+                fd: hw_pcm_fd,
+                events: POLLOUT,
+                revents: 0,
+            };
+            // SAFETY: `pfd` is a valid single `PollFd`.
+            let rc = unsafe { poll(&mut pfd, 1, rem_ms) };
+            if STOP_REQUESTED.load(Ordering::SeqCst) {
+                return Err(PcmWriteError::Interrupted);
+            }
+            if rc < 0 {
+                let pe = io::Error::last_os_error();
+                if pe.raw_os_error() == Some(EINTR) {
+                    continue;
+                }
+                return Err(PcmWriteError::Io(format!("hw playback poll: {pe}")));
+            }
+            if rc == 0 || boottime_ns().map_err(PcmWriteError::Io)? >= deadline_ns {
+                return Err(timeout_err(hw_pcm_fd, frames_written, period_frames));
+            }
+            if (pfd.revents & (POLLHUP | POLLNVAL)) != 0 {
+                return Err(PcmWriteError::Io(format!(
+                    "hw playback hangup 0x{:x}",
+                    pfd.revents
+                )));
+            }
+        }
     }
 }
 
@@ -1626,141 +1750,30 @@ impl SignalPathBackend for LinuxSignalPathBackend {
             .map_err(|e| format!("hw DROP: {e}"))
     }
 
-    /// F2, F8, R4: Non-blocking bounded hardware playback write; rejects out-of-range frame counts
-    /// and enforces the earlier of `now + HW_WRITE_POLL_NS` and `block_deadline_ns`.
-    fn write_hw_period(&mut self, buf: &[i32], block_deadline_ns: u64) -> Result<(), PcmWriteError> {
-        if STOP_REQUESTED.load(Ordering::SeqCst) {
-            return Err(PcmWriteError::Interrupted);
-        }
-        let expected_samples = self.period_frames.saturating_mul(self.channels);
-        if buf.len() != expected_samples {
-            return Err(PcmWriteError::Io(format!(
-                "playback buffer len {} != expected {expected_samples}",
-                buf.len()
-            )));
-        }
+    /// F2, F8, R4: Non-blocking bounded hardware playback write of a verified [`ProcessedBlock`].
+    fn write_hw_period(
+        &mut self,
+        block: &ProcessedBlock<'_>,
+        block_deadline_ns: u64,
+    ) -> Result<(), PcmWriteError> {
+        write_hw_samples(
+            self.hw_pcm.as_raw_fd(),
+            self.period_frames,
+            self.channels,
+            block.samples(),
+            block_deadline_ns,
+        )
+    }
 
-        let deadline_ns = boottime_ns()
-            .map_err(PcmWriteError::Io)?
-            .saturating_add(HW_WRITE_POLL_NS)
-            .min(block_deadline_ns);
-        let mut frames_written: usize = 0;
-
-        let timeout_err = |fd: c_int, written: usize, expected: usize| {
-            let _ = ioctl_noarg_retry_teardown(fd, SNDRV_PCM_IOCTL_DROP);
-            if written > 0 {
-                PcmWriteError::ShortWrite { written, expected }
-            } else {
-                PcmWriteError::TimedOut
-            }
-        };
-
-        loop {
-            if STOP_REQUESTED.load(Ordering::SeqCst) {
-                return Err(PcmWriteError::Interrupted);
-            }
-            if boottime_ns().map_err(PcmWriteError::Io)? >= deadline_ns {
-                return Err(timeout_err(
-                    self.hw_pcm.as_raw_fd(),
-                    frames_written,
-                    self.period_frames,
-                ));
-            }
-            let rem_frames = self.period_frames.saturating_sub(frames_written);
-            let sample_off = frames_written.saturating_mul(self.channels);
-            let mut xfer = SndXferi {
-                result: 0,
-                // SAFETY: `sample_off < buf.len()` because `frames_written < self.period_frames`.
-                buf: unsafe { buf.as_ptr().add(sample_off) } as *mut c_void,
-                frames: rem_frames as u64,
-            };
-            let need_poll = match ioctl_once(
-                self.hw_pcm.as_raw_fd(),
-                SNDRV_PCM_IOCTL_WRITEI_FRAMES,
-                &mut xfer,
-            ) {
-                Ok(()) => {
-                    let Ok(wrote) = usize::try_from(xfer.result) else {
-                        let _ = ioctl_noarg_retry_teardown(
-                            self.hw_pcm.as_raw_fd(),
-                            SNDRV_PCM_IOCTL_DROP,
-                        );
-                        return Err(PcmWriteError::Io(format!(
-                            "hw write invalid result {}",
-                            xfer.result
-                        )));
-                    };
-                    if wrote == 0 || wrote > rem_frames {
-                        let _ = ioctl_noarg_retry_teardown(
-                            self.hw_pcm.as_raw_fd(),
-                            SNDRV_PCM_IOCTL_DROP,
-                        );
-                        return Err(PcmWriteError::Io(format!(
-                            "hw write frames {wrote} outside 1..={rem_frames}"
-                        )));
-                    }
-                    frames_written = frames_written.saturating_add(wrote);
-                    if frames_written == self.period_frames {
-                        return Ok(());
-                    }
-                    true
-                }
-                Err(e) => match e.raw_os_error() {
-                    Some(EAGAIN) => true,
-                    Some(EINTR) => {
-                        if STOP_REQUESTED.load(Ordering::SeqCst) {
-                            return Err(PcmWriteError::Interrupted);
-                        }
-                        false
-                    }
-                    Some(EPIPE) => return Err(PcmWriteError::Underrun),
-                    Some(ESTRPIPE) => return Err(PcmWriteError::Suspended),
-                    _ => return Err(PcmWriteError::Io(format!("WRITEI_FRAMES: {e}"))),
-                },
-            };
-
-            if need_poll {
-                let rem_ns = deadline_ns.saturating_sub(boottime_ns().map_err(PcmWriteError::Io)?);
-                if rem_ns == 0 {
-                    return Err(timeout_err(
-                        self.hw_pcm.as_raw_fd(),
-                        frames_written,
-                        self.period_frames,
-                    ));
-                }
-                let rem_ms = rem_ns.div_ceil(1_000_000).min(i32::MAX as u64) as c_int;
-                let mut pfd = PollFd {
-                    fd: self.hw_pcm.as_raw_fd(),
-                    events: POLLOUT,
-                    revents: 0,
-                };
-                // SAFETY: `pfd` is a valid single `PollFd`.
-                let rc = unsafe { poll(&mut pfd, 1, rem_ms) };
-                if STOP_REQUESTED.load(Ordering::SeqCst) {
-                    return Err(PcmWriteError::Interrupted);
-                }
-                if rc < 0 {
-                    let pe = io::Error::last_os_error();
-                    if pe.raw_os_error() == Some(EINTR) {
-                        continue;
-                    }
-                    return Err(PcmWriteError::Io(format!("hw playback poll: {pe}")));
-                }
-                if rc == 0 || boottime_ns().map_err(PcmWriteError::Io)? >= deadline_ns {
-                    return Err(timeout_err(
-                        self.hw_pcm.as_raw_fd(),
-                        frames_written,
-                        self.period_frames,
-                    ));
-                }
-                if (pfd.revents & (POLLHUP | POLLNVAL)) != 0 {
-                    return Err(PcmWriteError::Io(format!(
-                        "hw playback hangup 0x{:x}",
-                        pfd.revents
-                    )));
-                }
-            }
-        }
+    /// F2, F8, R4: Non-blocking bounded hardware playback write of one period of digital zeros.
+    fn write_hw_zero_period(&mut self, block_deadline_ns: u64) -> Result<(), PcmWriteError> {
+        write_hw_samples(
+            self.hw_pcm.as_raw_fd(),
+            self.period_frames,
+            self.channels,
+            &self.zero_buf,
+            block_deadline_ns,
+        )
     }
 
     fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String> {

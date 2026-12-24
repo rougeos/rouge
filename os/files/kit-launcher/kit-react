@@ -84,6 +84,7 @@ fi
 export KIT_ADDON="$KIT/kit_node_host.node"
 export KIT_FONT_INTERFACE="$KIT/fonts/InterVariable.ttf:$KIT/fonts/InterVariable-Italic.ttf"
 export KIT_FONT_CODE="$KIT/fonts/FiraCode-VF.ttf"
+export KIT_FONT_SCRIPTS="Thai=$KIT/fonts/RougeSystemThai.ttf:Hang=$KIT/fonts/RougeSystemKorean.ttf"
 
 # The app's own folders (T756, D513; os/docs/apps.md, "The folders of an app").
 # The id is the image's: the app's element writes it in app-id, from the app's

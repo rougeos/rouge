@@ -1,0 +1,331 @@
+"""F14's part about what changes an app: install, update, remove, cancel and a
+cut, through the App Store's service (task T516, os/docs/apps-service.md).
+Called by apps-service-guest.py, with its source set up and served, and
+nothing of it installed. Leaves nothing installed.
+"""
+import json
+import re
+import time
+
+import fg
+
+ONE, TWO, MAKER = (f"org.rouge.Test.Jobs.{n}" for n in ("One", "Two", "Maker"))
+RUNTIME = "org.rouge.Test.Platform"
+UNITS = ["rouge-apps-pull", "rouge-apps-place", "rouge-apps-bus"]
+STORE = "org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore"
+# Follows a job until it is at one of the steps: its row, the steps it was
+# seen at, and the whole list then.
+WATCH = r"""
+import json, socket, sys
+path, job, until = sys.argv[1], sys.argv[2], sys.argv[3].split(",")
+s, rest, steps, last = socket.socket(socket.AF_UNIX), b"", [], None
+s.settimeout(100); s.connect(path); s.sendall(b'{"method":"com.rougeos.Apps.Watch","more":true}\0')
+try:
+    while piece := s.recv(65536):
+        rest += piece
+        while b"\0" in rest:
+            message, rest = rest.split(b"\0", 1)
+            last = json.loads(message)
+            row = next((j for j in last["parameters"]["jobs"] if j["job"] == job), {})
+            steps += [row.get("step")] if steps[-1:] != [row.get("step")] else []
+            if row.get("step") in until:
+                sys.exit(print(json.dumps({"row": row, "steps": steps, "jobs": last["parameters"]["jobs"]})))
+except OSError as e:
+    last = [last, str(e)]
+print(json.dumps({"row": {}, "steps": steps, "last": last}))
+"""
+# One message to a socket, and whatever comes back.
+SAY = r"""
+import socket, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(30); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode() + b"\0")
+said = b""
+try:
+    while piece := s.recv(65536):
+        said += piece
+except OSError as e:
+    said += str(e).encode()
+print(said)
+"""
+# Run by a unit in the place of its program: every way to a service of the
+# session's, and what each says. The last two are those of a 32-bit program:
+# a 64-bit one makes them with `int 0x80`.
+WAYS = r"""
+import ctypes, errno, json, mmap, os, platform, signal, socket, struct
+c, said = ctypes.CDLL(None, use_errno=True), {}
+def tried(name, do):
+    ours, its = os.pipe()
+    if not (child := os.fork()):
+        try:
+            word = do()
+        except OSError as e:
+            word = errno.errorcode.get(e.errno, "?")
+        os.write(its, str(word).encode()); os._exit(0)
+    os.close(its); word = os.read(ours, 100).decode(); _, status = os.waitpid(child, 0)
+    said[name] = word or signal.Signals(os.WTERMSIG(status)).name
+def called(result, error):
+    return "done" if result >= 0 else errno.errorcode.get(error, "?")
+def ring():
+    ctypes.set_errno(0); result = c.syscall(425, 2, ctypes.create_string_buffer(120))
+    return called(result, ctypes.get_errno())
+def in_32_bits(call, *arguments):
+    m = mmap.mmap(-1, 4096, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS | 0x40, prot=7)
+    at = ctypes.addressof(ctypes.c_char.from_buffer(m))
+    # push rbx; eax, ebx, ecx, edx from the four arguments; int 0x80
+    m[:12] = bytes.fromhex("5389f889f34887d1cd805bc3")
+    fd = socket.socket(socket.AF_UNIX).detach()
+    m[512:523] = struct.pack("<H", 1) + b"/nowhere\0"
+    m[1024:1036] = struct.pack("<3I", fd, at + 512, 11)
+    f = ctypes.CFUNCTYPE(ctypes.c_int, *[ctypes.c_uint] * 4)(at)
+    result = f(362, fd, at + 512, 11) if call == "connect" else f(102, 3, at + 1024, 0)
+    return called(result, -result)
+tried("connect", lambda: socket.socket(socket.AF_UNIX).connect("/nowhere"))
+tried("io_uring", ring)
+if platform.machine() == "x86_64":
+    tried("connect, 32 bits", lambda: in_32_bits("connect"))
+    tried("socketcall, 32 bits", lambda: in_32_bits("socketcall"))
+os.write(0, json.dumps(said).encode())
+"""
+# Adds three apps to the test's repository, or newer builds of them: One has a
+# bus service and opens a kind of file; Maker has a script of its maker's that
+# unpacks a file that the source does not carry, and writes down what it sees.
+APPS = r"""
+dir=$1 repo=$2/repo version=$3 port=$4 arch=$(flatpak --default-arch) p=org.rouge.Test.Platform; shift 4
+sign=(--gpg-sign="$(gpg --homedir "$repo/../gnupg" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$repo/../gnupg")
+[ -e "$repo/maker" ] || head -c 300000 /dev/urandom > "$repo/maker"
+for id; do
+  d="$dir/$id"; rm -rf "$d"; mkdir -p "$d/files/bin" "$d/files/extra" "$d/export/share/applications" "$d/export/share/dbus-1/services"
+  head -c 3000000 /dev/urandom > "$d/files/data"; echo "$version" > "$d/files/version"
+  printf '[Application]\nname=%s\nruntime=%s/%s/1\nsdk=%s/%s/1\ncommand=bash\n' $id $p $arch $p $arch > "$d/metadata"
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec=bash\nMimeType=text/x-as-jobs;\n' "$id" > "$d/export/share/applications/$id.desktop"
+  case $id in
+  *.One) printf '[D-BUS Service]\nName=%s\nExec=/usr/bin/true\n' "$id" > "$d/export/share/dbus-1/services/$id.service" ;;
+  *.Maker)
+    printf '\n[Extra Data]\nname=maker\nchecksum=%s\nsize=300000\nuri=http://127.0.0.1:%s/maker\n' "$(sha256sum "$repo/maker" | cut -d' ' -f1)" "$port" >> "$d/metadata"
+    cat > "$d/files/bin/apply_extra" <<'E'
+#!/usr/bin/bash
+for d in "$HOME" "$HOME"/* "$HOME"/*/* /home /run/user /run/user/*; do echo "$d:" "$d"/*; done > seen
+[ -e "$HOME/user/as-mine" ] && echo "a file of the person's" >> seen
+(exec 3<> /dev/tcp/127.0.0.1/PORT) 2> /dev/null && echo "a network" >> seen
+[ -s maker ] && echo "its file" >> seen
+E
+    sed -i "s/PORT/$port/" "$d/files/bin/apply_extra"; chmod 755 "$d/files/bin/apply_extra" ;;
+  esac
+  flatpak build-export --disable-sandbox "${sign[@]}" "$repo" "$d" stable > /dev/null
+done
+flatpak build-update-repo "${sign[@]}" "$repo" > /dev/null
+chmod -R a+rX "$repo"
+"""
+
+
+def changes(s, note, evidence, source, repo, work, port):
+    user, home = s.user, f"/home/{s.user}"
+    flat, run = f"{home}/config/flatpak", f"/run/user/{s.uid}"
+    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS)):
+        with open(f"{work}/{name}", "w") as f:
+            f.write(text)
+
+    def publish(version, *ids):
+        return fg.sh(["bash", "-euo", "pipefail", f"{work}/apps", f"{work}/jobs", repo, str(version), str(port), *ids], timeout=300)
+
+    def follow(job, *until):
+        return s.read(fg.as_user(user, f"python3 -I {work}/watch {s.socket} {job} {','.join(until or ('done', 'failed', 'cancelled'))}", timeout=120))
+
+    def begin(method, parameters=None, keep=None):
+        answer, error = s.one(method, parameters, keep=keep)
+        return answer.get("job") or error
+
+    def do(method, parameters=None, keep=None):
+        job = begin(method, parameters, keep)
+        return {"row": {}, "error": job} if "." in str(job) else follow(job)
+
+    def install(app):
+        look = s.one("Look", {"id": app, "source": source})[0]
+        return {"id": app, "source": source, "commit": look.get("commit", "")}
+
+    def apps():
+        return {a["id"]: a for a in s.one("List")[0].get("apps", [])}
+
+    def guard(app):
+        """The whole set of its installations, as List gives them."""
+        return [app.get("installation")] + [o.get("installation") for o in app.get("others", [])]
+
+    def starts(app, script="echo it starts"):
+        return fg.as_user(user, f"flatpak run --command=bash {app} -c '{script}'")
+
+    def web(signal):
+        return fg.sh(f"systemctl kill -s {signal} as-web")[0]
+
+    def names():
+        return fg.as_user(user, "busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ListActivatableNames")[1]
+
+    def halves():
+        return fg.sh(f"pgrep -u {user} -f '^/usr/libexec/rouge-apps/rouge-apps --(pull|place)'")[1].split()
+
+    def allowed(app):
+        return app in fg.as_user(user, f"busctl --user call {STORE} Lookup ss as-jobs as-jobs")[1]
+
+    def is_done(end, **more):
+        return {**{"step": "done", "changed": True, "restart": False}, **more}.items() <= end["row"].items()
+
+    # Its own updates would come in between.
+    off = s.one("SetUpdates", {"on": False}, keep="set-updates")
+    s.restart()
+    kept = s.one("Settings", keep="settings")
+    note("the setting for updates outlives the service", off == kept == ({"updates": "off"}, None), (off, kept))
+
+    made = publish(1, ONE, TWO, MAKER)
+    # As in a new account: no app of it has brought a bus service, so the bus
+    # does not look for one until it is told.
+    fg.as_user(user, f"rm -rf {flat}/exports/share/dbus-1; busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig")
+    before, wanted = names(), install(ONE)
+    first = do("Install", wanted, keep="install")
+    s.one("Watch", keep="watch-installed")
+    listed, ran = apps().get(ONE, {}), starts(ONE)
+    order = ["waiting", "preparing", "downloading", "installing", "done"]
+    note("an app installed through the service is there, and starts", made[0] == 0 and is_done(first, by="person", kind="install", source=source, id=ONE)
+         and first["steps"] == [x for x in order if x in first["steps"]] and listed.get("commit") == wanted["commit"] and listed.get("installation")
+         and time.time() - listed.get("installed", 0) < 120 and ran[1] == "it starts", (made, first, listed, ran))
+    note("the bus knows its service at once", ONE not in before and ONE in names(), (len(before), names()[-600:]))
+    refusals = {what: s.one(method, p, keep=keep)[1] for what, method, p, keep in (
+        ("again", "Install", wanted, "install-already-installed"), ("another build", "Update", {"id": ONE, "installations": ["1-1"]}, None),
+        ("not there", "Remove", {"id": TWO, "installations": ["1-1"]}, None), ("ours", "Install", {**wanted, "id": "com.rougeos.Nothing"}, None),
+        ("no job", "Cancel", {"job": "1-1"}, None))}
+    note("what cannot be done is said at once", refusals == {what: f"com.rougeos.Apps.{e}" for what, e in (
+        ("again", "AlreadyInstalled"), ("another build", "Changed"), ("not there", "NotInstalled"), ("ours", "Reserved"), ("no job", "UnknownJob"))}, refusals)
+
+    # The maker's script runs in the second half.
+    fg.as_user(user, f"echo mine > {home}/user/as-mine; systemctl --user log-level debug")
+    maker, seen = do("Install", install(MAKER)), starts(MAKER, "echo \"$(</app/extra/seen)\"")
+    fg.as_user(user, f"rm {home}/user/as-mine; systemctl --user log-level info")
+    costs = fg.sh(f"journalctl -q -o cat --since=-60 _UID={s.uid} | grep -a 'rouge-apps-.*Consumed'")[1]
+    words = seen[1].splitlines()
+    note("a maker's script runs shut in, and gets its file", is_done(maker) and "its file" in words and "a network" not in words
+         and "a file of the person's" not in words, (maker, seen))
+
+    # The source falls silent. In the middle of that first half: a terminal
+    # installs and removes, which must not take away the lock that is held. It
+    # leaves the silent source alone, or it would wait for it as well.
+    since = int(time.time())
+    fg.as_user(user, f"flatpak remote-add --user --gpg-import={repo}/key.gpg as-file file://{repo}/repo")
+
+    def lock():
+        return fg.sh(f"stat -c %i {flat}/repo-lock")
+    web("STOP")
+    job = begin("Install", {**wanted, "id": TWO, "commit": fg.sh(f"cat {repo}/repo/refs/heads/app/{TWO}/$(flatpak --default-arch)/stable")[1]})
+    at = follow(job, "preparing", "downloading")
+    time.sleep(2)
+    held = lock()
+    again = begin("Install", {**wanted, "id": TWO, "commit": "0" * 64})
+    begun = time.time()
+    terminal = [fg.as_user(user, f"flatpak {what} --user -y --noninteractive {more}")[0] for what, more in (("install", "--no-deps --no-related as-file org.rouge.Test.Ask.None"), ("uninstall", "--no-related org.rouge.Test.Ask.None"))]
+    after, terminal_took = lock(), round(time.time() - begun, 1)
+    web("CONT")
+    end = follow(job)
+    denied = fg.sh(f"journalctl -q -o cat --since=@{since} _TRANSPORT=audit | grep -i landlock | grep -c fs.remove_file")
+    note("a flatpak in a terminal does not disturb a download, nor its lock", at["row"].get("id") == TWO and held[0] == 0 and held == after
+         and terminal == [0, 0] and is_done(end) and denied[1] == "0" and again == "com.rougeos.Apps.Busy", (at["row"], held, after, terminal, terminal_took, end["row"], denied, again))
+
+    # Cancelled, and then killed, while the source is silent.
+    fg.as_user(user, "flatpak remote-delete --user --force as-file")
+    for app in (TWO,):
+        do("Remove", {"id": app, "installations": guard(apps().get(app, {}))})
+    two = install(TWO)
+    web("STOP")
+    job = begin("Install", two)
+    follow(job, "preparing", "downloading")
+    time.sleep(2)
+    running, start = halves(), time.time()
+    said = s.one("Cancel", {"job": job}, keep="cancel")
+    end = follow(job)
+    took = time.time() - start
+    left = halves()
+    note("a job that is cancelled ends at once and leaves nothing", len(running) == 1 and said == ({}, None) and end["row"].get("step") == "cancelled"
+         and took < 10 and not set(running) & set(left) and TWO not in apps(), (running, said, end, round(took, 1), left))
+    job = begin("Install", two)
+    follow(job, "preparing", "downloading")
+    time.sleep(2)
+    running = halves()
+    fg.sh(f"kill -9 {s.show('MainPID')}")
+    time.sleep(3)
+    left = halves()
+    shown = s.one("Watch", keep="watch-interrupted")[0].get("jobs", [])
+    web("CONT")
+    end = do("Install", two)
+    note("a job that was cut is said, and the same call makes it again", len(running) == 1 and not set(running) & set(left)
+         and [(j["job"], j["step"], j.get("error")) for j in shown] == [(job, "failed", "Interrupted")] and is_done(end), (running, left, shown, end))
+
+    # An update while the app is open: two apps have something newer, and the
+    # open one goes on as it was.
+    open_app = f"systemd-run --user --quiet --collect --unit=as-open sh -c \"flatpak run --command=bash APP -c '{{}}' < {run}/as-line > {run}/as-said 2>&1\""
+
+    def begin_open(app, script):
+        script = script.replace("$", "\\$")
+        fg.as_user(user, f"rm -f {run}/as-line {run}/as-said; mkfifo {run}/as-line; systemd-run --user --quiet --unit=as-hold sh -c 'sleep 600 > {run}/as-line'; "
+                         + open_app.replace("APP", app).format(script))
+        for _ in range(20):
+            if apps().get(app, {}).get("running"):
+                return
+            time.sleep(0.5)
+
+    def end_open():
+        """Gives it its line, and what it says then."""
+        fg.as_user(user, f"timeout 5 sh -c 'echo go > {run}/as-line'; systemctl --user stop as-hold")
+        for _ in range(20):
+            if fg.as_user(user, "systemctl --user is-active as-open")[1] != "active":
+                break
+            time.sleep(0.5)
+        return fg.as_user(user, f"cat {run}/as-said")[1]
+    begin_open(ONE, "read x; read v < /app/version; echo build $v")
+    was = apps()[ONE]
+    published = publish(2, ONE, TWO)
+    end = do("UpdateAll")
+    # The newest are listed first.
+    rows = {j.get("id") or j.get("id_missing"): j for j in reversed(s.one("Watch", keep="watch-update-all")[0].get("jobs", []))}
+    now = {a["id"]: a for a in s.one("List", keep="list-open")[0].get("apps", [])}
+    note("UpdateAll updates what has something newer, and says what is open with the old build", published[0] == 0 and is_done(end, kind="update_all", id_missing="many", restart=True)
+         and [rows.get(i, {}).get("restart") for i in (ONE, TWO)] == [True, False] and all(now[i]["commit"] != was["commit"] and now[i]["update"] is False for i in (ONE, TWO))
+         and now[ONE]["restart"] is True and [o["commit"] for o in now[ONE]["open"]] == [was["commit"]] and guard(now[ONE]) == guard(was)
+         and rows.get(MAKER, {}).get("kind") != "update", (end, rows, was, now))
+    spoke, new = end_open(), starts(ONE, "read v < /app/version; echo build $v")[1]
+    note("the open app keeps its build, and the next start has the new one", spoke == "build 1" and new == "build 2" and apps()[ONE]["restart"] is False, (spoke, new))
+
+    # Removals. One of three on a runtime goes, with what was its own; the
+    # last goes while it is open.
+    wrote = fg.as_user(user, f"mkdir -p {home}/apps/{ONE}/data {home}/apps/{ONE}/cache {home}/config/xdg; echo mine > {home}/apps/{ONE}/data/mine; echo x > {home}/apps/{ONE}/cache/x; "
+                             f"busctl --user call {STORE} SetPermission sbssas as-jobs true as-jobs {ONE} 1 yes; busctl --user call {STORE} SetPermission sbssas as-jobs true as-jobs {TWO} 1 yes; "
+                             f"find {home}/config -path '*flatpak/db*' -name as-jobs; [ -e {home}/config/xdg/mimeapps.list ] && echo has-defaults; "
+                             f"printf '[Default Applications]\\ntext/x-as-jobs={ONE}.desktop;{TWO}.desktop;\\n' > {home}/config/xdg/mimeapps.list")
+    had = allowed(ONE)
+    # A word that is none of the three, and an id that is none, first.
+    errands = [fg.as_user(user, f"python3 -I {work}/say {s.folder}/bus '{m}'")[1] for m in ('"Quit"', '{"Forget":"--all"}', f'{{"Forget":"{ONE} --all"}}')]
+    note("the bus unit does three errands and no other", errands == ["b''"] * 3 and had and allowed(ONE), (errands, had, wrote))
+    end = do("Remove", {"id": ONE, "installations": guard(apps()[ONE])}, keep="remove")
+    files = fg.sh(f"cat {home}/apps/{ONE}/data/mine; ls {home}/apps/{ONE}; cat {home}/config/xdg/mimeapps.list")[1].splitlines()
+    note("a removed app is gone with its permissions, and its data is there", is_done(end, kind="remove") and end["steps"][-2:] == ["removing", "done"] and ONE not in apps()
+         and ONE not in names() and not allowed(ONE) and allowed(TWO) and files[0] == "mine" and "cache" not in files and files[-1] == f"text/x-as-jobs={TWO}.desktop;", (end, files, names()[-300:]))
+    note("another app on its runtime still starts", starts(TWO)[1] == "it starts", "")
+    do("Remove", {"id": MAKER, "installations": guard(apps()[MAKER])})
+    begin_open(TWO, "read x; busctl --version > /dev/null && echo its runtime is there")
+    end = do("Remove", {"id": TWO, "installations": guard(apps()[TWO])})
+    runtimes = fg.as_user(user, "flatpak list --user --columns=application")[1].split()
+    spoke = end_open()
+    note("an app that is removed while it is open goes on, and its runtime with it", is_done(end) and TWO not in apps() and RUNTIME not in runtimes and spoke == "its runtime is there", (end, runtimes, spoke))
+
+    # What the units cannot do: with their filter, and with nothing but that
+    # filter taken away.
+    said = {}
+    for unit, how, line in [(u, "its filter", "") for u in UNITS] + [("rouge-apps-place", "no filter", "SystemCallFilter=\\n")]:
+        drop = f"{run}/systemd/user/{unit}@.service.d"
+        said[unit, how] = fg.as_user(user, f"mkdir -p {drop}; printf '[Service]\\n{line}ExecStart=\\nExecStart=/usr/bin/python3 -I {work}/ways\\n' > {drop}/probe.conf; systemctl --user daemon-reload; "
+                                           f"python3 -I {work}/say {s.folder}/{unit.rsplit('-', 1)[1]} x; rm -r {drop}; systemctl --user daemon-reload")[1]
+    ways = {k: json.loads(re.search(r"\{.*?\}", v)[0]) if "{" in v else {"?": v} for k, v in said.items()}
+    place, no_filter = ways["rouge-apps-place", "its filter"], ways["rouge-apps-place", "no filter"]
+    note("the second half has no way to a service, a 32-bit program's neither", set(place.values()) == {"EPERM"} and len(place) == len(no_filter) > 1
+         and "EPERM" not in no_filter.values() and no_filter["connect"] == "ENOENT", ways)
+    note("the first half cannot make such a socket", ways["rouge-apps-pull", "its filter"].get("connect") in ("EAFNOSUPPORT", "EPERM")
+         and ways["rouge-apps-pull", "its filter"].get("io_uring") == "EPERM" and ways["rouge-apps-bus", "its filter"].get("io_uring") == "EPERM", ways)
+
+    evidence.append(f"--- what the units of a small install took (recorded, not judged)\n{costs[-1500:]}")
+    fg.as_user(user, f"rm -rf {home}/apps/{ONE} {home}/apps/{TWO} {home}/apps/{MAKER} {home}/config/xdg/mimeapps.list {run}/as-line {run}/as-said; "
+                     f"busctl --user call {STORE} Delete ss as-jobs as-jobs")
+    s.restart()

@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T06:36Z
+updated: 2026-12-24T07:44Z
 blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
 ---
 
@@ -146,3 +146,4 @@ The engine takes its input from one small type, so that our own reading of the t
 - 2026-12-24T06:36Z Dolphin's rule is accepted at 76124e4c2 and in the next tree (00f37ad95). The flick is right in Kate and Okular as it is: one glide, no jump.
   - Qt's web pages (a sixth of the distance, with our glide) are a later step, with the KDE apps written in QML: T1267.
 - 2026-12-24T06:36Z 76124e4c2 is read and merged by the coordinator. Qt's web pages go to T1267 with the QML apps. Nothing of this part is open.
+- 2026-12-24T07:44Z KDE's apps of widgets and Dolphin are on main in 6fda0017b and 67e50127c; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the owner's trial on the laptop.
