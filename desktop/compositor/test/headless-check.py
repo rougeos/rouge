@@ -1231,7 +1231,7 @@ EVERYONE = {
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1"}
-NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1"}
+NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
 
 
@@ -3190,7 +3190,7 @@ class LoginBus:
     system's is needed, nor may be there.)"""
 
     def __init__(self, path):
-        self.lines, self.asked, self.conn, self.serial = [], [], None, 100
+        self.lines, self.asked, self.conn, self.serial, self.refuses = [], [], None, 100, False
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
         self.listener.listen(1)
@@ -3232,6 +3232,8 @@ class LoginBus:
                 self.message(2, back, "s", string(":1.7"))
             elif member == "GetNameOwner":
                 self.message(2, back, "s", string(":1.2"))
+            elif member == "Inhibit" and self.refuses:
+                self.message(3, [(5, "u", serial), (7, "s", ":1.2"), (4, "s", "org.freedesktop.DBus.Error.AccessDenied")])
             elif member == "Inhibit":
                 ours, theirs = os.pipe()
                 self.asked.append([w.decode() for w in re.findall(rb"....([ -~]+)\0", rest[size + -size % 8:], re.S)])
@@ -3244,6 +3246,9 @@ class LoginBus:
     def stops(self, is_so, sender=":1.2"):
         self.message(4, [(1, "o", "/org/freedesktop/login1"), (2, "s", "org.freedesktop.login1.Manager"), (3, "s", "PrepareForShutdown"), (7, "s", sender)],
                      "b", struct.pack("<I", is_so))
+
+    def goes(self):
+        self.conn.shutdown(socket.SHUT_RDWR)
 
     def is_let_go(self, n, within=3):
         """The line numbered so has nobody on its other end."""
@@ -3287,11 +3292,11 @@ def windows_come_back(renderer, target, work):
         """The permission that a sign-in leaves for the first start (lock.rs)."""
         return str(time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000 + 15_000_000)
 
-    def begin(speed=None, shift=False, permit=None, slow=None, write=None, login=False):
+    def begin(speed=None, shift=False, permit=None, slow=None, write=None, login=False, behind=False, every=50):
         n[0] += 1
-        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "50", "STATE_DIRECTORY": kept, "NOTIFY_SOCKET": note.getsockname(),
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": str(every), "STATE_DIRECTORY": kept, "NOTIFY_SOCKET": note.getsockname(),
                "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus-{n[0]}", "CREDENTIALS_DIRECTORY": creds}
-        for key, value in (("RESTORE_SPEED", speed), ("SHIFT", int(shift) or None), ("RECORD_MS", slow), ("RECORD_WRITE_MS", write)):
+        for key, value in (("RESTORE_SPEED", speed), ("SHIFT", int(shift) or None), ("RECORD_MS", slow), ("RECORD_WRITE_MS", write), ("BEHIND", int(behind) or None)):
             if value:
                 env["ROUGE_COMPOSITOR_TEST_" + key] = str(value)
         if permit:
@@ -3362,7 +3367,7 @@ def windows_come_back(renderer, target, work):
 
     def settled():
         time.sleep(0.03)
-        return bool(wait_for(lambda: not places()["due"], 5)) and time.sleep(0.1) is None
+        return bool(wait_for(lambda: not places()["due"], 5))
 
     def shown():
         """The windows, from the front to the back, and which has the keyboard."""
@@ -3400,10 +3405,10 @@ def windows_come_back(renderer, target, work):
         g = json.load(open(guard))
         return g["is_restoring"], g["is_running"]
 
-    def call(text=b'{"method":"com.rougeos.Session.Ending","parameters":{}}\0'):
+    def call(text=b'{"method":"com.rougeos.Session.Ending","parameters":{}}\0', within=3):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(os.path.join(rt, "rouge-compositor", "session"))
-        s.settimeout(3)
+        s.settimeout(within)
         s.sendall(text)
         return s
 
@@ -3536,11 +3541,45 @@ def windows_come_back(renderer, target, work):
         says(told() == ([], [FILM, TERM, MANY]), f"nor after one with some of them back: {told()}")
         end()
 
+        # Two faults, the second before anything else is written.
+        coming = lambda who: [(e["name"] or {}).get("name") for e in places()["restore"]["coming"] if e["app"] == who]
+        ALL = [FILM, TERM, MANY]
+        fills()
+        begin()
+        comes(([FILM], []))
+        end(kill=True)
+        begin(every=60000)
+        wait_for(lambda: not marks()[0], 3)
+        r = marks(), [e[3] for e in on_disk()]
+        end(kill=True)
+        begin()
+        says(r == ((False, True), [True] * 5) and told() == ([], ALL), f"the mark goes once the record says what was set aside, and a second fault right after starts nothing: {r}, {told()}")
+        end()
+        fills()
+        begin()
+        comes(([FILM], []))
+        end(kill=True)
+        os.mkdir(record + ".new")
+        begin()
+        settled()
+        r = marks(), [e[3] for e in on_disk()]
+        end(kill=True)
+        begin()
+        settled()
+        r = r, marks(), told()
+        os.rmdir(record + ".new")
+        app(LAST)("s open l 200 100 aa5533 server")
+        settled()
+        says(r == (((True, True), [False] * 5), (True, True), ([], ALL)) and marks() == (False, True) and [e[3] for e in on_disk()] == [False] + [True] * 5,
+             f"while the record cannot be written the mark stays, and goes with the first that is: {r}, {marks()}, {on_disk()}")
+        end()
+
         # The offer, taken and dismissed.
         fills()
         begin()
         end(kill=True)
         begin(speed=20)
+        settled()
         before = marks()
         say("open")
         r = comes(([FILM], [])), marks()
@@ -3552,6 +3591,23 @@ def windows_come_back(renderer, target, work):
         r = r, comes(([], [])), wait_for(lambda: not marks()[0], 8), settled(), on_disk()
         says(r == (([TERM, MANY], []), ([], []), True, True, []), f"an app that cannot be started is given up, and the mark goes a minute after the last: {r}")
         end()
+        fills()
+        begin()
+        end(kill=True)
+        begin()
+        settled()
+        os.mkdir(guard + ".new")
+        say("open")
+        r = comes(([FILM], []))
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f1 " + OPEN + "one")
+        settled()
+        r = r, marks(), on_disk()
+        os.rmdir(guard + ".new")
+        end()
+        says(r[:2] == (([FILM], []), (False, True)) and [e[3] for e in r[2]] == [False] + [True] * 4 and [e[3] for e in on_disk()] == [False] * 5,
+             f"taken, they are started also if the guard cannot be written, and are written as set aside until each is here, or the session ends: {r}, {on_disk()}")
         fills()
         begin()
         end(kill=True)
@@ -3568,6 +3624,16 @@ def windows_come_back(renderer, target, work):
             says(comes(want, 2) == want, f"{what}: {told()}")
             end()
 
+        # Started behind the sign-in screen, whose keyboards are not ours yet.
+        for what, shift, want in (("Shift held", True, ([], [FILM, TERM, MANY])), ("no Shift", False, ([FILM], []))):
+            fills()
+            begin(permit=good(), behind=True)
+            time.sleep(0.3)
+            r = told(), marks()
+            ask(now["ctl"], {"cmd": "test_front", "shift": shift})
+            says(r == (([], []), (True, True)) and comes(want) == want, f"behind another session nothing is started, and Shift is asked for as ours comes to the front ({what}): {r}, {told()}")
+            end()
+
         fills()
         begin(shift=True, permit=good())
         film = app(FILM)
@@ -3581,6 +3647,35 @@ def windows_come_back(renderer, target, work):
         end()
 
         # A disk that takes its time.
+        for what, speed, press, want in (("while the person has done nothing", None, False, ([FILM], [])), ("and not once they pressed something", None, True, ([], ALL)), ("nor long after", 20, False, ([], ALL))):
+            fills()
+            begin(slow=1200, speed=speed)
+            r = told()
+            if press:
+                ask(now["ctl"], {"cmd": "test_click", "x": 5, "y": 400})
+            says(r == ([], []) and comes(want) == want, f"a record that is read late is as good, {what}: {r}, {told()}")
+            end()
+        fills()
+        begin(slow=900)
+        app(None)("s open o 200 100 aa5533 server")
+        r = places()["restore"]["guard"]
+        end()
+        says(r is None and on_disk() == FIVE and marks() == (False, False), f"a sign-out before it was read leaves it as it was, and the guard with nothing: {r}, {on_disk()}, {marks()}")
+        fills()
+        begin(slow=900)
+        app(None)("s open o 200 100 aa5533 server")
+        r = places()["restore"]["guard"], answer(call())
+        s = on_disk(), marks()
+        end()
+        says(r == (None, DONE) and s == (FIVE, (False, False)) and on_disk() == FIVE, f"and one that was told is answered once it was read, and is written: {r}, {s}, {on_disk()}")
+        fills()
+        begin(slow=1800)
+        film = app(FILM)
+        r = film(f"s get one {ids[FILM]} 1").split()[0]
+        film("s open f1 " + OPEN + "one")
+        r = r, places()["restore"]["guard"], comes(([], [FILM, TERM, MANY])), coming(FILM)
+        says(r == ("created", None, ([], [FILM, TERM, MANY]), ["two"]), f"a window that was open before is not offered, though its app could not ask for it in its session: {r}")
+        end()
         fills()
         begin(slow=2500)
         r = told()
@@ -3593,7 +3688,7 @@ def windows_come_back(renderer, target, work):
         film(f"s get one {ids[FILM]} 1")
         film("s open f1 " + OPEN + "one")
         says(r == (([], []), ([], [FILM, TERM, MANY])) and at("f1") == was["f1"] and settled() and len(on_disk()) == 6 and {"early", "gone", "one"} <= {k["name"] for k in places()["places"]},
-             f"a record that is read late starts nothing, and is offered; the places are had, and nothing of now is lost: {r}, {at('f1')}, {on_disk()}")
+             f"with a window open it starts nothing, and is offered; the places are had, and nothing of now is lost: {r}, {at('f1')}, {on_disk()}")
         end()
 
         fills()
@@ -3610,6 +3705,14 @@ def windows_come_back(renderer, target, work):
         r = r, answer(s), on_rect("one"), at("f1")
         says(r[:2] == ((([FILM], []), (True, True)), DONE) and r[2] == r[3], f"nothing is started before the guard's mark is on the disk, and nobody is told that an end is written before it is: {r}")
         end()
+        fills()
+        begin(write=1100)
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f1 " + OPEN + "one")
+        r = answer(call(within=8)), marks()
+        end()
+        says(r == (DONE, (False, False)) and marks() == r[1] and len(on_disk()) == 5, f"that the end was on purpose is written as it is told, however long the disk takes: {r}, {marks()}, {on_disk()}")
 
         # Time: an app that hangs, one that shows nothing, and a program that starts none.
         fills()
@@ -3662,6 +3765,18 @@ def windows_come_back(renderer, target, work):
         ask(now["ctl"], {"cmd": "test_key", "code": 30, "state": "release"})
         wait_for(lambda: shown()[1] == "f2", 3)
         says(r == (["f2"], None) and shown() == (["f2"], "f2"), f"with a key down it gets the keyboard once that is up: {r}, {shown()}")
+        end()
+        fills()
+        begin()
+        ask(now["ctl"], {"cmd": "test_key", "code": 30, "state": "press"})
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f2 " + OPEN + "two")
+        film("s hide f2")
+        ask(now["ctl"], {"cmd": "test_key", "code": 30, "state": "release"})
+        time.sleep(0.1)
+        r = [(w["title"], w["mapped"]) for w in ask(now["ctl"], {"cmd": "windows"})["windows"] if w["focused"]], film("s told")
+        says(r[0] == [] and "enter" not in r[1], f"and not if its app has hidden it by then: {r}")
         end()
         fills()
         begin()
@@ -3735,13 +3850,16 @@ def windows_come_back(renderer, target, work):
         r = json.load(open(record)) == first, told()
         end()
         says(r == (True, ([], [])) and json.load(open(record)) == first and [e[:3] for e in on_disk()] == [("Film", "one", True), ("Film", "two", False), *(e[:3] for e in FIVE[2:])] and marks() == (False, False), f"what goes from then on changes nothing, nor does what comes: {r}, {on_disk()}, {marks()}")
-        begin(speed=10)
+        begin(speed=15)
         r = comes(([FILM], []))
         s = answer(call())
+        t = time.monotonic()
         r = r, s, comes(([], []), 0.5), len(on_disk())
         says(r == (([FILM], []), DONE, ([], []), 5), f"an end while they come back stops that, and all are there the next time: {r}")
-        r = comes(([FILM], []), 3)
-        says(r == ([FILM], []), f"still there ten seconds later, it goes on: {r}")
+        before = marks()
+        r = comes(([FILM], []), 6), time.monotonic() - t
+        wait_for(lambda: marks()[1], 3)
+        says(r[0] == ([FILM], []) and 2.2 < r[1] < 5 and (before, marks()) == ((False, False), (True, True)), f"still there after longer than any end takes (45 s), it goes on, with the guard's marks as before: {r}, {before}, {marks()}")
         film = starts(FILM)
         film(f"s get one {ids[FILM]} 3")
         film("s open f2 " + OPEN + "two")
@@ -3750,8 +3868,19 @@ def windows_come_back(renderer, target, work):
         answer(call())
         film.close()
         wait_for(lambda: shown()[0] == [], 3)
-        r = comes(([TERM, MANY], [FILM]), 3)
+        r = comes(([TERM, MANY], [FILM]), 6)
         says(r == ([TERM, MANY], [FILM]), f"and what went meanwhile is offered: {r}")
+        end()
+        fills()
+        begin()
+        many, term, film = fill()
+        r = answer(call()), len(on_disk())
+        say("end", on=False)
+        wait_for(lambda: on_disk() == [], 3)
+        r = r, len(on_disk())
+        say("end", on=True)
+        wait_for(lambda: on_disk(), 3)
+        says(r == ((DONE, 5), 0) and len(on_disk()) == 5, f"the person's word on it counts also after it was told: {r}, {on_disk()}")
         end()
 
         # Who calls, and how.
@@ -3793,6 +3922,55 @@ def windows_come_back(renderer, target, work):
         end()
         says(r and [e[0] for e in on_disk()] == ["Film", "Film", "Many", "Many"], f"and the second time as the first: {r}, {on_disk()}")
 
+        # It is taken back with no new line to be had, the bus goes, and nobody says any more.
+        ends = lambda: places()["restore"]["ends"]
+        fills()
+        begin(login=True, speed=15)
+        bus = now["login"]
+        wait_for(lambda: bus.lines, 5)
+        many, term, film = fill()
+        bus.refuses = True
+        bus.stops(True)
+        r = bus.is_let_go(0), ends()
+        bus.stops(False)
+        r = r, bool(wait_for(lambda: not ends(), 2))
+        term.close()
+        wait_for(lambda: at("t1") is None, 3)
+        settled()
+        r = r, [e[0] for e in on_disk()]
+        says(r == (((True, True), True), ["Film", "Film", "Many", "Many"]), f"taken back, it writes as before, also if the login service gives it no new line: {r}")
+        bus.stops(True)
+        r = bool(wait_for(ends, 2)), bool(wait_for(lambda: not ends(), 6))
+        says(r == (True, True), f"an end that never comes, and is never taken back, is over by itself: {r}")
+        bus.stops(True)
+        r = bool(wait_for(ends, 2))
+        bus.goes()
+        r = r, bool(wait_for(lambda: not ends(), 2))
+        film("s close f1")
+        settled()
+        r = r, [e[:2] for e in on_disk()]
+        end()
+        says(r == ((True, True), [("Film", "two"), ("Many", "two"), ("Many", "one")]), f"nor does it wait for a bus that went: {r}")
+
+        # What comes, and is closed by the person, while an end is told that is then taken back.
+        fills()
+        begin(login=True)
+        bus = now["login"]
+        wait_for(lambda: bus.lines, 5)
+        bus.stops(True)
+        wait_for(ends, 2)
+        many = app(MANY)
+        many(f"s get one {ids[MANY]} 3")
+        many("s open m1 " + OPEN + "one")
+        x, y, w, _ = at("m1")
+        ask(now["ctl"], {"cmd": "test_click", "x": x + 15, "y": y - 14})
+        many("s close m1")
+        wait_for(lambda: at("m1") is None, 3)
+        bus.stops(False)
+        r = bool(wait_for(lambda: not ends(), 2)), coming(MANY), coming(FILM)
+        says(r == (True, ["two"], ["two", "one"]), f"a window that the person closed does not come back, also if it came as the session was to end: {r}")
+        end()
+
         # An end that nobody told: what went just before it counts, but for what the person closed.
         fills()
         begin()
@@ -3818,6 +3996,19 @@ def windows_come_back(renderer, target, work):
         time.sleep(0.6)
         end()
         says("Film" not in [e[0] for e in on_disk()], f"nor does one that went earlier: {on_disk()}")
+        # Its name was another window's before, and is forgotten.
+        fills()
+        begin()
+        many, term, film = fill()
+        film("s unname f1")
+        film("s open f3 " + OPEN + "one")
+        film("s unname f2")
+        film("s remove one two")
+        settled()
+        film.close()
+        wait_for(lambda: at("f3") is None, 3)
+        end()
+        says([e[:2] for e in on_disk() if e[0] == "Film"] == [("Film", "one")], f"nor by a name that another window has by now, or that its app has forgotten: {on_disk()}")
 
         # Three faults in a row, long after they were back.
         fills()
@@ -23195,7 +23386,7 @@ STEP_SECONDS = {
     # T426: on a hosted arm64 runner (gh-51536777979).
     "windows_return": (10, 12),
     # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
-    "windows_come_back": (36, 0),
+    "windows_come_back": (53, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
