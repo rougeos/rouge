@@ -1,0 +1,310 @@
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/icon.rs b/crates/rune-runtime-paint/src/runtime/paint/content/icon.rs
+index 98e4d966..040a063e 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/content/icon.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/content/icon.rs
+@@ -12,6 +12,23 @@ fn icon_on_grid(lo: f32, span: f32, exact: f32, c: f32, shift: f32) -> f32 {
+     round(grid(lo - c) + (grid(span) - grid(exact)) * 0.5) + shift
+ }
+ 
++/// The atlas quad of a monochrome icon, by its own fit to whole pixels when `fitted`.
++fn icon_mask(
++    text: &mut crate::text::TextSystem,
++    ic: &crate::text::IconSource,
++    sized: (u32, f32),
++    at: [f32; 2],
++    facing: crate::text::Facing,
++    stroke_scale: f32,
++    fitted: bool,
++) -> Option<crate::text::GlyphQuad> {
++    if fitted {
++        text.icon_quad_fitted_source(ic, sized, at, facing, stroke_scale)
++    } else {
++        text.icon_quad_sized_scaled_source(ic, sized, at, facing, stroke_scale)
++    }
++}
++
+ impl PaintContentIconCoreExt for RuntimeCore {
+     fn paint_leaf_icon(
+         &mut self,
+@@ -131,6 +148,11 @@ impl PaintContentIconCoreExt for RuntimeCore {
+                 })
+             });
+         let kind = self.text.icon_kind_source(ic);
++        // At scale 1 an icon may bring a drawing fitted to whole pixels for its element's own size
++        // (`OwnedIcon::from_parts_fitted`). It keeps it while it glides, turns or settles, so that
++        // its shape does not change as it starts to move; a rotation loop never rests, and a size
++        // a transform gives is not the element's.
++        let fitted = |side: f32| s == 1.0 && !rotating && cover.is_none() && (side - raw_side).abs() < 1.0 / 512.0;
+         if cfg!(any(feature = "animated-icons", test, feature = "test-helpers"))
+             && kind == crate::text::IconKind::AnimatedMono
+             && (!self.reduced_motion || !icon_playback.is_auto())
+@@ -167,11 +189,11 @@ impl PaintContentIconCoreExt for RuntimeCore {
+         } else if resting && exact > 1e-4 && kind != crate::text::IconKind::Color {
+             let canvas = (exact - 1.0 / 64.0).ceil().max(1.0) as u32;
+             let at = [icon_on_grid(r_exact[0], w_exact, exact, rigid[0], rigid_shift[0]), icon_on_grid(r_exact[1], h_exact, exact, rigid[1], rigid_shift[1])];
+-            if let Some(q) = self.text.icon_quad_sized_scaled_source(ic, (canvas, exact), at, facing, stroke_scale) {
++            if let Some(q) = icon_mask(&mut self.text, ic, (canvas, exact), at, facing, stroke_scale, fitted(exact)) {
+                 self.push_icon(icon_inst(&q, at, canvas as f32, 0.0, premul(color, o, srgb), clip, fade));
+             }
+         } else if let Some((canvas, side, at, draw_side)) = settling_mono && kind != crate::text::IconKind::Color {
+-            if let Some(q) = self.text.icon_quad_sized_scaled_source(ic, (canvas, side), at, facing, stroke_scale) {
++            if let Some(q) = icon_mask(&mut self.text, ic, (canvas, side), at, facing, stroke_scale, fitted(side)) {
+                 self.push_icon(icon_inst(&q, at, draw_side, 0.0, premul(color, o, srgb), clip, fade));
+             }
+         // An icon that paints its own colours draws as its image (or its silhouette in
+@@ -195,7 +217,7 @@ impl PaintContentIconCoreExt for RuntimeCore {
+                     fade: crate::render::pack_fade(fade, clip, clip),
+                 });
+             }
+-        } else if drawn > 1e-4 && let Some(q) = self.text.icon_quad_facing_scaled_source(ic, px, pos, facing, stroke_scale) {
++        } else if drawn > 1e-4 && let Some(q) = icon_mask(&mut self.text, ic, (px, px as f32), pos, facing, stroke_scale, fitted(px as f32)) {
+             let inst = if rotating {
+                 icon_inst_filtered(&q, pos, drawn, turn, premul(color, o, srgb), clip, fade)
+             } else {
+diff --git a/crates/rune-text-raster/src/atlas.rs b/crates/rune-text-raster/src/atlas.rs
+index f1625edb..99e31b90 100644
+--- a/crates/rune-text-raster/src/atlas.rs
++++ b/crates/rune-text-raster/src/atlas.rs
+@@ -63,7 +63,7 @@ impl std::hash::Hash for GlyphKey {
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ #[doc(hidden)] pub struct IconKey {
+     #[doc(hidden)] pub icon: IconCacheKey,
+-    /// Packed canvas side, 64th-px shortfall, and mirrored facing bit.
++    /// Packed canvas side, 64th-px shortfall, fitted-to-scale-1 bit, and mirrored facing bit.
+     #[doc(hidden)] pub size: u32,
+     /// Quantized `El::icon_stroke_scale` (`icon::stroke_scale::quantize`).
+     #[doc(hidden)] pub stroke_scale: u16,
+diff --git a/crates/rune-text-raster/src/raster/icons.rs b/crates/rune-text-raster/src/raster/icons.rs
+index 2d7cce97..7433cc67 100644
+--- a/crates/rune-text-raster/src/raster/icons.rs
++++ b/crates/rune-text-raster/src/raster/icons.rs
+@@ -353,6 +353,7 @@ impl RasterState {
+             origin,
+             facing,
+             stroke_scale,
++            None,
+         )
+     }
+ 
+@@ -370,21 +371,54 @@ impl RasterState {
+                 self.icon_quad_sized_scaled(atlas, ic, sized, origin, facing, stroke_scale)
+             }
+             IconSource::Dynamic(owned) => {
+-                let key_id = IconCacheKey::Dynamic(owned.id());
+-                self.icon_quad_inner(
+-                    atlas,
+-                    None,
+-                    IconData::from_owned(owned),
+-                    key_id,
+-                    sized,
+-                    origin,
+-                    facing,
+-                    stroke_scale,
+-                )
++                self.icon_quad_owned(atlas, owned, sized, origin, facing, stroke_scale, false)
+             }
+         }
+     }
+ 
++    /// [`Self::icon_quad_sized_scaled_source`] for an icon at its element's own size on a display
++    /// at scale 1: drawn by its fit when it has one ([`OwnedIcon::from_parts_fitted`]).
++    pub fn icon_quad_fitted_source(
++        &mut self,
++        atlas: &mut Atlas,
++        icon: &IconSource,
++        sized: (u32, f32),
++        origin: [f32; 2],
++        facing: Facing,
++        stroke_scale: f32,
++    ) -> Option<GlyphQuad> {
++        match icon {
++            IconSource::Dynamic(owned) if owned.has_fit() => {
++                self.icon_quad_owned(atlas, owned, sized, origin, facing, stroke_scale, true)
++            }
++            _ => self.icon_quad_sized_scaled_source(atlas, icon, sized, origin, facing, stroke_scale),
++        }
++    }
++
++    #[allow(clippy::too_many_arguments)]
++    fn icon_quad_owned(
++        &mut self,
++        atlas: &mut Atlas,
++        owned: &OwnedIcon,
++        sized: (u32, f32),
++        origin: [f32; 2],
++        facing: Facing,
++        stroke_scale: f32,
++        fitted: bool,
++    ) -> Option<GlyphQuad> {
++        self.icon_quad_inner(
++            atlas,
++            None,
++            IconData::from_owned(owned),
++            IconCacheKey::Dynamic(owned.id()),
++            sized,
++            origin,
++            facing,
++            stroke_scale,
++            fitted.then_some(owned),
++        )
++    }
++
+     #[allow(clippy::too_many_arguments)]
+     fn icon_quad_inner(
+         &mut self,
+@@ -396,12 +430,15 @@ impl RasterState {
+         origin: [f32; 2],
+         facing: Facing,
+         stroke_scale: f32,
++        fit: Option<&OwnedIcon>,
+     ) -> Option<GlyphQuad> {
+         let short = ((px as f32 - size) * 64.0).round().clamp(0.0, 63.0) as u32;
+         let (stroke_q, stroke_scale) = icon::stroke_scale::quantize(stroke_scale);
++        // A fit answers for the icon's own strokes, not for thicker or thinner ones.
++        let fit = fit.filter(|_| stroke_q == icon::stroke_scale::DEFAULT_STROKE_SCALE_Q);
+         let key = IconKey {
+             icon: icon_key,
+-            size: px | (short << 24) | (u32::from(facing == Facing::Mirrored) << 31),
++            size: px | (short << 24) | (u32::from(fit.is_some()) << 30) | (u32::from(facing == Facing::Mirrored) << 31),
+             stroke_scale: stroke_q,
+         };
+         let size = px as f32 - short as f32 / 64.0;
+@@ -415,6 +452,8 @@ impl RasterState {
+             None => {
+                 let hit = static_icon.and_then(|ic| self.cached_icon(atlas, ic, px, key));
+                 match hit.unwrap_or_else(|| {
++                    let fitted = fit.and_then(|owned| owned.fitted(size));
++                    let data = fitted.as_deref().map_or(data, |body| IconData { view: size, body, ..data });
+                     rasterize_icon(data, (px, size), facing, stroke_scale, atlas)
+                 }) {
+                     Rasterized::Placed(g) => {
+diff --git a/crates/rune-text-types/src/icon/mod.rs b/crates/rune-text-types/src/icon/mod.rs
+index 80f8dd50..ca142634 100644
+--- a/crates/rune-text-types/src/icon/mod.rs
++++ b/crates/rune-text-types/src/icon/mod.rs
+@@ -225,6 +225,15 @@ impl<'a> IconData<'a> {
+     }
+ }
+ 
++/// How an icon is drawn at its own size on a display at scale 1 ([`OwnedIcon::from_parts_fitted`]).
++struct Fit(Box<dyn Fn(f32) -> Option<String> + Send + Sync>);
++
++impl fmt::Debug for Fit {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.write_str("Fit")
++    }
++}
++
+ #[derive(Debug)]
+ struct OwnedIconInner {
+     id: NonZeroU64,
+@@ -232,6 +241,7 @@ struct OwnedIconInner {
+     view: f32,
+     body: Arc<str>,
+     content_hash: u64,
++    fit: Option<Fit>,
+ }
+ 
+ /// Refcounted, runtime-owned SVG icon whose name and body are backed by `Arc<str>` (zero
+@@ -286,6 +296,27 @@ impl OwnedIcon {
+     ///
+     /// For untrusted or plugin-supplied SVGs, prefer [`Self::from_restricted_svg`].
+     pub fn from_parts(name: impl Into<Arc<str>>, view: f32, body: impl Into<Arc<str>>) -> Self {
++        Self::with_fit(name, view, body, None)
++    }
++
++    /// [`Self::from_parts`], with a drawing of its own for a display at scale 1, where most edges
++    /// of a scaled drawing fall between two pixels.
++    ///
++    /// `fit` is given the icon's size in device pixels and returns the markup that draws it in
++    /// a `0 0 size size` canvas, or `None` to draw `body` as at any other scale. It is asked
++    /// once for each size and facing the atlas holds, and only for an icon drawn at its element's own size:
++    /// never at another scale, for an icon in a rotation loop, or for one that a transform
++    /// sizes anew.
++    pub fn from_parts_fitted(
++        name: impl Into<Arc<str>>,
++        view: f32,
++        body: impl Into<Arc<str>>,
++        fit: impl Fn(f32) -> Option<String> + Send + Sync + 'static,
++    ) -> Self {
++        Self::with_fit(name, view, body, Some(Fit(Box::new(fit))))
++    }
++
++    fn with_fit(name: impl Into<Arc<str>>, view: f32, body: impl Into<Arc<str>>, fit: Option<Fit>) -> Self {
+         let name: Arc<str> = name.into();
+         let body: Arc<str> = body.into();
+         let content_hash = content_hash_of(&name, view, &body);
+@@ -295,9 +326,23 @@ impl OwnedIcon {
+             view,
+             body,
+             content_hash,
++            fit,
+         }))
+     }
+ 
++    /// Whether the icon has a drawing of its own at scale 1 ([`Self::from_parts_fitted`]).
++    #[inline]
++    #[doc(hidden)]
++    pub fn has_fit(&self) -> bool {
++        self.0.fit.is_some()
++    }
++
++    /// The markup that draws the icon `size` device pixels across at scale 1, if it has its own.
++    #[doc(hidden)]
++    pub fn fitted(&self, size: f32) -> Option<String> {
++        self.0.fit.as_ref().and_then(|fit| (fit.0)(size))
++    }
++
+     /// Constructs an owned icon whose `body` is a root `<svg viewBox="...">...</svg>` document
+     /// (`view: 0.0`, matching [`Icon::svg`]).
+     ///
+@@ -371,7 +416,10 @@ impl OwnedIcon {
+     #[inline]
+     #[doc(hidden)]
+     pub fn same_content(&self, other: &Self) -> bool {
+-        self.0.content_hash == other.0.content_hash
++        // Two fits cannot be compared: an icon with one is only ever itself.
++        self.0.fit.is_none()
++            && other.0.fit.is_none()
++            && self.0.content_hash == other.0.content_hash
+             && canonical_view_bits(self.0.view) == canonical_view_bits(other.0.view)
+             && self.0.name.as_ref() == other.0.name.as_ref()
+             && self.0.body.as_ref() == other.0.body.as_ref()
+diff --git a/crates/rune-text/src/lite_api/sysicons.rs b/crates/rune-text/src/lite_api/sysicons.rs
+index 922396f5..acbf72b3 100644
+--- a/crates/rune-text/src/lite_api/sysicons.rs
++++ b/crates/rune-text/src/lite_api/sysicons.rs
+@@ -75,6 +75,8 @@ impl TextSystem {
+     pub fn icon_quad_sized_scaled(&mut self, _icon: &'static Icon, _sized: (u32, f32), _origin: [f32; 2], _facing: Facing, _stroke_scale: f32) -> Option<GlyphQuad> { None }
+     #[doc(hidden)]
+     pub fn icon_quad_sized_scaled_source(&mut self, _icon: &IconSource, _sized: (u32, f32), _origin: [f32; 2], _facing: Facing, _stroke_scale: f32) -> Option<GlyphQuad> { None }
++    #[doc(hidden)]
++    pub fn icon_quad_fitted_source(&mut self, _icon: &IconSource, _sized: (u32, f32), _origin: [f32; 2], _facing: Facing, _stroke_scale: f32) -> Option<GlyphQuad> { None }
+ }
+ 
+ macro_rules! impl_noop_anim_quad_ladder {
+diff --git a/crates/rune-text/src/system/icons.rs b/crates/rune-text/src/system/icons.rs
+index 74323a4d..20ef9e1d 100644
+--- a/crates/rune-text/src/system/icons.rs
++++ b/crates/rune-text/src/system/icons.rs
+@@ -481,4 +481,20 @@ impl TextSystem {
+         self.raster
+             .icon_quad_sized_scaled_source(&mut self.atlas, icon, sized, origin, facing, stroke_scale)
+     }
++
++    /// Like [`Self::icon_quad_sized_scaled_source`], for an icon at its element's own size on a
++    /// display at scale 1 ([`OwnedIcon::from_parts_fitted`]).
++    #[doc(hidden)]
++    #[inline]
++    pub fn icon_quad_fitted_source(
++        &mut self,
++        icon: &IconSource,
++        sized: (u32, f32),
++        origin: [f32; 2],
++        facing: Facing,
++        stroke_scale: f32,
++    ) -> Option<GlyphQuad> {
++        self.raster
++            .icon_quad_fitted_source(&mut self.atlas, icon, sized, origin, facing, stroke_scale)
++    }
+ }

@@ -2629,6 +2629,29 @@ size.
   `.every-frame.never-blank`, which judge their stalled repetitions too.
 - **Upstream**: a candidate.
 
+### Icons: a drawing of its own at scale 1 (T041)
+
+- **What**: `proposed/icons-fitted-at-scale-1.patch`, against `5a8a5e42` (tag `pin-2026-12-23h`).
+  `OwnedIcon::from_parts_fitted(name, view, body, fit)` makes a runtime icon that also answers how it is
+  drawn at a size on a display at scale 1: `fit` is given the size in device pixels and returns the markup
+  for it, or nothing to draw the icon as at any other scale.
+
+  The painter asks for it only where the device scale is 1 and the icon is drawn at its element's own
+  size. It keeps that drawing while the icon glides, turns or settles, so that its shape does not change as
+  it starts to move. An icon in a rotation loop, or one that a transform sizes, is drawn as before.
+
+  The atlas asks on a miss, and keeps the mask under a key of its own (one bit of the packed size).
+- **Why**: at scale 1 most edges of a 14 or 16 point icon fall between two pixels. The owner chose to fit
+  them (`docs/icons-at-1x.md`).
+- **Off by default**: an icon made any other way has no fit, and is drawn as before at every scale. Text,
+  images and catalog icons never have one. The rule that fits is ours, in the core
+  (`crates/core/src/icon_fit.rs`); the renderer knows nothing of it.
+- **Used by**: `kit-backend-rune` (`icons.rs`), for every `icon` element.
+- **Not covered**: `icon_coverage_owned`, which macOS's own menus take their icons from, and frame snapshots.
+- **Cost**: once for an icon and a size, about 0.09 ms with our rule; nothing on a frame after it.
+- **Tests**: none in the renderer. In the framework: `icon-fit.mjs`, in the pictures' part.
+- **Upstream**: a candidate, as an option.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.

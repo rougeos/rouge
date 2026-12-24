@@ -27,6 +27,7 @@ pub mod filters;
 #[cfg(unix)]
 pub mod fs;
 pub mod globs;
+pub mod icon_fit;
 pub mod image;
 pub mod inspect;
 pub mod launch;
