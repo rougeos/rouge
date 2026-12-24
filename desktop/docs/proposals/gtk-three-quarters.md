@@ -123,7 +123,17 @@ So:
 
 The stylesheet has a price: a sandboxed app sees it only if it may read that file of the account. Through the portal no permission is needed. It is the same permission D223's colors need.
 
-**Two files, not the folders.** GTK 3 and GTK 4 both keep the places a person saved in the file dialog in `gtk-3.0/bookmarks`: names of folders, addresses of servers (P, [gtkbookmarksmanager.c](https://gitlab.gnome.org/GNOME/gtk/-/blob/main/gtk/gtkbookmarksmanager.c)). Read access to the folder would show them to every app. Flatpak also takes a single file, and mounts it where the app looks for it (P, [flatpak-context.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-context.c); not tried in Flatpak, U). The file has to exist when an app starts, or nothing is mounted.
+**Two files, not the folders.** GTK 3 and GTK 4 both keep the places a person saved in the file dialog in `gtk-3.0/bookmarks`: names of folders, addresses of servers (P, [gtkbookmarksmanager.c](https://gitlab.gnome.org/GNOME/gtk/-/blob/main/gtk/gtkbookmarksmanager.c)). Read access to the folder would show them to every app. So every app gets two entries of one file each: `xdg-config/gtk-4.0/gtk.css:ro` and `xdg-config/gtk-3.0/gtk.css:ro`.
+
+Tried on 2026-12-24 in Flatpak 1.18.6 on arm64, beside the image's own entries (`host:reset`, `~/user`), with GNOME Calculator's sandbox and Firefox (T):
+
+- **The entries alone do nothing for a new app, and Flatpak does not say so.** It mounts the file where the app looks for it only if the folder around it is already in the app's own data (`config/gtk-4.0`), and a new app has none (S, `flatpak_bwrap_add_bind_arg` in [flatpak-bwrap.c](https://github.com/flatpak/flatpak/blob/1.18.6/common/flatpak-bwrap.c)). With an entry for a whole folder this does not show, since `config` is always there.
+- **With the two folders made first, it works.** GTK 3 and GTK 4 take the raised font, and Firefox's tabs and address bar the 13 px of its rule. The app cannot write to the files, and sees neither `bookmarks` nor anything else of the account's folders.
+- With entries for the two folders, an app does read `bookmarks`.
+- **No file at the start** is no error: the app has GTK's own look. Where a file was mounted before, an empty one stays in the app's data.
+- **A file that is replaced** reaches apps started after that. One that runs keeps what it had.
+- **`gtk.css` has to hold our rules itself.** One that imports a file of ours beside it brings nothing, since that file is not given. A link in its place works.
+- **Flatpak has to be started with the session's `XDG_CONFIG_HOME`.** Without it, it looks in `~/.config`, where our accounts have nothing.
 
 Two kinds of apps are GTK and show a page or a document: web browsers built on GTK (GNOME Web), and office or drawing apps. By the decision they are scaled, pages included. None was tried (U).
 
