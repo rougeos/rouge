@@ -42,6 +42,15 @@ An app that ends with its last window (`plain`):
 - `.plain.taken-away`: the app renders none: the window used last stays, empty, and the next one is
   drawn in it. `.plain.last`: the person's close of the last ends it, told `closed`, with 0.
 
+The material of each (ours; T1068), whose frame has it behind its chrome:
+
+- `.material`: each is told its own rectangle; the compositor's blur turned off, and on again, is told to
+  both and seen in both, though neither draws anything by itself.
+- `.material.closed`: with `b` closed, `a` is told as before.
+- `.material.none`: with `a` closed too, every object of a window's is let go, and the app hears the
+  compositor's answer change with nothing to draw. `.material.again`: a window opened then has it.
+  All of it by one connection of the app's, with one thread that reads it.
+
 `several.sway.cost`: what a second and a third window take, in private memory and in time from the
 command to their first frame, and what is kept of a first window that closed.
 
@@ -64,6 +73,7 @@ from kitapp import App, InspectError, find, line_call, pointer, send_input  # no
 from overlay_surfaces import assistive  # noqa: E402
 from lifetime import activate, folder  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import png_rows  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
 KEPT = {"id": "com.rougeos.test.Several", "runsWithoutWindow": True, "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
@@ -537,6 +547,80 @@ def dialog(work, side):
         s.stop()
 
 
+def material(work, side):
+    at = f"several.{side.name}.material"
+    s = Several(work, side, "material", ids="a,b")
+
+    def told(id):
+        m = s.a.inspect.call("window", surface=id).get("material") or {}
+        w = s.window(id)
+        # In the middle of its bar, over the title.
+        x, y = int(w["x"] + w["size"][0] / 2), int(w["y"]) + 3
+        return {"rects": m.get("rects"), "drawn": m.get("drawn"), "fill": m.get("fill"), "seen": list(png_rows(ask(side.ctl, {"cmd": "picture"})["png"], y + 1)[y][x * 4:x * 4 + 3])}
+
+    def comes(is_on, *ids):
+        """What each is told and shows, once all have the blur or none: the opaque fill as it is, or
+        what is behind through the tint."""
+        def is_so(id, t):
+            fill = [int((t["fill"] or "#000000")[i:i + 2], 16) for i in (1, 3, 5)]
+            is_whole = max(abs(p - q) for p, q in zip(t["seen"], fill)) <= 1
+            return t["rects"] == [[0, 0, *SIZES[id], 0]] and t["drawn"] is is_on and t["fill"].endswith("ff") is (not is_on) and is_whole is (not is_on)
+
+        def now():
+            all_ = {id: told(id) for id in ids}
+            return all_ if all(is_so(id, t) for id, t in all_.items()) else None
+        got = wait_for(now, 5, 0.05)
+        return bool(got), got or {id: told(id) for id in ids}
+
+    def turned(*ids):
+        """The blur off, and on again."""
+        seen = []
+        for is_on in (False, True):
+            ask(side.ctl, {"cmd": "set_material", "on": is_on})
+            seen.append(comes(is_on, *ids))
+        return all(ok for ok, _ in seen), [t for _, t in seen]
+
+    def threads():
+        task = f"/proc/{s.a.p.pid}/task"
+        return sum(open(f"{task}/{t}/comm").read().strip() == "kit-material" for t in os.listdir(task))
+
+    def objects():
+        """The compositor's: how many were asked for a surface, and how many let go."""
+        asked = [(kind, what) for kind, _, what, _ in s.asked()]
+        return [asked.count(("rouge_material_manager_v1", "get_material")), asked.count(("rouge_material_v1", "destroy"))]
+
+    try:
+        s.opened("a", "b")
+        side.apart(s)
+        s.rest("a", "b")
+        first, both = comes(True, "a", "b")
+        follow, then = turned("a", "b")
+        judge(at, first and follow and threads() == 1, {"opened": both, "off_and_on": then, "threads": threads()}, s)
+
+        side.close(s.window("b"))
+        s.opened("a")
+        follow, then = turned("a")
+        judge(f"{at}.closed", follow and threads() == 1 and s.alive(), {"off_and_on": then, "threads": threads()}, s)
+
+        side.close(s.window("a"))
+        gone = wait_for(lambda: not s.windows(), 5, 0.02)
+        time.sleep(QUIET_S)
+        made, let_go = objects()
+        for is_on in (False, True):
+            ask(side.ctl, {"cmd": "set_material", "on": is_on})
+            time.sleep(QUIET_S)
+        judge(f"{at}.none", gone and s.alive() and made == let_go == 2 and threads() == 1, {"made_and_let_go": [made, let_go], "threads": threads()}, s)
+
+        s.set("a")
+        s.rest("a")
+        first, one = comes(True, "a")
+        follow, then = turned("a")
+        judge(f"{at}.again", first and follow and threads() == 1, {"opened": one, "off_and_on": then, "threads": threads()}, s)
+    finally:
+        ask(side.ctl, {"cmd": "set_material", "on": True})
+        s.stop()
+
+
 def plain(work, side):
     """An app that ends with its last window."""
     at = f"several.{side.name}.plain"
@@ -608,6 +692,7 @@ def main():
             side = Ours(work)
             try:
                 run(work, side)
+                material(work, side)
             finally:
                 side.end()
         elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
