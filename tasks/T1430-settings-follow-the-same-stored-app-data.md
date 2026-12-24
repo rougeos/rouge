@@ -1,11 +1,11 @@
 ---
 id: T1430
 title: Settings — Follow the same stored app data through removal and reinstall
-status: in-progress
+status: done
 owner: Apps storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:04Z
+updated: 2026-12-24T12:06Z
 parent: T802
 ---
 
@@ -16,7 +16,7 @@ T1418 followed the app’s saved data on a test image. Replay those observations
 ## Done when
 
 - [x] Show the reported state of each row at installation, update, removal and reinstall. Distinguish actual observations from any generated input, including sizes and missing inventories.
-- [ ] Check for double counting and stale claims. Record the smallest missing information from OS or Kit and any misleading result. Leave design choices open.
+- [x] Check for double counting and stale claims. Record the smallest missing information from OS or Kit and any misleading result. Leave design choices open.
 
 ## Log
 
@@ -32,3 +32,14 @@ T1418 followed the app’s saved data on a test image. Replay those observations
   - On 16 generated pairings of report times, six changed the active or retained classification. Another four pairs used the same reference for a different installation without changing that classification. These combinations were constructed offline.
 - 2026-12-24T12:04Z The unchanged calculator passed all 17 tests. The 48 generated coverage combinations gave 18 active rows, 29 unmatched and one retained. Twenty further cases covered overlaps, incomplete data, duplicate references and stale answers.
   - Two account branches and one image copy counted 600 generated private bytes once. An old positive copy still gives active with partial coverage. A named row without proof still gives retained when both program lists are complete and empty.
+- 2026-12-24T12:05Z Minimum handoff for T770, Kit T1331 and T803 is positive current ownership or kept status and a way to retire obsolete entries, including positive starts. Both lists, the starting copy and private data need to describe one current app reading. Withhold a failed association, keeping any independent total.
+  - The prepared replay matched byte for byte and all archived hashes verified. No new guest, live account, service or UI was used. Design and removal policy stay open.
+- 2026-12-24T12:05Z checked: Check for double counting and stale claims. Record the smallest missing information from OS or Kit and any misleading result. Leave design choices open.
+- 2026-12-24T12:05Z blocked: Offline replay and supporting observations are ready for Apps coordinator review.
+- 2026-12-24T12:06Z I compared the source and tests with 9c03aea91 and the input with T1418. My independent and packaged replays matched. All 17 calculator tests passed.
+  - The app lists look the same before installation and after removal even with six known saved samples. Combining data and program lists from different observations changed six of the 16 simulated labels. No local stale row was measured in a real Settings window.
+- 2026-12-24T12:06Z done
+
+## Result
+
+Settings can account for the shared data once. It needs the association from the app service before labeling data left by an absent program. Generated combinations exposed the danger of joining reports from different times.
