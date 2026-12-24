@@ -10,7 +10,7 @@ export interface RemovalSelection extends Pick<InstalledApp, "id" | "source" | "
   readonly hasData?: boolean;
 }
 
-interface RemovalTarget {
+export interface RemovalTarget {
   readonly id: string;
   readonly source: string;
   readonly place: "account";
@@ -18,8 +18,8 @@ interface RemovalTarget {
 }
 
 type Choice = "keep" | "delete";
-type Reply = "completed" | "changed" | "refused" | "unknown";
-type Send = (target: RemovalTarget, choice: Choice) => Promise<Reply>;
+export type RemovalReply = "completed" | "alreadyAbsent" | "changed" | "refused" | "unknown";
+type Send = (target: RemovalTarget, choice: Choice) => Promise<RemovalReply>;
 
 // Inject one owner into all Files windows. The sender must follow a receipt
 // through reconciliation, even when the initiating window has gone away.
@@ -30,7 +30,7 @@ export function removalSession(
   const pending = new Set<string>();
   const visits = new Set<(id: string) => void>();
 
-  async function send(target: RemovalTarget, choice: Choice): Promise<Reply> {
+  async function send(target: RemovalTarget, choice: Choice): Promise<RemovalReply> {
     if (pending.has(target.id)) return "refused";
     pending.add(target.id);
     try {
@@ -133,7 +133,7 @@ export function appRemoval(send: Send) {
       }
     }
 
-    async function confirm(choice: Choice): Promise<Reply | "closed" | "choose"> {
+    async function confirm(choice: Choice): Promise<RemovalReply | "closed" | "choose"> {
       if (close !== cancel) {
         return "closed";
       }
