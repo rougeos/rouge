@@ -90,7 +90,7 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
 | `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
 | `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: 173 s, two boots included (run 51475495138) |
-| `CT` too | GB, what a sign-out gives back (task T617): four boots or more, one for each power cut | not measured yet |
+| `CT` too | GB, what a sign-out gives back (task T617): four boots or more, one for each power cut | 327 s, four boots included (base run 51506429826) |
 
 With `mode=full`, `O` also runs F4, SV, CT, HC and GB. `parts=["CT"]` runs the containers, the hard conditions and GB, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC6 and GB1 to GB5 whenever they ran, since they write no stress line.
 

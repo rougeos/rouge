@@ -60,7 +60,7 @@ LIMITS = {
     ("signout", NEVER): (15, "10.2 s"),
     # Above 10 s: where the room goes to someone, the sign-out moves the
     # folder's last blocks down for 10 s at most (T617), then closes it.
-    ("signout", GIVEN): (15, "not measured on a runner yet"),
+    ("signout", GIVEN): (15, "3.2 s, of three (run 51506429826)"),
 }
 
 

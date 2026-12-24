@@ -2052,13 +2052,20 @@ def _gb_signout(user):
     return {"ok": ok, "client_seconds": round(secs, 2), **{k: reply.get(k) for k in ("error", "outcome", "shrink", "image_allocated")}}
 
 
-def _while_leaving(user, what, stops=False):
-    """USER's folder emptied, then signed out; WHAT is called at a random
-    moment while a resize of the sign-out runs, and STOPS the service or not.
-    Returns both results."""
+def cmd_gb_ready(user):
+    """USER's folder open and emptied. A command of its own before a power
+    cut: the host keeps the record of the files, and takes it from the guest
+    only when a command ends."""
     if not is_open(user):
         _in(user, "GB-ready")
     _emptied(user)
+    return True
+
+
+def _while_leaving(user, what, stops=False):
+    """USER, whose folder is emptied, signed out; WHAT is called at a random
+    moment while a resize of the sign-out runs, and STOPS the service or not.
+    Returns both results."""
     out, t_start = {}, time.time_ns()
     t = threading.Thread(target=lambda: out.update(_gb_signout(user)))
     t.start()
@@ -2128,6 +2135,7 @@ def cmd_gb_during(user, other):
                               ("restart", True, _restart_service),
                               ("killed", True, lambda: subprocess.run(kill, check=False).returncode == 0
                                and any(time.sleep(0.2) or fe("ping", timeout=30)[0] for _ in range(150)))):
+        cmd_gb_ready(user)
         r = _while_leaving(user, what, stops)
         r["again"] = _in(user, f"GB-{name}")
         res[name] = r
@@ -2135,7 +2143,8 @@ def cmd_gb_during(user, other):
 
 
 def cmd_gb_cut(user):
-    """Tell the host to cut the power while a sign-out gives back."""
+    """Tell the host to cut the power while a sign-out gives back (after
+    gb-ready)."""
     def cut():
         mark(f"GB CUT running={int(_shrinking())} end")
         time.sleep(60)
@@ -3419,7 +3428,7 @@ def main():
     elif cmd == "largedisk":
         res = cmd_largedisk(args[0])
     elif cmd.startswith("gb-"):
-        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-cut": cmd_gb_cut, "gb-after": cmd_gb_after}[cmd](*args)
+        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-after": cmd_gb_after}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "crossuser":

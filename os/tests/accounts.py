@@ -1702,6 +1702,7 @@ def part_gb():
     cuts, landed = [], 0
     while landed < 3 and len(cuts) < 6:
         c = {}
+        b.ag("gb-ready", "g1", timeout=900)
         offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
         b.read_times()
         b.ag("gb-cut", "g1", background=True)
