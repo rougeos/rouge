@@ -1063,7 +1063,9 @@ export class FolderCache {
     } catch (error) {
       folder.watcher?.close();
       folder.watcher = undefined;
-      snapshot = { entries: [], error: (error as NodeJS.ErrnoException).code ?? "EIO" };
+      // Keep an unchanged failure stable. A new reader may still need to wake below.
+      const code = (error as NodeJS.ErrnoException).code ?? "EIO";
+      snapshot = folder.snapshot?.error === code ? folder.snapshot : { entries: [], error: code };
     } finally {
       await handle?.close();
     }
