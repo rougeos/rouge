@@ -28,7 +28,7 @@ export type ShowAnswer =
 /** What the one who asked hears. */
 export type ShowResult =
   | ShowAnswer
-  /** Nothing was done. `notInHome`: the folder leads out of Home. `notAllowed`: this app is in a sandbox.
+  /** Nothing was done. `notInHome`: the folder leads out of Home. `notAllowed`: this app is in a sandbox, or cannot be told.
    *  `busy`: another request is under way. `notSupported`: this Files does not know the request. */
   | { readonly kind: "refused"; readonly reason: "notInHome" | "notAllowed" | "busy" | "notSupported" }
   /** Not known: Files may still show it. It did not start or answer in time, quit, or presented no frame

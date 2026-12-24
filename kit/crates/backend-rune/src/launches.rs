@@ -159,22 +159,35 @@ pub(crate) fn deliver(launch: Launch, token: Option<String>) {
     crate::emit(Event::Launch { launch, ask });
 }
 
-/// The app is asked which window a launch is answered with: the number of the question.
-fn ask(token: Option<String>, is_start: bool) -> u64 {
+/// The number of the next to wait for a window.
+fn next_number() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    let number = NEXT.fetch_add(1, Ordering::Relaxed);
-    let token = token.map(|t| WaitingToken::new(t, Instant::now()));
-    asked().push(Asked { number, token, went_to: None, named: None, is_start });
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Once [`ANSWERED_WITHIN`] is over, `then` is given what still waits under `number`.
+fn end_later(number: u64, then: impl FnOnce(Asked) + Send + 'static) {
     let _ = std::thread::Builder::new().name("kit-launch-asked".into()).spawn(move || {
         std::thread::sleep(ANSWERED_WITHIN);
         let Some(h) = crate::HANDLE.get() else { return };
+        let mut then = Some(then);
         h.app.update_if(move |_, _| {
             if let Some(late) = take_asked(|a| a.number == number) {
-                crate::trace_window("launch-late", &format!(r#""ask":{number}"#));
-                forward(late, None);
+                then.take().into_iter().for_each(|then| then(late));
             }
             false
         });
+    });
+}
+
+/// The app is asked which window a launch is answered with: the number of the question.
+fn ask(token: Option<String>, is_start: bool) -> u64 {
+    let number = next_number();
+    let token = token.map(|t| WaitingToken::new(t, Instant::now()));
+    asked().push(Asked { number, token, went_to: None, named: None, is_start });
+    end_later(number, move |late| {
+        crate::trace_window("launch-late", &format!(r#""ask":{number}"#));
+        forward(late, None);
     });
     number
 }
@@ -236,8 +249,13 @@ pub(crate) fn come_forward(named: Option<String>, token: Option<WaitingToken>) {
     match windows::named().into_iter().find(|(_, called)| called.as_ref() == Some(&name)) {
         Some((slot, _)) => forward(asked_for, Some(slot)),
         None => {
+            // Waits for its window as long as a launch waits for its answer, and then is nobody's:
+            // no other window comes forward in its place.
+            asked_for.number = next_number();
             asked_for.named = Some(name);
+            let number = asked_for.number;
             asked().push(asked_for);
+            end_later(number, |_| {});
         }
     }
 }

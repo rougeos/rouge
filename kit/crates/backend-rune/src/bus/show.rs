@@ -59,11 +59,18 @@ impl Show {
     }
 
     fn show(&self, ctx: &CallContext<'_>, args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
+        // As a launch is refused: before anything of the call is read.
+        let closed = self.shared.closed(&held(&self.shared.gate), ctx);
+        if let Some(closed) = closed {
+            return Err(match closed {
+                super::Answer::Ending => MethodError::custom(ENDING, "the app is ending, and has not begun with this"),
+                _ => refusal("DidNotStart", "the app did not start"),
+            });
+        }
         self.may_ask(ctx.sender().unwrap_or(""))?;
         if args.remaining() > MAX_BODY_BYTES {
             return Err(refusal("Failed", "the request is too long"));
         }
-        self.shared.goes_on();
         let [folder, name, folder_identity, item_identity] =
             [Vec::<u8>::decode(args)?, Vec::<u8>::decode(args)?, Vec::<u8>::decode(args)?, Vec::<u8>::decode(args)?];
         launch::check_platform_data(args.remaining()).map_err(|_| refusal("Failed", "the platform data is too long"))?;
@@ -73,14 +80,16 @@ impl Show {
             eprintln!("kit: a request to show an item is not taken: {rule}");
             refusal("Failed", rule)
         })?;
+        // Only a request that is well formed keeps a start with no window running.
+        self.shared.goes_on();
         let Some(reply) = ctx.defer() else { return Err(MethodError::failed("the call's reply was taken already")) };
-        let shared = Arc::clone(&self.shared);
+        let promised = Promised::new(&self.shared);
         let answered = Box::new(move |answer: Option<Answer>| {
             let body = match answer {
                 Some(answer) => EncodedBody::encode(&answer.words()).map_err(MethodError::from),
                 None => Err(MethodError::custom(ENDING, "the app is quitting, and has not begun with this")),
             };
-            send(&shared, reply, body);
+            send(&promised.0, reply, body);
         });
         let Some(id) = requests().begin(request.clone(), token, answered) else { return Ok(EncodedBody::empty()) };
         // Off this thread: the folder is on a disk, and the request's times are waited for.
@@ -91,6 +100,8 @@ impl Show {
         };
         if std::thread::Builder::new().name("kit-show".into()).spawn(look).is_err() {
             requests().checked(id, Err(Answer::NoAnswer));
+            // Returns at once, or ends one whose time went by.
+            requests().wait(id);
         }
         // Not sent: the call is deferred.
         Ok(EncodedBody::empty())
@@ -117,6 +128,19 @@ impl Interface for Show {
             "Show" => self.show(ctx, args),
             _ => Err(MethodError::unknown_method(member)),
         }
+    }
+}
+
+/// What `did_not_start` serves in Files' place: a start that failed, not a Files without the request.
+pub(super) struct DidNotShow;
+
+impl Interface for DidNotShow {
+    fn name(&self) -> &'static str {
+        INTERFACE
+    }
+
+    fn call(&self, _ctx: &CallContext<'_>, _member: &str, _args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
+        Err(refusal("DidNotStart", "the app did not start"))
     }
 }
 

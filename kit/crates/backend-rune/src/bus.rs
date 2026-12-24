@@ -520,6 +520,23 @@ impl Drop for InHand<'_> {
     }
 }
 
+/// A reply in hand from before it waits for the app's code until it is sent, held by what sends it.
+struct Promised(Arc<Shared>);
+
+impl Promised {
+    fn new(shared: &Arc<Shared>) -> Self {
+        // Given back by this one's end.
+        std::mem::forget(InHand::new(shared));
+        Self(Arc::clone(shared))
+    }
+}
+
+impl Drop for Promised {
+    fn drop(&mut self) {
+        drop(InHand(&self.0));
+    }
+}
+
 /// Where the app's code stands, for a start by the bus: this file's head says what each means.
 /// Another kind of start has nothing that waits, and begins as `Loaded`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -811,6 +828,22 @@ impl Shared {
             *first = First::Over;
             cv.notify_all();
         }
+    }
+
+    /// Whether the name is not known to be owned yet and the call was not sent to it (the bus
+    /// routes a call sent to the name only to its owner).
+    fn is_unowned(&self, ctx: &CallContext<'_>) -> bool {
+        !self.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str())
+    }
+
+    /// What a call is answered that is not taken, when it is not: the gate is shut (read under it, at
+    /// the top of the handler, before anything of the call is read, and again where its launch would
+    /// be given), or the name is not owned.
+    fn closed(&self, gate: &Gate, ctx: &CallContext<'_>) -> Option<Answer> {
+        if gate.is_shut {
+            return Some(gate.code.not_given());
+        }
+        self.is_unowned(ctx).then_some(Answer::Ending)
     }
 
     /// Wakes `first_call` when the serving thread ends.
@@ -1111,6 +1144,10 @@ struct Ended {
 
 impl Drop for Ended {
     fn drop(&mut self) {
+        // First: its answer goes over this connection, and none is taken in after it.
+        if self.shared.shows {
+            show_requests::requests().quit();
+        }
         settle(&self.shared, if self.is_serving { Moment::Lost } else { Moment::Unserved });
         if !self.is_serving {
             // What the bus held is told the same: it hands that over as it gives the name, so once it
@@ -1123,9 +1160,6 @@ impl Drop for Ended {
         if self.shared.dialogs.is_some() {
             // None can come or be answered any more.
             file_requests::requests().service_gone();
-        }
-        if self.shared.shows {
-            show_requests::requests().quit();
         }
         self.sandbox.unlist();
         set_released(&self.shared);
@@ -1811,6 +1845,9 @@ pub(crate) fn did_not_start(id: &str) -> Result<(), String> {
     }
     eprintln!("kit: {id} did not start: the launches that wait for it are told so");
     conn.serve_at(&path, DidNotStart { id: id.to_string() });
+    if id == kit_core::apps::FILES {
+        conn.serve_at(&path, show::DidNotShow);
+    }
     // Another process may hold it, and has what the bus held. With no answer, the name goes with the
     // connection, as this returns.
     if conn.request_name(id, fdo::REQUEST_NAME_DO_NOT_QUEUE, left()).map_err(said)? == fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER {
@@ -1837,10 +1874,11 @@ enum Unreached {
 }
 
 /// The app `id`, started if it does not run: by its unit when it is the image's, else by the bus.
-/// `send` is given the process that then holds the name, checked as [`forward`] checks it, whether it
-/// was asked to start, and what is left of `times.all`; it says None when the call is known not to
+/// The person's press is taken only once there is a bus and, for the image's, a unit: a request
+/// that ends before that keeps it. `send` is given the process that then holds the name, checked as [`forward`] checks it, whether it
+/// was asked to start, what is left of `times.all`, and the platform data with that press; it says None when the call is known not to
 /// have reached the app, which was ending.
-fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut send: impl FnMut(&Connection, &str, bool, Duration) -> Option<T>) -> Result<T, Unreached> {
+fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut send: impl FnMut(&Connection, &str, bool, Duration, &VarDict) -> Option<T>) -> Result<T, Unreached> {
     use Unreached::{Failed, GivenUp, Unseen};
     let conn = match BusAt::for_request(handing).connect(SETUP_WITHIN) {
         Ok(c) => c,
@@ -1850,6 +1888,7 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
     if is_image && unit.is_none() {
         return Err(Failed("its entry is the system's, which has no unit for it".into()));
     }
+    let platform_data = platform_data(handing.press_token());
     let mut deadline = Instant::now() + times.name;
     // Of an app too whose processes each end as they are asked, however long each takes to say so.
     let last = Instant::now() + times.all;
@@ -1869,7 +1908,7 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
         match checked_owner(&conn, id, unit.as_deref(), &Sandbox::None) {
             Ok(owner) => {
                 let sent = Instant::now();
-                if let Some(answer) = send(&conn, &owner, asked.is_some(), last.saturating_duration_since(sent)) {
+                if let Some(answer) = send(&conn, &owner, asked.is_some(), last.saturating_duration_since(sent), &platform_data) {
                     return Ok(answer);
                 }
                 // Not time spent waiting for the name.
@@ -1942,11 +1981,10 @@ impl Deliver for Apps {
             Handed::NoAnswer
         };
         let Some(path) = object_path(id) else { return not_started("its id is not a bus name") };
-        let platform_data = platform_data(handing.press_token());
         let times = Times { name: UNIT_WITHIN, all: UNIT_WITHIN + FORWARD_OPEN_WITHIN };
-        let reached = reach_owner(id, is_image, handing, times, |conn, owner, was_started, left| {
+        let reached = reach_owner(id, is_image, handing, times, |conn, owner, was_started, left, platform_data| {
             let within = if was_started { FORWARD_OPEN_WITHIN } else { RUNNING_OPEN_WITHIN };
-            match open_in(conn, owner, &path, uris, &platform_data, within.min(left), handing) {
+            match open_in(conn, owner, &path, uris, platform_data, within.min(left), handing) {
                 Some(Handed::Taken) if !was_started => Some(Handed::TakenByRunning),
                 reply => reply,
             }
@@ -1965,11 +2003,10 @@ impl Deliver for Apps {
             Shown::NoAnswer
         };
         let Some(path) = object_path(id) else { return not_shown("its id is not a bus name") };
-        let platform_data = platform_data(handing.press_token());
         let left = until.saturating_duration_since(Instant::now());
         // What Files may take once it has its name is not spent on waiting for that.
         let times = Times { name: left.saturating_sub(show_requests::START_WITHIN + show_requests::ANSWER_WITHIN), all: left };
-        match reach_owner(id, is_image, handing, times, |conn, owner, _, _| show::ask(conn, owner, &path, item, &platform_data, until, handing)) {
+        match reach_owner(id, is_image, handing, times, |conn, owner, _, _, platform_data| show::ask(conn, owner, &path, item, platform_data, until, handing)) {
             Ok(answer) => answer,
             Err(Unreached::GivenUp) => Shown::NoAnswer,
             Err(Unreached::Failed(why) | Unreached::Unseen(why)) => not_shown(&why),
@@ -2375,20 +2412,8 @@ impl Application {
         Ok(EncodedBody::empty())
     }
 
-    /// Whether the name is not known to be owned yet and the call was not sent to it (the bus
-    /// routes a call sent to the name only to its owner).
-    fn is_unowned(&self, ctx: &CallContext<'_>) -> bool {
-        !self.shared.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str())
-    }
-
-    /// What a call is answered that is not taken, when it is not: the gate is shut (read under it, at
-    /// the top of the handler, before anything of the call is read, and again where its launch would
-    /// be given), or the name is not owned.
     fn closed(&self, gate: &Gate, ctx: &CallContext<'_>) -> Option<Answer> {
-        if gate.is_shut {
-            return Some(gate.code.not_given());
-        }
-        self.is_unowned(ctx).then_some(Answer::Ending)
+        self.shared.closed(gate, ctx)
     }
 }
 
@@ -2947,6 +2972,37 @@ mod tests {
         assert!(!at.is_nothing_there());
         std::fs::set_permissions(&folder, closed(0o700)).unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// With no bus there is nobody to send the person's press to: it is not waited for, and stays
+    /// the request's.
+    #[test]
+    fn a_request_that_reaches_no_bus_keeps_its_press() {
+        use kit_core::apps::{Disks, Folder, Owner, Places, Request, SETTINGS, open_settings};
+        let root = std::env::temp_dir().join(format!("kit-press-{}", std::process::id()));
+        let applications = root.join("applications");
+        std::fs::create_dir_all(&applications).unwrap();
+        std::fs::write(applications.join(format!("{SETTINGS}.desktop")), "[Desktop Entry]\nType=Application\nName=Settings\nDBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n").unwrap();
+        let none = root.join("none");
+        let places = Places {
+            folders: vec![Folder { path: applications, of: Owner::Image }],
+            saved: none.clone(),
+            image: none.clone(),
+            mime: none.clone(),
+            text_kinds: none.clone(),
+            own_folders: Vec::new(),
+            has_manager: false,
+            is_sandboxed: false,
+            programs: Vec::new(),
+            locale: Default::default(),
+            home: root.clone(),
+            env: vec![("DBUS_SESSION_BUS_ADDRESS".into(), "unix:path=/nonexistent".into())],
+        };
+        let (request, (send, answer)) = (Request::new(1), std::sync::mpsc::channel());
+        request.for_press(Box::new(move |_| answer));
+        open_settings("rouge-settings:apps.defaults", &places, &Disks::default(), &Apps, &request);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(send.send(Some("token".to_string())).is_ok(), "the press was taken for a request that reached nothing");
     }
 
     /// A reply's stand-in: notes, as it is dropped, whether the gate was free then.
