@@ -2260,6 +2260,9 @@ def t_session():
             "The desktop's portal service (rouge-portal.service) is running with the session, and the Flatpak app reads "
             "through the portal the dark that the person's ~/config/desktop/appearance.json says; the portal's front end has the desktop's name (XDG_CURRENT_DESKTOP) that "
             "the session gives, in its environment and in its own unit (T341). "
+            "The larger text of GTK apps (rouge-portal-gtk-style.service, T761) is off: the unit ran `rouge-gtk-style off` and ended, no process "
+            "of it is left, and there is no $XDG_RUNTIME_DIR/rouge-gtk-style and no part of ours in the account's gtk-3.0 and gtk-4.0 gtk.css; with `on` in a "
+            "drop-in the switch names both and both files hold our part; off again, all are gone. "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
@@ -2548,6 +2551,32 @@ def t_session():
                 bool(named.get("manager")) and named.get("front") == named["manager"]
                 and named.get("unit") == f"XDG_CURRENT_DESKTOP={named['manager']}")
             ev.append(f"--- the desktop's name: {named}")
+            # The larger text of GTK apps (T761), off in the image: its unit has
+            # run, and nothing of it is there. Then on, as its unit would say
+            # it, and off again.
+            gtk = "rouge-portal-gtk-style.service"
+
+            def gtk_style():
+                _, o = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState -P Result {gtk} | tr '\\n' ' ' | sed 's/^/state=/'; echo; "
+                             f"echo \"does=$({mgr} systemctl --user show -P ExecStart {gtk} | sed 's/.*argv\\[\\]=\\([^;]*\\) ;.*/\\1/')\"; "
+                             f"echo procs=$(pgrep -u {uid} -f rouge-gtk-style | wc -l); "
+                             f"echo switch=$(cat /run/user/{uid}/rouge-gtk-style 2>/dev/null || echo none); "
+                             f"for n in 3 4; do echo css$n=$(cat /home/{user}/config/xdg/config/gtk-$n.0/gtk.css 2>/dev/null | "
+                             "grep -c -e '^/[*] rouge: begin' -e 'window, popover, tooltip { font-size: 13pt; }' -e '^/[*] rouge: end'); done")
+                return dict(re.findall(r"^(\w+)=(.*?) *$", o, re.M))
+            program = "/usr/libexec/rouge-portal/rouge-gtk-style"
+            off = {"state": "active exited success", "does": f"{program} off", "procs": "0", "switch": "none", "css3": "0", "css4": "0"}
+            on = {**off, "does": f"{program} on", "switch": "gtk-3.0 gtk-4.0", "css3": "3", "css4": "3"}
+            drop = f"/run/systemd/user/{gtk}.d"
+            read = [gtk_style()]
+            v.run(f"mkdir -p {drop} && printf '[Service]\\nExecStart=\\nExecStart={program} on\\n' > {drop}/90-g3.conf && "
+                  f"{mgr} systemctl --user daemon-reload && {mgr} systemctl --user restart {gtk}", timeout=60)
+            read.append(gtk_style())
+            v.run(f"rm -r {drop}; {mgr} systemctl --user daemon-reload; {mgr} systemctl --user restart {gtk}", timeout=60)
+            read.append(gtk_style())
+            checks["the larger text of GTK apps is off: nothing of it runs, and it left no switch and no style file"] = read[0] == off
+            checks["turned on, it writes the switch and both style files; off again, it takes them away"] = read[1:] == [on, off]
+            ev.append(f"--- the larger text of GTK apps, as the image has it, turned on, and off again: {json.dumps(read)}")
 
         # G4: what else the session has, recorded for spec 34's list.
         _, have = v.run(
@@ -3210,6 +3239,19 @@ def g14_picture(v, user, checks, ev):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
 
+def g18_awake(v, user, checks, ev):
+    """G18: os/tests/awake-guest.py, with the tests' Flatpak app that G10 installed. The piece of
+    the shell that it reads was put in the machine's folder before the session."""
+    t0 = time.time()
+    _, o = v.run(f"python3 -I /run/g7/awake-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
 def g10_answer(out):
     """What gdbus said of the sandboxed call (G10): (its status, the D-Bus
     error's name, its message, the policy lines). gdbus prints a call's
@@ -3569,7 +3611,8 @@ def launcher_steps(state, press, shot, app, name):
     """G7's step on the launcher (T972), its keys pressed on the machine's own
     keyboard. `state` reads os/tests/launcher-guest.py, `press` takes key
     names in order, True down and False up, `shot` takes a picture's name.
-    `app`, found by typing `name`, runs with no window. Returns the checks,
+    `app`, found by typing `name`, runs with no window. Then the tests' Flatpak
+    app, installed for the person and not running (T1284). Returns the checks,
     the evidence, and the times from the key to the panel's first frame."""
     checks, seen = {}, []
 
@@ -3641,6 +3684,16 @@ def launcher_steps(state, press, shot, app, name):
     s2, closed = until(lambda n: is_kept(n) and keyboard(n) == keyboard(s))
     checks["Command-Space again closes it, with nothing left over"] = ok and closed and ids(s2) == ids(s) and bool(keyboard(s))
     note("Command-Space twice", s2)
+
+    the_key()
+    s3, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + 4)
+    strokes(*"zebra")
+    time.sleep(1)
+    shot("G7-launcher-flatpak")
+    strokes("ret")
+    s3, opened = until(lambda s: is_kept(s) and any((w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland" for w in s["windows"]), 60)
+    checks["an installed Flatpak app's name typed and Return: a window of that app opens from its sandbox, and the panel is gone"] = ok and opened
+    note("'zebra' typed and Return", s3)
     if (s2.get("launcher") or {}).get("open"):
         strokes("esc", "esc")
     return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
@@ -3739,8 +3792,9 @@ def t_play():
             "the launcher (T972): its panel is kept off the screen with a picture; Command-Space on the VM's keyboard puts it on the "
             "screen (ours counts its first frame) with the keyboard in no window, and Escape takes it away; 'files' typed there "
             "and Return opens a window of Files, which has the keyboard; Command-Space twice opens and closes it, with the same windows "
-            "and the keyboard in the same one; stop "
-            "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "and the keyboard in the same one; 'zebra' typed there and Return opens a window of the tests' Flatpak app, installed for the person "
+            "and not running, from its sandbox, with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
+            "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-flatpak.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
@@ -3905,8 +3959,7 @@ def t_play():
               "for this run). Installed: the program root's, 0755, no capability, linked to glibc and libgcc_s only; the socket listening since the "
               "manager's start, the user's, 0600 in a folder of 0700. A program of the user's reaches it; the sandboxed app, "
               "also when it asks for its folder, reaches it at no path, while it reaches the bus. Pictures (128 by 128, the colors of the four quarters "
-              "within 8 of 255): both players' inside their message; a song with artists, an album and an address; the sandboxed one's file in its /tmp and its runtime folder. "
-              "Known, until T1277: its file in its data folder, its cache or its TMPDIR gives `none`, and a picture there fails this test until the exception is taken out. "
+              "within 8 of 255): both players' inside their message; a song with artists, an album and an address; the sandboxed one's file in its /tmp, its data folder, its cache, its TMPDIR and its runtime folder. "
               "`none`: a file of the user's named by either player, a link to it in the app's data folder and in its runtime folder, a file in /tmp of the player outside, and http: and https: addresses of "
               "this machine, whose port nobody but the test then reached. `changed`: a request for a song that is over. The framework's helper, "
               "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
@@ -3946,6 +3999,16 @@ def t_play():
               "(bypassing permissions) is refused with com.rougeos.Power.NotAllowed. A second start of rouge-power exits non-zero by itself "
               "reporting the held lock ('another rouge-power instance already holds') without disturbing the running socket or PID.")
     checks17, ev17 = {}, []
+    # G18, recorded from the same machine, in G8's second session (T1119,
+    # desktop/portal/docs/screen-on.md): os/tests/awake-guest.py holds the checks.
+    title18 = "A sandboxed app keeps the screen on through the portal: the shell is told which, while it runs with a window seen"
+    crit18 = ("os/tests/awake-guest.py, as root in the signed-in user's second session. A piece of the shell, the test's own in "
+              "/etc/rouge/shell.d (`awake = yes`), writes down what the compositor tells it. With a window of the tests' Flatpak app that "
+              "asks for nothing, no app keeps the screen on. The app then calls org.freedesktop.portal.Inhibit with the flag idle "
+              "from inside its sandbox and holds its connection: the portal takes it, and within 20 s the piece is told that app alone, by its sandbox's id, not "
+              "stopped. After `flatpak kill` the list is empty within 20 s. Asked again with no window, the request is taken and "
+              "the list stays empty")
+    checks18, ev18 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -4079,6 +4142,7 @@ def t_play():
             record("G14", title14, crit14, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G15", title15, crit15, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G17", title17, crit17, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G18", title18, crit18, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -5098,6 +5162,10 @@ def t_play():
         # The opener failing neither ends nor holds the session.
         v.run(f"printf '#!/bin/sh\\necho g7: the opener fails >&2\\nexit 1\\n' > /run/g7/fail && chmod 755 /run/g7/fail && "
               f"mount --bind /run/g7/fail {opener}", check=True)
+        # G18's piece of the shell, before any other that asks (T1119).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "awake-guest.py"), "/run/g7/awake-guest.py")
+        v.run("printf 'command = /usr/bin/python3 -I /run/g7/awake-guest.py piece\\norder = 1\\nfeed = yes\\nawake = yes\\n' "
+              "> /etc/rouge/shell.d/test-awake.shell && chmod 644 /etc/rouge/shell.d/test-awake.shell", check=True)
         rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
         end = time.time() + 30
         while time.time() < end:
@@ -5196,6 +5264,7 @@ def t_play():
 
         g12_starts(v, uid, mgr, rcrun, checks12, ev12)
         g14_picture(v, u, checks14, ev14)
+        g18_awake(v, u, checks18, ev18)
 
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
@@ -5424,6 +5493,14 @@ def t_play():
             launcher_state, lambda keys: qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}] for k, down in keys]),
             lambda n: screendump(qsock, n), "com.rougeos.Files", "files")
         checks.update(c)
+        # What the shell's programs were given, as on a person's computer: the
+        # test's kinder environment hid that no Flatpak app could be opened (T1284).
+        _, t = v.run(f"for p in $(pgrep -P $(pgrep -o -u {uid} -f '^{ours}')); do tr '\\0' '\\n' < /proc/$p/environ | "
+                     "sed -n 's/=.*//p' | sort | tr '\\n' ' '; echo; done", timeout=30)
+        given = [line.split() for line in t.splitlines() if line.strip()]
+        checks["the shell's programs have no variable that names Flatpak's folders"] = bool(given) and not any(
+            n == "XDG_DATA_DIRS" or n.startswith("FLATPAK_") for names in given for n in names)
+        ev.append(f"--- the variables of each program of the shell:\n{t.strip()}")
         _, t = v.run("grep '^launcher' /usr/share/rouge/shell.d/shell.shell", timeout=30)
         ev.append(f"--- the launcher; its piece's line: {t.strip()}\n" + "\n".join(seen_l)
                   + f"\n--- from the key to the panel's first frame on the screen, ms (recorded, not judged; no graphics card here): {ms}")
@@ -5521,6 +5598,8 @@ def t_play():
         ev15.append("--- the harness failed: the traceback is in G7's evidence")
         checks17["harness"] = False
         ev17.append("--- the harness failed: the traceback is in G7's evidence")
+        checks18["harness"] = False
+        ev18.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
@@ -5532,6 +5611,7 @@ def t_play():
     record("G14", title14, crit14, all(checks14.values()) and bool(checks14), f"checks: {checks14}\n" + "\n".join(ev14))
     record("G15", title15, crit15, all(checks15.values()) and bool(checks15), f"checks: {checks15}\n" + "\n".join(ev15))
     record("G17", title17, crit17, all(checks17.values()) and bool(checks17), f"checks: {checks17}\n" + "\n".join(ev17))
+    record("G18", title18, crit18, all(checks18.values()) and bool(checks18), f"checks: {checks18}\n" + "\n".join(ev18))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------

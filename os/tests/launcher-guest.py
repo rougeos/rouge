@@ -4,8 +4,8 @@ the launcher's panel and of the windows, in one line of JSON.
 
     launcher-guest.py       as the signed-in user, XDG_RUNTIME_DIR set
 
-{"launcher": its answer to `launcher`, "windows": id, app_id, focused, active
-of each}, or {"error": why it could not be read}. The keys are pressed from
+{"launcher": its answer to `launcher`, "windows": id, app_id, focused, active,
+sandbox of each}, or {"error": why it could not be read}. The keys are pressed from
 outside, on the machine's own keyboard (os/tests/integrity.py, launcher_steps).
 """
 import json
@@ -31,6 +31,6 @@ try:
     rt = os.environ["XDG_RUNTIME_DIR"]
     control = os.path.join(rt, sorted(n for n in os.listdir(rt) if n.endswith(".control"))[0])
     print(json.dumps({"launcher": ask(control, "launcher"),
-                      "windows": [{k: w.get(k) for k in ("id", "app_id", "focused", "active")} for w in ask(control, "windows")]}))
+                      "windows": [{k: w.get(k) for k in ("id", "app_id", "focused", "active", "sandbox")} for w in ask(control, "windows")]}))
 except Exception as e:  # noqa: BLE001
     print(json.dumps({"error": f"{type(e).__name__}: {e}"}))

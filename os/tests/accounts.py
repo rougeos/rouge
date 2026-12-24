@@ -2046,7 +2046,7 @@ def judge_portal(p, after, person="u1"):
         w = s.get("words", "")
         accent = "'accent-color': <(0.0, 0.0, 1.0)>" in w
         return (s.get("rc") == 0 and s["ms"] < within and f"'color-scheme': <uint32 {scheme}>" in w and accent == blue
-                and re.search(r"'font-name': <'Inter( Variable)? 9\.75'>", w) is not None and "'monospace-font-name': <'Fira Code 9'>" in w)
+                and "'font-name': <'Inter Variable 9.75'>" in w and "'monospace-font-name': <'Fira Code 9'>" in w)
 
     def not_there(run, name="file", words=("No such interface", "UnknownMethod", "UnknownInterface")):
         s = said(run, name)
@@ -2084,9 +2084,9 @@ def judge_portal(p, after, person="u1"):
         "defaults": reads("first", 0, within=STARTED),
         "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
                      for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf", "RougeSystemThai.ttf", "RougeSystemKorean.ttf")),
-        # "Inter" is the name of no font here (the files' family is "Inter
-        # Variable"): recorded while the service says it, judged after.
-        "the interface font's name": ui[0] == "Inter" or (ui[0] == "Inter Variable" and "/rouge/InterVariable" in ui[1]),
+        # Whatever name the service says: "Inter" was the name of no font here,
+        # and apps drew in another (T1292).
+        "the interface font's name": bool(ui[0]) and ui[1].endswith("/rouge/InterVariable.ttf"),
         "the code font's name": mono[0] == "Fira Code" and mono[1].endswith("/rouge/FiraCode-VF.ttf"),
         "dark": reads("dark", 1, True),
         "change": any(0 <= t < 1 and "color-scheme" in w and "uint32 2" in w for t, w in signals),
@@ -2472,8 +2472,8 @@ def part_fp():
            "the service starts and stops with graphical-session.target. Asked before that target is up and before the manager "
            "knows the desktop's name, and again while the compositor is down, the front end answers, and the same process "
            "then serves the session with every portal, by name and version, that one started in it offers. Under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
-           "settings portal, and has the three font files; the code font's name leads to its file inside the sandbox, and the interface "
-           "font's too once the service says Inter Variable (recorded while it says Inter); with the person's file replaced, it is told within a second. "
+           "settings portal, and has the font files; the name it is told for the interface font and the one for code each lead to our own "
+           "file inside the sandbox; with the person's file replaced, it is told within a second. "
            "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
            "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
            "The front end runs under a memory limit of 512 MB with no swap; with it ended, the next question starts another "
