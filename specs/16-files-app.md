@@ -171,6 +171,8 @@ Installation and permission records, caches and temporary files stay outside thi
 
 **Open in Q530 (T1115).** Apps and OS propose limiting the setting to the administrator’s own account. Check that the person still has that role and that the app is closed before allowing changes. The scope and duration of the option are under review.
 
+**Open in Q531 (T1155).** A person might start copying a document out of saved app data, then remove the app and its data or reinstall it. Should the copy finish from the original open file, or should the system stop it before the document appears? In T1154 the last progress report could arrive after the copy already had its name. Stopping the copy reliably would require coordination between the file operation and the app service.
+
 The owner also suggested keeping removed apps visible when the person chose to keep their data. Try dimming these rows below the installed apps, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
 
 **Decided in [D520](../decisions/D520-files-app-removal.md) (T771).** Moving a removable app to Trash asks whether to remove the app alone or remove the app and its data. Removing the app alone keeps its saved data and settings even when the size is unknown. Cancel changes nothing. Built-in apps stay installed.

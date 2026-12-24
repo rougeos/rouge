@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:22Z
+updated: 2026-12-24T01:17Z
 ---
 
 ## Goal
@@ -319,3 +319,4 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T23:57Z The repairs for the outside readings' points 1 to 9 and the comment for 10 are written on base/full-mark, not committed yet: 127 of 127 unit tests pass, six of them new; the root tests are next. T534's rename is committed there on its own (a1e2f9a7f). Nothing is pushed until T1107 has landed
 - 2026-12-24T00:22Z The review's repairs are committed locally on base/full-mark (9fe37d63e). 127 of 127 unit tests pass, and six root tests: the two new ones and four that go through the repair
   - One root test failed at its own guard, a_sign_out_taken_back: its first attempt met the short reading of T922, and in the second the sign-out's shrink, refused six times, ran out of its 60 s on the busy Mac, which the guard did not take for a refusal. A shrink cut short leaves the same mark, so the guard now looks at the folder: asked, and its size as it was. It runs again
+- 2026-12-24T01:17Z base/full-mark, local: the corrected guard of the taken-back sign-out's test (5463f91af; it passes), and the sign-out's commit is off its shrink's time (1b878c8a3, not compiled yet). Waits for T1107's landing

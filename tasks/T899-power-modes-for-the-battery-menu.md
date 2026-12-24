@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:30Z
+updated: 2026-12-24T01:21Z
 parent: T197
 ---
 
@@ -16,7 +16,7 @@ The battery menu's power modes: a service of the image that sets the processor's
 ## Done when
 
 - [ ] The chosen mode reaches the processor on the lab machine
-- [ ] A person in the background is refused
+- [x] A person in the background is refused
 
 ## Log
 
@@ -55,3 +55,9 @@ The battery menu's power modes: a service of the image that sets the processor's
 - 2026-12-24T00:30Z Merged main again (documents, the board and tools.yml only) and pushed once: 52b59b6fc, full run 51473408319.
   - The local checks pass at the merge: own-elements, the groups plan, ci-plan's self-test.
   - Run 51464263824 had no failed job when the push replaced it: both images, the products and the aarch64 lint were green, the tests were still running.
+- 2026-12-24T01:20Z Full run 51473408319 at 52b59b6fc is green, 48.6 minutes, and read: G15 and G8 first, then the rest.
+  - G15 passes its ten checks in 15 s in the x86_64 image. A daemon that hangs held a sign-in for 5.1 s. The same person in the background is refused.
+  - G8 passes.
+  - The integrity tests: 53 pass on the TEST image and 8 on the product images; T10, V1, G4 and D2 only record, as before. The accounts and update tests all pass (O27 and F8 only record). Both lints are green.
+  - Not shown: a real processor, which the coordinator tries on the lab machine after the landing.
+- 2026-12-24T01:21Z checked: A person in the background is refused

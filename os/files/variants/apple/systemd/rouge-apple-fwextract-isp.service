@@ -8,8 +8,7 @@
 [Unit]
 Description=Extract per-machine Apple Silicon camera tuning firmware
 ConditionPathExists=/sys/firmware/devicetree/base/compatible
-Wants=systemd-udev-settle.service
-After=local-fs.target systemd-udev-settle.service rouge-apple-fwextract.service rouge-apple-wireless-load.service
+After=local-fs.target systemd-udevd.service rouge-apple-fwextract.service rouge-apple-wireless-load.service
 
 [Service]
 Type=oneshot

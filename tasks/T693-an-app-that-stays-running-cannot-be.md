@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:14Z
+updated: 2026-12-24T01:12Z
 blocked: ten starts and quits of Files in a row on an image that holds it (the base system's side, at its next pin)
 ---
 
@@ -50,3 +50,6 @@ A person gets there by quitting and opening Files four times in a minute, or aft
 - 2026-12-23T10:44Z The two readings repeated: systemd reads the units of a kept and of another app with no remark, and names both keys when they are wrong. A start from a terminal whose app never owns its name asks for the unit 6 times in 10 s; at the old fixed 200 ms, 48 times.
 - 2026-12-23T11:14Z On main as 4b45192a (run 51307499335, both processors and macOS). No unit has a limit on its starts now. What is left is seen on the image: the base system's coordinator runs ten starts and quits of Files in a row once an image holds it, then this closes.
 - 2026-12-23T11:14Z blocked: ten starts and quits of Files in a row on an image that holds it (the base system's side, at its next pin)
+- 2026-12-24T01:12Z On the test PC, with the image that holds the change: 80 clean stops and starts of Files in a row, every one opened a window, no wait.
+  - A press while Files closes: 6 of 6 opened.
+  - A press within about a second after a crash is lost, 7 of 7, when sent straight over the bus: the dying program keeps its name until its memory is written out, and takes the call with it. Sent to the desktop's coordinator with two ways out.

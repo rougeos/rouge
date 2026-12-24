@@ -5,7 +5,7 @@ status: in-progress
 owner: t617 agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:08Z
+updated: 2026-12-24T01:17Z
 parent: T617
 ---
 
@@ -41,3 +41,14 @@ On main since 2026-12-16. Seen in a raced trial, 2 of 81 commits; it is the like
 - 2026-12-23T23:57Z A slow disk (150 ms for each write) shows why asking once more is not enough: with a single second request 3 of 4 commits still took 31 s. The second one came while the commit before was still being written. The request is repeated until the commit begins
 - 2026-12-24T00:08Z The repair on the slow disk: 48 of 48 commits not heard at first, up to four requests each, the longest 2.7 s
   - Requests made after the commit had begun, counted over 1814 raced commits: 1. It met the next transaction and was made heard, so it cost one commit more
+- 2026-12-24T00:56Z The coordinator read the repair and accepts its form. The first outside reading is in, checked against the kernel's source: two changes before the full run.
+  - The wait between two requests gets an end: at most 1 s. It doubled without end, which on a very slow disk could itself have become a long wait.
+  - The test counts the requests that were made, and not the time a commit took.
+- 2026-12-24T01:09Z Run 51467197016 is green, 9 of 9 jobs; the image's build ran 120 unit tests
+  - From the outside readings: before each further request the caller now waits for the commit under way (WAIT_SYNC with the id 0), and its own commit is waited for before any request that is left is seen to. Compared once with a plain cap of 1 s between requests
+  - Slow disk (150 ms for each write): the longest wait 2.3 s against 14.1 s, 2 requests for a commit at most against 10
+  - Random race: 1318 commits, the longest 0.5 s, none too many; the cap: 420 commits, 3.6 s, 2 too many. So this form is taken
+  - The two checks count the further requests now, and the second one shows that a pass had to ask again while it held the space lock
+- 2026-12-24T01:17Z Pushed for the full run: base/commit-stall at 652649976 (57e7e356d, then main merged in), base run 51480867023, no job named
+  - The two checks on main's form: a commit 30.6 s; signed in after 47.5 s. On this form: 50 of 50 commits asked for again, the longest 0.7 s; signed in after 2.2 and 2.4 s, and 14.1 s once while the Mac was busy, with 9 to 19 further requests made by the passes beside it
+  - The second check's limit is 30 s and not 20 s: one lost request takes longer than that by itself, and a busy disk does not

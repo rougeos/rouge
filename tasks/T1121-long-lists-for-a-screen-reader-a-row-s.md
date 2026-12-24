@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:28Z
+updated: 2026-12-24T01:24Z
 ---
 
 ## Goal
@@ -79,3 +79,31 @@ The plain arrow keys do go on past the edge: they move the selection, and the li
   - A unit test in the core, and the documents.
   - Running: gh-51473270399 on Linux, the new check first without the new patch, where it has to fail, then with it.
   - Cost with no reader, read in the code and not measured: the places are only worked out while something reads. A list with headings looks once at each record's field when it is built again. That is our sidebar alone.
+- 2026-12-24T00:49Z Linux, one hosted job (gh-51473270399, c5cc9247f): the first piece holds there.
+  - Without the renderer's new patch the three new checks fail: a row of the long list, table and sidebar states no place at all.
+  - With it all three pass. The list tells 25 to 28 rows of 12,000 at a time, the table 24 to 26, the sidebar 21 to 26 of 60, each with its true place and the true size, at the start and at the end.
+  - Nothing else moved: 37 reader checks, the two stored trees the same (114 and 312 objects), 439 checks of lists, tables, menus and the desktop, and core's unit tests, no failure.
+  - Next: a macOS trial of both patches.
+- 2026-12-24T00:58Z The list on macOS, tried in a window of my own on the test VM before any code. What an outline's row must hold for VoiceOver to say what it says today:
+  - With a title, a line under it and a count inside, VoiceOver says the first text only. The row's own label (Bravo, 2 unread) is lost.
+  - With nothing inside, it says the label and then a word for the role: Bravo, 2 unread, outline row.
+  - With nothing inside and no words for the role: Bravo, 2 unread. The same with the arrow keys and with VoiceOver's own cursor, which then stands on the row itself, asks it to scroll into view and can press it.
+  - So the plan: on macOS a list box over a template list is told as an outline, its options as rows with nothing inside. That is a rule in our core beside the one for a select's list. The renderer needs one line: a row with nothing inside says no word for its role.
+  - The first condition holds as things are: a list where nothing can be chosen is no list box of ours, and keeps its role.
+- 2026-12-24T01:11Z Heard with the first trial's module (run 51476721754, 54 PASS, no failure, one known), and it is not enough for a table: VoiceOver walks a sidebar of 60 row by row, but in the table of 12,000 it stops at Row 19, the moment Row 1 leaves the tree.
+  - The cause, reproduced in a window of my own: VoiceOver takes the index of the first row told and counts on from there. Our table's header is told as a row and never leaves, so with it at the front the count is wrong as soon as Row 1 is gone.
+  - With the header given as the table's header and not as a row, as the system's own tables do, my table is walked down and all the way back.
+  - Our own check passed, because it looked for the index among all the rows told. It will now go from the first row, as VoiceOver does.
+  - So the macOS half of the header's point in T1122 comes into this patch: the header is no row, and the first row is the first.
+  - Entering the sidebar on a selected row says Row 3 of 60.
+- 2026-12-24T01:15Z The first piece is repaired and pushed (kit/t1121-long-lists, df69a0dda): a table's header is no row on macOS.
+  - The Mac's own table was heard beside it: it enters on Row 1 of 4, and VoiceOver's cursor does not go from the first row up to the header either.
+  - Our check now goes as VoiceOver does, by the index of the first row told, and wants the header apart.
+  - The second piece is written too (kit/t1121-mac-lists, 8a902e1b1): on macOS our lists are outlines. The core's unit tests pass on Linux (gh-51478370698), and the backend builds there.
+  - Running: a macOS trial that walks all 12,000 rows of the list, still with the header as it was (51478726857); and a job on Linux that counts what is done while nothing reads (gh-51480729145).
+- 2026-12-24T01:24Z What is done while nothing reads, counted on Linux (gh-51480729145): 120 scrolls through the long list, table and sidebar.
+  - With no reader: no element visited for a reader, no row looked up, no place asked. One thing was still done: the sidebar's 62 records were gone through once, to find the headings that do not count.
+  - That is repaired: they are looked for when a reader first asks (8aee692cf).
+  - With a reader: 978 elements visited at the start, 3,147 after the 120 scrolls; 52 more places asked.
+  - A second finding, from a window of my own on the macOS test VM: VoiceOver's command for a table's headers answers "No header available" unless the header is a group, as in the Mac's own table. As a group it is found: "In headers". Ours is a group now, in the same patch.
+  - Both are merged into the second piece (58f8548d5). Running: both pieces on Linux with the count again (gh-51482081293).
