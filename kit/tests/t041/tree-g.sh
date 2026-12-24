@@ -9,6 +9,6 @@ for p in components icons; do step "plain tests of $p" sh -c "node --test packag
 step "the patched module" bash tests/t041/patched.sh /tmp/after.node || exit 1
 bash tests/t041/full.sh part || bad=1
 snap() { KIT_ADDON=/tmp/after.node KIT_ICON_FIT=$3 timeout --kill-after=10 900 node packages/canvas/node/cli.mjs snapshot packages/components --out "$1" --scale $2 > "$1.log" 2>&1 || { echo "snapshot $1: exit $?"; grep -E 'FAIL|rror' "$1.log" | head -8; bad=1; }; }
-for s in 1 2; do snap /tmp/off-$s $s 0; snap /tmp/on-$s $s 1; node tests/t041/same.mjs /tmp/off-$s /tmp/on-$s $s $([ $s = 1 ] && echo "$F/scale-1") > /tmp/same-$s.txt; head -4 /tmp/same-$s.txt; [ $s = 1 ] || grep -q ', 0 changed' /tmp/same-$s.txt || bad=1; done
+for s in 1 2; do snap /tmp/off-$s $s 0; snap /tmp/on-$s $s 16; node tests/t041/same.mjs /tmp/off-$s /tmp/on-$s $s $([ $s = 1 ] && echo "$F/scale-1") > /tmp/same-$s.txt; head -4 /tmp/same-$s.txt; [ $s = 1 ] || grep -q ', 0 changed' /tmp/same-$s.txt || bad=1; done
 cp /tmp/same-*.txt "$F/"
 exit $bad

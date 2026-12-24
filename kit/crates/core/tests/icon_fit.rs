@@ -1,6 +1,6 @@
 //! Icons fitted to whole pixels at scale 1 (docs/icons-at-1x.md), on glyphs of the icon set.
 
-use kit_core::icon_fit::{Layer, fit};
+use kit_core::icon_fit::{LARGEST, Layer, fit};
 use kit_core::props::Glyph;
 
 const PLUS: &str = "M4 12h16m-8 -8v16";
@@ -20,7 +20,7 @@ fn glyph(o: &str, f: Option<&str>) -> Glyph {
 }
 
 fn outline(o: &str, size: f32) -> Option<Vec<Layer>> {
-    fit(&glyph(o, None), size, STROKE, false)
+    fit(&glyph(o, None), size, LARGEST, STROKE, false)
 }
 
 /// The subpaths of a layer, as points.
@@ -77,7 +77,7 @@ fn stems_have_their_edges_on_whole_pixels() {
         for (name, drawn) in [
             ("calendar", outline(CALENDAR, size)),
             ("folder", outline(FOLDER, size)),
-            ("folder, filled", fit(&glyph(FOLDER, Some(FOLDER_FILLED)), size, STROKE, true)),
+            ("folder, filled", fit(&glyph(FOLDER, Some(FOLDER_FILLED)), size, LARGEST, STROKE, true)),
         ] {
             let edges = edges(&drawn.unwrap(), f64::from(size) / 2.0);
             assert!(edges.len() >= 8, "{name} at {size} px: {edges:?}");
@@ -114,14 +114,17 @@ fn some_drawings_are_left_as_they_are() {
     assert_eq!(outline(CHECK, 16.0), None);
     // Only filled, with parts of two strengths.
     let bars = Glyph { v: 24, o: String::new(), f: Some(FOLDER_FILLED.into()), faint: Some(FOLDER_FILLED.into()) };
-    assert_eq!(fit(&bars, 16.0, STROKE, true), None);
+    assert_eq!(fit(&bars, 16.0, LARGEST, STROKE, true), None);
     // An outline over faint parts, which a fit would leave behind.
     let shaded = Glyph { v: 24, o: FOLDER.into(), f: None, faint: Some(FOLDER_FILLED.into()) };
-    assert_eq!(fit(&shaded, 16.0, STROKE, false), None);
+    assert_eq!(fit(&shaded, 16.0, LARGEST, STROKE, false), None);
     // Larger than the owner chose from, not a whole number of pixels, and none.
     for size in [17.0, 20.0, 24.0, 1024.0, 14.5, 0.0, -16.0, f32::NAN, f32::INFINITY] {
         assert_eq!(outline(PLUS, size), None, "{size} px");
     }
+    // A comparison may ask for another limit, or for none fitted.
+    assert!(fit(&glyph(FOLDER, None), 24.0, 24.0, STROKE, false).is_some());
+    assert_eq!(fit(&glyph(FOLDER, None), 16.0, 0.0, STROKE, false), None);
     // Data that does not read, which is an app's own.
     for data in ["", "M", "M4", "4 12h16", "M4 12h16 Z 3", "M4 12x3", "M4 12hé", "M0 0H1e400", "M4 12h16a1 1 0 2 0 1 1"] {
         assert_eq!(outline(data, 16.0), None, "{data:?}");
