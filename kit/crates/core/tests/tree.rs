@@ -535,5 +535,6 @@ fn a_patch_reads_again_only_the_styles_it_names() {
     // A value that cannot be read costs only itself, here too.
     t.apply(Op::Patch { id: 1, changes: props(json!({"disabled": "yes", "label": "Close"})) }).unwrap();
     assert_eq!(shared(&t), last);
-    assert_eq!((t.nodes[&1].props.label.as_deref(), t.take_warnings().len()), (Some("Close"), 1));
+    assert_eq!(t.nodes[&1].props.label.as_deref(), Some("Close"));
+    assert_eq!(named(&mut t, "view"), ["disabled"]);
 }
