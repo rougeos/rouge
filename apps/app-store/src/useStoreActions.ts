@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { controller } from "@rouge-kit/react";
 import {
   appsService, appsServiceError, current, installationsOf,
-  type AppJob, type AppJobs, type callService, type OfferedApp, type OwnSource, type ServiceResult,
+  type AppJob, type callService, type OfferedApp, type ServiceResult,
 } from "@rouge-kit/system";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
-import { useStoreJobs } from "./useStoreJobs.ts";
+import { useStoreJobs, type StoreJobsSource } from "./useStoreJobs.ts";
 
 interface Request {
   readonly kind: "install" | "update" | "remove";
@@ -37,7 +37,7 @@ function busy(jobs: readonly AppJob[], id: string): boolean {
 }
 
 export const useStoreActions = controller(function useStoreActions(
-  store: StoreInventoryController, source: OwnSource<AppJobs>, call: typeof callService,
+  store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreActionsController {
   const { inventory, page, rereadLocal } = store;
   const { snapshot } = useStoreJobs(source);
@@ -70,17 +70,18 @@ export const useStoreActions = controller(function useStoreActions(
   // A completion may be the first we hear about work from another window.
   // Compare only the last Watch and collect affected apps until List starts.
   const ended = useRef<Set<string> | undefined>(undefined);
+  const interruptions = useRef(0);
   const affected = useRef<Set<string> | { except?: string }>(new Set());
   const reconcile = useCallback(() => {
     affected.current = new Set();
     rereadLocal();
   }, [rereadLocal]);
   useLayoutEffect(() => {
-    if (!jobs) {
-      // A job could finish and disappear during the gap.
-      if (ended.current || snapshot.kind === "noService") affected.current = {};
-      return;
-    }
+    if (!jobs) return;
+    // A job can finish and disappear even before our first successful Watch.
+    const didReconnect = interruptions.current !== source.interruptions;
+    interruptions.current = source.interruptions;
+    if (didReconnect) affected.current = {};
     const pending = affected.current;
     const next = new Set<string>();
     for (const item of jobs) {
@@ -92,14 +93,14 @@ export const useStoreActions = controller(function useStoreActions(
     }
     ended.current = next;
     const needsCheck = id && (pending instanceof Set ? pending.has(id) : pending.except !== id);
-    if (needsCheck && !request?.isPending && isCurrent?.()) {
+    if ((didReconnect && !id) || (needsCheck && !request?.isPending && isCurrent?.())) {
       reconcile();
     } else if (pending instanceof Set && pending.size > (inventory?.apps.length ?? jobs.length)) {
       // New installs need not be in our inventory. Bound the set by that
       // inventory, keeping only an unaffected current page on overflow.
       affected.current = { except: needsCheck ? undefined : id };
     }
-  }, [snapshot.kind, jobs, id, inventory, request, isCurrent, reconcile]);
+  }, [source, jobs, id, inventory, request, isCurrent, reconcile]);
 
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.
@@ -148,8 +149,8 @@ export const useStoreActions = controller(function useStoreActions(
     void result.then(reply => {
       if (signal.aborted) return;
       const error = reply.kind === "failed" && appsServiceError(reply.error);
-      const isPending = reply.kind === "done" || reply.kind === "unknown" || error === "Changed" ||
-        (kind !== "install" && (error === "InImage" || error === "NotInstalled")) ||
+      const isPending = reply.kind === "done" || reply.kind === "unknown" || error === "Changed" || error === "InImage" ||
+        (kind === "install" ? error === "AlreadyInstalled" || error === "OtherSource" : error === "NotInstalled") ||
         (kind === "update" && (error === "SourceOff" || error === "UnknownSource"));
       setRequests(previous => new Map(previous).set(build.id, { kind, build, reading, reply, isPending }));
     });
