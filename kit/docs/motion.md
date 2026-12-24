@@ -161,9 +161,9 @@ Resize: yes."), marked "on the set" in the tables, with what they were:
 
 - an entrance or an exit with no spring of its own: Appear;
 - a drag's return when it names none, and the `layout` prop's default: Follow and Resize;
-- CrossFade's box and the bar item's title width: Resize.
-
-Menus, dropdowns and popovers are T760.
+- CrossFade's box and the bar item's title width: Resize;
+- a menu, a context menu and a select's list leave as Appear does and open at once; a popover appears
+  and leaves (T760; [overlays.md](overlays.md), "Leaving").
 
 **Settled, left as they are** (not reopened): the switch (T147; D229, the owner: "Don't update the
 current switch animation"); the now-playing panel and the shell bar's overlay pill, on their
@@ -197,7 +197,9 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | The switch's thumb and track | `switch.tsx` | 250 ms overshoot, played exactly; track 250 ms | settled: left |
 | The animated number's roll and places | `animatedNumber.tsx` | `spring-settle`; the queue 120 ms into a roll | settled: left |
 | CrossFade's fade and box | `crossFade.tsx` | 250 ms ease-out, run as a 0.25 s spring; the box 0.3 s, no bounce (was `spring-settle`) | the fade: Appear; the box, on the set: Resize |
-| Dialog, popover, tooltip, menu, select, the launcher's panel | `dialog.tsx`, `popover.tsx`, `tooltip.tsx`, `menuList.tsx` | no motion (D70) | Appear, if ever given one |
+| Menu, context menu, menu bar's menu, select's list | `menuList.tsx` | opens at once; leaves in 0.2 s (was no motion, D70) | on the set: Appear, its way out alone |
+| Popover | `popover.tsx` | 0.25 s in, 0.2 s out (was no motion, D70) | on the set: Appear |
+| Dialog, tooltip, the launcher's panel | `dialog.tsx`, `tooltip.tsx` | no motion (D70) | Appear, if ever given one |
 | Sidebar disclosure, segmented control, checkbox, radio, slider, buttons | the components | no motion (D62) | State or Resize, if ever |
 
 ### The shell and the prototypes

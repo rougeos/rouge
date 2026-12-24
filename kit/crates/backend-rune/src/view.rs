@@ -840,7 +840,10 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
     match overlay {
-        Some(o) => overlay::attach(parent, built, o, c, node.is_some_and(|n| n.props.listens(listen::DISMISS))),
+        Some(o) => {
+            let place = h.program.overlays.borrow().place(c);
+            overlay::attach(parent, built, o, c, place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
+        }
         None => parent.child(built),
     }
 }
@@ -915,7 +918,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = root.child(rim)
     }
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
-    root = root.child(overlay::layer());
+    root = root.child(overlay::window_layer(h));
     if crate::busy::shown() {
         root = root.child(crate::busy::layer(env.dark));
     }
