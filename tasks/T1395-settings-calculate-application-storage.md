@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:35Z
+updated: 2026-12-24T10:36Z
 blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
 parent: T1129
 ---
@@ -35,3 +35,4 @@ Give the existing app calculation an input from only the application measurement
 - 2026-12-24T10:35Z Reviewed the independent reading and the old combined result. The app calculation uses only its own total and still needs whole inventories before it reports retained data.
   - Signed d767ace13 for Kit review. In my Linux arm64 trial all 693 applicable checks passed, including the three additions. The native decoder was unavailable. All 46 Store recordings matched.
 - 2026-12-24T10:35Z blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
+- 2026-12-24T10:36Z The final combined arm64 rerun also passed 693 checks and 156 generated account combinations. To clarify the skip in both trials, the test for a system without picture support does not apply on Linux.

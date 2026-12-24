@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:32Z
+updated: 2026-12-24T10:36Z
 blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
 parent: T118
 ---
@@ -35,3 +35,5 @@ Separate the measured controller results from the installed image and the screen
 - 2026-12-24T10:31Z Checking the installed Store entry from the current image pin against the next four signed changes with generated service replies. T1352 supplies the comparison, including a second reader of the pending jobs. No live installation.
 - 2026-12-24T10:32Z The installed Store entry from 076c9059f and the next Store tree gave identical outcomes and requests in all 25 single-reader and 18 two-reader cases. Both observers saw Install, Update and Remove start and settle once in both success orderings.
   - This used the production bundle and simulated replies on local sockets, separate from the T1349 image test.
+- 2026-12-24T10:36Z T1391 and T1395 can join the run independently of Kit storage. I checked the combined candidate in Linux arm64. Strict types passed and 693 tests passed with one platform skip.
+  - The seven new Files cases passed three more times. All 46 Store recordings matched. The 23 removal checks, 24 restart scenarios and 156 account combinations passed.

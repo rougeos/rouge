@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:31Z
+updated: 2026-12-24T10:38Z
+blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
 parent: T1130
 ---
 
@@ -17,7 +18,7 @@ Check the live folder cache and change notifications. Keep an empty file distinc
 
 ## Done when
 
-- [ ] Use generated folders and actual change notifications. Check in-place edits, replacement at the same name, delayed replies, two readers and leaving the folder. Measure what a demand for details adds to a plain visit.
+- [x] Use generated folders and actual change notifications. Check in-place edits, replacement at the same name, delayed replies, two readers and leaving the folder. Measure what a demand for details adds to a plain visit.
 - [ ] Prepare a minimal reusable nonvisual path if the existing cache can support it. Report any missing Kit facility with a reproducible case. Review and check both Linux targets before landing production changes.
 
 ## Log
@@ -27,3 +28,11 @@ Check the live folder cache and change notifications. Keep an empty file distinc
   - Trying one no-follow lookup per requested entry for size and modification time, keeping details separate from the plain listing. Only regular files get a logical size.
 - 2026-12-24T10:31Z Three Mac repeats passed the focused generated controls. A delayed read started before a text edit, one reader left, and the remaining reader received 6 bytes without ever seeing the stale 3. A date-only change arrived on that same listing.
   - Replacing a file retired the earlier subscription despite row reuse. With watches disabled, replacing the parent during a read returned unknown. A static count control disables watch events from fixture setup, while edit and replacement use real watches.
+- 2026-12-24T10:36Z A fresh visit with a withheld watch event retired the old details despite reusing the same row. A new reader arriving during a held lookup and the remaining reader both received only the revised value.
+  - Nine rotating Mac trials on 12,000 generated names had medians of 12.99 ms before and 13.11 ms with the candidate. Neither made extra child lookups. Two readers of 24 rows shared 24 lookups, taking 0.56 ms median after the names arrived.
+  - The candidate passed strict Files types, 34 cache checks with 16 platform skips, three focused repeats and an additional watcher control. An edit reported under another hard-link name can stay unseen until renewed demand. Both Linux targets and review remain open.
+- 2026-12-24T10:36Z checked: Use generated folders and actual change notifications. Check in-place edits, replacement at the same name, delayed replies, two readers and leaving the folder. Measure what a demand for details adds to a plain visit.
+- 2026-12-24T10:36Z I checked invalidation, row reuse, and the no-follow file reads. Signed 1616839f8. On Linux arm64 the seven new checks passed in the full run and three repeated runs. The test with a literal escape next to a byte name used actual Linux paths.
+  - T1399 measures what remains in progress during scrolling and sorting. This does not connect the window yet.
+- 2026-12-24T10:36Z blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
+- 2026-12-24T10:38Z T1399 found that changing to twelve disjoint sets of visible rows during held replies can keep twelve directory handles open until those replies return. No stale publication was observed. I asked Kit to hold this change while we check a limit on outstanding batches.
