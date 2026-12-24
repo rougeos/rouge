@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:02Z
+updated: 2026-12-24T11:10Z
 blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
 parent: T118
 ---
@@ -39,3 +39,5 @@ Separate the measured controller results from the installed image and the screen
   - The seven new Files cases passed three more times. All 46 Store recordings matched. The 23 removal checks, 24 restart scenarios and 156 account combinations passed.
 - 2026-12-24T10:45Z Allow only the checked Files guide update from 0ff6925d3 in addition to the signed Apps changes. T1400 goes with T1391 and raises the local applicable test count to 694.
 - 2026-12-24T11:02Z T1409 at f6025c70b also fits after the other eight. The direct trial produced Apps tree 0daa5d4e8 including the guide. It passed 698 applicable tests on Linux arm64 and all 96 mounted transfer comparisons.
+- 2026-12-24T11:07Z T1411 follows T1409 with 942ab1ebc. With all ten changes and the guide, the Apps tree is ac67ac04e. On Linux arm64, 701 tests passed and one was skipped. The 144 transfer comparisons passed.
+- 2026-12-24T11:10Z At 11:09 the Kit mailbox had seven undelivered messages, including the T1373 result sent at 10:59. The next combined build has not started. Keep a comparison for the subset without T1379 so the disk reader need not hold the other changes.

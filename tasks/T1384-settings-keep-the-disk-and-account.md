@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:26Z
+updated: 2026-12-24T11:02Z
 blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
 parent: T1129
 ---
@@ -36,3 +36,4 @@ Preserve a usable independent measurement when another is missing. Accept the ad
 - 2026-12-24T10:23Z Reviewed diskUsage against the T1379 public interface. It withholds a partition when the figures conflict, leaves free independent of shared and returns account rows only when their coverage and sum agree with Other People. T1388 passed the ten added tests and 156 combinations on Linux arm64.
 - 2026-12-24T10:26Z Signed fdcc5eabe for the Kit build with T1379. In T1386 two mounted readers replaced their detail at equal totals and dropped administrator rows on the next ordinary or missing reading.
 - 2026-12-24T10:26Z blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
+- 2026-12-24T11:02Z Both hosted reader trials on b30bb78a3 show failure. The next change on the reader branch is documentation only. Asked the reader agent once about the missing result after 46 minutes. Continue the other changes independently.

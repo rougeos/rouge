@@ -5,7 +5,7 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:29Z
+updated: 2026-12-24T11:10Z
 blocked: The reviewed controller test is ready for OS T1335. The disposable guest must still try it on both architectures.
 parent: T851
 ---
@@ -42,3 +42,5 @@ Prepare a reproducible offline rehearsal first. Arrange the two builds and verif
 - 2026-12-24T10:19Z OS is taking 076c9059f directly in T1335 after landing T1321. That tree includes the seven latest Store and Files changes and still has the installed test from 246585f2b.
 - 2026-12-24T10:27Z T1330 passed on both installed architectures. It was read only. The writable trial is in 51564225700 at 0f501fc3e.
 - 2026-12-24T10:29Z Read the guest script on 0f501fc3e. It publishes two commits of one disposable test app. The guest also checks the first build starts, requires a matching final record of three jobs and verifies the test app has gone. This is separate from the empty-account T1330 result.
+- 2026-12-24T10:58Z The two OS images in 51564225700 are both in Build. The products job is waiting on image outputs. No guest install outcome is available yet.
+- 2026-12-24T11:10Z At 11:08 the arm64 image finished in 51564225700. The x86_64 image was still building. Its products job was waiting for the image. The installed Store test has not reported yet.

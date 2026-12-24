@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:01Z
+updated: 2026-12-24T11:07Z
+blocked: Waiting for the shared run on both Linux targets and comparison with main.
 parent: T797
 ---
 
@@ -17,9 +18,21 @@ Keep the original in place. A published copy remains complete with the same numb
 
 ## Done when
 
-- [ ] Compare an ordinary copy with the destination moving or being replaced, a failed final read, a shared copy, a late Stop and Keep Both. Keep other transfers and speeds independent. Verify that no retry can overwrite a competing item or publish a second copy.
+- [x] Compare an ordinary copy with the destination moving or being replaced, a failed final read, a shared copy, a late Stop and Keep Both. Keep other transfers and speeds independent. Verify that no retry can overwrite a competing item or publish a second copy.
 - [ ] If the current result can hide a changed destination, prepare a focused nonvisual fix and a regression case. Preserve the current copy totals and no-op cases. Check the combined Linux results and compare main before landing.
 
 ## Log
 
 - 2026-12-24T11:01Z started
+- 2026-12-24T11:02Z Kit returns a written byte count and sharing flag after publishing the copy. It does not return an identity for that new file. Checking the destination folder only, using the T1409 path check, with unchanged successful replies for ordinary placements.
+- 2026-12-24T11:03Z The original result left no reason to retain a transfer window after the folder moved, a replacement occupied the path or the final read failed. The three new controls now keep the completed result visible, including late Stop and a zero-byte shared answer.
+- 2026-12-24T11:04Z Compared 48 mounted Copy cases before and after. The 24 relocated placements now stay visible, all 24 ordinary results were unchanged. Late Stop, Keep Both and a stale conflict action never caused an extra write. A second copy kept its own measured speed.
+  - All 96 Move, Trash and Undo traces from T1409 were identical. A competing replacement of just the published file in the same folder remained undetectable, as expected from the Kit contract.
+- 2026-12-24T11:05Z checked: Compare an ordinary copy with the destination moving or being replaced, a failed final read, a shared copy, a late Stop and Keep Both. Keep other transfers and speeds independent. Verify that no retry can overwrite a competing item or publish a second copy.
+- 2026-12-24T11:05Z Strict Files types passed. Five suites passed 169 checks with 61 skipped on the Mac. Two additional controls passed for independent progress and a file replacement within the same folder.
+  - The three-file review patch 7883acecc and replay are in build/t1411. Generated local files and controlled Kit replies only. Linux verification and comparison with main remain.
+- 2026-12-24T11:05Z blocked: Awaiting Apps review of 7883acecc, checks on both Linux targets and comparison with main.
+- 2026-12-24T11:07Z Reviewed the three files and signed 942ab1ebc after f6025c70b. On Linux arm64 the combined suite passed 701 tests and skipped one case without a decoder.
+  - Only the 24 copies with relocated destination folders changed their result and kept an alert visible. All 48 had the same calls and disk contents. All 96 move and Undo records stayed identical.
+  - The extra check can confirm only the destination folder. Kit does not give Files the identity of a newly copied file.
+- 2026-12-24T11:07Z blocked: Waiting for the shared run on both Linux targets and comparison with main.

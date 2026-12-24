@@ -5,10 +5,10 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:20Z
+updated: 2026-12-24T11:08Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
+preview: canvas kit/t1410-files-move-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
 ---
 
 ## Goal
@@ -34,6 +34,9 @@ Compare a compact summary, a window with all transfers and a separate window for
   - Try Collapse and then Close Browser. The last transfer window keeps Close and Minimize disabled while it has unfinished work. Rejoin brings a separate copy back.
   - Keep Both shows the original filename and the new destination. All seven transfers are simulated. No files change.
   - Should a new transfer start in the shared window or in the compact strip?
+- 2026-12-24T11:08Z agent, iteration 4: In Copy and move — check destinations, two moves finished. One destination changed. Files couldn’t confirm the other, so it shows the requested Keep Both name.
+  - Try Pop Out, Rejoin and Collapse while the other two transfers show their speeds. These are examples. No files change.
+  - Is it clear which moves need checking and where to look? Should new transfers start in the shared window or the compact strip?
 
 ## Done when
 
@@ -97,3 +100,5 @@ Compare a compact summary, a window with all transfers and a separate window for
   - A conflict reported the sizes of the nested file under its parent folder’s name. T1244 checks that Keep Both would apply to the exact child before enabling folder transfers.
 - 2026-12-24T05:20Z T1244 reproduced the wrong target on the second request. For a nested conflict, carry its folder and exact attempted name with the question. Pass the proposal only to the pending file. Leave the folder target unchanged.
   - Two subscriptions saw the same question. The trial preserved competing files, ignored stale choices and counted all 37 bytes. This is a private comparison for the future folder producer.
+- 2026-12-24T11:08Z preview: canvas kit/t1410-files-move-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
+- 2026-12-24T11:08Z Reviewed T1410 at 9277538c4 and registered a fourth example alongside the three existing entries. The two live sample rates add to 164.5 MB/s. The two finished moves remain visible without a retry action.

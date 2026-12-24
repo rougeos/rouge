@@ -5,11 +5,13 @@ Start with the parts that other apps need to work. A risk of losing a document t
 ## Order of work
 
 1. **Make Open and Save work across apps.** Files already browses Home. Connect its chooser (T659) to the system route (T935) after design review. Check links (T943), confirmation while a window is appearing (T948) and Quick Look for the selection (T650). Test with a second installed app. T929 asks how to handle a file changed before access arrives. T1082 covers documents at risk when an app saves to a temporary Home through its own dialog.
+   - T1412 checks an open dialog after another window moves its folder. Keep the draft and confirm only the folder the person chose.
 2. **Prove the app lifecycle on the image.** Prioritize installation and management across Store, Settings and Files (T118). The installed read-only check passed on both architectures (T1330). Next run Install, Update and Remove in a disposable account (T1349, OS T1335). Compare what starts, what remains on disk and what each app reports. Keep the five apps below moving together while designs are under review.
 3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
+   - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
 5. **Build the next shared facilities.** Try independent Settings rows (T398, Q208) and settle the [shared data design](19-adapters.md) before a second app needs the same library or account. Keep the [app list](17-first-party-apps.md) as the source of platform commitments.
 
 ## Starting points from T387
