@@ -664,8 +664,18 @@ def without_end():
         got, took, _ = h.names_once(lambda n: n.get("beside") == f"Beside {len(told)}", 20)
         told.append(took if got else None)
     share = (h.cpu() - cpu) / (time.monotonic() - t)
+    before = (h.value and {r[0]: r[1] for r in h.value["apps"]}.get("churn"), h.buf.count(b"\n"))
     writer.stop()
+    stopped = time.monotonic()
     last, took, _ = h.names_once(lambda n: n.get("churn") == f"Churn {writer.count - 1}", 20)
+    if not last:
+        print(f"DIAG stopped at {stopped:.3f}, last write {writer.count - 1}, told before the stop {before}", flush=True)
+        print(f"DIAG on disk {open(persons + '/churn.desktop').read()!r}", flush=True)
+        print("DIAG threads", [(t, open(f"/proc/{h.proc.pid}/task/{t}/comm").read().strip(), open(f"/proc/{h.proc.pid}/task/{t}/wchan").read()) for t in os.listdir(f"/proc/{h.proc.pid}/task")], flush=True)
+        again, later, lines = h.names_once(lambda n: n.get("churn") == f"Churn {writer.count - 1}", 100)
+        print(f"DIAG waited on: {'came' if again else 'never'} after {later:.1f} s more, {lines} lines", flush=True)
+        for l in [l for l in h.said() if l.startswith("T ") and float(l.split()[1]) > stopped - 12][:400]:
+            print("DIAG", l)
     report(is_read and share < 0.03 and None not in told and last, "written-to-without-end",
            f"{share:.1%} of a core, {len(told)} changes beside it told in {max((x or 20 for x in told)):.1f} s at most, "
            f"the last of {writer.count} files named {took:.1f} s after it")

@@ -56,6 +56,11 @@ pub const AGAIN: u64 = 300;
 /// The same where a watch could not be had.
 const AGAIN_WITH_NO_WATCH: u64 = 60;
 
+pub fn trace(what: std::fmt::Arguments) {
+    let t = clock_gettime(ClockId::Monotonic);
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("T {}.{:03} {what}\n", t.tv_sec, t.tv_nsec / 1_000_000).as_bytes());
+}
+
 /// What a folder holds, as last read.
 #[derive(Debug, Default, PartialEq)]
 pub struct Found {
@@ -236,19 +241,24 @@ impl Folders {
             self.begins(at);
             let mut pass = Pass::new(&self.languages);
             pass.read(&place.entries, "", 0);
+            let churn = pass.found.entries.iter().find(|(id, _)| id == "churn").map(|(_, s)| format!("{s:?}"));
+            trace(format_args!("{at} listed {} {} looked {} cut {}", pass.found.entries.len(), churn.as_deref().unwrap_or("-").chars().take(40).collect::<String>(), pass.looked, pass.found.is_cut));
             self.has_names(at, &pass.found);
             pass.find_icons(&place.icons);
             let Pass { watches, found, .. } = pass;
             self.ends(at, found);
             let due = self.due(if watches.is_short { AGAIN_WITH_NO_WATCH.min(self.again) } else { self.again });
             share.count();
+            trace(format_args!("{at} done, rest owed {:?} short {}", share.until.saturating_duration_since(Instant::now()), watches.is_short));
             loop {
                 watches.sleep(due);
                 // All that comes meanwhile is looked at together, and read in the pass that follows,
                 // which sets its watches before it reads.
                 share.rest();
                 // The time is looked at whatever comes: news that is none cannot put it off.
-                if watches.is_news() || Instant::now() >= due {
+                let news = watches.is_news();
+                trace(format_args!("{at} woke, news {news}"));
+                if news || Instant::now() >= due {
                     break;
                 }
             }

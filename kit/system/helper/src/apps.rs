@@ -65,6 +65,7 @@ pub fn run() -> ! {
         let (found, late) = folders.next();
         let names = names_of(&declared, &found);
         let is_full = names.is_full;
+        crate::folders::trace(format_args!("main has churn {:?} new line {}", names.all.get("churn").map(|r| r.name.clone()), sent.as_ref() != Some(&names)));
         if sent.as_ref() != Some(&names) {
             lines::send(&names.line());
             sent = Some(names);
