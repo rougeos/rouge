@@ -57,34 +57,35 @@ class Control:
     """The compositor's control socket."""
 
     def __init__(self, path):
-        self.path, self.sock = path, None
+        self.path, self.kept = path, None
 
     def ask(self, cmd, **more):
         request = json.dumps({"cmd": cmd, **more}).encode() + b"\n"
-        for is_again in (False, True):
+        # A connection is kept once its answer is read whole: a signal may come in the middle of one, and
+        # the clean-up asks too. The compositor closes one that was idle, so there is a second try.
+        for connection in (self.kept, None):
+            self.kept = None
             try:
-                if self.sock is None:
-                    self.sock = socket.socket(socket.AF_UNIX)
-                    self.sock.settimeout(5)
-                    self.sock.connect(self.path)
-                    self.file = self.sock.makefile("rb")
-                self.sock.sendall(request)
-                line = self.file.readline()
-                if line:
-                    break
-            except OSError as e:
-                if is_again:
-                    raise Stop(f"the compositor does not answer: {e}") from e
-            # It closes a connection that was idle.
-            self.sock = None
-        else:
-            raise Stop("the compositor does not answer")
-        answer = json.loads(line)
-        if not answer.get("ok"):
-            raise Stop(f"the compositor refuses `{cmd}`: {answer.get('error')}")
-        if cmd == "picture":
-            answer["png"] = self.file.read(answer["bytes"])
-        return answer
+                sock, file = connection or self.connect()
+                sock.sendall(request)
+                if not (line := file.readline()):
+                    continue
+                answer = json.loads(line)
+                if not answer.get("ok"):
+                    raise Stop(f"the compositor refuses `{cmd}`: {answer.get('error')}")
+                if cmd == "picture":
+                    answer["png"] = file.read(answer["bytes"])
+                self.kept = sock, file
+                return answer
+            except OSError:
+                pass
+        raise Stop("the compositor does not answer")
+
+    def connect(self):
+        sock = socket.socket(socket.AF_UNIX)
+        sock.settimeout(5)
+        sock.connect(self.path)
+        return sock, sock.makefile("rb")
 
     def launcher(self):
         return self.ask("launcher")["launcher"]
