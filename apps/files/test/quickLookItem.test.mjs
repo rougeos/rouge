@@ -10,7 +10,7 @@ import { build } from "esbuild";
 import { createElement as h, startTransition, StrictMode, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { act, create } from "react-test-renderer";
 import { dialogRequest } from "../src/dialogRequest.ts";
-import { fileRequestServer } from "../src/fileRequests.ts";
+import { chooserWindows, fileRequestServer } from "./chooserInput.mjs";
 import { FolderCache } from "../src/folderCache.ts";
 import { folderRows } from "../src/folderRows.ts";
 
@@ -524,15 +524,20 @@ async function choosers(t, read) {
       },
       releaseChoice() {},
     });
-    const { dialog, presented } = get().find(view => view.id === kind);
-    presented();
+    const { dialog } = get().find(view => view.id === kind);
     return { caller, answer, dialog };
+  });
+  const inputs = await chooserWindows(...get());
+  requests.forEach((request, i) => {
+    inputs[i].shown();
+    request.input = inputs[i].input;
   });
   function View({ request, state }) {
     const [showing, show] = useState(false);
     const table = useDialogRows(request.dialog, state, cache, size, showing, read);
     useLayoutEffect(() => {
-      request.current = { ...table, show };
+      const confirm = replace => request.input(() => table.links.confirm(replace));
+      request.current = { ...table, show, links: { ...table.links, confirm } };
       return () => { request.current = undefined; };
     });
     return null;
