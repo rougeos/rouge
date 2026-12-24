@@ -2725,8 +2725,8 @@ clients; a window back from fullscreen keeps its bar on the output; a fullscreen
 frame; a covered window's callback asks no further wake-up; the pointer's focus after a popup under
 it goes and at the end of a move; a client's move on a maximized window takes it out; and the
 control socket's file taken over when stale, removed at a clean stop and at a death by SIGSEGV,
-SIGABRT and SIGBUS. In `stuck`, a translucent rounded window's corners and a rounded window smaller
-than the spinner.
+SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `stuck`, a
+translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
 app before the window's keyboard enter and activation, and nothing is raised while it is held; at
