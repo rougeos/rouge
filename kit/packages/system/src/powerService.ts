@@ -34,8 +34,8 @@ function booleanOf(v: unknown): boolean {
 function readAutomaticBrightness(parameters: unknown): AutomaticBrightness | undefined {
   const { auto_brightness_capable: isCapable, prefs } = recordOf(parameters);
   const isOn = booleanOf(recordOf(prefs).auto_brightness);
-  // null: the service has not learned yet what the computer has.
-  return isCapable === null ? undefined : { isPresent: booleanOf(isCapable), isOn };
+  // null, or not there: the service has not learned yet what the computer has, or is one that never says.
+  return isCapable === null || isCapable === undefined ? undefined : { isPresent: booleanOf(isCapable), isOn };
 }
 
 const subscription: ServiceMethod<Record<string, never>, AutomaticBrightness | undefined> = {
