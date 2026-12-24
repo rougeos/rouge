@@ -93,6 +93,8 @@ pub(crate) fn says(slot: Slot, is_there: bool, id: Option<&str>, is_restorable: 
         return;
     }
     let ours = of(slot);
+    // (One that stays on the screen for another still draws what the app took away.)
+    let is_there = is_there && crate::windows::is_open(slot);
     let name = is_there.then(|| if is_restorable { name_of(id) } else { None });
     if is_restorable && id.is_some() && name == Some(None) && *ours.said.borrow() != name {
         eprintln!("kit: a window's id cannot be used by the desktop to put it back where it was: it is too long, or has a zero in it");
