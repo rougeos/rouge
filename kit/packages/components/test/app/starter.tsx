@@ -6,14 +6,14 @@
 // (`openFile`), Return in the field and the item of the menu on a secondary press on sw-area are as
 // sw-app. sw-more opens
 // a second window, whose button sw-closes starts that app and closes the window in the same turn;
-// sw-leaves does the same with the app's only window, which ends this app.
+// sw-leaves starts that app and ends this one (`quit`) in the same turn.
 // What became of an app's start is a line on standard error ("shell-started: JSON").
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { useState, type FC } from "react";
 import { openFile, startApp } from "@rouge-kit/apps";
 import { ContextMenu } from "@rouge-kit/components";
-import { launchEnvironment, render, Window } from "@rouge-kit/react";
+import { launchEnvironment, quit, render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -70,7 +70,6 @@ const open = async () => said(await openFile(readFileSync(process.env.SHELL_TEST
 
 const Starter: FC = () => {
   const [hasMore, setHasMore] = useState(false);
-  const [isGone, setIsGone] = useState(false);
   const startAndClose = () => {
     void startNamed();
     setHasMore(false);
@@ -78,12 +77,12 @@ const Starter: FC = () => {
 
   const startAndLeave = () => {
     void startNamed();
-    setIsGone(true);
+    quit();
   };
 
   return (
     <>
-      {!isGone && <Window id="starter" initialSize={{ width: 600, height: 500 }}>
+      <Window id="starter" initialSize={{ width: 600, height: 500 }}>
         <Page>
           <Field testID="sh-field" onSubmit={startNamed} />
           <Button testID="sh-press" role="button" aria-label="command" onPress={startChild} />
@@ -96,7 +95,7 @@ const Starter: FC = () => {
           <Button testID="sw-more" role="button" aria-label="more" onPress={() => setHasMore(true)} />
           <Button testID="sw-leaves" role="button" aria-label="start and leave" onPress={startAndLeave} />
         </Page>
-      </Window>}
+      </Window>
       {hasMore && (
         <Window id="more" initialSize={{ width: 300, height: 120 }} onClose={() => setHasMore(false)}>
           <Page>

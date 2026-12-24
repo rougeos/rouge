@@ -46,7 +46,8 @@ only a token brings an app forward:
 - `launch-token.window-file`: `openFile` of a file whose app does not run and is found from the
   file's kind: its window comes to the front, and it was shown as opening by its name.
 - `launch-token.window-closes`: a button that starts the app and closes its own window, the other
-  one of the two staying; `.window-last`: its only window, so that it ends.
+  one of the two staying; `.window-last`: a button that starts it and ends the other app, its only
+  window with it.
 
 - `launch-token.log`: the compositor's log and the apps' hold no line with a token in it (the
   variable's name, or the text a second start was given).
