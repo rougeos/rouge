@@ -1,10 +1,8 @@
+import type { InstalledApp } from "@rouge-kit/system";
+
 // The selected Files entry with facts from Kit's installed apps list. Until
 // the platform supplies installation evidence, neither choice is available.
-export interface RemovalSelection {
-  readonly id: string;
-  readonly source: string;
-  readonly place: "account" | "image";
-  readonly isInImage: boolean;
+export interface RemovalSelection extends Pick<InstalledApp, "id" | "source" | "place" | "isInImage"> {
   readonly isInstalled: boolean;
   readonly isSystemApp: boolean;
   readonly publisher?: string;
