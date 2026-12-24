@@ -77,10 +77,10 @@ index 5d372342..2c05d353 100644
          || a.isolates_slice() != b.isolates_slice()
      {
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
-index 397a74b3..6af76bb8 100644
+index 397a74b3..5e6739c0 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
 +++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
-@@ -27,6 +27,126 @@ fn inline_image_rect(at: [f32; 2], glide: [f32; 2], drawn: [f32; 2], size: [f32;
+@@ -27,6 +27,144 @@ fn inline_image_rect(at: [f32; 2], glide: [f32; 2], drawn: [f32; 2], size: [f32;
      }
  }
  
@@ -99,6 +99,20 @@ index 397a74b3..6af76bb8 100644
 +    fn joins(&self, below: &RingBox, width: f32) -> bool {
 +        let shared = (self.rect[0] + self.rect[2]).min(below.rect[0] + below.rect[2]) - self.rect[0].max(below.rect[0]);
 +        below.line == self.line + 1 && below.rect[1] <= self.rect[1] + self.rect[3] && shared > 2.0 * width
++    }
++    /// Where this box hands the outline to `below`, at the left side and at the right: the edge
++    /// of whichever box reaches further out there, so that a step's edge lies where that box's
++    /// own ring would (the middle of the two where the sides are level). The third value is where
++    /// across the shared stretch the one gives way to the other, the same for both boxes, so that
++    /// their pieces never lie on each other and a ring that lets the ground through is painted
++    /// once.
++    fn seam(&self, below: &RingBox, width: f32) -> (f32, f32, f32) {
++        let (a, b) = (self.rect, below.rect);
++        let (end, start) = (a[1] + a[3], b[1]);
++        let middle = ((end + start) * 0.5).round();
++        let at = |above_out: f32| if above_out > 0.0 { end } else if above_out < 0.0 { start } else { middle };
++        let right = (a[0] + a[2]).min(b[0] + b[2]);
++        (at(b[0] - a[0]), at((a[0] + a[2]) - (b[0] + b[2])), (right - width).round())
 +    }
 +}
 +
@@ -144,10 +158,12 @@ index 397a74b3..6af76bb8 100644
 +        joined.extend_from_slice(&b.members);
 +        let [x0, y, w, h] = b.rect;
 +        let x1 = x0 + w;
-+        // Boxes that overlap are cut at the middle of the overlap, so that a ring that lets the
-+        // ground through is never painted twice.
-+        let top = above.iter().map(|a| ((a.rect[1] + a.rect[3] + y) * 0.5).round()).fold(y, f32::max);
-+        let bottom = below.iter().map(|c| ((y + h + c.rect[1]) * 0.5).round()).fold(y + h, f32::min);
++        let tops: Vec<(f32, f32, f32)> = above.iter().map(|a| a.seam(b, width)).collect();
++        let bottoms: Vec<(f32, f32, f32)> = below.iter().map(|c| b.seam(c, width)).collect();
++        // The edge of the piece that starts at `l`, among the seams of one side of this box.
++        let edge = |seams: &[(f32, f32, f32)], l: f32, own: f32| -> f32 {
++            seams.iter().find(|s| l < s.2).map(|s| s.0).or(seams.last().map(|s| s.1)).unwrap_or(own)
++        };
 +        // The stretches of an edge that a neighbor covers. They stop a ring width inside the
 +        // neighbor's own ends, so that the step's edge runs into the neighbor's side.
 +        let covered = |others: &[&RingBox]| -> Vec<(f32, f32)> {
@@ -159,6 +175,7 @@ index 397a74b3..6af76bb8 100644
 +        let (covered_top, covered_bottom) = (covered(&above), covered(&below));
 +        let mut cuts: Vec<f32> = [x0, x1].into_iter()
 +            .chain(covered_top.iter().chain(&covered_bottom).flat_map(|&(a, b)| [a, b]))
++            .chain(tops.iter().chain(&bottoms).map(|s| s.2))
 +            .filter(|&c| c >= x0 && c <= x1)
 +            .collect();
 +        cuts.sort_by(f32::total_cmp);
@@ -166,7 +183,7 @@ index 397a74b3..6af76bb8 100644
 +        // An outer corner is round, and no rounder than the step that makes it.
 +        let corner = |others: &[&RingBox], at_left: bool| -> f32 {
 +            let step = others.iter().map(|o| if at_left { o.rect[0] - x0 } else { x1 - (o.rect[0] + o.rect[2]) }).fold(f32::INFINITY, f32::min);
-+            b.radius.min(step.max(0.0)).min((bottom - top) * 0.5)
++            b.radius.min(step.max(0.0)).min(h * 0.5)
 +        };
 +        let radii = [corner(&above, true), corner(&above, false), corner(&below, false), corner(&below, true)];
 +        for span in cuts.windows(2) {
@@ -188,6 +205,7 @@ index 397a74b3..6af76bb8 100644
 +                if l == x0 { radii[3] } else { 0.0 },
 +            ];
 +            let first = &out[b.members[0]];
++            let (top, bottom) = (edge(&tops, l, y), edge(&bottoms, l, y + h));
 +            let deco = crate::text::Deco { rect: [l, top, r - l, bottom - top], color: Color::TRANSPARENT, radius: 0.0 };
 +            pieces.push(
 +                PaintedDeco::with_corners(deco, Some(ring), corners, first.byte)
@@ -207,7 +225,7 @@ index 397a74b3..6af76bb8 100644
  #[allow(clippy::too_many_arguments)]
  fn place_inline_image(
      images: &mut crate::pixels::ImageAtlas, paint: &mut paint_state::PaintState, instances: &mut Vec<Instance>,
-@@ -99,7 +219,7 @@ fn place_inline_image(
+@@ -99,7 +237,7 @@ fn place_inline_image(
  impl PaintContentTextDecoCoreExt for RuntimeCore {
      #[inline]
      fn deco_needs_sort(spec: &crate::el::TextSpec) -> bool {
@@ -216,7 +234,7 @@ index 397a74b3..6af76bb8 100644
              || spec.cold.highlights.iter().any(|h| h.ring.is_some())
              || spec.cold.pills.iter().any(|p| p.ring.is_some())
              || spec.cold.span_boxes.iter().any(|b| b.style.border_ring().is_some())
-@@ -133,6 +253,23 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+@@ -133,6 +271,23 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
          let has_pills = !spec.cold.pills.is_empty();
          let has_span_boxes = !spec.cold.span_boxes.is_empty();
          let has_rings = !spec.cold.rings.is_empty();
@@ -240,7 +258,7 @@ index 397a74b3..6af76bb8 100644
          let needs_span_decos = !spec.spans.is_empty()
              && !spec.spans.proof().is_paint_only()
              && !flow.span_proof().is_some_and(crate::text::SpanProof::is_paint_only);
-@@ -175,8 +312,9 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+@@ -175,8 +330,9 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                      let drawn_spans = n.elided.map(|e| e.spans(spans_here));
                      let spans = drawn_spans.as_deref().unwrap_or(spans_here);
                      let drawn_rings = n.elided.map(|e| e.rings(&spec.cold.rings));
@@ -251,7 +269,7 @@ index 397a74b3..6af76bb8 100644
                          spec.cold.span_radius, s, d_origin, &mut self.paint.deco_scratch,
                      );
                      if let Some(m) = meta.as_mut() {
-@@ -404,6 +542,14 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+@@ -404,6 +560,14 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                  }
              }
          }

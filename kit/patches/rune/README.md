@@ -1355,8 +1355,9 @@ that fades or moves", below, is its successor, written anew (T1123).
   press, keyboard focus) and of `El::span_ring` over a range that wraps is one outline around the
   line boxes, not one ring a line. Where the boxes of two neighboring lines meet, the stretch of
   edge they share is left out; outer corners keep their radius (less where the step is shorter)
-  and inner ones are square. Boxes that overlap are cut at the middle of the overlap, so that a
-  half-transparent ring is never painted twice. Two boxes that share no more than two ring widths
+  and inner ones are square. A step's edge lies where the box that reaches further out has it, as
+  that box's own ring would. The pieces never lie on each other, so that a half-transparent ring
+  is never painted twice. Two boxes that share no more than two ring widths
   sideways, or have a gap between them, keep two rings. A box that joins no other is drawn as
   before, and each range has its own outline. One pass over a text's decorations
   (`one_shape_ring` in `runtime/paint/content/text/deco.rs`), drawn with the per-side ring widths
