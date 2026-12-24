@@ -450,6 +450,18 @@ def gone(opts):
         again = bool(back) and shows(c, card)
         say(f"   started again on {card}: {said}; {'its picture is on it' if again else 'NO PICTURE'}")
         if not again:
+            for wait in (0, 2, 4):
+                time.sleep(wait)
+                probe = Pictures(card)
+                now = picture(text(f"/sys/kernel/debug/dri/{re.sub(r'[^0-9]', '', card)}/state"))
+                about = bytearray(struct.pack("26I", int(now[3]), *[0] * 25))
+                try:
+                    fcntl.ioctl(probe.fd, 0xC06864CE, about)
+                    got = struct.unpack("26I", about)
+                except OSError as e:
+                    got = e
+                say(f"      DIAG after {wait} s: {now}; black says {probe.black(int(now[3]))}; getfb2 {got}; alive {c.alive()}")
+                os.close(probe.fd)
             say(f"      terminal {active_vt()} in front, its own {c.vt}; the card shows {picture(text(f'/sys/kernel/debug/dri/{re.sub(r'[^0-9]', '', card)}/state'))}")
             for line in c.lines()[-8:]:
                 say(f"      {line}")
