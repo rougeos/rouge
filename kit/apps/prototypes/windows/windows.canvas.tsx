@@ -1,8 +1,14 @@
-// Windows: opening and closing, to try (T146). A small desktop with one window that opens and
+// Windows: opening and closing, to try (T146, T1116). A desktop with one window that opens and
 // closes on demand, with the animations of motion.ts and controls for each of their numbers; the
 // research behind them is kit/docs/proposals/window-animations.md. A trial for the desktop's
 // windows: nothing else in the product animates its entrance because of it (D62), and the Desktop
 // prototypes' windows are untouched.
+//
+// The desktop is made of its own parts, so that it stays as they are (T1116): the real menu bar
+// (desktopBar.tsx), the real Files as the window that opens (filesWindow.tsx), Messages behind it,
+// on T612's wallpapers with their tint (desktopBack.tsx), and the dock round's dock (desktopDock.tsx).
+// Files' icon in the dock opens the window, and the window's close control closes it. What is used
+// at each try is above the desktop, the finer numbers under it.
 //
 // How it plays. The renderer moves the window on its springs (the `spring` prop of each of the
 // four nested elements, motion.ts): a close during an opening retargets them from where they are
@@ -23,18 +29,24 @@
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { addKeyListener, instantly, notifyOnNextCommit } from "@rouge-kit/react";
+import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { Button, RadioGroup, SegmentedControl, Slider, Switch, WindowChromeContext } from "@rouge-kit/components";
-import { Files } from "../files/files.tsx";
-import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
-import { MATERIAL } from "../materials/material.ts";
-import { Poster } from "../materials/poster.tsx";
+import { Button, SegmentedControl, Slider, Switch } from "@rouge-kit/components";
+import { AREA_H } from "../dock/dock-geometry.ts";
+import { WALLPAPER_CHOICES } from "../materials/tint-switches.ts";
+import { FIXTURE as MESSAGES, NOW } from "../messages/fixture.ts";
+import { DesktopBack } from "./desktopBack.tsx";
+import { DesktopBar } from "./desktopBar.tsx";
+import { DesktopDock } from "./desktopDock.tsx";
+import { FilesWindow } from "./filesWindow.tsx";
+import { WindowGlass, setGlassPose } from "./windowGlass.tsx";
 import {
   CURVES, DEFAULTS, KINDS, ORIGINS, PERSPECTIVE, REST, defaultFade, describe, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
   type Curve, type Direction, type Fade, type Kind, type Origin, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
 } from "./motion.ts";
 import { OpacityControls } from "./opacityControls.tsx";
-import { DESK_H, DESK_W, DOCK, GEOMETRY, MENU_H, PLAIN, WIN } from "./layout.ts";
+import { DESK_H, DESK_W, GEOMETRY, MENU_H, WIN } from "./layout.ts";
+import type { SceneWallpaper } from "./scenePaint.ts";
 
 //
 // Types.
@@ -47,34 +59,40 @@ type Phase = "hidden" | "opening" | "open" | "closing";
 //
 
 const GROUP = "Prototypes/Windows";
-const PANEL_W = 380;
-/** The opacity panels' plots (T183): two panels side by side under the desktop, less their padding. */
-const OPACITY_PLOT_W = (DESK_W - 16) / 2 - 32;
+/** The panels under the desktop: four side by side, each side's movement and its opacity (T183), and
+ *  the opacity's plots, less their padding. */
+const PANEL_W = (DESK_W - 3 * 16) / 4;
+const OPACITY_PLOT_W = PANEL_W - 32;
 
 const SLOWS = [{ value: "1", label: "1×" }, { value: "5", label: "5× slower" }, { value: "10", label: "10× slower" }];
 const SIDES: { value: Direction; label: string }[] = [{ value: "open", label: "Opening" }, { value: "close", label: "Closing" }];
 const CHROMES = [{ value: "material", label: "Translucent" }, { value: "opaque", label: "Opaque" }] as const;
-const WALLPAPERS = [{ value: "picture", label: "Picture" }, { value: "plain", label: "Plain" }] as const;
+const WALLPAPERS: { value: SceneWallpaper; label: Text }[] = [...WALLPAPER_CHOICES, { value: "plain", label: "Plain" }];
+
+// The buttons, the dock's icon and the window's own control: they let go of a held point first.
+const openIt = () => setKnobs({ hold: null, shown: true });
+const closeIt = () => setKnobs({ hold: null, shown: false });
 
 const clampSpring = (s: Spring | null) => (s ? ([s[0], s[1]] as [number, number]) : undefined);
 
 const KIND_NOTES: Record<Kind, string> = {
   none: "None: the window appears whole and is gone at once, as today.",
+  standard: "Standard: the desktop's motion for what appears in place, as our menus and popovers have it: a fade and a 4% scale about the center on one spring with no bounce, 250 ms in and 200 ms out.",
   fade: "Fade and scale: opacity and a small scale about the center, the plain baseline (KDE's Scale and GNOME's close are of this kind).",
-  top: "Top first (tilt): out of the dock icon, the bottom edge tipped away about the top edge; the tilt settles slower than the zoom, so the top edge is home first. Closing, the top edge leaves first. Inspired by the phone's app launch (the research, section 2.2).",
+  top: "Top first (tilt): out of the dock icon, the bottom edge tipped away about the top edge; the tilt settles slower than the zoom, so the top edge is home first. Closing, the top edge leaves first. Inspired by the phone's app launch.",
   stretch: "Top first (stretch): the same timings, with the top edge on the quicker spring and the bottom edge on the slower one, by a vertical stretch about the top edge with no perspective. The recording studied shows the top edge leading but not which of the two this is.",
   glide: "Glide: KDE's effect with its numbers: a 3° tilt about the top edge, pushed back a little, from 40% opacity, 160 ms; closing about the bottom edge.",
   dock: "From the dock: a plain zoom out of the icon and back into it, no tilt.",
 };
 
-// The comparison the research gives (docs/proposals/window-animations.md, section 4): what is
-// left of each edge's way at 0.3 of the opening, with the defaults. The shares are the springs'
-// and the same from every origin; the points are not.
-const ORIGIN_NOTE = "At 0.3 of the opening, the top edge has 23% of its way left; the bottom edge 18% with the tilt, 40% with the stretch, from every origin. In points: from the dock icon (top 445 pt up, bottom 80 pt up) 103 pt left for the top, 14 or 33 for the bottom; in place (top 8 pt up, bottom 51 pt down, 63 with the tilt) 2 pt, 17 or 20; from the center of the screen (top 203 pt up, bottom 162 pt down) 47 pt, 42 or 65.";
-
 //
 // Props.
 //
+
+interface CellProps {
+  readonly label: string;
+  readonly children: ReactNode;
+}
 
 interface RowProps {
   readonly label: string;
@@ -97,6 +115,8 @@ interface SideControlsProps {
   readonly dir: Direction;
   readonly side: Side;
   readonly kind: Kind;
+  /** One for both sides: it is in the opening's panel. */
+  readonly perspective: number;
   readonly onChange: (s: Side) => void;
 }
 
@@ -106,35 +126,19 @@ interface AnimatedWindowProps {
   readonly opacity: number;
   readonly springs: Springs;
   readonly perspective: number;
-  readonly paint: Record<string, unknown> | undefined;
+  /** The chrome is translucent: the desktop is blurred under it. */
+  readonly hasGlass: boolean;
+  readonly children: ReactNode;
 }
 
 //
 // Style.
 //
 
-const DockTile = tiwi.view`
-  flex
-  items-center
-  justify-center
-  size-12
-  rounded-xl
-  corner-continuous
-
-  ${{
-    hue: {
-      blue: "bg-[#3b82c4]",
-      green: "bg-[#3faa5a]",
-      orange: "bg-orange-400",
-      violet: "bg-violet-500",
-    },
-  }}
-`;
-
 const Panel = tiwi.view`
   flex
   flex-col
-  gap-2.5
+  gap-1
   p-4
   rounded-xl
   corner-continuous
@@ -146,6 +150,8 @@ const Heading = tiwi.text`
   text-xs
   font-semibold
   text-primary
+  h-6
+  leading-6
 `;
 
 const Note = tiwi.text`
@@ -161,7 +167,7 @@ const SettingsLine = tiwi.text`
   select-text
 `;
 
-const OpacityPanels = tiwi.view`
+const Panels = tiwi.view`
   flex
   flex-row
   gap-4
@@ -178,7 +184,7 @@ const RowBox = tiwi.view`
 const RowLabel = tiwi.text`
   text-xs
   text-secondary
-  w-24
+  w-20
   shrink-0
 `;
 
@@ -196,28 +202,57 @@ const RowControl = tiwi.view`
   min-w-0
 `;
 
-const SideBox = tiwi.view`
+const Layout = tiwi.view`
+  flex
+  flex-col
+  gap-4
+`;
+
+// What is tried most, over the desktop, and the rest of the switches, under it.
+const Strip = tiwi.view`
+  flex
+  flex-row
+  items-end
+  gap-5
+`;
+
+const CellBox = tiwi.view`
+  flex
+  flex-col
+  items-start
+  gap-1
+`;
+
+const CellControl = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-2
+  h-6
+`;
+
+const Point = tiwi.view`
+  w-[200px]
+`;
+
+const Notes = tiwi.view`
   flex
   flex-col
   gap-1
 `;
 
-const Layout = tiwi.view`
-  flex
-  flex-row
-  gap-4
-`;
-
-const DeskColumn = tiwi.view`
-  flex
-  flex-col
-  gap-2
-`;
-
+// The screen: black under the menu bar and in the corners of the area under it, as on the desktop.
 const Desk = tiwi.view`
   relative
   overflow-hidden
-  rounded-lg
+  bg-black
+`;
+
+const Area = tiwi.view`
+  absolute
+  overflow-hidden
+  rounded-[16px]
+  corner-continuous
 `;
 
 // What is behind the window, dimmed while it is open.
@@ -225,53 +260,20 @@ const Dim = tiwi.view`
   bg-black
 `;
 
-const MenuBar = tiwi.view`
-  flex
-  flex-row
-  items-center
-  gap-4
-  px-4
-  border-b-hairline
-  border-line-1
-`;
-
-const AppName = tiwi.text`
-  text-[13px]
-  font-semibold
-  text-primary
-`;
-
-const MenuTitle = tiwi.text`
-  text-[13px]
-  text-primary
-`;
-
-const Dock = tiwi.view`
-  flex
-  flex-row
-  items-end
-  gap-1.5
-  p-1.5
-  rounded-[18px]
-  corner-continuous
-  border-hairline
-  border-line-1
-`;
-
-const ControlLine = tiwi.view`
-  flex
-  flex-row
-  items-center
-  gap-2
-`;
-
-const Spacer = tiwi.view`
-  grow
-`;
-
 //
 // Component.
 //
+
+const Cell: FC<CellProps> = props => {
+  const { label, children } = props;
+  return (
+    <CellBox>
+      <Note>{label}</Note>
+      <CellControl>{children}</CellControl>
+    </CellBox>
+  );
+};
+
 
 const Row: FC<RowProps> = props => {
   const { label, value, children } = props;
@@ -298,13 +300,13 @@ const NumberRow: FC<NumberRowProps> = props => {
 
 /** One direction's controls. */
 const SideControls: FC<SideControlsProps> = props => {
-  const { dir, side, kind, onChange } = props;
+  const { dir, side, kind, perspective, onChange } = props;
   const set = (k: keyof Side) => (v: number | Curve) => onChange({ ...side, [k]: v });
   // The stretch reading has no tilt: its bottom edge lags by the stretch alone.
   const isTilted = kind === "top" || kind === "glide";
   const id = (k: string) => `wa-${dir}-${k}`;
   return (
-    <SideBox>
+    <Panel style={{ w: PANEL_W }}>
       <Heading>{dir === "open" ? "Opening" : "Closing"}</Heading>
       <NumberRow label="Duration" value={side.duration} min={0.05} max={1} step={0.01} unit="s" onChange={set("duration")} testID={id("duration")} />
       {isTilted ? <NumberRow label="Tilt" value={side.tilt} min={0} max={12} step={0.5} unit="°" onChange={set("tilt")} testID={id("tilt")} /> : undefined}
@@ -313,27 +315,27 @@ const SideControls: FC<SideControlsProps> = props => {
       {kind !== "none" ? <NumberRow label={dir === "open" ? "Rise" : "Drop"} value={side.rise} min={0} max={40} step={1} unit=" pt" onChange={set("rise")} testID={id("rise")} /> : undefined}
       {kind !== "none" ? (
         <Row label="Curve">
-          <SegmentedControl options={CURVES.map((c) => ({ value: c.value, label: c.label }))} value={side.curve} onChange={(v) => set("curve")(v)} label={`${dir === "open" ? "Opening" : "Closing"} curve`} size="small" hasEqualSegments testID={id("curve")} />
+          <SegmentedControl options={CURVES.map((c) => ({ value: c.value, label: c.label }))} value={side.curve} onChange={(v) => set("curve")(v)} label={`${dir === "open" ? "Opening" : "Closing"} curve`} size="small" testID={id("curve")} />
         </Row>
       ) : undefined}
-    </SideBox>
+      {dir === "open" && (isTilted || kind === "stretch") ? <NumberRow label="Perspective" value={perspective} min={300} max={3000} step={50} unit=" pt" onChange={(v) => setKnobs({ perspective: v })} testID="wa-perspective" /> : undefined}
+    </Panel>
   );
 };
 
 
 /** The window, through its four elements (motion.ts). */
 const AnimatedWindow: FC<AnimatedWindowProps> = props => {
-  const { pose, sy, opacity, springs, perspective, paint } = props;
+  const { pose, sy, opacity, springs, perspective, hasGlass, children } = props;
   const pivot = pose.pivot;
   return (
     <view testID="wa-window" style={{ abs: [WIN.x, WIN.y], w: WIN.w, h: WIN.h }}>
-      <view testID="wa-fade" style={{ opacity }} spring={clampSpring(springs.fade)}>
-        <view testID="wa-travel" style={{ off: [pose.dx, pose.dy] }} spring={clampSpring(springs.travel)}>
-          <view testID="wa-zoom" style={{ scale: pose.scale, transformOrigin: pivot }} spring={clampSpring(springs.zoom)}>
+      <view testID="wa-travel" style={{ off: [pose.dx, pose.dy] }} spring={clampSpring(springs.travel)}>
+        <view testID="wa-zoom" style={{ scale: pose.scale, transformOrigin: pivot }} spring={clampSpring(springs.zoom)}>
+          {hasGlass ? <WindowGlass perspective={perspective} /> : undefined}
+          <view testID="wa-fade" style={{ opacity }} spring={clampSpring(springs.fade)}>
             <view testID="wa-tilt" style={{ rotateX: pose.rotx, perspective, transformOrigin: pivot, scaleY: sy }} spring={clampSpring(springs.tilt)}>
-              <WindowChromeContext.Provider value={{ material: paint }}>
-                <Files width={WIN.w} height={WIN.h} isActive testID="wa-files" />
-              </WindowChromeContext.Provider>
+              {children}
             </view>
           </view>
         </view>
@@ -359,7 +361,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     slow: knob<number>(1, [1, 5, 10]),
     reduce: knob<boolean>(false, [true, false]),
     chrome: knob<"material" | "opaque">("material", ["material", "opaque"]),
-    wallpaper: knob<"picture" | "plain">("picture", ["picture", "plain"]),
+    wallpaper: knob<SceneWallpaper>("warm", WALLPAPERS.map((x) => x.value)),
     dim: knob<boolean>(false, [true, false]),
     perspective: PERSPECTIVE,
     open: null as Side | null,
@@ -411,14 +413,14 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     move.current = { pl, from, to, t0: Date.now() };
     setStepped(pl.fade ? from.opacity : null);
     if (!pl.stretch && syNow.current !== 1) { syNow.current = 1; instantly(() => setSy(1)); }
-    if (!pl.stretch && !pl.fade) return;
+    setGlassPose(from);
     const end = planSettle(pl);
     stepper.current = setInterval(() => {
       const m = move.current!;
       const t = (Date.now() - m.t0) / 1000;
       const p = t >= end ? to : movePose(pl, from, to, t, GEOMETRY, settingsRef.current.perspective);
       if (pl.stretch) syNow.current = p.sy;
-      instantly(() => { if (pl.stretch) setSy(p.sy); if (pl.fade) setStepped(p.opacity); });
+      instantly(() => { if (pl.stretch) setSy(p.sy); if (pl.fade) setStepped(p.opacity); setGlassPose(p); });
       if (t >= end) stop();
     }, 8);
   };
@@ -437,14 +439,14 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     const wasHidden = phaseRef.current === "hidden";
     if (wasHidden) {
       if (settle === 0) {
-        instantly(() => { setSprings(pl.springs); setPose(rest); setStepped(null); setMounted(true); setPhase("open"); });
+        instantly(() => { setSprings(pl.springs); setPose(rest); setStepped(null); setGlassPose(rest); setMounted(true); setPhase("open"); });
         return;
       }
       // Drawn first at the opening's start, then moved to rest from there.
       const drawn = Promise.race([notifyOnNextCommit(), new Promise((r) => setTimeout(r, 100))]);
       gen.current++;
       syNow.current = pl.hidden.sy;
-      instantly(() => { setSprings(pl.springs); setPose(pl.hidden); setSy(pl.hidden.sy); setStepped(null); setMounted(true); setPhase("opening"); });
+      instantly(() => { setSprings(pl.springs); setPose(pl.hidden); setSy(pl.hidden.sy); setStepped(null); setGlassPose(pl.hidden); setMounted(true); setPhase("opening"); });
       await drawn;
     }
     opening.current = pl;
@@ -514,7 +516,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     move.current = { pl, from: held, to: held, t0: Date.now() };
     opening.current = k.holdSide === "open" ? pl : null;
     syNow.current = held.sy;
-    instantly(() => { setSprings({ fade: null, travel: null, zoom: null, tilt: null }); setPose(held); setSy(held.sy); setStepped(null); setMounted(true); setPhase(k.holdSide === "open" ? "opening" : "closing"); });
+    instantly(() => { setSprings({ fade: null, travel: null, zoom: null, tilt: null }); setPose(held); setSy(held.sy); setStepped(null); setGlassPose(held); setMounted(true); setPhase(k.holdSide === "open" ? "opening" : "closing"); });
   }, [k.hold, k.holdSide, JSON.stringify(settings)]);
   // Let go: an opening held while the window is to be shown plays on from the held point, and so
   // does a closing held while it is to be hidden; otherwise it lands at rest, or hidden, at once.
@@ -529,96 +531,94 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     move.current = null;
     opening.current = null;
     syNow.current = 1;
-    instantly(() => { setPose(REST); setSy(1); setStepped(null); setMounted(k.shown); setPhase(k.shown ? "open" : "hidden"); });
+    instantly(() => { setPose(REST); setSy(1); setStepped(null); setGlassPose(REST); setMounted(k.shown); setPhase(k.shown ? "open" : "hidden"); });
   }, [k.hold]);
 
-  const paint = k.chrome === "material" ? MATERIAL : undefined;
-  const bar = MATERIAL;
   const showing = phase === "open" || phase === "opening";
   const e = held ? edges(held, GEOMETRY, settings.perspective) : null;
   const geometryLine = e
     ? `Held at ${k.hold!.toFixed(2)} of the ${k.holdSide === "open" ? "opening" : "closing"}: top edge ${e.top.y.toFixed(1)} pt from its place, ${e.top.w.toFixed(1)} pt wide; bottom edge ${e.bottom.y.toFixed(1)} pt from its place, ${e.bottom.w.toFixed(1)} pt wide; opacity ${held!.opacity.toFixed(2)}.`
-    : `The window is ${phase}. Press Open and Close, or O; hold a point with the scrubber.`;
+    : undefined;
   const kindNote = settings.reduce ? "Reduced motion: a 150 ms fade, nothing else." : KIND_NOTES[settings.kind];
 
   return (
     <Layout>
-      <DeskColumn style={{ w: DESK_W }}>
-        <Desk testID="wa-desktop" style={{ w: DESK_W, h: DESK_H }}>
-          {k.wallpaper === "picture" ? <Poster w={DESK_W} h={DESK_H} seed={8} label="" /> : <view style={{ abs: [0, 0], w: DESK_W, h: DESK_H, fill: PLAIN }} />}
-          {k.dim ? <Dim style={{ abs: [0, 0], w: DESK_W, h: DESK_H, opacity: showing && mounted ? 0.18 : 0 }} spring={clampSpring(springs.fade ?? springs.travel ?? springs.zoom)} /> : null}
-          {mounted ? <AnimatedWindow pose={pose} sy={sy} opacity={stepped ?? pose.opacity} springs={springs} perspective={settings.perspective} paint={paint} /> : null}
-          <MenuBar style={{ abs: [0, 0], w: DESK_W, h: MENU_H, ...bar }}>
-            <AppName>Files</AppName>
-            {["File", "Edit", "View", "Window", "Help"].map((m) => <MenuTitle key={m}>{m}</MenuTitle>)}
-          </MenuBar>
-          <Dock testID="wa-dock" style={{ abs: [DOCK.x, DOCK.y], ...bar }}>
-            <DockTile $hue="blue" testID="wa-dock-files" /><DockTile $hue="green" /><DockTile $hue="orange" /><DockTile $hue="violet" />
-          </Dock>
-        </Desk>
-        <Note testID="wa-geometry" style={{ w: DESK_W }}>{geometryLine}</Note>
-        <Note style={{ w: DESK_W }}>{kindNote}</Note>
-        {k.kind === "top" || k.kind === "stretch" ? <Note style={{ w: DESK_W }}>{ORIGIN_NOTE}</Note> : null}
-        {settings.kind === "none" ? null : (
-          <OpacityPanels testID="wa-opacity" style={{ w: DESK_W }}>
-            {SIDES.map(({ value: dir }) => {
-              const fade = (dir === "open" ? settings.openFade : settings.closeFade) ?? defaultFade(settings, dir, GEOMETRY);
-              const atOne = plan({ ...settings, slow: 1 }, dir, GEOMETRY);
-              const key = dir === "open" ? "openFade" : "closeFade";
-              return (
-                <OpacityControls key={dir} direction={dir} fade={fade} plan={atOne} movement={(dir === "open" ? settings.open : settings.close).duration}
-                  width={OPACITY_PLOT_W} heldAt={k.hold !== null && k.holdSide === dir ? k.hold * scrubSpan(atOne) : undefined}
-                  onChange={(f) => setKnobs({ [key]: f })} onReset={() => setKnobs({ [key]: null })} />
-              );
-            })}
-          </OpacityPanels>
-        )}
-        <SettingsLine testID="wa-settings" style={{ w: DESK_W }}>{describe(settings, GEOMETRY)}</SettingsLine>
-      </DeskColumn>
-      <Panel style={{ w: PANEL_W }}>
-        <ControlLine>
-          <Button onPress={() => setKnobs({ hold: null, shown: true })} testID="wa-open">Open</Button>
-          <Button onPress={() => setKnobs({ hold: null, shown: false })} testID="wa-close">Close</Button>
-          <Spacer />
+      <Strip>
+        <Cell label="Files">
+          <Button size="small" onPress={openIt} testID="wa-open">Open</Button>
+          <Button size="small" onPress={closeIt} testID="wa-close">Close</Button>
           <Switch isChecked={k.loop} onChange={(v) => setKnobs({ loop: v, hold: null })} size="small" testID="wa-loop">Loop</Switch>
-        </ControlLine>
-        <Row label="Opens from">
-          <SegmentedControl options={ORIGINS} value={k.from} onChange={(v) => setKnobs({ from: v })} label="Opens from" size="small" hasEqualSegments testID="wa-from" isDisabled={!(k.kind === "top" || k.kind === "stretch" || k.kind === "dock")} />
-        </Row>
-        <RadioGroup options={KINDS} value={k.kind} onChange={(v) => setKnobs({ kind: v, open: null, close: null, openFade: null, closeFade: null })} label="Animation" size="small" testID="wa-kind" />
-        <Row label="Slow motion">
-          <SegmentedControl options={SLOWS} value={String(k.slow)} onChange={(v) => setKnobs({ slow: Number(v) })} label="Slow motion" size="small" hasEqualSegments testID="wa-slow" />
-        </Row>
-        <Row label="Close midway">
-          <Switch isChecked={k.turnBack} onChange={(v) => setKnobs({ turnBack: v })} label="Close halfway through an opening" testID="wa-turn-back" />
-        </Row>
-        <Row label="Reduce motion">
-          <Switch isChecked={k.reduce} onChange={(v) => setKnobs({ reduce: v })} label="Reduce motion" testID="wa-reduce" />
-        </Row>
-        <Row label="Hold a point">
-          <ControlLine>
-            <Switch isChecked={k.hold !== null} onChange={(v) => setKnobs({ hold: v ? 0.5 : null })} label="Hold a point" testID="wa-hold-on" />
-            <SegmentedControl options={SIDES} value={k.holdSide} onChange={(v) => setKnobs({ holdSide: v })} label="Hold which" size="small" testID="wa-hold-side" />
-          </ControlLine>
-        </Row>
-        <Row label="Point" value={k.hold === null ? "–" : k.hold.toFixed(2)}>
-          <Slider value={k.hold ?? 0} min={0} max={1} step={0.01} label="Point of the animation" size="small" onChange={(v) => setKnobs({ hold: v })} testID="wa-hold" />
-        </Row>
-        <SideControls dir="open" side={settings.open} kind={settings.kind} onChange={(s) => setKnobs({ open: s })} />
-        <SideControls dir="close" side={settings.close} kind={settings.kind} onChange={(s) => setKnobs({ close: s })} />
-        {settings.kind === "top" || settings.kind === "stretch" || settings.kind === "glide" ? (
-          <NumberRow label="Perspective" value={k.perspective} min={300} max={3000} step={50} unit=" pt" onChange={(v) => setKnobs({ perspective: v })} testID="wa-perspective" />
-        ) : null}
-        <Row label="Chrome">
-          <SegmentedControl options={[...CHROMES]} value={k.chrome} onChange={(v) => setKnobs({ chrome: v })} label="Chrome" size="small" hasEqualSegments testID="wa-chrome" />
-        </Row>
-        <Row label="Wallpaper">
-          <SegmentedControl options={[...WALLPAPERS]} value={k.wallpaper} onChange={(v) => setKnobs({ wallpaper: v })} label="Wallpaper" size="small" hasEqualSegments testID="wa-wallpaper" />
-        </Row>
-        <Row label="Dim behind">
-          <Switch isChecked={k.dim} onChange={(v) => setKnobs({ dim: v })} label="Dim what is behind while open" testID="wa-dim" />
-        </Row>
-      </Panel>
+        </Cell>
+        <Cell label="Animation">
+          <SegmentedControl options={KINDS} value={k.kind} onChange={(v) => setKnobs({ kind: v, open: null, close: null, openFade: null, closeFade: null })} label="Animation" size="small" testID="wa-kind" />
+        </Cell>
+        <Cell label="Opens from">
+          <SegmentedControl options={ORIGINS} value={k.from} onChange={(v) => setKnobs({ from: v })} label="Opens from" size="small" testID="wa-from" isDisabled={!(k.kind === "top" || k.kind === "stretch" || k.kind === "dock")} />
+        </Cell>
+        <Cell label="Speed">
+          <SegmentedControl options={SLOWS} value={String(k.slow)} onChange={(v) => setKnobs({ slow: Number(v) })} label="Speed" size="small" testID="wa-slow" />
+        </Cell>
+      </Strip>
+      <Desk testID="wa-desktop" style={{ w: DESK_W, h: DESK_H }}>
+        <DesktopBar app={showing ? "files" : "messages"} />
+        <Area role="none" style={{ abs: [0, MENU_H], w: DESK_W, h: AREA_H }}>
+          <DesktopBack wallpaper={k.wallpaper} chrome={k.chrome} isActive={!showing} />
+          {k.dim ? <Dim style={{ abs: [0, 0], w: DESK_W, h: AREA_H, opacity: showing && mounted ? 0.18 : 0 }} spring={clampSpring(springs.fade ?? springs.travel ?? springs.zoom)} /> : null}
+          {mounted ? (
+            <AnimatedWindow pose={pose} sy={sy} opacity={stepped ?? pose.opacity} springs={springs} perspective={settings.perspective} hasGlass={k.chrome === "material"}>
+              <FilesWindow wallpaper={k.wallpaper} chrome={k.chrome} onClose={closeIt} />
+            </AnimatedWindow>
+          ) : null}
+          <DesktopDock wallpaper={k.wallpaper} onOpen={openIt} />
+        </Area>
+      </Desk>
+      <Strip>
+        <Cell label="Hold a point">
+          <Switch isChecked={k.hold !== null} onChange={(v) => setKnobs({ hold: v ? 0.5 : null })} label="Hold a point" size="small" testID="wa-hold-on" />
+          <SegmentedControl options={SIDES} value={k.holdSide} onChange={(v) => setKnobs({ holdSide: v })} label="Hold which" size="small" testID="wa-hold-side" />
+          <Point>
+            <Slider value={k.hold ?? 0} min={0} max={1} step={0.01} label="Point of the animation" size="small" onChange={(v) => setKnobs({ hold: v })} testID="wa-hold" />
+          </Point>
+          <RowValue>{k.hold === null ? "" : k.hold.toFixed(2)}</RowValue>
+        </Cell>
+        <Cell label="Close midway">
+          <Switch isChecked={k.turnBack} onChange={(v) => setKnobs({ turnBack: v })} label="Close halfway through an opening" size="small" testID="wa-turn-back" />
+        </Cell>
+        <Cell label="Reduce motion">
+          <Switch isChecked={k.reduce} onChange={(v) => setKnobs({ reduce: v })} label="Reduce motion" size="small" testID="wa-reduce" />
+        </Cell>
+        <Cell label="Dim behind">
+          <Switch isChecked={k.dim} onChange={(v) => setKnobs({ dim: v })} label="Dim what is behind while open" size="small" testID="wa-dim" />
+        </Cell>
+        <Cell label="Chrome">
+          <SegmentedControl options={[...CHROMES]} value={k.chrome} onChange={(v) => setKnobs({ chrome: v })} label="Chrome" size="small" testID="wa-chrome" />
+        </Cell>
+        <Cell label="Wallpaper">
+          <SegmentedControl options={WALLPAPERS} value={k.wallpaper} onChange={(v) => setKnobs({ wallpaper: v })} label="Wallpaper" size="small" testID="wa-wallpaper" />
+        </Cell>
+      </Strip>
+      <Notes style={{ w: DESK_W }}>
+        <Note>{kindNote}</Note>
+        {geometryLine ? <Note testID="wa-geometry">{geometryLine}</Note> : null}
+      </Notes>
+      {settings.kind === "none" ? null : (
+        <Panels testID="wa-opacity">
+          {SIDES.map(({ value: dir }) => (
+            <SideControls key={dir} dir={dir} side={dir === "open" ? settings.open : settings.close} kind={settings.kind} perspective={k.perspective} onChange={(s) => setKnobs(dir === "open" ? { open: s } : { close: s })} />
+          ))}
+          {SIDES.map(({ value: dir }) => {
+            const fade = (dir === "open" ? settings.openFade : settings.closeFade) ?? defaultFade(settings, dir, GEOMETRY);
+            const atOne = plan({ ...settings, slow: 1 }, dir, GEOMETRY);
+            const key = dir === "open" ? "openFade" : "closeFade";
+            return (
+              <OpacityControls key={dir} direction={dir} fade={fade} plan={atOne} movement={(dir === "open" ? settings.open : settings.close).duration}
+                width={OPACITY_PLOT_W} heldAt={k.hold !== null && k.holdSide === dir ? k.hold * scrubSpan(atOne) : undefined}
+                onChange={(f) => setKnobs({ [key]: f })} onReset={() => setKnobs({ [key]: null })} />
+            );
+          })}
+        </Panels>
+      )}
+      <SettingsLine testID="wa-settings" style={{ w: DESK_W }}>{describe(settings, GEOMETRY)}</SettingsLine>
     </Layout>
   );
-}, { group: GROUP, size: [24 + DESK_W + 16 + PANEL_W + 24, 1180], padding: 24, db: FILES, now: NOW });
+}, { group: GROUP, size: [DESK_W + 48, 1500], padding: 24, db: MESSAGES, now: NOW });

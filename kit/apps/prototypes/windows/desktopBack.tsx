@@ -1,0 +1,54 @@
+// What is behind the window that opens and closes (T1116): the wallpaper, and Messages, which has
+// the focus while that window is closed and loses it when it opens.
+import { memo, type FC } from "react";
+import { WindowChromeContext } from "@rouge-kit/components";
+import { tiwi } from "@rouge-kit/style";
+import { AREA_H } from "../dock/dock-geometry.ts";
+import type { TintChrome } from "../materials/wallpaper-tint.ts";
+import { WallpaperField } from "../materials/wallpaperField.tsx";
+import { Messages } from "../messages/messages.tsx";
+import { BEHIND, DESK_W } from "./layout.ts";
+import { scenePaint, sceneWallpaper, type SceneWallpaper } from "./scenePaint.ts";
+
+//
+// Constants.
+//
+
+/** The conversation that is open: Jonah Becker's, as in the dock's round. */
+const CONVERSATION = 4;
+
+//
+// Props.
+//
+
+interface DesktopBackProps {
+  readonly wallpaper: SceneWallpaper;
+  readonly chrome: TintChrome;
+  readonly isActive: boolean;
+}
+
+//
+// Style.
+//
+
+const Place = tiwi.view`
+  absolute
+`;
+
+//
+// Component.
+//
+
+export const DesktopBack: FC<DesktopBackProps> = memo(props => {
+  const { wallpaper, chrome, isActive } = props;
+  return (
+    <>
+      <WallpaperField wallpaper={sceneWallpaper(wallpaper)} w={DESK_W} h={AREA_H} />
+      <Place role="none" style={{ abs: [BEHIND.x, BEHIND.y] }}>
+        <WindowChromeContext.Provider value={{ material: scenePaint(wallpaper, chrome) }}>
+          <Messages start={CONVERSATION} width={BEHIND.w} height={BEHIND.h} isActive={isActive} testID="wa-behind" />
+        </WindowChromeContext.Provider>
+      </Place>
+    </>
+  );
+});

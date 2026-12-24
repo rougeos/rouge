@@ -21,13 +21,14 @@
 // duration and its curve. On the kind's spring with no delay the renderer still moves it; on any
 // other curve, or after a delay, the page steps it like the stretch (Plan.fade).
 
-export type Kind = "none" | "fade" | "top" | "stretch" | "glide" | "dock";
+export type Kind = "none" | "standard" | "fade" | "top" | "stretch" | "glide" | "dock";
 export type Direction = "open" | "close";
 /** A spring: a perceptual duration in seconds and a bounce, as the framework's `spring` prop. */
 export type Spring = [number, number];
 
 export const KINDS: { value: Kind; label: string }[] = [
   { value: "none", label: "None" },
+  { value: "standard", label: "Standard" },
   { value: "fade", label: "Fade and scale" },
   { value: "top", label: "Top first (tilt)" },
   { value: "stretch", label: "Top first (stretch)" },
@@ -123,6 +124,11 @@ export const DEFAULTS: Record<Kind, { open: Side; close: Side }> = {
   none: {
     open: { duration: 0, tilt: 0, rise: 0, scale: 1, lag: 1, curve: "smooth" },
     close: { duration: 0, tilt: 0, rise: 0, scale: 1, lag: 1, curve: "smooth" },
+  },
+  // The standard motion's Appear (D229, docs/motion.md): what a popover or a menu does, on a window.
+  standard: {
+    open: { duration: 0.25, tilt: 0, rise: 0, scale: 0.96, lag: 1, curve: "smooth" },
+    close: { duration: 0.2, tilt: 0, rise: 0, scale: 0.96, lag: 1, curve: "smooth" },
   },
   // The plain baseline: our dialog token's scale (0.98) is too small to read on a window; KDE's
   // default is 0.8 and GNOME closes to 0.8. 0.96 sits between.
@@ -280,6 +286,9 @@ function movementPlan(s: Settings, dir: Direction, g: Geometry): Plan {
   switch (s.kind) {
     case "none":
       return { hidden: { ...REST, opacity: 0 }, springs: none };
+    case "standard":
+      // The opacity and the scale on one spring, as `enter-scale` on `motion-appear` plays them.
+      return { hidden: { ...REST, opacity: 0, scale: side.scale, pivot: "center" }, springs: { ...none, fade: sp(d, 0), zoom: sp(d) } };
     case "fade":
       return { hidden: { ...REST, opacity: 0, scale: side.scale, pivot: "center" }, springs: { ...none, fade: sp(d * 0.7, 0), zoom: sp(d) } };
     case "top":
