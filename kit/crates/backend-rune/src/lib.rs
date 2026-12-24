@@ -690,8 +690,8 @@ impl Backend for RuneBackend {
         &bus::Apps
     }
 
-    fn press_token(&self, app: Option<&str>, answer: Box<dyn FnOnce(Option<String>) + Send>) {
-        launches::ask_token(app, answer);
+    fn press_token(&self, app: Option<&str>) -> kit_core::apps::PressAsk {
+        launches::press_token(app)
     }
 
     fn app_gone(&self, why: &str) {

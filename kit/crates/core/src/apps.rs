@@ -400,12 +400,18 @@ struct State {
     files: Vec<Stage>,
 }
 
+/// The person's press, taken as the request was made: asks for its token once the app that comes
+/// forward is known, which it is given by its id.
+pub type PressAsk = Box<dyn FnOnce(&str) -> Receiver<Option<String>> + Send>;
+
 /// The token of the person's press, for the window of one app.
 #[derive(Default)]
 enum Press {
     /// Nobody pressed, or the compositor has none for it.
     #[default]
     None,
+    /// Not asked for yet.
+    Taken(PressAsk),
     /// On its way from the compositor.
     Coming(Receiver<Option<String>>),
     Here(String),
@@ -448,10 +454,24 @@ impl Request {
         state.files.len() == files && !std::mem::replace(&mut state.is_claimed, true)
     }
 
-    /// The request is for a press of the person's, whose token comes through `token`: it lets one app's
+    /// The request is for a press of the person's, whose token `press` asks for: it lets one app's
     /// window come forward with the keyboard, once (desktop/compositor/docs/activation.md).
-    pub fn for_press(&self, token: Receiver<Option<String>>) {
-        *self.press() = Press::Coming(token);
+    pub fn for_press(&self, press: PressAsk) {
+        *self.press() = Press::Taken(press);
+    }
+
+    /// Whether a press was given already ([`Request::for_press`]).
+    pub fn has_press(&self) -> bool {
+        !matches!(*self.press(), Press::None)
+    }
+
+    /// Asks for the token, for `app`. Where no app is found to come forward, none is asked for.
+    fn ask_press(&self, app: &str) {
+        let mut press = self.press();
+        *press = match std::mem::take(&mut *press) {
+            Press::Taken(ask) => Press::Coming(ask(app)),
+            other => other,
+        };
     }
 
     fn press(&self) -> MutexGuard<'_, Press> {
@@ -1075,7 +1095,12 @@ impl Handover<'_> {
         }
     }
 
+    /// What goes to `entry` with `files`, made as it is handed over: the front app's token is asked for
+    /// here, so that none names an app that is not asked to open.
     fn handing<'b>(&'b self, entry: &Entry, files: &'b [usize]) -> Handing<'b> {
+        if entry.id == self.front {
+            self.request.ask_press(&entry.id);
+        }
         Handing { is_in_front: entry.id == self.front, ..Handing::new(self.request, files, App::from(entry), self.places) }
     }
 
@@ -1178,9 +1203,13 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
     let reply = if entry.needs_terminal {
         Reply::NotStarted
     } else if entry.is_reached_on_bus() {
+        request.ask_press(&entry.id);
         deliver.on_bus(&entry.id, entry.is_image, &uris, &handing)
     } else {
-        app.command(&[], places).map_or(Reply::NotStarted, |command| deliver.start(&entry.id, &command, &handing))
+        app.command(&[], places).map_or(Reply::NotStarted, |command| {
+            request.ask_press(&entry.id);
+            deliver.start(&entry.id, &command, &handing)
+        })
     };
     let app = App::from(entry);
     match reply {
@@ -2378,8 +2407,41 @@ mod tests {
     fn pressed(files: usize, token: Option<&str>) -> Request {
         let (request, (tx, rx)) = (Request::new(files), std::sync::mpsc::channel());
         tx.send(token.map(str::to_string)).unwrap();
-        request.for_press(rx);
+        request.for_press(Box::new(move |_| rx));
         request
+    }
+
+    #[test]
+    fn the_token_is_asked_for_the_app_that_comes_forward_and_only_once_one_is_found() {
+        let w = World::new("press-named");
+        w.app("flatpak", "org.a", "image/png;");
+        w.app("flatpak", "org.b", "text/plain;");
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let pressed = |files| {
+            let (request, asked) = (Request::new(files), asked.clone());
+            request.for_press(Box::new(move |app| {
+                asked.lock().unwrap().push(app.to_string());
+                std::sync::mpsc::channel().1
+            }));
+            request
+        };
+        let noted = Pressed(Mutex::default());
+        // No such app, and no such file.
+        start("org.none", &w.places(), &Disks::default(), &noted, &pressed(1));
+        open(&[w.0.join("files/none.png")], None, &w.places(), &Disks::default(), &noted, &pressed(1));
+        assert_eq!(*asked.lock().unwrap(), Vec::<String>::new());
+        let text = w.0.join("files/b.txt");
+        fs::write(&text, "").unwrap();
+        // Found, and not started: it needs a terminal.
+        w.entry("flatpak", "org.term", "Type=Application\nName=org.term\nExec=view %f\nTerminal=true\nMimeType=text/plain;\n");
+        start("org.term", &w.places(), &Disks::default(), &noted, &pressed(1));
+        assert_eq!(*asked.lock().unwrap(), Vec::<String>::new(), "started");
+        open(&[text.clone()], Some("org.term"), &w.places(), &Disks::default(), &noted, &pressed(1));
+        assert_eq!(*asked.lock().unwrap(), Vec::<String>::new(), "given a file");
+        // The caller names no app: the one that the file's kind gives.
+        open(&[text], None, &w.places(), &Disks::default(), &noted, &pressed(1));
+        start("org.a", &w.places(), &Disks::default(), &noted, &pressed(1));
+        assert_eq!(*asked.lock().unwrap(), ["org.b", "org.a"]);
     }
 
     #[test]
@@ -2427,6 +2489,7 @@ mod tests {
     #[test]
     fn a_token_that_did_not_arrive_goes_with_what_is_sent_next() {
         let (request, places) = (pressed(1, Some("abc")), World::new("token-again").places());
+        request.ask_press("org.a");
         let handing = Handing { is_in_front: true, ..Handing::new(&request, &[0], app("org.a"), &places) };
         let token = Some("abc".to_string());
         assert_eq!((handing.press_token(), handing.press_token()), (token.clone(), None));

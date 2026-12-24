@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp, takePress } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
 const at = (...parts) => join(root, ...parts);
@@ -938,14 +938,20 @@ test("the press's token goes to the app that is opened, by each of the three way
     assert.equal(await said(), "none");
     await openFiles([other, a]);
     assert.equal(await said(), "of-the-press");
-    // The desktop is told which app it is for, where the caller says which (T662).
+    // The desktop is told which app it is for, also where that is found from the file (T662).
     process.env.KIT_TEST_PRESS_TOKEN = "for-{app}";
     await startApp(line);
     assert.equal(await said(), `for-${line}`);
     await openFileWith(other, line);
     assert.equal(await said(), `for-${line}`);
     await openFile(other);
-    assert.equal(await said(), "for-nobody");
+    assert.equal(await said(), `for-${line}`);
+    // A press taken first and handed on later, once: used again it is none, never the latest instead.
+    const press = takePress();
+    await openFile(other, { press });
+    assert.equal(await said(), `for-${line}`);
+    await openFile(other, { press });
+    assert.equal(await said(), "none");
     process.env.KIT_TEST_PRESS_TOKEN = "of-the-press";
     manager = await standIn("manager", at("asked.json"));
     await startApp(line);
