@@ -95,6 +95,7 @@ export function dialogRequest(
   let resolve!: (outcome: DialogResult) => void;
   const result = new Promise<DialogResult>(done => { resolve = done; });
   let state: DialogState | undefined;
+  let creating = false;
   let leave: (() => void) | undefined;
 
   const filters = dialog.filters ?? [];
@@ -445,10 +446,26 @@ export function dialogRequest(
         return updated;
       }
     },
+    // Keep the operation on the request even if its view unmounts. The
+    // refreshed listing alone cannot prove which folder now has this name.
+    async createFolder(shown: DialogState, name: string) {
+      if (!isSaving || creating || !state || shown !== state || !shown.snapshot || shown.snapshot.error
+        || cache.get(shown.path) !== shown.snapshot) return false;
+      creating = true;
+      try {
+        // Retire a pending check or Replace before touching the directory.
+        publish({ ...shown });
+        if (!state || state.selected !== shown.selected) return false;
+        await cache.createFolder(shown.path, name);
+        return true;
+      } finally {
+        creating = false;
+      }
+    },
     // Only a checked Save can ask the caller to offer Replace. The answer
     // must refer to this same view, even if the next view looks identical.
     async confirm(shown: DialogState, replace?: "replace"): Promise<"askReplace" | undefined> {
-      if (!state || state !== shown || shown.isMatching || !shown.snapshot || shown.snapshot.error) {
+      if (creating || !state || state !== shown || shown.isMatching || !shown.snapshot || shown.snapshot.error) {
         return;
       }
       const snapshot = shown.snapshot;
