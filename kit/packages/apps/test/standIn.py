@@ -4,6 +4,7 @@
     python3 standIn.py ending ID MS
     python3 standIn.py taking ID FILE
     python3 standIn.py busy ID FILE
+    python3 standIn.py leaving ID
     python3 standIn.py service
 
 - `manager`: the person's service manager, for the one call that starts a program: it writes what it
@@ -15,6 +16,8 @@
   its name is free again.
 - `taking`: an app that takes every launch. Each is a line of FILE, as JSON: its files' addresses (null
   when it is only asked to come forward) and the token it carries.
+- `leaving`: an app whose first thread ends once it owns its name, while another goes on and holds the
+  name. A crashed or killed program is so for a moment; this one stays until it is killed.
 - `busy`: the same, but it answers every one that it is judging another open.
 - `service`: the desktop's portal service, as it asks Files for a dialog. It does what each line of its
   input says, as JSON: `{"owns": true}` takes the service's name and false lets it go;
@@ -24,7 +27,7 @@
   next call.
 
 Prints "ready" once it owns its name (`service`: once it is on the bus). Built on GIO through ctypes, as tests/lib/fake_portal.py."""
-import ctypes, fcntl, json, os, select, subprocess, sys, time
+import ctypes, fcntl, json, os, select, subprocess, sys, threading, time
 
 gio = ctypes.CDLL("libgio-2.0.so.0")
 glib = ctypes.CDLL("libglib-2.0.so.0")
@@ -99,16 +102,20 @@ def value(v):
     return value(inside(v)) if kind == b"v" else [value(child(v, i)) for i in range(count(v))]
 
 
+def own(conn, name):
+    # 4: owned now or not at all. 1: it is ours.
+    reply = call(conn, b"org.freedesktop.DBus", b"/org/freedesktop/DBus", b"org.freedesktop.DBus", b"RequestName", variant("('%s', uint32 4)" % name), None, 0, 5000, None, None)
+    if not reply or uint_of(child(reply, 0)) != 1:
+        sys.exit("no name")
+
+
 def serve(name, path, xml, interface, on_call):
     """Owns `name` with one object, whose calls go to on_call(connection, parameters, invocation)."""
     conn = bus_get(2, None, None)  # G_BUS_TYPE_SESSION
     table = VTable(Method(lambda c, _s, _p, _i, _m, params, invocation, _d: on_call(c, params, invocation)), None, None)
     if not register(conn, path.encode(), interface_of(node_for_xml(xml.encode(), None), interface.encode()), ctypes.byref(table), None, None, None):
         sys.exit("no object")
-    # 4: owned now or not at all. 1: it is ours.
-    reply = call(conn, b"org.freedesktop.DBus", b"/org/freedesktop/DBus", b"org.freedesktop.DBus", b"RequestName", variant("('%s', uint32 4)" % name), None, 0, 5000, None, None)
-    if not reply or uint_of(child(reply, 0)) != 1:
-        sys.exit("no name")
+    own(conn, name)
     print("ready", flush=True)
     while True:
         iterate(None, 1)
@@ -171,6 +178,13 @@ def taking(name, file, is_busy=False):
     serve(name, "/" + name.replace(".", "/"), APPLICATION, "org.freedesktop.Application", open_file)
 
 
+def leaving(name):
+    own(bus_get(2, None, None), name)
+    threading.Thread(target=time.sleep, args=(60,)).start()
+    print("ready", flush=True)
+    ctypes.CDLL(None).pthread_exit(None)
+
+
 def service():
     conn = bus_get(2, None, None)
     name = "org.freedesktop.impl.portal.desktop.rouge"
@@ -178,7 +192,7 @@ def service():
     def say(line):
         print(json.dumps(line), flush=True)
 
-    def own(is_ours):
+    def hold(is_ours):
         method, args = (b"RequestName", "('%s', uint32 4)") if is_ours else (b"ReleaseName", "('%s',)")
         call(conn, b"org.freedesktop.DBus", b"/org/freedesktop/DBus", b"org.freedesktop.DBus", method, variant(args % name), None, 0, 5000, None, None)
         say({"owns": is_ours})
@@ -212,7 +226,7 @@ def service():
         *lines, rest = (rest + read).split(b"\n")
         for line in map(json.loads, lines):
             if "owns" in line:
-                own(line["owns"])
+                hold(line["owns"])
                 continue
             path, interface = b"/com/rougeos/Files", b"com.rougeos.FileDialogs1"
             # It starts nothing (1), and has no bound of its own: a person takes the time they take.
@@ -223,6 +237,8 @@ if sys.argv[1] == "manager":
     manager(sys.argv[2], sys.argv[3:])
 elif sys.argv[1] == "service":
     service()
+elif sys.argv[1] == "leaving":
+    leaving(sys.argv[2])
 elif sys.argv[1] in ("taking", "busy"):
     taking(sys.argv[2], sys.argv[3], sys.argv[1] == "busy")
 else:

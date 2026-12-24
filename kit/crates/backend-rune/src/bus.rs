@@ -1517,7 +1517,7 @@ fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &S
         Ok((uid, fd)) => {
             let read = read_process(fd.as_fd(), uid, own_uid(), STUCK.get_or_init(Stuck::in_turn));
             // Last, so that little time is left between this and the call.
-            is_dying = process_is_dying(fd.as_fd());
+            is_dying = process_is_dying(fd.as_fd()) || (read == Read::Unreadable && has_lost_memory(fd.as_fd()));
             if has_ended(fd.as_fd()) {
                 is_dying = false;
                 Read::Ended
@@ -2654,6 +2654,18 @@ fn process_is_dying(pidfd: BorrowedFd<'_>) -> bool {
     let is_dying = launch::is_dying(threads.filter_map(|thread| std::fs::read_to_string(thread.ok()?.path().join("status")).ok()));
     // Its number was not another's while that was read.
     is_dying && pid_of(pidfd) == Some(pid)
+}
+
+/// Whether the first thread of the process has let go of its memory. What `/proc` tells of the process is
+/// told by that thread, so then it cannot be read, now or later. One that crashed or was killed is so before
+/// its last thread has gone, when [`launch::is_dying`] does not say it yet: the others still have the memory,
+/// and its writing out is over. Asked only of a process that could not be read: a live program can end its
+/// first thread alone, and is sent nothing either way.
+fn has_lost_memory(pidfd: BorrowedFd<'_>) -> bool {
+    let Some(pid) = pid_of(pidfd) else { return false };
+    let Ok(status) = std::fs::read_to_string(format!("/proc/{pid}/status")) else { return false };
+    // Its number was not another's while that was read.
+    !status.lines().any(|line| line.starts_with("VmSize:")) && pid_of(pidfd) == Some(pid)
 }
 
 /// The process of a caller of the user `uid`, by its descriptor.

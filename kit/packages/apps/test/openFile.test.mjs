@@ -768,6 +768,34 @@ test("a press while a crashed app is still there goes to its next process, once"
   process.kill(children.at(-1), "SIGKILL");
 });
 
+// The same crash a moment later, held still: the program's first thread has let go of its memory, so nothing of it
+// can be read, and another thread still has the name.
+test("a press while an app's first thread has gone waits for its name, and goes to its next process", options, async () => {
+  const id = "org.example.Leaving";
+  entry(id, "DBusActivatable=true");
+  rmSync(at("taken.json"), { force: true });
+  service(id, `echo $$ >${at("leaving.pid")}; exec python3 ${fileURLToPath(new URL("standIn.py", import.meta.url))} taking ${id} ${at("taken.json")}`);
+  const app = await standIn("leaving", id);
+  await until(() => !/^VmSize:/m.test(readFileSync(`/proc/${app.pid}/status`, "utf8")), "end of its first thread");
+  const path = file("leaving.kit");
+  // In a process of its own, which says what it took the name's holder for.
+  const code = `import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    process.stdout.write(JSON.stringify(await openFile(${JSON.stringify(path.toString())})));`;
+  const asking = spawn(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, KIT_TRACE_LAUNCH: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  children.push(asking.pid);
+  let [said, trace] = ["", ""];
+  asking.stdout.on("data", (text) => (said += text));
+  asking.stderr.on("data", (text) => (trace += text));
+  const ended = once(asking, "close");
+  await until(() => trace.includes('"read":"Dying"') || asking.exitCode !== null, "look at the name's holder");
+  app.kill("SIGKILL");
+  await ended;
+  assert.deepEqual(JSON.parse(said), { kind: "delivered", app: { id, name: id } }, trace);
+  children.push(Number(readFileSync(at("leaving.pid"), "utf8")));
+  assert.deepEqual(taken(), [{ files: [pathToFileURL(String(path)).href], token: null }]);
+  process.kill(children.at(-1), "SIGKILL");
+});
+
 test("an app of the system's with no unit of the system's is not used, running or not", options, async () => {
   const id = "org.example.Image";
   const own = put(at("image/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=${id}\nDBusActivatable=true\nMimeType=${KIND};\n`);
