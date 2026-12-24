@@ -5,8 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:34Z
-blocked: Waiting for Apps and Kit to review and run the isolated hosted Files and Orca command.
+updated: 2026-12-24T04:37Z
 parent: T1105
 ---
 
@@ -32,3 +31,9 @@ Use only an isolated Linux session and current shared sources with T1112. Keep t
 - 2026-12-24T04:34Z checked: Prepare a bounded replay using the existing T1105 Files trial and Kit’s hosted reader work. Identify the source revisions and distinguish the actual reader output from AT-SPI state.
 - 2026-12-24T04:34Z blocked: Waiting for Apps and Kit to review and run the isolated hosted Files and Orca command.
 - 2026-12-24T04:34Z Verified the generated controls, including failure on zero reader lines, false counts and a lost selection. Started gh-51510205509 at 02425fd8d on arm64 with matching modules from 51506102329. Check once by 04:50 UTC if still outstanding.
+- 2026-12-24T04:34Z unblocked
+- 2026-12-24T04:34Z blocked: Waiting for the arm64 reader transcript from gh-51510205509 at 02425fd8d. Check by 04:50 UTC.
+- 2026-12-24T04:37Z unblocked
+- 2026-12-24T04:37Z gh-51510205509 failed on one wrong count. The public table reported Home with 3 rows, Study with 1 and Home with 3. Folder and file actions, the first Open and selection on Back all passed.
+  - Orca formatted 20 lines in Files. Open alone was silent. When Marker.txt was selected it announced Study and Marker.txt but gave the old count of 3 rows. Back announced Home, 3 rows and Study. Speech Dispatcher was disconnected.
+- 2026-12-24T04:37Z Sent the raw comparison to Kit with T1226. Prepare a growing folder as a control, keeping automatic Open and deliberate selection separate.

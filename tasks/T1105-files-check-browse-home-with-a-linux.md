@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T04:26Z
+updated: 2026-12-24T04:37Z
 blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
 parent: T118
 ---
@@ -43,3 +43,4 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-24T04:26Z Kit T1122 has since run Orca in an isolated hosted job. Prepare the Files case with the unchanged T1112 folder activation and the new table header support. Read what the actual reader would announce through its text output only.
   - Keep the earlier AT-SPI checks and installed-image requirements separate. No changes to the preview or the owner’s session.
 - 2026-12-24T04:26Z blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
+- 2026-12-24T04:37Z T1224 ran Orca with text output only. It identified the rows and restored selection on Back, but it announced three rows in a one-file folder. T1226 tracks the count with Kit. No physical device was exercised.

@@ -39,6 +39,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1013 and Kit T1001 limit the Open action in the read-only browser to folders. In T1105 check folder actions and file selection with a Linux assistive client. Add document actions when connecting the chooser in T644.
    - In T1112 make a single assistive Open enter an unselected folder. One Back should return to the original folder with the opened row selected. Keep the checks that discard callbacks from earlier visits.
    - T1224 checks the row count and selection that Orca announces when entering a folder and going Back. Kit T1122 supplies the corrected count for tables with a header.
+   - With Kit in T1226 follow the stale count after opening a folder. The reader reported the three rows from Home in a folder with just one file.
    - **Resizable sidebar (T875, Kit T822).** Try the shared two-pane control in Files first. Keep the preferred width and hidden state with the window. A narrower window must not overwrite that preference. Try the divider with the keyboard and return focus to the folder when the sidebar closes.
    - T994 brings the shared filename and empty table controls from T861 and T871 into the T866 recovery design. Keep the revision and extension readable when two filenames start alike.
    - T526 checks that two Linux filenames that decode to the same text still have distinct rows and can each be opened and restored. In T722 keep typed names and saved byte keys distinct across restore, edits and opening a document.
@@ -82,6 +83,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T953 four views of 1,000 short transfers spent 506 ms rebuilding the list over the batch. In T955 reuse unchanged rows. Keep speed readings current and actions available as soon as the queue changes.
    - T799 keeps transfers in Files. In T856 restore a dedicated window for collapsed work when the last browser closes and offer to finish or stop safely on explicit Quit. T881 asks what Files should retain for reporting an interruption after a crash. Never replay a transfer automatically.
    - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
+   - T1227 measures how long a second folder waits behind a large one before Files names a window. Kit waits up to half a second for each answer.
    - In T1211 keep the browser and outstanding requests alive if Files cannot save a visit to a folder another app asked it to open.
    - T1215 checks local folder visits, selection and history while the window database is full or another writer holds it. Check what stays open and whether the next action works.
    - In T1218 check that Search shows the text that filtered the list even after the database refused to clear a selection.
