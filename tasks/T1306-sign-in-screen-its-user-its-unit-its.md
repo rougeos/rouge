@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:08Z
+updated: 2026-12-24T23:40Z
 parent: T1276
 ---
 
@@ -76,3 +76,10 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 - 2026-12-24T23:08Z Steps 3 to 5 are read by the coordinator and accepted, with one change: in the test image the sign-in screen comes only where a machine asks for it, until it can take a password.
   - Otherwise a new disk without a developer's key would come up at a screen that lets nobody in, and lose the text login that is its only way in.
   - The test of the sign-in screen (G20) has not run on a built image yet: the branch's next full run is its first, after T1317 is on main.
+- 2026-12-24T23:15Z For later, on this task's list: when Kit's sign-in mode is in the image, the TEST image shows the sign-in screen by default (today only where the credential rouge.test.greeter asks for it), and a disk with no developer key then needs another way in than the console.
+- 2026-12-24T23:20Z From the desktop (T1511, in its fifteenth build, not on main yet), for the units here:
+  - When the card it draws on goes away, the compositor ends within about 0.1 s. A start with no card at all waits up to 10 s for one.
+  - So the start's time limit in both units needs room for those 10 s beside the start itself: 20 s, with the image that has that build.
+  - To look at then: the virtual machine with only the firmware's framebuffer, where the fault was first seen.
+- 2026-12-24T23:33Z On base/greeter, local: the sign-in screen now comes only where the credential rouge.test.greeter asks for it (tried in a VM with the file on the ESP: with it no text login at once, without it as before); the session and the sign-in screen have 20 s to start, the session's three starts counted within 105 s.
+- 2026-12-24T23:40Z Correction to what was found on 22:20Z: in the x86_64 kernel the driver for the firmware's framebuffer is built in, and the test PC has that screen device from the first second. Only the 64-bit ARM image has it as a module that nothing loads. The rule and the timer here cover both: the framebuffer's device does not start the sign-in screen by itself, the timer does.

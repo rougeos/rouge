@@ -58,6 +58,11 @@
 # table, which held the ESP's mount back for about a second at every boot
 # (T096, spec 24 section 12.11).
 #
+# And what keeps a start from waiting for a graphics card (T1495, spec 24
+# section 12.13): status lines on the console only when something fails or
+# takes long, no spare text logins, the text prompt after the account
+# service, and dm_crypt loaded without waiting for other drivers.
+#
 # And a bound on the check of the EFI system partition (T308): systemd ships
 # systemd-fsck@.service with no time limit, and a check that never ended
 # stopped the start before any login. With the drop-in it is stopped after
@@ -105,3 +110,8 @@ config:
   - install -Dm644 50-rouge-confext-no-images.conf "%{install-root}%{indep-libdir}/systemd/confext.conf.d/50-rouge-no-images.conf"
   - install -Dm644 50-rouge-fsck-limit.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-fsck@.service.d/50-rouge-fsck-limit.conf"
   - install -Dm644 50-rouge-mount-rate-limit.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-mount-rate-limit.conf"
+  - install -Dm644 50-rouge-quiet-console.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-quiet-console.conf"
+  - install -Dm644 50-rouge-no-spare-text-logins.conf "%{install-root}%{indep-libdir}/systemd/logind.conf.d/50-rouge-no-spare-text-logins.conf"
+  - install -Dm644 50-rouge-prompt-after-accounts.conf "%{install-root}%{indep-libdir}/systemd/system/getty@.service.d/50-rouge-prompt-after-accounts.conf"
+  - install -Dm644 50-rouge-prompt-after-accounts.conf "%{install-root}%{indep-libdir}/systemd/system/serial-getty@.service.d/50-rouge-prompt-after-accounts.conf"
+  - install -Dm644 50-rouge-dm-crypt.conf "%{install-root}%{indep-libdir}/modprobe.d/50-rouge-dm-crypt.conf"

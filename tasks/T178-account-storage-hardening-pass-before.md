@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-direct-io
 area: os
 created: 2026-12-18
-updated: 2026-12-24T23:04Z
+updated: 2026-12-24T23:32Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-24T23:04Z Item 1 comes forward: the longer experiment was made beside T1482, and it says that the headroom is needed. What loses data does not wait. A design of one page comes first; the other items stay for the pass before the release.
 - 2026-12-24T23:04Z started
 - 2026-12-24T23:04Z Item 1 started: design first, no code (page in build/t178/design.md).
+- 2026-12-24T23:32Z Item 1: the experiment is done by hand (small partition) and the design page is written (build/t178/design.md, not committed).
+  - Proposed rule: a metadata chunk's room is left unallocated, asked before a folder grows or an update is let in; no repair after the fact.
+  - Waiting for the coordinator's reading before any code.

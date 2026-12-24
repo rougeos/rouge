@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:04Z
+updated: 2026-12-24T23:25Z
 parent: T1474
 ---
 
@@ -79,3 +79,8 @@ Measured by Apps in T1471.
   - Writing straight to the disk takes no more of the partition's own bookkeeping than writing through the cache: 5.8 MB each for 2 GiB of small writes, 97 MB each in the worst split.
   - A sign-out cut short with 3 GiB just written waits 1.5 to 3.2 s for the disk, against 9.1 to 13.6 s through the cache.
   - It is pushed once more when T1317 and T1491 are on main; the merge needs the second outside reading (T1487).
+- 2026-12-24T23:20Z Found in another branch's run and repaired here: a sign-out could wait for several password checks of its own account, where the page promises one at most. In that run it took 5.3 s, 1.9 to 2.0 s in the others.
+- 2026-12-24T23:22Z A sign-out could wait for several password checks of its own account (HC7, run 51676028811, 5.3 s at the account's lock). A commit of its own on the branch (not pushed): a request with a password gives the lock back while a sign-out or wipe of the account waits.
+  - Unit test red without it (both checks before the sign-out), green with it; 183 unit tests pass on the build machine.
+  - HC7 now reports how many of the account's checks went first. The image tests have not run with this.
+- 2026-12-24T23:25Z The repair of the waiting order (2301bea38) is read by the coordinator and accepted. A request with a password that gets the account's lock while a sign-out waits gives it back until the sign-out is over. HC7 now says how many went first. It goes with this branch's next push and its second outside reading.

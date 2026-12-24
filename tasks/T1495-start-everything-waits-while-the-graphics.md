@@ -1,11 +1,11 @@
 ---
 id: T1495
 title: Start: everything waits while the graphics driver wakes the card
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T22:53Z
+updated: 2026-12-24T23:40Z
 parent: T1342
 ---
 
@@ -23,8 +23,8 @@ Not known yet: which module the service manager itself waits for, since the bus 
 ## Done when
 
 - [x] A record of a real start on the test PC says who waits for which module
-- [ ] The start on the test PC is shorter by that stretch, read in three starts before and three after
-- [ ] The change is the smallest that does it: the few modules named, or the kernel's switch for all, with the reason written where it is set
+- [x] The start on the test PC is shorter by that stretch, read in three starts before and three after
+- [x] The change is the smallest that does it: the few modules named, or the kernel's switch for all, with the reason written where it is set
 
 ## Log
 
@@ -63,3 +63,11 @@ Not known yet: which module the service manager itself waits for, since the bus 
   - Repaired on the branch, not pushed yet: two jobs of the run are still going. Then one run by hand does both: the tests again, and the image for the test PC.
 - 2026-12-24T22:53Z Counted over the whole of run 51673868728: 244 pass, 6 recorded, 1 fail (the one above).
   - The repair is pushed (9e0f48352). One run by hand, 51681646874, runs the update and integrity tests again and makes the image for the test PC.
+- 2026-12-24T23:40Z checked: The start on the test PC is shorter by that stretch, read in three starts before and three after
+- 2026-12-24T23:40Z checked: The change is the smallest that does it: the few modules named, or the kernel's switch for all, with the reason written where it is set
+- 2026-12-24T23:40Z The run by hand (51681646874) is green: 104 pass, 4 recorded, the check of the starts' times too. Its image is on the test PC: one start after the update and three more, all alike within 0.03 s, and the stretch is gone. Nothing failed in any of them.
+- 2026-12-24T23:40Z done
+
+## Result
+
+Nothing in a start waits for the graphics card any more: the boot splash program is out of the image, our units write to the journal only, and the one module that waited for all drivers no longer does. Read on the test PC with the image as built. A check in every full run keeps it so.

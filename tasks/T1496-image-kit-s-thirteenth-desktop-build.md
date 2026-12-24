@@ -5,7 +5,7 @@ status: queued
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-24T22:11Z
+updated: 2026-12-24T23:40Z
 parent: T1335
 ---
 
@@ -29,3 +29,4 @@ What it brings: the first window of an app started from the launcher has the key
 - 2026-12-24T21:18Z assigned: t1335-pin
 - 2026-12-24T21:21Z Prepared on base/desktop-pin13 (on pin12's head), nothing pushed: pins at 981737e67, node-host's crate digest. own-elements check and os/tests test_*.py pass; no image built. To do before the push: merge main once pin12 is on it, add the branch to base.yml's trigger. G7's no-token reading stays right with T1396: its entry's name is not the app's id.
 - 2026-12-24T22:11Z Main (a5749c683) merged in and pushed; local checks pass (own-elements, os/tests test_*.py). One full run.
+- 2026-12-24T23:40Z Full run 51676033476 at 1aa0e56d0 is green: 252 tests, 246 passed, 6 recorded, none failed. Files' first frame 1.00 times main's; product images the same size as main's (a5749c683), TEST image 20 KB smaller. Image checks of what the build brings: none for T1396, T1484, T1393, T1267 or T426's windows coming back.

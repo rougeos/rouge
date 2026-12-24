@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:12Z
+updated: 2026-12-24T23:14Z
 parent: T1342
 ---
 
@@ -64,3 +64,4 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
 - 2026-12-24T23:12Z The two repaired tests pass on a built image (run 51679042989: 150 pass, 2 recorded, none red), and the change lands on main.
   - Every ordinary sign-out in LV3 took 0.1 to 0.24 s; the unexplained one of 3.4 s did not come again, and the test now says what the machine did if it does.
   - What stays open here: the groups over 15 minutes, and the times of three full runs after it.
+- 2026-12-24T23:14Z On main as 6fee0646b. Main's run on it is 51684499768, the first of the three to be timed.

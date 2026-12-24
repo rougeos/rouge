@@ -7,7 +7,6 @@ After=rouge-machine-area.service systemd-pstore.service
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/rouge/crash-logs
-StandardOutput=journal+console
 # One more group of calls is refused (os/docs/service.md, task T1228).
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM

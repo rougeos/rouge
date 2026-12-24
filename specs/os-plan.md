@@ -137,7 +137,7 @@ A full run of the base in under 40 minutes (T1491, from the week's performance r
 
 The review's other stages move code and change no behaviour, so they wait for a day when no open branch touches the same file, in this order: one table for the parts of the accounts test (T1498, done with T1491), the image checks out of `base.yml` (T1499), the integrity tests split along their groups (T1500, T1501), the accounts test split (T1502). The front end over systemd-homed, which nothing uses, goes after the account service's changes of these days (T1503).
 
-Everything waits in the middle of a start on a computer with an Nvidia card (T1495, from the same review): while the graphics driver wakes the card, the kernel lets no other module finish loading, and the service manager stands still with it. The change is small. It runs beside the other work and holds up nothing.
+Everything waited in the middle of a start on a computer with an Nvidia card (T1495, from the same review). Found: the driver holds the kernel's console lock while it starts the card, and the service manager, the journal and the login service all opened the console meanwhile; the boot splash program we do not use made them. The repair is small, and done: on the test PC the stretch is gone with the image as built ([24-performance.md](24-performance.md), section 12.13).
 
 The rest of the week's review ([its page](../os/docs/perf-review/2026-12-24.md)): four small cuts (T1508), among them the firmware updater's hourly look for a newer catalogue and 114 MB of firmware that the Nvidia image never loads. They unblock nobody, so they ride along with a change that builds the image anyway.
 
@@ -159,7 +159,7 @@ The one after that, Kit's tenth joint build, 076c9059, with the ninth inside it 
 
 The one after that, Kit's twelfth joint build, 443b9a1d, with the eleventh inside it (T1483), is on `main` since 2026-12-24. The compositor on a screen now starts locked, and the locked screen has its cover (T1360); the test and development images say `--start open`, and an image test fails when that option is missing. The larger text of GTK apps is on (T761). Settings can read where the disk's space is, once the account service writes it (T1379, T803). An app that uses its activation token has the keyboard as its window opens, proven with a Flatpak app from the launcher (T1397).
 
-Next is its thirteenth, 981737e6 (T1496): an app opened from the launcher has the keyboard at once, and a GTK app's menu stays open.
+Next is its thirteenth, 981737e6 (T1496): an app opened from the launcher has the keyboard at once, and a GTK app's menu stays open. Then its fourteenth, 4380ce65 (T1515), prepared and pushed once the thirteenth and the session as a system service (T1317) are on `main`; with it a start of the desktop no longer waits for the power service's piece (T1505).
 
 With the desktop pin that holds its T609: a sandboxed app is known to the compositor as what it is, by the protocol Flatpak already speaks, and the image test fails if the compositor does not offer it (T699).
 

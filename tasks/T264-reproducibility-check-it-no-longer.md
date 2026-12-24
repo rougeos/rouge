@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T22:56Z
+updated: 2026-12-24T23:14Z
 ---
 
 ## Goal
@@ -111,3 +111,5 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - 2026-12-24T21:16Z Today's identical-build check is started by hand on main, after main's green run. Tomorrow after 18:17Z: whether GitHub starts it by its clock.
 - 2026-12-24T22:56Z assigned: os-coordinator
 - 2026-12-24T22:56Z Today's check (51668423135): image, Rust, Node and kernel are green, each built twice and identical. The part for freedesktop-sdk's own elements is still building (1 h 40 min so far). The coordinator reads it when it ends.
+- 2026-12-24T23:14Z GitHub's clock did start today's check, 4 h 47 min late: due at 18:17Z, started at 23:04Z (51683179520, on 909d540dd). It waits until the one started by hand has ended.
+  - So nothing is moved into main's own run. A daily check that has not come by the evening is late, not missing.
