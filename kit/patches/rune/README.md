@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the name of a Linux application for assistive clients (`linux-app-name.patch`; its note is below), a password field's dots for assistive clients (`password-dots.patch`; its note is below), the hyphen a line draws where it ends at a soft hyphen (`soft-hyphen-drawn.patch`; its note is below), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the name of a Linux application for assistive clients (`linux-app-name.patch`; its note is below), a password field's dots for assistive clients (`password-dots.patch`; its note is below), the hyphen a line draws where it ends at a soft hyphen (`soft-hyphen-drawn.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -126,10 +126,11 @@ the current base. Each move comes with a dated reading of upstream's direction i
      page of translucent colour swatches; passes when each swatch matches the browser's own
      drawing of the page within one level in 255. Needs the GPU painter and the Embedded
      Framework's prebuilt binaries (`crates/web-cef/fetch.sh`); no script does it yet.
-   - **Backdrop blur through fading layers** (`752c5e70`): `node
-     apps/prototypes/test/window-motion.mjs --live` on the prototypes' canvas
-     (`kit-canvas dev apps/prototypes`, `RUNE_CPU_FIRST=off`); passes when the `blurred-*`
-     checks pass. Needs the GPU painter: on the software painter they are known gaps.
+   - **Backdrop blur behind fading layers** (`backdrop-blur-behind-layers.patch`): `blur-layers`
+     on the workflow's macOS job, on that runner's own GPU. The same check runs on Linux, on the
+     GPU painter over the software driver. By hand, on a card: `node
+     apps/prototypes/test/window-motion.mjs` with `RUNE_CPU_FIRST=off` passes its `blurred-*`
+     checks; on the software painter they are known gaps.
    - **Metal libraries** (`5c1ddd2d`): a stale library is not drawn wrong, because the renderer
      compiles the WGSL at run time when a library's source hash is unknown (`rune-gpu`'s
      `metal/shader.rs`), so no picture can fail. What passes: the source hash of each shader
@@ -212,8 +213,8 @@ The port is 47 commits on upstream's head, 2,561 commits past the old base.
 - **Held:**
   - the Metal libraries (`5c1ddd2d`): they cannot be regenerated without Xcode's Metal compiler,
     and a stale library is compiled at run time, so nothing draws wrong;
-  - the backdrop blur through fading layers on the GPU (`752c5e70`): parked; it is checked by
-    hand on macOS (step 5).
+  - the backdrop blur through fading layers on the GPU (`752c5e70`): parked, and written anew in
+    T1123 (`backdrop-blur-behind-layers.patch`; its note is below).
 - **Added at the move:** taken from `patched` while the port was in flight (T343): `abdd0afa`, the
   spell dictionaries' `accepted_in`, `9f58fe70` and `525c3242`, the spelling corrector for typed words; and `ceb4dedd`, a fallback
   font loaded before drawing (T356).
@@ -322,7 +323,7 @@ Two things to know when reading a probe:
 | Crisp shadow on continuous corners (`da7da3d4`) | an even outline round a window's corner | pictures: `window-edge.s1`, `.s2`, `.s3`, light and dark `.outline` | revert, F |
 | CPU painter reports presentation (`950b7f0a`) | `present` answers once the compositor has shown the frame | behaviour `patches`: `patches.present-confirmed` (written in T042) | revert, A |
 | Selection as tall as the caret (`30d8d9a9`) | nothing: kit never sets `selection_follows` | none | unused; probe D. Dropped at the next rebase |
-| Backdrop blur through fading layers, GPU (`752c5e70`) | a window's chrome keeps its blur while it opens and closes | none on Linux (GPU only) | argued; macOS step 5 |
+| Backdrop blur behind fading layers, GPU (`backdrop-blur-behind-layers.patch`; `752c5e70` before the move) | a window's chrome keeps its blur while it opens and closes | behaviour `blur-layers`, on Linux (the GPU painter over the software driver) and on the macOS job | the pin without it: `blur-layers.*` but `.painter` and `.rest`, and `window-motion.blurred-*` with `RUNE_CPU_FIRST=off` |
 | Free panning at the edges (`ecae9f02`) | a two-way view stretches at its edges and glides on | conformance `pan-both`: `pan.edge.*`, `pan.corner.*`, `pan.fits.wide`, `scroll.same.drag-past-top`, `.edge-pull`, `.edge-reverse`, `.regrab-bounce` | revert, B (with `65f15ce8`; these are the failures A did not have) |
 | A layer surface or nothing (`ec0203aa`) | a desktop piece is never shown as an ordinary window | behaviour `patches`: `patches.layer-only` (written in T042; needs our compositor, so it runs on `main` and with `[painter]`). `shell.unavailable-exits-69` does not see it: with no display at all, the fallback fails too | revert of kit's use, G: the background stays up as a window ("still running after 30 s", its first frame drawn) |
 | A view tree painted off screen on the CPU (`e997ebc3`) | the canvas's snapshots and the picture suites | every picture check | build (`picture.rs`) |
@@ -416,7 +417,7 @@ This is the renderer's part of the running list of patches that their own projec
 | CPU painter draws a layer's blur; keeps a backdrop blur (`e969bf63`, `4ea55727`) | yes | a gap and a speed fix of the software painter |
 | Gradient toward a corner (`f3484354`) | yes | CSS conformance |
 | CPU painter reports presentation (`950b7f0a`) | yes | any app that paces its frames wants it |
-| Backdrop blur through fading layers, GPU (`752c5e70`) | yes | a general fault: the blur is lost while a layer fades |
+| Backdrop blur behind fading layers, GPU (`backdrop-blur-behind-layers.patch`) | yes | a general fault: the blur is lost while a layer fades |
 | A layer surface or nothing (`ec0203aa`) | yes | an option any shell built on the renderer needs |
 | A view tree painted off screen on the CPU; a scope for a windowless runtime (`e997ebc3`, `51400f37`) | yes, if upstream's head has nothing like it | general for tests and thumbnails |
 | The window's Wayland toplevel (`65c4b770`) | yes | exposes a handle any Wayland protocol on a window needs |
@@ -1167,6 +1168,9 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin since** 2026-12-18: on the fork it is `30d8d9a9`, on `950b7f0a`.
 
 ### Backdrop blur: read the window through layers that only fade or move (GPU)
+
+Not in the pin since the move of 2026-12-21, which parked it. "Backdrop blur: what is behind a layer
+that fades or moves", below, is its successor, written anew (T1123).
 
 - **What**: a backdrop blur inside layers drawn into targets of their own only because they fade
   or move (opacity below 1, a fade, a rotation, a 3D turn, a scale along one axis) reads the
@@ -2467,6 +2471,47 @@ size.
 - **Tests**: none in the renderer. In the framework: `os.mac.reader.menu`, in the macOS job; heard with VoiceOver.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `67f4b89f` (in `24870d5b`, tag `pin-2026-12-23g`), on `923ba6f9`.
+
+### Backdrop blur: what is behind a layer that fades or moves (T1123)
+
+- **What**: `backdrop-blur-behind-layers.patch`. An element that fades, tilts or is stretched along
+  one axis is first drawn on its own, into a layer, and laid down after. A backdrop blur inside it
+  saw only what the layer itself had drawn, so what is behind a window showed through sharp for as
+  long as the window moved. Now, just before the layer is laid down, what is behind it is blurred
+  there first, in the blur's own shape and through the layer's own transform.
+- **How strong**: with `o` the layer's opacity, `t` the layer's coverage at a pixel, `i` the
+  opacities inside it and `a` the blur's own coverage, by `o a (i - t) / (1 - o t)`. A layer at half
+  opacity is then, at every pixel, halfway between without it and what it is at rest.
+  - So at 94% opacity, 6% of what is behind still shows as it is, sharp. That is the fade itself, not
+    a part the blur misses.
+- **Several**: of two such layers over each other, the upper one blurs the lower one as it stands in
+  that frame. A blur in a layer in a layer is drawn behind each of them, but not where the outer one
+  has drawn nothing behind the inner one.
+- **Where**: a new file, `rune-render-fx/src/backdrop_blur/through.rs`, and small changes around it.
+  No layer is held back and no texture is added, which is what the earlier form (`752c5e70`) did and
+  where the faults its reviews found came from.
+- **Cost**: a window of 1,200 by 800 points at scale 2, with one frosted sheet over all of it.
+  - With no such layer, a frame has the same draws, passes and bytes as before, with a blur at rest in
+    it or none.
+  - On a paravirtual Apple GPU, the time on the GPU: 5.6 ms a frame before and 6.0 after at half
+    opacity, 5.4 and 5.7 tilted. 1 KB more memory. Not measured on a physical card.
+  - On Mesa's software driver: 245 and 258 ms at half opacity, 260 and 275 tilted.
+  - The first frame of the first motion also compiles the one or two pipelines it draws with, about 30 ms
+    of processor time each on a hosted Linux runner. The renderer's own first blur takes 40 there.
+  - On the Mac the shader is compiled from source once, about a quarter of a second in the first run
+    after an install. The system keeps it: 3 to 5 ms in later runs. Only a place in the renderer's
+    precompiled libraries would take that first one away, and those are binary files to make again at
+    each move of the pin.
+- **Needs**: the renderer's runtime shader compiler, as its shader is not among the precompiled ones.
+  An app's start registers it, and our build includes it.
+- **Not covered**: the software painter, as before. A layer that also filters, blends, masks or
+  isolates keeps its blur to itself, and so does one between two clips with different round corners.
+- **Partial redraws**: a change elsewhere in the window still draws only its own part again. One
+  within the blur's reach, on the screen, draws the blur again with it.
+- **Tests**: none in the renderer. Behaviour `blur-layers`, on Linux and on the macOS job, and the
+  `blurred-*` checks of `apps/prototypes/test/window-motion.mjs` on a GPU painter.
+- **Upstream**: changes what a blur inside such a layer reads, which upstream has by design (CSS's
+  Backdrop Root); ours only, unless they want it as a choice.
 
 ## Open
 
