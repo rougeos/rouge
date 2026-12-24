@@ -312,7 +312,8 @@ method Install(id: string, source: string, commit: string) -> (job: string)
 # the app's `installation` and those of all its `others`.
 method Update(id: string, installations: ?[]string) -> (job: string)
 
-# Asks every source, then makes a job for each app that has something to fetch.
+# Asks the sources that something here came from, then makes a job for each app
+# that has something to fetch.
 # Ends when they have ended; an app that fails does not stop the others. It
 # fails when none of them is done and one or more failed: with the first of
 # their errors, or with Offline if that is one of them.
@@ -387,7 +388,8 @@ error NoCatalogue ()
 # The disk is full.
 error NoRoom ()
 
-# Install: the id is kept for the system's own apps, whatever the source.
+# Install: the id is kept for the system's own apps, whatever the source. A
+# job: that id, or the id of a part that the app would bring.
 error Reserved ()
 
 # Install: installed, from this source.

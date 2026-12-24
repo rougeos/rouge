@@ -75,6 +75,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - **What stays open:** the person's files. A fault that took it over could read and change them. It could send them nowhere. A `flatpak install` in a terminal has the same open, with the network and the bus.
   - It is ended after an hour. A cut is safe: Flatpak puts a build in place with one rename.
 - **`rouge-apps-bus`.** One errand for each process, one of three fixed words, and an app's id, which is held to the same rule as everywhere. It has no network and is ended after ten seconds. Of the person's files it sees the folder of the portals' permissions, to read: `flatpak permission-reset` takes the names of their tables from there.
+- **What comes under an id that is kept for the system's own apps** stops the job, also when it is only a part that the app would bring.
 - **All three take a task only from the person's own unsandboxed programs**, by the same check as the service, before they read anything of it. Such a program can ask them directly. It can do nothing with them that it could not do with `flatpak`.
 - **io_uring is closed in every unit.** With it a program opens and connects sockets, and opens files, without the system calls that the units' filters look at.
 - **Time.** A call's process is ended after 28 seconds. A refresh's is ended after two minutes without a byte from the source, and after an hour in all. The caller then gets `Offline` or `SourceDown`; for a List or an Access, which ask no source, `Failed`.

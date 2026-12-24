@@ -11,7 +11,7 @@
 //! is (rules.rs). One process for one job, and one at a time: the sockets let
 //! no second one in. Both ends are this program.
 
-use crate::apps::Apps;
+use crate::apps::{has_more, languages, Apps};
 use crate::failure::{is_offline, of_network, reason};
 use crate::flatpak::{self, Act, Error, Half, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Transaction, Watcher};
 use crate::framework::{self, TooOld};
@@ -72,8 +72,9 @@ pub enum Word {
     Begun,
     /// Something came: this far, in percent.
     Came(u32),
-    /// Another source than the app's own is asked for the runtime it needs.
-    Asks(String),
+    /// Another source than the app's own is asked for the runtime it needs, or
+    /// none is any more.
+    Asks(Option<String>),
     Pulled(Vec<Part>),
     /// `changed`: something in place is another build now. `restart`: an app
     /// of it is open with the one from before.
@@ -171,8 +172,9 @@ impl Watcher for Pulling<'_> {
             }
             // Of the account's sources Flatpak takes any; only the image's
             // are used.
-            if let Err(reason) = self.apps.source(&o.source) {
-                eprintln!("rouge-apps: {} would come from {}", o.piece, o.source.escape_debug());
+            // And nothing comes under an id that is kept for the system's own.
+            if let Err(reason) = self.apps.source(&o.source).and_then(|(source, _)| self.apps.may_come(&o.piece.id, &source)) {
+                eprintln!("rouge-apps: {} would come from {}: {reason:?}", o.piece, o.source.escape_debug());
                 return self.stop(only(reason));
             }
             if self.wanted.is_some_and(|(id, commit)| o.piece.kind == Kind::App && o.piece.id == id && o.commit != commit) {
@@ -229,8 +231,9 @@ fn runtime_to_fetch(apps: &Apps, installation: &Installation, app: &Offered, sou
     if has_it(offered) {
         return Ok(Some((source.into(), runtime.to_string())));
     }
-    let on_ask = |other: &str| say(&Word::Asks(other.into()));
-    match apps.in_another(installation, source, &runtime, &on_ask, &mut |_, all| Ok(has_it(all))) {
+    let found = apps.in_another(installation, source, &runtime, &|other| say(&Word::Asks(Some(other.into()))), &mut |_, all| Ok(has_it(all)));
+    say(&Word::Asks(None));
+    match found {
         Ok(Some(other)) => Ok(Some((other, runtime.to_string()))),
         Ok(None) => {
             eprintln!("rouge-apps: {} needs {runtime}, which no source has", app.piece);
@@ -251,8 +254,18 @@ pub fn pull(apps: &Apps, ask: &Ask, say: &dyn Fn(&Word)) -> Result<Vec<Part>, Fa
     let is_here = |p: &Piece| account.iter().chain(of_image.iter().flatten()).any(|i| i.piece == *p);
     // Before the app: what is fetched already is not looked for.
     let add_runtime = |app: &Offered, source: &str, offered: &[Offered]| match runtime_to_fetch(apps, &installation, app, source, offered, &is_here, say)? {
-        Some((from, runtime)) => transaction.install(&from, &runtime, &[]).map_err(|e| of_job(&runtime, &e)),
+        Some((from, runtime)) => match transaction.install(&from, &runtime, &[]) {
+            // Somebody else installed it in the meantime, from there or not.
+            Err(e) if e.domain == "flatpak-error-quark" && matches!(e.code, 0 | 3) => Ok(()),
+            result => result.map_err(|e| of_job(&runtime, &e)),
+        },
         None => Ok(()),
+    };
+    // What went in the meantime needs no update, and stops no other.
+    let of_part = |piece: &Piece, result: Result<(), Error>| {
+        if let Err(e) = result {
+            of_job(&piece.to_string(), &e);
+        }
     };
     let mut wanted = None;
     match ask {
@@ -275,6 +288,7 @@ pub fn pull(apps: &Apps, ask: &Ask, say: &dyn Fn(&Word)) -> Result<Vec<Part>, Fa
             if installations.as_ref().is_some_and(|read| *read != apps.installations(&branches)) {
                 return Err(only(Reason::Changed));
             }
+            let languages = languages(&installation);
             for app in branches {
                 apps.source(&app.source).map_err(only)?;
                 let offered = installation.offered(&app.source, true).map_err(|e| of_job(&app.source, &e))?;
@@ -283,13 +297,17 @@ pub fn pull(apps: &Apps, ask: &Ask, say: &dyn Fn(&Word)) -> Result<Vec<Part>, Fa
                     add_runtime(new, &app.source, &offered)?;
                 }
                 transaction.update(&app.piece.to_string(), None).map_err(|e| of_job(id, &e))?;
+                // Flatpak goes from the app to its translation only as long as
+                // the app declares one, and an older one can still be here.
+                let is_offered = |i: &Installed| offered.iter().find(|o| o.piece == i.piece).map(|o| &o.commit);
+                if let Some(its) = account.iter().find(|i| i.translates(app) && has_more(i, is_offered(i), languages.as_deref()) == Ok(true)) {
+                    of_part(&its.piece, transaction.update(&its.piece.to_string(), None));
+                }
             }
         }
         Ask::Shared => {
-            for runtime in apps.newer(&installation, &account).map_err(only)?.into_iter().filter(|i| i.piece.kind == Kind::Runtime) {
-                if let Err(e) = transaction.update(&runtime.piece.to_string(), None) {
-                    of_job(&runtime.piece.to_string(), &e);
-                }
+            for i in apps.newer(&installation, &account).shared {
+                of_part(&i.piece, transaction.update(&i.piece.to_string(), None));
             }
         }
         Ask::All | Ask::Remove { .. } => return Err(only(Reason::Failed)),

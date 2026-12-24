@@ -25,6 +25,8 @@ use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const SOURCE: &str = "shop";
+/// Another one that the image names, in a test of the jobs.
+const OTHER: &str = "market";
 const EDITOR: &str = "org.example.Editor";
 
 /// Everything the tests make, in one folder that goes when they end.
@@ -683,12 +685,13 @@ fn pull(apps: &Apps, ask: &Ask) -> Result<Vec<Part>, (Reason, Option<TooOld>)> {
     halves::pull(apps, ask, &|_| {})
 }
 
-/// A first half that must be over soon, and the sources it said it asks.
+/// A first half that must be over soon, and the sources it said it asks: an
+/// empty name once it asks none any more.
 fn soon(apps: &Apps, ask: &Ask) -> (Result<Vec<Part>, Reason>, Vec<String>) {
     let (apps, ask, (say, heard)) = (apps.clone(), ask.clone(), mpsc::channel());
     std::thread::spawn(move || {
         let asks = Mutex::new(Vec::new());
-        let result = halves::pull(&apps, &ask, &|word| if let Word::Asks(name) = word { asks.lock().unwrap().push(name.clone()) });
+        let result = halves::pull(&apps, &ask, &|word| if let Word::Asks(name) = word { asks.lock().unwrap().push(name.clone().unwrap_or_default()) });
         say.send((result.map_err(|(reason, _)| reason), asks.into_inner().unwrap()))
     });
     heard.recv_timeout(Duration::from_secs(20)).expect("it waits for a source that is silent")
@@ -699,6 +702,7 @@ const NOTHING_NEW: Word = Word::Placed { changed: false, restart: false };
 const GONE: Word = Word::Removed { is_gone: true };
 
 /// Both halves.
+#[track_caller]
 fn change(apps: &Apps, ask: &Ask) {
     let parts = pull(apps, ask).unwrap();
     assert_eq!(halves::place(apps, &parts), Ok(PLACED));
@@ -842,6 +846,21 @@ flatpak build-export --runtime --files=files repo org.example.Next 1; app org.ex
     assert_eq!((parts.unwrap().iter().map(|p| p.piece.contains("/org.example.Editor/")).collect::<Vec<_>>(), asks.len()), (vec![true], 0));
 }
 
+// Flatpak looks for a runtime that is gone also when the app has nothing new.
+#[test]
+fn an_update_brings_back_a_runtime_from_the_apps_own_source() {
+    let address = serve(base().join("repo"));
+    let apps = account(&format!("{address}/ok"));
+    change(&apps, &asked(&apps, EDITOR));
+    add_source(&apps, "another", &format!("{address}/hang"));
+    let update = Ask::Update { id: EDITOR.into(), installations: None };
+    assert_eq!(soon(&apps, &update), (Ok(vec![]), vec![]));
+    sh(&apps.account, "flatpak uninstall --user -y --noninteractive --force-remove org.example.Platform");
+    let (parts, asks) = soon(&apps, &update);
+    let parts = parts.unwrap();
+    assert!(parts.iter().any(|p| p.piece.contains("/org.example.Platform/") && p.source == SOURCE) && asks.is_empty(), "{parts:?} {asks:?}");
+}
+
 #[test]
 fn a_job_says_which_other_source_it_asks() {
     // The app alone in its source: the runtime is in others.
@@ -859,10 +878,38 @@ fn a_job_says_which_other_source_it_asks() {
 
     let (parts, asks) = soon(&with(&[("down", "broken"), ("good", "ok")]), &install);
     let from: BTreeSet<(bool, String)> = parts.unwrap().into_iter().map(|p| (p.piece.starts_with("app/"), p.source)).collect();
-    assert_eq!((from, asks), ([(true, SOURCE.into()), (false, "good".into())].into(), vec!["down".to_string(), "good".into()]));
+    assert_eq!((from, asks), ([(true, SOURCE.into()), (false, "good".into())].into(), vec!["down".to_string(), "good".into(), "".into()]));
     // As in Look: one that does not answer may have had it.
-    assert_eq!(soon(&with(&[("down", "broken")]), &install), (Err(Reason::SourceDown), vec!["down".into()]));
-    assert_eq!(soon(&with(&[]), &install), (Err(Reason::NoRuntime), vec![]));
+    assert_eq!(soon(&with(&[("down", "broken")]), &install), (Err(Reason::SourceDown), vec!["down".into(), "".into()]));
+    assert_eq!(soon(&with(&[]), &install), (Err(Reason::NoRuntime), vec!["".into()]));
+
+    // A terminal installs the runtime while the first half asks around: from
+    // the source that it finds, or from another one.
+    for from in ["good", "also"] {
+        let apps = with(&[("good", "ok"), ("also", "ok")]);
+        let meanwhile = |word: &Word| {
+            if *word == Word::Asks(None) {
+                sh(&apps.account, &format!("flatpak install --user -y --noninteractive {from} org.example.Platform"));
+            }
+        };
+        let parts = halves::pull(&apps, &install, &meanwhile).unwrap();
+        assert!(parts.iter().any(|p| p.piece.contains("/org.example.Editor/")) && installed(&apps).contains(PLATFORM), "{from}: {parts:?}");
+        assert_eq!(halves::place(&apps, &parts), Ok(PLACED), "{from}");
+    }
+}
+
+#[test]
+fn nothing_comes_under_an_id_that_is_kept() {
+    let mut apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    apps.reserved = fresh("reserved").join("list");
+    std::fs::write(&apps.reserved, "rouge-reserved-ids 1\norg.example.Kept\n").unwrap();
+    let install = asked(&apps, EDITOR);
+    assert_eq!(pull(&apps, &install).map(|parts| parts.len()), Ok(4));
+    // The runtime, and what comes with it: the app's own id is free.
+    for (kept, end) in [("org.example.Platform", Reason::Reserved), ("org.example.Platform.Extra", Reason::Reserved), ("no name", Reason::Failed)] {
+        std::fs::write(&apps.reserved, format!("rouge-reserved-ids 1\n{kept}\n")).unwrap();
+        assert_eq!(pull(&apps, &install), Err((end, None)), "{kept}");
+    }
 }
 
 #[test]
@@ -1082,16 +1129,43 @@ mkdir -p {two}.Locale/files/de; echo Hallo > {two}.Locale/files/de/x; printf '[R
 flatpak build-export --runtime --files=files repo {two}.Locale stable"#));
     change(&apps, &asked(&apps, two));
     let has_update = || apps.list().unwrap().apps.into_iter().map(|a| a.update).collect::<Vec<_>>();
-    // Each of the two jobs brings both: the app's own, and that of what apps share.
     let its = Ask::Update { id: two.into(), installations: None };
-    for (all, now, first, then) in [("en;de;eo", vec!["/de", "/en", "/eo"], &its, &Ask::Shared), ("de;tlh", vec!["/de", "/en", "/eo", "/tlh"], &Ask::Shared, &its), ("", vec![], &its, &Ask::Shared)] {
+    let strings = |all: &[&str]| all.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+    for (all, now) in [("en;de;eo", vec!["/de", "/en", "/eo"]), ("de;tlh", vec!["/de", "/en", "/eo", "/tlh"])] {
         assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![], false)), vec![Ok(false); 2]), "before {all}");
         languages(all);
         assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![(two.into(), SOURCE.into())], true)), vec![Ok(false), Ok(true)]), "{all}");
-        change(&apps, first);
-        assert_eq!((paths(PLATFORM), paths(two)), (now.iter().map(|p| p.to_string()).collect(), now.iter().map(|p| p.to_string()).collect()), "{all}");
-        assert_eq!(pull(&apps, then), Ok(vec![]), "{all}");
+        // The app's own is of its own job alone, which can be cancelled.
+        let before = paths(two);
+        change(&apps, &Ask::Shared);
+        assert_eq!((paths(PLATFORM), paths(two)), (strings(&now), before), "{all}");
+        change(&apps, &its);
+        assert_eq!(paths(two), strings(&now), "{all}");
+        assert_eq!((pull(&apps, &its), pull(&apps, &Ask::Shared)), (Ok(vec![]), Ok(vec![])), "{all}");
     }
+
+    // A build that no longer declares its translation leaves it here.
+    publish(&source.join("repo"), &format!("app {two} org.example.Platform 2"));
+    apps.ask_all(&|| {}).unwrap();
+    change(&apps, &its);
+    languages("fr");
+    assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![(two.into(), SOURCE.into())], true)), vec![Ok(false), Ok(true)]));
+    change(&apps, &its);
+    assert!(paths(two).contains(&"/fr".to_string()), "{:?}", paths(two));
+    assert_eq!(has_update(), vec![Ok(false); 2]);
+
+    // When the languages cannot be read, another build still shows.
+    let account = apps.in_account().unwrap();
+    for i in &account {
+        let more = |commit: &str| crate::apps::has_more(i, Some(&commit.into()), None);
+        assert_eq!((more("0f"), more(&i.commit)), (Ok(true), if i.is_translation() { Err("not-known") } else { Ok(false) }), "{}", i.piece);
+    }
+    assert!(account.iter().any(|i| i.is_translation()));
+
+    // All of them.
+    languages("");
+    change(&apps, &its);
+    assert_eq!((paths(PLATFORM), paths(two)), (vec![], vec![]));
     assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![], false)), vec![Ok(false); 2]));
 }
 
@@ -1290,7 +1364,9 @@ if grep -q Newer; then sleep 1; echo '{{"Newer":{{"apps":{newer},"is_shared":fal
     let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
     let mut apps = Apps::of_account(root().join("none"), root().join("none"));
     apps.folders = Folders { ours: root().join("none"), others: fresh("others") };
-    std::fs::write(apps.folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\n").unwrap();
+    for name in [SOURCE, OTHER] {
+        std::fs::write(apps.folders.others.join(format!("{name}.flatpakrepo")), "[Flatpak Repo]\n").unwrap();
+    }
     let worker = Arc::new(Worker { program, apps, one: limit, refresh: limit });
     let (bus, errands) = (fresh("bus").join("bus"), Arc::new(Mutex::new(Vec::new())));
     let (listener, noted) = (UnixListener::bind(&bus).unwrap(), errands.clone());
@@ -1418,17 +1494,29 @@ fn a_job_waits_for_another_source_only_while_it_prepares() {
     let job = jobs.ask(install_of("A"), By::Person).unwrap();
     until(&jobs, &job, |s| *s == JobStep::Preparing);
     let row = || jobs.list().jobs.into_iter().find(|j| j.job == job).unwrap();
+    let waits_for = |name: Option<&str>| {
+        let end = Instant::now() + Duration::from_secs(10);
+        while row().waits_for.as_deref() != name && Instant::now() < end {
+            jobs.wait(Duration::from_millis(50));
+        }
+        assert_eq!((row().waits_for.as_deref(), row().step), (name, JobStep::Preparing));
+    };
+    let asks = |name: Option<&str>| say.send(Word::Asks(name.map(String::from))).unwrap();
     // The first half has read what a source sent: a name that is none is not
-    // given on.
+    // given on, nor is the app's own source.
     for name in ["nobody", SOURCE] {
-        assert_eq!(row().waits_for, None);
-        say.send(Word::Asks(name.into())).unwrap();
+        asks(Some(OTHER));
+        waits_for(Some(OTHER));
+        asks(Some(name));
+        waits_for(None);
     }
-    let end = Instant::now() + Duration::from_secs(10);
-    while row().waits_for.is_none() && Instant::now() < end {
-        jobs.wait(Duration::from_millis(50));
-    }
-    assert_eq!((row().waits_for.as_deref(), row().step), (Some(SOURCE), JobStep::Preparing));
+    // It answered, and nothing has come yet.
+    asks(Some(OTHER));
+    waits_for(Some(OTHER));
+    asks(None);
+    waits_for(None);
+    asks(Some(OTHER));
+    waits_for(Some(OTHER));
     say.send(Word::Came(1)).unwrap();
     assert_eq!(until(&jobs, &job, |s| matches!(s, JobStep::Downloading { .. })).waits_for, None);
     say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
@@ -1443,7 +1531,7 @@ fn a_download_of_the_services_own_makes_way() {
     let all = jobs.ask(Ask::All, By::Itself).unwrap();
     let parts = parts_of(&jobs, &all);
     let (a, b) = (&parts[0], &parts[1]);
-    say.send(Word::Asks(SOURCE.into())).unwrap();
+    say.send(Word::Asks(Some(OTHER.into()))).unwrap();
     say.send(Word::Came(40)).unwrap();
     until(&jobs, a, |s| *s == JobStep::Downloading { percent: 40 });
 

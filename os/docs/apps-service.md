@@ -19,7 +19,7 @@ The others change one, or are about those that do. They are in [Installing, upda
 | --- | --- | --- |
 | `Install(id, source, commit)` | installs an app, the build that `Look` showed, with what it needs | a job |
 | `Update(id, installations?)` | puts the source's newest build in place, for every branch that is installed | a job |
-| `UpdateAll()` | asks every source, then updates everything that has something to fetch | a job |
+| `UpdateAll()` | asks the sources that something here came from, then updates everything that has something to fetch | a job |
 | `Remove(id, installations)` | removes the app from the account, every branch of it, and never its data | a job |
 | `Cancel(job)` | stops a job | nothing more |
 | `Watch()` | every job, as it changes | the list, again and again |
@@ -130,7 +130,7 @@ It reads only what is on the machine, so it also answers offline.
 | `not-offered` | the source no longer has the app |
 | `unknown-source` | the app's source is not one of `sources` |
 | `source-off` | the app's source is turned off or removed in this account |
-| `not-known` | the source has another build, and the service cannot tell whether it is newer |
+| `not-known` | the source has another build, and the service cannot tell whether it is newer; or the person's languages cannot be read, and the app has a translation |
 
 For an app with `in_image: true`, `update` is true only when the source has something **newer** than the copy that runs. Another build is not enough. The store compares no versions itself.
 
@@ -416,7 +416,7 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `InImage` | Look, Install, Update, Remove | the system carries the app, whichever copy runs. It is never installed anew: a newer build is an update, and `List` says if there is one. Update, Remove: the account has no copy of its own | |
 | `NoCatalogue` | Refresh | the source answers, but publishes no catalogue. `Look` still works for its apps, without a name | |
 | `NoRoom` | Refresh, SetUpdates, a job | the disk is full | |
-| `Reserved` | Install | the id is kept for the system's own apps | |
+| `Reserved` | Install, a job | the id is kept for the system's own apps; from a job, also that of a part the app would bring | |
 | `AlreadyInstalled` | Install | from this source | |
 | `OtherSource` | Install | installed from another source | "remove it first" |
 | `NotInstalled` | Update, Remove | the account does not have the app | |

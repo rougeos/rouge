@@ -39,7 +39,7 @@ struct Entry {
     source: Option<String>,
     by: By,
     step: JobStep,
-    /// Another source that its first half waits for.
+    /// Another source that its first half asks now.
     waits_for: Option<String>,
     /// The `UpdateAll` that it is part of.
     parent: Option<String>,
@@ -568,8 +568,8 @@ impl Jobs {
                     let before = if let JobStep::Downloading { percent } = entry.step { percent } else { 0 };
                     entry.step = JobStep::Downloading { percent: before.max(*percent) };
                 }
-                // Said to every caller, so only what is one.
-                (Word::Asks(name), Some(entry)) if sources.iter().any(|s| s.name == *name) => entry.waits_for = Some(name.clone()),
+                // Said to every caller, so only what is one, and another.
+                (Word::Asks(name), Some(entry)) => entry.waits_for = name.clone().filter(|n| Some(n) != entry.source.as_ref() && sources.iter().any(|s| s.name == *n)),
                 _ => {}
             }
             self.tell(board);

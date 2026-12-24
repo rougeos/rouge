@@ -391,10 +391,14 @@ impl Installed {
         self.paths.is_empty() || !paths.is_empty() && paths.iter().all(|p| self.paths.contains(p))
     }
 
+    pub fn is_translation(&self) -> bool {
+        self.piece.kind == Kind::Runtime && self.piece.id.ends_with(TRANSLATION)
+    }
+
     /// Whether it is a translation without one of these languages: then its
     /// update takes that language too, as the same build.
     pub fn lacks(&self, languages: &[String]) -> bool {
-        self.piece.kind == Kind::Runtime && self.piece.id.ends_with(TRANSLATION) && !self.has(languages)
+        self.is_translation() && !self.has(languages)
     }
 
     /// Whether it is the translation of this app.
