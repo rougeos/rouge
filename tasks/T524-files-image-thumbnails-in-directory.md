@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T08:21Z
+updated: 2026-12-24T08:28Z
 blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -230,3 +230,4 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T20:47Z T1030 tested 2,000 entries with 20 on screen and a separate Quick Look selection. Three natural runs accepted 36,420 thumbnails and 192 foreground images. Live pixel samples peaked at 21.584 MiB before drawing.
   - Leave a published thumbnail available to Quick Look after its row scrolls away. The controlled trial measured native image handles with generated pixels. Integrated renderer and GPU retention are still unknown.
 - 2026-12-24T08:21Z The app folder mapping in T756 and T757 has landed. T1336 checks the two launch environments against it with generated accounts. T939 still controls retention. Real thumbnail storage remains in memory.
+- 2026-12-24T08:28Z In T1336 I replayed 32 generated visits using Kit’s current folder mapping. The trial used each app’s cache alone, stayed in memory if it could not use that cache and discarded a hit after a concurrent replacement. T939 still covers retention and size. No persistent writes in the app.
