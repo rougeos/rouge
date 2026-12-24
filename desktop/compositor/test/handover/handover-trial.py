@@ -470,8 +470,9 @@ def absent(opts):
         say(f"\nA start with no card, which {then}")
         put(enabled, "0")
         out("udevadm", "settle")
-        if glob.glob("/dev/dri/card*"):
-            say("   NOT TRIED: there is another card")
+        others = glob.glob("/dev/dri/card*")
+        if others:
+            say(f"   NOT TRIED: there is another card, {', '.join(others)}")
             put(enabled, "1")
             failed += 1
             continue
