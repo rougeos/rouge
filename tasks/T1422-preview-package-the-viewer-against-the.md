@@ -5,7 +5,7 @@ status: queued
 owner: Preview image agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:43Z
+updated: 2026-12-24T11:44Z
 parent: T103
 ---
 
@@ -19,3 +19,8 @@ Keep it private to the trial. Do not register Preview as a default, add an OS el
 
 - [ ] Verify the actual framework branch and interface from the build or image. Use the matching Kit package command on the T1417 app, for both target labels. Compare the declarations, modes and payloads to the first trial and identify any difference.
 - [ ] Give OS and Kit a reproducible handoff with exact input and output revisions, including what is needed to launch the package. Keep a packaging check distinct from a stock runtime or installed launch.
+
+## Log
+
+- 2026-12-24T11:44Z Read app_repo_ref from both image jobs in 51564225700 at 0f501fc3e. The workflow prints the checked-out refs.txt. Each Kit extension uses 076c9059fbde-26.08. The arm64 commit begins 3ff4d292b641 and x86_64 begins da9b76acaa19.
+  - Use the framework.json that delivery/framework.bst provides to package apps. The shorter file the guest test creates for itself has different fields.
