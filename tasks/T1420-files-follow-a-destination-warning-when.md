@@ -1,11 +1,11 @@
 ---
 id: T1420
 title: Files — Follow a destination warning when the last browser closes
-status: queued
+status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:38Z
+updated: 2026-12-24T11:39Z
 parent: T797
 ---
 
@@ -17,3 +17,7 @@ The real queue already records a destination that needs checking. Follow that re
 
 - [ ] Trace one mixed group of copies and moves, an item shown separately and the last active transfer finishing. Include a warning that arrives after the browser closes, Rejoin and explicit dismissal.
 - [ ] Separate what runs today from the design and from the missing connection. Report a minimal example and the smallest change if needed. Do not change the design or run visual checks.
+
+## Log
+
+- 2026-12-24T11:39Z started

@@ -7,9 +7,9 @@ Start with the parts that other apps need to work. A risk of losing a document t
 1. **Make Open and Save work across apps.** Files already browses Home. Connect its chooser (T659) to the system route (T935) after design review. Check links (T943), confirmation while a window is appearing (T948) and Quick Look for the selection (T650). Test with a second installed app. T929 asks how to handle a file changed before access arrives. T1082 covers documents at risk when an app saves to a temporary Home through its own dialog.
    - T1412 checks an open dialog after another window moves its folder. Keep the draft and confirm only the folder the person chose.
    - T1414 follows a newly created folder in Save only while it is still the one the person made.
-2. **Prove the app lifecycle on the image.** Prioritize installation and management across Store, Settings and Files (T118). The installed read-only check passed on both architectures (T1330). Next run Install, Update and Remove in a disposable account (T1349, OS T1335). Compare what starts, what remains on disk and what each app reports. Keep the five apps below moving together while designs are under review.
-   - T1415 checks Install, Update and Remove on arm64. The accounts job in the shared build covers x86_64.
-   - T1418 follows a sample the app saves through Update, Remove App Only and installation from the same source. Compare the program list with what the app can reopen.
+2. **Prove the app lifecycle on the image.** Prioritize installation and management across Store, Settings and Files (T118). The installed read-only check (T1330) and the Store controller’s Install, Update and Remove trial (T1349, OS T1335) passed on both architectures. Compare what starts, what remains on disk and what each app reports. Keep the five apps below moving together while designs are under review.
+   - T1415 covered a fresh arm64 guest. The accounts job covered x86_64. Check the Store window separately.
+   - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.
 3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
@@ -46,7 +46,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 - T1373 covers Trash, Put Back, conflicting moves, window placement and removal questions (T1355, T1361, T1362, T1367, T1368).
 - T1408 is on hold. Beyond the T1367 checks, existing screens still need review for window placement and right-to-left names.
-- T1388 follows with Store returns, search and artwork (T1375, T1385, T1387), interrupted destination choices (T1381), on-demand Files details (T1391 with T1400), and independent disk and app readings (T1384, T1395). Include T1384 when the Kit reader is available.
+- T1388 follows with Store returns, search and artwork (T1375, T1385, T1387), interrupted destination choices (T1381), on-demand Files details (T1391 with T1400), and independent disk and app readings (T1384, T1395). Check the destinations of completed transfers (T1409, T1411) and the new folder in Save (T1414) in the same run. Include T1384 when the Kit reader is available.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
 
 ## Later work

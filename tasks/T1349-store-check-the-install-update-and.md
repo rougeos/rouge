@@ -1,12 +1,11 @@
 ---
 id: T1349
 title: Store — Check the install, update and removal controllers in the disposable image test
-status: in-progress
+status: done
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:33Z
-blocked: The reviewed controller test is ready for OS T1335. The disposable guest must still try it on both architectures.
+updated: 2026-12-24T11:40Z
 parent: T851
 ---
 
@@ -19,7 +18,7 @@ Prepare a reproducible offline rehearsal first. Arrange the two builds and verif
 ## Done when
 
 - [x] From the ninth build reproduce one Install, one Update and one Remove with generated F14 replies and the actual controller. Check the intended build, installation identities, results and fresh inventory. Refuse a wrong source, app, build, stale job, incomplete evidence or timeout before treating the trial as successful.
-- [ ] Agree on an isolated guest entry point and its build inputs with OS. Repeat the offline checks, review the exact code and hand off the bounded test for the disposable image only. Report the actual architectures and results separately from the service test and any window checks.
+- [x] Agree on an isolated guest entry point and its build inputs with OS. Repeat the offline checks, review the exact code and hand off the bounded test for the disposable image only. Report the actual architectures and results separately from the service test and any window checks.
 
 ## Log
 
@@ -47,3 +46,14 @@ Prepare a reproducible offline rehearsal first. Arrange the two builds and verif
 - 2026-12-24T11:17Z Both images built in 51564225700. Job 159396236487 runs accounts O and FP on x86_64. F14 checks the Store in FP. T1415 covers the separate arm64 result. The guest driver at 0f501fc3e includes the 48 lines absent from main.
 - 2026-12-24T11:30Z T1415 passed on the arm64 TEST image from run 51564225700. The 230,751-byte controller matched the rebuild from 076c9059f. The test app printed build 1. Install, Update and Remove reported three jobs. Both inventories ended empty, with no fallback uninstall. The Store window and x86_64 remain separate.
 - 2026-12-24T11:33Z The x86_64 accounts O job was in its test step at 11:31 UTC. Its normal duration is 24.4 minutes from about 11:14. Follow up once at 11:48 if there is still no result.
+- 2026-12-24T11:40Z unblocked
+- 2026-12-24T11:40Z I checked 51564225700 on 0f501fc3e. The x86_64 accounts job 159396236487 passed F14 at 11:36 UTC. All 61 checks ran and none failed. The printed detail stops at 14,000 characters.
+  - The driver requires the first build to start, a matching receipt for three jobs and an empty app lookup before fallback cleanup. The Store tree at the guest pin 076c9059f matches main.
+- 2026-12-24T11:40Z checked: Agree on an isolated guest entry point and its build inputs with OS. Repeat the offline checks, review the exact code and hand off the bounded test for the disposable image only. Report the actual architectures and results separately from the service test and any window checks.
+- 2026-12-24T11:40Z done
+
+## Result
+
+The Store controller test landed in 246585f2b. It installed the first build, updated to the second and removed the app on both architectures. T1415 covered a fresh arm64 guest and F14 covered x86_64.
+
+OS T1335 owns landing the guest driver. No Store window or production account was involved.
