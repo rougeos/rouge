@@ -20,6 +20,10 @@ build() { # build NAME: the compositor from the sources as they are now
 }
 cp "$udev" "$out/../udev.rs.new"
 build new
+git fetch -q --depth 20 origin kit/t1511-card-gone
+git -C "$top" show "$BASE:desktop/compositor/src/udev.rs" >"$udev" || say "NO OLD udev.rs"
+build old
+cp "$out/../udev.rs.new" "$udev"
 cd "$top"
 
 sudo modprobe vkms create_default_dev=0 || sudo modprobe vkms || say "NO VKMS"
