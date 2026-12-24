@@ -8,6 +8,7 @@
 //     fit, and nothing beside them; the middle of its ink is the icon's;
 //   - the sides, the bottom and the top of a calendar and a folder, outline and filled, fill whole
 //     pixels: along a line across them every pixel is the ink's or the paper's;
+//   - a server's two lights, which are dots a pixel wide, are drawn, in full ink;
 //   - an outline with no straight stem (a circle, a star, a check, an x) is drawn as without the fit,
 //     pixel for pixel.
 // At any other scale both pictures are the same, pixel for pixel, light and dark. The exit status is
@@ -71,6 +72,11 @@ if (scale !== 1) {
         check(`icon-fit.whole.${size}.${icon}.${across}`, !soft.length && inked >= 2, line.map((c) => (c < 0.03 ? "." : c > 0.97 ? "#" : percent(c))).join(" "));
       }
     }
+
+    // The lights are at 6, 6 and 6, 18 of the drawing's 24 units.
+    const server = read(fitted, `fit-${size}-server`, size), left = Math.floor(size / 4);
+    const lights = [left, size - 1 - left].map((y) => Math.max(...[-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => server[y + dy][left + dx]))));
+    check(`icon-fit.dots.${size}.server`, lights.every((c) => c > 0.7), `the darkest pixel of each light ${lights.map(percent).join(" and ")}`);
 
     for (const icon of ["circle", "star", "check", "x", "chevron-right"]) {
       const [now, before] = [fitted, plain].map((pic) => read(pic, `fit-${size}-${icon}`, size));

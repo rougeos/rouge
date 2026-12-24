@@ -25,6 +25,11 @@ const MAX_DRAWINGS: usize = 4096;
 /// drawings' SVG files (kit/design/icons/overrides) show it as the same `opacity`.
 const FAINT: f32 = 0.3;
 
+/// How a fitted stroke of one pixel is written. Rune draws a stroke up to 1 + 1/256 of a pixel wide
+/// as a hairline: soft along a curve, and a dot (a line with no length) not at all. Just past
+/// that it covers its pixels, and the rest is less than one level of 255.
+const ONE_PIXEL: f64 = 1.004;
+
 thread_local! {
     static DRAWINGS: RefCell<HashMap<(Glyph, u32, bool), OwnedIcon>> = RefCell::new(HashMap::new());
 }
@@ -77,7 +82,7 @@ pub fn drawing(g: &Glyph, stroke: f32, filled: bool) -> OwnedIcon {
             let g = g.clone();
             OwnedIcon::from_parts_fitted("glyph", view, body, move |size| {
                 let path = |l: &Layer| match l.stroke {
-                    Some(width) => stroked_path(&l.path, width),
+                    Some(width) => stroked_path(&l.path, if width == 1.0 { ONE_PIXEL } else { width }),
                     None => filled_path(&l.path, 1.0),
                 };
                 Some(icon_fit::fit(&g, size, stroke, filled)?.iter().map(path).collect())

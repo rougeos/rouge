@@ -2,7 +2,7 @@
 set -u
 bad=0; F=$KIT_JOB_FILES; mkdir -p "$F"
 step() { echo "== $1"; shift; local s=$SECONDS; "$@"; local r=$?; echo "exit $r, $((SECONDS - s)) s"; [ $r = 0 ] || bad=1; return $r; }
-step "the rule's tests" cargo test -q -p kit-core --test icon_fit
+step "the rule's tests" cargo test -q -p kit-core --test icon_fit || cargo check -q -p kit-core > /dev/null 2>&1 || exit 1
 node --experimental-strip-types tests/t041/model.mjs cases > /tmp/cases.tsv 2>/dev/null
 cargo build -q --release -p kit-core --example icon_fit_dump && D=target/release/examples/icon_fit_dump
 $D < /tmp/cases.tsv > /tmp/core.txt; step "the rule against the mended model" env MODEL=./icon-fit-mended.ts node --experimental-strip-types --no-warnings tests/t041/model.mjs compare /tmp/core.txt

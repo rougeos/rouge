@@ -315,14 +315,16 @@ fn number(path: &mut String, v: f64) {
 /// outside in, and no further than the answer: most glyphs mirror neither way.
 fn mirrored(subpaths: &[Subpath], size: usize, width: f64) -> [bool; 2] {
     let ink = Ink::new(subpaths, size, width);
-    let same = |a: &mut dyn Iterator<Item = (u32, u32)>| a.all(|(a, b)| a.abs_diff(b) <= 1);
+    fn same((a, b): (&u32, &u32)) -> bool {
+        a.abs_diff(*b) <= 1
+    }
     let mut is_mirrored = [true; 2];
     for y in 0..size.div_ceil(2) {
         let rows = [ink.row(y), ink.row(size - 1 - y)];
         for row in &rows {
-            is_mirrored[0] = is_mirrored[0] && same(&mut row.iter().copied().zip(row.iter().rev().copied()));
+            is_mirrored[0] = is_mirrored[0] && row.iter().zip(row.iter().rev()).all(same);
         }
-        is_mirrored[1] = is_mirrored[1] && same(&mut rows[0].iter().copied().zip(rows[1].iter().copied()));
+        is_mirrored[1] = is_mirrored[1] && rows[0].iter().zip(&rows[1]).all(same);
         if is_mirrored == [false; 2] {
             break;
         }
@@ -371,7 +373,7 @@ impl Ink {
             if self.radius > 0.0 { self.stroked(y, cover) } else { self.filled(y, cover) }
             for (x, covered) in covered.iter_mut().enumerate() {
                 let at = x * SAMPLES;
-                *covered += (bits[at / 64] >> (at % 64) & ((1 << SAMPLES) - 1)).count_ones();
+                *covered += ((bits[at / 64] >> (at % 64)) & ((1 << SAMPLES) - 1)).count_ones();
             }
         }
         covered
