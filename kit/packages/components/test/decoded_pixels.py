@@ -55,8 +55,8 @@ KEPT = 2 * MIB
 SMALL_OBJECTS = 1024
 # What may be in use after 2,000 of them are gone, by the same count: 0.33 to 0.44 MiB in 60 turns.
 # Their pixels are 7.8 MiB, so one kept in ten is seen. The process's own memory is no measure of so
-# little: a pool that is touched may hold a whole huge page, so it goes up by 2 MiB at a time with
-# nothing kept.
+# little: with two pools, as an app is started, it was 0 to 5.4 MiB higher with nothing kept, and with
+# the C library's own number 0.4 to 0.7 (20 turns). A pool that is touched may hold a whole huge page.
 SMALL_KEPT = 1 * MIB
 
 

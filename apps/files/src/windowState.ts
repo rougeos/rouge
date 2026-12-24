@@ -257,7 +257,10 @@ export class FilesWindows {
       };
       void remember().catch(() => { /* Keeping the marker cannot restore a selection. */ });
     };
-    const beginEdit = () => {
+    // Start before the naming prompt. Dismissal cancels even the initial read.
+    const beginEdit = <Status extends "confirmed" | "changed" | "unverified">(
+      prepare: (signal: AbortSignal) => Promise<(name: string) => Promise<Status>>,
+    ) => {
       if (finished) throw new Error("Files window no longer open");
       stopFollowing();
       const operation = { row: this.db.current(entry)[0], controller: new AbortController() };
@@ -276,7 +279,35 @@ export class FilesWindows {
           return "notSaved";
         }
       };
-      return { signal: operation.controller.signal, cancel, select };
+      const { signal } = operation.controller;
+      const prepared = prepare(signal);
+      const ready = prepared.then(() => {});
+      // The editor can close without awaiting the initial read.
+      void ready.catch(cancel);
+      let submitting = false;
+      return {
+        ready,
+        cancel,
+        // Only a rejection means nothing was written. A changed or unverified
+        // destination is final and must not receive a new selection.
+        async confirm(name: string) {
+          if (submitting) throw Object.assign(new Error(), { code: "ESTALE" });
+          submitting = true;
+          try {
+            const apply = await prepared;
+            if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
+            const status = await apply(name);
+            return status === "confirmed" ? select(name) : status;
+          } catch (error) {
+            // A corrected name uses the original capture, never a new one.
+            const code = (error as NodeJS.ErrnoException).code;
+            if (code === "EEXIST" || code === "EINVAL" || code === "ENAMETOOLONG") submitting = false;
+            throw error;
+          } finally {
+            if (submitting) cancel();
+          }
+        },
+      };
     };
     return {
       restored: restore(pending.signal),
@@ -310,53 +341,15 @@ export class FilesWindows {
             [hidden, key, hidden]);
         },
       },
-      edit: async (cache: Pick<FolderCache, "createFolder">, change: { kind: "createFolder"; name: string }) => {
-        if (change.kind !== "createFolder") throw new TypeError("Expected a folder creation");
-        const { name } = change;
-        const operation = beginEdit();
-        try {
-          await cache.createFolder(get().path, name);
-          return operation.select(name);
-        } finally {
-          operation.cancel();
-        }
+      beginCreateFolder: (cache: Pick<FolderCache, "prepareCreateFolder">, shown: FolderSnapshot) => {
+        return beginEdit(signal => cache.prepareCreateFolder(get().path, shown, signal));
       },
-      // Start when editing begins, before any confirmation or naming prompt.
-      // The editor calls cancel on dismissal, even during the identity read.
       beginRename: (cache: Pick<FolderCache, "prepareRename">, shown: FolderSnapshot, key: string) => {
         const { path, selected } = get();
         if (selected.length !== 1 || selected[0] !== key) {
           throw Object.assign(new Error("Selection changed"), { code: "ESTALE" });
         }
-        const { signal, cancel, select } = beginEdit();
-        const prepared = cache.prepareRename(path, key, shown, signal);
-        const ready = prepared.then(() => {});
-        // The editor can close without awaiting the initial read.
-        void ready.catch(cancel);
-        let submitting = false;
-        return {
-          ready,
-          cancel,
-          // Only a rejection means nothing moved. A changed or unverified
-          // destination is final and must not receive a new selection.
-          async confirm(name: string) {
-            if (submitting) throw Object.assign(new Error(), { code: "ESTALE" });
-            submitting = true;
-            try {
-              const rename = await prepared;
-              if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
-              const status = await rename(name);
-              return status === "confirmed" ? select(name) : status;
-            } catch (error) {
-              // A corrected name uses the original capture, never a new one.
-              const code = (error as NodeJS.ErrnoException).code;
-              if (code === "EEXIST" || code === "EINVAL" || code === "ENAMETOOLONG") submitting = false;
-              throw error;
-            } finally {
-              if (submitting) cancel();
-            }
-          },
-        };
+        return beginEdit(signal => cache.prepareRename(path, key, shown, signal));
       },
       finish: (reason: ClosingReason) => {
         if (finished) {

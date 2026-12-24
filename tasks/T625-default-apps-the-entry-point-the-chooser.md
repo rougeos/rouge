@@ -5,7 +5,8 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:32Z
+updated: 2026-12-24T01:22Z
+blocked: the owner's answer on the chooser's look, in T644's thread (iteration 4); the portal's chooser backend waits for the kit coordinator's word. Nothing else of T625 is open
 ---
 
 ## Goal
@@ -304,3 +305,5 @@ Lean: 1
   - The names of kinds of file are there with their translations (59 languages for a PDF).
   - An installed app's entry is a link of the form the bound on one app's entries goes by.
   - Not tried: Settings or Files showing them on the image itself.
+- 2026-12-24T01:12Z blocked: the owner's answer on the chooser's look, in T644's thread (iteration 4); the portal's chooser backend waits for the kit coordinator's word. Nothing else of T625 is open
+- 2026-12-24T01:22Z On the lab PC (image 1.20261223.4324, desktop 829a6291): Files selects a web page's file, and Open does nothing. That version of Files does not have the opening of files in it yet. Tried again after the next pin.

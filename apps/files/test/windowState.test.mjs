@@ -6,7 +6,7 @@ import { link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, sy
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { moveWithoutReplacing } from "@rouge-kit/fs";
+import { identifyEntries, moveWithoutReplacing } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { createElement } from "react";
@@ -581,6 +581,18 @@ test("only the requesting window follows an edit, preserving its latest sort acr
   untouched.finish("quit");
 });
 
+// Let the edit reach the writer before testing how a late success is handled.
+function submitFolder(view, name = "New") {
+  const started = Promise.withResolvers();
+  const editor = view.beginCreateFolder({
+    prepareCreateFolder: async () => async () => {
+      started.resolve();
+      return "confirmed";
+    },
+  }, {});
+  return { started: started.promise, result: editor.confirm(name) };
+}
+
 test("a superseded edit and its late evidence cannot replace a newer proven choice", async t => {
   const db = await LiveDb.open(":memory:");
   t.after(() => db.raw.close());
@@ -593,11 +605,11 @@ test("a superseded edit and its late evidence cannot replace a newer proven choi
     return { parent: token(1), items: [token(2)] };
   };
   const view = windows.open(undefined, observe);
-  const cache = { createFolder: async () => {} };
-  assert.equal(await view.edit(cache, { kind: "createFolder", name: "New" }), "selected");
-  const late = view.edit(cache, { kind: "createFolder", name: "Older" });
+  assert.equal(await submitFolder(view).result, "selected");
+  const late = submitFolder(view, "Older");
+  await late.started;
   view.update({ selected: ["chosen"] });
-  assert.equal(await late, "superseded");
+  assert.equal(await late.result, "superseded");
   assert.equal(calls[0].signal.aborted, true);
   await settled();
   const kept = proof(db, view.key);
@@ -625,27 +637,29 @@ test("a later selection or visit wins even after returning to the same folder an
   const windows = new FilesWindows(db);
   const view = windows.open();
   const before = { path: "work", selected: ["first"], direction: "ascending" };
-  const folder = { kind: "createFolder", name: "New" };
-  const cache = { createFolder: async () => {} };
   view.update(before);
-  const first = view.edit(cache, folder);
+  const first = submitFolder(view);
+  await first.started;
   view.update({ selected: ["second"] });
-  assert.equal(await first, "superseded");
+  assert.equal(await first.result, "superseded");
   assert.deepEqual(view.get().selected, ["second"]);
   view.update(before);
-  const next = view.edit(cache, folder);
+  const next = submitFolder(view);
+  await next.started;
   view.update({ path: "", selected: [] });
   view.update(before);
-  assert.equal(await next, "superseded");
+  assert.equal(await next.result, "superseded");
   assert.deepEqual(view.get(), before);
-  const external = view.edit(cache, folder);
+  const external = submitFolder(view);
+  await external.started;
   windows.save(view.key, { ...before, path: "elsewhere" });
   windows.save(view.key, before);
-  assert.equal(await external, "superseded");
+  assert.equal(await external.result, "superseded");
   assert.deepEqual(view.get(), before);
-  const old = view.edit(cache, folder);
-  const latest = view.edit(cache, { ...folder, name: "Later" });
-  assert.deepEqual(await Promise.all([old, latest]), ["superseded", "selected"]);
+  const old = submitFolder(view);
+  await old.started;
+  const latest = submitFolder(view, "Later");
+  assert.deepEqual(await Promise.all([old.result, latest.result]), ["superseded", "selected"]);
   assert.deepEqual(view.get().selected, ["Later"]);
   view.finish("closed");
 });
@@ -657,6 +671,41 @@ function delayWatches(t) {
   syncBuiltinESMExports();
   t.after(() => { watch.mock.restore(); syncBuiltinESMExports(); });
 }
+
+test("a new folder prompt cannot cross a visit, dismissal, superseding edit or close", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const view = new FilesWindows(db).open();
+  view.update(right);
+  const write = t.mock.fn(assert.fail);
+  const shown = {};
+  const cache = {
+    async prepareCreateFolder(path, listing) {
+      assert.equal(path, right.path);
+      assert.equal(listing, shown);
+      return write;
+    },
+  };
+  const start = () => view.beginCreateFolder(cache, shown);
+  const stale = { code: "ESTALE" };
+  const dismissed = start();
+  dismissed.cancel();
+  await assert.rejects(dismissed.confirm("late"), stale);
+  for (const back of [false, true]) {
+    const edit = start();
+    await edit.ready;
+    view.update({ path: "other" });
+    if (back) view.update(right);
+    await assert.rejects(edit.confirm("late"), stale);
+    view.update(right);
+  }
+  const first = start();
+  const last = start();
+  await assert.rejects(first.confirm("late"), stale);
+  view.finish("closed");
+  await assert.rejects(last.confirm("late"), stale);
+  assert.equal(write.mock.callCount(), 0);
+});
 
 test("a delayed rename belongs to one visit, including cancellation during preparation or the final check", async t => {
   delayWatches(t);
@@ -792,9 +841,9 @@ test("a saved selection survives an unreadable refresh after creating a folder",
   const key = windows.create();
   windows.save(key, right);
   const view = windows.open(key);
-  const createFolder = t.mock.fn(async () => {});
+  const createFolder = t.mock.fn(async () => "confirmed");
   const failure = new Error("selection read failed");
-  const operation = view.edit({ createFolder }, { kind: "createFolder", name: "New" });
+  const operation = view.beginCreateFolder({ prepareCreateFolder: async () => createFolder }, {}).confirm("New");
   t.mock.method(db.raw, "all", () => { throw failure; }, { times: 1 });
   const result = await operation;
   assert.throws(() => view.get(), failure);
@@ -839,8 +888,8 @@ test("revealing the same saved name tells every reader without changing a comple
   const stop = view.subscribe(() => { throw failure; });
   const seen = [];
   view.subscribe(() => seen.push(view.get().selected));
-  const createFolder = t.mock.fn(async () => {});
-  assert.equal(await view.edit({ createFolder }, { kind: "createFolder", name: "second" }), "selected");
+  const createFolder = t.mock.fn(async () => "confirmed");
+  assert.equal(await view.beginCreateFolder({ prepareCreateFolder: async () => createFolder }, {}).confirm("second"), "selected");
   assert.equal(createFolder.mock.callCount(), 1);
   assert.deepEqual(seen, [["second"]]);
   stop();
@@ -856,21 +905,20 @@ test("closing or ending a window during an edit cannot revive it or write to a r
   const db = await LiveDb.open(":memory:");
   t.after(() => db.raw.close());
   const windows = new FilesWindows(db);
-  const cache = { createFolder: t.mock.fn(async () => {}) };
-  const edit = { kind: "createFolder", name: "New" };
   const first = windows.open();
-  const closing = first.edit(cache, edit);
+  const closing = submitFolder(first);
+  await closing.started;
   first.finish("closed");
-  assert.equal(await closing, "superseded");
+  assert.equal(await closing.result, "superseded");
   assert.deepEqual(windows.keys(), []);
-  await assert.rejects(first.edit(cache, edit), /no longer open/);
-  assert.equal(cache.createFolder.mock.callCount(), 1);
+  assert.throws(() => submitFolder(first), /no longer open/);
   const quitting = windows.open();
-  const ending = quitting.edit(cache, edit);
+  const ending = submitFolder(quitting);
+  await ending.started;
   quitting.finish("ended");
   const restored = windows.open(quitting.key);
   restored.update(right);
-  assert.equal(await ending, "superseded");
+  assert.equal(await ending.result, "superseded");
   assert.deepEqual(restored.get(), right);
   restored.finish("closed");
 });
@@ -884,7 +932,9 @@ test("a failed selection write after creating a folder is separate from a collis
   const view = windows.open();
   const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "creation-"));
   await writeFile(join(home, "note"), "original");
-  const cache = new FolderCache(home);
+  const cache = new FolderCache(home, async () => ({
+    directory: { kind: "identified", identity: token(1) }, entries: [],
+  }));
   t.after(async () => {
     cache.close();
     await rm(home, { recursive: true, force: true });
@@ -892,14 +942,16 @@ test("a failed selection write after creating a folder is separate from a collis
   await cache.preload("");
   view.update({ selected: ["note"] });
   const before = view.get();
-  await assert.rejects(view.edit(cache, { kind: "createFolder", name: "note" }), { code: "EEXIST" });
+  const editor = view.beginCreateFolder(cache, cache.get(""));
+  await assert.rejects(editor.confirm("note"), { code: "EEXIST" });
   assert.equal(view.get(), before);
   db.raw.exec("CREATE TEMP TRIGGER reject_selection BEFORE UPDATE ON open_windows BEGIN SELECT RAISE(ABORT, 'full'); END");
-  assert.equal(await view.edit(cache, { kind: "createFolder", name: "Work" }), "notSaved");
+  assert.equal(await editor.confirm("Work"), "notSaved");
+  await assert.rejects(editor.confirm("again"), { code: "ESTALE" });
   assert.ok((await stat(join(home, "Work"))).isDirectory());
   assert.equal(view.get(), before);
   db.raw.exec("DROP TRIGGER reject_selection");
-  assert.equal(await view.edit(cache, { kind: "createFolder", name: "Newest" }), "selected");
+  assert.equal(await view.beginCreateFolder(cache, cache.get("")).confirm("Newest"), "selected");
   view.finish("quit");
   assert.deepEqual(windows.get(view.key).selected, ["Newest"]);
   assert.deepEqual(windows.open(view.key).get().selected, []);
@@ -923,6 +975,98 @@ if (process.platform === "darwin") {
     nativeMove = {};
   } catch { /* Source-only checkout. */ }
 }
+
+test("a new folder keeps the original byte path and parent through a corrected name", nativeEdit, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "new-folder-"));
+  const work = Buffer.concat([Buffer.from(home + "/"), Buffer.of(255)]);
+  await mkdir(work);
+  const path = "\0ff";
+  const name = "  Cafe\u0301. ";
+  const cache = new FolderCache(home);
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  view.update({ path });
+  await cache.preload(path);
+  const start = () => view.beginCreateFolder(cache, cache.get(path));
+  const stale = { code: "ESTALE" };
+  const original = start();
+  await original.ready;
+  await rename(work, join(home, "old"));
+  await mkdir(work);
+  await cache.prepareForOpen(path);
+  await assert.rejects(original.confirm("late"), stale);
+  assert.deepEqual(await readdir(work), []);
+  assert.deepEqual(await readdir(join(home, "old")), []);
+
+  const current = start();
+  await current.ready;
+  await mkdir(Buffer.concat([work, Buffer.from("/taken")]));
+  await cache.prepareForOpen(path);
+  await assert.rejects(current.confirm("taken"), { code: "EEXIST" });
+  await writeFile(Buffer.concat([work, Buffer.from("/sibling")]), "other");
+  await cache.prepareForOpen(path);
+  view.update({ direction: "descending" });
+  const creating = current.confirm(name);
+  await assert.rejects(current.confirm("double"), stale);
+  assert.equal(await creating, "selected");
+  await assert.rejects(current.confirm("again"), stale);
+  assert.deepEqual((await readdir(work)).sort(), [name, "sibling", "taken"]);
+  assert.deepEqual(view.get(), { path, selected: [name], direction: "descending" });
+});
+
+test("a new folder checks dismissal before mkdir and a failed refresh cannot offer a retry", nativeEdit, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "pending-folder-"));
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  let reads = 0;
+  const cache = new FolderCache(home, async (directory, names) => {
+    const proof = await identifyEntries(directory, names);
+    if (++reads === 2) {
+      started.resolve();
+      await resume.promise;
+    }
+    return proof;
+  });
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  await cache.preload("");
+  const edit = view.beginCreateFolder(cache, cache.get(""));
+  const pending = edit.confirm("canceled");
+  await started.promise;
+  edit.cancel();
+  resume.resolve();
+  await assert.rejects(pending, { code: "ESTALE" });
+  assert.deepEqual(await readdir(home), []);
+
+  const refresh = cache.refreshEdit.bind(cache);
+  t.mock.method(cache, "refreshEdit", async (path, source, target, name) => {
+    if (name === "created") throw new Error("read failed");
+    await rename(join(home, name), join(home, "moved-" + name));
+    if (name === "file") await writeFile(join(home, name), "replacement");
+    await refresh(path, source, target, name);
+  });
+  for (const name of ["gone", "file", "created"]) {
+    const after = view.beginCreateFolder(cache, cache.get(""));
+    assert.equal(await after.confirm(name), "unverified");
+    await assert.rejects(after.confirm("again"), { code: "ESTALE" });
+    assert.deepEqual(view.get().selected, []);
+  }
+  assert.deepEqual((await readdir(home)).sort(), ["created", "file", "moved-file", "moved-gone"]);
+});
 
 test("a corrected rename still targets the original item and parent after a conflict", nativeMove, async t => {
   delayWatches(t);

@@ -1,9 +1,9 @@
 // What a further window costs, and what it does to the frames of the first (T820;
 // docs/proposals/several-windows.md, section 4). The app measures itself: it opens a window, then a second
 // and a third, prints a table and quits. In each step the first window draws a frame, waits until that is on
-// the screen and draws the next, for SECONDS. It is larger than the others, so that none covers it: a covered
-// window draws no frame. The others are at rest, or turn a wheel, which the renderer draws in every frame of
-// theirs with nothing from the app.
+// the screen and draws the next, for SECONDS. The others are at rest, or turn a large square, which the
+// renderer draws in every frame of theirs with nothing from the app. Each is smaller than the one before, so
+// that none is covered: a covered window draws no frame.
 //
 //   tests/bench/several_windows.sh        in the session it is started in, or headless without one
 //
@@ -24,10 +24,9 @@ const SECONDS = Number(process.env.SEVERAL_SECONDS ?? 5);
 const SETTLE_MS = 1000;
 /** A frame that is later than this is none: the window is covered, or the screen is off. */
 const TOO_LATE_MS = 2000;
-const SIZE = { width: 600, height: 440 };
-const LARGER = { width: 900, height: 640 };
+const SIZES = { a: { width: 900, height: 640 }, b: { width: 640, height: 480 }, c: { width: 420, height: 360 } };
 const LINES = Array.from({ length: 24 }, (_, n) => `Line ${n + 1} of what a window shows, as long as a line is`);
-/** The windows of each step, and those of them that turn a wheel. */
+/** The windows of each step, and those of them that turn a square. */
 const STEPS = [
   { name: "one window", ids: ["a"], turning: [] },
   { name: "a second at rest", ids: ["a", "b"], turning: [] },
@@ -36,14 +35,19 @@ const STEPS = [
   { name: "one window again", ids: ["a"], turning: [] },
 ] as const;
 
+type Id = keyof typeof SIZES;
 type Step = (typeof STEPS)[number];
 
 //
 // Props.
 //
 
+interface EarProps {
+  readonly id: Id;
+}
+
 interface OneProps {
-  readonly id: string;
+  readonly id: Id;
   readonly frame: number;
   readonly isTurning: boolean;
 }
@@ -64,9 +68,12 @@ const Line = tiwi.text`
   text-primary
 `;
 
-const Wheel = tiwi.view`
-  w-6
-  h-6
+const Square = tiwi.view`
+  absolute
+  top-20
+  left-20
+  w-52
+  h-52
   bg-accent
   animate-spin
 `;
@@ -78,7 +85,7 @@ const Wheel = tiwi.view`
 const app: { show: (step: Step) => void; tick: () => void } = { show: () => {}, tick: () => {} };
 const shownAt = new Map<string, (ms: number) => void>();
 
-const Ear: FC<{ readonly id: string }> = props => {
+const Ear: FC<EarProps> = props => {
   const { id } = props;
   const surface = useContext(SurfaceContext);
   useEffect(() => surface && addWindowSignalListener(({ kind, ms }) => kind === "shown" && shownAt.get(id)?.(ms), surface), [id, surface]);
@@ -88,11 +95,11 @@ const Ear: FC<{ readonly id: string }> = props => {
 const One: FC<OneProps> = props => {
   const { id, frame, isTurning } = props;
   return (
-    <Window id={id} title={`Window ${id}`} initialSize={id === "a" ? LARGER : SIZE} onClose={quit}>
+    <Window id={id} title={`Window ${id}`} initialSize={SIZES[id]} onClose={quit}>
       <Ear id={id} />
       <Page>
         <Line>{`${id}, frame ${frame}`}</Line>
-        {isTurning && <Wheel />}
+        {isTurning && <Square />}
         {LINES.map(line => (
           <Line key={line}>{line}</Line>
         ))}
@@ -109,7 +116,7 @@ const App: FC = () => {
     app.tick = () => setFrame(n => n + 1);
     void measure();
   }, []);
-  return step.ids.map(id => <One key={id} id={id} frame={id === "a" ? frame : 0} isTurning={(step.turning as readonly string[]).includes(id)} />);
+  return step.ids.map(id => <One key={id} id={id} frame={id === "a" ? frame : 0} isTurning={(step.turning as readonly Id[]).includes(id)} />);
 };
 
 //
