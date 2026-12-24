@@ -289,6 +289,10 @@ every run that has them (T990; until then those parts were UNJUDGED there). Ever
 only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
 the changed compositor on `main`.
 
+The compositor's job also builds `rouge-touchpad-trace` and `rouge-touchpad-replay` (the touchpad
+workspace, `desktop/touchpad`) and hands them over beside it, for the part `probe-log` (T510), which
+replays a made trace into the compositor. A change to `desktop/touchpad` alone starts no kit run.
+
 So `behaviour-2 (x86_64)` takes about 25 minutes since T990 and not 15, and that is no slow day: 24m48s
 in run 51421014369, 14m58s in `main`'s run 51407223912, whose parts under our compositor were
 skipped. The 25 parts take 653 s there: `lifetime` 129 s, `compositor-gone` 86, `material` 76,

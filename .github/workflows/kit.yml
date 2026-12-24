@@ -353,12 +353,20 @@ jobs:
     - name: Build
       id: build
       working-directory: desktop/compositor
-      run: cargo build --locked --profile checked --bin rouge-compositor
+      run: |
+        cargo build --locked --profile checked --bin rouge-compositor
+        # The touchpad trace and its replay, beside it, for the part probe-log (T510).
+        cd ../touchpad
+        cargo build --locked --profile checked -p rouge-touchpad-trace -p rouge-touchpad-replay
+        cp target/checked/rouge-touchpad-trace target/checked/rouge-touchpad-replay ../compositor/target/checked/
     - name: Hand it to the behaviour job
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: kit-compositor-${{ runner.arch }}
-        path: desktop/compositor/target/checked/rouge-compositor
+        path: |
+          desktop/compositor/target/checked/rouge-compositor
+          desktop/compositor/target/checked/rouge-touchpad-trace
+          desktop/compositor/target/checked/rouge-touchpad-replay
         retention-days: 1
         if-no-files-found: error
 
@@ -564,7 +572,7 @@ jobs:
       timeout-minutes: 25
       run: |
         chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace kit/target/addon/kit-system
-        if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-compositor; fi
+        if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-*; fi
         # A compositor job runs with every test job, on both architectures: a part that needs it
         # fails without it, never UNJUDGED (T437, T990).
         mkdir -p kit/target/compositor && touch kit/target/compositor/required

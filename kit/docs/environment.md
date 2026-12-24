@@ -116,6 +116,7 @@ behavior for comparison.
 | `KIT_WATCH_NODES` | `crates/backend-rune/src/rows.rs` | Keys (comma-separated) whose props each recorded frame lists. |
 | `KIT_WATCH_DRAWN` | `crates/backend-rune/src/rows.rs`, set by the behaviour checks | Test ids (a trailing `*` matches a prefix) whose paint each drawn frame records while recording, for the checks on drawn frames. |
 | `KIT_SCROLL_RECORD`, `KIT_SCROLL_RECORD_KEYS` | `crates/backend-rune/src/scroll_record.rs` | Record every scroll event and drawn offset to a file, for the listed test ids (`docs/scrolling.md`). |
+| `KIT_PROBE_RECORD` | `crates/backend-rune/src/probe_log.rs` | Record what the framework gets from the pointer and the touchpad (moves, buttons, scrolls and their glides, pinches) to a file, in the probe log (`desktop/touchpad/docs/probe-log.md`). No key, no text, nothing of the machine. |
 | `KIT_SURFACE_COPY` | `crates/backend-rune/src/surface.rs` | `1`: copy each surface frame (a web page's) into a buffer of our own, for measurement. |
 | `KIT_WEB_DEBUG` | `crates/web-cef` | Logs the first 40 engine diagnostics of a run. |
 

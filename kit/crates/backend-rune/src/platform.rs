@@ -31,6 +31,7 @@ use rune::{App, FontSmoothing, KeyboardDispatch, PointerDispatch, PopupMenuReque
 use rune::{GesturePhase, WheelDelta};
 
 use crate::host::Slot;
+use crate::probe_log;
 use crate::scroll_record;
 use crate::view::Host;
 
@@ -55,8 +56,8 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
     }
     // Our scrolling on macOS (the system's momentum is dropped), and the scroll recorder
     // (scroll_record.rs), both see each scroll event here; so does the hold trace (busy.rs,
-    // `KIT_HOLD_TRACE`), each discrete input.
-    if cfg!(target_os = "macos") || scroll_record::enabled() || crate::rows::watches_drawn() || crate::busy::hold_trace() {
+    // `KIT_HOLD_TRACE`), each discrete input, and the probe log (probe_log.rs, `KIT_PROBE_RECORD`).
+    if cfg!(target_os = "macos") || scroll_record::enabled() || probe_log::enabled() || crate::rows::watches_drawn() || crate::busy::hold_trace() {
         app = app.on_window_event(on_scroll_event);
     }
     if scroll_record::enabled() {
@@ -126,6 +127,7 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     #[cfg(not(target_os = "macos"))]
     let os_momentum = false;
     scroll_record::event(ev, os_momentum);
+    probe_log::event(ev, os_momentum, tx.input_time());
     crate::rows::note_button(ev);
     if crate::busy::hold_trace()
         && let Some(kind) = discrete(ev)
