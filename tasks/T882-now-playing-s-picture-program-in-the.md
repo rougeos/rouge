@@ -1,11 +1,11 @@
 ---
 id: T882
 title: Now playing's picture program in the image: its socket, its unit and the checks
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T09:31Z
+updated: 2026-12-24T18:17Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 - [x] The program, its socket and its unit are in the TEST and dev images, held against service-check
 - [x] Both outside readings of what the image runs, the units included
 - [x] On the image: a sandboxed player's picture is shown; a player that is not known gives only a picture inside its message; no web access to this machine's own network
-- [ ] Seen on the lab PC with two real players
+- [x] Seen on the lab PC with two real players
 
 ## Log
 
@@ -108,3 +108,11 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
   - A cover that lies beside the song in Downloads is not shown, as designed: it is in none of the player's own folders.
   - The menu bar of this image has no item for it yet (T555), so the helper was asked directly.
   - Left: Firefox, which keeps its picture in its data folder. That works from the desktop's next pin on (T1277, T1321).
+- 2026-12-24T18:16Z The second real player, on the test PC: Chromium from Flathub, a web page with a picture. The helper gives title, artist, app id and the picture in its right colours.
+  - Firefox was not used: at its first start it asks the person to accept its terms, and that is not ours to press.
+- 2026-12-24T18:17Z checked: Seen on the lab PC with two real players
+- 2026-12-24T18:17Z done
+
+## Result
+
+Two real players seen on the test PC, mpv and Chromium: title, artist, app id and the picture in its right colours.
