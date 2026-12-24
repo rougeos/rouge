@@ -3915,6 +3915,16 @@ def t_play():
               "systemd-user-sessions.service, started after it, is up in under 8 s. Recorded: the unit's state and "
               "the modes of the machine as it started")
     checks15, ev15 = {}, []
+    # G17, recorded from the same machine, just before G15 in G8's second
+    # session (task T601, os/services/power/README.md): os/tests/power-guest.py
+    # holds the checks for rouge-power (com.rougeos.Power).
+    title17 = "rouge-power starts from shell.d, serves only the signed-in user, and rejects a second instance"
+    crit17 = ("os/tests/power-guest.py, as root in the signed-in user's second session. rouge-power is started by rouge-compositor from "
+              "/usr/share/rouge/shell.d/rouge-power.shell (root's, 644) and stays up with no backlight. Its Varlink socket is 0600 inside a "
+              "0700 folder owned by the user. A program of the user's manager gets GetState; nobody is refused by permissions and root "
+              "(bypassing permissions) is refused with com.rougeos.Power.NotAllowed. A second start of rouge-power exits non-zero by itself "
+              "reporting the held lock ('another rouge-power instance already holds') without disturbing the running socket or PID.")
+    checks17, ev17 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -4047,6 +4057,7 @@ def t_play():
             record("G13", title13, crit13, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G14", title14, crit14, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G15", title15, crit15, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G17", title17, crit17, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -5436,6 +5447,18 @@ def t_play():
                    f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
                    f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
 
+        # G17: rouge-power (T601), before G15 switches console and back.
+        t17 = time.time()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "power-guest.py"), "/run/g7/power-guest.py")
+        _, o = v.run(f"python3 -I /run/g7/power-guest.py {u} 2>&1 | tail -1", timeout=120)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks17 = {str(k): x is True for k, x in r["checks"].items()}
+            ev17.append(json.dumps(r["seen"], indent=1)[:20000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            ev17.append(f"no result from the guest:\n{o[-3000:]}")
+        ev17.append(f"--- G17 took {round(time.time() - t17)} s")
+
         # G15: the power modes, last, as it goes to the console and back.
         t15 = time.time()
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "power-modes-guest.py"), "/run/g7/power-modes-guest.py")
@@ -5471,6 +5494,8 @@ def t_play():
         ev14.append("--- the harness failed: the traceback is in G7's evidence")
         checks15["harness"] = False
         ev15.append("--- the harness failed: the traceback is in G7's evidence")
+        checks17["harness"] = False
+        ev17.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
@@ -5481,6 +5506,7 @@ def t_play():
     record("G13", title13, crit13, all(checks13.values()) and bool(checks13), f"checks: {checks13}\n" + "\n".join(ev13))
     record("G14", title14, crit14, all(checks14.values()) and bool(checks14), f"checks: {checks14}\n" + "\n".join(ev14))
     record("G15", title15, crit15, all(checks15.values()) and bool(checks15), f"checks: {checks15}\n" + "\n".join(ev15))
+    record("G17", title17, crit17, all(checks17.values()) and bool(checks17), f"checks: {checks17}\n" + "\n".join(ev17))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------

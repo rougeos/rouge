@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T06:58Z
+updated: 2026-12-24T07:14Z
 ---
 
 ## Goal
@@ -274,3 +274,10 @@ Nothing stays on the laptop.
   - Land j313.json with no DSP filter declared and a sample-for-sample identity test proving zero change to what j313 plays; fail closed at load on any invalid DSP profile; reset all filter/envelope state on silence, release, rate change, and non-finite values.
   - Measure worst-case single audio block latency with all sections active on M1 little cores (offline, no sound) beside the 5.33 ms block length, re-pass G1, and submit for os-coordinator + dual outside readings (offline and --check only on laptop; zero sound).
   - Starting Phase 2 implementation on branch mac/t600-phase2-dsp.
+- 2026-12-24T07:13Z Implemented T600 Phase 2 acoustic DSP shaping on mac/t600-phase2-dsp (2241eb3e6, rebased on origin/main, ready for os-coordinator diff review before CI/G1/outside readings):
+  - Added optional limiter.dsp (4th-order LR excursion high-pass 20..=500 Hz, up to 8 Audio EQ Cookbook f64 biquad bands validated via Jury/pole-radius checks, and stereo-linked output-referenced soft peak + slow RMS attenuation-only envelope shaper) strictly before the unchanged Stage 1 hard ceiling clamp and post-block CeilingViolation verifier (sole safety backstop).
+  - Left spk_v2_only/interface_control, src/pcm_linux.rs, Cargo.toml (0 deps), and j313.json (-30.00 dB, no dsp declared) completely unchanged; fail closed at load on any invalid DSP parameter; reset all filter/envelope state on silence release, explicit reset (lease release, teardown, capture re-prepare), and non-finite intermediate values; denormal-flush decaying Phase 2 biquad states.
+  - Verified offline: 48/48 Rust tests pass with RUSTFLAGS='-D warnings' (including sample-for-sample Stage 1 identity test on shipped j313.json, +/-0.2 dB EQ accuracy, LR4 24 dB/oct roll-off, 29 fail-closed JSON rejection cases, worst-case +12 dB EQ ceiling invariance, and state resets); services/audio-dsp/audio-dsp.bst builds offline in 43 s (debug + release tests, abi_check.c, ELF64 stripped & no-mock guards pass).
+  - Verified on bare-metal M1 (offline, zero sound): worst-case single block time pinned to M1 little cores (taskset -c 0-3, 3 runs x 10,000 blocks x 256f stereo @ 48 kHz, all sections active) = median 51.50 us, p99 53.17-53.71 us, max 73.75-156.04 us (2.9% of 5,333 us block length), 0 ceiling violations; rouge-audio-dsp --check returned check ok (profile=j313, 0 differences).
+- 2026-12-24T07:14Z The speaker filters (phase 2, 2241eb3e6) are read in full by the OS coordinator. The ceiling and its check are unchanged and come last, and the shipped profile has no filter.
+  - Asked for before the outside readings: one path through the protection for every profile, the filters in a file of their own, and one line on whether the ceiling holds for any signal.

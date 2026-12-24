@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T06:54Z
+updated: 2026-12-24T07:18Z
 ---
 
 ## Goal
@@ -173,3 +173,8 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-24T06:54Z The test is repaired locally: the name is answered at once until the checks that are about it, each check is written as it is known, and F14 is ended inside its limit with what it found.
   - In the VM, on this run's own aarch64 image and with a name server that does not answer: 60 of 60 in 88 s, the two comparisons with the examples among them.
   - Next: one push with this repair and the accounts tests alone, as the coordinator said.
+- 2026-12-24T07:18Z Pushed the test's repair alone (bd7fc4d0c) with the word for the accounts tests: run 51534495517.
+  - In the VM the test as it was did not end in 840 s with such a name server, and stood in one of its own installs; repaired, it ends in 88 s.
+  - Found for the service, not changed here: an install from our own source waits for the other sources when the app's runtime is not here yet.
+  - 60 s at preparing when no name server answers, then it works.
+  - On a network that blocks the other source it fails after 300 s as SourceDown.
