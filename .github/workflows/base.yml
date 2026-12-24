@@ -256,6 +256,11 @@ jobs:
       run: python3 os/tests/rouge-install-unit.py
     # The dev image's publishing and start check (D189, task T214): where it
     # may write, the index, what is pruned; what a clean start is.
+    # Every part of the accounts test has its row in the one table that
+    # accounts.yml asks (task T1498).
+    - &src-accounts-table
+      name: Every part of the accounts test has a row in its table
+      run: python3 os/tests/accounts.py check
     - &src-dev-publish
       name: Self-test of os/tools/dev-publish
       run: python3 -I os/tools/dev-publish self-test
@@ -1565,6 +1570,7 @@ jobs:
     - *src-not-opened-kinds
     - *src-flatpak-ceiling-lint
     - *src-rouge-install
+    - *src-accounts-table
     - *src-dev-publish
     - *src-dev-start-py
     - *src-rouge-update
