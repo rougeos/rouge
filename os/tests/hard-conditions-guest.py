@@ -276,6 +276,7 @@ class Wrong:
 
     def __init__(self):
         self.replies, self.faults, self.asked, self.threads = [], [], {}, []
+        self.answered = []  # (user, when)
         self.stop = threading.Event()
 
     def once(self, user):
@@ -286,6 +287,7 @@ class Wrong:
         except Exception as e:  # noqa: BLE001 (a thread that dies must fail the part)
             self.faults.append(f"{user}: {e!r}")
         finally:
+            self.answered.append((user, time.time()))
             del self.asked[me]
 
     def again(self, user):
@@ -358,7 +360,12 @@ def at_once():
         w.start(w.again, rest + [right])
         time.sleep(3)
         checking = right in list(w.asked.values())
+        asked = time.time()
         signout = request("signout", right)
+        # The page promises one at most.
+        done = time.time()
+        ahead = sum(u == right and max(asked, done - signout["seconds"]) < t < done for u, t in list(w.answered))
+        signout["the account's checks that went before the sign-out"] = ahead
     finally:
         w.stop.set()
         w.join()
