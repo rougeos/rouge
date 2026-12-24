@@ -3705,6 +3705,27 @@ sys.stdin.read()
 '''
 
 
+@contextlib.contextmanager
+def closed_folder_allowed(user):
+    """A session may begin while `user`'s folder is closed: the image's
+    rouge-signin refuses that (T1317; O31 checks it), so where the folder is
+    closed its account line is set aside, for this long. Where it is open the
+    image's own file is on the way."""
+    if is_open(user):
+        yield
+        return
+    path = "/etc/pam.d/rouge-signin"
+    with open(path) as f:
+        image = f.read()
+    with open(path, "w") as f:
+        f.write(re.sub(r"(?m)^account\s.*$", "account  required  pam_permit.so", image))
+    try:
+        yield
+    finally:
+        with open(path, "w") as f:
+            f.write(image)
+
+
 class Leader:
     """A stand-in for the compositor: the leader of a session of rouge-signin."""
 
@@ -3713,10 +3734,15 @@ class Leader:
     def __init__(self, user, pam="rouge-signin"):
         Leader.count += 1
         self.unit = f"lk-{Leader.count}-{user}"
-        self.p = subprocess.Popen(["systemd-run", "-q", "--pipe", "--wait", "--collect", f"--unit={self.unit}",
-                                   f"--property=User={user}", f"--property=PAMName={pam}", "--setenv=XDG_SESSION_CLASS=user",
-                                   "--setenv=XDG_SESSION_TYPE=tty", "python3", f"{AG}/leader.py", "lead"],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with closed_folder_allowed(user):
+            self.p = subprocess.Popen(["systemd-run", "-q", "--pipe", "--wait", "--collect", f"--unit={self.unit}",
+                                       f"--property=User={user}", f"--property=PAMName={pam}", "--setenv=XDG_SESSION_CLASS=user",
+                                       "--setenv=XDG_SESSION_TYPE=tty", "python3", f"{AG}/leader.py", "lead"],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            # PAM has had its say once the login service shows the session.
+            end = time.monotonic() + 30
+            while not self.session() and self.p.poll() is None and time.monotonic() < end:
+                time.sleep(0.1)
 
     def send(self, do, password=""):
         self.p.stdin.write(json.dumps({"do": do, "password": password}).encode() + b"\n")
@@ -3864,6 +3890,10 @@ def lk1(say):
         killed(say, lead, pw)
         ok, reply, _ = fe("signin", "lk1", env={"PASSWORD": pw})
         say("a sign-in", reply, ok)
+        # A session of a signed-in person, begun by the image's own file.
+        lead.stop()
+        lead = Leader("lk1")
+        say("session, folder open", lead.session(), lead.session().get("Service") == "rouge-signin")
         sh(["sync"])
         answers("signed in", True)
     finally:
