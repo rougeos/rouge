@@ -2,15 +2,24 @@
 cut, through the App Store's service (task T516, os/docs/apps-service.md).
 Called by apps-service-guest.py, with its source set up and served, and
 nothing of it installed. Leaves nothing installed.
+
+Its last check is the App Store's own controller (T1349), one script that
+kit/play.bst puts into the TEST image.
 """
 import json
 import re
+import subprocess
+import tempfile
 import time
 
 import fg
 
 ONE, TWO, MAKER = (f"org.rouge.Test.Jobs.{n}" for n in ("One", "Two", "Maker"))
 RUNTIME = "org.rouge.Test.Platform"
+# The Store's script (apps/app-store/test/installed.mjs), its app, and the one
+# line it ends with when all went as it must.
+TRIAL, TRIED = "/usr/libexec/rouge-test/store.mjs", "org.rouge.Test.Jobs.Store"
+MATCHED = {"result": "matched", "install": 1, "update": 1, "remove": 1, "jobs": 3}
 UNITS = ["rouge-apps-pull", "rouge-apps-place", "rouge-apps-bus"]
 STORE = "org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore"
 # Follows a job until it is at one of the steps: its row, the steps it was
@@ -324,6 +333,45 @@ def changes(s, note, evidence, source, repo, work, port):
          and "EPERM" not in no_filter.values() and no_filter["connect"] == "ENOENT", ways)
     note("the first half cannot make such a socket", ways["rouge-apps-pull", "its filter"].get("connect") in ("EAFNOSUPPORT", "EPERM")
          and ways["rouge-apps-pull", "its filter"].get("io_uring") == "EPERM" and ways["rouge-apps-bus", "its filter"].get("io_uring") == "EPERM", ways)
+
+    # The App Store's own controller does one install, update and removal, as
+    # the person, with the service's updates still off. It says when the first
+    # build is in, and is told the second one then.
+    def build_of(ref):
+        return fg.sh(f"cat {repo}/repo/refs/heads/app/{ref}/$(flatpak --default-arch)/stable")[1]
+    trial, said, seen = None, [], {}
+    errors = tempfile.TemporaryFile("w+")
+    try:
+        seen["put there"] = fg.sh(f"install -m 644 {TRIAL} {work}/store.mjs")
+        seen["published"] = publish(1, TRIED)
+        env = {"PATH": "/usr/bin:/bin", "HOME": home, "XDG_RUNTIME_DIR": run, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={run}/bus"}
+        trial = subprocess.Popen(fg.drop(user) + ["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--unit=as-store",
+                                                  "--property=RuntimeMaxSec=150", "--", "node", "--no-warnings", f"{work}/store.mjs",
+                                                  "--f14-disposable", build_of(TRIED)],
+                                 env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True)
+        while line := trial.stdout.readline():
+            said.append(line.strip())
+            if said[-1] == "ready-for-second-build":
+                break
+        seen["installed"] = starts(TRIED, "read v < /app/version; echo build $v")
+        seen["published again"] = publish(2, TRIED)
+        trial.stdin.write(f"go {build_of(TRIED)}\n")
+        trial.stdin.close()
+        said += trial.stdout.read().split("\n")
+        trial.wait(timeout=30)
+        errors.seek(0)
+        seen.update(said=said[-10:], status=trial.returncode, errors=errors.read()[-1000:])
+        ended = json.loads([x for x in said if x.strip()][-1])
+        ok = ("ready-for-second-build" in said and seen["installed"][1] == "build 1" and trial.returncode == 0
+              and ended == MATCHED and TRIED not in apps())
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+        ok, seen["stopped"], seen["said"] = False, repr(e), said[-10:]
+    if trial and trial.poll() is None:
+        fg.as_user(user, "systemctl --user stop as-store")
+        trial.kill()
+    errors.close()
+    seen["left over"] = fg.as_user(user, f"flatpak uninstall --user -y --noninteractive {TRIED}; rm -rf {home}/apps/{TRIED}")
+    note("the App Store's own controller installs, updates and removes an app", ok, seen)
 
     evidence.append(f"--- what the units of a small install took (recorded, not judged)\n{costs[-1500:]}")
     fg.as_user(user, f"rm -rf {home}/apps/{ONE} {home}/apps/{TWO} {home}/apps/{MAKER} {home}/config/xdg/mimeapps.list {run}/as-line {run}/as-said; "
