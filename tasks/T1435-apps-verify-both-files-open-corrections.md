@@ -1,12 +1,11 @@
 ---
 id: T1435
 title: Apps — Verify both Files Open corrections with the current framework
-status: in-progress
+status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:38Z
-blocked: Run 51586620078 on 080c3257c started 12:38:02 UTC. Both Linux results and the Apps tree comparison are due by 13:38 UTC.
+updated: 2026-12-24T13:21Z
 parent: T118
 ---
 
@@ -17,7 +16,7 @@ T1427 and T1432 stop a command using a listing the cache already invalidated. T1
 ## Done when
 
 - [x] Check the two reviewed patches with the current framework. Compare the earlier failure, the working command controls and all grouped document cases. Include a relevant correction from review only if warranted.
-- [ ] Run one combined build on top of the accepted Files revision, inspect the two Linux targets and check what reached main. Keep pending design and selection policy separate.
+- [x] Run one combined build on top of the accepted Files revision, inspect the two Linux targets and check what reached main. Keep pending design and selection policy separate.
 
 ## Log
 
@@ -32,3 +31,15 @@ T1427 and T1432 stop a command using a listing the cache already invalidated. T1
 - 2026-12-24T12:38Z unblocked
 - 2026-12-24T12:38Z T1426 landed in 6f1f9640f. Its entire Apps tree matches the parent of the signed build 080c3257c. Pushed that branch at 12:38 UTC for one run on both Linux targets. The wait ends at 13:38 UTC.
 - 2026-12-24T12:38Z blocked: Run 51586620078 on 080c3257c started 12:38:02 UTC. Both Linux results and the Apps tree comparison are due by 13:38 UTC.
+- 2026-12-24T13:02Z Run 51586620078 on 080c3257c passed all 65 Files cases on arm64. All three racing first frames showed the intended 20 rows. The x86_64 results are pending.
+- 2026-12-24T13:18Z The x86_64 jobs now match arm64. On each target 864 app cases passed, including all 128 additions, with two no-helper cases skipped. Both behaviour jobs reported the same 65 Files cases. All three racing first frames per target showed the 20 intended rows. The remaining workflow checks are still running.
+- 2026-12-24T13:21Z Read all 34 jobs of run 51586620078. 24 passed and ten were intentionally skipped.
+  - arm64 unit 159443898846 and behaviour 159443898891, x86_64 unit 159454784124 and behaviour 159454784326 each passed 864 Apps checks with two deliberate skips and the same 65 Files window cases. All 128 added cases ran once on each architecture.
+  - Reconstructed the tree from all five signed changes. The result matched 080c3257c and its Apps tree matched main at efb00ccaa.
+- 2026-12-24T13:21Z unblocked
+- 2026-12-24T13:21Z checked: Run one combined build on top of the accepted Files revision, inspect the two Linux targets and check what reached main. Keep pending design and selection policy separate.
+- 2026-12-24T13:21Z done
+
+## Result
+
+The five Files changes landed in efb00ccaa. The Apps tree matches the tested revision 080c3257c. No persistent cache was added.

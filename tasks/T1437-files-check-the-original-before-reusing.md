@@ -1,12 +1,11 @@
 ---
 id: T1437
 title: Files — Check the original before reusing thumbnail pixels
-status: in-progress
+status: done
 owner: Files picture agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:38Z
-blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
+updated: 2026-12-24T13:21Z
 parent: T524
 ---
 
@@ -39,3 +38,10 @@ Connect the existing visible-picture reader to an optional thumbnail source with
 - 2026-12-24T12:24Z blocked: 24e6d0744 verified. Waiting for the T1439 write bound and both Linux builds with T1435.
 - 2026-12-24T12:38Z unblocked
 - 2026-12-24T12:38Z blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
+- 2026-12-24T13:21Z unblocked
+- 2026-12-24T13:21Z Verified 24e6d0744 in the combined change 080c3257c. Run 51586620078 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at efb00ccaa with that build. T1435 records the jobs.
+- 2026-12-24T13:21Z done
+
+## Result
+
+An optional thumbnail source can reuse an image after Files checks the original file and the requested size. Misses still use the decoder. No persistent cache is enabled. Landed in efb00ccaa.

@@ -1,12 +1,11 @@
 ---
 id: T1432
 title: Files — Keep grouped Open with the visible documents
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:38Z
-blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
+updated: 2026-12-24T13:21Z
 parent: T644
 ---
 
@@ -35,3 +34,10 @@ T1431 found that grouped Open can send two paths to a replacement folder while t
 - 2026-12-24T12:09Z The two Open corrections together on 9c03aea91 passed 855 applicable tests and skipped two no-helper cases on Linux arm64. That includes all five new cases. No workflow started for these two alone.
 - 2026-12-24T12:38Z unblocked
 - 2026-12-24T12:38Z blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
+- 2026-12-24T13:21Z unblocked
+- 2026-12-24T13:21Z Verified 407d7c262 in the combined change 080c3257c. Run 51586620078 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at efb00ccaa with that build. T1435 records the jobs.
+- 2026-12-24T13:21Z done
+
+## Result
+
+Files checks the whole document selection against the current folder before dispatch. A stale group sends no paths, and a late reply cannot act on its replacement. Landed in efb00ccaa.

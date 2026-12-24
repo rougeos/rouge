@@ -1,12 +1,11 @@
 ---
 id: T1442
 title: Files — Release the original when a thumbnail lookup is canceled
-status: in-progress
+status: done
 owner: Files thumbnails agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:38Z
-blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
+updated: 2026-12-24T13:21Z
 parent: T524
 ---
 
@@ -40,3 +39,10 @@ Compare this with the helper that really reads the file. Keep the existing owner
 - 2026-12-24T12:31Z blocked: Awaiting the combined T1435 verification and landing.
 - 2026-12-24T12:38Z unblocked
 - 2026-12-24T12:38Z blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
+- 2026-12-24T13:21Z unblocked
+- 2026-12-24T13:21Z Verified 4cc7c1b0a in the combined change 080c3257c. Run 51586620078 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at efb00ccaa with that build. T1435 records the jobs.
+- 2026-12-24T13:21Z done
+
+## Result
+
+Leaving a folder releases open originals and reader slots even if the thumbnail store has yet to reply. An obsolete reply cannot update the new listing. Landed in efb00ccaa.

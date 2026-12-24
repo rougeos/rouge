@@ -1,12 +1,11 @@
 ---
 id: T1439
 title: Files — Bound thumbnail work while the cache is slow
-status: in-progress
+status: done
 owner: Files thumbnails agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:38Z
-blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
+updated: 2026-12-24T13:21Z
 parent: T524
 ---
 
@@ -38,3 +37,10 @@ Use an injected temporary store only. Do not select an eviction rule or change t
 - 2026-12-24T12:27Z blocked: Reviewed. Needs the combined Linux run and comparison with main in T1435.
 - 2026-12-24T12:38Z unblocked
 - 2026-12-24T12:38Z blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
+- 2026-12-24T13:21Z unblocked
+- 2026-12-24T13:21Z Verified fe7f6d037 in the combined change 080c3257c. Run 51586620078 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at efb00ccaa with that build. T1435 records the jobs.
+- 2026-12-24T13:21Z done
+
+## Result
+
+Files retains at most one pending thumbnail write per store across windows. A busy store does not block decoding. Landed in efb00ccaa.

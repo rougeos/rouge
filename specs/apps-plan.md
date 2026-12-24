@@ -40,6 +40,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.md). An approved screen still needs its live controller, an installed launch and a check of what appears.
 
 - **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Open questions cover saving the index (T892), screenshot hosts (T893), the catalog reader (T1003) and Update All during an automatic update (T1338).
+  - T1470 traces a search and selected app on return while the catalog changes.
 - **Settings (T498).** Connect battery, power and updates to the T372 layout. Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
   - The update preference survived two fresh Settings readers on arm64 (T1450). Check x86_64 and the visible control after design approval.
   - T1454 confirmed the saved viewer in Files and Settings across three processes on arm64. Clearing the choice remains untested.
@@ -48,14 +49,15 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Decide what Quit affects for multiple launches (T1148).
   - T1449 verified the CPU and memory readings on arm64. Check x86_64 and the installed window. A silent poll can separate two visible updates.
   - In T1459 the running app stayed visible under its ID after Files removed it. Check search when its displayed name changes.
+  - T1469 traces the selected app through a search, removal and exit.
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). The recovery-copy policy is open (T977).
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
-  - T1467 compares saved answers with choices made in Settings before returning to setup.
+  - T1467 kept a saved setup draft separate from newer Settings choices. Read the defaults again on return and ignore replies from an earlier visit.
 
 ## Files and Preview
 
 - **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Where and when to remember a view remain open (T637, T786). Use the shared thumbnail source (T524, Kit T642). T939 covers retention.
-  - T1466 checks visible size updates for two readers of one folder. T1403 covers the separate trial of sorting every row.
+  - T1466 confirmed the current size and date when one of two readers returns. T1403 covers the separate trial of sorting every row.
   - T1424 follows the selected row, its details and pending actions when a second browser replaces the current folder.
   - T1427 keeps Open on the displayed folder until a replacement listing arrives.
   - T1428 asks whether a live refresh should follow the same selection rule as reopening a window.
@@ -82,10 +84,11 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - T1426 landed fourteen Files, Store and Settings changes on the existing framework. T1373 still needs the Kit window interface for Preview placement (T1367).
 - T1408 is on hold. Beyond the T1367 checks, existing screens still need review for window placement and right-to-left names.
 - T1388 also needs the live account storage reader (T1384, Kit T1379). Settings can calculate app totals from a separate inventory today.
-- T1435 checks Open after a directory replacement (T1427, T1432), optional thumbnail reads (T1437), pending writes (T1439) and cancellation after navigation (T1442).
+- T1435 landed in efb00ccaa. Open refuses stale rows (T1427, T1432). Thumbnail reads check the original, saves stay bounded and switching folders releases the original (T1437, T1439, T1442). The image still needs the Open fix.
 - Check T1446 on the accepted Files revision. Keep the sender’s support for deleting data separate from whether its size is known.
 - T1429 measures what completed Apps trials have left on disk and which temporary copies can go.
   - T1455 recovered 875 MiB. Keep the sealed disk and the evidence. Retire a test copy only after verification.
+  - T1468 recovered another 651 MiB and verified all five replays. The failed viewer trial is preserved.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
   - T1457 traced 52 examples in 18 current previews. Keep the local source edits with each preview, especially T524 and T659.
   - T1465 revisits [the four priority issues](apps-review-2026-12-24.md) and identifies which controls people can use on the image.
