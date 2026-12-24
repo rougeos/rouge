@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:36Z
+updated: 2026-12-24T09:25Z
 parent: T426
 ---
 
@@ -41,3 +41,4 @@ At a restart or a shutdown the login service gives that word already. At a sign-
   - It waits for T617 and T882 on main, then one push and one full run.
 - 2026-12-24T07:48Z Merged main and pushed base/signout-word for one full run.
 - 2026-12-24T08:36Z Merged main (order unchanged: the compositor is told before the first program is ended); one push for a new full run.
+- 2026-12-24T09:25Z Run 51547074792: x86_64 green. The arm64 image job failed on a chance test of the apps service; its failed jobs started again, once.

@@ -42,6 +42,8 @@ A push to a work branch runs every job (about 27, 45 to 60 minutes) unless its h
 
 Words add up: `[updates] [accounts]` runs both. With no word, everything runs, so a forgotten word never gives a green run that tested less. A word the plan does not know changes nothing and shows as a warning on the run; a word that only talks about these jobs is written without brackets. `[dev]` keeps its meaning (the dev image's jobs, rehearsed on the branch, [install.md](install.md)); alone it names no job and everything runs, and with other words it adds what the dev jobs wait for (both images and both lints). On `main`, on pull requests and on runs started by hand the words do nothing: every job runs, and the lab and dev tags still wait for all of them.
 
+One job runs whatever the words say: `lint (sources)`, which reads the service units and users from the repository's files before anything is built ([service.md](service.md), "What the build checks").
+
 The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give.
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
@@ -92,7 +94,7 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: 173 s, two boots included (run 51475495138) |
 | `CT` too | GB, what a sign-out gives back (task T617): four boots or more, one for each power cut | 327 s, four boots included (base run 51506429826) |
 
-With `mode=full`, `O` also runs F4, SV, CT, HC and GB. `parts=["CT"]` runs the containers, the hard conditions and GB, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC6 and GB1 to GB5 whenever they ran, since they write no stress line.
+With `mode=full`, `O` also runs F4, SV, CT, HC and GB. `parts=["CT"]` runs the containers, the hard conditions and GB, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC6 and GB1 to GB7 whenever they ran, since they write no stress line.
 
 ### No request may become slow
 

@@ -40,6 +40,18 @@ merges. So it keeps what a service may install small, and reads little.
         a local run on a file system without extended attributes (file
         capabilities are then not checked); without it, such a file system is
         a failure.
+    os/tools/service-check sources
+        What can be read from the repository's files before an image is built,
+        so that the run says it in its first minutes; the checks above, on
+        what the elements really installed, are the ones that count. For each
+        service whose element takes files from os/services/NAME/ (a local
+        source), those files are laid out as allowed-paths says they are
+        installed and given to `paths`: every file of units/ must have one
+        place there, sysusers.conf too, X.conf is X.d/rouge-NAME.conf, and a
+        program under usr/libexec/ is stood in for. A service built from a
+        pinned commit is not judged. Then the registry, and of os/files the
+        sysusers.d files and the names of the rouge-* units, as `users` reads
+        them in an image.
     os/tools/service-check users [ROOT]
         The registry os/files/services/users on its own: names rouge-NAME,
         none another's name with more after a dash, none a name the base
@@ -66,13 +78,17 @@ Patterns: `*` is any run of characters but `/`, `**` any run at all,
 `{name}` the service's name. Exit status 0 when everything passes, 1
 otherwise, 2 on a usage error.
 """
+import contextlib
 import errno
 import glob
+import io
 import os
 import re
 import shlex
+import shutil
 import stat
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -869,6 +885,15 @@ def check_base_units(root, users, reserved, bad):
                            "(add its name to os/files/services/users)")
 
 
+def check_sysusers_folder(root, users, bad):
+    for path in sorted(glob.glob(os.path.join(root, "usr/lib/sysusers.d/*.conf"))):
+        base = os.path.basename(path)
+        if base.startswith("rouge-"):
+            check_service_sysusers(path, base[:-len(".conf")], users, bad)
+        else:
+            check_other_sysusers(path, users, bad)
+
+
 def cmd_users(root):
     bad = []
     users, reserved = registry(bad)
@@ -877,16 +902,142 @@ def cmd_users(root):
         for d in ("etc/sysusers.d", "usr/local/lib/sysusers.d"):
             for path in sorted(glob.glob(os.path.join(root, d, "*"))):
                 bad.append(f"{d}/{os.path.basename(path)}: sysusers.d outside /usr/lib; the image keeps its users in /usr/lib/sysusers.d")
-        for path in sorted(glob.glob(os.path.join(root, "usr/lib/sysusers.d/*.conf"))):
-            base = os.path.basename(path)
-            if base.startswith("rouge-"):
-                check_service_sysusers(path, base[:-len(".conf")], users, bad)
-            else:
-                check_other_sysusers(path, users, bad)
+        check_sysusers_folder(root, users, bad)
         check_accounts(root, users, bad)
         check_base_units(root, users, reserved, bad)
         check_module_uids(root, users, bad)
     return report(bad)
+
+
+# sources.
+
+def local_sources(element):
+    """The paths, below os/, that the element takes from this repository."""
+    try:
+        text = open(os.path.join(ELEMENTS, element), encoding="utf-8").read()
+    except OSError:
+        return []
+    return [p.rstrip("/") for p in re.findall(r"^- kind: local\n +path: *(\S+)", text, re.M)]
+
+
+def stage(top, rel, source):
+    """SOURCE (a placeholder when None) at TOP/REL, as `install -m644` or,
+    for a program, `install -m755` leaves it."""
+    full = os.path.join(top, rel)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    if source is None:
+        open(full, "w").close()
+    else:
+        shutil.copyfile(source, full)
+    os.chmod(full, 0o755 if rel.startswith("usr/libexec/") else 0o644)
+
+
+def as_in_repository(msg, top, sources):
+    """A fault about a staged file, said of the file in the repository."""
+    msg = msg.replace(top + os.sep, "")
+    for rel, source in sources.items():
+        if msg.startswith(rel + ":"):
+            return f"{source} (installed as {rel}){msg[len(rel):]}"
+    return msg
+
+
+def check_service_source(name, element, top, notes, bad):
+    """The files of one service in the repository, given to `paths`."""
+    d = folder(name)
+    local = local_sources(element)
+    taken = []
+    for root, dirs, files in os.walk(os.path.join(REPO, "os", "services", d)):
+        for f in files:
+            rel = os.path.relpath(os.path.join(root, f), os.path.join(REPO, "os"))
+            if any(rel == p or rel.startswith(p + "/") for p in local):
+                taken.append(rel)
+    if not taken:
+        notes.say(f"{name}: {element} takes nothing from os/services/{d}/; judged after the build only")
+        return
+    own_list = f"os/files/services/{d}/allowed-paths"
+    own = read_own(os.path.join(REPO, own_list), bad)
+    listed = [l for l in own if "*" not in l and not os.path.basename(os.path.dirname(l)).endswith(".wants")]
+    in_own = matcher(own, name)
+    sources, used = {}, set()
+
+    def put(rel, source):
+        stage(top, rel, os.path.join(REPO, "os", source))
+        sources[rel] = "os/" + source
+        used.add(source)
+
+    for source in sorted(taken):
+        parent, base = os.path.split(source)
+        unit_folder = parent == f"services/{d}/units"
+        if not (unit_folder or source == f"services/{d}/sysusers.conf"):
+            continue
+        if unit_folder:
+            places = {l for l in listed if os.path.basename(l) == base}
+            places |= {w + base for w in WANTED_BY if in_own(w + base)}
+        else:
+            places = {f"usr/lib/sysusers.d/{name}.conf"} & set(listed)
+        if len(places) == 1:
+            put(places.pop(), source)
+        elif places:
+            notes.say(f"os/{source}: {own_list} has more than one place for it; judged after the build only")
+        else:
+            bad.append(f"os/{source}: no place for it in {own_list}, so it may not be installed")
+    for rel in listed:
+        if rel in sources:
+            continue
+        parent, base = os.path.split(rel)
+        kind = os.path.basename(parent)
+        found = [s for s in taken if s not in used and os.path.basename(s) == base]
+        if not found and base == f"{name}.conf" and kind.endswith(".d"):
+            found = [s for s in taken if s == f"services/{d}/{kind[:-2]}.conf"]
+        if found:
+            put(rel, sorted(found)[0])
+        elif rel.startswith(f"usr/libexec/{name}/"):
+            stage(top, rel, None)
+    if not sources:
+        return
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        status = cmd_paths(name, top, element, {"no_xattr": True})
+    said = [l[2:] for l in out.getvalue().splitlines() if l.startswith("  ")]
+    if status and not said:
+        said = [f"{name}: {out.getvalue().strip()}"]
+    bad += [as_in_repository(m, top, sources) for m in said]
+    print(f"  {name}: {len(sources)} files of os/services/{d}/ read")
+
+
+def check_base_sources(users, reserved, top, bad):
+    """os/files: the sysusers.d files and the names of the rouge-* units."""
+    sources = {}
+    for root, dirs, files in os.walk(os.path.join(REPO, "os", "files")):
+        dirs.sort()
+        for f in sorted(files):
+            source = os.path.join(root, f)
+            if os.path.basename(root) in ("sysusers", "sysusers.d") and f.endswith(".conf"):
+                rel = f"usr/lib/sysusers.d/{f}"
+            elif f.startswith("rouge-") and f.endswith(UNIT_KINDS + (".path", ".mount", ".target", ".slice")):
+                rel = f"usr/lib/systemd/system/{f}"
+            else:
+                continue
+            stage(top, rel, source)
+            sources[rel] = os.path.relpath(source, REPO)
+    said = []
+    check_sysusers_folder(top, users, said)
+    check_base_units(top, users, reserved, said)
+    bad += [as_in_repository(m, top, sources) for m in said]
+
+
+def cmd_sources():
+    bad = []
+    notes = Notes()
+    users, reserved = registry(bad)
+    with tempfile.TemporaryDirectory() as tmp:
+        for path in sorted(glob.glob(os.path.join(ELEMENTS, "services", "*", ""))):
+            name = "rouge-" + os.path.basename(os.path.dirname(path))
+            if name in users:
+                check_service_source(name, users[name][1], os.path.join(tmp, name), notes, bad)
+        check_base_sources(users, reserved, os.path.join(tmp, "base"), bad)
+    # Each `paths` reads the registry again, and says its faults again.
+    return report(list(dict.fromkeys(bad)))
 
 
 def report(bad):
@@ -906,6 +1057,8 @@ def main(argv):
         return cmd_paths(args[1], args[2], args[3], opts)
     if len(args) in (1, 2) and args[0] == "users":
         return cmd_users(args[1] if len(args) == 2 else None)
+    if args == ["sources"]:
+        return cmd_sources()
     print(__doc__.split("\n\n")[2], file=sys.stderr)
     return 2
 

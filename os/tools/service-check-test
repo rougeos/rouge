@@ -272,6 +272,26 @@ def unreadable(fx):
     return fx.paths()
 
 
+# `sources`: the fake repository holds the skeleton's files as the real one
+# does, and its element takes them from there.
+SRC = "os/services/example"
+
+
+def sources(fx, where=None, text=None, local=True):
+    """The repository's files of the skeleton, with WHERE (a path in the
+    repository) made TEXT."""
+    files = {f"{SRC}/units/rouge-example.service": SERVICE, f"{SRC}/units/rouge-example.socket": SOCKET,
+             f"{SRC}/units/rouge-example-user.service": USER_SERVICE, f"{SRC}/sysusers.conf": SYSUSERS}
+    if where:
+        files[where] = text
+    for rel, t in files.items():
+        fx.write(fx.repo, rel, t)
+    fx.write(fx.repo, "os/elements/services/example/example.bst",
+             "kind: manual\nsources:\n" + ("- kind: local\n  path: services/example\n" if local else
+                                             "- kind: git_repo\n  url: github:o/r.git\n"))
+    return ["sources"]
+
+
 # (name, needs, set-up returning the arguments, exit status, the rule's own
 # words, which must be on a problem line). needs: "" always, "root", "user"
 # (not root), "linux".
@@ -564,6 +584,33 @@ CASES = [
     ("units: a unit that cannot be read", "user",
      lambda fx: (os.chmod(os.path.join(fx.out, UNIT, "rouge-example.service"), 0), fx.paths())[1], 1, "Permission denied"),
     ("registry: paths with a name without rouge-", "", lambda fx: fx.paths(name="example"), 1, "not a service name"),
+    # Before the build, from the repository's own files.
+    ("ok: sources of the skeleton pass", "", lambda fx: sources(fx), 0, ""),
+    ("sources: a system unit without its User=", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", "[Service]\nExecStart=/x\n"),
+     1, f"{SRC}/units/rouge-example.service (installed as {UNIT}/rouge-example.service): User= must be"),
+    ("sources: a socket outside the service's own folder", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.socket", SOCKET.replace("/run/rouge-example/", "/run/other/")),
+     1, f"{SRC}/units/rouge-example.socket (installed as"),
+    ("sources: a user unit with Alias=", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example-user.service", USER_SERVICE + "[Install]\nAlias=x.service\n"),
+     1, f"{SRC}/units/rouge-example-user.service (installed as {USER_UNIT}/rouge-example-user.service): Alias="),
+    ("sources: a unit that allowed-paths has no place for", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example-more.service", SERVICE), 1,
+     f"{SRC}/units/rouge-example-more.service: no place for it"),
+    ("sources: a sysusers.conf with another number", "",
+     lambda fx: sources(fx, f"{SRC}/sysusers.conf", "u rouge-example 851 - /\n"), 1, f"{SRC}/sysusers.conf (installed as"),
+    ("sources: a service built from a pinned commit is not judged", "",
+     lambda fx: sources(fx, f"{SRC}/units/rouge-example.service", "[Service]\n", local=False), 0, ""),
+    ("sources: a unit of os/files that no line of the registry covers", "",
+     lambda fx: (fx.write(fx.repo, "os/files/new/rouge-newthing.service", "x\n"), sources(fx))[1], 1,
+     "os/files/new/rouge-newthing.service (installed as"),
+    ("sources: a sysusers.d file of os/files in the services' range", "",
+     lambda fx: (fx.write(fx.repo, "os/files/new/sysusers/other.conf", "u other 860 -\n"), sources(fx))[1], 1,
+     "os/files/new/sysusers/other.conf (installed as"),
+    ("sources: a fault of the registry", "",
+     lambda fx: (fx.append(fx.repo, "os/files/services/users", "reserved machine\n"), sources(fx))[1], 1,
+     "not 'reserved rouge-<name>'"),
 ]
 
 

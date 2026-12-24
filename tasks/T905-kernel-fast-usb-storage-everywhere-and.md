@@ -5,7 +5,7 @@ status: in-progress
 owner: t905-kernel
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:45Z
+updated: 2026-12-24T09:25Z
 parent: T325
 ---
 
@@ -34,3 +34,4 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
   - Before the push, the configure step of the kernel element was run without a compile (generic on both architectures, pages16k, apple). Against main, the only options that change are USB_UAS and SECURITY_YAMA everywhere, and TIGON3, AQTION and their vendor switch on aarch64. kernel-check finds no required option missing.
   - With it: only a parent may attach to a running program (sysctl file and integrity test AT1), and the lint jobs run kernel-check on each image.
   - Huge pages are not changed.
+- 2026-12-24T09:25Z Its full run is still building: a changed kernel is compiled anew on both processors. Its agent waits for it; nothing to do meanwhile.
