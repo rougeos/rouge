@@ -174,6 +174,53 @@ jobs:
         RUN: ${{ steps.built.outputs.run }}
       run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor --run "$RUN"
 
+    # A TRIAL OF T1360, ON THIS BRANCH ONLY: it goes again with the next commit.
+    # On the runner itself, which has terminals and a login service; the container has neither.
+    - name: The lock over a real change of terminals, on a virtual card
+      timeout-minutes: 30
+      run: |
+        out=$RUNNER_TEMP/kit-job; mkdir -p build/job-files build/bin
+        os/tools/ci-apt-install --no-install-recommends pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
+          libxkbcommon-dev libpixman-1-dev libwayland-dev libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri kbd libpam-systemd meson ninja-build libsystemd-dev gcc
+        command -v rustup >/dev/null || { curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none; export PATH="$HOME/.cargo/bin:$PATH"; }
+        make() { # NAME
+          (cd desktop/compositor && { rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install >/dev/null; } \
+            && CARGO_TARGET_DIR=$GITHUB_WORKSPACE/build/target cargo build -q --locked --profile checked --bin rouge-compositor) || { echo "$1 does not build"; exit 1; }
+          cp build/target/checked/rouge-compositor "build/bin/$1"
+        }
+        fault() { # NAME FILE EDIT
+          f=desktop/compositor/src/$2; cp $f build/was.rs; sed -i "$3" $f; cmp -s $f build/was.rs && { echo "the fault $1 changes nothing"; exit 1; }; make "$1"; cp build/was.rs $f; }
+        {
+        make new
+        fault away udev.rs '/self.lock_on(crate::lock::Event::Away/d'
+        fault behind main.rs 's/if state.is_in_front() {/if true {/'
+        } 2>&1 | tee "$out/host.log"
+        [ "${PIPESTATUS[0]}" = 0 ]
+        git clone -q --depth 1 --branch 0.9.3 https://github.com/kennylevinsen/seatd build/seatd
+        meson setup build/seatd/b build/seatd -Dlibseat-logind=systemd -Dserver=disabled -Dexamples=disabled -Dman-pages=disabled -Dwerror=false >/dev/null
+        ninja -C build/seatd/b | tail -1; sudo cp -L build/seatd/b/libseat.so.1 "$(ldconfig -p | awk '/libseat.so.1/ {print $NF; exit}')"
+        sudo modprobe vkms create_default_dev=0 || sudo modprobe vkms
+        mountpoint -q /sys/kernel/config || sudo mount -t configfs none /sys/kernel/config
+        d=/sys/kernel/config/vkms/trial; sudo mkdir "$d"
+        sudo mkdir "$d/crtcs/c" "$d/planes/p" "$d/planes/pointer" "$d/encoders/e" "$d/connectors/n"
+        echo 1 | sudo tee "$d/planes/p/type" >/dev/null; echo 2 | sudo tee "$d/planes/pointer/type" >/dev/null
+        for p in p pointer; do sudo ln -s "$d/crtcs/c" "$d/planes/$p/possible_crtcs"; done
+        sudo ln -s "$d/crtcs/c" "$d/encoders/e/possible_crtcs"
+        sudo ln -s "$d/encoders/e" "$d/connectors/n/possible_encoders"
+        echo 1 | sudo tee "$d/enabled" >/dev/null; sleep 2
+        virtual=; for c in /dev/dri/card*; do if sudo grep -q '^vkms' "/sys/kernel/debug/dri/${c#/dev/dri/card}/name"; then virtual=$c; fi; done
+        echo "the virtual card: $virtual"; [ -n "$virtual" ]
+        sudo install -Dm755 -t /usr/libexec/rouge-trial build/bin/*
+        set +e
+        {
+          for b in new away behind; do
+            echo; echo "=== $b"; sudo rm -rf /run/rouge-handover
+            sudo timeout 280 python3 -I desktop/compositor/test/handover/lock-switch.py "$virtual" "/usr/libexec/rouge-trial/$b" desktop/compositor/test/handover/handover-trial.py || echo "exit $?"
+            mkdir "build/job-files/$b"; sudo sh -c "cp /run/rouge-handover/*.log 'build/job-files/$b'"
+          done
+        } 2>&1 | tee -a "$out/host.log"
+        sudo chown -R "$(id -u)" build/job-files
+
     - name: Start the container
       timeout-minutes: 25
       env:
