@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:40Z
+updated: 2026-12-24T05:43Z
 parent: T771
 ---
 
@@ -22,3 +22,7 @@ Keep the preview unchanged. Preserve T1239 and all existing checks on system app
 ## Log
 
 - 2026-12-24T05:40Z started
+- 2026-12-24T05:41Z The Files model still checks a single installation and permits Keep for explicit not-recorded. The T516 contract now requires the entire set even for Keep. Testing the public T1254 reader in isolation on 46e65381a with the e62bb126e Kit delta.
+- 2026-12-24T05:42Z The public reader with generated answers refused an empty installation and missing branch list. Repeated installation IDs did pass installationsOf, and List kept only the first row for duplicate app IDs. Reported both to the coordinator. Files can reject repeats in the set but cannot see a discarded row.
+- 2026-12-24T05:43Z Sent both ambiguous lists to Kit. The change in 58dc1475c makes installationsOf return undefined when the app is repeated in List and when two branches claim one installation. Recheck with that reader.
+- 2026-12-24T05:43Z The isolated Files checks passed all 12 cases with e62bb126e. They now use the public reader and installationsOf at both ends, compare whole sets regardless of order, and require a new question after any set change. Replaying with Kit’s duplicate handling at 58dc1475c.

@@ -1,11 +1,11 @@
 ---
 id: T1259
 title: Notes — Protect an edit while its save is still running
-status: queued
+status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:40Z
+updated: 2026-12-24T05:43Z
 parent: T978
 ---
 
@@ -18,3 +18,7 @@ Keep the work private pending T496. Add no UI, persistence or new platform inter
 
 - [ ] Check Quit during a delayed save, success, rejection, Retry, overlapping readers and notification refusal or failure. Preserve a count-only localized report and previous controller cases.
 - [ ] Review the actual controller change against T1251, measure added calls, and record limits on ordinary Close and forced exit. Leave window integration and landing with T978 after T496.
+
+## Log
+
+- 2026-12-24T05:43Z started

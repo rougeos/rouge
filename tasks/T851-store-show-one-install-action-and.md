@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:39Z
+updated: 2026-12-24T05:43Z
 blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
@@ -55,3 +55,7 @@ Show when an update is installed while the earlier version is still running. Kee
   - Cancellation ends at Installing or Removing. After T1250 a new language can require an update even when the app build stays the same.
 - 2026-12-24T05:39Z Replayed T1252. Reject stale offers after a refresh and require a new press after any change of installation. Use Kit installationsOf for a full Update or Remove guard. Remove keeps data and can still act on a known account copy when the image inventory is incomplete.
   - The service identifies a personal job with person. T1256 checks how this affects Watch and cancellation.
+- 2026-12-24T05:43Z OS confirms the repeated Remove after a lost reply may finish with a new job for the same app, no source and no change. Keep that row. A job does not name the Update All it belongs to, so report each app’s error separately.
+  - Kit now has the methods on a work branch at 58dc1475c. It withholds a complete installation set both for two copies of an app row and for an installation claimed twice.
+- 2026-12-24T05:43Z In T1256 the shared runtime alone could complete, leaving the whole request marked done and both apps failed. Report each visible failure. Do not claim that every app is current without a fresh List.
+  - Prefer the returned job ID for matching an action, as a personal job may have come from another caller. Keep a replacement watch separate from its predecessor. A later percentage may legitimately be lower.
