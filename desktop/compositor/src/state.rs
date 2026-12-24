@@ -845,11 +845,6 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.activation.settled(window.toplevel().unwrap().wl_surface());
         let window = &self.front_of(window);
-        if self.is_of_another_app(window)
-            && let Some(client) = client_id(window)
-        {
-            self.activation.presses.led_to(&client);
-        }
         self.raise_group(window);
         let surface = window.toplevel().unwrap().wl_surface().clone();
         self.activation.settled(&surface);

@@ -134,7 +134,7 @@ owner's design round, with the dock (T780).
 | A dialog whose parent is another app's window (the file dialog, T625, T664), and the parent has the keyboard | yes, unless the person is typing there. Then it opens above its parent, with the mark |
 | The same, and another dialog of the parent has the keyboard | no. It opens above its parent and under that dialog, with the mark |
 | The same, and the keyboard is elsewhere, also in a window of the dialog's own app | no. It opens above its parent, with the mark |
-| Any other window, and such a dialog has the keyboard | no, unless it is a dialog of that dialog. No press from before the dialog had the keyboard counts, for a token neither |
+| Any other window, and such a dialog has the keyboard | no, unless it is a dialog of that dialog. No press from before the dialog took the keyboard counts, for a token neither. One that the person makes later does, also once the dialog has been given the keyboard back (after a menu, or the launcher) |
 | A popup | as today: only by its grab, with a press of its own |
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |

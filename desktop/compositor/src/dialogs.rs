@@ -12,9 +12,10 @@
 //!
 //! 1. **The keyboard** (activation.rs, `opens_in_front`). A new window takes it
 //!    from a window that it is a dialog of, never from one that only has the
-//!    same parent; and once another app's dialog has it, no press of before asks
-//!    for a window (`focus_window`). So an app's own window never takes it by
-//!    itself from another app's dialog.
+//!    same parent; and once another app's dialog has taken it, no earlier press
+//!    asks for a window (`takes_keyboard`). So an app's own window never takes it
+//!    by itself from another app's dialog. A dialog that is given it back, after a
+//!    menu or the launcher, does not take it: that ends no press.
 //! 2. **The order** (`Order`). A window's dialogs are above it, and one that
 //!    comes forward brings the whole group. Of the dialogs of one window, those
 //!    that a handle put there are above those of the app itself.
@@ -476,6 +477,14 @@ impl Comp {
         }
         if how == InFront::Follows {
             self.activation.presses.followed_by_one();
+        }
+        // Here and not in `focus_window`: that one gives the keyboard back too,
+        // after a menu or the launcher, and what the person pressed there counts.
+        let front = self.front_of(w);
+        if self.is_of_another_app(&front)
+            && let Some(client) = client_id(&front)
+        {
+            self.activation.presses.led_to(&client);
         }
         self.focus_window(w);
     }
