@@ -402,7 +402,9 @@ def inside(opts):
         say(f"      {line}")
     ready = second.alive() and second.show("ActiveState") == "active"
     say("   what the second says:")
-    for line in second.lines() if ready else text(second.log).splitlines()[-6:]:
+    # What it got done before it failed (its renderer on the card, above all), then its last words.
+    raw = text(second.log).splitlines()
+    for line in second.lines() if ready else [x for x in raw[:-6] if " rouge_compositor" in x] + raw[-6:]:
         say(f"      {line[:700]}")
     front = not ready
     if front:
