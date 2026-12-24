@@ -25,6 +25,7 @@ export function transferProducer(
   pin: (path: string) => Promise<FileHandle>,
   refresh: (path: string, key: string | undefined, destination: string, name: string) => Promise<void>,
   moveSource: ReturnType<typeof sourceMoves>,
+  currentStamp: (path: string, pinned: FileHandle) => Promise<string | undefined>,
 ): TransferProducer {
   return async (request, { binding, signal, onProgress }) => {
     if ((request.operation !== "copy" && request.operation !== "move") || !binding.item.length) return { kind: "unsupported" };
@@ -64,7 +65,11 @@ export function transferProducer(
           moveWithoutReplacing(originEntry, targetEntry, { item }));
         if (move.kind !== "moved") return move;
 
-        result = { kind: "moved", destinationStatus: await movedItem(targetEntry, item) };
+        const status = await movedItem(targetEntry, item);
+        // The pin follows the folder through a rename or a move to Trash.
+        const destinationStatus = status === "confirmed" && !await currentStamp(destination, to).catch(() => undefined)
+          ? "unverified" : status;
+        result = { kind: "moved", destinationStatus };
       } else {
         result = await copyWithoutReplacing(originEntry, targetEntry, { item, signal, onProgress });
         if (result.kind !== "copied") return result;

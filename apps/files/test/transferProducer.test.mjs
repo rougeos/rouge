@@ -84,6 +84,8 @@ async function controlled(t, refresh, now) {
   };
   const previous = globalThis.__kitHost;
   globalThis.__kitHost = host;
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
   const queue = new TransferQueue(transferProducer(async path => {
     const handle = await open(join(home, path), "r");
     pins.push(handle);
@@ -91,7 +93,7 @@ async function controlled(t, refresh, now) {
   }, async (...edit) => {
     changed.push(edit);
     return refresh?.();
-  }, sourceMoves()), now);
+  }, sourceMoves(), cache.currentStamp.bind(cache)), now);
   t.after(() => {
     globalThis.__kitHost = previous;
     for (const call of calls) call.finish(canceled);
@@ -371,6 +373,48 @@ for (const [after, destinationStatus] of [
     assert.equal(row(queue).completedBytes, 0);
     assert.equal(row(queue).fraction, undefined);
     assert.equal(queue.snapshot().bytesPerSecond, undefined);
+  });
+}
+
+for (const change of ["renamed", "replaced", "unreadable", "unrelated"]) {
+  test("Move rechecks the chosen location after the item (" + change + ")", async t => {
+    const { queue, binding, calls, changed, host, pins, from, to } = await controlled(t);
+    const identify = host.identifyEntries;
+    host.identifyEntries = async (fd, bytes) => {
+      const answer = identify(fd, bytes);
+      if (bytes.length) {
+        if (change === "unreadable") {
+          t.mock.method(pins[1], "stat", async () => { throw new Error("lost access"); });
+        } else if (change === "unrelated") {
+          await writeFile(join(to, "sibling"), "other");
+        } else {
+          await rename(to, to + "-old");
+          if (change === "replaced") {
+            await mkdir(to);
+            await writeFile(join(to, "note"), "different");
+          }
+        }
+      }
+      return answer;
+    };
+    queue.enqueue(move, binding);
+    const call = await until(() => calls[0]);
+    await rename(join(from, "note"), join(to, "note"));
+    call.finish({ kind: "moved" });
+    const isHere = change === "unrelated";
+    const result = await until(() => row(queue).result);
+    assert.deepEqual(result, { kind: "moved", destinationStatus: isHere ? "confirmed" : "unverified" });
+    assert.equal(queue.windowReason(new Set()), isHere ? undefined : "result");
+    assert.deepEqual(changed, [["Work", "note", "Archive", "note"]]);
+    queue.retry(row(queue));
+    assert.equal(calls.length, 1);
+    assert.equal(row(queue).phase, "completed");
+    if (isHere) {
+      await rename(to, to + "-old");
+      assert.equal(row(queue).result, result);
+    }
+    if (change === "replaced") assert.equal(await readFile(join(to, "note"), "utf8"), "different");
+    assert.equal(await readFile(join(change === "unreadable" ? to : to + "-old", "note"), "utf8"), "text");
   });
 }
 

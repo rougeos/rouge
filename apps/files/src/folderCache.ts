@@ -121,7 +121,7 @@ export class FolderCache {
       ? transferProducer(path => {
         if (this.closed) throw staleEntry();
         return this.openDirectory(path);
-      }, this.refreshEdit.bind(this), this.moveSource)
+      }, this.refreshEdit.bind(this), this.moveSource, this.currentStamp.bind(this))
       : async () => ({ kind: "unsupported" });
     this.transfers = new TransferQueue(produce, undefined, transferHost);
   }
