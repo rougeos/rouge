@@ -20023,6 +20023,19 @@ def lock_input(renderer, target, work):
 
     try:
         bar = ShellProbe(listener)
+        # With no window nobody has the keyboard, so nothing but the lock ends
+        # what a press on the bar is good for.
+        bar("layer strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        menus = []
+        for is_locked in (False, True):
+            ask(ctl, {"cmd": "test_click", "x": SIZE[0] // 2, "y": 10})
+            bar("pointer")
+            if is_locked:
+                ask(ctl, {"cmd": "lock"})
+                opened()
+            menus.append(bar("popup-of strip 600 60 60 00ff00 grab last"))
+            bar("popup-destroy")
+        say(menus == ["ok done 0", "ok done 1"], f"a press on the bar opens its menu, and one from before the lock does not after it: {menus}")
         a, ia = new("toplevel 400 300 3355aa", cenv)
         wa = windows()[ia]
         mid = (wa["x"] + wa["width"] / 2, wa["y"] + wa["height"] / 2)
@@ -20171,7 +20184,6 @@ def lock_input(renderer, target, work):
 
         # The order while an app opens from the shell: nobody has the keyboard
         # then, and the pieces still name the window that had it.
-        bar("layer strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
         ask(ctl, {"cmd": "test_click", "x": SIZE[0] // 2, "y": 10})
         bar("pointer")
         t = bar("token last").split()[-1]
