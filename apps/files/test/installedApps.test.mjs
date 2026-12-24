@@ -18,6 +18,7 @@ const bundle = join(dir, "apps.mjs");
 await build({
   stdin: {
     contents: `export { useInstalledApps } from "./src/useInstalledApps.ts";
+      export { removalJobs } from "./src/removalJobs.ts";
       export { removalSession } from "./src/appRemoval.ts";
       export { apps } from "@rouge-kit/system";`,
     resolveDir: app,
@@ -30,7 +31,7 @@ await build({
 });
 globalThis.__kitHost = {};
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { apps, useInstalledApps, removalSession } = await import(pathToFileURL(bundle).href);
+const { apps, useInstalledApps, removalSession, removalJobs } = await import(pathToFileURL(bundle).href);
 const alpha = ["org.example.Alpha", "Maps", 1, 0, "maps.png", "one"];
 const beta = ["org.example.Beta", "Maps", 1];
 const image = ["org.example.System", "System", 3];
@@ -466,5 +467,218 @@ test("a lost reply cannot repeat a choice or block an unrelated app with the sam
   assert.equal(reads.length, 3);
   const fresh = await answer(again);
   assert.equal(fresh.isOpen, true);
+  assert.equal(sends.length, 2);
+});
+
+const branch = { branch: "beta", installation: "second", source: record.source };
+const installed = { ...record, others: [branch] };
+const replaced = { ...installed, others: [{ ...branch, installation: "new" }] };
+const finished = {
+  job: "job", id: record.id, source: record.source, by: "person", kind: "remove",
+  step: "done", changed: true, restart: false,
+};
+const disconnected = { kind: "unknown", reason: "closed" };
+
+// Exercise Kit's method readers without opening a socket. Each stream can
+// give further whole snapshots, including ones from a restarted service.
+function service() {
+  const lifetime = new AbortController();
+  const calls = [];
+  const sends = [];
+  const streams = [];
+  const state = {
+    inventory: account(installed),
+    remove: () => ({ kind: "done", value: appsService.remove.read({ job: finished.job }) }),
+    snapshot: [finished],
+  };
+  const removal = removalJobs(async (method, params) => {
+    calls.push(method.method);
+    if (method.method === "List") return state.inventory;
+    if (method.method === "Watch") return { kind: "done", value: method.read({ jobs: state.snapshot, updates: "on" }) };
+    assert.equal(method.method, "Remove");
+    sends.push(params);
+    return state.remove(params);
+  }, (method, params, { signal, onProgress }) => {
+    calls.push(method.method);
+    assert.equal(method.method, "Watch");
+    assert.deepEqual(params, {});
+    const { resolve, promise } = Promise.withResolvers();
+    const publish = (...jobs) => onProgress(method.read({ jobs, updates: "on" }));
+    streams.push({ signal, publish, resolve });
+    signal.addEventListener("abort", () => resolve(disconnected), { once: true });
+    publish(...state.snapshot);
+    return promise;
+  }, lifetime.signal);
+  const ask = removal.select(record.id).request;
+  return { removal, lifetime, calls, sends, streams, state, ask };
+}
+
+test("both windows wait for reconciliation even when the job ended before the receipt", async t => {
+  const { removal, calls, sends, streams, state } = service();
+  const first = await browser(t, removal);
+  const second = await first.mount();
+  await first.list(alpha);
+  const one = first.current.select(first.current.rows.value[0]);
+  const two = second.current.select(second.current.rows.value[0]);
+  assert.deepEqual(calls, []);
+  const keep = await one();
+  const old = await two();
+  const receipt = Promise.withResolvers();
+  const refreshed = Promise.withResolvers();
+  state.remove = () => receipt.promise;
+  const result = keep.confirm("keep");
+  await first.close();
+  assert.equal(await old.confirm("delete"), "closed");
+  assert.deepEqual(sends, [{ id: record.id, installations: ["first", "second"] }]);
+  state.inventory = refreshed.promise;
+  receipt.resolve({ kind: "done", value: { job: finished.job } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ["List", "List", "List", "Remove", "Watch", "List"]);
+  assert(streams[0].signal.aborted);
+  assert.equal(await two(), undefined);
+  refreshed.resolve(account());
+  assert.equal(await result, "completed");
+  state.inventory = account(replaced);
+  const fresh = await two();
+  assert.equal(await fresh.confirm("delete"), "refused");
+  assert.equal(sends.length, 1);
+  assert.equal(calls.length, 7);
+});
+
+test("remove only a complete unchanged account installation set, never erase data", async () => {
+  for (const next of [
+    account(), account(replaced), account({ ...installed, source: "different" }),
+    account({ ...installed, in_image: true }), account({ ...installed, others: undefined }),
+    account(installed, replaced), { kind: "notSent", reason: "noService" },
+  ]) {
+    const { ask, sends, streams, state } = service();
+    const question = await ask();
+    state.inventory = next;
+    assert.equal(await question.confirm("keep"), next.kind === "done" ? "changed" : "refused");
+    assert.deepEqual(sends, []);
+    assert.deepEqual(streams, []);
+  }
+});
+
+test("only a matching removal and a fresh inventory can confirm the outcome", async () => {
+  for (const [snapshot, expected, after = account()] of [
+    [[{ ...finished, source: undefined, changed: false }], "alreadyAbsent"],
+    [[finished], "changed", account(replaced)],
+    [[finished], "unknown", account(installed)],
+    [[finished], "unknown", account({ ...installed, others: undefined })],
+    [[finished], "unknown", disconnected],
+    [[{ ...finished, step: "failed", error: "Changed" }], "changed"],
+    ...[account(), account(installed), disconnected].map(after =>
+      [[{ ...finished, step: "failed", error: "Interrupted" }], "unknown", after]),
+    [[{ ...finished, step: "cancelled" }], "refused"],
+    [[], "unknown"], [[finished, finished], "unknown"],
+    ...[{ job: "old" }, { id: beta[0] }, { kind: "install" }, { by: "itself" },
+      { source: "other" }, { source: undefined }].map(fields => [[{ ...finished, ...fields }], "unknown"]),
+  ]) {
+    const { ask, state, calls, streams, sends } = service();
+    state.remove = () => {
+      state.snapshot = snapshot;
+      state.inventory = after;
+      return { kind: "done", value: { job: finished.job } };
+    };
+    assert.equal(await (await ask()).confirm("keep"), expected);
+    assert.equal(sends.length, 1);
+    assert.equal(calls.at(-1), "List");
+    assert(streams.length <= 2 && streams.every(stream => stream.signal.aborted));
+  }
+});
+
+test("a lost receipt blocks another removal while busy without claiming a matching app's result", async () => {
+  const { ask, state, streams, sends } = service();
+  state.remove = () => disconnected;
+  state.snapshot = [{ ...finished, step: "later-step" }];
+  const result = (await ask()).confirm("keep");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(await ask(), undefined);
+  state.inventory = account(replaced);
+  streams[0].publish(finished);
+  assert.equal(await result, "unknown");
+  assert(streams[0].signal.aborted);
+  assert.equal(sends.length, 1);
+  assert((await ask()).isOpen);
+});
+
+test("an interrupted Watch restarts only the read and keeps different apps independent", async () => {
+  const { ask, state, removal, streams, sends, lifetime } = service();
+  const other = removal.select(beta[0]).request;
+  state.inventory = account(installed, { ...installed, id: beta[0] });
+  state.snapshot = [{ ...finished, step: "removing" }];
+  state.remove = ({ id }) => ({ kind: "done", value: { job: id === record.id ? finished.job : "other" } });
+  const one = (await ask()).confirm("keep");
+  const two = (await other()).confirm("keep");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(streams.length, 1);
+  const busy = { ...finished, id: beta[0], job: "other", step: "waiting" };
+  state.snapshot = [busy, { ...finished, step: "failed", error: "Interrupted" }];
+  streams[0].resolve(disconnected);
+  assert.equal(await one, "unknown");
+  assert.equal(streams.length, 2);
+  assert.equal(await other(), undefined);
+  assert.equal(sends.length, 2);
+  lifetime.abort();
+  assert.equal(await two, "unknown");
+  assert(streams.every(stream => stream.signal.aborted));
+});
+
+test("a refusal or changed installation has no job, and a failed delivery never retries", async () => {
+  for (const [error, expected] of [
+    ["Changed", "changed"], ["Busy", "refused"], ["NotInstalled", "refused"], ["Interrupted", "unknown"],
+  ]) {
+    const { ask, calls, state } = service();
+    state.remove = () => ({ kind: "failed", error: `com.rougeos.Apps.${error}`, parameters: {} });
+    assert.equal(await (await ask()).confirm("keep"), expected);
+    assert.deepEqual(calls, ["List", "List", "Remove", "List"]);
+  }
+});
+
+test("after two disconnects a new choice must still wait for the app to be idle", async () => {
+  const { ask, state, streams, sends } = service();
+  state.remove = () => disconnected;
+  state.snapshot = [{ ...finished, step: "removing" }];
+  const pending = (await ask()).confirm("keep");
+  await new Promise(resolve => setImmediate(resolve));
+  streams[0].resolve(disconnected);
+  await new Promise(resolve => setImmediate(resolve));
+  streams[1].resolve(disconnected);
+  assert.equal(await pending, "unknown");
+  assert.equal(await (await ask()).confirm("keep"), "unknown");
+  assert.equal(sends.length, 1);
+  state.snapshot = [finished];
+  state.inventory = account(replaced);
+  assert.equal(await (await ask()).confirm("keep"), "unknown");
+  assert.equal(sends.length, 2);
+  assert.deepEqual(sends[1].installations, ["first", "new"]);
+});
+
+test("a snapshot in flight before another app lost its receipt cannot release it", async () => {
+  const { ask, state, removal, streams, calls, sends } = service();
+  const other = removal.select(beta[0]).request;
+  state.inventory = account(installed, { ...installed, id: beta[0] });
+  const running = { ...finished, step: "removing" };
+  state.snapshot = [running];
+  const first = (await ask()).confirm("keep");
+  await new Promise(resolve => setImmediate(resolve));
+  state.remove = () => disconnected;
+  const second = (await other()).confirm("keep");
+  await new Promise(resolve => setImmediate(resolve));
+  const busy = { ...running, id: beta[0], job: "other" };
+  state.snapshot = [running, busy];
+  streams[0].publish(running);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.at(-1), "Watch");
+  assert.equal(await other(), undefined);
+  streams[0].publish(finished, busy);
+  state.inventory = account({ ...installed, id: beta[0] });
+  assert.equal(await first, "completed");
+  assert.equal(await other(), undefined);
+  state.snapshot = [finished, { ...finished, id: beta[0], job: "other" }];
+  streams[0].publish(...state.snapshot);
+  assert.equal(await second, "unknown");
+  assert(streams[0].signal.aborted);
   assert.equal(sends.length, 2);
 });
