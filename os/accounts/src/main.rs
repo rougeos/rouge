@@ -11,6 +11,8 @@
 //! decision D114), kept buildable until the new service is accepted.
 
 #[cfg(not(feature = "homed"))]
+mod answer;
+#[cfg(not(feature = "homed"))]
 mod check;
 mod client;
 mod mounts;

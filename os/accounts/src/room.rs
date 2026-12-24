@@ -2,14 +2,17 @@
 //!
 //! Room is what `/proc/meminfo` calls available and, where all swap is zram,
 //! what moving memory into the free part of it would still free: idle programs
-//! fill memory on a small machine, and their memory compresses. The service's
+//! fill memory on a small machine, and their memory compresses. No more is
+//! counted than there is memory that could move (the anonymous lists: what is
+//! locked in place is on neither). The service's
 //! own control group is looked at too. The files are read under a root, so
 //! that tests give recorded ones.
 
 use std::path::Path;
 
-/// ROOM = MemAvailable + (SwapFree - SwapTotal / 10) x (1 - 1 / ratio), in
-/// KiB. `ratio` is zram's own once this much is stored in it.
+/// ROOM = MemAvailable + MOVED x (1 - 1 / ratio), in KiB, where MOVED is
+/// SwapFree - SwapTotal / 10, at most Active(anon) + Inactive(anon). `ratio`
+/// is zram's own once this much is stored in it.
 const MEASURED_FROM: u64 = 64 << 20;
 /// The ratio before that, and the bounds of a measured one.
 const ASSUMED: f64 = 2.0;
@@ -43,6 +46,8 @@ fn from_zram(root: &Path, meminfo: &str) -> Option<u64> {
         return None;
     }
     let free = field(meminfo, "SwapFree")?.saturating_sub(field(meminfo, "SwapTotal")? / 10);
+    let movable = field(meminfo, "Active(anon)")?.saturating_add(field(meminfo, "Inactive(anon)")?);
+    let free = free.min(movable);
     // Pages of one repeated byte take nothing: the ratio is then the most.
     let ratio = if stored < MEASURED_FROM { ASSUMED } else { (stored as f64 / used.max(1) as f64).clamp(LEAST, MOST) };
     Some((free as f64 * (1.0 - 1.0 / ratio)) as u64)
@@ -99,7 +104,8 @@ mod tests {
 
     // A 4 GiB machine with three idle apps (T1308's trial).
     fn meminfo(available: u64, total: u64, free: u64) -> String {
-        format!("MemTotal:        3987000 kB\nMemAvailable:    {available} kB\nSwapTotal:       {total} kB\nSwapFree:        {free} kB\n")
+        format!("MemTotal:        3987000 kB\nMemAvailable:    {available} kB\nActive(anon):    1800000 kB\n\
+                 Inactive(anon):  1200000 kB\nSwapTotal:       {total} kB\nSwapFree:        {free} kB\n")
     }
     const ZRAM: &str = "Filename\tType\tSize\tUsed\tPriority\n/dev/zram0  partition  4000000  0  100\n";
 
@@ -134,6 +140,18 @@ mod tests {
         assert_eq!(swapping("nofree", ZRAM, "0 0 0", "MemAvailable: 9 kB\nSwapTotal: 100 kB\n".into()), Some(9));
         // What cannot be read is not there.
         assert_eq!(swapping("noavail", ZRAM, "0 0 0", "MemFree: 8000000 kB\nSwapFree: 8000000 kB\n".into()), None);
+    }
+
+    #[test]
+    fn free_zram_counts_only_as_far_as_memory_could_move_there() {
+        // Almost all memory locked in place, the swap empty.
+        let locked = "MemAvailable: 102400 kB\nActive(anon): 12000 kB\nInactive(anon): 8000 kB\n\
+                      Unevictable: 3000000 kB\nSwapTotal: 4000000 kB\nSwapFree: 4000000 kB\n";
+        assert_eq!(swapping("locked", ZRAM, "0 0 0", locked.into()), Some(102400 + 10000));
+        let r = Root::new("locked2", &[("proc/meminfo", locked.into()), ("proc/swaps", ZRAM.into()), ("sys/block/zram0/mm_stat", "0 0 0".into())]);
+        assert!(!enough(&r.0, KIB));
+        // How much could move is not said: what is available alone.
+        assert_eq!(swapping("noanon", ZRAM, "0 0 0", "MemAvailable: 9 kB\nSwapTotal: 100 kB\nSwapFree: 100 kB\n".into()), Some(9));
     }
 
     #[test]

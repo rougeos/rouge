@@ -14,6 +14,7 @@ use crate::form::{self, Formed};
 use crate::mounts;
 use crate::procs;
 use crate::slow;
+use crate::answer;
 use crate::space;
 use crate::record::Record;
 use crate::subid;
@@ -966,6 +967,88 @@ fn others_in_cgroup() -> Res<Vec<u32>> {
         .collect())
 }
 
+/// The files that tell each signed-in account where the disk's space is
+/// (answer.rs). Under one lock, so that an older reading never replaces a
+/// newer one.
+static ANSWERS: Mutex<Option<answer::Files>> = Mutex::new(None);
+
+/// Milliseconds since the computer started, sleep included.
+fn boot_ms() -> u64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: the kernel fills the struct.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+    t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
+}
+
+/// Read the disk's space and write what changed. The caller holds no lock of a
+/// folder.
+fn publish() {
+    let mut files = ANSWERS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(files) = files.as_mut() else { return };
+    // Read from the area each time: a role or an account just changed is in it.
+    let records: Res<Vec<Record>> = svc().area.record_names().map(|names| {
+        // One that cannot be read is no account; it is logged where records are served.
+        names.iter().filter_map(|n| svc().area.read_record(n).ok().flatten()).collect()
+    });
+    let known = records.as_ref().cloned().unwrap_or_else(|_| svc().snap.read().unwrap_or_else(|e| e.into_inner()).clone());
+    let readers: Vec<answer::Reader> = known
+        .iter()
+        .filter(|r| state(&r.user_name) == "active")
+        .map(|r| answer::Reader { uid: r.uid, gid: r.gid, name: r.user_name.clone(), admin: r.admin })
+        .collect();
+    let partition = space::partition_seen().ok();
+    let images = records.ok().and_then(|records| folder_files(&records).map_err(|e| eprintln!("space: the folder files: {e}")).ok());
+    let reading = answer::Reading { partition, kept: partition.map_or(0, |p| space::Floor::now(p.0).kept()), images };
+    files.write(&reading, &readers, boot_ms() / 1000);
+}
+
+/// Every folder file on the images' partition, whose it is and what it takes,
+/// and each account that has none.
+fn folder_files(records: &[Record]) -> Res<Vec<answer::Image>> {
+    use std::os::unix::fs::MetadataExt;
+    let at = |e: std::io::Error| format!("{}: {e}", folder::IMAGES);
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(folder::IMAGES).map_err(at)? {
+        let entry = entry.map_err(at)?;
+        let file = entry.file_name().to_string_lossy().into_owned();
+        let Some(name) = file.strip_suffix(".home").or_else(|| file.strip_suffix(".home.new")) else { continue };
+        let meta = entry.metadata();
+        if meta.as_ref().is_ok_and(|m| !m.is_file()) {
+            continue;
+        }
+        let user = records.iter().any(|r| r.user_name == name).then(|| name.to_string());
+        let holds = meta.ok().map(|m| m.blocks() * 512);
+        let folder = if file.ends_with(".new") { answer::Folder::Closed } else { folder_now(name) };
+        out.push(answer::Image { file, user, holds, folder });
+    }
+    for r in records {
+        let file = format!("{}.home", r.user_name);
+        if !out.iter().any(|i| i.file == file) {
+            out.push(answer::Image { file, user: Some(r.user_name.clone()), holds: Some(0), folder: answer::Folder::Closed });
+        }
+    }
+    Ok(out)
+}
+
+/// The folder of `name`, waited for a moment only: a step that holds it says
+/// "busy".
+fn folder_now(name: &str) -> answer::Folder {
+    if !space::leaving(name) {
+        match space::free_in(name, Duration::from_millis(100)) {
+            Some(Some(free)) => return answer::Folder::Open(free),
+            Some(None) => return answer::Folder::Busy,
+            None => {}
+        }
+    }
+    if state(name) == "inactive" { answer::Folder::Closed } else { answer::Folder::Busy }
+}
+
+/// The requests after which who is signed in, an account or a role may have
+/// changed: the files are written anew before they are answered.
+fn changes_answers(op: &str) -> bool {
+    matches!(op, "signin" | "signout" | "signout-all" | "create" | "wipe" | "admin")
+}
+
 /// Spec 26 section 6.7: bring the machine to a known state.
 fn reconcile() -> R {
     let locked = |name: &str, f: &mut dyn FnMut()| {
@@ -1214,6 +1297,9 @@ fn serve_one(mut stream: UnixStream) {
         }
         Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), String::new(), String::new()),
     };
+    if changes_answers(&op) {
+        slow::timed("telling the space", publish);
+    }
     let (took, steps, limit) = (t0.elapsed(), slow::taken(), slow::limit(&op, moved(&resp["shrink"])));
     let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
                          "user": user, "ok": resp["ok"], "seconds": took.as_secs_f64(), "limit": limit,
@@ -1274,7 +1360,13 @@ pub fn run() {
         }
         Err(e) => eprintln!("reconcile failed: {e}"),
     }
-    space::start_loop(rewatch_again);
+    match answer::Files::new(Path::new(answer::DIR), boot_ms()) {
+        Ok(f) => *ANSWERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(f),
+        // Everything else goes on without it: no file is no reading.
+        Err(e) => eprintln!("space: {}: {e}", answer::DIR),
+    }
+    publish();
+    space::start_loop(rewatch_again, publish);
     if let Err(e) = userdb::start(snap) {
         eprintln!("userdb: {e}");
     }

@@ -1759,6 +1759,14 @@ pub fn forget(user: &str) -> Option<Arc<Open>> {
     o
 }
 
+/// What is free inside the open folder of `user`: None where it is not
+/// watched, Some(None) where its lock was not had within `wait` or it could not
+/// be read. Only for a caller that holds no folder's lock.
+pub fn free_in(user: &str, wait: Duration) -> Option<Option<u64>> {
+    let id = state().open.get(user)?.0;
+    Some(with_folder_within(user, id, wait, |o| statfs(&o.dir).ok().map(|s| s.1)).flatten())
+}
+
 pub fn is_registered(user: &str) -> bool {
     state().open.contains_key(user)
 }
@@ -3099,7 +3107,7 @@ fn levels() {
 /// `rewatch` list again (`adopt`: with everything `adopt` checks), or says it no
 /// longer needs to be (Ok(true): done or not to be done; Ok(false) or an error:
 /// tried at the next tick).
-pub fn start_loop(again: fn(&str, bool) -> Res<bool>) {
+pub fn start_loop(again: fn(&str, bool) -> Res<bool>, after: fn()) {
     let _ = std::thread::Builder::new().name("space".into()).spawn(move || for n in 0u64.. {
         std::thread::sleep(settings().tick);
         watch_pending(again);
@@ -3116,6 +3124,7 @@ pub fn start_loop(again: fn(&str, bool) -> Res<bool>) {
             crate::util::log_line("ops.log", &serde_json::json!({"t": crate::util::now_ns().to_string(), "event": "rebalance",
                 "result": done}).to_string());
         }
+        after();
     });
 }
 

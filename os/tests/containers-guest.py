@@ -646,8 +646,18 @@ def ct8(u1, pw1, carry):
     result("CT8", checks, ev)
 
 
+def spc7(user, pw):
+    """The account's file of the disk's space is not in a container (T803)."""
+    ok, reply = signin(user, pw)
+    print(json.dumps({"signin": [ok, reply.get("error")], "host": sh(["ls", "/run/rouge/space"])[1],
+                      "container": as_user(user, "podman run --rm --network=none --pull=never localhost/ct-multi "
+                                                 "sh -c 'echo ran; [ -e /run/rouge ] && echo SEEN; true'")}))
+
+
 def main():
     cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == "spc7":
+        return spc7(*args)
     if cmd == "before":
         before(*args)
     elif cmd == "after":

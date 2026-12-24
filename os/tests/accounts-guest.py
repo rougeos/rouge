@@ -4066,12 +4066,10 @@ def lk6(say):
             x.stop()
 
 
-def cmd_lock(*only):
-    with open(f"{AG}/leader.py", "w") as f:
-        f.write(LEADER)
-    os.chmod(f"{AG}/leader.py", 0o644)
+def run_checks(parts, only=()):
+    """Each part of `parts` ((ID, function of `say`)) run: ID: [passed, evidence]."""
     results = {}
-    for tid, part in [("LK1", lk1), ("LK2", lk2), ("LK3", lk3), ("LK4", lk4), ("LK5", lk5), ("LK6", lk6)]:
+    for tid, part in parts:
         if only and tid not in only:
             continue
         lines, ok = [], []
@@ -4088,6 +4086,207 @@ def cmd_lock(*only):
         lines.append(f"{time.time() - t0:.0f} s")
         results[tid] = [all(ok) and bool(ok), "\n".join(lines)]
     return results
+
+
+def cmd_lock(*only):
+    with open(f"{AG}/leader.py", "w") as f:
+        f.write(LEADER)
+    os.chmod(f"{AG}/leader.py", 0o644)
+    return run_checks([("LK1", lk1), ("LK2", lk2), ("LK3", lk3), ("LK4", lk4), ("LK5", lk5), ("LK6", lk6)], only)
+
+
+# --- where the disk's space is (T803) -----------------------------------------------
+
+SPACE_DIR = "/run/rouge/space"
+SPACE_PARTS = ("used", "free", "shared", "others", "system", "kept")
+# Two of them are marked, to be looked for in another's answer.
+SPA, SPB, SPC = "spa", "spmarkb", "spmarkc"
+
+
+def space_file(user):
+    return f"{SPACE_DIR}/{S['users'][user]['uid']}.json"
+
+
+def space_read(user):
+    try:
+        with open(space_file(user)) as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        return {"no file": str(e)}
+
+
+def space_until(user, want, seconds=40):
+    """The answer of `user`, once `want` holds of it, or as it last was."""
+    end = time.time() + seconds
+    while True:
+        r = space_read(user)
+        if ("no file" not in r and want(r)) or time.time() > end:
+            return r
+        time.sleep(0.5)
+
+
+def adds_up(r):
+    return all(k in r for k in SPACE_PARTS) and sum(r[k] for k in SPACE_PARTS) == r["capacity"]
+
+
+def as_account(user, cmd):
+    """`cmd` as `user`'s own user and group, with no other group."""
+    uid = S["users"][user]["uid"]
+    r = subprocess.run(["sh", "-c", cmd], user=uid, group=uid, extra_groups=[], stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=60)
+    return r.returncode, (r.stdout + r.stderr)[-600:]
+
+
+def space_accounts():
+    for user in (SPA, SPB, SPC):
+        if user not in S["users"] and not new_space_user(user):
+            raise RuntimeError(f"create {user}")
+    # One administrator beside SPA, so that SPA's role can be taken again.
+    ok, reply, _ = fe("admin", SPB, "on")
+    if not ok:
+        raise RuntimeError(f"admin {SPB}: {reply}")
+    return {u: _in(u, "SPC") for u in (SPA, SPC)}
+
+
+def spc2(say):
+    r = space_until(SPA, adds_up)
+    text = json.dumps(r)
+    others = [str(S["users"][u]["uid"]) for u in (SPB, SPC)]
+    say("the ordinary answer", r, adds_up(r) and r["view"] == "own" and r["version"] == 1
+        and sorted(r) == sorted((*SPACE_PARTS, "capacity", "serial", "taken", "version", "view")))
+    say("no trace of another", [SPB, SPC, others], "spmark" not in text
+        and not any(isinstance(v, int) and str(v) in others for v in r.values()))
+
+
+def spc3(say):
+    before = space_until(SPA, lambda r: r["view"] == "own")
+    ok, reply, _ = fe("admin", SPA, "on")
+    given = space_read(SPA)
+    names = [line.get("user") for line in given.get("accounts", [])]
+    say("the role given: told before the answer", [reply, given], ok and given.get("view") == "admin" and SPB in names
+        and SPC in names and SPA not in names and given["serial"] > before["serial"]
+        and len({line["key"] for line in given["accounts"]}) == len(names))
+    say("the lines add up", given, "others" in given and sum(x.get("holds", 0) for x in given.get("accounts", [])) == given["others"])
+    ok, reply, _ = fe("admin", SPA, "off")
+    taken = space_read(SPA)
+    say("the role taken: gone before the answer", [reply, taken], ok and taken.get("view") == "own" and "accounts" not in taken
+        and taken["serial"] > given["serial"])
+
+
+def spc4(say):
+    space_until(SPA, adds_up)
+    f, d = os.stat(space_file(SPA)), os.stat(SPACE_DIR)
+    uid = S["users"][SPA]["uid"]
+    say("owner and mode", [f.st_uid, f.st_gid, oct(f.st_mode), d.st_uid, oct(d.st_mode)],
+        (f.st_uid, f.st_gid, f.st_mode & 0o7777, d.st_uid, d.st_mode & 0o7777) == (0, uid, 0o440, 0, 0o755))
+    mine = as_account(SPA, f"cat {space_file(SPA)}")
+    say("its own account reads it", mine, mine[0] == 0 and '"version":1' in mine[1])
+    theirs = as_account(SPC, f"cat {space_file(SPA)}")
+    say("another signed-in account does not", theirs, theirs[0] != 0 and '"version"' not in theirs[1])
+    for what, cmd in [("write it", f"echo x >> {space_file(SPA)}"), ("put a file beside it", f"echo x > {SPACE_DIR}/x"),
+                      ("remove it", f"rm -f {space_file(SPA)}"), ("replace it", f"mv /dev/null {space_file(SPA)}"),
+                      ("change its mode", f"chmod 666 {space_file(SPA)}")]:
+        got = as_account(SPA, cmd)
+        say(f"its account cannot {what}", got, got[0] != 0)
+    say("and it is as it was", space_read(SPA), adds_up(space_read(SPA)))
+
+
+def spc5(say):
+    """A folder in the middle of its sign-out, held there."""
+    t0 = time.time_ns()
+    with open(PAUSE, "w") as f:
+        f.write(f"signout-space {SPC} 1")
+    out = {}
+    t = threading.Thread(target=lambda: out.update(zip(("ok", "reply", "seconds"), signout(SPC))))
+    t.start()
+    try:
+        deadline = time.time() + 30
+        while not os.path.exists(PAUSED) and time.time() < deadline:
+            time.sleep(0.05)
+        held = os.path.exists(PAUSED)
+        r = space_until(SPA, lambda r: r.get("others_partial") == "busy", 15)
+        say("another folder busy: in part, never whole", [held, r], held and r.get("others_partial") == "busy"
+            and r.get("shared_partial") == "busy" and "others" in r)
+    finally:
+        note(t0, op="signout", user=SPC, what="held by the test")
+        with contextlib.suppress(OSError):
+            os.unlink(PAUSED)
+        t.join(120)
+    r = space_read(SPA)
+    say("whole again once it is closed", [out, r], out.get("ok") is True and adds_up(r) and "others_partial" not in r)
+
+
+def spc6(say):
+    before = space_until(SPA, adds_up)
+    sh(["systemctl", "stop", "rouge-accounts.service"], timeout=300)
+    left = os.listdir(SPACE_DIR) if os.path.isdir(SPACE_DIR) else []
+    say("stopped: no file", left, not left)
+    sh(["systemctl", "start", "rouge-accounts.service"], timeout=300)
+    _in(SPA, "SPC6")
+    after = space_until(SPA, adds_up)
+    say("started: new files, above every old serial", [before, after], adds_up(after) and after["serial"] > before["serial"])
+    sh(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"])
+    again = space_until(SPA, lambda r: r["serial"] > after["serial"], 90)
+    say("killed: written anew by the next one", again, again.get("serial", 0) > after["serial"])
+    deadline = time.time() + 60
+    while not fe("ping")[0] and time.time() < deadline:
+        time.sleep(0.5)
+
+
+def spc8(say):
+    _in(SPA, "SPC8")
+    uid = S["users"][SPA]["uid"]
+    say("signed in: there", space_until(SPA, adds_up), os.path.exists(space_file(SPA)))
+    ok, reply, _ = signout(SPA)
+    say("signed out: gone before the answer", [ok, os.listdir(SPACE_DIR)], ok and f"{uid}.json" not in os.listdir(SPACE_DIR))
+    _in(SPA, "SPC8")
+    ok, reply, _ = fe("wipe", SPA)
+    say("wiped: gone", [ok, reply, os.listdir(SPACE_DIR)], ok and f"{uid}.json" not in os.listdir(SPACE_DIR))
+    del S["users"][SPA]
+    new_space_user(SPA)
+    say("a new account of that name, not signed in: none", [S["users"][SPA]["uid"], uid, os.listdir(SPACE_DIR)],
+        f"{S['users'][SPA]['uid']}.json" not in os.listdir(SPACE_DIR))
+    _in(SPA, "SPC8")
+    r = space_until(SPA, adds_up)
+    say("signed in: its own", r, adds_up(r) and r["view"] == "own")
+
+
+def spc9(say):
+    """The figures against root's own stat and statvfs."""
+    _in(SPA, "SPC9")
+    _in(SPB, "SPC9")
+    for user, mib in ((SPA, 200), (SPB, 300)):
+        uid = S["users"][user]["uid"]
+        rc, out = as_account(user, f"dd if=/dev/urandom of=/home/{user}/user/spc9 bs=1M count={mib} conv=fsync 2>&1")
+        say(f"{user} writes {mib} MiB", [uid, out], rc == 0)
+    signout(SPB)
+    sh(["sync"])
+    time.sleep(40)
+    r = space_read(SPA)
+    p = os.statvfs(IMAGES)
+    files = {n: os.stat(f"{IMAGES}/{n}").st_blocks * 512 for n in os.listdir(IMAGES) if n.endswith((".home", ".home.new"))}
+    free = {n: os.statvfs(f"/home/{n[:-5]}") for n in files if n.endswith(".home") and is_open(n[:-5])}
+    free = {n: v.f_bavail * v.f_frsize for n, v in free.items()}
+    size, pfree = p.f_blocks * p.f_frsize, p.f_bavail * p.f_frsize
+    root = {"capacity": size, "used": files[f"{SPA}.home"] - free[f"{SPA}.home"], "free": free[f"{SPA}.home"],
+            "others": sum(a - free.get(n, 0) for n, a in files.items() if n != f"{SPA}.home"),
+            "system": size - pfree - sum(files.values())}
+    off = {k: r.get(k, -1) - v for k, v in root.items()}
+    say("the sum", r, adds_up(r))
+    say("against root's own figures (answer less root's)", [root, off, files],
+        off["capacity"] == 0 and all(abs(x) <= 128 << 20 for x in off.values()))
+    say("what was written is there", r, r.get("used", 0) >= 200 << 20 and r.get("others", 0) >= 300 << 20)
+
+
+def cmd_spc(*only):
+    signed = space_accounts()
+    got = run_checks([("SPC2", spc2), ("SPC3", spc3), ("SPC4", spc4), ("SPC5", spc5), ("SPC9", spc9), ("SPC6", spc6),
+                      ("SPC8", spc8)], only)
+    for user in (SPA, SPB, SPC):
+        if is_open(user):
+            signout(user)
+    got["signed-in"] = [all(x.get("ok") for x in signed.values()), json.dumps(signed)]
+    return got
 
 
 def main():
@@ -4136,6 +4335,8 @@ def main():
         res = cmd_homed_ran()
     elif cmd == "lock":
         res = cmd_lock(*args)
+    elif cmd == "spc":
+        res = cmd_spc(*args)
     elif cmd == "crossuser":
         res = cmd_crossuser(*args)
     elif cmd == "sharedwritable":
