@@ -345,7 +345,7 @@ def t_bundle():
 
         # No room for a new bundle: C's, with the partition filled.
         took, out = switch(v, "pc")
-        v.run("dd if=/dev/zero of=/boot/rouge-test-filler bs=1M count=$(( "
+        v.run("ls /boot >/dev/null; dd if=/dev/zero of=/boot/rouge-test-filler bs=1M count=$(( "
               "$(df --output=avail -B1M /boot | tail -1) - 8 )) status=none; sync", timeout=900, check=True)
         _, free = v.run("df -h /boot")
         text, _ = restart(m, v)
