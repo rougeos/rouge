@@ -396,6 +396,7 @@ mod tests {
             ("Dolphin", &[WIDGETS, QUICK, QML, BREEZE, QUICK_WIDGETS], Toolkit::QtWidgets),
             ("Falkon", &[WIDGETS, QUICK, QUICK_WIDGETS, WEB_ENGINE], Toolkit::QtWidgets),
             ("Angelfish", &[WIDGETS, QUICK, QML, BREEZE, CONTROLS, KIRIGAMI, WEB_ENGINE, KDE_STYLE], Toolkit::QtKde),
+            ("A program in QML with web pages, its controls not KDE's", &[WIDGETS, QUICK, QML, CONTROLS, WEB_ENGINE], Toolkit::QtWidgets),
             ("Koko, Marknote, Kongress, Elisa", &[WIDGETS, QUICK, QML, CONTROLS, KIRIGAMI, KDE_STYLE], Toolkit::QtKde),
             ("Kirigami without KDE's style", &[WIDGETS, QUICK, QML, CONTROLS, KIRIGAMI], Toolkit::Unknown),
             ("KClock", &[WIDGETS, QUICK, QML, BREEZE, CONTROLS], Toolkit::Unknown),

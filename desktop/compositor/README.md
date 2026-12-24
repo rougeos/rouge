@@ -71,16 +71,20 @@ shares no build with the renderer.
     | `libQt6Quick.so*` without Widgets | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
     | `libxul.so` | Firefox | 4 |
     | `chrome_100_percent.pak` | Chromium, Electron | 12 |
-    | both Qt libraries and `libQt6QuickControls2.so*` or `libQt6WebEngineCore.so*`; `libcef.so` (our own web views); or none of these | unknown | 1: nothing is changed |
+    | `libqqc2desktopstyleplugin.so` (KDE's desktop style for Quick's controls) | Qt Quick in KDE's style | 1, with the wheel's angle beside the distance: 2 for each point (`axis_value120`) |
+    | `libQt6WebEngineCore.so*` without that style | Qt's web pages | 6 |
+    | both Qt libraries and `libQt6QuickControls2.so*` without the two above; `libcef.so` (our own web views); or none of these | unknown | 1: nothing is changed |
 
     - The mark is the file's name, never its folder or the app's name. A browser that also maps GTK
       is the browser.
     - KDE's style for widgets, Breeze, asks for Quick's library, so KDE's apps of widgets map both.
-      Quick's controls tell a program written in QML from them, and the web engine's library one that
-      shows web pages. Some of these apps move their content by a multiple of their own: with the 6,
-      Kate goes 0.7 of the distance, Dolphin 1.4, Okular and Gwenview twice it (4, 8, 12 and 13 times
-      without). A QML app of KDE's and Qt's web pages stay unknown and go 6 times as far
-      ([docs/toolkits.md](docs/toolkits.md), "KDE's apps").
+      Quick's controls tell a program written in QML from them. Some apps of widgets move their
+      content by a multiple of their own: with the 6, Kate goes 0.7 of the distance, Dolphin 1.4,
+      Okular and Gwenview twice it (4, 8, 12 and 13 times without).
+    - KDE's scroll views in QML read the wheel's angle and bare lists the distance, so both are sent
+      ([docs/toolkits.md](docs/toolkits.md), "Programs in QML"). Each stop to such a client follows
+      six frames of half a point, 16 ms apart in their stamps: without them a cut glide runs on by
+      800 points.
     - GTK 3 does not count beside `libdecor*` or `libSDL*`: libdecor maps it to draw a title bar for a
       program that draws its own content (SDL's do). That program is unknown.
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
