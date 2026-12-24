@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:34Z
+updated: 2026-12-24T04:39Z
 blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.
 parent: T1173
 ---
@@ -52,3 +52,4 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
 - 2026-12-24T04:11Z Check this run once by 05:06 UTC if still outstanding. The stages run in order and the prior x86_64 unit jobs took about 22 minutes each. Kit is monitoring the shared run.
 - 2026-12-24T04:30Z At 04:29 UTC the shared arm64 unit job passed in 13 minutes 46 seconds. Conformance, pictures and macOS 15 passed too. Four behavior jobs and macOS 27 were running. The desktop passed all four parts on each architecture. Kit still needs the x86_64 suites before landing.
 - 2026-12-24T04:34Z Run 51506102329 passed all five Linux arm64 behavior groups. The x86_64 build and macOS 27 are running. Both desktop jobs passed separately.
+- 2026-12-24T04:39Z The macOS 27 check also passed, in 9 minutes 45 seconds. At 04:38 UTC the x86_64 build was underway.
