@@ -532,9 +532,10 @@ pub struct Props {
     /// A panel beside the work (Quick Look): a press on it stops at it and leaves the keyboard
     /// focus where it is, also a press on a control in it that takes no focus.
     pub floating_panel: bool,
-    /// This element's background is the window's material: where the platform blurs what is
-    /// behind a window (our compositor), it is asked to do so behind this element's rectangle,
-    /// cut to the window's corners, and `translucent:` styles apply. Elsewhere it does nothing.
+    /// This element's background is the material of its window or shell surface: where the platform
+    /// blurs what is behind it (our compositor), it is asked to do so behind this element's
+    /// rectangle, cut to the window's corners or, in a shell surface, to the element's own, and
+    /// `translucent:` styles apply. Elsewhere it does nothing.
     pub is_window_material: bool,
     /// This element is the window's content, inside its bar and insets: the size the window is to
     /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the

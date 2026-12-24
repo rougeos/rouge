@@ -186,6 +186,44 @@ Limits of this first version:
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
 - No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
 
+## The material
+
+An element in a `<ShellSurface>` has the material as its background in the words a window has (T1068):
+it is marked `isWindowMaterial`, and paints the tint under `translucent:` only.
+
+```tsx
+const Plate = tiwi.view`
+  rounded-[18px]
+  corner-continuous
+  bg-chrome
+  translucent:bg-material
+  shadow-floating
+`;
+
+export const Launcher: FC = () => (
+  <ShellSurface name="launcher" level="aboveAll" edge="top" align="center">
+    <Plate isWindowMaterial>…</Plate>
+  </ShellSurface>
+);
+```
+
+- **Where our compositor draws the blur**, what is behind the element shows through it, blurred, and
+  its color takes the wallpaper's tint, as the chrome of a window does. Everywhere else, and while the
+  compositor's blur is off, the element is opaque: `bg-chrome`.
+- **The corners are the element's own**, as no window's outline cuts them. The compositor draws
+  continuous corners of one radius, of whole points and at most 32: `corner-continuous` with
+  `rounded-*`. With other corners the whole surface keeps its opaque form, and one line says so.
+- **Its shadow is round it and never under it**, so it does not darken what shows through.
+- Nothing opaque of the surface's own may lie under it, as in a window. At most 16 elements of a surface
+  are the material.
+- The inspect interface's `window` request has, in `material`, what was told of each surface that has
+  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `late`, whether the
+  compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
+  one each time a surface is made.
+
+How it is asked, and what is the compositor's to paint, is in [protocol.md](protocol.md), "The window's
+material".
+
 ## Where no shell surface can be had
 
 A shell surface is made only where the display server offers one to this process: our compositor

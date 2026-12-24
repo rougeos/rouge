@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), a shell surface's own Wayland surface (`overlay-wayland-surface.patch`; its note is below), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -2388,6 +2388,19 @@ size.
 - **Tests**: none in the renderer. Behaviour `window-parent`, under our compositor.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `5a8a5e42` (tag `pin-2026-12-23h`), on `24870d5b`.
+
+### Overlays: the Wayland surface of one shown in a layer surface (T1068, proposed)
+
+- **What**: `proposed/overlay-wayland-surface.patch`, against `24870d5b`; it applies at `5a8a5e42` too.
+  `OverlayHandle::wayland_surface` gives the `wl_display` and the `wl_surface`, as
+  `rune::wayland_surface` does for a window and `PopupHost::wayland_surface` for a popup, and the
+  number of that layer surface in the process. No behavior changes.
+- **Why**: the material (`rouge_material_v1`) is asked for a surface, and a shell surface had no such
+  call. The number tells a surface from a later one at the same address: a request about one that is
+  gone is a protocol error, which would end the desktop's program.
+- **Tests**: behaviour `surface-material`, for which the framework does not compile without it. Its
+  `another-surface` has one overlay shown by three surfaces in turn. The renderer's own tests are not
+  run.
 
 ### Text: a line that ends at a soft hyphen draws a hyphen (T958)
 

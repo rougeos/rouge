@@ -77,6 +77,7 @@ const Plate = tiwi(Column)`
   rounded-[18px]
   corner-continuous
   bg-chrome
+  translucent:bg-material
   border-hairline
   border-line-1
   shadow-floating
@@ -192,7 +193,7 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
 
   return (
     <Layout role="none">
-      <Plate role="dialog" aria-label={t`Launcher`} takesPointer testID={testID}>
+      <Plate isWindowMaterial role="dialog" aria-label={t`Launcher`} takesPointer testID={testID}>
         <LauncherField
           text={text}
           keys={isTyped ? LIST_KEYS : ALL_KEYS}

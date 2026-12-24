@@ -121,8 +121,8 @@ The program is never ended then either.
   new: no edge means the whole display today (R), which would be a large surface to keep drawn.
 - **560 by 488 points,** the same for the grid and the results. No motion, and nothing changes under the
   pointer. Around it is room for the shadow, which takes no press.
-- **Its background is opaque for now.** The compositor can blur what is behind such a surface, but the
-  framework asks for that for windows only (R).
+- **Its background is the material** (T1068; [shell-surfaces.md](../shell-surfaces.md), "The material"),
+  and opaque where nothing is blurred.
 
 **The keyboard, by T511's rules.** While the launcher is open:
 
@@ -158,7 +158,20 @@ The program is never ended then either.
 - The icons, decoded at one size: 37 KB each at scale 2, so 1.5 MB for 40 apps and 18 MB for 500. With many
   apps, only those of the first pages are kept.
 - Not kept: files, and anything that needs a process of its own. They come with T143.
-- The blur of what is behind the panel cannot be prepared. It is measured by itself.
+- The blur of what is behind the panel cannot be prepared. The compositor makes it for the first frame with
+  the panel in it. Without a graphics card, on hosted runners with a display of 1200 by 800 at scale 1 and
+  the blur by rows (T1061), it does not cost a refresh (T1068). Thirty openings each:
+
+  | From the key to the screen | with the blur | with the blur off |
+  | --- | --- | --- |
+  | arm64, 40 apps | 17.2 ms at the median, 17.7 at the most | 17.3 and 17.7 |
+  | arm64, 500 apps | 17.3 and 17.6 | 17.2 and 17.6 |
+  | x86_64, 40 apps | 17.2 and 17.7 | 17.1 and 17.7 |
+  | x86_64, 500 apps | 17.2 and 17.8 | 17.3 and 17.8 |
+
+  The compositor draws a frame, at the 95th percentile of those that open and close the panel, in 4.5 ms
+  on arm64 and 7.2 ms on x86_64, against 1.4 and 1.3 ms with the blur off. Not measured: at scale 2, and
+  with a graphics card.
 
 ## How it is measured
 

@@ -607,8 +607,8 @@ fn failed(h: &mut Host, why: &str, _tx: &mut Tx) {
 
 // ------------------------------------------------------------------ what a module keeps of each
 
-/// What a module keeps of each window, on the drawing thread. A list: it is read for elements as they
-/// are built, and an app has a few windows.
+/// What a module keeps of each window, or of each shell surface (material.rs), on the drawing thread. A
+/// list: it is read for elements as they are built, and an app has a few.
 pub(crate) struct PerWindow<T>(RefCell<Vec<(Slot, Rc<T>)>>);
 
 impl<T: Default> PerWindow<T> {
@@ -624,6 +624,12 @@ impl<T: Default> PerWindow<T> {
         let new = Rc::new(T::default());
         all.push((slot, new.clone()));
         new
+    }
+
+    /// Those kept now.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn all(&self) -> Vec<(Slot, Rc<T>)> {
+        self.0.borrow().clone()
     }
 
     pub(crate) fn forget(&self, slot: Slot) {
@@ -658,7 +664,7 @@ pub(crate) fn made(slot: Slot, window: &WindowHandle) {
 pub(crate) fn released(slot: Slot) {
     MADE.with(|m| m.borrow_mut().retain(|(s, _)| *s != slot));
     crate::shape::window_released(slot);
-    crate::material::window_released(slot);
+    crate::material::released(slot);
     #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
     crate::popup_exit::window_released();
 }

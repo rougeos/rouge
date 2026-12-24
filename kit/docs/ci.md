@@ -623,8 +623,12 @@ compositor. `surface-gap` (T808: what the launcher and the lock screen do to the
 bar's animation in the same program) took 19 s there; it needs no compositor and is in shard 3.
 
 `launcher` (T972: the desktop's program with the bar and the launcher under our compositor, then the same
-with a launcher that fails) took 44 s on a hosted arm64 runner (gh-51432755619). It is in shard 2, for
-the compositor.
+with a launcher that fails) took 53 s on a hosted arm64 runner (gh-51461795239; 44 s before it judged
+the panel's material in its first picture). It is in shard 2, for the compositor.
+
+`surface-material` (T1068: the material of a shell surface, at scale 1 and 2: its corners, its shadow,
+its opaque form, on a curve, closed and opened again, and shown by another surface) took 48 s on a
+hosted arm64 runner (gh-51470971148). It needs the compositor and is in shard 2.
 
 `several-windows` (T820: an app of several windows, each with a size, a title, the keyboard, menus and
 frames of its own, the app's first closed before the others, and what a further one costs; on sway and
