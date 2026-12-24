@@ -378,11 +378,13 @@ pub(crate) fn place_all(program: &Rc<Program>) -> Moves {
     }
     t.seconds = placed.seconds;
     let mut went = Vec::new();
+    let mut others_dialogs = Vec::new();
     for w in &mut t.windows {
         if placed.closes.contains(&w.slot) {
             w.is_open = false;
             answered.extend(w.held.take().map(|_| w.slot));
             went.extend(w.node.map(|node| (w.slot, node)));
+            others_dialogs.extend(w.is_others_dialog.then_some(w.slot));
         }
         // One left open with nothing in it takes the next node, whatever its `id`.
         if w.node.is_some_and(|node| !placed.to.iter().any(|(n, _)| *n == node)) {
@@ -426,8 +428,12 @@ pub(crate) fn place_all(program: &Rc<Program>) -> Moves {
         (w.node, w.id, w.is_others_dialog) = (Some(*node), id_of(node), dialogs.contains(node));
     }
     let staying: Vec<(Slot, Slot)> = t.windows.iter().filter_map(|w| Some((w.slot, w.leaving?.until))).collect();
+    // A dialog of another program's window is in no one's place, and no one in its.
+    let is_others_dialog = |slot: Slot| t.windows.iter().any(|w| w.slot == slot && w.is_others_dialog);
+    let in_place: Vec<Slot> = opened.iter().copied().filter(|slot| !is_others_dialog(*slot)).collect();
+    let is_shown = |slot: Slot| !others_dialogs.contains(&slot) && crate::first_content::is_released(slot);
     let mut closes = Vec::new();
-    for (slot, until) in stays(&placed.closes, &opened, crate::first_content::is_released, &staying) {
+    for (slot, until) in stays(&placed.closes, &in_place, is_shown, &staying) {
         let node = went.iter().find(|(s, _)| *s == slot).map(|(_, node)| *node);
         let w = t.get(slot).expect("in the table");
         w.leaving = match (until, w.leaving, node) {

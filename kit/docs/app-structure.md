@@ -780,6 +780,7 @@ export const App: FC = () => {
   its own, the first stays on the screen, as it was, until the other has its first frame: half a second at
   most, whatever else is open. So the last browser can close into the transfers and nothing is missing in
   between. A press or a key in it meanwhile reaches nobody.
+  A dialog over another app's window (`parent`) closes at once.
 - **Work that is one window's.** With `windowId` in `setUnfinishedWork`, the close of that window waits for
   the app's answer, and so does the last one's; the others close at once. Without it every one waits.
 - **The app's end.** An app that ends with its last window ends when the person closes the last one:

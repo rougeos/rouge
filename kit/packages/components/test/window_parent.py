@@ -433,6 +433,15 @@ def beside_its_own(work, session, asker):
         first, stays = by_title(session, "one"), ordinary()
         check("window-parent.beside-its-own.one-lets-go", left[0] and first["dialog"]["held_by"] is None and stays == alone,
               {"dialogs": left[1], "the_first": first["dialog"], "the_ordinary_one": stays})
+        # A window of the app's own stays for the one that a commit brings in its place; a dialog of another
+        # app's does not, however late that one has content.
+        own("wp-instead")
+        at = time.monotonic()
+        gone = becomes_pairs([], 3)
+        after_s, before = time.monotonic() - at, by_title(session, "Instead")
+        shown = wait_for(lambda: by_title(session, "Instead"), LATER_S + 3)
+        check("window-parent.beside-its-own.goes-at-once", gone[0] and after_s < 0.3 and not before and bool(shown),
+              {"after_s": round(after_s, 3), "dialogs": gone[1], "the_other_was_there": bool(before), "and_came": bool(shown)})
     asker.close_window(one)
     asker.close_window(two)
 
