@@ -52,7 +52,10 @@ signouts)
     if signin && programs answer; then
         since=$(date '+%Y-%m-%d %H:%M:%S.%6N')
         loginctl terminate-session "$(loginctl list-sessions --no-legend | awk -v u=$u '$3 == u && / user / {print $1; exit}')"
-        for _ in $(seq 200); do [ -e $log/told ] && break; sleep 0.1; done
+        # The person's manager stays for UserStopDelaySec= after the last
+        # session (60 s where 50-rouge-session.conf is): its programs are told
+        # after that. Waited for up to 90 s.
+        for _ in $(seq 900); do [ -e $log/told ] && break; sleep 0.1; done
         sleep 2
         echo "end setup=ok told=$(head -1 $log/told) called=$(head -1 $log/called 2>/dev/null)" \
             "unit=$(journalctl --since "$since" -o cat --no-pager _PID=1 | grep -c "rouge-accounts-ending@")"
