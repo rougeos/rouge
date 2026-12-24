@@ -140,8 +140,15 @@ pub(crate) fn used_last() -> Option<(Slot, AppHandle<Host>)> {
 
 /// The one a launch brings forward: the window used last of those that are the app's own work. With
 /// only dialogs of other programs' windows open, none.
-pub(crate) fn for_a_launch() -> Option<AppHandle<Host>> {
-    table().windows.iter().filter(|w| w.is_open && !w.is_others_dialog).max_by_key(|w| w.used).map(|w| w.handle.clone())
+pub(crate) fn for_a_launch() -> Option<(Slot, AppHandle<Host>)> {
+    table().windows.iter().filter(|w| w.is_open && !w.is_others_dialog).max_by_key(|w| w.used).map(|w| (w.slot, w.handle.clone()))
+}
+
+/// Whether `slot` is the only open window that a launch may go to. Never a dialog of another program's.
+pub(crate) fn is_alone_for_a_launch(slot: Slot) -> bool {
+    let t = table();
+    let mut all = t.windows.iter().filter(|w| w.is_open && !w.is_others_dialog);
+    all.next().is_some_and(|w| w.slot == slot) && all.next().is_none()
 }
 
 /// The person used a window: it has the keyboard, or was made the active one.
@@ -718,12 +725,14 @@ pub(crate) fn opens(h: &mut Host, slot: Slot) {
     crate::first_content::window_made(slot);
     crate::launches::forget_first_content(slot);
     let Some(handle) = of_slot(slot) else { return };
+    crate::launches::opens(slot);
     if slot == OWN_WINDOW {
         crate::activation::opened(h);
         crate::launches::show(&handle);
     } else {
         crate::launches::made(&handle);
     }
+    crate::launches::opened(slot);
 }
 
 /// The window closes: the person asked for it, or the app took its node away.

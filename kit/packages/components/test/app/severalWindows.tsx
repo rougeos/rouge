@@ -13,6 +13,9 @@
 //   {"cmd":"work"}, {"cmd":"done"}     it has work under way, or none (`setUnfinishedWork`); with "id", in
 //                                      that window
 //   {"cmd":"heir","id":"c"}            the next window that the person closes makes way for this one
+//   {"cmd":"plan","of":"F"}            what a launch with a folder of the name F does: renders the windows
+//                                      "ids", and answers "to", "after" so many milliseconds
+//   {"cmd":"bring","id":"a"}           `bringForward`
 //   {"cmd":"state"}                    the names of the windows it renders
 //
 // What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
@@ -22,10 +25,11 @@
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
 import { appendFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
+import { basename } from "node:path";
 import { useContext, useEffect, useLayoutEffect, useState, type FC } from "react";
 import { Button, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
 import {
-  addKeyListener, addWindowSignalListener, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type WindowSize,
+  addKeyListener, addWindowSignalListener, bringForward, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type WindowSize,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -144,10 +148,24 @@ const App: FC = () => {
     fromSocket.set = setIds;
     fromSocket.swap = (id) => setSwaps((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
   }, []);
-  useEffect(() => onLaunch((launch) => note({ event: "launch", kind: launch.kind })), []);
+  useEffect(() => onLaunch((launch) => {
+    note({ event: "launch", kind: launch.kind });
+    // What the check has planned for a launch with this folder.
+    const plan = launch.kind === "open" ? plans.get(basename(String(launch.paths[0]))) : undefined;
+    if (!plan) return;
+    const act = () => {
+      if (plan.ids) setIds(plan.ids);
+      return plan.answer ?? undefined;
+    };
+    return plan.after ? new Promise((done) => setTimeout(() => done(act()), plan.after)) : act();
+  }), []);
   rendered = ids;
   return ids.map((id) => <One key={`${id} ${swaps[id] ?? 0}`} id={id} onClose={() => { const next = heir; heir = undefined; setIds((now) => now.flatMap((other) => (other !== id ? other : next ?? []))); }} />);
 };
+
+/** What a launch with a folder of this name does: the windows from then on, and what it answers, after so
+ *  many milliseconds. */
+const plans = new Map<string, { ids?: readonly string[]; answer?: string | false | null; after?: number }>();
 
 onClosing((reason) => note({ event: "closing", reason }));
 
@@ -159,7 +177,7 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd, id, ids, to, blank: withNothing = [] } = JSON.parse(buf.slice(0, nl));
+      const { cmd, id, ids, to, of, after, blank: withNothing = [] } = JSON.parse(buf.slice(0, nl));
       const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
       const onceShown = () => {
         const asked = Date.now();
@@ -189,6 +207,11 @@ if (SOCK) {
         if (withNothing.length) answer({});
         else onceShown();
         fromSocket.swap(id);
+      } else if (cmd === "plan") {
+        plans.set(of, { ids, answer: to, after });
+        answer({});
+      } else if (cmd === "bring") {
+        answer({ isOpen: bringForward(id) });
       } else if (cmd === "title") {
         fromSocket.title[id]!(to);
         answer({});

@@ -1,4 +1,4 @@
-export { render, native, request, stats, notifyOnNextCommit, HostNode, addKeyListener, addNavigateListener, addWindowSignalListener, passKey, instantly, recordInputs } from "./reconciler.ts";
+export { render, native, request, stats, notifyOnNextCommit, HostNode, addKeyListener, addNavigateListener, addWindowSignalListener, bringForward, passKey, instantly, recordInputs } from "./reconciler.ts";
 export type { InputTiming } from "./reconciler.ts";
 export type { KeyPress, NavigateTo, WindowSignal } from "./reconciler.ts";
 export type { SystemMenu, SystemMenuEntry } from "./reconciler.ts";
@@ -41,5 +41,5 @@ export type { UnfinishedWork, WindowActions } from "./unfinishedWork.ts";
 export type { ClosingReason, ClosingHandler } from "./closing.ts";
 export { type CutText } from "./cutText.ts";
 export { launchEnvironment, onLaunch } from "./launch.ts";
-export type { Launch, LaunchHandler } from "./launch.ts";
+export type { Launch, LaunchAnswer, LaunchHandler } from "./launch.ts";
 export type { Fake } from "./fakes.tsx";

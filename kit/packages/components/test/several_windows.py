@@ -54,6 +54,18 @@ A window that is another's (a file dialog, in an app that is asked for one):
 - `.dialog.no-window`: in an app started with none, it is the first; one opened after it stays as it
   closes. `.dialog.alone`: it closes with nothing else open, and the app goes on.
 
+Which window comes forward (ours; `a` and `b`, with another app's window in front, where the person is):
+
+- `.launch.nothing`: a launch with their press, and no answer: the window used last, with the keyboard.
+  `.launch.named`: the one it is answered with. `.launch.opened`: the one its handler opens, though it does
+  not say so. `.launch.refused`: none, and none asks for attention.
+- `.launch.slow`: answered after a while with one that opens then: nothing moves before that.
+  `.launch.too-slow`: after half a second the window used last comes forward, and what the handler opens
+  after that comes in front too.
+- `.bring.pressed`: after a press in `b`, `bringForward` brings `a`. `.bring.again`: and then `b`, with no
+  press since. `.bring.elsewhere`: while the person is in the other app it takes nothing from it: `b` asks
+  for attention.
+
 An app that ends with its last window (`plain`):
 
 - `.plain.first-closed`: its first window closes, told, while another stays: no `closing`.
@@ -84,8 +96,9 @@ from lifetime import activate, folder  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
-KEPT = {"id": "com.rougeos.test.Several", "runsWithoutWindow": True, "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
+KEPT = {"id": "com.rougeos.test.Several", "runsWithoutWindow": True, "opens": ["inode/directory"], "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
 PLAIN = {"id": "com.rougeos.test.SeveralPlain", "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
+ASKER = {**KEPT, "id": "com.rougeos.test.SeveralAsker"}
 # As the app has them (severalWindows.tsx).
 SIZES = {"a": [420, 300], "b": [520, 360], "c": [460, 330]}
 MINIMUMS = {"a": [300, 200], "b": [340, 240]}
@@ -196,13 +209,13 @@ class Ours:
 class Several:
     """The app, started on one side."""
 
-    def __init__(self, work, side, label, kit=KEPT, ids="a", args=(), env=None):
+    def __init__(self, work, side, label, kit=KEPT, ids="a", args=(), env=None, n=0):
         self.side = side
         where = folder(work, f"{side.name}-{label}", kit)
         self.out, self.sock = os.path.join(where, "events.jsonl"), os.path.join(where, "app.sock")
         extra = {"SEVERAL_OUT": self.out, "SEVERAL_SOCK": self.sock, "SEVERAL_IDS": ids, "WAYLAND_DEBUG": "client", **TRACED, **side.env, **(env or {})}
         # It owns its name on the bus, for a launch that reaches it.
-        self.a = App(bundle=BUNDLE, size=None, n=0, painter="cpu", cwd=where, args=args, env={"KIT_NEW_INSTANCE": None, **extra})
+        self.a = App(bundle=BUNDLE, size=None, n=n, painter="cpu", cwd=where, args=args, env={"KIT_NEW_INSTANCE": None, **extra})
         if ids and not args:
             self.a.wait_first_frame(30)
         if not wait_for(lambda: os.path.exists(self.sock) or self.a.p.poll() is not None, 30, 0.01) or self.a.p.poll() is not None:
@@ -689,6 +702,99 @@ def handover(work, side):
         s.stop()
 
 
+def comes_forward(work, side):
+    """On ours: the other has no word for who the person asked for."""
+    if side.name != "ours":
+        return
+    at = "several.ours"
+    other = Several(work, side, "asker", kit=ASKER, ids="other", n=1)
+    # At the bottom left, where no window of the app's covers its corner.
+    w = other.window("other")
+    side.drag(w["x"] + 100, w["y"] + 12, (10 - w["x"], 410 - w["y"]))
+    folders, s = os.path.join(work, "folders"), None
+    os.makedirs(folders)
+    try:
+        s = Several(work, side, "launched", ids="a,b")
+        s.rest("a", "b")
+        other.rest("other")
+
+        def state():
+            """The window in front, those with the keyboard, and those that ask for attention."""
+            ws = [w for w in ask(side.ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+            name = lambda w: w["title"].removeprefix("Window ")
+            return {"front": name(ws[-1]) if ws else None, "keyboard": [name(w) for w in ws if w["focused"]], "attention": sorted(name(w) for w in ws if w["attention"])}
+
+        def is_at(id):
+            now = state()
+            return now["front"] == id and now["keyboard"] == [id]
+
+        def away():
+            """The person goes to the other app's window, by a press in its corner."""
+            side.focus(other.window("other"))
+            w = other.window("other")
+            side.click(w["x"] + 12, w["y"] + w["size"][1] - 12)
+            return wait_for(lambda: is_at("other"), 3, 0.02)
+
+        def launch(name, **plan):
+            """The person's press there opens the folder `name` with the app: when, by our clock."""
+            path = os.path.join(folders, name)
+            os.makedirs(path, exist_ok=True)
+            s.cmd("plan", of=name, **plan)
+            before = len(s.events("launch"))
+            token = ask(side.ctl, {"cmd": "test_token"})["token"]
+            subprocess.run(["gdbus", "call", "--session", "--dest", KEPT["id"], "--object-path", "/" + KEPT["id"].replace(".", "/"), "--method",
+                            "org.freedesktop.Application.Open", f"['file://{path}']", f"{{'activation-token': <'{token}'>}}"], capture_output=True, timeout=15)
+            at = time.monotonic()
+            return bool(wait_for(lambda: len(s.events("launch")) > before, 5, 0.005)), at
+
+        def judge_front(name, id, ready, arrived, attention=()):
+            came = wait_for(lambda: is_at(id), 3, 0.01)
+            time.sleep(QUIET_S)
+            now = state()
+            judge(f"{at}.{name}", ready and arrived and came and now == {"front": id, "keyboard": [id], "attention": list(attention)}, {"ready": bool(ready), "arrived": arrived, "state": now, "wanted": id}, s)
+
+        s.focus("a")
+        s.focus("b")
+        judge_front("launch.nothing", "b", away(), launch("nothing")[0])
+        judge_front("launch.named", "a", away(), launch("named", to="a")[0])
+        judge_front("launch.opened", "c", away(), launch("opened", ids=["a", "b", "c"])[0])
+        judge_front("launch.refused", "other", away(), launch("refused", to=False)[0])
+
+        ready = away()
+        arrived, since = launch("slow", ids=["a", "b", "c", "d"], to="d", after=300)
+        stayed = True
+        while time.monotonic() - since < 0.2:
+            stayed = stayed and is_at("other")
+            time.sleep(0.02)
+        judge_front("launch.slow", "d", ready and stayed, arrived)
+
+        ready = away()
+        arrived, since = launch("too-slow", ids=["a", "b", "c", "d", "e"], to="e", after=1500)
+        came = wait_for(lambda: is_at("d"), 1.4, 0.01)
+        took = round((time.monotonic() - since) * 1000)
+        judge_front("launch.too-slow", "e", ready and came and 350 <= took <= 1200, arrived)
+        print(f"INFO {at}.launch.too-slow: the one used last after {took} ms", flush=True)
+
+        s.cmd("set", ids=["a", "b"])
+        wait_for(lambda: not s.window("e"), 3, 0.02)
+        s.focus("b")
+        s.rest("b")
+        # In its corner: `a` lies over the rest of it.
+        w = s.window("b")
+        side.click(w["x"] + w["size"][0] - 12, w["y"] + w["size"][1] - 12)
+        wait_for(lambda: is_at("b"), 3, 0.02)
+        judge_front("bring.pressed", "a", s.cmd("bring", id="a").get("isOpen"), True)
+        judge_front("bring.again", "b", s.cmd("bring", id="b").get("isOpen"), True)
+        s.cmd("bring", id="a")
+        wait_for(lambda: is_at("a"), 3, 0.02)
+        ready = away()
+        judge_front("bring.elsewhere", "other", ready and s.cmd("bring", id="b").get("isOpen") and not s.cmd("bring", id="gone").get("isOpen"), True, attention=["b"])
+    finally:
+        other.stop()
+        if s:
+            s.stop()
+
+
 def dialog(work, side):
     at = f"several.{side.name}.dialog"
     s = Several(work, side, "dialog", ids="", args=("--windowless",))
@@ -775,6 +881,7 @@ def run(work, side):
     sign_out(work, side)
     signals(work, side)
     handover(work, side)
+    comes_forward(work, side)
     dialog(work, side)
     plain(work, side)
 

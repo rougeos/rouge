@@ -95,7 +95,8 @@
       {"kind":"open","paths":[{"bytes":"2f61ff"}],"t":"launch"},
       {"kind":"link","t":"launch","uri":"one:a"},
       {"input":"a","kind":"action","name":"new","t":"launch"},
-      {"kind":"action","name":"new","t":"launch"}
+      {"kind":"action","name":"new","t":"launch"},
+      {"ask":3,"kind":"open","paths":["/a"],"t":"launch"}
     ],
     "load": [
       {"height":480,"id":7,"t":"load","width":640}
@@ -601,6 +602,11 @@
     {"op":"activationToken","req":3},
     {"op":"unfinished","summary":"Copying","window":"transfer"},
     {"asks":true,"op":"quit"},
+    {"ask":3,"op":"launched","root":7},
+    {"ask":3,"op":"launched","window":"b"},
+    {"ask":3,"op":"launched","refused":true},
+    {"ask":3,"op":"launched"},
+    {"op":"bringForward","root":7},
     {"op":"closeWindow","root":7},
     {"launch":"chosen","op":"launch"},
     {"launch":"native","op":"launch"}

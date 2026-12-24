@@ -200,6 +200,7 @@ const timingInputs = () => tracing || inputRecorder !== null;
 type Trace = { ranges: number[][]; rows: number[][]; event?: { t: string; at: number; handlerEnd: number }; commitStart?: number };
 let trace: Trace | undefined;
 const wall = () => performance.timeOrigin + performance.now();
+const nextTurn = (f: () => void) => void (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(f);
 // The backend's clock, for a drag's input stages, which the backend compares with its own times.
 const clock = () => host?.now?.() ?? wall();
 const tracer = () => (trace ??= { ranges: [], rows: [] });
@@ -512,6 +513,35 @@ export function showWindow(claim: WindowClaim, isShown: boolean) {
  *  element yet when it was sent: the first `<Window>` has it by now, if any has. */
 function claimOf(root: number | undefined): WindowClaim | undefined {
   return [...thread.windows].find((c) => c.isOpen && (root === undefined || c.element.current?.id === root));
+}
+
+/** What the app answers the launch `ask` with (launch.ts) is sent as the window that comes forward for it:
+ *  the one it names, or else the last one it has opened since. It is looked for once what the handlers
+ *  changed is drawn: React's own task is due before the second turn from here. */
+function launchAnswerer(ask: number) {
+  const before = new Set(thread.windows);
+  return (said: string | false | undefined) => nextTurn(() => nextTurn(() => {
+    const open = [...thread.windows].filter((c) => c.isOpen);
+    const named = said === undefined ? open.filter((c) => !before.has(c)).at(-1) : open.find((c) => c.id === said);
+    const window = named ? { root: named.element.current?.id } : typeof said === "string" ? { window: said } : {};
+    host.request(JSON.stringify({ op: "launched", ask, ...(said === false ? { refused: true } : window) }));
+  }));
+}
+
+/** Brings the open window with this `id` to the front, with the keyboard; one that is minimized is shown
+ *  again. False when none has that `id`: the app then renders it, which opens it in front.
+ *
+ *  Call it for what the person just did. When they are at another app by then, the window asks for
+ *  attention instead. */
+export function bringForward(id: string): boolean {
+  const claim = [...thread.windows].find((c) => c.isOpen && c.id === id);
+  if (!claim) return false;
+  // After the batch that may only now open it.
+  queueMicrotask(() => {
+    const root = claim.element.current?.id;
+    if (claim.isOpen && root !== undefined) host.request(JSON.stringify({ op: "bringForward", root }));
+  });
+  return true;
 }
 
 /** The person has let go of the edge of the window they resized: its size now. */
@@ -1000,7 +1030,7 @@ function dispatch(json: string) {
     held.set(k, m);
     if (!heldTurn) {
       heldTurn = true;
-      (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { heldTurn = false; deliverHeld(); });
+      nextTurn(() => { heldTurn = false; deliverHeld(); });
     }
     return;
   }
@@ -1019,7 +1049,7 @@ function dispatch(json: string) {
 function answerInput(m: any) {
   if (m.input === undefined) return;
   const a = (answeredInput = { n: m.input, received: m.received ?? clock(), handled: clock() });
-  (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
+  nextTurn(() => { if (answeredInput === a) flush(); });
 }
 
 function handle(m: any, traced = false) {
@@ -1059,9 +1089,11 @@ function handle(m: any, traced = false) {
     // collection at rest is not asked from its arrival on. An action asks no window: once it is
     // handled, the collection held is due again, unless the action claimed a window.
     const wasDue = holdRelease();
-    const { t: _, ...sent } = m;
+    const { t: _, ask, ...sent } = m;
     const launch = readLaunch(sent as SentLaunch);
-    runLaunch(launch);
+    const answer = ask === undefined ? undefined : launchAnswerer(ask);
+    // An app that takes no launches, or not yet: its window need not wait for it.
+    if (!runLaunch(launch, answer) && thread.hasCommitted) answer?.(undefined);
     if (wasDue && launch.kind === "action") {
       releaseDue = true;
       armRelease();

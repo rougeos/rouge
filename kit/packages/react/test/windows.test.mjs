@@ -16,11 +16,11 @@ mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursiv
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
-// The package's log writes to the process's standard error (platform.ts, log): its lines about a
-// second window are kept here.
+// The package's log writes to the process's standard error (platform.ts, log): its lines about
+// windows and launches are kept here.
 const lines = [];
 const writeSync = fs.writeSync;
-fs.writeSync = (fd, text, ...rest) => (fd === 2 && /a <Window> is not drawn|is in no <Window>/.test(String(text)) ? lines.push(String(text)) : writeSync(fd, text, ...rest));
+fs.writeSync = (fd, text, ...rest) => (fd === 2 && /a <Window> is not drawn|is in no <Window>|onLaunch handler failed/.test(String(text)) ? lines.push(String(text)) : writeSync(fd, text, ...rest));
 syncBuiltinESMExports();
 
 let send;
@@ -274,6 +274,64 @@ test("each window publishes its own commands", async () => {
   publish.c();
   await set(["a", "b"]);
   assert.deepEqual(sent(), [["app", undefined]]);
+});
+
+test("a launch is answered with the window that its handler names, opens or leaves to be found", async () => {
+  const kit = await load();
+  const { App, set } = appOf(kit, []);
+  await show(kit, h(App));
+  requests.length = 0;
+  const answers = async (handler, { ask = 3, during, ...launch } = { kind: "open", paths: ["/a"] }) => {
+    const off = kit.onLaunch(handler);
+    send({ t: "launch", ask, ...launch });
+    await during?.();
+    await turns();
+    off();
+    return requests.splice(0).map(({ op, ask: of, ...rest }) => (assert.deepEqual([op, of], ["launched", ask]), rest));
+  };
+  assert.deepEqual(await answers(() => "b"), [{ root: rootOf("b") }], "one that is open");
+  assert.deepEqual(await answers(() => "later"), [{ window: "later" }], "one that is not there yet");
+  assert.deepEqual(await answers(() => false), [{ refused: true }]);
+  assert.deepEqual(await answers(() => undefined), [{}], "nothing has changed");
+  // What it opened, in its own turn or after waiting for something.
+  assert.deepEqual(await answers(() => void set(["a", "b", "c", "d"])), [{ root: rootOf("d") }]);
+  assert.deepEqual(await answers(async () => { await Promise.resolve(); void set(["a", "b", "c", "d", "e"]); }), [{ root: rootOf("e") }]);
+  assert.deepEqual(await answers(async () => "a"), [{ root: rootOf("a") }]);
+  // One that fails says nothing.
+  assert.deepEqual([await answers(async () => { throw new Error("gone"); }), await answers(() => { throw new Error("gone"); })], [[{}], [{}]]);
+  assert.equal(lines.filter((line) => line.includes("an onLaunch handler failed: Error: gone")).length, 2);
+  // Two at once: each its own answer, the first one last.
+  const finish = {};
+  const off = kit.onLaunch(({ paths: [path] }) => new Promise((done) => (finish[path] = done)));
+  for (const [ask, path] of [[4, "/a"], [5, "/b"]]) send({ t: "launch", kind: "open", paths: [path], ask });
+  finish["/b"]("b");
+  await turns();
+  finish["/a"]("a");
+  await turns();
+  off();
+  assert.deepEqual(requests.splice(0), [{ op: "launched", ask: 5, root: rootOf("b") }, { op: "launched", ask: 4, root: rootOf("a") }]);
+  // An app that takes none is not waited for. One that takes them only now answers all the same.
+  send({ t: "launch", kind: "open", paths: ["/a"], ask: 6 });
+  await turns();
+  assert.deepEqual(requests.splice(0), [{ op: "launched", ask: 6 }]);
+  const late = kit.onLaunch(() => "a");
+  await turns();
+  assert.deepEqual(requests.splice(0), [{ op: "launched", ask: 6, root: rootOf("a") }]);
+  // One that only shows the app asks nothing.
+  send({ t: "launch", kind: "activate" });
+  await turns();
+  late();
+  assert.deepEqual(requests, []);
+});
+
+test("a window is brought forward by its id", async () => {
+  const kit = await load();
+  const { App } = appOf(kit, []);
+  await show(kit, h(App));
+  requests.length = 0;
+  assert.deepEqual([kit.bringForward("a"), kit.bringForward("gone")], [true, false]);
+  await turns();
+  assert.deepEqual(requests.splice(0), [{ op: "bringForward", root: rootOf("a") }]);
 });
 
 test("Close Window is asked of the window it is in", async () => {

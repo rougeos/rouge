@@ -644,7 +644,7 @@ impl Backend for RuneBackend {
         if claim == kit_core::backend::Claim::First
             && let Some(own) = own
         {
-            launches::deliver(own);
+            launches::deliver(own, None);
         }
         claim
     }
@@ -781,6 +781,20 @@ impl Backend for RuneBackend {
             Request::Quit { asks } => {
                 let h = HANDLE.get().ok_or("not running")?;
                 if asks { h.app.request_quit() } else { h.quit() }
+                json!(true)
+            }
+            Request::Launched { ask, answer } => {
+                HANDLE.get().ok_or("not running")?.app.update_if(move |_, _| {
+                    launches::answered(ask, answer);
+                    false
+                });
+                json!(true)
+            }
+            Request::BringForward { root } => {
+                HANDLE.get().ok_or("not running")?.app.update_if(move |_, _| {
+                    launches::bring(root);
+                    false
+                });
                 json!(true)
             }
             Request::CloseWindow { root } => {
