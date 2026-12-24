@@ -1,12 +1,12 @@
 diff --git a/changelog/unreleased/2026-12-23-linux-table-row-count.md b/changelog/unreleased/2026-12-23-linux-table-row-count.md
 new file mode 100644
-index 00000000..16dab1fd
+index 000000000..16dab1fd7
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-23-linux-table-row-count.md
 @@ -0,0 +1 @@
 +- **Accessibility:** on Linux a table says that its attributes changed when its row count does, so a screen reader that had read the count asks again. Orca no longer says the old count after a table's rows changed in place.
 diff --git a/crates/rune-a11y/src/linux/bus.rs b/crates/rune-a11y/src/linux/bus.rs
-index f76b92db..0d6cfa75 100644
+index f76b92dbf..0d6cfa75f 100644
 --- a/crates/rune-a11y/src/linux/bus.rs
 +++ b/crates/rune-a11y/src/linux/bus.rs
 @@ -196,6 +196,7 @@ impl Bus {
@@ -29,7 +29,7 @@ index f76b92db..0d6cfa75 100644
                  kind: state.to_static_str(),
                  detail1: i32::from(value),
 diff --git a/crates/rune-a11y/src/linux/handler.rs b/crates/rune-a11y/src/linux/handler.rs
-index 76e287e2..35e504a1 100644
+index 76e287e26..35e504a15 100644
 --- a/crates/rune-a11y/src/linux/handler.rs
 +++ b/crates/rune-a11y/src/linux/handler.rs
 @@ -3,7 +3,7 @@
@@ -107,7 +107,7 @@ index 76e287e2..35e504a1 100644
          if filter(node) == FilterResult::Include {
              self.remove_node(node);
 diff --git a/crates/rune-a11y/src/linux/wire.rs b/crates/rune-a11y/src/linux/wire.rs
-index fe42cd5e..7d2ae0e1 100644
+index fe42cd5ee..7d2ae0e17 100644
 --- a/crates/rune-a11y/src/linux/wire.rs
 +++ b/crates/rune-a11y/src/linux/wire.rs
 @@ -700,6 +700,7 @@ pub(crate) enum Property {

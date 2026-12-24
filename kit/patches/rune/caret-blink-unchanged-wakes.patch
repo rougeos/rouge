@@ -1,22 +1,12 @@
-Subject: [PATCH] text caret: no wake for a step of the blink cycle that draws
- the same frame
-
-The first step of each fade in CaretStyle::cycle holds the opacity already on screen (full for
-the fade out, none for the fade in), and the runtime woke and drew a frame at its start. The
-solid and hidden phases, and the hold after activity, now sleep through that step: 2 * steps
-wakes a cycle in place of 2 * steps + 2. The opacities drawn, their order and their times are
-unchanged, as are the hard on/off blink, the pulse and the idle cutoff. The one test that lists
-the wake times is updated.
-
 diff --git a/changelog/unreleased/2026-12-23-caret-cycle-unchanged-wakes.md b/changelog/unreleased/2026-12-23-caret-cycle-unchanged-wakes.md
 new file mode 100644
-index 00000000..2a2e639f
+index 000000000..2a2e639f4
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-23-caret-cycle-unchanged-wakes.md
 @@ -0,0 +1 @@
 +- **A caret's blink cycle no longer draws unchanged frames:** the first step of a `CaretStyle::cycle` fade holds the opacity already on screen, so the runtime now sleeps through it in place of waking to draw the same frame: `2 * steps` frames a cycle, two fewer than before. The opacities drawn and their times are unchanged; a hard on/off blink and a pulse are untouched.
 diff --git a/crates/rune-runtime/src/runtime/selection/blink.rs b/crates/rune-runtime/src/runtime/selection/blink.rs
-index 48bf32ac..c17bacb7 100644
+index 48bf32ac6..c17bacb72 100644
 --- a/crates/rune-runtime/src/runtime/selection/blink.rs
 +++ b/crates/rune-runtime/src/runtime/selection/blink.rs
 @@ -9,7 +9,7 @@
@@ -91,7 +81,7 @@ index 48bf32ac..c17bacb7 100644
          self.state = BlinkState::Visible { target, started: now, attempt, due, alpha: 1.0, shape };
          Effects::one(BlinkEffect::WakeAt(due))
 diff --git a/crates/rune/src/runtime/selection/blink_tests.rs b/crates/rune/src/runtime/selection/blink_tests.rs
-index 0fa244f1..375b448e 100644
+index 0fa244f10..375b448ed 100644
 --- a/crates/rune/src/runtime/selection/blink_tests.rs
 +++ b/crates/rune/src/runtime/selection/blink_tests.rs
 @@ -263,7 +263,7 @@ fn hard_state_and_peek_hard_step_track_visible_hidden_resting_and_reject_mismatc
