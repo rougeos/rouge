@@ -6,15 +6,20 @@ import type { FolderCache } from "./folderCache.ts";
 import { folderRows } from "./folderRows.ts";
 import type { NavigationController } from "./useNavigation.ts";
 
-type Request = Pick<ReturnType<typeof dialogRequest>, "get" | "subscribe" | "update" | "confirm">;
+type Request = Pick<ReturnType<typeof dialogRequest>,
+  "allowsSeveral" | "openChoice" | "reviewFor" | "get" | "subscribe" | "update" | "confirm">;
 
 export interface DialogLinksController {
+  readonly listing: ReturnType<typeof folderRows>;
+  // Eligibility lets Open start its checks. Navigation and Save are independent.
+  readonly openChoice: ReturnType<Request["openChoice"]>;
   readonly isDisabled: (key: string) => boolean;
   readonly isOpenable: (key: string) => boolean;
   readonly show: (keys: readonly string[]) => void;
   readonly select: (keys: readonly string[]) => void;
   readonly selectAll: () => void;
   readonly focusName: () => void;
+  readonly reviewDestination: (() => Promise<void>) | undefined;
   // The presenter checks the original gesture against this window's
   // presentation and focus times before open or confirm (including Replace).
   // A held key cannot become eligible while selection commits.
@@ -30,6 +35,10 @@ export const useDialogLinks = controller(function useDialogLinks(
   const { path, snapshot, visible, selected } = shown;
   const { search, go } = navigation;
   const rows = useMemo(() => folderRows(visible, shown.direction, search), [visible, shown.direction, search]);
+  const openChoice = useMemo(() => {
+    if (search && selected.some(key => !rows.byName.has(key))) return;
+    return request.openChoice(shown);
+  }, [request, shown, rows, search]);
   // Table reports in child layout, before our layout effects. The same
   // keys can stay in view across visits. Only the lookup is visit-specific.
   const [keys, show] = useState<readonly string[]>([]);
@@ -152,6 +161,10 @@ export const useDialogLinks = controller(function useDialogLinks(
     const state = active();
     if (state?.name !== undefined && state.selected.length) request.update(state, { name: state.name });
   }
+  const review = request.reviewFor(shown);
+  const reviewDestination = review && (async () => {
+    if (current.current === open) await review();
+  });
   function open(keys: readonly string[]) {
     const state = active();
     if (!state || keys.length !== 1 || state.selected.length !== 1 || keys[0] !== state.selected[0]) return;
@@ -168,6 +181,11 @@ export const useDialogLinks = controller(function useDialogLinks(
     // Only navigation can wait for the selection to commit.
     if (state === shown) return request.confirm(shown, replace);
   }
-  const selectAll = () => select(rows.rows.map(row => row.name).filter(key => !isDisabled(key)));
-  return { isDisabled, isOpenable, show, select, selectAll, focusName, open, confirm };
+  // In Attach, navigation rows are enabled but cannot be part of the answer.
+  const selectAll = () => select(rows.rows
+    .filter(row => request.allowsSeveral ? row.kind === "file" : !isDisabled(row.name))
+    .map(row => row.name));
+  return {
+    listing: rows, openChoice, isDisabled, isOpenable, show, select, selectAll, focusName, reviewDestination, open, confirm,
+  };
 });

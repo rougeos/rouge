@@ -283,8 +283,8 @@ pub enum Reveal {
     Rest,
 }
 
-/// What a window of the app is called (the `window` prop of a `window` node).
-#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+/// What a window of the app is called, and what it belongs to (the `window` prop of a `window` node).
+#[derive(Deserialize, Clone, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct WindowName {
     /// The app's own name for it, the same after a restart. None in an app with one window.
@@ -292,6 +292,23 @@ pub struct WindowName {
     /// What a person reads and hears it called: where the desktop lists windows, in the platform's
     /// title bar, by a screen reader. None: the app's name.
     pub title: Option<String>,
+    /// The handle of the window that this one belongs to, one of another program
+    /// (`wayland:...`), as it came. None: it belongs to none.
+    pub parent: Option<String>,
+    /// Whether it holds that window while it is open. Without one, nothing.
+    pub modal: bool,
+}
+
+/// Without the handle: whoever has it can hold that window, so it is in no log.
+impl std::fmt::Debug for WindowName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WindowName")
+            .field("id", &self.id)
+            .field("title", &self.title)
+            .field("has_parent", &self.parent.is_some())
+            .field("modal", &self.modal)
+            .finish()
+    }
 }
 
 /// How a trackpad gesture moves a scroll area that scrolls both ways.

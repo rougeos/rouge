@@ -1,8 +1,12 @@
 # Open, Save and Open With for every app: what stands between the portal and Files
 
+**State: partly built** (T625, T935). Built: what Files gets in its code (section 3;
+[packages/apps/README.md](../../packages/apps/README.md), "Dialogs for other apps") and the service
+that answers the portal ([its page](../../../desktop/portal/docs/file-dialogs.md)). Not yet: Files'
+side, and the compositor's (T664).
+
 A design for the kit, apps and OS coordinators (T625, step 2; T659, T340, T341). Both outside readers have
-read it, and their findings are worked in. Built: what Files gets in its code (section 3;
-[packages/apps/README.md](../../packages/apps/README.md), "Dialogs for other apps"). "Read" means read in the source of the
+read it, and their findings are worked in. "Read" means read in the source of the
 image's portal, xdg-desktop-portal 1.22.1. "Tried" means seen on 2026-12-23 with a real portal, 1.22.2,
 and stand-ins for Files and for the service (section 9). Nothing has been tried with Files or on the image.
 
@@ -399,7 +403,8 @@ a slow start does not interrupt typing, and takes nothing from a draft opened la
 **Typing is two or more plain keys in the parent within the last second.** A modifier does not count. A
 shortcut sets the count to zero, and so does Return, because it asks for something too: a command's name
 typed in a palette, then Return, may open the dialog. So a dialog opened by Ctrl+O, or by Return on
-Attach, takes the keyboard although a key was pressed just before. A Space right after a Tab is none either:
+Attach, takes the keyboard although a key was pressed just before. Escape sets it to zero too: a dialog that
+is closed with it and asked for again at once has the keyboard. A Space right after a Tab is none either:
 it presses the button that the person went to. The compositor keeps the count, the time and whether the last
 key was a Tab, never which other. Both numbers are to be tuned (the kit coordinator, 2026-12-23; with T511's rules).
 
@@ -416,8 +421,9 @@ It needs to know nothing of the request, which carries no activation token (read
 - **Its JavaScript hangs in the worker,** the framework's default. The drawing thread still answers the
   ping, so the compositor sees nothing. The framework can: `Alive` comes in outside the app's code. If the
   app has not answered it for 3 seconds, the framework takes the modal mark off the dialog. It puts it
-  back with the answer, if the dialog still has the keyboard. That is 8 seconds at most, with a question
-  every 5. The protocol lets a shown window change its mark (`unset_modal`, read).
+  back with the answer; who has the keyboard then is rule 4 of the compositor's page
+  ([foreign-dialogs.md](../../../desktop/compositor/docs/proposals/foreign-dialogs.md)). That is 8 seconds
+  at most, with a question every 5. The protocol lets a shown window change its mark (`unset_modal`, read).
 
 **What the compositor does with the parent.** The dialog opens centered over it, is kept above it, and is
 raised, minimized and moved to another desktop with it. When it closes, the keyboard goes back to the
@@ -442,8 +448,8 @@ request for one window; other apps see to it themselves, as everywhere.
 
 | Part | Today |
 | --- | --- |
-| The renderer, in Files | reads the portal's form and sets the parent before the first frame (read in our fork, at the pin) |
-| The framework | an app cannot name a parent for a window, nor take the modal mark off a shown one: to add |
+| The renderer, in Files | reads the portal's form and sets the parent before the first frame (read in our fork, at the pin); for a window that is there already, by a patch of ours (T1070) |
+| The framework | `<Window parent isModal>`, and the mark taken off while the app is stuck ([several-windows.md](several-windows.md), section 9; T1070) |
 | The compositor | offers neither protocol, and does not look at a window's parent at all: to add, with the hold. Its library has both, at our pin (read). For `xdg-foreign` it remembers one dialog for each handle: with two on one window, the first keeps its parent when the handle goes. **To repair before the protocol is offered** (T664): remember them all, let go of them all, and hold the parent as long as one modal dialog of it is left |
 | Our own apps as the asking app | the renderer cannot get a handle of its window: to add. Until then their dialogs have no parent |
 

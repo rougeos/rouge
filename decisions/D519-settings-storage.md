@@ -1,8 +1,22 @@
+---
+id: D519
+title: Explain disk usage in Settings
+status: refined
+date: 2026-12-23
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: [D526]
+refines: []
+specs:
+  - specs/17-first-party-apps.md
+---
+
 # D519 — Explain disk usage in Settings
 
 Settings will show what uses storage, including apps, files and users.
 
-**Status** — Decided on 2026-12-23 by the owner in T802.
+**Status** — Decided on 2026-12-23 by the owner in T802. The owner refined this in [D526](D526-storage-by-account.md) on 2026-12-24 UTC, limiting individual totals for other accounts to administrators.
 
 ## Context
 

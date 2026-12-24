@@ -1,11 +1,11 @@
 ---
 id: T877
 title: CI: a stalled image download no longer costs a run
-status: in-progress
+status: done
 owner: os-artifacts
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:20Z
+updated: 2026-12-24T01:24Z
 ---
 
 ## Goal
@@ -27,7 +27,7 @@ What is wanted: one small tool of ours in place of the ready-made download step.
 - [x] A tool under os/tools with a self-test that needs no network: a stalled part, a cut part, a wrong checksum, a missing file
 - [x] The base system's workflows use it for every image and disk they fetch, and a full run is green
 - [x] The download times before and after are written here and in os/docs/ci.md
-- [ ] Kit is told, with what it would change in its own workflows
+- [x] Kit is told, with what it would change in its own workflows
 
 ## Log
 
@@ -62,3 +62,5 @@ What is wanted: one small tool of ours in place of the ready-made download step.
   - The text is in os/docs/ci.md, committed on the branch and not pushed. The note for Kit is drafted.
 - 2026-12-23T16:20Z OS coordinator: on main as 7519854a0. The reproducibility check's own workflow is left out: a change to it starts a check that cannot finish. It changes with T264.
   - The note for Kit is sent. The first run on main that uses it decides whether this task is done.
+- 2026-12-24T01:24Z checked: Kit is told, with what it would change in its own workflows
+- 2026-12-24T01:24Z done

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:27Z
+updated: 2026-12-24T01:13Z
 ---
 
 ## Goal
@@ -218,3 +218,6 @@ What it brings: no window is shown before its first content (T590), the blur beh
 - 2026-12-23T23:27Z checked: Each app of the image has a /tmp of its own (T657): Files starts, takes a launch and a second start, opens a Flatpak app and a file, and a program in no scope calling it is refused; or it is written why not
 - 2026-12-23T23:27Z On main in 1976231e3 with the framework at 829a6291c.
   - The first frame's item stays open: 1.26 times the older image's on a machine with no graphics card. The desktop found the cause and made it faster (T1061); it is measured again with the next pin, and on the test PC with its card.
+- 2026-12-24T01:12Z On the test PC with its graphics card: Files' first frame takes 95.0 ms, and 89.9 ms with the older image's Files, median of 40 starts a side in turns.
+  - That is 1.06 times, against 1.26 on a machine with no graphics card.
+- 2026-12-24T01:13Z On the test PC with its card: Files' first frame 95.0 ms at the median against 89.9 for the image before, 40 starts a side by turns: 1.06 times, not 1.26. The larger figure came from a machine without a card.
