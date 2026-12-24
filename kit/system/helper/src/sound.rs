@@ -187,7 +187,7 @@ pub fn run() {
             Event::Object(o) => model.apply(o),
             Event::Malformed => {
                 malformed += 1;
-                if malformed == 1 || malformed.is_multiple_of(100) {
+                if malformed == 1 || malformed % 100 == 0 {
                     eprintln!("kit-system: sound: {malformed} object(s) of the monitor skipped (malformed or too long)");
                 }
             }
