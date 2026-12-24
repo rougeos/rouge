@@ -65,6 +65,9 @@ Each entry says what changed, and one of:
   - Use them where the edge means start or end, such as the divider at the end of a pane. Keep
     `border-l` and `rounded-r` only where a side of the screen is meant.
   - A color for one side is still an error, at either end as at left and right.
+- **Note. Work under way can be said around each save** (T1257;
+  [app-structure.md](app-structure.md#work-under-way)). Work is on the login service's list only from its
+  100th ms, so a short save never reaches the service, and a series of them uses one thread. A Quit asks as before.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.
