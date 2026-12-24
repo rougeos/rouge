@@ -5,7 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T03:27Z
+updated: 2026-12-24T03:53Z
+blocked: finished; waits for the seventh joint tree's full run and landing
 parent: T1100
 ---
 
@@ -72,3 +73,4 @@ It starts when T650's round does not need its owner. The renderer's fork is not 
 - 2026-12-24T03:04Z Ready for the coordinator's reading: 11b7e8393 of kit/t1145-landing. Clippy names nothing in the changed files (gh-51496667229).
   - Left for the full run: conformance, the other parts, and the two checks that need the compositor. The lists' and tables' parts ran on the code before the last mend.
 - 2026-12-24T03:27Z Read and accepted by the coordinator: it is in the seventh joint tree (kit/joint-g1) and waits for that tree's full run and landing.
+- 2026-12-24T03:53Z blocked: finished; waits for the seventh joint tree's full run and landing

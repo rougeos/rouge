@@ -5,7 +5,8 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:12Z
+updated: 2026-12-24T03:52Z
+blocked: Finished; waits for the coordinator to land the seventh joint tree, which has it. Then the check with two surfaces (390ce75b4) is taken.
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
 
@@ -158,3 +159,4 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
 - 2026-12-24T00:32Z The two-surface check passes three times of three (gh-51471672835, arm64), and each of the two faults put in on purpose fails its own case: one rule for all surfaces, and nothing going at once. kit/t760-two-surfaces 390ce75b4 is ready for when the seventh tree is on main.
 - 2026-12-24T02:12Z Nothing is being worked on here; the work waits to land. kit/t760-layer (603d0ec6f) is in the seventh joint tree, which goes to main after the sixth, whose full run is going.
   - The check with two surfaces (kit/t760-two-surfaces, 390ce75b4) is written and green, and is taken once the seventh tree is on main.
+- 2026-12-24T03:52Z blocked: Finished; waits for the coordinator to land the seventh joint tree, which has it. Then the check with two surfaces (390ce75b4) is taken.

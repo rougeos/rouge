@@ -5,7 +5,8 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T02:26Z
+updated: 2026-12-24T04:20Z
+blocked: waits for closes with T1086
 ---
 
 ## Goal
@@ -81,3 +82,6 @@ A measurement first: one app's memory by mapping (the JavaScript runtime, the re
   - Its bench, kit/tests/bench/memory.py, needs one repair in the seventh tree: since T891 Files does not start without a data folder of its own. The repair comes with T1086.
 - 2026-12-24T02:26Z checked: Checked by the coordinator and on main.
 - 2026-12-24T02:26Z The page is on main in ba195bf99. The first cut, two memory pools, is T522; the second is T566.
+- 2026-12-24T04:06Z The page and its bench are on main (ba195bf99). No work is under way here.
+  - The second item under Done when is still open, and rightly: on main the page says to build a collection at rest first, which T1086 tried and left out. With T1086's page, in the seventh tree (98fa85581), every cut is either landed, being landed or left with its reason. So this can close when that tree lands.
+- 2026-12-24T04:20Z blocked: waits for closes with T1086

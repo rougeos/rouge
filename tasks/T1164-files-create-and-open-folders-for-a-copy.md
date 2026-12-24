@@ -5,7 +5,8 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:29Z
+updated: 2026-12-24T04:09Z
+blocked: Waits for the kit coordinator: it is in the seventh joint tree (8cb1dd2f5, d2bd2d65c), whose full run has still to show x86_64, macOS and the FAT and exFAT sticks. Nothing is left to do for the agent.
 parent: T1160
 ---
 
@@ -60,3 +61,4 @@ Today creating a directory and reopening the name are separate calls. Compare th
   - On btrfs, with the program that job built: file checks 115 of 115, the folder's six times in a row; the package's 73, one skipped that needs a place without identities. 10,000 swaps there: another folder refused 21 times, never given.
   - Not run: x86_64, macOS (where the call is only ever 'unsupported'), and the kit run's volumes with a FAT and an exFAT stick.
   - No check covers the look at whose folder it is and at the mount.
+- 2026-12-24T04:09Z blocked: Waits for the kit coordinator: it is in the seventh joint tree (8cb1dd2f5, d2bd2d65c), whose full run has still to show x86_64, macOS and the FAT and exFAT sticks. Nothing is left to do for the agent.

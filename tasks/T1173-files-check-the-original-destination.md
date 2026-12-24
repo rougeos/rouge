@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:03Z
+updated: 2026-12-24T04:11Z
 blocked: Awaiting the shared Kit checks on both Linux targets and landing. Visible commands and real windows remain with T797 and T856.
 parent: T797
 ---
@@ -57,3 +57,4 @@ Keep the desktop dialog answer unchanged. The browser stays read-only until the 
 - 2026-12-24T03:56Z A Linux arm64 run on another branch failed before the move could start. In job 159153506000 the replacement folder did not have a readable listing. Both copy and move cases passed twice in our arm64 runs.
   - T1212 will control the order of the watcher read and the new directory. The failure at the listing check does not show that a move went to the wrong folder.
 - 2026-12-24T04:03Z T1212 reproduced ENOENT during replacement for both copy and move. The revised cache passed all 100 hosted arm64 cases in 51505390914. The check that rejects a different destination remains intact.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.

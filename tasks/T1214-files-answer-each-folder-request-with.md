@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:07Z
+updated: 2026-12-24T04:19Z
+blocked: Waiting for shared checks and landing after the current run. A separate intermittent Mac dialog check is under T1216. Native window focus remains unverified.
 parent: T856
 ---
 
@@ -17,8 +18,8 @@ Keep the present visual design and opening behavior. A queued request can be ans
 
 ## Done when
 
-- [ ] Accepted Open and an existing folder return a live browser ID. A failed or dropped visit answers false. Close, local navigation, shutdown and a delayed read cannot hang or answer another request.
-- [ ] Cover the real launch handler, a concurrent dialog or transfer, a busy database, a second queued visit and the cold start. Check the existing tests and report the native limits separately.
+- [x] Accepted Open and an existing folder return a live browser ID. A failed or dropped visit answers false. Close, local navigation, shutdown and a delayed read cannot hang or answer another request.
+- [x] Cover the real launch handler, a concurrent dialog or transfer, a busy database, a second queued visit and the cold start. Check the existing tests and report the native limits separately.
 - [ ] Coordinator reviews the patch and both Linux results with Kit before landing.
 
 ## Log
@@ -30,3 +31,17 @@ Keep the present visual design and opening behavior. A queued request can be ans
 - 2026-12-24T04:05Z Six focused checks passed with a stable browser id from the first frame. Delayed visits and their queued successors resolved false on close, local navigation and shutdown. The real SQLite refusal resolved false while a Save draft and transfer stayed live. The next queued Open returned the browser id in both render modes.
 - 2026-12-24T04:07Z The coordinator replayed 16 cases with the first patch, including a concurrent transfer starting during a successful visit and a database refusal. No dialog answered those requests.
   - Kit documents window IDs across restart. A counter resets when Files starts again. Use the saved key for the committed browser and check that a fresh Open cannot inherit an abandoned restore key.
+- 2026-12-24T04:08Z The unnamed first frame keeps its React instance as the saved window key becomes its Kit id. Reopening the database with the supplied key preserved it. Close and a fresh Open allocated another. An Open overriding a planned restore never borrowed its key.
+  - The real Kit dispatcher and answerer sent the correct browser root or explicit refusal in 13 of 13 generated cases. A late answer still cannot prevent Kit’s 500 ms fallback. No native focus change measured.
+- 2026-12-24T04:09Z Mac Files launch and table checks passed 60 with 10 Linux skips. Types, startup structure and whitespace passed. The two navigation tests that returned Open directly to React now await the answer after the render.
+  - With navigation included, 87 passed and 13 skipped. An independent dialog activation timed out entering Work/Notes. The same test also timed out on unchanged 0d3b75f42 entering Work, and passed on its own on the candidate. The cause is unproven.
+  - Replay and limits are in build/t1214/README.md. Sent the three-file patch to Apps for independent review and Linux.
+- 2026-12-24T04:09Z checked: Accepted Open and an existing folder return a live browser ID. A failed or dropped visit answers false. Close, local navigation, shutdown and a delayed read cannot hang or answer another request.
+- 2026-12-24T04:09Z checked: Cover the real launch handler, a concurrent dialog or transfer, a busy database, a second queued visit and the cold start. Check the existing tests and report the native limits separately.
+- 2026-12-24T04:09Z blocked: Awaiting Apps and Kit review with both Linux results. Mac dialog timing reported separately.
+- 2026-12-24T04:09Z Coordinator repeated 17 cases, including the visible first frame, busy writer and a concurrent successful visit alongside a new transfer. The real Kit launch code sent the right window or refusal in the controlled host.
+  - All 528 applicable Linux arm64 Files checks passed on the shared 02425fd8d tree with this patch. One absent-helper case was skipped. Types and structure passed. Signed 63bf1a72d. Apply by cherry-pick because T1211 already has a different hash in that tree.
+- 2026-12-24T04:10Z Applied the identical patch directly to 02425fd8d in abc486a07. Its tree exactly matches the verified sources. The separate Work and Notes dialog timeout also occurs without these changes and is tracked in T1216.
+- 2026-12-24T04:10Z blocked: Waiting for shared checks and landing after the current run. A separate intermittent Mac dialog check is under T1216. Native window focus remains unverified.
+- 2026-12-24T04:10Z Verified that the signed 63bf1a72d patch matches the Mac replay exactly. The independent navigation timeout now has a separate investigation in T1216.
+- 2026-12-24T04:19Z Kit confirmed inclusion of abc486a07 and T1216 in the next shared tree after 02425fd8d. The current run continues.

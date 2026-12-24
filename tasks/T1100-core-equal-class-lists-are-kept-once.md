@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:40Z
+updated: 2026-12-24T04:27Z
 ---
 
 ## Goal
@@ -48,3 +48,13 @@ After T566, on what it leaves.
   - An element has one pointer more; the core's test of its size allows 280 bytes for 272.
   - Unit tests of the core and of backend-rune: 640 pass on arm64, clippy clean (gh-51500870041). With a fault, a change of one element written into the shared list, two of the new tests fail, as they should.
   - Running on both architectures: before against after by turns, the canvas too (gh-51502320089 arm64, gh-51502345711 x86_64), and 30 parts of the behaviour checks (gh-51502370332 arm64, gh-51502405505 x86_64).
+- 2026-12-24T04:21Z Measured by turns against the joint tree, ten rounds (gh-51502320089 arm64, gh-51502345711 x86_64).
+  - Held at the end: Tasks 1.87 to 1.22 MB; the canvas after 41 entries 12.2 to 7.0 MB (arm64) and 7.6 to 4.5 MB (x86_64), two different samples; Files 3.19 to 3.07 MB.
+  - A window of 3,000 plain elements: its first batch applied in 3.2 ms for 7.0 (arm64), 2.7 for 5.5 (x86_64); a change to all of them in 1.9 for 2.2, and 1.8 for 2.3; 8 MB less private memory.
+  - Lists, their scroll and starts: the same, or a little faster.
+  - A batch takes up to 0.15 ms longer to read, as class lists are read there now and no longer in the frame; read and applied together it is no slower.
+  - Not settled: the private memory of Files is 0.2 to 1.5 MB more after than before, with two runs a side, though it holds less. Measured again with ten runs a side (gh-51508282392, gh-51508312908).
+  - The canvas's private memory differs by 50 to 100 MB between runs of one module, so it says nothing here.
+- 2026-12-24T04:27Z The behaviour checks: no failure in the parts that ran, 20 on arm64 (1,249 checks, gh-51502370332) and 19 on x86_64 (961, gh-51502405505).
+  - Both jobs stopped at their limit of 45 minutes before the rest: too many parts in one job. The rest runs now (gh-51509130909, gh-51509147629).
+  - Not judged for want of the compositor: material, lifetime.ours. They come with the full run.

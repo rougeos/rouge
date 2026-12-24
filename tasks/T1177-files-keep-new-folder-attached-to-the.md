@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T02:50Z
+updated: 2026-12-24T04:11Z
 blocked: Awaiting the shared Kit checks on both Linux architectures and landing. The browser remains read-only until the visible commands in T634.
 parent: T634
 ---
@@ -38,3 +38,4 @@ Carry the original visit and parent through the prompt. Reuse the existing edit 
   - A vanished child or a regular file at the name now prevents selection. A second directory at that name remains indistinguishable because mkdir returns no child identity. The write can still finish in the original directory if it moves after the last check.
 - 2026-12-24T02:24Z blocked: Awaiting the shared Kit checks on both Linux architectures and landing. The browser remains read-only until the visible commands in T634.
 - 2026-12-24T02:50Z Verified that 490c6b36e in kit/joint-g0 carries the reviewed 089ae2735 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.

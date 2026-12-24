@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T03:58Z
+updated: 2026-12-24T04:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -73,3 +73,7 @@ Lean: 1
   - The old code did write the system's own files made into code; the fixed one does not.
   - The loader took 96 to 262 ms in three starts, so it is off sysinit's path and only holds back sign-in.
   - The test VM (7 GB, build/t276/vm) and the trial files are kept until the review is over.
+- 2026-12-24T04:02Z OS coordinator: the repaired first stage is read whole and accepted: in the state "log" it writes what it would refuse and refuses nothing. It was tried on the image in a virtual machine, loaded from the system's own disk; loading takes about 0.1 to 0.3 s and the start does not wait for it.
+  - Both outside reviews run now. Nothing is pushed before the owner's answer on the license.
+- 2026-12-24T04:11Z OS coordinator: both outside reviews of the first stage are in. While it only logs, neither found a way for it to refuse anything.
+  - Thirteen repairs go in together, among them: the loading gets a time limit, since the sign-in waits for it; the rule is taken out when the machine shuts down; a load that was cut short is not taken for a whole one; a test that could hide a failure is split.

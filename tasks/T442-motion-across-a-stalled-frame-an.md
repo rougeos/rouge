@@ -5,7 +5,8 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T02:35Z
+updated: 2026-12-24T03:52Z
+blocked: Finished; waits for the coordinator's next renderer pin (i), in whose commit kit/t442-unseen-exit (d0f238e25) lands.
 ---
 
 ## Goal
@@ -88,3 +89,4 @@ The first step is to find where the two clocks differ (our core or the renderer)
   - The third item is not ticked: the stalled repetitions are judged again and pass with the patch, but on a pin without it they fail, and so does unseen-exit.stood-still. The branch has to land in the same commit as the pin.
   - Not run with the patch: x86_64, macOS, pictures, the crates' own unit tests.
 - 2026-12-24T02:35Z The coordinator takes kit/t442-unseen-exit (d0f238e25) into the seventh joint tree. It lands in the same commit as the next renderer pin (i), and the README's three mentions change with it. Nothing is being worked on here; x86_64 and macOS are read in the tree's full run.
+- 2026-12-24T03:52Z blocked: Finished; waits for the coordinator's next renderer pin (i), in whose commit kit/t442-unseen-exit (d0f238e25) lands.

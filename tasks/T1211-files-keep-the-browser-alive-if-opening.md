@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:05Z
+updated: 2026-12-24T04:11Z
 blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The local replay and combined local run passed.
 parent: T856
 ---
@@ -39,3 +39,4 @@ Handle that failure in the existing launch path. Keep ordinary local navigation 
 - 2026-12-24T04:03Z The combined check has waited three minutes for a local Linux slot. The Mac launch tests and the separate 15-case replay finished while it waited.
 - 2026-12-24T04:04Z The combined Linux arm64 run passed both new cases, all three Close checks, types, structure and 524 Files checks in all. Only the absent-helper case skipped. The shared branch at 9b1e0d475 matches the reviewed Apps tree.
 - 2026-12-24T04:05Z blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The local replay and combined local run passed.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.

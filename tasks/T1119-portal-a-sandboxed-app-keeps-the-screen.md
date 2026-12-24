@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:41Z
+updated: 2026-12-24T04:19Z
 blocked: The coordinator reads the design page before any code is written
 parent: T340
 ---
@@ -95,3 +95,12 @@ The rule is the owner's (D241): "Yes, while the app's window can be seen. The me
   - x86_64, for the first time: both programs build without a warning, 55 and 299 unit tests, the service's check and the compositor's step pass.
   - The compositor's look at who keeps the screen on takes 9.6 us a frame (median) with 40 windows and one app asking that has none of them, 0.1 us with nobody asking.
   - The full run 51502076531 on the new head is under way.
+- 2026-12-24T03:51Z The full run 51502076531 on the head f95fd8baf passes: 5,353 checks, none failed, none unjudged
+  - All 41 faults are caught now, the one that was missed too.
+  - Repairs reported to the coordinator, who reads the whole difference and has two files read by one outside reader once more.
+- 2026-12-24T04:16Z Both outside readers are done; two small repairs, at c28ee8c1b.
+  - On a hosted arm64 runner (gh-51506371640): 57 unit tests, 84 checks of `awake.py` and 79 of `check.py` pass, clippy is clean.
+  - Each repair has a unit test, and it fails with the old lines put back. Eleven deliberate breaks around them: all caught.
+  - `awake.py` ran there without the real front end.
+- 2026-12-24T04:19Z The coordinator has read c28ee8c1b whole and accepted it. It lands before T761.
+  - The full run 51507553460, with T761 on top, is under way: its portal job runs the checks with the real front end.

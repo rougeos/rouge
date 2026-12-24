@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:54Z
+updated: 2026-12-24T04:11Z
 blocked: Kit has the reviewed patch at b6afbbad6. Waiting for both hosted Linux checks and landing.
 parent: T856
 ---
@@ -47,3 +47,4 @@ Keep the window lifecycle independent of that last write. A real sign-out still 
 - 2026-12-24T03:54Z The shared arm64 run started after 366 seconds and passed 521 Files checks in 19 seconds. One absent-helper case was skipped because the helper was present. Scoped types, structure and all three locked database regressions passed.
   - Kit accepted the patch as b6afbbad6. Compared every Apps file with the reviewed merge. Both hosted results and landing are still required.
 - 2026-12-24T03:54Z blocked: Kit has the reviewed patch at b6afbbad6. Waiting for both hosted Linux checks and landing.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
