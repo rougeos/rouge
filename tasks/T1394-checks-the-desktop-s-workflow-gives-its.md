@@ -5,7 +5,7 @@ status: queued
 owner: queued: the performance review of the week of 2026-12-28
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T21:32Z
+updated: 2026-12-24T22:30Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ More parts mean more machines at once, and each pays for its own start. So measu
 
 - 2026-12-24T21:32Z To measure in the same review, on arm64 (from T426's measurements on a hosted runner): the C library reserves 2 MB pieces for each thread that allocates, and the compositor holds about 4 MB more for it than it uses. glibc.malloc.hugetlb=0 or one arena took it away there.
   - Our apps have had two arenas since T522; the compositor and the desktop's other services have not. The runner has glibc 2.43 and the image 2.44, so it is first read on an image.
+- 2026-12-24T22:30Z From T1507's first reading on one of the two real machines, for the review: with a large translucent window of ours in front of an app that draws all the time, the desktop fell below the screen's rate, with the cheaper blur too. With a smaller one it holds it. To be measured with the size of the window as the only difference: the processor's part, the card's part, and what a blur at a smaller scale would give.

@@ -95,7 +95,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} "$@" 2>>{shlex.quote(self.err)}
     def events(self, kind):
         try:
             return [e for e in (json.loads(l) for l in open(self.out) if l.strip()) if e.get("event") == kind]
-        except OSError:
+        except (OSError, ValueError):  # not written yet, or half a line
             return []
 
     def said(self):

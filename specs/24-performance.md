@@ -490,7 +490,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `systemd-factory-reset.socket`, `systemd-repart`, `systemd-storage-*`, `systemd-mountfsd`, `systemd-nsresourced`, `systemd-report-*` sockets | systemd | systemd's on-demand services | `systemd-nsresourced.service` 1.603 s; sockets ~0 | unsure: `nsresourced` was started during boot (by a user database lookup, not established) and took 1.6 s in the VM |
 | `ldconfig.service` | systemd (static) | Rebuilds the dynamic linker cache | 941 ms | not needed: the image ships `/etc/ld.so.cache`, but `/etc` is new at every boot, so `ConditionNeedsUpdate` makes it run every time |
 | `systemd-journal-catalog-update.service`, `systemd-update-done.service` | systemd (static) | Same mechanism for the journal catalog | 62 ms, 16 ms | not needed, for the same reason |
-| `plymouth-start`, `-read-write`, `-quit`, `-quit-wait` | plymouth (static) | Boot splash; `quit-wait` holds the login prompts until it ends | 92, 59, 26, 28 ms | unsure: there is no splash (dracut leaves it out); on the critical chain before the login prompt |
+| `plymouth-start`, `-read-write`, `-quit`, `-quit-wait` | plymouth (static) | Boot splash; `quit-wait` holds the login prompts until it ends | 92, 59, 26, 28 ms | removed (T1495, section 12.13): there is no splash |
 | `dracut-shutdown.service` | dracut | Unpacks the initramfs for shutdown | 5 µs | harmless |
 | `getty@tty1`, `serial-getty@ttyS0` | systemd | Login prompts (root logged in automatically in the TEST image) | – | needed until there is a desktop |
 | **User services (each session, not the boot)** | | | | |
@@ -539,7 +539,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `openssh-systemd` | OpenSSH server and client, `sshd.service` disabled by fdsdk's preset | unsure | Not enabled; the test lab starts `sshd` by hand. Whether the product ships a server at all is not decided. |
 | `os-release` | fdsdk's `os-release` | not needed | `oci/image.bst` replaces the file with ours; the element only contributes the file it replaces. Harmless. |
 | `pcsc-lite` | Smart-card daemon, socket activated | unsure | As `ccid`. |
-| `plymouth` | Boot splash | unsure | The initramfs leaves it out (`dracut-rouge.conf`), but its units still run in the main system (`plymouth-start`, `plymouth-read-write`, `plymouth-quit-wait`). Whether there is a boot splash is not decided. |
+| `plymouth` | Boot splash | removed (T1495, section 12.13) | The initramfs left it out already (`dracut-rouge.conf`), and it showed nothing in the main system. An early picture of ours does not need it ([35-early-picture.md](35-early-picture.md)). |
 | `podman` | Containers | needed | Dev environments run in containers (vision pillar 6). Several of its units are enabled; see the units table. |
 | `polkit` | Authorisation for system services | needed | udisks, homed, logind and our account service rely on it. |
 | `steam-devices` | udev rules for game controllers and VR headsets | unsure | Small; gives users access to those devices. |
@@ -611,7 +611,7 @@ The critical chain lost `ldconfig.service` and `systemd-update-done.service`; it
 - `systemd-nsresourced.service` (3.9 s, not on the critical chain): started on demand during the boot. Inferred, not shown: its socket also listens in `/run/systemd/userdb/`, so a user lookup during boot (our account service makes users known through userdb) starts it. Kept on as "unsure": what it serves (unprivileged user namespaces for nspawn, mountfsd) is not used by anything of ours known today; turning its socket off would stop the start.
 - The seven `systemd-pcrlock-*` services (about 1.9 s together, two on the critical chain): see below.
 - `rouge-machine-area.service` (0.9 s): opens the machine area; needed.
-- `plymouth-*` (statically wanted by the component; `plymouth-quit-wait` is on the critical chain, 34 ms): no splash is shown; removing `components/plymouth.bst` from `rouge/system.bst` is the way, if no splash is wanted (open).
+- `plymouth-*` (statically wanted by the component; `plymouth-quit-wait` is on the critical chain, 34 ms): no splash is shown. Removed since: `components/plymouth.bst` is no longer in `rouge/system.bst` (T1495, section 12.13).
 
 **The pcrlock services** (read from the unit files of the image's systemd 261.5 and its manual; not disabled, the decision is spec 21's and Q131's). All have `ConditionSecurity=measured-uki` and run before `sysinit.target`.
 
@@ -772,6 +772,42 @@ The initrd is about 0.15 s shorter and the switch about 0.07 s, on single runs o
 **What is given up.** A root on LVM, software RAID (md or firmware RAID) or LUKS; a prompt of any kind in the initramfs (a passphrase, a keyboard map: `i18n` would have to come back, and a keyboard on I2C or an Intel or AMD sensor hub would need its drivers back); a network boot (NFS, iSCSI, NBD, NVMe over TCP); file systems shared by a VM's host as the root; a root on any file system but btrfs. Crash records written by `ramoops` (a pstore backend on aarch64 boards described by a device tree) before the switch from the initrd are no longer kept: the module was only there because dracut put in every module under `fs/`; after the switch the main system loads it as before. x86_64 records through `efi-pstore`, built into the kernel, are unaffected.
 
 **Not verified.** No aarch64 image boots in CI (only its lint job ran), so the aarch64 initramfs is checked by the guard and by a trial run of dracut in the product image, not by a boot. The lab desktop booted it from its internal NVMe disk; a start from a USB disk was not tried there (the USB storage and host controller drivers are built into the kernel, as are AHCI, SCSI disks and virtio-blk; NVMe, VMD and MMC are modules in the guard's list). The size of a kernel update over the network, rather than the UKI, was not measured.
+
+### 12.13 Nothing waits for the graphics card (2026-12-24, task T1495)
+
+**What was seen.** On a computer with an Nvidia card, everything stood still for a stretch in the middle of every start: the service manager, the bus, the login service, the network, the machine's area.
+
+**How it was found.** The TEST image can record its own start: the word `trace` in the file that chooses the graphics driver (`os/files/test-graphics/rouge-test-gpu-driver`) records for ten seconds which program waits where in the kernel. Then each cause was taken away alone, and together, and the start recorded again.
+
+**Three causes, one behind the other.** Taking away only the first or the second changes nothing, because the next one then holds the start for as long.
+
+1. **The console.** While the driver starts its card it holds the kernel's console lock, and whoever opens `/dev/console` or a text terminal waits for it.
+   - The service manager opens the console for each status line it prints ("Started …"). While it waits it starts nothing and answers nobody.
+   - The setting that turns those lines off was not enough: Plymouth, the boot splash program, asks the service manager to turn them on as it starts. We show no splash.
+   - The journal waited for the lines that five of our own units sent to the console, and the login service for the spare text terminals it opens as it starts.
+2. **A module.** The kernel ends the loading of a module only when every driver's work in the background has ended, the graphics driver's too. The machine's area needs `dm_crypt`, and was the only one that loaded a module in that stretch.
+3. **The text prompts.** Before it starts a unit that has a terminal, the service manager looks up which console is active, and that takes the same lock.
+
+**What was changed.**
+
+| Change | Where |
+| --- | --- |
+| Plymouth is not in the image | `os/elements/rouge/system.bst` |
+| Status lines on the console only when something fails or takes long | `50-rouge-quiet-console.conf` |
+| None of our units writes to the console; the journal has it all. `service-check` refuses one that does | the units, `os/tools/service-check` |
+| No spare text logins on the terminals 2 to 6 | `50-rouge-no-spare-text-logins.conf` |
+| `dm_crypt` loads without waiting for other drivers | `50-rouge-dm-crypt.conf` |
+| A text prompt comes after the account service | `50-rouge-prompt-after-accounts.conf` |
+
+The four files are in `os/files/presets/`, installed by `os/elements/rouge/presets.bst`. Test S1 checks all of it in every full run.
+
+**The result.** On the test PC, with the image as built, the stretch is gone: a start after the update and three more after it agree within 0.03 s, and the sign-in is there sooner by the whole of the stretch. Before that, the settings were tried one after the other, laid over a test image, and each start recorded. The kernel's switch for every module (`module.async_probe`) gave the same, so only the one module is named.
+
+**What is given up.** On a healthy start the screen and the serial line no longer list every unit; a start that fails still does. Ctrl+Alt+F3 no longer brings up a login prompt, and the first terminal's comes a moment later.
+
+**For a new unit.** One with a terminal (`TTYPath=`, a prompt, the session) makes the service manager wait for the console lock as it starts. It is ordered after what a start is for, or does without the terminal.
+
+**What still waits.** The network's service and two others wait for a lock that the Wi-Fi driver holds while it loads its firmware. That holds up neither a sign-in nor the desktop, and is not worked on now.
 
 ## Sources downloaded
 

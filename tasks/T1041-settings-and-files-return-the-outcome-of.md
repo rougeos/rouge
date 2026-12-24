@@ -2,10 +2,10 @@
 id: T1041
 title: Settings and Files — Return the outcome of showing one measured entry
 status: in-progress
-owner: t1041-show-in-files
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T21:10Z
+updated: 2026-12-24T21:56Z
 blocked: built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December)
 parent: T802
 ---
@@ -71,3 +71,4 @@ Check the smallest request that can reach Files with the exact entry under Home 
   - Not seen yet: a real raise and focus under our compositor, on an image. The x86_64 jobs are read as they end.
 - 2026-12-24T20:45Z blocked: built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December)
 - 2026-12-24T21:10Z Kit coordinator: the rest of run 51661230356 is read too: x86_64 and macOS 27 pass, with nothing missing. Only the second outside reading is left before it lands.
+- 2026-12-24T21:56Z assigned: kit-coordinator

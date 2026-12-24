@@ -516,6 +516,10 @@ def check_refused(p, lines, bad):
     if p.endswith(".service") and os.path.basename(p) not in NOT_HELD and not refuses_uring(lines):
         bad.append(f"{p}: SystemCallFilter= must refuse @aio (~@aio), or, where the older calls of that group "
                    f"are needed, {' '.join(sorted(URING))}, with the reason in a comment")
+    # A line there waits while a graphics driver starts its card (T1495).
+    for s, k, v in lines:
+        if s == "Service" and k in ("StandardOutput", "StandardError") and "console" in v:
+            bad.append(f"{p}: {k}={v}: no unit writes to the console; the journal has it")
 
 
 def own_unit(value, name):

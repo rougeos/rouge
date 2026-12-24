@@ -5,7 +5,7 @@ status: in-progress
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-24T22:00Z
+updated: 2026-12-24T22:40Z
 parent: T498
 ---
 
@@ -99,3 +99,6 @@ Start with what the current platform can measure. Never expose another accountâ€
   - Not to be done: files of already signed-out people during signout-all (seconds, only at the service's stop, readable by nobody who runs).
   - Not to be done: a wipe and a create of one number at once (only root can ask; the file is gone before a sign-in could end).
   - Not to be done: that a partial shows there is more than one other account (every account can list the accounts).
+- 2026-12-24T22:39Z Full run on the first push read: SPC1 to SPC9 and SPC7c pass; no measurable cost to a sign-in or sign-out.
+  - Red: F2 and F4 (they counted the new files as an app's writes), LK1 (its first look caught a loop device not yet gone). Both repaired in the tests, committed, not pushed.
+- 2026-12-24T22:40Z Coordinator accepted the two commits. LK1 repair taken out (made in base/checks-short). Not pushed: the merge of main, the SPC rows and the full run wait for T1317 and T1491 on main.

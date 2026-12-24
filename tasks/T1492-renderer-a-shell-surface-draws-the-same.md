@@ -1,11 +1,11 @@
 ---
 id: T1492
 title: Renderer: a shell surface draws the same picture twice after each frame somebody waits on
-status: in-progress
-owner: t1492-shell-frames
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T20:33Z
+updated: 2026-12-24T23:09Z
 parent: T1377
 ---
 
@@ -56,3 +56,10 @@ The check is `packages/components/test/presented.py` (T1377), its part `presente
   - A full kit run on both processor types and macOS is started on that tree (kit/joint-n0, 9b52cf3ad). Nothing is left for the agent to do.
 - 2026-12-24T20:33Z Kit coordinator: the new pin's whole run on arm64 is read (51658190825). The four checks of the menu bar's strip pass (one frame for each that is asked, 30 for 30, 16.7 ms apart), the window's as before, macOS 181 with no failure.
   - One job was red for a cause of its own: the launcher's test read a file while a line was being written to it, at a page's end. It reads whole lines now, and three more tests allow for the same. The next run of the fourteenth's tree shows it, x86_64 too.
+- 2026-12-24T21:56Z assigned: kit-coordinator
+- 2026-12-24T22:03Z The fourteenth build's first joint run is read whole by the coordinator (51668083747, kit/joint-n1 at 4c6250ede): both processor types and both macOS versions, every job green, none of the thirteenth's checks missing on arm64. It closes when the build is on main.
+- 2026-12-24T23:09Z done
+
+## Result
+
+On main in bdcc670ef: a menu bar or a panel draws each frame that somebody waits on once; kit run 51680779048 on arm64 and macOS, and desktop run 51676250249 on both processor types (6,070 checks each), read job by job.

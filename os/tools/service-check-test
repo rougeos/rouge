@@ -340,6 +340,9 @@ CASES = [
      lambda fx: filtered(fx, "~@aio", ""), 1, "must refuse @aio"),
     ("units: a unit of the base in the image that does not refuse @aio", "",
      lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", "[Service]\n"), fx.users())[1], 1, "must refuse @aio"),
+    ("units: a unit of the base that writes to the console", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", NO_AIO + "StandardOutput=journal+console\n"), fx.users())[1], 1,
+     "no unit writes to the console"),
     # Allowed paths: the bound, the service's own list, folders.
     ("paths: a file in the bound that its own list leaves out", "",
      lambda fx: (fx.write(fx.out, "usr/share/rouge-example/data", "x\n"), fx.paths())[1], 1, "not in os/files/services/example/allowed-paths"),

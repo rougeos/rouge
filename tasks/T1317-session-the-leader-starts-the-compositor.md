@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T21:55Z
+updated: 2026-12-24T23:30Z
 parent: T1306
 ---
 
@@ -92,3 +92,13 @@ What the desktop sees stays the same but for one thing: after a crash the login 
   - The second O12 is now O31.
   - A target that will not end is waited for once: stopping the unit takes 8.65 s, was 15.7 s.
   - Left for the full run: the lock checks and the GTK size checks of G3, and G7 to G19 on the new pin.
+- 2026-12-24T22:12Z The coordinator read what changed since its last reading (61b0e657e to bc86d599c): accepted. A desktop that will not end is waited for once, not twice; the start option and the lock's check stand on the unit. Left: the full run 51676028811.
+- 2026-12-24T23:18Z The full run 51676028811 of bc86d599c ended red: 211 pass, 8 fail, 6 recorded. G3 and G5 to G19 pass, G4 recorded. Red is the accounts CT job alone.
+  - LK1 to LK6 (the lock screen's password check, T1305): the test's stand-in begins a session for an account whose folder is closed, which this branch refuses (a session begins only in an open folder), so it ends at once. A test to adapt, not a fault of the check.
+  - HC7: the sign-out waited 5.2 s for the account's lock behind the password checks, over the 5 s limit by 0.3 s. Not yet compared with a run of main that has T1305.
+- 2026-12-24T23:20Z The full run on bc86d599c (51676028811) is read by the coordinator: 211 pass, 6 recorded, 8 red, all in one group of the accounts tests; the sessions' own tests (G3 to G6) and everything else pass.
+  - LK1 to LK6: the test begins sessions for accounts whose folders are closed, which this change refuses, rightly. The test follows; one case uses the image's own rule.
+  - HC7: a sign-out took 5.3 s against 5 because two password tries for the same account were waiting before it. That order is on main since T1178 and is not of this change; it is repaired with T1482.
+  - The landing rests on this run and one more of the accounts tests.
+- 2026-12-24T23:25Z The corrected tests (701cd2306) are read by the coordinator and accepted: the rule is set aside only where a folder is closed, and one case begins its session by the image's own file. It is pushed when the agent has tried it in a virtual machine.
+- 2026-12-24T23:30Z The lock check's test is repaired (its stand-ins begin on a closed folder with the account line set aside, and lk1 once more on an open one with the image's own file); LK1 to LK6 pass in a VM on the image of run 51676028811. origin/main is merged in and the branch pushed, head 701cd2306: run 51686614797, the accounts jobs alone.

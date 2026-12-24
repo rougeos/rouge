@@ -60,7 +60,7 @@ const Panel: FC<PanelProps> = props => {
 
   return (
     <Fakes fakes={fakes}>
-      <LauncherPanel closings={closings} testID="launcher" onClose={() => setClosings(closings + 1)} />
+      <LauncherPanel key={closings} testID="launcher" onClose={() => setClosings(closings + 1)} />
     </Fakes>
   );
 };
