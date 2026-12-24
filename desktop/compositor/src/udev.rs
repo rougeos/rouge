@@ -868,7 +868,7 @@ impl Comp {
                         })
                         .map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
+                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink)))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output: Some(output), .. }) => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -886,7 +886,7 @@ impl Comp {
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     output.render_frame(r, elems, BG, FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
+                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink)))
             }
             _ => Err("no output, or renderer and screen do not match".to_string()),
         };

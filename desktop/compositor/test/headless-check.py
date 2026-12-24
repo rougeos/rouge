@@ -3766,6 +3766,7 @@ def callback_times(renderer, target, work):
     listener.bind(sock)
     listener.listen(4)
     probe = os.path.join(target, "examples", "probe-client")
+    seen_through_shrunk(renderer, target, rt, probe)
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-callback-times",
                                  {"ROUGE_COMPOSITOR_TEST_DRAW_MS": "40", "ROUGE_COMPOSITOR_TEST_INPUT": "1"},
                                  ("--shell", f"{probe} --connect {sock}"))
@@ -3921,6 +3922,43 @@ def seen_through(renderer, ctl, sh, a, probe):
     s = stats()
     check(s["failed"] >= 1 and s["kept"] == 0, f"{renderer}: and it did fail: {s['failed']} failed, {s['kept']} kept (T1514)")
     gone("glass")
+
+
+def seen_through_shrunk(renderer, target, rt, probe):
+    """T1514, part of `callback_times`: the shrink way (a scale of 1.5), whose
+    scene is composed into a picture, by a pass of its own."""
+    sock = os.path.join(rt, "shrunk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-seen-shrunk", None,
+                                 ("--no-shell-folders", "--scale", "1.5", "--scale-way", "shrink", "--shell", f"{probe} --connect {sock}"))
+    sh, a = None, None
+    try:
+        sh = ShellProbe(listener)
+        a = Probe(target, cenv)
+        a("toplevel 200 150 3355aa")
+        outputs = ask(ctl, {"cmd": "scale"})["outputs"]
+        check(outputs[0]["way"] == "shrink", f"{renderer}: the shrink way at 1.5: {outputs[0]['way']} (T1514)")
+        W, H = outputs[0]["logical"]
+        for name, color, what, every in (("glass", "80ffffff", "shrink way, behind a translucent sheet with a material", True),
+                                          ("lid", "202020", "shrink way, behind an opaque sheet over that one", False)):
+            r = sh(f"layer {name} overlay {W} {H} {color} anchor=tblr")
+            assert r == f"configured {W} {H}", r
+            if name == "glass":
+                r = sh(f"material layer:glass rects 0 0 {W} {H} 0"), sh("material layer:glass commit")
+                assert r == ("ok", "ok"), r
+            time.sleep(0.3)
+            got = json.loads(a("pace 1000 0", 30))
+            n, shown = len(got["told"]), sum(s is not None for s in got["shown"])
+            ok = n >= 8 and shown >= n - 2 if every else n <= 3 and shown == 0
+            check(ok, f"{renderer}: a window, {what}: {n} callbacks in a second, {shown} frames presented (T1514)")
+    finally:
+        for p in (sh, a):
+            if p:
+                p.close()
+        stop(comp, log)
+        listener.close()
 
 
 def late_pass(renderer, target, work):

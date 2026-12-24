@@ -79,30 +79,29 @@ fn frame_output(surface: &WlSurface, states: &SurfaceData, output: &Output) -> O
 
 /// The elements no part of a pass shows, though the blur of a material that it does show reads
 /// them: their surfaces are told of each frame like those on the screen. `elems` front to back,
-/// as composed, the materials with their pictures.
-fn seen_through<R>(elems: &[OutElem<R>], size: Size<i32, Physical>, scale: f64) -> Vec<Id>
+/// as composed, the materials with their pictures; `states` what the pass showed of them. Where
+/// everything a blur reads is itself shown, this costs a look at each element and no more.
+fn seen_through<R>(elems: &[OutElem<R>], states: &RenderElementStates, size: Size<i32, Physical>, scale: f64) -> HashSet<Id>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    if !elems.iter().any(|e| matches!(e, OutElems::Material(_))) {
-        return Vec::new();
-    }
-    let Ok((_, states)) = OutputDamageTracker::new(size, scale, Transform::Normal).damage_output(0, elems) else { return Vec::new() };
-    let mut seen: HashSet<Id> = elems.iter().map(|e| e.id().clone()).filter(|id| states.element_was_presented(id.clone())).collect();
-    let mut through = Vec::new();
+    let mut through = HashSet::new();
+    let shown = |e: &OutElem<R>| states.element_was_presented(e.id().clone());
     // Front to back: a material that another's blur shows is behind it, so what its own blur
     // shows is looked at too.
     for (i, e) in elems.iter().enumerate() {
-        if seen.contains(e.id()) {
-            through.extend(crate::blur::read_by(elems, i, size, scale).into_iter().filter(|id| seen.insert(id.clone())));
+        if !matches!(e, OutElems::Material(_)) || !(shown(e) || through.contains(e.id())) {
+            continue;
         }
+        // Only a surface, or another material, is of any use to find.
+        let read = crate::blur::read_by(elems, i, size, scale, |b| {
+            matches!(b, OutElems::Surface(_) | OutElems::Crop(_) | OutElems::Rounded(_) | OutElems::Material(_)) && !shown(b) && !through.contains(b.id())
+        });
+        through.extend(read.into_iter().filter(|id| !states.element_was_presented(id.clone())));
     }
     through
 }
-
-/// What every pass is cleared to: seen with no wallpaper (wallpaper.rs).
-pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
 
 smithay::backend::renderer::element::render_elements! {
     pub OutElems<R> where R: ImportAll + ImportMem + RoundDraw + MaterialDraw;
@@ -1448,8 +1447,22 @@ pub struct Composed<R: Renderer> {
     pub whole: bool,
 }
 
-/// The output's pass's states with the inner pass's (the shrink way).
-pub fn merged(mut outer: RenderElementStates, inner: Option<RenderElementStates>) -> RenderElementStates {
+/// The output's pass's states with the inner pass's (the shrink way). And what the output's
+/// own pass, of `elems`, showed through a material's blur alone is noted in `cache`.
+pub fn merged<R>(
+    mut outer: RenderElementStates,
+    inner: Option<RenderElementStates>,
+    elems: &[OutElem<R>],
+    s: &SceneInput<'_>,
+    cache: &mut ShrinkCache,
+) -> RenderElementStates
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some(px) = pass_px(s) {
+        cache.seen_through.extend(seen_through(elems, &outer, px, s.output.current_scale().fractional_scale()));
+    }
     if let Some(inner) = inner {
         outer.states.extend(inner.states);
     }
@@ -1500,7 +1513,6 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
     }
     let mut c = desktop_gles(r, s, cache, screen);
     c.elems.splice(0..0, cover(r, s));
-    note_seen_through(s, &c.elems, cache);
     c
 }
 
@@ -1518,19 +1530,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
     // SAFETY: the caller's, passed on.
     let mut c = unsafe { desktop_pixman(r, s, cache, screen) };
     c.elems.splice(0..0, cover(r, s));
-    note_seen_through(s, &c.elems, cache);
     c
-}
-
-/// The output's own pass: what it shows through a material's blur alone, added to the cache's.
-fn note_seen_through<R>(s: &SceneInput<'_>, elems: &[OutElem<R>], cache: &mut ShrinkCache)
-where
-    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
-    R::TextureId: Clone + Texture + Send + 'static,
-{
-    if let Some(px) = pass_px(s) {
-        cache.seen_through.extend(seen_through(elems, px, s.output.current_scale().fractional_scale()));
-    }
 }
 
 /// The scene for a renderer, composed as the output's way says: at the
@@ -1566,7 +1566,6 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         let px = (inner_size.w, inner_size.h).into();
         inner.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
-        cache.seen_through.extend(seen_through(&inner, px, s.scale));
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
@@ -1575,6 +1574,7 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
             (res.damage.cloned(), res.states)
         };
         cache.drawn(damage);
+        cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         Ok((tex, states))
     })();
     match made {
@@ -1675,7 +1675,6 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         let px = (w as i32, h as i32).into();
         inner.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
-        cache.seen_through.extend(seen_through(&inner, px, s.scale));
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut img = image()?;
@@ -1685,6 +1684,7 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
             (res.damage.cloned(), res.states)
         };
         cache.drawn(damage);
+        cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         Ok((PixmanTexture::from(image()?), states))
     })();
     match made {
@@ -2667,12 +2667,12 @@ impl Comp {
     }
 
     /// Frame callbacks: every surface the last frame showed on the output,
-    /// on the screen or through a material's blur, gets its own at each pass (Smithay's, without its throttle), and so
-    /// does one that never had any. A surface shown nowhere (covered) gets
-    /// its pending ones once a second (`FRAME_THROTTLE`) after its last,
-    /// here, even when nothing is drawn: a client waiting on one would
-    /// otherwise wait for ever on an idle screen. The wake-up is at the
-    /// earliest such deadline.
+    /// on the screen or through a material's blur, gets its own at each pass
+    /// (Smithay's, without its throttle), and so does one that never had any.
+    /// A surface shown nowhere (covered) gets its pending ones once a second
+    /// (`FRAME_THROTTLE`) after its last, here, even when nothing is drawn: a
+    /// client waiting on one would otherwise wait for ever on an idle screen.
+    /// The wake-up is at the earliest such deadline.
     pub fn send_frame_callbacks(&mut self) {
         let time = self.start.elapsed();
         let output = self.output.clone();

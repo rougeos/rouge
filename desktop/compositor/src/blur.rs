@@ -1782,18 +1782,25 @@ where
     draw_onto(r, target, behind, region, scale, BG)
 }
 
-/// `elems` drawn into a picture of `region` (the pass's pixels), over `clear`.
 /// The elements that the blur of the material at `i` shows, of those behind it: what its picture
 /// is made from, but for what another of them hides there. None of an element that is no
-/// material, or is drawn without.
-pub(crate) fn read_by<R>(elems: &[OutElem<R>], i: usize, out: Size<i32, Physical>, scale: f64) -> Vec<Id>
+/// material, or is drawn without; and none, without the work of finding what hides what, where
+/// no one opaque rectangle hides all of them and none is `sought`.
+pub(crate) fn read_by<R>(elems: &[OutElem<R>], i: usize, out: Size<i32, Physical>, scale: f64, sought: impl Fn(&OutElem<R>) -> bool) -> Vec<Id>
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let OutElems::Material(MaterialElement { tex: Some((_, at)), .. }) = &elems[i] else { return Vec::new() };
     let region = region_of(*at, Rectangle::from_size(out), scale);
-    let behind: Vec<Moved<'_, OutElem<R>>> = picture_of(&elems[start(elems, i)..], region, scale);
+    let behind = &elems[start(elems, i)..];
+    let may_show = |(j, e): (usize, &OutElem<R>)| {
+        sought(e) && clip(e.geometry(Scale::from(scale)), region).is_some_and(|there| covered(behind, j, there, scale).is_none())
+    };
+    if !behind.iter().enumerate().any(may_show) {
+        return Vec::new();
+    }
+    let behind = picture_of(behind, region, scale);
     // The tracker's own answer to what such a picture draws (`draw_onto`), without drawing it.
     let Ok((_, states)) = OutputDamageTracker::new(region.size, scale, Transform::Normal).damage_output(0, &behind) else { return Vec::new() };
     behind.iter().map(|e| e.id().clone()).filter(|id| states.element_was_presented(id.clone())).collect()
@@ -1805,6 +1812,7 @@ fn picture_of<E: Element>(elems: &[E], region: Rect, scale: f64) -> Vec<Moved<'_
     elems.iter().filter(|e| meets(e.geometry(sc), region)).map(|e| Moved { inner: e, by: region.loc }).collect()
 }
 
+/// `elems` drawn into a picture of `region` (the pass's pixels), over `clear`.
 pub(crate) fn draw_onto<R>(r: &mut R, target: &mut R::Framebuffer<'_>, elems: &[OutElem<R>], region: Rect, scale: f64, clear: [f32; 4]) -> Result<(), String>
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
