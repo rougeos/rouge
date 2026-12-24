@@ -20,7 +20,9 @@ merges. So it keeps what a service may install small, and reads little.
         debug domain, usr/lib/debug, keeps folders of its own). A link must
         stay in the checkout and point at a path the service may install; a
         link in a .wants/ folder is exactly ../UNIT, UNIT its own name, and
-        a .wants/ folder holds only links. No link under usr/lib/debug. The
+        a .wants/ folder holds only links. No link under usr/lib/debug. A
+        StateDirectory= in the machine area is rouge/area/services/NAME, and
+        usr/lib/rouge/area.d/NAME.conf declares its limit, at most 4M. The
         sysusers.d file holds only the service's own u and g lines, with its
         registered number, no home folder and no login shell. The service's
         own units, read line by line: a system service runs as User=NAME; no
@@ -133,6 +135,7 @@ BOUND = [
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.service",
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.socket",
     "usr/lib/sysusers.d/{name}.conf",
+    "usr/lib/rouge/area.d/{name}.conf",
     "usr/share/rouge/shell.d/{name}.shell",
     "usr/share/{name}/**",
     "usr/share/licenses/{name}/**",
@@ -163,6 +166,11 @@ SHELL_DIR = "usr/share/rouge/shell.d/"
 SHELL_MAX = 4096
 SHELL_ORDER_MAX = 999
 SHELL_KEYS = ("command", "order")
+# A service's folder in the machine area, and where its size limit is declared
+# (os/files/machine-area, task T916). check_area reads both.
+AREA_STATE = "rouge/area"
+AREA_DECLARED = "usr/lib/rouge/area.d/"
+AREA_LIMIT_MAX = 4 * 1024 * 1024
 # A person's socket is theirs alone.
 USER_SOCKET = {"SocketMode": "0600", "DirectoryMode": "0700"}
 UNIT_KINDS = (".service", ".socket", ".timer")
@@ -742,6 +750,52 @@ def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
             check_unit(p, full, rules.name, bad)
 
 
+def area_limit(full, p, name, bad):
+    """Whether a service's declaration of its limit in the machine area is in
+    order: comments and one line, `services/NAME SIZE`, SIZE at most 4M. As
+    strict as the script that reads it, which leaves out what it cannot."""
+    try:
+        lines = open(full, encoding="utf-8", errors="replace").read().split("\n")
+    except OSError as e:
+        bad.append(f"{p}: {e}")
+        return False
+    lines = [l for l in lines if not re.match(r"[ \t]*(#|\Z)", l)]
+    m = re.fullmatch(rf"services/{re.escape(name)} ([1-9][0-9]{{0,3}})([KM])", lines[0]) if len(lines) == 1 else None
+    if not m or int(m.group(1)) * (1024 if m.group(2) == "K" else 1024 * 1024) > AREA_LIMIT_MAX:
+        bad.append(f"{p}: must hold one line, 'services/{name} <size>', the size in K or M and at most 4M")
+        return False
+    return True
+
+
+def check_area(name, top, files, bad):
+    """A system unit that keeps state in the machine area keeps it in the
+    service's own folder, and the service declares that folder's limit."""
+    declared = f"{AREA_DECLARED}{name}.conf"
+    full = os.path.join(top, declared)
+    has = declared in files and os.path.isfile(full) and not os.path.islink(full)
+    if has:
+        area_limit(full, declared, name, bad)
+    elif declared in files:
+        bad.append(f"{declared}: is not a regular file")
+    own = f"{AREA_STATE}/services/{name}"
+    for p in sorted(files):
+        where = "usr/lib/systemd/system/"
+        unit = os.path.join(top, p)
+        if not (p.startswith(where) and p.endswith(".service")) or os.path.islink(unit):
+            continue
+        for s, k, v in unit_lines(unit, bad, p):
+            if s != "Service" or k != "StateDirectory":
+                continue
+            for d in (w.strip("\"'").split(":")[0] for w in v.split()):
+                if d != AREA_STATE and not d.startswith(AREA_STATE + "/"):
+                    continue
+                if d != own and not d.startswith(own + "/"):
+                    bad.append(f"{p}: StateDirectory={d}; a service's folder in the machine area is {own}")
+                elif not has:
+                    bad.append(f"{p}: StateDirectory={d} is in the machine area, and no size limit is declared "
+                               f"for it ({declared}: 'services/{name} <size>')")
+
+
 def read_own(path, bad):
     try:
         lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
@@ -788,6 +842,8 @@ def cmd_paths(name, top, element, opts):
     files = [p for p, full in entries if not os.path.isdir(full) or os.path.islink(full)]
     for p, full in entries:
         check_entry(p, full, files, rules, own_list, users, opts, notes, bad)
+    if users.get(name, (0,))[0] is not None:
+        check_area(name, top, files, bad)
     if name == PORTAL:
         check_portal(top, files, bad)
     if not files and os.path.isdir(top):

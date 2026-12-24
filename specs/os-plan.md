@@ -159,7 +159,7 @@ The desktop's portal service in the image (T341, with the fonts of T381; on `mai
 
 What the menu bar's status items and Settings need from the base (T197, designed 2026-12-23): networks first, because on today's image nobody can join a Wi-Fi network. In this order:
 
-1. Bluetooth pairings survive a restart, and only the login service sets the keyboard's light (T896, on `main` since 2026-12-23). No answer is needed for it. After it, behind the bricks: a limit for each service's folder in the machine area, so that none can crowd out the accounts' files (T916).
+1. Bluetooth pairings survive a restart, and only the login service sets the keyboard's light (T896, on `main` since 2026-12-23). No answer is needed for it. After it: a limit for each service's folder in the machine area, so that none can crowd out the accounts' files (T916, on `main` since 2026-12-24).
 2. NetworkManager takes the place of systemd-networkd, with its saved networks in the machine's area (T897). It is prepared on a branch and does not land before the owner has said which network software we ship (Q400).
 3. A small service of ours, through which any signed-in person saves and forgets a network and which never gives a password back (T898). The first run's network step (T863) needs it.
 4. Power modes for the battery menu (T899): on main since 2026-12-24, in the TEST and dev images. Left: the real processor, on the lab machine. Sign-in pages (T751) and location come later, each with a question to the owner. VPN apps in the sandbox (T1114, D412) come after the network service, which is where their tunnels would be made.

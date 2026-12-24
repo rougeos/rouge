@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:39Z
+updated: 2026-12-24T09:52Z
 parent: T114
 ---
 
@@ -39,3 +39,4 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-24T09:25Z 4 GiB, observe: a heavy load of 1.4x memory beside the desktop already makes oomd end a healthy app today. Candidate rule: room (free + what zram can still take) under 1 GiB, or full stall over 25% for 20 s. Now running with the freeze.
 - 2026-12-24T09:34Z Freeze works (5-90 ms, password check 4.6-5.0 s passes, latency under 80 ms). Found: after the pause, oomd's 90% swap rule still ends a paused app during the password check. Testing with the rule moved later.
 - 2026-12-24T09:39Z Serious: after app.slice stayed frozen with a service launch into it, the user manager stopped answering and the session ended. Checking this on purpose next.
+- 2026-12-24T09:52Z Confirmed: with app.slice frozen, one service start there leaves the person's manager stuck in clone (state D) until thawed. The guard cannot freeze the slice as a whole.
