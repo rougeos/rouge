@@ -64,8 +64,9 @@ export interface ZoomViewProps {
   readonly className?: string;
   readonly testID?: string;
   readonly ref?: Ref<ZoomViewHandle>;
-  /** All of it is at rest and shows something new: once at the first layout, then after a zoom, a
-   *  pan or a change of the view's size. */
+  /** All of it is at rest: once at the first layout, once at the end of each command and of each
+   *  pinch or pan (of several in a row, the last), also when it ends where it began, and once after
+   *  a change of the view's size that shows another part or scale. */
   readonly onSettled?: (state: ZoomViewState) => void;
 }
 

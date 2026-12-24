@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use kit_core::NodeId;
 use kit_core::protocol::Event;
 use kit_core::tree::Node;
-use kit_core::zoom_view::{Shown, View, Zoom, Zoomable};
+use kit_core::zoom_view::{Telling, View, Zoom, Zoomable};
 use rune::{El, GesturePhase, Live, MagnifyEvent, OverscrollBehavior, ScrollPos, ScrollSource, Spring, Tx, WheelEvent, col, el};
 use serde_json::{Value, json};
 
@@ -51,10 +51,7 @@ struct Element {
     is_held: bool,
     /// How many commands of the app's were carried out.
     commands: u64,
-    told: Option<Shown>,
-    /// What the app was told, until it says something of its own: its `zoom` coming back is not a
-    /// command, also when the view has gone on since.
-    echo: Option<Zoom>,
+    telling: Telling,
     /// The size its box was last built with ([`View::laid`]).
     built: [Option<f32>; 2],
 }
@@ -73,8 +70,7 @@ impl Element {
             drawn: Live::new([0.0; 4]),
             is_held: false,
             commands: 0,
-            told: None,
-            echo: None,
+            telling: Telling::default(),
             built: [None; 2],
         }
     }
@@ -170,10 +166,11 @@ pub(crate) fn content(id: NodeId, n: &Node, is: &Zoomable) -> El {
             e.view.content_sized(is.size);
         }
         let is_new = was.zoom != is.zoom;
-        let is_echo = is_new && e.echo.take().is_some_and(|told| told.is(is.zoom));
+        let is_echo = is_new && e.telling.is_echo(is.zoom);
         let is_command = is_new && !is_echo && !e.view.zoom().is(is.zoom);
         if is_command {
             e.view.command(is.zoom, None);
+            e.telling.moved();
         }
         e.show(!is_resized);
         rests(id, if is_command { WAY } else { REST });
@@ -246,6 +243,7 @@ fn scrolled(k: (bool, NodeId), pos: &ScrollPos) {
         } else {
             e.view.panned(by.map(|d| -d));
             e.asked = None;
+            e.telling.moved();
             rests(k.1, REST);
         }
     }
@@ -297,6 +295,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
     let (by, place) = (1.0 + m.delta, [m.x, m.y]);
     if m.wheel {
         e.view.command(Zoom::Scale(e.view.scale() * by), Some(place));
+        e.telling.moved();
         e.asked = None;
         e.show(true);
         rests(k.1, WAY);
@@ -311,6 +310,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
         let (scale, at) = e.drawn(port);
         tx.stop_scroll(e.key.clone());
         e.view.pinch(place, scale, at);
+        e.telling.moved();
         due().remove(&k.1);
     }
     if m.phase != GesturePhase::Ended {
@@ -333,6 +333,7 @@ pub(crate) fn command(id: NodeId, zoom: Zoom, about: Option<[f32; 2]>) {
     let mut all = elements();
     let Some(e) = all.get_mut(&(true, id)) else { return };
     e.commands += 1;
+    e.telling.moved();
     e.view.command(zoom, about);
     e.asked = None;
     e.show(true);
@@ -347,8 +348,8 @@ pub(crate) fn target(id: NodeId) -> Value {
     json!({"zoom": e.view.zoom(), "scale": e.view.scale(), "fit": e.view.resolve(Zoom::FIT), "commands": e.commands})
 }
 
-/// Nothing has moved a view for its time: the app is told what it shows, if that is news. Whether
-/// it has to be laid out again.
+/// Nothing has moved a view for its time: the app is told ([`Telling`]). Whether it has to be laid
+/// out again.
 fn rested(id: NodeId, tx: &mut Tx) -> bool {
     {
         let mut all = elements();
@@ -357,8 +358,7 @@ fn rested(id: NodeId, tx: &mut Tx) -> bool {
             return false;
         }
         let shown = e.view.shown();
-        if e.told != Some(shown) {
-            (e.told, e.echo) = (Some(shown), Some(shown.zoom));
+        if let Some(shown) = e.telling.rested(shown) {
             crate::emit(Event::Zoomed { id, shown });
         }
     }

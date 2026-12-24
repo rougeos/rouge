@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 const MOST_PAST: f32 = 0.25;
 /// How fast it gets there: a pinch this far past the limit (as a natural logarithm) has gone half.
 const HALF_PAST: f32 = 0.7;
+/// A pinch that began in Fit and changes the scale by less than this, relative, leaves it in Fit:
+/// fingers that only rested on it are no choice of another scale.
+const STILL: f32 = 0.01;
 /// Two scales closer than this, relative, are one: what an app is told comes back rounded.
 const SAME: f32 = 1e-4;
 
@@ -95,6 +98,8 @@ struct Pinch {
     point: [f32; 2],
     /// How far out of its bounds the content was when they took it, kept until they let go.
     slack: [f32; 2],
+    /// It took a view that was in Fit.
+    was_fit: bool,
 }
 
 /// A view: where it is, or is going.
@@ -282,6 +287,7 @@ impl View {
             asked: self.asked(scale),
             point: View::point(place, scale, at),
             slack: [0, 1].map(|axis| at[axis] - held[axis]),
+            was_fit: self.zoom == Zoom::FIT,
         });
     }
 
@@ -298,13 +304,16 @@ impl View {
     }
 
     /// They let go, at `place`: it comes back within its limits and its bounds. At the scale that
-    /// fits, or under it where nothing is smaller, it fits again.
+    /// fits, or under it where nothing is smaller, it fits again; and it still does when they hardly
+    /// moved.
     pub fn let_go(&mut self, place: [f32; 2]) {
         let Some(p) = self.pinch.take() else { return };
         let (min, max) = self.limits();
         let fit = self.fit();
         self.scale = p.asked.clamp(min, max);
-        self.zoom = if self.scale <= fit * (1.0 + SAME) && min >= fit { Zoom::FIT } else { Zoom::Scale(self.scale) };
+        let is_fit = p.was_fit && (self.scale / fit - 1.0).abs() < STILL;
+        let is_smallest = min >= fit && self.scale <= fit * (1.0 + SAME);
+        self.zoom = if is_fit || is_smallest { Zoom::FIT } else { Zoom::Scale(self.scale) };
         self.scale = self.resolve(self.zoom);
         self.at = self.held(self.scale, View::with_point(p.point, place, self.scale));
     }
@@ -351,6 +360,37 @@ impl View {
             visible: [x, y, edge(0, to[0]) - x, edge(1, to[1]) - y],
             center: View::point(self.middle(), self.scale, self.at),
         }
+    }
+}
+
+/// What the app is told of a view that has come to rest: once for each command and each gesture, or
+/// several in a row, also when it ends where it began; for a new layout only what is new.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Telling {
+    told: Option<Shown>,
+    is_owed: bool,
+    echo: Option<Zoom>,
+}
+
+impl Telling {
+    /// A command or a gesture moves the view: its end is told.
+    pub fn moved(&mut self) {
+        self.is_owed = true;
+    }
+
+    /// The view is at rest and shows this. What the app is told of it, if anything.
+    pub fn rested(&mut self, shown: Shown) -> Option<Shown> {
+        let is_news = std::mem::take(&mut self.is_owed) || self.told != Some(shown);
+        is_news.then(|| {
+            (self.told, self.echo) = (Some(shown), Some(shown.zoom));
+            shown
+        })
+    }
+
+    /// The app gives another `zoom` than before. Whether it only gives back what it was told, which
+    /// is no command, also when the view has gone on since.
+    pub fn is_echo(&mut self, zoom: Zoom) -> bool {
+        self.echo.take().is_some_and(|told| told.is(zoom))
     }
 }
 
@@ -506,5 +546,44 @@ mod tests {
         v.panned([30.0, -10.0]);
         v.pinched(1.0, [400.0, 300.0]);
         near(&v.at(), &[at[0] + 30.0, at[1] - 10.0]);
+    }
+
+    #[test]
+    fn a_command_and_a_gesture_each_end_in_one_report() {
+        let mut v = view([864.0, 540.0], Zoom::FIT, [648.0, 450.0]);
+        let mut t = Telling::default();
+        assert_eq!(t.rested(v.shown()), Some(v.shown()), "the first layout");
+        assert_eq!(t.rested(v.shown()), None, "a layout that changes nothing");
+        // There and back before it is at rest.
+        for zoom in [Zoom::Scale(3.0), Zoom::FIT] {
+            v.command(zoom, None);
+            t.moved();
+        }
+        assert_eq!(t.rested(v.shown()).map(|s| s.zoom), Some(Zoom::FIT));
+        assert_eq!(t.rested(v.shown()), None);
+        // A pinch that closes as far as it opened.
+        v.pinch([100.0, 100.0], v.scale(), v.at());
+        t.moved();
+        v.pinched(1.5, [100.0, 100.0]);
+        v.pinched(1.0 / 1.5, [100.0, 100.0]);
+        v.let_go([100.0, 100.0]);
+        assert_eq!(t.rested(v.shown()).map(|s| s.zoom), Some(Zoom::FIT));
+        assert_eq!(t.rested(v.shown()), None);
+        // A new size of the view, which Fit follows.
+        v.sized([324.0, 450.0], 1.0);
+        assert!(t.rested(v.shown()).is_some_and(|s| s.scale == 0.375));
+    }
+
+    #[test]
+    fn what_the_app_was_told_is_no_command_when_it_comes_back() {
+        let mut v = view([864.0, 540.0], Zoom::Scale(1.25), [648.0, 450.0]);
+        let mut t = Telling::default();
+        t.rested(v.shown());
+        v.command(Zoom::Scale(1.5), None);
+        assert!(t.is_echo(Zoom::Scale(1.25)), "told before the view went on");
+        assert!(!t.is_echo(Zoom::Scale(1.25)), "the app's own, the second time");
+        t.rested(v.shown());
+        assert!(!t.is_echo(Zoom::FIT));
+        assert!(!t.is_echo(Zoom::Scale(1.5)), "it has said something of its own since");
     }
 }
