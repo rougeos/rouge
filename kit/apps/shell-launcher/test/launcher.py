@@ -20,7 +20,9 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
 
 The apps are desktop entries in a folder made for the run, read by the system helper (kit/system), as
 for the menu bar's check. The compositor's binary as for the painter's (painter.py); without one all of
-it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. Linux:
+it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. The native module is one
+built with the feature test-hooks, as the suite's is: another takes the machine's own apps for the
+image's. Linux:
 
     python3 apps/shell-launcher/test/launcher.py
 
