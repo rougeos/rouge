@@ -5,7 +5,7 @@ status: in-progress
 owner: t1176-app-view
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:13Z
+updated: 2026-12-24T04:17Z
 parent: T761
 ---
 
@@ -21,10 +21,10 @@ It goes in one build with T1176, which changes the same part of Flatpak.
 
 ## Done when
 
-- [ ] The global override and the ceiling have exactly these two files, read only, and not their folders
-- [ ] The folder around such a file is made in the app's own data at its start; a link that the app put in its place is not followed
+- [x] The global override and the ceiling have exactly these two files, read only, and not their folders
+- [x] The folder around such a file is made in the app's own data at its start; a link that the app put in its place is not followed
 - [ ] It works from every place an app is started: the launcher, another app, the bus
-- [ ] On the image, a new app started for the first time reads both files, cannot write them, and cannot read gtk-3.0/bookmarks
+- [x] On the image, a new app started for the first time reads both files, cannot write them, and cannot read gtk-3.0/bookmarks
 
 ## Log
 
@@ -36,3 +36,9 @@ It goes in one build with T1176, which changes the same part of Flatpak.
   - One matter for the coordinator in build/t1188/private.md.
 - 2026-12-24T03:13Z Coordinator's repair made (a link in the account's settings is not followed; F19 has two more verdicts). Pushed base/app-view at 41c40bf85, run 51498333371.
 - 2026-12-24T03:13Z Coordinator: the repair is read and accepted (a link in the place of a style file or its folder is not followed, at either place where the file is mounted). Full run 51498333371 on 41c40bf85 is the proof; it lands when F3, F5, F13 to F15, F19 and F20 are green.
+- 2026-12-24T04:14Z Run 51498333371 at 41c40bf85 passed: all of part FP (F8 recorded), F4 and RT-FP; F19 eleven of eleven, F20 true. x86_64 tests; aarch64 built only.
+- 2026-12-24T04:14Z checked: The global override and the ceiling have exactly these two files, read only, and not their folders
+- 2026-12-24T04:14Z checked: The folder around such a file is made in the app's own data at its start; a link that the app put in its place is not followed
+- 2026-12-24T04:14Z checked: On the image, a new app started for the first time reads both files, cannot write them, and cannot read gtk-3.0/bookmarks
+- 2026-12-24T04:17Z OS coordinator: on main since 19d5c1992 (run 51498333371: 188 passed, 6 recorded, none failed).
+  - Starts by a unit, the bus and the portal are shown. A click in the launcher is left; I look at it on the lab PC with the new image.

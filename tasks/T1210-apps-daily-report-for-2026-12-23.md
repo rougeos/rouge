@@ -5,7 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:53Z
+updated: 2026-12-24T04:40Z
+blocked: Waiting for the end of 23 December on the local calendar. Refresh the draft before publishing.
 ---
 
 ## Goal
@@ -16,7 +17,7 @@ Use the report format in reports/README.md and refresh the evidence at the end o
 
 ## Done when
 
-- [ ] Cross-check the day’s main changes, decisions and bottlenecks with the board and the test results.
+- [x] Cross-check the day’s main changes, decisions and bottlenecks with the board and the test results.
 - [ ] Refresh the outstanding questions and publish the report on main at the end of the day.
 
 ## Log
@@ -24,3 +25,7 @@ Use the report format in reports/README.md and refresh the evidence at the end o
 - 2026-12-24T03:51Z started
 - 2026-12-24T03:53Z Read the Apps board from 08:00 UTC on 23 December, checked 76 changes on the main branch that touch apps and traced D511 to D528.
   - The Open and Save request handler is on main. The desktop route remains disabled until Files can present and dismiss the real dialogs. The private Trash change is still in the shared branch.
+- 2026-12-24T04:05Z checked: Cross-check the day’s main changes, decisions and bottlenecks with the board and the test results.
+- 2026-12-24T04:05Z Prepared a draft from the board and main. Checked all 36 outstanding questions in order and all 18 decision records. Refresh the questions, shared checks and installed status at the end of the local day.
+- 2026-12-24T04:05Z blocked: Waiting for the end of 23 December on the local calendar. Refresh the draft before publishing.
+- 2026-12-24T04:40Z Updated the draft with both first-frame comparisons, the stale row count in T1224, and the incomplete retry in T1225. No installed reader claim.

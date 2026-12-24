@@ -5,7 +5,7 @@ status: in-progress
 owner: t1191-launch-token
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T03:39Z
+updated: 2026-12-24T04:53Z
 ---
 
 ## Goal
@@ -37,3 +37,8 @@ To settle: `openFile` finds the app only after it has read the file, while the t
 - 2026-12-24T03:11Z Hosted gh-51496265607 (498f10291): the addon compiles with the patch; backend 61 passed, apps tests 77 passed 1 skipped, typecheck ok, kit-core 381 passed 1 failed (a test that did not ask for the press first: fixed). launch-token UNJUDGED there, no compositor. gh-51498092150 (4a18d2fdf) builds the compositor, runs the part, then again with the faults put in.
 - 2026-12-24T03:24Z gh-51498092150 (4a18d2fdf): kit-core 382 passed; with a token asked for where no file is found, the new unit test fails as expected. The compositor did not build there (the renderer patches' cargo setting reached its lock file), so the launch-token part is still not run. gh-51500006126 (1cadff3b7) builds the compositor first.
 - 2026-12-24T03:39Z gh-51500006126 (1cadff3b7), the first run of the part with a compositor: good run 5 failures. Three were the checks' own (the opened file was under /tmp and refused; the last-window check also counted other apps' windows; the log check missed the file's start). One (app-opening, the bar's) is put right on the base branch since (bfa824d22). With the window's press never taken, 15 failures: every window case fails, the bar's stay as they were. gh-51502236312 (8d74523ae) runs with these repaired.
+- 2026-12-24T04:07Z gh-51503943527 (8d74523ae): the part with the compositor, every case passes but window-last, whose button only took the window's node away (an app keeps its only window then). With the press never taken, every window case fails and the bar's pass; kit-core 382 passed. gh-51506326957 (26ee76693) has window-last end the app with quit in the same turn.
+- 2026-12-24T04:08Z Read whole by the coordinator at 26ee76693: accepted once the case of the last window is green, with three small changes (no token for an app that is not started; one sentence of the activation page; the check's results folder). It lands after T662's steps 2 and 3, with the next renderer pin.
+- 2026-12-24T04:24Z gh-51506326957: with quit() in the same turn as startApp nothing seems to reach the app, with or without the token (its window shows no mark): the request has not left the ending app. The case now waits for the answer before quit, and asks for the token too. gh-51508769508 (ab7d18031) runs it, probes the same-turn way once more, and has coordinator's points (token asked only as an app is asked to open).
+- 2026-12-24T04:40Z gh-51508769508 (ab7d18031): launch-token 26 PASS, 0 failures, window-last included; kit-core 382 passed; with the window's press never taken, every window case fails. Probe: an app that quits in the same turn as startApp starts nothing (no launch arrives), whatever the token; told the coordinator. gh-51511063576 re-runs backend, apps and typecheck on this head and sees the new unit lines fail.
+- 2026-12-24T04:53Z gh-51511063576 (ab7d18031): kit-core 382 passed, backend 61 passed, apps tests 77 passed 1 skipped, the new unit lines seen to fail; typecheck failed on the test app (a Window without onClose), put right in 41a9eb11d. gh-51512807638 runs typecheck and the part on that head.

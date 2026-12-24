@@ -5,7 +5,8 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-17
-updated: 2026-12-24T02:39Z
+updated: 2026-12-24T04:20Z
+blocked: waits for the seventh tree's landing
 parent: T034
 preview: page Icons as a 1x display shows them
 ---
@@ -217,3 +218,4 @@ Lean: 1
   - Not set, it is the same as 16. With 0, every icon is as before. With 24, the icons of 20 px are fitted too, and those of 12 to 16 px do not change.
   - Left before it lands: the pin with the renderer's patch in the seventh tree, then one full run with x86_64 and the macOS module.
 - 2026-12-24T02:39Z Merged the seventh joint tree into kit/t041-fit: one conflict, in the list of changes for app authors, where both had an entry for today; both are kept. Nothing else of the branch changed. It still waits for the pin with the renderer's patch.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing

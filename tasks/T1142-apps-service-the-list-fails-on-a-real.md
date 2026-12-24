@@ -2,10 +2,10 @@
 id: T1142
 title: Apps service: the list fails on a real computer
 status: in-progress
-owner: t807-apps-service
+owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:53Z
+updated: 2026-12-24T04:43Z
 parent: T807
 ---
 
@@ -44,3 +44,5 @@ The image's tests passed all the same. So the second half of this task is a test
 - 2026-12-24T02:53Z checked: List answers on a computer that was just started, where nothing was ever installed for the whole machine, and also when the folder /var/lib/flatpak is not there at all
 - 2026-12-24T02:53Z checked: A place without apps, or one that cannot be opened, never takes the account's own apps out of the answer: it is said in the log
 - 2026-12-24T02:53Z checked: A test in the image that is red without the repair; and it is written down why F14 did not see it
+- 2026-12-24T04:43Z assigned: os-coordinator
+- 2026-12-24T04:43Z Waits for the x86_64 test machine: the App Store's own check runs there with main's next image, after 06:30Z (the machine's memory is being measured until then). The coordinator does it.

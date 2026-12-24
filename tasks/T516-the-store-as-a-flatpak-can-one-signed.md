@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T03:55Z
+updated: 2026-12-24T04:52Z
 ---
 
 ## Goal
@@ -119,3 +119,21 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-24T03:55Z The first install through the service works in the VM (arm64, main's image of run 51481821788 with this branch's service laid over it).
   - Installed in two halves by a job, seen step by step, and the app starts. One with a script of its maker's too.
   - The rest of the guest test is not green yet: five checks are being looked at.
+- 2026-12-24T04:17Z Stage B is written; the guest test holds in the VM (59 of 60, the last one wanted the example answers that it recorded), 63 unit tests hold.
+  - A real app of Flathub (Maps, 1.1 GB with its runtime) was installed in 103 s through the service, started and removed.
+  - The disk was free again after the removal, but for the source's catalogue.
+  - Now: what the largest downloads cost in memory, then the whole difference to the coordinator before the first push.
+- 2026-12-24T04:29Z The guest test holds in the VM on arm64: 60 of 60, 17 of them about the jobs.
+  - Found and repaired there: the cleaning took away what List knows of newer builds; and the first half was killed at its memory limit when an app needs a large file from its maker's own site (a graphics driver, 400 MB). Its limit is 2 GB now.
+  - Not checked yet: x86_64, the element's build, and the list of reserved names (T527 is not on main; a stand-in was used).
+  - The whole difference goes to the coordinator now. Nothing is pushed.
+- 2026-12-24T04:43Z The second half (install, update, remove, cancel, updates by itself) is read whole by the coordinator and accepted for its first push, with three small points: no swap beside the memory limits, turning updates off also ends the service's own waiting jobs, and a round that cannot be written down is not begun again every ten minutes.
+  - It lands in one piece, after a full run and both outside readings.
+- 2026-12-24T04:46Z The coordinator read stage B and accepted it for its first push, with three points. They are in, each with a test that fails without it.
+  - Turning updates off now cancels the service's own jobs; a round that cannot be written down is not made again every ten minutes; no unit goes on into swap.
+  - Pushed once to base/apps-install (233bd69e4): the full run is 51511562864.
+  - The last VM run ended after the push, not before: 58 of 60. The two are comparisons with example answers that main changed today (T1188); the VM's image is older than that. The run has the new image.
+- 2026-12-24T04:52Z The three repairs before the first push are read and accepted (swap, turning updates off, one round a day also on a full disk). The full run is under way: 51511562864.
+  - One more narrowing goes in after it: the half that downloads may write only the parts of the repository that hold what it brings, no longer the sources' settings and keys. So a server that takes it over cannot turn the check of signatures off for later.
+  - Not taken: a second check of each build's signature by the half that installs. Wrong contents under a right name would pass it.
+  - Both outside readings are started, on the text with the narrowing.

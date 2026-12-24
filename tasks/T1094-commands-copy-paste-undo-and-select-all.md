@@ -5,7 +5,8 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:49Z
+updated: 2026-12-24T04:20Z
+blocked: waits for the seventh tree's landing
 ---
 
 ## Goal
@@ -130,3 +131,7 @@ It comes after T741's design round.
 - 2026-12-24T03:49Z checked: Such an item is enabled exactly when the field can do it, and disabled when no field has the focus and nothing in the app handles it
 - 2026-12-24T03:49Z checked: An app's own Copy (a list, a table) goes on working when no field has the focus
 - 2026-12-24T03:49Z checked: Checked by behavior on Linux and macOS, each check seen to fail first; kit/docs/commands.md and kit/docs/changes.md say it
+- 2026-12-24T03:55Z A correction on the Files test that was red in run 51498309087.
+  - It was not in this task's run before: it came with the merge of the joint tree (T1173). It runs on Linux only, so a pass on macOS says nothing of it.
+  - It is still not of this task: nothing here touches Files. The apps coordinator has the log's section.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing

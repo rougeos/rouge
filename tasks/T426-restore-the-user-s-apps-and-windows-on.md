@@ -5,7 +5,8 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T02:26Z
+updated: 2026-12-24T04:30Z
+blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
 ## Goal
@@ -80,3 +81,32 @@ Lean: 1
   - Measured on 14 designs at a sharp display's size: at half size 0.1 to 0.3 MB on the disk and 2 to 4 ms to pack; whole, 0.3 to 0.6 MB and 7 to 11 ms. The copy out of the graphics card is not measured.
 - 2026-12-24T02:11Z Nothing to do on my side now. The page is at 372d0fc63 on kit/t426-restore-apps, for the seventh tree. It waits for the coordinator's decision record, for both outside readers, and for the owner on private windows of other makers' apps; step 1 is not begun before that.
 - 2026-12-24T02:26Z The page is on main in 2406bd2dc.
+- 2026-12-24T04:06Z blocked: waits for the answer on T1139 (which windows get a picture) and for the outside readings of the page; its steps are built on T662 and T820
+- 2026-12-24T04:06Z Nothing is being worked on here now. The page is on main and D242 is recorded.
+  - Step 1 starts when T1139 is answered, the page has been read by both outside readers, and T662 has landed.
+- 2026-12-24T04:08Z Both outside readings of the design are under way, on the version with the windows' pictures (in the seventh tree).
+- 2026-12-24T04:18Z Both outside readings of the design are done and judged by the coordinator: 29 and 24 findings, most of them taken.
+  - The page is written once more, with these changes in the main: one record a window with a state, kept by the compositor; the guard against a broken restore begins before anything is read; pictures never hold up the first frame and are bounded for each app; the app learns from the compositor which of its windows wait; closing a picture closes one window; every picture has an end.
+  - No second outside reading of the page; the code goes to both readers.
+- 2026-12-24T04:21Z unblocked
+- 2026-12-24T04:21Z Both outside readings of the page are back, and the coordinator has ruled on them in 16 points (#9355). I rewrite the page once, no code.
+  - The base system is asked for a word at every end of the session, before the first app is told to end (point 12).
+- 2026-12-24T04:28Z The page is rewritten along the coordinator's 16 points: kit/t426-restore-apps, 63ba445ed. Text only, for their reading.
+  - One record in the compositor, with a state for each window, so a second restart in the middle of the first loses nobody.
+  - The app asks the compositor which of its windows wait, so it makes no difference who starts it.
+  - The end of the session is told in three ways, settled with the base system (#9365): the login service, a call before a sign-out, and the compositor's own order to stop.
+  - Found on the way:
+  - An app's first window is committed before its code has run, so its name would come too late. The renderer needs one change there.
+  - An app needs a way to say that a window does not come back: isRestorable.
+  - Not tried yet, and marked so on the page: asking the kernel for a held Shift, and the compositor's line at the login service.
+- 2026-12-24T04:28Z blocked: waits for the kit coordinator's reading of the rewritten page, and for the answer on T1139 (which windows get a picture); its steps are built on T662 and T820
+- 2026-12-24T04:29Z The page is accepted at 63ba445ed (kit/t426-restore-apps), with what both outside readings brought.
+  - Three points for the build: nothing of the old session is drawn before the setting is known; the wait of the first window for its name is measured alone, first; the two things not tried yet are tried at the start of their step.
+  - Next: the page lands with the next tree, then step 1 (the public protocol, the places, the record).
+- 2026-12-24T04:30Z The page is accepted by the coordinator at 63ba445ed (#9373), with all nine departures. It goes into the tree after the one that is landing now.
+  - Three things hold for the build:
+  - If the record is not read within the 100 ms, nothing of the old session is drawn, not even frames: the setting and Shift are not known yet. One check with a record that reads slowly.
+  - The first window's commit that waits for the id is measured alone, before step 2: the first frame of Files and Tasks, by turns, 40 starts a side. If it costs more than a frame, the coordinator hears it first.
+  - Shift from the kernel, and the line at the login service from the user manager, are tried at the start of step 3.
+  - Order: T662 step 3 once the seventh tree is on main, then step 1 of this page.
+- 2026-12-24T04:30Z blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139

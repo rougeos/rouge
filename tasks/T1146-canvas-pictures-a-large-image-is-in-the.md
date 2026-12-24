@@ -5,7 +5,8 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T03:29Z
+updated: 2026-12-24T04:20Z
+blocked: waits for the seventh tree's landing
 ---
 
 ## Goal
@@ -161,3 +162,4 @@ Drawn with `kit-canvas snapshot FOLDER --scale 2`, several times.
 - 2026-12-24T03:29Z reworded item 2 of 'Done when'; it was: The example has its image in both appearances, in 20 runs of 20 on macOS, at 1x and 2x.
 - 2026-12-24T03:29Z checked: The example has its image in both appearances on macOS: in 20 runs of 20 at 2x, and in 5 of 5 at 1x, where the old code had no blank picture either
 - 2026-12-24T03:29Z Read and accepted by the coordinator; in the seventh joint tree (kit/joint-g1). Its full run judges x86_64 and the whole suites.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing

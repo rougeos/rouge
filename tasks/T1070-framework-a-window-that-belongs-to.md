@@ -5,7 +5,8 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
+updated: 2026-12-24T04:09Z
+blocked: Waits for the kit coordinator: the renderer's patch goes into the next pin, and kit/t1070-leaves lands in the same commit. Nothing is left to do for the agent.
 ---
 
 ## Goal
@@ -103,3 +104,4 @@ A store app cannot open or save any file until these dialogs are there (tried on
 - 2026-12-24T01:58Z Item 4 is ticked, on the coordinator's word. My part is done: the patch waits for the next pin, the branch kit/t1070-leaves lands in the same commit. The renderer's scratch copy is removed.
 - 2026-12-24T02:26Z checked: Under our compositor: the dialog stands over the asking window, holds it when it is modal, and lets go when it closes, is taken away by its app, or its app ends; each seen to fail without its line
 - 2026-12-24T02:26Z On main in fc011304b): a window over another app's window, for the file dialogs. The dialog's hold and its letting go are the compositor's, checked there. Left: two dialogs for two apps at once, which needs T820's next step.
+- 2026-12-24T04:09Z blocked: Waits for the kit coordinator: the renderer's patch goes into the next pin, and kit/t1070-leaves lands in the same commit. Nothing is left to do for the agent.
