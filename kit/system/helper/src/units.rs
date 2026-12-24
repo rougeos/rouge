@@ -70,10 +70,10 @@ enum Event {
     Input(Option<Vec<u8>>),
     /// One of the manager's.
     Signal(Message),
-    /// A unit of the manager's list was read.
-    Read { path: String, at: Sequence, unit: Properties },
-    /// The list was read whole.
-    Listed(Result<(), Failure>),
+    /// A unit of the manager's list with this number was read.
+    Read { list: u32, path: String, at: Sequence, unit: Properties },
+    /// That list was read whole.
+    Listed(u32, Result<(), Failure>),
     /// The manager answered a word about a start; its refusal, if any.
     Asked(String, Option<String>),
     /// Another connection has the manager's name, or none.
@@ -176,14 +176,20 @@ async fn follow(conn: &Connection, manager: &str, owners: &mut MessageStream, in
         Err(failure) => return Over::Failed(failure),
     };
     let (tx, mut events) = channel(MAX_WAITING);
-    spawn_list(conn, manager, &tx);
-    let mut model = Model { gone: Some(HashSet::new()), ..Model::default() };
+    // It wants the list, as after a reload.
+    let mut model = Model::default();
+    model.reloading(false);
+    let mut asked = 0;
     let mut endings = Endings::default();
     // The writes that came before the list: which starts there are is not known until then.
     let mut early: Option<Vec<Vec<u8>>> = Some(Vec::new());
     let mut is_closed = false;
 
     let over = loop {
+        if let Some(list) = model.list.as_ref().filter(|list| list.number != asked) {
+            asked = list.number;
+            spawn_list(conn, manager, &tx, asked);
+        }
         let now = Instant::now();
         if early.is_none() {
             endings.settle(&model);
@@ -194,7 +200,8 @@ async fn follow(conn: &Connection, manager: &str, owners: &mut MessageStream, in
                 said.value(&model, now);
             }
         }
-        if is_closed && early.is_none() && endings.is_empty() {
+        // A write sent and closed upon is one to see through: only the list is missing.
+        if is_closed && early.as_ref().is_none_or(Vec::is_empty) && endings.is_empty() {
             std::process::exit(0);
         }
         let until = [said.due, endings.next()].into_iter().flatten().min();
@@ -202,10 +209,6 @@ async fn follow(conn: &Connection, manager: &str, owners: &mut MessageStream, in
         match event {
             Event::Input(None) => {
                 is_closed = true;
-                // A write sent and closed upon is one to see through: only the list is missing.
-                if early.as_ref().is_some_and(Vec::is_empty) {
-                    std::process::exit(0);
-                }
                 lines::close();
                 // Nothing is told any more, so nothing waits to be.
                 said.due = None;
@@ -216,14 +219,16 @@ async fn follow(conn: &Connection, manager: &str, owners: &mut MessageStream, in
                 None => write(&line, &model, &mut endings, |start| spawn_word(conn, manager, &tx, start, Word::Stop)),
             },
             Event::Signal(signal) => drop(model.heard(&signal)),
-            Event::Read { path, at, unit } => model.read(&path, at, &unit),
-            Event::Listed(Ok(())) => {
-                model.gone = None;
+            // What a list still says that a reload has overtaken is worth nothing, its failure too.
+            Event::Read { list, .. } | Event::Listed(list, _) if !model.reads(list) => {}
+            Event::Read { path, at, unit, .. } => model.read(&path, at, &unit),
+            Event::Listed(_, Ok(())) => {
+                model.listed();
                 for line in early.take().unwrap_or_default() {
                     write(&line, &model, &mut endings, |start| spawn_word(conn, manager, &tx, start, Word::Stop));
                 }
             }
-            Event::Listed(Err(failure)) => break Over::Failed(failure),
+            Event::Listed(_, Err(failure)) => break Over::Failed(failure),
             Event::Asked(start, refusal) => endings.answered(&start, refusal, &model),
             Event::ManagerGone => break Over::ManagerGone,
             Event::BusEnded => break Over::BusEnded,
@@ -281,7 +286,7 @@ async fn next(
 }
 
 /// Asks to be told, and only then reads what there is: nothing falls between the two.
-fn spawn_list(conn: &Connection, manager: &str, tx: &Sender<Event>) {
+fn spawn_list(conn: &Connection, manager: &str, tx: &Sender<Event>, list: u32) {
     let (conn, manager, tx) = (conn.clone(), manager.to_string(), tx.clone());
     tokio::spawn(async move {
         let paths = bus::step("list the units", async {
@@ -294,22 +299,25 @@ fn spawn_list(conn: &Connection, manager: &str, tx: &Sender<Event>) {
         });
         let paths = match paths.await {
             Ok(paths) => paths,
-            Err(failure) => return drop(tx.send(Event::Listed(Err(failure))).await),
+            Err(failure) => return drop(tx.send(Event::Listed(list, Err(failure))).await),
         };
         for path in paths {
             let read = async {
-                Ok(conn.call_method(Some(manager.as_str()), path.as_str(), Some(PROPERTIES), "GetAll", &(UNIT,)).await.ok())
+                match conn.call_method(Some(manager.as_str()), path.as_str(), Some(PROPERTIES), "GetAll", &(UNIT,)).await {
+                    Err(zbus::Error::MethodError(..)) => Ok(None),
+                    reply => reply.map(Some),
+                }
             };
             let reply = match bus::step("read the units", read).await {
                 Ok(reply) => reply,
-                Err(failure) => return drop(tx.send(Event::Listed(Err(failure))).await),
+                Err(failure) => return drop(tx.send(Event::Listed(list, Err(failure))).await),
             };
             // One that has gone since is on no list either.
             if let Some(reply) = reply && let Ok(unit) = reply.body().deserialize() {
-                let _ = tx.send(Event::Read { path, at: reply.recv_position(), unit }).await;
+                let _ = tx.send(Event::Read { list, path, at: reply.recv_position(), unit }).await;
             }
         }
-        let _ = tx.send(Event::Listed(Ok(()))).await;
+        let _ = tx.send(Event::Listed(list, Ok(()))).await;
     });
 }
 
@@ -409,14 +417,26 @@ struct Unit {
     ended: Option<String>,
 }
 
+/// The manager's list of its units, wanted or being read.
+struct List {
+    number: u32,
+    /// The units removed meanwhile, which it may still have.
+    gone: HashSet<String>,
+    /// Those kept through a reload of the manager's, until something is heard of each or it is read.
+    unsure: HashSet<String>,
+}
+
 #[derive(Default)]
 struct Model {
     units: HashMap<String, Unit>,
     /// In the order they were seen.
     runs: Vec<Run>,
     ends: VecDeque<End>,
-    /// While the list is being read: the units removed meanwhile, which it may still have.
-    gone: Option<HashSet<String>>,
+    /// None once it was read, and while the manager reloads.
+    list: Option<List>,
+    /// How many were wanted so far.
+    lists: u32,
+    is_reloading: bool,
 }
 
 impl Model {
@@ -439,17 +459,53 @@ impl Model {
                 app_of_path(&path)?;
                 self.removed(path.as_str());
             }
+            (MANAGER, "Reloading") => self.reloading(signal.body().deserialize().ok()?),
             _ => return None,
         }
         Some(())
     }
 
+    /// The manager reads its own files anew, or has done so. In between it says of every unit that it
+    /// is removed, and that each it has again is new; of one that did not change nothing follows. So
+    /// nothing is taken as removed until it is done, and then its list says what is still there.
+    /// One that has just begun says that it is done, too.
+    fn reloading(&mut self, is_reloading: bool) {
+        self.is_reloading = is_reloading;
+        self.list = None;
+        if !is_reloading {
+            self.lists += 1;
+            self.list = Some(List { number: self.lists, gone: HashSet::new(), unsure: self.units.keys().cloned().collect() });
+        }
+    }
+
+    /// Whether the list with this number is the one being read.
+    fn reads(&self, list: u32) -> bool {
+        self.list.as_ref().is_some_and(|wanted| wanted.number == list)
+    }
+
+    /// The list was read whole. What it did not have went during the reload; how was not said.
+    fn listed(&mut self) {
+        let Some(List { unsure, .. }) = self.list.take() else { return };
+        self.units.retain(|path, _| !unsure.contains(path));
+        self.runs.retain(|run| !unsure.contains(&run.path));
+    }
+
+    /// Something is known of the unit since the reload.
+    fn seen(&mut self, path: &str) {
+        if let Some(list) = &mut self.list {
+            list.unsure.remove(path);
+        }
+    }
+
     /// The unit has gone. A run that is still kept has gone with it, and how it ended was not said.
     fn removed(&mut self, path: &str) {
+        if self.is_reloading {
+            return;
+        }
         self.units.remove(path);
         self.runs.retain(|run| run.path != path);
-        if let Some(gone) = &mut self.gone {
-            gone.insert(path.to_string());
+        if let Some(list) = &mut self.list {
+            list.gone.insert(path.to_string());
         }
     }
 
@@ -465,6 +521,7 @@ impl Model {
     /// the second has the state, and is judged with the first.
     fn changed(&mut self, path: &str, at: Sequence, interface: &str, properties: &Properties) {
         let Some(app) = app_of_path(path) else { return };
+        self.seen(path);
         let Some(unit) = self.unit(path, at) else { return };
         if at < unit.at {
             return;
@@ -479,12 +536,13 @@ impl Model {
         }
     }
 
-    /// A unit of the list, as it was read. It is news of a run and never of an end: one that is over
-    /// ended before anybody listened, and is still there because it failed.
+    /// A unit of the list, as it was read. It is news of a run and never of how one ended: one that
+    /// is over ended before anybody listened, or during a reload, and is still there because it failed.
     fn read(&mut self, path: &str, at: Sequence, properties: &Properties) {
         let Some(app) = app_of_path(path) else { return };
-        let is_old = self.units.get(path).is_some_and(|unit| unit.at > at) || self.gone.as_ref().is_some_and(|gone| gone.contains(path));
-        if is_old {
+        self.seen(path);
+        let is_gone = self.list.as_ref().is_some_and(|list| list.gone.contains(path));
+        if is_gone || self.units.get(path).is_some_and(|unit| unit.at > at) {
             return;
         }
         let Some(unit) = self.unit(path, at) else { return };
@@ -493,6 +551,7 @@ impl Model {
             self.judge(path, app, properties);
         } else {
             unit.ended = start(properties);
+            self.runs.retain(|run| run.path != path);
         }
     }
 
@@ -929,13 +988,60 @@ mod tests {
 
     #[test]
     fn the_list_is_news_of_runs_and_not_of_a_unit_that_went_meanwhile() {
-        let mut m = Manager { model: Model { gone: Some(HashSet::new()), ..Model::default() }, count: 0 };
+        let mut m = Manager::default();
+        m.model.reloading(false);
         m.model.removed(&path("app-org.example.Gone@1.service"));
         m.model.read(&path("app-org.example.Gone@1.service"), place(), &unit("active", "running", 8, 0));
         m.model.read(&path(PHOTOS), place(), &unit("active", "running", 9, 0));
         assert_eq!(m.runs(), [(hex(9), "running")]);
         m.model.removed(&path(PHOTOS));
         assert_eq!((m.runs(), m.ends()), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_reload_takes_nothing_that_runs_and_tells_no_end() {
+        const NOTES: &str = "app-org.example.Notes@1.service";
+        const FILES: &str = "app-org.example.Files@1.service";
+        const MUSIC: &str = "app-org.example.Music@1.service";
+        let mut m = Manager::default();
+        for (start, name) in [(1, PHOTOS), (2, NOTES), (3, FILES)] {
+            m.says(name, ("success", 0, 0), ("active", "running", start, 0));
+        }
+        let all = [(hex(1), "running"), (hex(2), "running"), (hex(3), "running")];
+        m.model.reloading(true);
+        // A change that waited to be told is told first, and is one.
+        m.says(PHOTOS, ("success", 0, 0), ("deactivating", "stop-sigterm", 1, 9));
+        for name in [PHOTOS, NOTES, FILES] {
+            m.model.removed(&path(name));
+        }
+        m.model.reloading(false);
+        assert_eq!(m.runs(), [(hex(1), "ending"), all[1].clone(), all[2].clone()], "until the list says otherwise");
+        let list = m.model.lists;
+        // It has Photos, and Notes as over; Files is not in it, nor Music, which starts meanwhile.
+        m.model.read(&path(PHOTOS), place(), &unit("deactivating", "stop-sigterm", 1, 9));
+        m.model.read(&path(NOTES), place(), &unit("failed", "failed", 2, 0));
+        m.says(MUSIC, ("success", 0, 0), ("activating", "start", 4, 7));
+        assert!(m.model.reads(list));
+        m.model.listed();
+        assert_eq!((m.runs(), m.ends()), (vec![(hex(1), "ending"), (hex(4), "starting")], vec![]));
+        assert_eq!(m.model.units.len(), 3, "nothing is kept of what went");
+        // A failure that was there is not news when it is said again.
+        m.says(NOTES, ("core-dump", 3, 11), ("failed", "failed", 2, 0));
+        assert!(m.ends().is_empty());
+        // Once it is done, what is removed has gone.
+        m.model.removed(&path(MUSIC));
+        assert_eq!(m.runs(), [(hex(1), "ending")]);
+    }
+
+    #[test]
+    fn a_reload_overtakes_the_list_that_is_being_read() {
+        let mut m = Manager::default();
+        m.model.reloading(false);
+        let first = m.model.lists;
+        m.model.reloading(true);
+        assert!(!m.model.reads(first));
+        m.model.reloading(false);
+        assert!(!m.model.reads(first) && m.model.reads(m.model.lists));
     }
 
     #[test]
