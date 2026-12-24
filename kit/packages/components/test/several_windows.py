@@ -73,7 +73,8 @@ An app that ends with its last window (`plain`):
   drawn in it. `.plain.last`: the person's close of the last ends it, told `closed`, with 0.
 
 `several.sway.cost`: what a second and a third window take, in private memory and in time from the
-command to their first frame, and what is kept of a first window that closed.
+command to their first frame, and what is kept of a first window that closed. `.sway.come-and-go`: what
+each of forty windows leaves that opened in the place of the one before, by what the allocator has in use.
 
 Our compositor's half prints UNJUDGED without its binary, except where the run must have one
 (painter.py). Linux, in the shard's sway session:
@@ -870,15 +871,17 @@ def plain(work, side):
         s.stop()
 
 
-def come_and_go(s, mb):
-    """Forty windows, each in the place of the one before: nothing is kept of them."""
+def come_and_go(s):
+    """Fifty windows, each in the place of the one before: nothing is kept of them. By what the allocator has
+    in use, as what the process holds moves by whole pools."""
     after = []
     for n in range(50):
-        s.set("b", f"x{n}")
+        s.set("b", f"x{n % 2}")
         if n in (9, 49):
-            time.sleep(QUIET_S)
-            after.append(mb())
-    judge("several.sway.come-and-go", after[1] - after[0] < 10, {"after_10_mb": after[0], "after_50_mb": after[1]}, s)
+            s.rest("b")
+            after.append(s.a.inspect.call("memory", trim=True)["malloc"]["in_use"])
+    a_window_kb = round((after[1] - after[0]) / 40 / 1024, 1)
+    judge("several.sway.come-and-go", a_window_kb < 25, {"a_window_leaves_kb": a_window_kb, "in_use": after}, s)
 
 
 def cost(work, side):
@@ -901,7 +904,7 @@ def cost(work, side):
             time.sleep(1)
             seen[name] = {"mb": memory, "ms": ms, "first_closed_mb": mb()}
             if name == "kept":
-                come_and_go(s, mb)
+                come_and_go(s)
         finally:
             s.stop()
     # Room for a loaded runner: 25 ms and 1 to 11 MB a window were read there (docs/ci.md).
