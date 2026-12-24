@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:46Z
-blocked: Awaiting Apps review before signing. The built-app AT-SPI check, joint Kit verification and landing remain open.
+updated: 2026-12-24T00:12Z
+blocked: Waiting for the joint Kit checks on both Linux targets and coordinator landing.
 parent: T1105
 ---
 
@@ -38,3 +38,10 @@ Keep the stale visit and selection checks for desktop requests and chooser callb
 - 2026-12-23T23:45Z checked: Review the fix with the real session and affected checks. Keep retained dialog and desktop callbacks from changing a later visit. Check types and structure.
 - 2026-12-23T23:45Z blocked: Awaiting Apps review before signing. The built-app AT-SPI check, joint Kit verification and landing remain open.
 - 2026-12-23T23:46Z Apps reviewed the row guard and started a built Files trial gh-51466578287 on Linux arm64. It checks both changed production source hashes before building on the same tree and modules as T1105. Check by 23:59 UTC if pending.
+- 2026-12-23T23:49Z unblocked: Apps approved the reviewed patch after independent replay and a successful built-app AT-SPI check. Signing the four files locally.
+- 2026-12-23T23:49Z Signed 2ad095f312d9e99222c1615c05a098e0ff4b5696 on kit/t1112-files-open with parent 54f3f315306985f726a3f1b9fee5b4fe9597e3b4. Git verified the signature and the worktree is clean.
+  - All four source hashes and the committed diff match the reviewed patch, SHA-256 4b7cdb1cd073397892a0cb6313e21f97bd81e0ed28430abfd8b2182e2a4e5d8f. No push or workflow.
+- 2026-12-23T23:49Z blocked: Waiting for the joint Kit checks on both Linux targets and coordinator landing.
+- 2026-12-23T23:49Z Apps replayed the reviewed patch and all 206 relevant checks passed. Built Linux arm64 run gh-51466578287 verified both production source hashes. One public Open entered Study on all three trials, including both previously missed attempts. One Back restored Study each time. Both target checks and landing remain.
+- 2026-12-23T23:50Z Verified the signature and compared all four committed files with the reviewed patch. Sent 2ad095f31 to Kit for joint verification with T1098 and T1103.
+- 2026-12-24T00:12Z Kit included the Files opening fix alongside T910 in its seventh integration tree. Awaiting the combined Linux run.

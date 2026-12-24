@@ -1,3 +1,19 @@
+---
+id: D525
+title: Confirm before showing app data in Files
+status: decided
+date: 2026-12-23
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+refines: []
+specs:
+  - specs/16-files-app.md
+  - specs/17-first-party-apps.md
+  - specs/03-app-model.md
+---
+
 # D525 — Confirm before showing app data in Files
 
 After a person chooses Show App Data, Files warns them and asks for confirmation. The view is read-only by default, with an advanced setting for administrators to allow changes.

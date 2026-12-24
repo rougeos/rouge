@@ -1,0 +1,29 @@
+---
+id: T1136
+title: Start, sign-in, sign-out, restart and shut-down: none may become slow without a test failing
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-24
+updated: 2026-12-24T00:34Z
+parent: T1117
+---
+
+## Goal
+
+The other things a person waits for get a limit too, so that none of them becomes slow without a test failing: the start, the sign-in to the desktop, the sign-out, the restart and the shut-down.
+
+The owner, 2026-12-23, on an account that took 34 s to be made: "Make sure we have very robust testing in place for these things. [...] We need to make sure we don't regress."
+
+What T1117 found in the image's tests:
+
+- A start has a limit only for the system's own part (12 s). The time from power on to the login is written down and not judged.
+- The sign-in to the desktop and the sign-out with a desktop running are only waited for, up to 120 s, and not written down.
+- A shut-down is timed nowhere. After 120 s every test ends the machine without a word, so a shut-down that hangs passes.
+
+## Done when
+
+- [ ] Each of the five has its time written down in every run and a limit judged by the slowest, with the same rule as T1117: none above 10 s without its reason
+- [ ] A shut-down that hangs fails the test it happens in
+- [ ] A delay put in on purpose makes each of them fail once
+- [ ] The same five are measured on the lab PC once, beside the test machine's figures
