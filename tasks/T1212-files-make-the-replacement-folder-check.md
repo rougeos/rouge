@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:05Z
+updated: 2026-12-24T04:11Z
 blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.
 parent: T1173
 ---
@@ -48,3 +48,5 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
 - 2026-12-24T04:04Z Checked the signed files together on Linux arm64. Types, structure and 524 Files checks passed. One test requires a missing helper and the helper was installed. The run took 25 seconds after a 226 second wait.
   - Verified that 8ce5103b6 in the shared branch carries this correction. The whole Apps tree at 9b1e0d475 matches the two reviewed patches.
 - 2026-12-24T04:05Z blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T04:11Z Check this run once by 05:06 UTC if still outstanding. The stages run in order and the prior x86_64 unit jobs took about 22 minutes each. Kit is monitoring the shared run.

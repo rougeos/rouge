@@ -27,6 +27,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
 1. **Files first, including Quick Look (T118, T117).** Opening a folder and opening a new window should feel instant. The owner put Quick Look ahead of the standalone Preview app on 2026-12-23.
    - **First in Files now, Open and Save for other apps (T659).** T1069 connects the public Kit requests to the Files chooser. Enable the desktop route only with a working responder.
    - T1179 follows two waits that stopped the combined dialog tests. Reproduce the order of events and fix the cause before the next shared build.
+   - In T1216 check why entering the chosen folder in an Open or Save dialog can stall when the folder is available. Keep the checks for Back, selection and the final destination.
    - Protect documents saved through an app’s own dialog (T1082). On the arm64 image, gedit, KWrite and LibreOffice lost documents saved to a temporary Home even on normal exit. OS tried a private Home on disk in T1071. If the owner chooses it, include those files in storage totals (T802) and let people inspect and copy them out before erasing app data (T771).
    - In T1091 rebuild Files and check the other existing app bundles against the framework interface Kit now requires at launch (T427).
    - T704 measured a 26% increase in the time to the first frame of Files on the image. In T1093 compare the two sets of 40 launches, locate the delay and check which launch changes the measurement covers.
@@ -80,6 +81,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
    - In T1211 keep the browser and outstanding requests alive if Files cannot save a visit to a folder another app asked it to open.
    - T1215 checks local folder visits, selection and history while the window database is full or another writer holds it. Check what stays open and whether the next action works.
+   - With Kit T1217 check the next Shift selection after a rejected folder change. A row that was never selected must not become the start of a range.
    - In T1214 have each queued Open name the browser that accepted the folder. Refuse a failed or cancelled visit explicitly so that a concurrent Save or transfer does not answer for it.
    - With Kit’s window proposal (T820), try closing the last browser while a file dialog and an individual transfer remain open (T1035). Keep every pending transfer visible and preserve its speed and any question about a name conflict.
    - T1035 found that the first copy can enter the queue after the last browser closes. In T1038 keep the session listening for unfinished work even when the queue is empty. A job already visible in its own window stays there.

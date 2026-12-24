@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:37Z
+updated: 2026-12-24T04:11Z
 blocked: Kit has the signed change for its next combined run. Both Linux results and landing remain outstanding.
 parent: T856
 ---
@@ -44,3 +44,4 @@ Build on the reviewed T1173 and T1187 changes, including the evidence of the cho
 - 2026-12-24T03:21Z blocked: Kit has the signed change for its next combined run. Both Linux results and landing remain outstanding.
 - 2026-12-24T03:29Z Kit included 2182591b6 in the seventh joint build at cfc2f06d1. Kit reports 426 Files cases passed, 89 skipped and types clean on the Mac. Linux results and landing still pending.
 - 2026-12-24T03:37Z Compared all 12 reviewed Apps patches with their versions in the joint tree at f2de64562. Each matched. Applying the originals to main produced the same Apps tree, including the Files shutdown change at f0320f925.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
