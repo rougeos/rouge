@@ -220,6 +220,15 @@ struct DrawnOn {
     why: Option<&'static str>,
 }
 
+/// The window built last is drawn on a GPU.
+static ON_GPU: AtomicBool = AtomicBool::new(false);
+
+/// Whether the windows are drawn on a GPU, where a large picture is put apart from the frames
+/// (image.rs). Not while the CPU draws the first ones: it draws a picture as soon as it is decoded.
+pub(crate) fn is_on_gpu() -> bool {
+    ON_GPU.load(Ordering::Relaxed)
+}
+
 /// Reads what draws the window, at each build: the renderer settles it per window and says why it
 /// gave the GPU up. One line on the log when it changes.
 fn read_drawn_on(w: &Controls, cx: &Cx<Host>) {
@@ -233,6 +242,9 @@ fn read_drawn_on(w: &Controls, cx: &Cx<Host>) {
     let notes = rune::marks::notes();
     let note = |key: &str| notes.iter().find(|(k, _)| *k == key).map(|(_, v)| *v);
     let now = DrawnOn { on, gpu: note("adapter"), why: note("gpu.window.why") };
+    // macOS draws nothing on the CPU first, and off screen never says that it has settled.
+    let is_first_on_gpu = cfg!(target_os = "macos") && on == "pending" && now.gpu.is_some();
+    ON_GPU.store(is_first_on_gpu || matches!(on, "gpu" | "gpu-software"), Ordering::Relaxed);
     let mut last = w.drawn_on.borrow_mut();
     if last.as_ref() != Some(&now) {
         let gpu = now.gpu.map(|g| format!(" (GPU: {g})")).unwrap_or_default();

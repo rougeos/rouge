@@ -1,7 +1,7 @@
 //! Pictures: an `image` element draws a picture from a file, from bytes or from pixels another
 //! process decoded, fitted to its box (`docs/images.md`). The box comes from layout alone, so
-//! nothing moves when the picture arrives or fails; until it is ready, and when it fails, the
-//! element draws what its style draws.
+//! nothing moves when the picture arrives or fails; until its first picture can be drawn, and when
+//! one fails, the element draws what its style draws.
 //!
 //! Everything here is in our words: where a picture comes from, how it fits, where it sits, the
 //! size it is held at. Which library decodes it is the backend's business.
@@ -133,9 +133,10 @@ pub struct Image {
 /// Where a picture stands, as the inspect interface and the element's events say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
-    /// Being read and decoded; the element draws its style alone.
+    /// Being read, decoded or put on the GPU; the element draws the picture before it, or its style
+    /// alone when there is none.
     Loading,
-    /// On screen: its own size in pixels.
+    /// The next frame draws it: its own size in pixels.
     Shown { width: u32, height: u32 },
     /// It cannot be drawn: what kind of failure, and the text for a log. The element draws its
     /// style alone.

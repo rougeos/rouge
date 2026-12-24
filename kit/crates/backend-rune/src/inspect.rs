@@ -588,7 +588,10 @@ impl Inspector for RuneInspector {
         if !crate::image::loading() {
             return Ok(());
         }
-        while crate::image::loading() && std::time::Instant::now() < end {
+        while crate::image::loading() {
+            if std::time::Instant::now() >= end {
+                return Err(format!("not idle after {timeout_s} s: a picture is still loading"));
+            }
             std::thread::sleep(Duration::from_millis(20));
         }
         self.wait_windows_idle(surface, end)
