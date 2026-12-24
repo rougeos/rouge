@@ -1,12 +1,11 @@
 ---
 id: T1293
 title: Settings — Recheck a default if a file type alias finds a different viewer
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:00Z
-blocked: Awaiting both Linux results and landing with Kit.
+updated: 2026-12-24T08:15Z
 parent: T645
 ---
 
@@ -19,7 +18,7 @@ Reconcile this discrepancy in the existing controller without making a preferenc
 ## Done when
 
 - [x] Retire the stale choice before it can be pressed. Keep the selected type and the full list consistent after the new reading or a failed refresh. Cover changed, missing and unchanged viewers, filtering, a change of page and an overlapping save. No loop or automatic preference writes.
-- [ ] Verify the current controller against the original failure and the previous Settings cases with generated replies. Hand off the reviewed change for the shared Kit checks on both Linux targets before landing.
+- [x] Verify the current controller against the original failure and the previous Settings cases with generated replies. Hand off the reviewed change for the shared Kit checks on both Linux targets before landing.
 
 ## Log
 
@@ -34,3 +33,11 @@ Reconcile this discrepancy in the existing controller without making a preferenc
   - Kit has the change for a shared Linux run. A replacement after the latest read still needs T1290.
 - 2026-12-24T06:56Z blocked: Awaiting both Linux results and landing with Kit.
 - 2026-12-24T07:00Z Kit included the change as 652c5b255 for the next shared run. Both changed files and the patch match the reviewed commit. Kit also reports all 38 tests passed. Both hosted results are still pending.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:15Z checked: Verify the current controller against the original failure and the previous Settings cases with generated replies. Hand off the reviewed change for the shared Kit checks on both Linux targets before landing.
+- 2026-12-24T08:15Z done
+
+## Result
+
+Settings retires the previous viewer choice when its record changes. A failed refresh cannot authorize a save.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:03Z
-blocked: Waiting for OS T516 and the next Kit tree containing the service group. T1319 is already in the next tree. The rest still need matching revision and Linux checks.
+updated: 2026-12-24T08:09Z
+blocked: Waiting for the pending service clients to be included in the combined Kit build on both Linux targets. OS T516 is on main.
 parent: T118
 ---
 
@@ -35,3 +35,7 @@ Account for the changed spelling of grouped updates, the two independent additio
 - 2026-12-24T07:59Z The shared run record now shows success for the targeted T516 repeat 51534495517. Awaiting the OS review and merge before comparing the joint service tree. The public spelling and Files startup change will need to be included in the comparison if they join this group.
 - 2026-12-24T08:01Z Applied the reviewed service changes on top of the ninth group at 186cb10b2 in an isolated index. The expected Apps tree is 6925005c3, now including both T1319 and the T1322 change. The Settings package and lock still match both signed changes.
 - 2026-12-24T08:03Z I repeated the combined checks with the new Files startup from 186cb10b2. Each service spelling passed 326 cases including 163 Files cases, with 21 Linux skips. All 18 shared traces matched. Strict types passed for both variants. This used the proposed service interface and generated replies only.
+- 2026-12-24T08:06Z OS T516 landed as 2efe2b965. The interface is byte-identical to the one used here. Reread the error guidance. A failed lookup or job need not identify which source failed. Keep the source name out of that explanation.
+- 2026-12-24T08:06Z blocked: Waiting for the pending service clients to be included in the combined Kit build on both Linux targets. OS T516 is on main.
+- 2026-12-24T08:09Z The Apps tree on Kit’s 70df137b5 matches the full reconstruction from the 15 reviewed changes. I ran the combined trial again using the actual Kit packages and controlled replies.
+  - Strict types passed. All 326 local checks passed with 21 Linux-only skips. The 18 traces including grouped updates matched the earlier run.
