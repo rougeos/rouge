@@ -3176,6 +3176,19 @@ def g12_starts(v, uid, mgr, rcrun, checks, ev):
         f.get("podman_in_app") == "2" and f.get("podman_outside") == "2")
 
 
+def g14_picture(v, user, checks, ev):
+    """G14: os/tests/now-playing-guest.py, with the tests' Flatpak app that G10 installed."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "now-playing-guest.py"), "/run/g7/now-playing-guest.py")
+    _, o = v.run(f"python3 -I /run/g7/now-playing-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
 def g10_answer(out):
     """What gdbus said of the sandboxed call (G10): (its status, the D-Bus
     error's name, its message, the policy lines). gdbus prints a call's
@@ -3863,6 +3876,28 @@ def t_play():
               "own to set, so it is the caps lock's), and is refused to another account")
     checks13, ev13 = {}, []
     checks12, ev12 = {}, []
+    # G14, recorded from the same machine, in G8's second session (task T882,
+    # os/services/now-playing): os/tests/now-playing-guest.py holds the checks.
+    title14 = "The picture of the song that plays: from a sandboxed app's own files, never the person's, and no run past its limits"
+    crit14 = ("os/tests/now-playing-guest.py, as root in the signed-in user's second session, with two made-up players on the session bus: one in a "
+              "unit with an app's name, outside a sandbox, and one inside the tests' Flatpak app (this machine's Python, lent to it read-only by a grant "
+              "for this run). Installed: the program root's, 0755, no capability, linked to glibc and libgcc_s only; the socket listening since the "
+              "manager's start, the user's, 0600 in a folder of 0700. A program of the user's reaches it; the sandboxed app, "
+              "also when it asks for its folder, reaches it at no path, while it reaches the bus. Pictures (128 by 128, the colors of the four quarters "
+              "within 8 of 255): both players' inside their message; a song with artists, an album and an address; the sandboxed one's file in its /tmp and its runtime folder. "
+              "Known, until T1277: its file in its data folder, its cache or its TMPDIR gives `none`, and a picture there fails this test until the exception is taken out. "
+              "`none`: a file of the user's named by either player, a link to it in the app's data folder and in its runtime folder, a file in /tmp of the player outside, and http: and https: addresses of "
+              "this machine, whose port nobody but the test then reached. `changed`: a request for a song that is over. The framework's helper, "
+              "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
+              "unit's memory and half of its tasks to spare; a loader that takes all the memory is ended by the kernel and the answer is `none`; a player's very "
+              "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; a JPEG decoder "
+              "that never ends gives `none` in under 5 s; a run stopped by a signal is ended by the manager after 6 s; after each no process and no unit "
+              "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, the base's handler has it and kept nothing, and says no word of the song. "
+              "60 songs one after the other, as fast as they go and every second one left early: none is refused, and the 30 that were waited for all have their picture. The program itself has no system-call filter and the manager's own namespaces, and no way to new privileges. A third connection at "
+              "once is closed, and one that asks nothing after a second. 300 connections at once leave the socket listening and a picture is given "
+              "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for a run "
+              "that went well")
+    checks14, ev14 = {}, []
     # G15, recorded from the same machine, at the end of G8's second session
     # (task T899, os/docs/power-modes.md): os/tests/power-modes-guest.py holds
     # the checks.
@@ -4010,6 +4045,7 @@ def t_play():
             record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G12", title12, crit12, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G13", title13, crit13, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G14", title14, crit14, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G15", title15, crit15, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
@@ -5125,6 +5161,7 @@ def t_play():
             and str(f10a.get("NRestarts", "")).isdigit())
 
         g12_starts(v, uid, mgr, rcrun, checks12, ev12)
+        g14_picture(v, u, checks14, ev14)
 
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
@@ -5430,6 +5467,8 @@ def t_play():
         ev11.append("--- the harness failed: the traceback is in G7's evidence")
         checks12["harness"] = False
         ev12.append("--- the harness failed: the traceback is in G7's evidence")
+        checks14["harness"] = False
+        ev14.append("--- the harness failed: the traceback is in G7's evidence")
         checks15["harness"] = False
         ev15.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
@@ -5440,6 +5479,7 @@ def t_play():
     record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
     record("G12", title12, crit12, all(checks12.values()) and bool(checks12), f"checks: {checks12}\n" + "\n".join(ev12))
     record("G13", title13, crit13, all(checks13.values()) and bool(checks13), f"checks: {checks13}\n" + "\n".join(ev13))
+    record("G14", title14, crit14, all(checks14.values()) and bool(checks14), f"checks: {checks14}\n" + "\n".join(ev14))
     record("G15", title15, crit15, all(checks15.values()) and bool(checks15), f"checks: {checks15}\n" + "\n".join(ev15))
 
 
@@ -6918,7 +6958,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675) and G12 (what an app of the image starts, T657)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657) and G14 (the picture of the song that plays, T882)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)

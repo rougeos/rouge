@@ -1,11 +1,11 @@
 ---
 id: T1178
 title: Accounts: a limit for password checks at the same time, before the sign-in screen
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:20Z
+updated: 2026-12-24T07:02Z
 parent: T1135
 ---
 
@@ -22,3 +22,20 @@ Found while reading T1135's change.
 - [ ] No more password checks run at once than the computer's memory allows; the others wait their turn, in order
 - [ ] A person who signs in while others wait is not held up for longer than the limit in T1117
 - [ ] A test asks for many at once on a small machine, and the service stays up
+
+## Log
+
+- 2026-12-24T06:23Z Moved up: the desktop's sign-in screen (T1276) waits for it. Given to an agent: a short page, then the change and its tests, all local. It is pushed after the private Trash (T783) and the line for slow requests (T1117), which change the same service, and after both outside readings.
+- 2026-12-24T06:26Z started
+- 2026-12-24T06:26Z Read the service: passwords are derived in the service's own thread (sign-in 1, creation 2, change 3, repair 2), always under the account's lock. Writing the short page.
+- 2026-12-24T06:42Z Rule: one password check at a time, on every computer; a turn per check, first come; page in build/t1178/page.md.
+- 2026-12-24T06:42Z Unit tests pass on the build machine (142, root tests left out). Part HC has HC7. Run by hand against the service on the build machine: fails without the change, passes with it (554 MiB at most, sign-in 5.2 s behind three checks, sign-out 0.2 s). The image's own run has not been made: not pushed.
+- 2026-12-24T06:42Z Committed on base/password-turns, signed, not pushed; diff and proposed spec 26 text in build/t1178/. Waits for the two outside readings and for T783 and T1117 to land.
+- 2026-12-24T06:44Z The change is written and read by the coordinator: one password check at a time on every computer, a turn for each derivation, first come first; a sign-out moves its account's check to the front.
+  - In the harness on the build machine, with a cap of 3 GB: before, the service was ended for memory; after, it holds 554 MB at most, and the right sign-in beside the wrong ones takes 5.2 s.
+  - Both outside readings are started on f09e8c88f. The push follows after T783 and T1117's second stage.
+- 2026-12-24T06:55Z Both outside readings are done and checked against the code; the design stays. One last round with the agent:
+  - only pbkdf2 counts as a cheap slot, and a cheap slot never waits;
+  - the words on giving up and on the bound of a sign-out are made true;
+  - HC7 counts every reply, has time limits, and gets a sign-out while wrong passwords are being checked.
+- 2026-12-24T07:02Z Review round in one signed commit, not pushed. Unit tests 145 pass. HC7 by hand: passes; without the move to the front the sign-out takes 8.4 s (1.9 s with it). Waits for T783 and T1117 on main.

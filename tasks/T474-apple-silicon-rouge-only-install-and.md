@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T16:04Z
+updated: 2026-12-24T06:58Z
 ---
 
 ## Goal
@@ -25,3 +25,7 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
   - The machine keeps what it needs to go back to macOS without a second computer (about 8 GiB instead of 40 to 60 GiB for a full dual-boot install), giving the rest of the disk to Rouge.
   - Per-machine radio, camera tuning, and install-time light-sensor calibration data live in the machine's encrypted area with versioned rollback, aligning with Q300 and Q114.
   - Routine radio and camera tuning refreshes run through a separate on-device updater, keeping boot-time extraction offline.
+- 2026-12-24T06:58Z OS coordinator (#9601) ruled on T474 Phase 2:
+  - Machine-area state lives under /var/lib/rouge/area/services/rouge-apple-fwextract/ (StateDirectory=, 0700), with a small post-rouge-machine-area.service oneshot copying only the single factory file (no manifest/generations until Phase 4 updater).
+  - Verified read-only on bare-metal M1 that the light-sensor calibration is not present in DT, iBootSystemContainer, or NOR/NVMe SysCfg and requires a one-time macOS capture.
+  - Holding the reader until the manual hardware batch at the end, when both manual steps will go into one owner inbox question.

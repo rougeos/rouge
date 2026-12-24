@@ -1,11 +1,11 @@
 ---
 id: T1147
 title: Updates: a new font is not found, an old cache hides it
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:43Z
+updated: 2026-12-24T06:50Z
 parent: T373
 ---
 
@@ -23,7 +23,7 @@ With an empty cache folder both fonts are found at once. A fresh account never s
 - [x] A test starts with such an old cache and is red without the repair
 - [x] The first call for a font still builds no cache on a fresh account (T373's test F1), and two builds of the image are still the same
 - [x] Other caches that trust a file's or a folder's date are looked for in the image, each with what an update does to it, and those with the same fault are named here
-- [ ] Seen on the lab PC after an update: a GTK window draws in the system's font
+- [x] Seen on the lab PC after an update: a GTK window draws in the system's font
 
 ## Log
 
@@ -84,3 +84,12 @@ With an empty cache folder both fonts are found at once. A fresh account never s
   - Left in place: T1138's VM disk and its guest scripts, for T1176.
 - 2026-12-24T04:43Z assigned: os-coordinator
 - 2026-12-24T04:43Z Left: a GTK window and a real Flatpak app on the x86_64 test machine with main's next image, after 06:30Z. The coordinator does it.
+- 2026-12-24T06:49Z checked: Seen on the lab PC after an update: a GTK window draws in the system's font
+- 2026-12-24T06:49Z On the lab PC, after an update: the image's GTK 3 window has one font file open, InterVariable.ttf, and fc-match finds Inter Variable in the account and in a sandboxed app.
+  - A sandboxed GTK 4 app (Calculator) still draws in DejaVu there, for another reason: this image's desktop tells apps the family "Inter", which no font has. The next pin (T1240) says "Inter Variable" (T340).
+- 2026-12-24T06:49Z done
+- 2026-12-24T06:50Z Correction of the entry before: the next pin (T1240) does not bring the right font name. The image builds the desktop's portal service from a pin of its own (os/elements/services/portal/portal.bst), still at the commit from before T340's correction. A task of its own follows.
+
+## Result
+
+Seen on the lab PC after an update: a GTK window draws in the system's font.

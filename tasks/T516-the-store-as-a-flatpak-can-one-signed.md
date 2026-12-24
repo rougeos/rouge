@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T05:29Z
+updated: 2026-12-24T06:54Z
 ---
 
 ## Goal
@@ -163,3 +163,13 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-24T05:29Z Pushed with main merged in (9b99af1b5); full run 51517920405. The first half's narrower unit held in a virtual machine: installs, updates, a translation and an app from Flathub, with none of the closed calls tried.
   - A language added in Settings comes with an app's own update, not with UpdateAll: a task of its own, not part of this landing.
 - 2026-12-24T05:29Z To the entry from T1183: the service already refuses nothing for an app that does not say which step it needs. A test now holds that too, seen failing when the rule is broken. It is committed on the branch and not pushed, because a push would end the run.
+- 2026-12-24T06:36Z Full run 51517920405: everything is green but the store's own test (F14), which was cut off at its limit of 15 minutes, at almost its last check.
+  - The cause is in the test: about 700 of the 900 seconds are waits for the name of a source that nothing answers for in the test's machine. Main's test has the same wait (773 s).
+  - Next: that repair alone, tried in the VM first, then the accounts tests once more; the merge rests on both runs.
+  - Asked beside it: what the service itself does when a name server does not answer.
+- 2026-12-24T06:54Z Full run 51517920405 at 9b99af1b5: the images of both processors are built, and one job is red.
+  - F14 ran into its limit of 900 s on x86_64 and gave no result; all the other tests are green.
+  - On main it took 773 s of the 900 already: three installs of the test each waited minutes for a name server that does not answer in the run's machine.
+- 2026-12-24T06:54Z The test is repaired locally: the name is answered at once until the checks that are about it, each check is written as it is known, and F14 is ended inside its limit with what it found.
+  - In the VM, on this run's own aarch64 image and with a name server that does not answer: 60 of 60 in 88 s, the two comparisons with the examples among them.
+  - Next: one push with this repair and the accounts tests alone, as the coordinator said.
