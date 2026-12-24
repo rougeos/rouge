@@ -35,6 +35,11 @@ shares no build with the renderer.
     the steps before it: the card taken, the frame queued, the input devices opened. A first frame
     whose page flip never completes is given up after a second ("page flip lost"), like any frame,
     and drawn again.
+  - The login service says that a session is in front just before it gives the card back, and the
+    card refuses what is asked of it in between. So the compositor first asks the card whether it is
+    its own, every millisecond, for up to 200 ms. When a frame is refused all the same, the kernel's
+    state is read again: the other session may have ended meanwhile, which turns the screen off, and
+    only a full commit turns it on again (T1324).
   - Started behind another session (T1324), it gets ready there. It opens the card, makes its
     renderer, reads the connector and its mode, and says `READY=1` as usual. The output's buffers
     and the first test of its setting wait until the session comes to the front: a card may refuse

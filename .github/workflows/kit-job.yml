@@ -197,6 +197,7 @@ jobs:
         fault modeset 's/m.lock().activate(false)/m.lock().activate(true)/'
         fault black 's/let scene = (u.resume_tries == 0).then/let scene = false.then/'
         fault waits 's/let behind = !session.is_active();/let behind = true;/; s/let mut active = session.is_active();/let mut active = false;/'
+        fault early 's/} else if u.has_card() {/} else if true {/; s/with_compositor(|c| c.reset_state()));/with_compositor(|_| ()));/'
         cp build/udev.rs $f; git diff --stat -- desktop
         make old build/old
         } 2>&1 | tee "$out/host.log"
@@ -212,7 +213,8 @@ jobs:
         sudo ln -s "$d/crtcs/c" "$d/planes/p/possible_crtcs"; sudo ln -s "$d/crtcs/c" "$d/encoders/e/possible_crtcs"
         sudo ln -s "$d/encoders/e" "$d/connectors/n/possible_encoders"
         echo 1 | sudo tee "$d/enabled" >/dev/null; sleep 2
-        virtual=/dev/dri/$(basename "$(dirname "$(ls -d /sys/class/drm/card*/card*-Virtual-* | tail -1)")"); ls -l /dev/dri; echo "the virtual card: $virtual"
+        virtual= other=; for c in /dev/dri/card*; do if sudo grep -q '^vkms' "/sys/kernel/debug/dri/${c#/dev/dri/card}/name"; then virtual=$c; else other=$c; fi; done
+        echo "the virtual card: $virtual; the runner's own: $other"; [ -n "$virtual" ]
         t=desktop/compositor/test/handover/handover-trial.py
         sudo install -Dm755 -t /usr/libexec/rouge-trial build/bin/*
         run() { # NAME BUILD CARD ...
@@ -223,10 +225,9 @@ jobs:
         set +e
         {
           run new-1 new "$virtual" --unplug "$d/connectors/n/status"
-          run old-1 old "$virtual"
-          for c in /dev/dri/card*; do [ "$c" = "$virtual" ] || run "new-$(basename "$c")" new "$c"; done
           run new-2 new "$virtual"
-          run old-2 old "$virtual"
+          run old-1 old "$virtual"
+          if [ -n "$other" ]; then for n in 1 2 3; do run "new-own-$n" new "$other"; run "early-own-$n" early "$other"; done; run old-own old "$other"; fi
           for f in modeset black waits; do run "fault-$f" $f "$virtual"; done
         } 2>&1 | tee -a "$out/host.log"
         sudo chown -R "$(id -u)" build/job-files

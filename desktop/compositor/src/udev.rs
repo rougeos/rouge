@@ -226,8 +226,10 @@ pub struct Udev {
     /// The timer that gives up on the frame in flight's completion: armed
     /// when the frame is queued, removed at its completion and at a pause.
     flip_watchdog: Option<RegistrationToken>,
-    /// Failed attempts to take the screen and input back after a pause.
+    /// Failed attempts to take the screen and input back after a pause, and
+    /// the timer of the next one.
     resume_tries: u32,
+    resume_timer: Option<RegistrationToken>,
     /// The session is active: we hold the screen.
     pub active: bool,
     /// The shrink way's picture (render.rs).
@@ -242,6 +244,17 @@ impl Udev {
         let mut v = on_manager!(&self.screen, |m| crate::display_props::report(m.device(), ours));
         v["active"] = serde_json::json!(self.active);
         v
+    }
+
+    /// The card takes our commits now. The login service says that a session
+    /// is in front just before it gives the card back, and what is asked of
+    /// the card in between is refused. Only the one who may set the screen
+    /// may authenticate a token: with our own, that changes nothing.
+    #[allow(deprecated)] // (Meant for those who use it in place of a render node.)
+    fn has_card(&self) -> bool {
+        use smithay::reexports::drm::Device;
+        let asked = on_manager!(&self.screen, |m| m.device().generate_auth_token().and_then(|t| m.device().authenticate_auth_token(t)));
+        !matches!(asked, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
     }
 
     /// Open the input devices (again). The seat is given to libinput the
@@ -264,6 +277,11 @@ const FLIP_TIMEOUT: Duration = Duration::from_secs(1);
 /// How often the output's first setup is tried once the session is in front
 /// (at 0, 0.2, 0.6 and 1.4 s): then the compositor ends, in words.
 const SET_UP_TRIES: u32 = 4;
+
+/// How long the card may take to be ours once the session is said to be in
+/// front, and how often it is asked. After it the return counts as failed.
+const CARD_WAIT: Duration = Duration::from_millis(200);
+const CARD_ASKED: Duration = Duration::from_millis(1);
 
 /// The session's return to the front, for the one line that says when its
 /// first frame was on the screen and where the time before it went.
@@ -348,6 +366,11 @@ impl Flip {
     /// The session is in front again since now.
     fn returned(&mut self, at: Instant) {
         *self = Flip { back: Some(Back { at, taken: None, set_up: false, queued: None, shown: None, input: None, empty: false }), ..Flip::default() };
+    }
+
+    /// How long ago the session came back; for ever, with no return open.
+    fn since_return(&self) -> Duration {
+        self.back.as_ref().map_or(Duration::MAX, |b| b.at.elapsed())
     }
 
     /// The card is ours again.
@@ -707,6 +730,7 @@ impl UdevOpen {
             flip: Flip::default(),
             flip_watchdog: None,
             resume_tries: 0,
+            resume_timer: None,
             // Started behind another session, the screen is not ours yet:
             // the session's activation draws the first frame.
             active,
@@ -827,6 +851,10 @@ impl Comp {
                     arm_flip_watchdog(u, &self.handle);
                 }
                 Err(e) => {
+                    // The screen may have been turned off since its state was
+                    // read (the process whose picture it showed has ended):
+                    // it is read again, or every page flip would be refused.
+                    let _ = on_output!(&u.screen, |o| o.with_compositor(|c| c.reset_state()));
                     self.frame_failed(&format!("queue frame: {e}"));
                     return;
                 }
@@ -951,6 +979,9 @@ impl Comp {
                 u.active = false;
                 u.input = false;
                 u.resume_tries = 0;
+                if let Some(t) = u.resume_timer.take() {
+                    self.handle.remove(t);
+                }
                 u.libinput.suspend();
                 on_manager!(&mut u.screen, |m| m.pause());
                 // A frame in flight is dropped with the pause, in Smithay
@@ -998,7 +1029,16 @@ impl Comp {
         if !u.session.is_active() || (u.active && u.input) {
             return;
         }
-        let screen = if u.active { Ok(()) } else { self.take_screen() };
+        let screen = if u.active {
+            Ok(())
+        } else if u.has_card() {
+            self.take_screen()
+        } else if u.resume_tries == 0 && u.flip.since_return() < CARD_WAIT {
+            self.resume_after(CARD_ASKED);
+            return;
+        } else {
+            Err("the card is not given to the session".to_string())
+        };
         let Backend::Udev(u) = &mut self.backend else { return };
         if !u.input {
             let from = Instant::now();
@@ -1026,10 +1066,22 @@ impl Comp {
             "taking the session back failed (input {}, screen {screen:?}); again in {delay:?}",
             if u.input { "ok" } else { "failed" },
         );
-        let _ = self.handle.insert_source(Timer::from_duration(delay), |_, _, state| {
+        self.resume_after(delay);
+    }
+
+    /// `resume` again after `delay`, one at a time.
+    fn resume_after(&mut self, delay: Duration) {
+        let next = self.handle.insert_source(Timer::from_duration(delay), |_, _, state| {
+            if let Backend::Udev(u) = &mut state.backend {
+                u.resume_timer = None;
+            }
             state.resume();
             TimeoutAction::Drop
         });
+        let Backend::Udev(u) = &mut self.backend else { return };
+        if let Some(t) = std::mem::replace(&mut u.resume_timer, next.ok()) {
+            self.handle.remove(t);
+        }
     }
 
     /// The card taken back and the next frame drawn on it now, whole.

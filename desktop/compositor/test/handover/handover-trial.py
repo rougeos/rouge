@@ -514,7 +514,7 @@ def inside(opts):
 
     say("\n4. The second is killed at the moment of a switch")
     trial.head()
-    for label, to, wait in (("to it, at the order", second, 0), ("to it, 4 ms after", second, 0.004), ("to it, 12 ms after", second, 0.012), ("away from it, at the order", first, 0)):
+    for label, to, wait in (("to it, at the order", second, 0), ("to it, 4 ms after", second, 0.004), ("to it, 12 ms after", second, 0.012), *[("away from it, at the order", first, 0)] * 4):
         if not second.alive():
             if front:
                 order_vt(second.vt)
@@ -546,9 +546,14 @@ def inside(opts):
             trial.row("  then ordered back", trial.switch(first))
         until(lambda: second.show("ActiveState") in ("failed", "inactive"), 6, 0.05)
 
+    def first_says():
+        return first.lines() if first.unit else out("journalctl", "-q", "--no-pager", "-o", "cat", f"_PID={first.pid}", "--since=-5min")[1].splitlines()
+
     say("\n5. After it")
     same = first.alive() and first.pid == front_pid
     say(f"   the first is {'the same process as before' if same else 'NOT THE SAME PROCESS ANY MORE'}, and its picture is {'on the card' if watch.by(first.name) else 'NOT ON THE CARD'}")
+    refused = [x for x in first_says() + second.lines() if re.search(r"frame not drawn|taking the session back failed", x)]
+    say(f"   the card refused {len(refused)} frames or returns{'' if not refused else ': ' + refused[0][:300]}")
     if not second.alive():
         if front:
             order_vt(second.vt)
@@ -586,8 +591,7 @@ def inside(opts):
     for line in words[-30:]:
         say(f"   {line}")
     say("\nWhat the first said, its last lines")
-    said = first.lines() if first.unit else out("journalctl", "-q", "--no-pager", "-o", "cat", f"_PID={first.pid}", "--since=-5min")[1].splitlines()
-    for line in [x for x in said if re.search(r"session|page flip|first frame", x)][-30:]:
+    for line in [x for x in first_says() if re.search(r"session|page flip|first frame", x)][-30:]:
         say(f"   {line[:330]}")
 
 
