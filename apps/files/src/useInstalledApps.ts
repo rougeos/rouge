@@ -89,12 +89,19 @@ export const useInstalledApps = controller(function useInstalledApps(removal?: R
     return { kind: "value", value: Object.freeze(listed) };
   }, [source]);
 
+  // A selection from the list still on screen can retire its question
+  // until the replacement list commits, even if the reader is ahead.
+  const displayed = useRef(rows);
+  useLayoutEffect(() => {
+    displayed.current = rows;
+  }, [rows]);
+
   const isCurrent = (row: InstalledApp) =>
     current(apps.names) === source && rows.kind === "value" && rows.value.includes(row);
 
   const select = (row: InstalledApp | undefined) => {
     const session = active.current;
-    if (!session || !removal || binding.current !== removal) return;
+    if (!session || !removal || binding.current !== removal || displayed.current !== rows) return;
     session.selection?.retire();
     session.selection = row && row.isSystemApp === false && isCurrent(row) ? removal.select(row.id) : undefined;
     return session.selection?.request;
