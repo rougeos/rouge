@@ -102,6 +102,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [proposals/app-icons.md](proposals/app-icons.md) | An installed app's icon, beside its name (T869) |
 | [proposals/system-values.md](proposals/system-values.md) | The study behind `@rouge-kit/system` (T556, D228) |
 | [proposals/system-menus.md](proposals/system-menus.md) | The Mac's own menus on a Mac (T624) |
+| [proposals/menu-exit.md](proposals/menu-exit.md) | Menus and popovers that leave with the standard exit: what a closed menu still does while it fades, a menu that takes another's place, what to look at, the checks (T760, 2026-12-23) |
 | [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md) | Menus and popups in a surface of their own, past the window's edge (T535); built behind a switch ([overlays.md](overlays.md)) |
 | [proposals/offscreen-pictures.md](proposals/offscreen-pictures.md) | The design behind [pictures.md](pictures.md) and [painter.md](painter.md) (T258) |
 | [proposals/image.md](proposals/image.md), [shell-surfaces.md](proposals/shell-surfaces.md) | Two proposals replaced by the references of the same names ([images.md](images.md), [shell-surfaces.md](shell-surfaces.md)); their text is in the files' history (T252, T242) |

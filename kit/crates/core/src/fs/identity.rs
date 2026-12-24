@@ -440,7 +440,7 @@ mod tests {
             assert_eq!(known(&s, b"a"), a);
             fs::rename(s.path(b"a"), s.path(b"c")).unwrap();
             assert_eq!(known(&s, b"c"), a);
-            fs::set_permissions(s.path(b"c"), fs::Permissions::from_mode(0)).unwrap();
+            fs::set_permissions(s.path(b"c"), fs::Permissions::from_mode(0o000)).unwrap();
             assert_eq!(known(&s, b"c"), a);
             // A modification time before the file was made, as unpacking an archive sets.
             File::open(s.path(b"b")).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
@@ -549,8 +549,8 @@ mod tests {
             let e = identify_entries(s.dir().as_fd(), names.map(OsStr::from_bytes)).entries;
             assert_eq!(e.len(), names.len());
             assert!(matches!(e[1], Err(IdentityError::Missing)), "{:?}", e[1]);
-            for i in 2..7 {
-                assert!(matches!(e[i], Err(IdentityError::InvalidName)), "{:?}", e[i]);
+            for one in &e[2..7] {
+                assert!(matches!(one, Err(IdentityError::InvalidName)), "{one:?}");
             }
             assert_eq!(*e[7].as_ref().unwrap(), known(&s, b"a"));
             assert_eq!(e[0].as_ref().unwrap(), e[8].as_ref().unwrap());

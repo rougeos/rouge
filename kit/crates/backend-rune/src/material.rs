@@ -551,6 +551,7 @@ mod wl {
         /// at the next frame.
         cleared: bool,
         /// The window's size and the material's rectangles at the frame before.
+        #[allow(clippy::type_complexity, reason = "a size and its rectangles, compared as one")]
         last: Option<((f32, f32), Vec<[i32; 4]>)>,
         /// The opaque region as last told; None: not yet.
         opaque: Option<Vec<[i32; 4]>>,

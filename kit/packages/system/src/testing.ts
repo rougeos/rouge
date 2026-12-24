@@ -36,7 +36,7 @@ export interface FakeService {
   readonly stop: () => Promise<void>;
 }
 
-/** Starts a fake of `service`; `onCall` answers each call. */
+/** Starts a fake of `service`; `onCall` answers each call to its interface. */
 export async function startFakeService(service: ServiceAddress, onCall: (call: FakeCall) => void): Promise<FakeService> {
   const folder = await mkdtemp(join(tmpdir(), "kit-"));
   const path = join(folder, "perPerson" in service.socket ? service.socket.perPerson : "service");
@@ -59,6 +59,7 @@ export async function startFakeService(service: ServiceAddress, onCall: (call: F
       if (end < 0) return;
       const call = JSON.parse(text.slice(0, end)) as { method: string; parameters?: Record<string, unknown>; more?: boolean };
       text = "";
+      if (!call.method.startsWith(`${service.interface}.`)) return send({ error: "org.varlink.service.MethodNotFound", parameters: {} });
       const method = call.method.slice(service.interface.length + 1);
       calls.push(method);
       onCall({

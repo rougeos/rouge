@@ -2,8 +2,11 @@
 // menuBar.tsx, select.tsx): one list-like popup in the window's overlay layer (components.md,
 // sections 10 to 12; docs/overlays.md).
 //
-// The popup appears complete and in place in the frame after the press that opens it, and is
-// gone in the frame after it closes (D70): no motion. Items highlight under the pointer and with
+// The popup appears complete and in place in the frame after the press that opens it (D70), and
+// leaves with the standard exit (D229; the owner, 2026-12-23, T291: "For dropdowns and menus:
+// instant entrance, and standard exit."). It is gone for the pointer, the keys and assistive tools
+// in the frame after it closes: only its picture fades. A menu that another one replaces goes at
+// once (the layer's rule, docs/overlays.md). Items highlight under the pointer and with
 // the keyboard (the one list-like place where the pointer changes anything); keys as on the Mac:
 // Up and Down move, Home and End jump, typing a label's first letters moves to it, Return and
 // Space choose, Escape, Tab and a press outside close. Focus goes into the popup when it opens
@@ -169,6 +172,7 @@ const Surface = tiwi.view`
   border-line-1
   dark:border-line-2
   shadow-menu
+  exit-scale
 `;
 
 // The rows' column.
@@ -279,6 +283,10 @@ export const MenuList: FC<MenuListProps> = props => {
   const enabled = items.filter((i) => !i.isDisabled);
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
+  // The same, for the pointer and the keys: a timer opens and closes a submenu, and the pointer can
+  // reach another row before React has drawn that.
+  const openSubNow = useRef(sub);
+  const showSub = (next: typeof sub) => { openSubNow.current = next; setSub(next); };
   const typed = useRef({ text: "", at: 0 });
   const hasIcons = items.some((i) => i.icon);
   const isPreview = useInPreview();
@@ -325,7 +333,7 @@ export const MenuList: FC<MenuListProps> = props => {
     clearGrace();
     setAreKeysInSub(hasKeys);
     setHi(v);
-    setSub({ value: v, hasKeys });
+    showSub({ value: v, hasKeys });
   };
   // Highlight an item (the pointer or the keys): another item's submenu closes at once, this
   // one's opens after the delay.
@@ -334,9 +342,9 @@ export const MenuList: FC<MenuListProps> = props => {
     clearOpen();
     t.current.pending = undefined;
     setHi(v);
-    if (sub && sub.value !== v) { setSub(null); setAreKeysInSub(false); }
+    if (openSubNow.current && openSubNow.current.value !== v) { showSub(null); setAreKeysInSub(false); }
     const it = itemOf(v);
-    if (v && it?.submenu && !it.isDisabled && sub?.value !== v) t.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
+    if (v && it?.submenu && !it.isDisabled && openSubNow.current?.value !== v) t.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
   };
   // A row lights under the pointer only once the pointer has moved over the menu (AppKit): a
   // menu that opens under a resting pointer (a submenu, or one opened from the keyboard) draws
@@ -361,7 +369,7 @@ export const MenuList: FC<MenuListProps> = props => {
   // The pointer over a row (`v`; null for a disabled one). With a submenu open and the pointer
   // on its way there, the row waits; otherwise it takes the highlight at once.
   const enterRow = (v: string | null) => {
-    if (sub && sub.value !== v) {
+    if (openSubNow.current && openSubNow.current.value !== v) {
       // The move that brought the pointer here, if it was long enough to judge (a jump), and
       // otherwise the moves that follow.
       const r = subRect(), a = t.current.back, p = t.current.apex;
@@ -374,7 +382,7 @@ export const MenuList: FC<MenuListProps> = props => {
   };
   const hoverRow = (v: string, isOver: boolean) => {
     if (!isOver) {
-      if (sub) {
+      if (openSubNow.current) {
         // The open submenu's item stays highlighted; a row the pointer leaves no longer waits.
         if (t.current.pending === v) { t.current.pending = undefined; clearGrace(); }
         return;
@@ -385,16 +393,16 @@ export const MenuList: FC<MenuListProps> = props => {
     }
     setAreKeysInSub(false);
     onPointerInside?.();
-    if (sub && sub.value === v) { t.current.pending = undefined; clearGrace(); return; }
+    if (openSubNow.current?.value === v) { t.current.pending = undefined; clearGrace(); return; }
     enterRow(v);
   };
   const onDisabledHover = (v: string, isOver: boolean) => {
     if (!hasMoved.current) return;
     if (isOver) enterRow(null);
-    else if (sub && t.current.pending === null) { t.current.pending = undefined; clearGrace(); }
+    else if (openSubNow.current && t.current.pending === null) { t.current.pending = undefined; clearGrace(); }
   };
   // Every move over the menu: the safe triangle toward an open submenu (see the top of the file).
-  const subRect = () => (sub && subSurface.current ? native.rect(subSurface.current) : null);
+  const subRect = () => (openSubNow.current && subSurface.current ? native.rect(subSurface.current) : null);
   const onPointer = ({ x, y }: { x: number; y: number }) => {
     const p: Pt = [x, y];
     const r = subRect();
@@ -422,7 +430,7 @@ export const MenuList: FC<MenuListProps> = props => {
     highlight(enabled[next].value);
   };
   const onKey = (e: KeyDownEvent) => {
-    if (sub && areKeysInSub && childKeys.current) return childKeys.current(e);
+    if (openSubNow.current && areKeysInSub && childKeys.current) return childKeys.current(e);
     const it = itemOf(hi);
     switch (e.key) {
       case "ArrowDown": return move(1);
@@ -566,7 +574,7 @@ export const MenuList: FC<MenuListProps> = props => {
           hasKeys={areKeysInSub && (hasKeys || !keysTo)}
           onPick={onPick}
           onClose={onClose}
-          onBack={() => { setAreKeysInSub(false); setSub(null); }}
+          onBack={() => { setAreKeysInSub(false); showSub(null); }}
           onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; setAreKeysInSub(true); setHi(sub.value); }}
           surfaceRef={subSurface}
           drive={childDrive}

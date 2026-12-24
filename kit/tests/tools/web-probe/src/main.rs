@@ -79,6 +79,7 @@ impl SurfaceHost for Tap {
 
 struct Probe {
     engine: Arc<dyn WebEngine>,
+    #[allow(clippy::type_complexity, reason = "a measuring tool's own list")]
     views: Vec<(String, Arc<dyn WebView>, Arc<(Mutex<Log>, Condvar)>, Arc<RuneSurface>)>,
     seq: u64,
     next_id: u32,
@@ -218,7 +219,7 @@ fn p95(v: &mut [f64]) -> f64 {
     v[((v.len() as f64) * 0.95).floor().min(v.len() as f64 - 1.0) as usize]
 }
 
-fn summary(name: &str, v: &mut Vec<f64>) {
+fn summary(name: &str, v: &mut [f64]) {
     println!("{name}: n={} median={:.2} p95={:.2} ms", v.len(), median(v), p95(v));
 }
 
@@ -293,7 +294,7 @@ fn measure(p: &mut Probe) {
     p.views[side].3.inject_layout(380.0, 836.0, 2.0);
     let t = Instant::now();
     p.wait(side, Duration::from_secs(3), |l| l.presents.iter().any(|(x, ly, w, _)| *x > t && *ly == Layer::Main && *w == 760));
-    let got = p.log(side).0.lock().unwrap().presents.iter().filter(|(x, ly, ..)| *x > t && *ly == Layer::Main).map(|(_, _, w, h)| (*w, *h)).last();
+    let got = p.log(side).0.lock().unwrap().presents.iter().filter(|(x, ly, ..)| *x > t && *ly == Layer::Main).map(|(_, _, w, h)| (*w, *h)).next_back();
     println!("scale 2: asked 380x836 points, frame {got:?} pixels after {:.0} ms", ms(Instant::now() - t));
     p.views[side].3.inject_layout(380.0, 836.0, 1.0);
     p.snapshot("after-resize");
@@ -383,7 +384,7 @@ fn measure(p: &mut Probe) {
     p.inject(v, Input::Wheel { x: 200.0, y: 300.0, dx: 0.0, dy: 0.0, precise: true, phase: ks::WheelPhase::Began, mods });
     while s0.elapsed() < Duration::from_secs(3) {
         k += 1;
-        let dy = if (k / 90) % 2 == 0 { -6.0 } else { 6.0 };
+        let dy = if (k / 90).is_multiple_of(2) { -6.0 } else { 6.0 };
         p.inject(v, Input::Wheel { x: 200.0, y: 300.0, dx: 0.0, dy, precise: true, phase: ks::WheelPhase::Moved, mods });
         std::thread::sleep(Duration::from_millis(16));
     }

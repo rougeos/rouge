@@ -54,6 +54,8 @@ mod paint;
 mod painter;
 mod paragraph;
 mod picture;
+#[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
+mod popup_exit;
 #[cfg(feature = "overlay-surfaces")]
 mod popups;
 mod platform;
@@ -69,6 +71,7 @@ mod system_menus;
 mod resized;
 mod rows;
 mod scene;
+mod script_fonts;
 mod shape;
 mod shell;
 mod signals;
@@ -488,6 +491,7 @@ fn run_loop(w: WindowSpec) {
         interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans),
         code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
     ));
+    script_fonts::set(&w.fonts.scripts);
     // Square selection highlights (paint::selection_look), set before the first frame.
     paint::selection_look();
     window::start(w.title_bar, w.shell);

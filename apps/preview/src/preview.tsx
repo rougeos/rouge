@@ -3,7 +3,7 @@ import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { barMetrics, Column, Icon, TOOLBAR_INSET, Toolbar, ToolbarTitle, useMetrics, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { fileLock, imageOff } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
-import { Image, native, notifyOnNextCommit, type HostNode } from "@rouge-kit/react";
+import { Image, native, notifyOnNextCommit, useDisplayScale, useViewSize, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { PREVIEW_KEYMAP, PREVIEW_KEYS } from "./commands.ts";
 import { PreviewToolbar } from "./previewToolbar.tsx";
@@ -27,11 +27,11 @@ const STEPS = [MIN_SCALE, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, MAX_SCAL
 // Mount one viewer per document, including a fresh open of the same path.
 export interface PreviewProps {
   readonly path: string | Uint8Array;
-  /** The space inside the chrome, in points. */
+  /** The drawn content area, or the first decode target until the window has a layout. */
   readonly contentSize: { readonly width: number; readonly height: number };
-  readonly displayScale: number;
-  readonly isAppWindow?: boolean;
+  readonly displayScale?: number;
   readonly testID: string;
+  readonly onClose?: () => void;
 }
 
 //
@@ -125,7 +125,14 @@ const Message = tiwi.text`
 //
 
 export const Preview: FC<PreviewProps> = props => {
-  const { path, contentSize, displayScale, isAppWindow, testID } = props;
+  const { path, contentSize: initialBox, displayScale: drawnScale, testID, onClose } = props;
+  const isAppWindow = onClose !== undefined;
+  const mat = useRef<HostNode>(null);
+  const measured = useViewSize(mat, { when: "settled" });
+  const density = useDisplayScale();
+  const [firstScale] = useState(density);
+  const contentSize = isAppWindow && measured ? measured : initialBox;
+  const displayScale = isAppWindow ? density : drawnScale ?? 1;
   const open = useMemo(() => documentSource(path), [path]);
   const [view, setView] = useState<{
     open: typeof open;
@@ -137,13 +144,15 @@ export const Preview: FC<PreviewProps> = props => {
   const page = active?.page ?? 1;
   const attempt = active?.attempt ?? 0;
   const zoom = active?.zoom;
-  const size = zoom?.size ?? contentSize;
-  const pixels = { width: size.width * displayScale, height: size.height * displayScale };
-  const result = useDocument(open, page, pixels, undefined, attempt);
+  const size = zoom?.size ?? initialBox;
+  const resolution = isAppWindow && !zoom?.size ? firstScale : displayScale;
+  const pixels = { width: size.width * resolution, height: size.height * resolution };
+  const fit = measured && !zoom?.size ? { width: measured.width * density, height: measured.height * density } : undefined;
+  const result = useDocument(open, page, pixels, undefined, attempt, isAppWindow ? { fit } : undefined);
+  const isWaitingForSize = isAppWindow && !result.contentSize && result.kind === "loading";
   const current = result.kind === "picture" ? result : undefined;
   const isLocked = result.kind === "locked";
   const registry = useCommandRegistry(PREVIEW_KEYMAP);
-  const mat = useRef<HostNode>(null);
   const scroll = useRef<HostNode>(null);
   const offset = useRef({ x: 0, y: 0 });
   const anchor = useRef<{ x: number; y: number } | undefined>(undefined);
@@ -224,7 +233,7 @@ export const Preview: FC<PreviewProps> = props => {
     zoomTo(step < 0 ? STEPS.findLast(value => value < from) ?? MIN_SCALE : STEPS.find(value => value > from) ?? MAX_SCALE);
   };
 
-  return (
+  const viewer = (
     <CommandWindow registry={registry} isActive={isAppWindow === true}>
       <Layout keys={PREVIEW_KEYS} onKeyDown={event => registry.key(event)}>
         <WindowFrame
@@ -259,7 +268,8 @@ export const Preview: FC<PreviewProps> = props => {
         >
           <Body role="none">
             <WindowContent isAlone testID={`${testID}-content`}>
-              <Mat ref={mat} measure focusable autoFocus role="main" aria-label={title} testID={`${testID}-view`}>
+              <Mat key={isWaitingForSize ? "opening" : "document"} ref={isWaitingForSize ? undefined : mat} measure focusable autoFocus
+                role="main" aria-label={title} testID={isWaitingForSize ? undefined : `${testID}-view`}>
                 {!current && result.kind !== "loading" ? (
                   <Notice role="alert">
                     <SymbolIcon icon={isLocked ? fileLock : imageOff} size={44} stroke={1.4} />
@@ -293,4 +303,9 @@ export const Preview: FC<PreviewProps> = props => {
       </Layout>
     </CommandWindow>
   );
+  return onClose ? (
+    <Window title={title} isLoading={result.kind === "loading"} initialContentSize={result.contentSize} onClose={onClose}>
+      {viewer}
+    </Window>
+  ) : viewer;
 };

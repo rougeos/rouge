@@ -692,7 +692,7 @@ fn settle_under<'a>(shared: &'a Shared, gate: &mut Gate, moment: Moment) -> Answ
     let in_hand = InHand::new(shared);
     let was = gate.code;
     let replies = gate.settle(moment, crate::launches::take_back);
-    let how = (was != gate.code).then(|| match (moment, gate.code) {
+    let how = (was != gate.code).then_some(match (moment, gate.code) {
         (Moment::Loaded, _) => "loaded",
         (Moment::Bound, _) => "bound",
         (Moment::Failed, _) => "failed",
@@ -2647,11 +2647,12 @@ fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
     let ns = std::fs::read_link(format!("/proc/{pid}/ns/mnt")).map_err(|_| Read::Unreadable)?;
     let root = std::fs::read_link(format!("/proc/{pid}/root")).map_err(|_| Read::Unreadable)?;
     let trace = |how: &str| trace_root(pid, how);
-    if let Some((our_ns, ours)) = our_root() {
-        if launch::is_our_root(&ns, &root, Some(our_ns)) && !is_made_foreign(pid) {
-            trace("ours");
-            return Ok(*ours);
-        }
+    if let Some((our_ns, ours)) = our_root()
+        && launch::is_our_root(&ns, &root, Some(our_ns))
+        && !is_made_foreign(pid)
+    {
+        trace("ours");
+        return Ok(*ours);
     }
     let slow = slow_root();
     let answer = stuck.run("kit-caller-root", launch::ROOT_READ_WITHIN, move || {

@@ -261,6 +261,7 @@ pub(crate) struct Declared {
     /// The controls' start edge and center line; none when the tree has no node for them.
     pub controls: Option<(i32, i32)>,
     /// The drag region, rectangles added then subtracted; none when nothing moves the window.
+    #[allow(clippy::type_complexity, reason = "the protocol's own order: added or subtracted, then x, y, width, height")]
     pub region: Option<Vec<(bool, i32, i32, i32, i32)>>,
     /// Whether the window is drawn dark.
     pub dark: bool,
@@ -670,6 +671,7 @@ mod wl {
             }
         }
 
+        #[allow(clippy::type_complexity, reason = "`Shape::region`, as it is")]
         fn set_region(&self, region: &Option<Vec<(bool, i32, i32, i32, i32)>>) {
             match region {
                 Some(rects) => {

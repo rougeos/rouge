@@ -23,9 +23,9 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
   a window chosen by a switching key, from no focus, is unchecked until our compositor has that key.
 - Focus moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
   given back to where it was when it closes.
-- Frame-perfect (D70): an overlay appears complete and placed in the first frame it is drawn,
-  and is gone in the frame after it is removed. No entrance or exit motion, and never a frame
-  with an empty, unsized or misplaced popup.
+- Frame-perfect (D70): an overlay is placed and laid out whole in the first frame it is drawn,
+  and never a frame with an empty, unsized or misplaced popup. Once removed it is gone in the
+  next frame, or fades as its style asks ("Leaving", below).
 - Component states sent from React to the core: expanded, selected, highlighted, invalid
   (`docs/protocol.md`, "Props").
 
@@ -58,7 +58,8 @@ frame that draws it draws it in place.
   that had it when it opened).
 - `passive`: the pointer and the keyboard pass through it (a tooltip).
 
-The overlays are drawn in the order they were added, above the content.
+The overlays are drawn in the order they were opened, above the content, one that is leaving
+included.
 
 ### The `dismiss` and `context` events
 
@@ -78,9 +79,40 @@ The overlays are drawn in the order they were added, above the content.
 In a node's `keys`, `*` stands for any typed printable character without Command or Control:
 it sends `keydown` with the character as `key`. Menus use it for type-ahead.
 
-### No motion
+### Leaving
 
-Overlays carry no enter or exit styles. Removal is immediate.
+The owner, 2026-12-23 (T291, T760): "For dropdowns and menus: instant entrance, and standard exit."
+An overlay's motion is its own style, as any element's ([motion.md](motion.md)):
+
+| Overlay | Appears | Leaves |
+| --- | --- | --- |
+| Menu, submenu, context menu, menu bar's menu, select's list | at once | fades and shrinks to 96% (0.2 s) |
+| Popover | fades in and grows from 96% (0.25 s) | the same as a menu |
+| Tooltip, dialog | at once | at once |
+
+- **A closed overlay is gone, but for its picture.** It leaves the tree in the commit that removes
+  it. It takes no press, hover or key while it fades, what is behind it can be pressed, and the
+  focus goes back in that same commit. The press outside that closes a menu is still not passed on;
+  the next one is.
+- **A menu that takes another's place.** In a commit that opens a menu or a list box, whatever that
+  commit closes goes at once: along a menu bar, or between submenus, two menus are never drawn
+  together. A dialog that a choice opens does not cut the menu's fade.
+- **A page that goes takes its overlays with it, at once.** As with any element, an exit plays only
+  when the overlay itself is what is removed. A submenu that goes with its menu fades with it.
+- **What is drawn over what.** Overlays are drawn in the order they opened, so a menu that fades is
+  under the dialog, or the second context menu, that opened after it.
+- **What it is placed against.** A leaving overlay goes on following its anchor, and stays where it
+  was once the anchor is gone. A select's anchor is the place of its chosen row, which the choice
+  itself changes, so it is there only while the list is open: the list fades where it was (the
+  owner, 2026-12-23, T760: "let's not move the menu before it closes").
+- **Reduced motion:** the fade alone, in place.
+- **In a surface of its own** (below) the popup closes at once: it holds the pointer and the
+  keyboard until it is destroyed, so keeping it to fade would swallow the next press. Our compositor
+  shows its last picture leaving by the same exit (T769, `crates/backend-rune/src/popup_exit.rs`), by
+  the same rules: only an overlay with an exit, and not one that another replaces or that goes with
+  its page. On another compositor, and on macOS, it goes at once.
+
+Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a surface of its own.
 
 ## How the components use them
 
@@ -128,11 +160,11 @@ Overlays carry no enter or exit styles. Removal is immediate.
   A press on a title, a drag into its menu and a release on an item (choosing with one press, as
   AppKit allows) is not built: a press opens on its release today, and a pointer held down is
   captured by the title, which the modal menu then covers.
-- Select: over its trigger, as AppKit's pop-up button: a zero-size point inside the trigger, at
-  the place where the chosen row's top-start corner must go, is the anchor, with `side: end,
-  align: start, gap: 0`; the list then has the chosen row over the trigger, its label exactly on
-  the trigger's label, and is as wide as the trigger plus the room to line the labels up. Near
-  the window's top or bottom edge it shifts to stay 8 pt inside, and the chosen row is then no
+- Select: over its trigger, as AppKit's pop-up button: a zero-size point inside the trigger, there
+  while the list is open, at the place where the chosen row's top-start corner must go, is the
+  anchor, with `side: end, align: start, gap: 0`; the list then has the chosen row over the
+  trigger, its label exactly on the trigger's label, and is as wide as the trigger plus the room to
+  line the labels up. Near the window's top or bottom edge it shifts to stay 8 pt inside, and the chosen row is then no
   longer over the trigger, as AppKit moves a pop-up menu onto the screen (it scrolls one taller
   than the screen; ours cannot scroll yet, below). The placement below the trigger was put to the
   owner beside it and is gone (T125: "The select should be over the trigger, like on macOS").
@@ -159,6 +191,9 @@ from where it stands (`El::portal`), so it keeps its logical owner. `anchor` map
 zero-size stub at the point used as the anchor; `modal` to `modal_tx` (focus trap, inert
 background, Escape and, with `outside`, an outside press send `dismiss`);
 `restore` to `focus_return(anchor)`; `passive` to `inert`; `context` to `on_secondary_press`.
+Each overlay takes a number as it opens, its `paint_order`, which a leaving element keeps; in a
+commit that opens a menu, or removes a page with an overlay in it, the layer sets
+`child_exit_motion` to no time.
 
 ## In a surface of its own (T535, behind a switch)
 
