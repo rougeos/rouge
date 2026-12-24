@@ -253,11 +253,11 @@ def as_it_ships():
         # only then, one frame of the program's and the screen's frame that shows it are allowed.
         time.sleep(1.5)
         frames = lambda: [ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"], d.app.frames()]
-        since, before = time.time(), frames()
+        began, before = time.time(), frames()
         time.sleep(2)
         after, until = frames(), time.time()
         # (A second either side: the tick comes a little after the minute, later on a busy machine.)
-        ticks = int(until // 60) - int((since - 1) // 60)
+        ticks = int(until // 60) - int((began - 1) // 60)
         check("launcher.draws-nothing-at-rest", all(0 <= a - b <= ticks for a, b in zip(after, before)),
               {"screen_and_app_frames": [before, after], "minutes_begun": ticks})
 
