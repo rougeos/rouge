@@ -2882,6 +2882,11 @@ size.
   A screen reader keeps the count it read until the table's attributes change. A table whose rows came or
   went was read with the old count. It now says so once an update, when the count is another.
 
+  Left as it is: when the focus enters a table in the same moment as its rows change, Orca 50.3 says the
+  count it had. It takes the focus before the change of the table, in whatever order the two are sent, and
+  it reads the count from its own memory. Only a new identity for the table would cure that, at the risk of
+  the focus and of the scroll position.
+
 - **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `657d2fc3` (in `be2f9afa`, tag `pin-2026-12-24j`), on `39db39f1`.
