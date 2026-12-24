@@ -5,8 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:07Z
-blocked: T820 in a joint tree: then the last six lines and the step, on the head the coordinator names (322699a5c goes into the seventh tree)
+updated: 2026-12-24T01:53Z
+blocked: finished, waits for the landing (kit/t1089-last, 5f3791a3c: 0ae0084f3, then the step)
 parent: T1022
 ---
 
@@ -20,9 +20,9 @@ The coordinator, 2026-12-23: "Only what clippy says, no other tidying. A line wh
 
 ## Done when
 
-- [ ] Clippy finds nothing in kit's workspace, tests and examples included, on Linux; what is left to a branch at work in the same lines is listed
-- [ ] No behavior changes: each line is only what clippy asks for, or an allow with its reason
-- [ ] The step in the workflow is written on a branch of its own, with its measured time, for the OS coordinator to read after T1034
+- [x] Clippy finds nothing in kit's workspace, tests and examples included, on Linux; what is left to a branch at work in the same lines is listed
+- [x] No behavior changes: each line is only what clippy asks for, or an allow with its reason
+- [x] The step in the workflow is written on a branch of its own, with its measured time, for the OS coordinator to read after T1034
 
 ## Log
 
@@ -55,3 +55,13 @@ The coordinator, 2026-12-23: "Only what clippy says, no other tidying. A line wh
   - Not judged: x86_64, which the run left out because of that line.
 - 2026-12-24T00:06Z blocked: the coordinator's word: the repairs go into the next tree on this run or after another one, and who repairs the tooltip
 - 2026-12-24T00:07Z blocked: T820 in a joint tree: then the last six lines and the step, on the head the coordinator names (322699a5c goes into the seventh tree)
+- 2026-12-24T01:26Z started
+- 2026-12-24T01:26Z Goes on from 7151846ae, which has T820, on kit/t1089-last: first the lines are counted again there (gh-51482393118), since T820 moved them. Then the repairs, then the step.
+- 2026-12-24T01:35Z Counted on the seventh tree: the lines left are in 4 places. Two are the known ones (T820 had taken one of the six away), two are new code from the tree, a table of functions and one of scripts. Repaired on kit/t1089-last. gh-51483780827 counts again, with nothing hidden behind an error, and runs the step's own command.
+- 2026-12-24T01:48Z Clean on the seventh tree (gh-51483780827, arm64): the count finds no line with nothing hidden, and the step's own command ends with 0, in 14 s after it. main and tables in a real window: 188 pass, 0 fail.
+  - The step is the last commit: 5f3791a3c on kit/t1089-last.
+- 2026-12-24T01:48Z blocked: finished, waits for the landing (kit/t1089-last, 5f3791a3c: 0ae0084f3, then the step)
+- 2026-12-24T01:48Z checked: Clippy finds nothing in kit's workspace, tests and examples included, on Linux; what is left to a branch at work in the same lines is listed
+- 2026-12-24T01:48Z checked: No behavior changes: each line is only what clippy asks for, or an allow with its reason
+- 2026-12-24T01:48Z checked: The step in the workflow is written on a branch of its own, with its measured time, for the OS coordinator to read after T1034
+- 2026-12-24T01:53Z The last lines and the step go into the seventh tree (#9065). Its full run is the first with clippy in it.

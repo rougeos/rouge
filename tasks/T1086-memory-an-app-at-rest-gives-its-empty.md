@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:10Z
+updated: 2026-12-24T01:52Z
 ---
 
 ## Goal
@@ -82,3 +82,20 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
   - One line of the tree itself: the shared interface list had not been written again for KIT_FONT_SCRIPTS (T251), so its test fails on 9afc139f0. It is written in this merge.
 - 2026-12-24T01:10Z The first hosted job of the merge (gh-51478895128, arm64) stopped at the compile, in the tree's own popup_exit.rs and not in this work. The core's tests had passed before that, the interface's list with them.
   - The tree has the repair since (d198bcb43), and the list's missing name too. Both merged: kit/t1086-on-g at 4d54cedc9, second job gh-51479910313.
+- 2026-12-24T01:32Z The merged head's job (gh-51479910313, arm64, 4d54cedc9) is read: everything passes but one line of the new window case, and the long reading showed a fault of the rule. Both are changed on kit/t1086-on-g, 9222fc79c, which also holds the seventh tree up to b0a37d6cf.
+  - What counts as a use, with several windows: a key, a press, a scroll or a move of the pointer at any window of the app, a change drawn in any of them, a motion in any of them. One window in use keeps the whole app from being collected. The check does this with the second of two windows, and with the app's own window closed.
+  - rest.windows.keys failed in the check, not in the app: nothing was collected while keys were pressed, but the check also asked that the backend's answer was what held it. A key is sent to the app whether or not anything listens, so the app never gets as far as asking. The check no longer asks that for keys.
+  - The fault: Tasks, left alone, was collected again at 55 s and at 75 s, after nearly every redraw of its times (every 20 s). Each redraw grows its heap's pages by some 5 MB and the limit was 4 MB.
+  - Now an app that worked with nobody at its windows since the last collection is collected again only once it has added 16 MB; 4 MB stays where somebody was there. The unit test fails with that limit taken out.
+  - 205 plain tests and the types pass. The jobs on 9222fc79c run: gh-51483300067 (arm64), gh-51483323105 (x86_64), with Tasks left alone for five minutes, which is what has to show that the repeats are gone.
+- 2026-12-24T01:40Z The coordinator accepts 16 MB where nobody was at the windows, and wants to read how often Tasks is collected then, and the highest and lowest memory in between, beside Tasks without the change.
+  - The two jobs that run read the memory once, at the end, so they cannot say the highest and lowest. kit/tests/bench/rest.py gets --alone: two copies of Tasks side by side with their own timers, one never collected, both read every second.
+  - It runs for ten minutes in jobs of its own: gh-51484442075 (arm64), gh-51484469931 (x86_64), on the same head, 9222fc79c, with the bench sent in the job. It is committed with the page's figures.
+  - If the highest is not clearly under the copy that is never collected, the page says that the rule gives such an app nothing.
+- 2026-12-24T01:50Z gh-51483300067 (arm64, 9222fc79c) is read. rest passes whole, the keys in the second window included; lifetime, several-windows and launches have no FAIL, six lines UNJUDGED as on every hosted runner; 48 plain tests pass.
+  - Correction: each redraw of Tasks does not grow its heap by 5 MB, as I wrote. After the collection it grew by 4 MB in three redraws, then by about 0.3 MB each, to 7.6 MB after fourteen.
+  - So with the 16 MB limit Tasks was collected once in five minutes, at 15 s, and held 67.3 MB of its own at the end.
+  - The job is red because the memory bench stopped at Files. Most likely since T891 Files does not start without a data folder of its own, and the bench gave it none. The error itself was filtered out of the output, so the next run has to confirm it. The bench gives Files a folder now, not pushed yet.
+- 2026-12-24T01:52Z gh-51483323105 (x86_64, 9222fc79c) is read, and says the same as arm64: rest passes whole; lifetime, several-windows and launches have no FAIL, the same six lines UNJUDGED; 48 plain tests pass.
+  - Tasks alone for five minutes: collected once, at 15 s, its heap grown by 5.5 to 7 MB afterwards, 64.3 MB of its own at the end.
+  - Red at the same last step, the memory bench at Files.

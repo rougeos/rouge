@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:12Z
+updated: 2026-12-24T01:41Z
 ---
 
 ## Goal
@@ -42,3 +42,10 @@ The review changes nothing. It ends in a table and three proposals, and the coor
 - 2026-12-24T01:12Z Third change, measured again before it is written: the build goes on 75 s after the native module when the renderer is carried, 136 to 147 s when it is compiled (six builds since T959), not the 2.4 min I gave: most builds of that sample had the scrolling tool's old link of 93 s.
   - A job of its own for the rest would cost each run a place and 40 s of setup. Trial instead: the rest beside the module, in the same job (hosted runs 51480069711 and 51480106437, three orders, two rounds each).
   - The second change (five shards, unit apart from the pictures) is committed on kit/t1127-shards, not pushed: it waits for the sixth tree.
+- 2026-12-24T01:35Z The trial of the third change is read (hosted runs 51480069711 and 51480106437, two rounds an order). Until everything is built, arm64 and x86_64: as now 220 and 217 s, the system helper beside the module 193 and 200 s, everything beside it 184 and 198 s.
+  - The runner's four processors are the limit. Both runners were slow (the module in 120 s, against 70 to 75 s in the two newest warm runs).
+  - Written on kit/t1127-shards, not committed: the system helper beside the module, no change to the workflow. Whether a second build job is worth its extra runner for about 1 min is asked of the kit coordinator.
+- 2026-12-24T01:41Z The kit coordinator took way 1 (the system helper beside the module); the second build job is left out and goes into the review's page as worked out on paper.
+  - Added at its word: kit.yml and kit-job.yml fetch the built files and the compositor with os/tools/ci-get-artifact. Tried in two hosted jobs (51484324721, 51484338784): 50 MB in 2.1 and 4.2 s, 14 MB in 1.6 and 2.0 s, the module in place. No stall came in them, so opening one again rests on the tool's own self-test.
+  - It asks the API twice a file, about 26 calls in a run's arm64 half; the jobs' shared budget is 15,000 an hour and 385 were used.
+  - All four commits wait on kit/t1127-shards, not pushed, for the sixth tree.

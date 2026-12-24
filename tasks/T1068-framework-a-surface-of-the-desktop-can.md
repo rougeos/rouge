@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:13Z
+updated: 2026-12-24T01:33Z
 blocked: The coordinator's commit: kit/t820-on-f goes into the seventh tree first, then this is carried onto it.
 ---
 
@@ -96,3 +96,9 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
 - 2026-12-24T01:13Z The port onto the seventh tree is written (kit/t1068-on-g, on the coordinator's 2b8fae0a8), by the ten points: one table for windows and shell surfaces, one connection and one reading thread for the program, the kind asked of the program.
   - A new series in the check several-windows: two windows with the material, the blur off and on in both, one closed, then the other, then one opened again.
   - One hosted job compiles it and runs its parts.
+- 2026-12-24T01:33Z The port compiles and its parts ran on a hosted arm64 runner (gh-51480425302, at 0cdaae213).
+  - Green: surface-material, material, launcher, several-surfaces, shell-menus, desktop-program, and the older lines of several-windows.
+  - From the key to the screen, 500 apps: 17.3 ms at the median with the blur and with it off, 17.7 at the 95th percentile.
+  - Red: the new series of two windows, by the check's own fault (the windows' frames were not the material in that app). Repaired.
+  - The crate's own tests did not compile there, by the tree's fault that b0a37d6cf repairs. That tree is merged now.
+  - Found, and older than the port: at another scale the launcher's hidden panel does not hear that the blur is off, so its first picture is the translucent form with nothing blurred. The check passed over it. A trace of it, the five breaks and the crate's tests are in the second job (gh-51483505422).

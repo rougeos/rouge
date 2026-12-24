@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:21Z
+updated: 2026-12-24T01:48Z
 ---
 
 ## Goal
@@ -93,3 +93,9 @@ A store app cannot open or save any file until these dialogs are there (tried on
 - 2026-12-24T01:21Z On today's pin the new check fails on both painters, both windows (gh-51479750640): a closing dialog is still on the screen as its parent goes. The patch did not compile there, an import was missing; it is repaired.
   - kit/t1070-leaves stands on the coordinator's newest head (cce66ee2b) and differs from it by the patch, its note, the check and the part's time. gh-51481543624 runs it.
   - The part takes 71 s now, and 59 s on the same machine without the app of several windows.
+- 2026-12-24T01:48Z The renderer's patch is final: a dialog leaves the screen while it still has its parent. Hosted job gh-51481543624, arm64, with the patch on the pin as it is today.
+  - The check leaves-as-a-dialog passes on both painters. Without the patch it fails on both (gh-51479750640).
+  - window-parent: 31 of 31. Closed 20 times more with the GPU painter: none red.
+  - several-windows, launches, closing and lifetime: 353 pass, none fails, 4 unjudged (the runner's kernel). dialogs, quick-look, first-content and content-size: 136 pass.
+  - The check fails on a pin without the patch, so the branch lands only together with the pin that has it.
+  - Not shown: x86_64.

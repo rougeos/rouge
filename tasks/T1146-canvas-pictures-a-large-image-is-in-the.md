@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:25Z
+updated: 2026-12-24T01:53Z
 ---
 
 ## Goal
@@ -59,3 +59,30 @@ Drawn with `kit-canvas snapshot FOLDER --scale 2`, several times.
   - The coordinator's word on the repair: if the supposed cause is right, a window has the gap too and "loaded" is said too early; then that is what is repaired, not the tool's waiting.
   - The trial: four large pictures and a small one to compare with, at 2x, in both appearances. After `idle`, shots one after the other for 1.2 s, with the image trace on the same clock.
   - How it will be read: a picture that appears about one decode's time after it was told as shown points to a second decode; one that appears a frame or two later points to an upload or to the order of the frames. If no shot is blank, the run shows nothing.
+- 2026-12-24T01:38Z The allowed run was made (load 13, 6 seconds): no shot was blank, so it shows nothing about the cause. All 8 first shots of the large pictures have the picture, and so do all the later ones.
+  - Measured all the same: a picture of 2880 by 1920 is told as shown 59 to 97 ms after it is asked for, and `idle` answers 9 to 16 ms after that.
+  - Before, with the same module, the first shot of the picture of 1440 by 960 points was blank 4 times of 4.
+  - Four things differed: the load (about 63 then); the image trace was on; each entry had a picture of its own; and a fault of the trial, which asked for the frame count between `idle` and the first shot. The tool asks nothing there, and that question alone may close the gap.
+  - The trial's fault is corrected, and the script not run again: the word was for one run.
+  - The earlier blank shots of the plain entries were judged by their file size. That holds: three different entries gave the same 10,100 bytes, against 20,534 with the picture. One blank shot of the zoom view's entry was looked at again and is blank.
+- 2026-12-24T01:40Z The coordinator allows one hosted macOS run, and after it a stop if no shot is blank. It is started, on the trial branch.
+  - The unchanged picture tool on the three plain entries, up to 10 times at rest and up to 10 times under a load made there.
+  - Where blanks are seen: the timed shots, 3 times with the image trace and 2 times without.
+  - Blank is judged by the pixels now, not by the file size. Tried first on ten shots whose content is known: all ten right.
+- 2026-12-24T01:53Z The hosted macOS run (51484552629) shows the fault, and the cause supposed in the goal is wrong: it is not a second decode.
+  - How often, with the unchanged tool, 20 runs of 6 shots:
+  - 5 blank shots: 2 in the 10 runs at rest, 3 in the 10 under load. All are first shots, in light; each was told as settled. So a load is not needed for it.
+  - The timed shots caught 3 more, of 30 first shots, all under load with the image trace on.
+  - When: the picture is there again in the very next shot. In one case it was drawn within 227 ms of being told as shown, while its decode had taken 478 ms, so no second decode fits in between. In the 3 blank cases `idle` answered 6, 12 and 28 ms after that; under load, every entry that waited 66 ms or more was fine.
+  - The cause, read in the renderer's sources (these files are the same as in the commit the framework pins):
+  - A picture with a side over the renderer's limit is put on the graphics processor by a worker thread. The frame that asks for this leaves the picture out; the worker wakes the window when it has ended, and a later frame draws it.
+  - We tell a picture as shown, send `onLoad` and let `idle` go when it is decoded, before that upload.
+  - Not observed directly: the upload itself. The times agree with it.
+  - What it means for an app: docs/images.md says of `onLoad` "The picture is on screen". For a large picture that is said a frame or more too early. In a window this was not measured.
+  - Seen in the code only, not measured: when a box has grown and its picture is decoded again, the held picture is let go as soon as the new one is asked for, so the element may draw nothing until the new one is there.
+- 2026-12-24T01:53Z The coordinator approves the repair, on `kit/t1146-image-on-screen` from `kit/joint-g0` (b94bf98f0), compiled on hosted machines only, with one macOS run at the end. The terms:
+  - A large picture is told as shown, and `idle` goes, only when it can be drawn.
+  - When a picture is replaced, the held one goes only when the new one can be drawn. Measured first.
+  - An upload that never ends still ends in a word: `idle` never waits for ever, and `onLoad` or `onError` comes once. A small picture is as today.
+  - Checks seen to fail without the change: `onLoad` not before the frame that has the picture; the old picture stays while the box grows; a picture removed during its upload.
+  - In the page: how much later at 24 megapixels, and whether the frame rate moves. An entry in changes.md.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:14Z
+updated: 2026-12-24T01:42Z
 ---
 
 ## Goal
@@ -79,3 +79,9 @@ It comes after T741's design round.
 - 2026-12-24T01:14Z The fourth job stopped at the first compile, on the seventh tree's own error (popup_exit.rs), not on this change; nothing else ran.
   - The tree has repaired it since, with the two files behind the 3 red plain tests. Merged at 2b8fae0a8: head bbc862eb8, pushed, types clean, all 462 plain tests pass.
   - The same job is started again on that head.
+- 2026-12-24T01:42Z The job on bbc862eb8 with our compositor (gh-51480484349): 300 checks pass, three fail, all with menus in surfaces of their own.
+  - In the window all 16 pass, two windows included. In a surface `typed`, `undo-redo` and `windows` fail: Edit's items were disabled over a field with text.
+  - The cause is in the feature, not in the check. What opens a menu takes the focus only when nothing has it, and that was asked in a callback that the renderer always tells of no focus. So every menu in a surface took the focus from the field.
+  - Repaired in 6e7b9bd44: it is asked one step earlier, where the renderer does tell. `typed` now says what was typed, and a press waits for the element pressed to have the focus.
+  - The backend's unit tests did not compile there (the joint tree's fault, repaired in b0a37d6cf, now merged as 01b6e0d73).
+  - On 01b6e0d73: types clean, 465 of 465 plain tests. A hosted job is started on it, with the fault put back as one of its breaks.

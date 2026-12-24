@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-17
-updated: 2026-12-24T01:20Z
+updated: 2026-12-24T01:47Z
 parent: T034
 preview: page Icons as a 1x display shows them
 ---
@@ -192,3 +192,19 @@ Lean: 1
   - Cost: a first frame of 200 different new icons is 27 ms, against 10 ms before. The next frame is 4.6 ms either way. With the switch off it is as before.
   - The rule and the mended model differ on 17 of 34,294 drawings; 4 are at a size in use (folder-search and guitar at 14 px, receipt-cent and receipt-euro at 12 px).
   - Running now: four deliberate breaks, each of which the check has to catch.
+- 2026-12-24T01:34Z The check catches each of four deliberate breaks, and passes without one (51 checks at scale 1, 2 at scale 2).
+  - The fit asked for at every scale: the pictures at scale 2 differ, seen.
+  - Stems placed without regard to their stroke's width: the calendar's and the folder's stems on two columns, seen.
+  - The center line placed like any other stem: the plus off center, seen.
+  - A stroke of one pixel drawn as a hairline: a server's lights gone, seen.
+  - The renderer's patch, our side of it, the check and the documents are on kit/t041-trial (64ffbb07b), which does not land. The landing branch is made from main once the sixth tree is there.
+  - Not run: x86_64, macOS, a graphics card, and a real display at scale 1, which the owner asked to see.
+- 2026-12-24T01:41Z The coordinator accepted the patch: it goes into the next pin, and our side follows on its own.
+  - kit/t041-fit (76514a946) is made from the seventh tree: the patch and its note, the fit, the old comparison removed, and the decision's text (D068, Q91, the plan). It compiles once the tree has the pin with the patch.
+  - One gap closed on the way: an outline with faint parts would have lost them when fitted. No icon has both today; such a one is now left as it is, with a test.
+  - Running: the branch's content on the seventh tree with the patched renderer, on a hosted runner.
+  - Left before it lands: the pin, then one full run with x86_64 and the macOS module, and the coordinator's look at the 104 pictures that change at scale 1.
+- 2026-12-24T01:47Z The fit stops at 16 px, on the coordinator's word: the owner chose from icons of 12, 14 and 16, and above them a line's width jumps between 20 and 22.
+  - kit/t041-fit (74fc04048): one constant in the rule, with its reason; its tests; a check that every icon at 20 px is drawn as without the fit, byte for byte, light and dark; the documents, D068, Q91 and the plan say the same limit.
+  - The first trial on the seventh tree stopped early, on two faults of the trial's own files: a renderer crate missing from its patch list, and a measuring page that breaks the component rules. Neither is on the landing branch. Types, the rule's tests and the plain tests passed there.
+  - Running again, with the limit and a deliberate break of it.
