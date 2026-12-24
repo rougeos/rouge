@@ -1,11 +1,11 @@
 ---
 id: T807
 title: The apps service, first half: the App Store's real data (list, look, refresh)
-status: in-progress
+status: done
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T20:33Z
+updated: 2026-12-23T23:27Z
 ---
 
 ## Goal
@@ -23,11 +23,11 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
 
 ## Done when
 
-- [ ] A page for the App Store's authors with the calls, answers, errors and one example, sent to Apps before the code is done
-- [ ] List, Look and Refresh answer on the image, with a clear error when offline, for an unknown app and for a source that is down
-- [ ] Look says what an app would get and what is refused, with the same words as an installed app's permissions
-- [ ] The service knows a sandboxed caller by two signs and refuses it
-- [ ] An image test on x86_64, and both outside readings before it merges
+- [x] A page for the App Store's authors with the calls, answers, errors and one example, sent to Apps before the code is done
+- [x] List, Look and Refresh answer on the image, with a clear error when offline, for an unknown app and for a source that is down
+- [x] Look says what an app would get and what is refused, with the same words as an installed app's permissions
+- [x] The service knows a sandboxed caller by two signs and refuses it
+- [x] An image test on x86_64, and both outside readings before it merges
 
 ## Log
 
@@ -118,3 +118,11 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
   - There is no guarantee for a name that several builds share. The last build in the source's order replaces the file, and nothing records which it was.
   - On x86_64 only the metadata was read: Flathub's catalogue could not be fetched just now.
   - The words for os/docs/apps-service.md are in a local commit and wait for the coordinator.
+- 2026-12-23T23:27Z checked: A page for the App Store's authors with the calls, answers, errors and one example, sent to Apps before the code is done
+- 2026-12-23T23:27Z checked: List, Look and Refresh answer on the image, with a clear error when offline, for an unknown app and for a source that is down
+- 2026-12-23T23:27Z checked: Look says what an app would get and what is refused, with the same words as an installed app's permissions
+- 2026-12-23T23:27Z checked: The service knows a sandboxed caller by two signs and refuses it
+- 2026-12-23T23:27Z checked: An image test on x86_64, and both outside readings before it merges
+- 2026-12-23T23:27Z On main in d82c8824b, in the TEST and development images. Apps and Kit have the page and the short note.
+  - Next: the example answers and the rules for icons (base/apps-service-answers), then the second half, which starts with a page.
+- 2026-12-23T23:27Z done

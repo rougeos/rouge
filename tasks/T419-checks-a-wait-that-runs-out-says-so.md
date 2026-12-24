@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:07Z
+updated: 2026-12-24T01:02Z
 ---
 
 ## Goal
@@ -61,3 +61,9 @@ Each prints a line when it runs out, or fails where running out is always a faul
   - the conformance groups scroll-replay, mac-list and pan-both, and canvas-control again on this head;
   - overlay_surfaces_mac.py, which runs on macOS only.
   - The sixth tree's run judges them, with the WAIT count.
+- 2026-12-24T00:47Z In the sixth tree (kit/joint-f0, 7da40353c); its full run 51473038232 is going. I read its lines and the WAIT column when it ends.
+- 2026-12-24T01:02Z Read in the sixth tree's full run (51473038232, kit/joint-f0 at 7da40353c), arm64 and macOS:
+  - The WAIT column is there in every job's summary, and it is 0 in every stage: conformance, the four behaviour shards, the worker, the Tasks app, the pictures' three.
+  - All that my trials could not judge passes: the scroll groups with their tool, desktop-look, shell-menus, pinch, the halves in our compositor, and os.mac on macOS.
+  - canvas-control.hot-update: 38, 138 and 37 ms.
+  - Not covered: x86_64, which did not start because one arm64 part failed (the launcher's, stopped by its timeout; not this task's). What that part prints after that point is not counted either.

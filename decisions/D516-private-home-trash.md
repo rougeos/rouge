@@ -1,3 +1,17 @@
+---
+id: D516
+title: Keep discarded items private from apps with general Home access
+status: decided
+date: 2026-12-23
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+refines: []
+specs:
+  - specs/16-files-app.md
+---
+
 # D516 — Keep discarded items private from apps with general Home access
 
 A sandboxed app’s general access to Home must exclude the contents of Trash, including records of the original locations.

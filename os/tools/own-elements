@@ -122,6 +122,9 @@ cache_elements() {
   # The framework's helper for system values (task T571): TEST/dev image
   # only; a small Rust build (58 crates), so in this entry.
   echo kit/system.bst
+  # The battery menu's power modes (task T899): TEST/dev image only; one
+  # small C program.
+  echo rouge/power-modes.bst
   # The picture helper (task T675): TEST/dev image only; one crate.
   echo rouge/picture-helper.bst
   # Our apps in the image (task T519, os/docs/apps.md): Files and the list

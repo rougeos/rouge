@@ -11,6 +11,7 @@ Requires=rouge-apple-biometrics.socket
 After=rouge-apple-fwextract.service rouge-apple-biometrics.socket
 Conflicts=sleep.target
 Before=sleep.target
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/rouge/variants/apple/biometrics

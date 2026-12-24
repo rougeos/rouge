@@ -1,11 +1,13 @@
 ---
 id: T385
 title: Renderer fork: the next move to upstream's head (due 2027-01-04 to 2027-01-18)
-status: queued
+status: in-progress
 owner: kit coordinator (queued, not started)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:11Z
+updated: 2026-12-24T01:22Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -16,9 +18,48 @@ The pin moved on 2026-12-22 to our patches ported onto upstream's head of 2026-1
 
 The steps are in kit/patches/rune/README.md: port our patches to upstream's head on a dated branch of the fork; the full suites green on it on both architectures, with the macOS compile; size, memory and pictures measured against the current pin; a written reading of upstream's direction since the last move (kit/docs/renderer-upstream/); then the pin on main moves.
 
+## Choice
+
+You asked for a check on moving our UI framework to the newest version of the renderer it is built on. An agent read what changed and tried our own changes on it. Nothing was compiled or run yet.
+
+What changed: 607 changes in three days, four in five of them for speed. One of them replaced the heart of the renderer, a day and a half before the version we would take. At least five repairs of it followed, one for a crash, the last six hours before that version.
+
+What we would gain: probably less work for each key typed in a full window, and close to twenty small repairs, such as copy and paste on our desktop and shortcuts on a French keyboard. None of them repairs a fault we know of. No security repair is missing from ours.
+
+What it would cost: 83 of our 102 changes fit untouched, 15 need a few lines, 1 is no longer needed and 3 need real thought. Most of the work is in testing everything again, and it would run into two large updates of ours that are about to land.
+
+My recommendation is to wait for the date we had planned, 4 to 18 January. The new heart will have had two weeks of use by then, and our own updates will be in. If a security repair comes before that, we take that one alone, at once.
+
+When should we move?
+
+1. In January as planned, 4 to 18 January; security repairs at once
+2. Now, before anything else
+3. In January, but take the small repairs for copy and paste and the French keyboard now
+
+Lean: 1
+
 ## Done when
 
-- [ ] Upstream's changes since 2026-12-21 read, with the written reading: what moved, what conflicts with our patches or our direction, and whether anything argues for forking for good
+- [x] Upstream's changes since 2026-12-21 read, with the written reading: what moved, what conflicts with our patches or our direction, and whether anything argues for forking for good
 - [ ] Our patches ported on a dated branch of the fork; each patch's regression check green; the full suites green on both architectures, the macOS compile, the painter's check against our compositor, drawn-on and gpu-pictures
 - [ ] Size, memory and pictures measured against the pin of 2026-12-22, and the differences explained
 - [ ] The pin on main moved, the fork's patched branch and tag moved, the image's elements updated; the next move's task created
+
+## Log
+
+- 2026-12-24T00:31Z started
+- 2026-12-24T00:32Z Reading upstream's range 3df762515..fe9b5cfd5 (607 commits) in a clone of the public fork made in the agent's own worktree; the shared clone is not touched. An evaluation only: no pin moves, nothing is pushed to the fork.
+- 2026-12-24T00:36Z Trial of our 102 commits on upstream's head, in order: 58 done, 49 apply clean, 9 in conflict and resolved in minutes (moved code, one deleted file); one of them, the presence opt-in, needs a new place on upstream's side.
+- 2026-12-24T00:36Z Correction to the entry before: at that point 59 commits were done, 48 clean and 11 in conflict (10 plain, 1 moderate), counted from the trial's own record.
+- 2026-12-24T00:37Z The trial is through all 102 commits: 83 clean, 19 in conflict: 83 clean 2 moderate 15 plain 1 skipped 1 unnecessary . Next: names our lines use that upstream removed, the proposed patches, and the reading of upstream's commits.
+- 2026-12-24T00:45Z Beyond the conflicts: 6 of the 83 clean commits still name something upstream removed (d90008b29, 0b73208a2, 3fb709536, da108480a, 1ce1ecc76, ebdc7cf04), and upstream's new light tier for elements with no motion of their own fades them out by its own default, past our presence opt-in. Both from reading. Next: upstream's commits that touch what we use.
+- 2026-12-24T00:51Z Ten patches wait on branches for the fork. On our line moved to upstream's head: 4 apply as they are (emoji-sharper-downscale, icons-fitted-at-scale-1, overlay-wayland-surface, wayland-ping-hook), 1 applies three-way (layer-surface-accessor), 5 conflict (voiceover-list-rows-macos, virtual-row-places-in-slots, backdrop-blur-behind-layers, leaving-keeps-its-place, unseen-exit-has-ink-by-now). The three files in proposed/ on main are stale: two are already in the base or on the fork, one patches a folder upstream deleted.
+- 2026-12-24T01:09Z The reading is written: kit/docs/renderer-upstream/2026-12-24.md on kit/upstream-2026-12-24, dcfc4a623 (signed, pushed, no run). Ready for the coordinator.
+  - It recommends: do not move now, move at the planned date (2027-01-04 to 01-18), pick nothing now.
+  - Trial of our 102 commits on upstream's head fe9b5cfd5: 83 clean, 15 plain conflicts, 2 that needed thought, 1 skipped (121f0ad14), 1 no longer needed (d81113d7d).
+  - Beyond the conflicts, nine commits would not compile yet, six of them among the clean ones. All from reading: nothing was built or run.
+  - No security repair to pick now. No tripwire of D215 was crossed.
+- 2026-12-24T01:12Z checked: Upstream's changes since 2026-12-21 read, with the written reading: what moved, what conflicts with our patches or our direction, and whether anything argues for forking for good
+- 2026-12-24T01:12Z The reading is on main: kit/docs/renderer-upstream/2026-12-24.md. The coordinator read it whole and agrees with its recommendation. The question is with the owner.
+- 2026-12-24T01:12Z asked: You asked for a check on moving our UI framework to the newest version of the renderer it is built on. An agent read what changed and tried our own changes on it. Nothing was compiled or run yet. What changed: 607 changes in three days, four in five of them for speed. One of them replaced the heart of the renderer, a day and a half before the version we would take. At least five repairs of it followed, one for a crash, the last six hours before that version. What we would gain: probably less work for each key typed in a full window, and close to twenty small repairs, such as copy and paste on our desktop and shortcuts on a French keyboard. None of them repairs a fault we know of. No security repair is missing from ours. What it would cost: 83 of our 102 changes fit untouched, 15 need a few lines, 1 is no longer needed and 3 need real thought. Most of the work is in testing everything again, and it would run into two large updates of ours that are about to land. My recommendation is to wait for the date we had planned, 4 to 18 January. The new heart will have had two weeks of use by then, and our own updates will be in. If a security repair comes before that, we take that one alone, at once. When should we move? (1: In January as planned, 4 to 18 January; security repairs at once; 2: Now, before anything else; 3: In January, but take the small repairs for copy and paste and the French keyboard now)
+- 2026-12-24T01:22Z To be done with the move: build the Metal libraries that match the new shaders and check the first start on a Mac (T465 has the command and the check).

@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T12:12Z
+updated: 2026-12-24T02:04Z
 ---
 
 ## Goal
@@ -42,8 +42,32 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
   - Installs directly into sealed /usr/lib/firmware/apple/avd-fw-*.bin (no NVMe extraction, matching fwextract.py's sealed_image policy).
   - Note: upstream currently has no release tags (branch main only); per os-coordinator #3519, packaging either pins an immutable tag (or org mirror tag with owner sign-off) once the Flatpak VA-API extension and D184 device-node ruling are lined up.
 - 2026-12-23T12:12Z Verified live M1 media devices and exact upstream pins for hardware video decode & encode:
-  - Live M1 already probes apple-ave (/dev/video10, H.264/HEVC encode) and apple-jpeg (/dev/video11..14); avd (269080000.avd) only failed probe with ENOENT for apple/avd-fw-v2-t0.bin.
+  - Live M1 already probes apple-ave (/dev/video10, H.264/HEVC encode) and apple-jpeg (/dev/video11..14); avd only failed probe with ENOENT for apple/avd-fw-v2-t0.bin.
   - Pinned upstream commits verified:
   - aurora-silicon/avd-fw @ 47902511aa2f1e97ae0f9daaaf8f7a83ca30a094 (MIT; clang+lld+llvm-objcopy+meson builds all 8 reproducible M1-M5 Cortex-M3 images + native queue-test).
   - aurora-silicon/libva-v4l2_request @ d602763601aa5f9864246007c7bc7c210f952263 (GPL-3.0 upstream git_repo; meson against fdsdk libva 2.24.1 + libdrm + linux headers; supports both AVD stateless decode and AVE stateful encode + offline test suites).
   - Variant packaging requires two narrow path additions in os/tools/variant-check BOUND (usr/lib/firmware/apple/avd-fw-*.bin and %{libdir}/dri/v4l2_request_drv_video.so, plus Flatpak VA-API / D184 video-node policy); ready to align with os-coordinator once T600 & T477 clear.
+- 2026-12-23T23:46Z OS coordinator: split in two.
+  - First the decoder's firmware from source. The base's compiler has no target for its chip (freedesktop-sdk's LLVM on aarch64: AArch64, AMDGPU, BPF), so a small cross compiler is measured first, as a build tool only.
+  - The VA-API driver waits: nothing in the image would load it, and sandboxed players would need a device permission that Flatpak does not have. That is a design and the owner's ruling (D184).
+- 2026-12-23T23:46Z For the second half's design, read by the Flatpak coordinator in Flatpak's and freedesktop-sdk's sources, not tried:
+  - Flatpak knows six device words (dri, all, kvm, shm, input, usb); none covers a video decoder. Such a decoder needs its video node and its media node.
+  - The platform has places for Intel's and Nvidia's VA drivers only, and no general one.
+  - A possible way: udev marks the decoder's nodes and never the camera's, and our Flatpak gives those to an app that may already use the graphics card. It is a patch of ours to Flatpak and the owner's ruling (D184).
+  - Still to find out: which players decode through these nodes directly, with no VA driver at all.
+- 2026-12-23T23:48Z Which players could use the decoder with no VA driver, read by the Flatpak coordinator in the projects' sources, nothing run:
+  - Yes: apps on GStreamer (Showtime, Totem, Clapper, WebKitGTK). freedesktop-sdk builds the decoder element already; it opens the media and the video node.
+  - No: Firefox, Chromium and Electron apps, mpv, VLC. FFmpeg does not have this way of decoding upstream yet.
+  - So the first half can be shown to work with a GStreamer app, and the browsers need the driver or a change upstream. A player of our own on GStreamer would need neither.
+- 2026-12-23T23:48Z Aligned Stage 1 vs Stage 2 plan with os-coordinator (#8656) and flatpak-coordinator (#8659, #8670):
+  - Stage 1 (avd-fw, MIT, sealed /usr/lib/firmware/apple/avd-fw-*.bin): pin upstream main (no docs copied); fdsdk 26.08 LLVM on aarch64 lacks the 32-bit ARM Cortex-M3 backend, so build via a minimal cached build-only arm-none-eabi binutils + C-only GCC (no libc; never enters the image). Document exact /dev/video* and /dev/media* nodes, permissions, and cut/damaged-stream resilience on M1, and bundle into a later variant push.
+  - Stage 2 (libva-v4l2_request + Flatpak D184 codec-node policy): flatpak-coordinator verified fdsdk 26.08 GStreamer already ships -Dv4l2codecs=enabled (opens codec /dev/media* + /dev/video* directly without VA-API or /dev/dma_heap/*), while Firefox, Chromium/Electron, mpv, and VLC still require VA-API because upstream FFmpeg lacks v4l2_request. Held until Flatpak codec-only D184 node scoping and a consumer are ready.
+- 2026-12-24T02:04Z Completed T603 Stage 1 build-time measurement (hosted arm64 runner gh-51486056400) and live bare-metal M1 hardware AVD decode + broken-stream torture verification:
+  - Build-only cross-toolchain (4-core hosted arm64, CFLAGS/CXXFLAGS=-O2, no libc): binutils-2.45 in 36-53 s, C-only gcc-16.2.0 (all-gcc, --without-headers --disable-bootstrap --with-cpu=cortex-m3 --with-mode=thumb) in 320-490 s (total ~6-9 min cold, 148 MB prefix, cached once and never enters the image).
+  - Upstream aurora-silicon/avd-fw @ 47902511aa2f (MIT, built with -ffreestanding): all 8 M1-M5 Cortex-M3 images (avd-fw-v2-t0.bin through avd-fw-v5-t2.bin) compiled cleanly, verified bit-for-bit identical across two independent builds (diff=0), and native host queue-test passed.
+  - Live bare-metal M1 (7.4.0-rouge-apple) with avd-fw-v2-t0.bin:
+  - apple-avd probed cleanly ('using open-queue transport (7 frames in flight)') exposing /dev/video16 (81:7, 0660 root:video, TAGS=:seat:uaccess:, S265/S264/VP9F -> NV12) and /dev/media1 (247:1, 0660 root:video, TAGS=:uaccess:seat:, model avd). Active seat user can open via uaccess; Flatpak apps remain blocked under D184.
+  - Hardware VP9 decode (v4l2slvp9dec, 30x 640x360 NV12 frames) produced exact 10,368,000 bytes (sha256 61161ee8fe50...).
+  - Broken-stream suite (timeout 15 s each): 35% truncated mid-frame (rc=1), bit-flipped/corrupt (rc=1), valid IVF header + random garbage (rc=1), 0-byte (rc=1), and truncated header (rc=1) all refused cleanly with zero hangs and zero kernel/AVD/IOMMU warnings in dmesg.
+  - Recovery decode immediately after all 5 broken streams produced byte-identical 10,368,000 bytes (same sha256).
+  - Next: bundle build-only arm-none-eabi cross-GCC + avd-fw.bst into our next variant push once os-coordinator approves the exact variant-check line.
