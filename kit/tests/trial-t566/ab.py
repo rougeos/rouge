@@ -137,7 +137,7 @@ if args.mem:
         build(folder, "src/main.tsx", "src/app.css", f"{folder}/dist/app.mjs")
         env = app_env(name, work)
         for i in range(args.mem):
-            for side in ("before", "after") if i % 2 else ("after", "before"):
+            for side in turn(i):
                 try:
                     got.setdefault(name, {}).setdefault(side, []).append(memory(side, name, env))
                 except Exception as e:
@@ -165,4 +165,6 @@ for name in ("list", "tree", "tasks", "files"):
         for side in ("before", "after", "again"):
             rs = [r[when] for r in got.get(name, {}).get(side, []) if when in r]
             if rs:
+                ps = [r['private'] for r in rs]
+                print(f"  mean {statistics.mean(ps):.2f} +- {statistics.stdev(ps) / len(ps) ** 0.5 if len(ps) > 1 else 0:.2f}, {len(ps)} runs")
                 print(f"{name} {when:8} {side:6} private {statistics.median(r['private'] for r in rs):6.1f} ({min(r['private'] for r in rs):.1f} to {max(r['private'] for r in rs):.1f})  in use {statistics.median(r['in_use'] for r in rs):6.1f}")
