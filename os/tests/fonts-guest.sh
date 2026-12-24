@@ -13,6 +13,7 @@
 #   link    where /etc/fonts/conf.d/52-rouge-fonts.conf leads (empty if nowhere)
 #   cache   the files a program's first fontconfig call wrote (0 when every
 #           cache in the image was valid), and FC_DEBUG's rebuilt folders
+#   cache   versions: the cache versions the image has files or links for
 #   journal_lines, journal  how many of this boot's journal lines name
 #           fontconfig, then the first 20 of them
 #   stderr  what fc-conflist and fc-list wrote on stderr
@@ -25,6 +26,7 @@ fresh
 FC_DEBUG=16 fc-list > "$t.debug" 2>&1
 printf 'cache\twritten\t%s\n' "$(find "$t" -type f | wc -l)"
 printf 'cache\trebuilt\t%s\n' "$(grep -o 'FcDirCacheWriteDir dir "[^"]*"' "$t.debug" | sed 's/.*dir //' | tabs)"
+printf 'cache\tversions\t%s\n' "$(ls /usr/lib/fontconfig/cache | sed -n 's/.*\.cache-//p' | sort -u | tabs)"
 rm -rf "$t" "$t.debug"
 
 while IFS= read -r q; do

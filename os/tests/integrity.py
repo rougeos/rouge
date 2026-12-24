@@ -2386,6 +2386,12 @@ def t_session():
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
         ev.append(f"--- before the session: Wayland sockets, WAYLAND_DISPLAY in the manager: {before.split()}")
 
+        # Without the play set's two windows (kit/play.bst): the clients below
+        # are started by nobody's press, and beside a window that has the
+        # keyboard such a one opens under it (T511), its pixels covered. The
+        # same when the session's target starts again after a crash (G5).
+        v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
+              f"{mgr} systemctl --user daemon-reload", check=True)
         # No option: ours, which chooses its renderer itself (T301).
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=40)
         checks["session starts"] = rc == 0
@@ -3034,14 +3040,15 @@ echo "same_unit=$(same systemd/user/$unit $u/$unit)"
 echo "mode_desktop=$(stat -c '%a %U:%G' /usr/share/applications/$id.desktop 2>&1)"
 echo "mode_bus=$(stat -c '%a %U:%G' /usr/share/dbus-1/services/$id.service 2>&1)"
 echo "mode_unit=$(stat -c '%a %U:%G' $u/$unit 2>&1)"
-echo "mode_dropin=$(stat -c '%a %U:%G' $u/$unit.d/50-at-sign-in.conf 2>&1)"
+echo "dropins=$(ls $u/$unit.d 2>/dev/null | tr '\n' ' ')"
+echo "follows=$(grep -c -x -e After=graphical-session.target -e PartOf=graphical-session.target $u/$unit)"
 echo "wants=$(readlink $u/graphical-session.target.wants/$unit 2>&1)"
 echo "app=$(ls "$a" "$a/dist" 2>&1 | tr '\n' ' ')"
 echo "list=$(grep -v '^#' /usr/lib/rouge/system-apps.list 2>&1 | grep -v '^$' | tr '\n' ' ')"
 echo "mode_list=$(stat -c '%a %U:%G' /usr/lib/rouge/system-apps.list 2>&1)"
 v=$(desktop-file-validate /usr/share/applications/$id.desktop 2>&1); echo "validate=$? $(printf '%s' "$v" | tr '\n' ' ' | cut -c1-300)"
 echo "--- the generator's output"; cut -c1-200 /run/g7/service-files.log | head -5
-for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.service $u/$unit $u/$unit.d/50-at-sign-in.conf; do
+for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.service $u/$unit; do
   echo "--- $f"; cut -c1-200 "$f" 2>&1 | grep -v '^#'
 done
 """
@@ -3524,6 +3531,87 @@ print(json.dumps(out))
 """
 
 
+def launcher_steps(state, press, shot, app, name):
+    """G7's step on the launcher (T972), its keys pressed on the machine's own
+    keyboard. `state` reads os/tests/launcher-guest.py, `press` takes key
+    names in order, True down and False up, `shot` takes a picture's name.
+    `app`, found by typing `name`, runs with no window. Returns the checks,
+    the evidence, and the times from the key to the panel's first frame."""
+    checks, seen = {}, []
+
+    def until(ok, seconds=15):
+        end = time.time() + seconds
+        while True:
+            s = state()
+            with contextlib.suppress(KeyError, TypeError):
+                if ok(s):
+                    return s, True
+            if time.time() >= end:
+                return s, False
+            time.sleep(0.25)
+
+    def ids(s):
+        return sorted(w["id"] for w in s.get("windows") or [])
+
+    def keyboard(s):
+        return [w["id"] for w in s.get("windows") or [] if w["focused"]]
+
+    def times(s):
+        return (s.get("launcher") or {}).get("shown_us") or []
+
+    def strokes(*names):
+        press([(n, down) for n in names for down in (True, False)])
+
+    def the_key():
+        press([("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False)])
+
+    def is_kept(s):
+        """Off the screen, with a picture, and no press waits for it."""
+        now = s["launcher"]
+        return now["surface"] and now["ready"] and not now["open"] and not now["waits"]
+
+    def note(what, s):
+        seen.append(f"{what}: {json.dumps(s)}")
+
+    first, ok = until(is_kept, 60)
+    checks["the launcher's panel is kept ready, off the screen, before its key"] = ok
+    note("before the key", first)
+    if not ok:
+        # The key would go to a window, and the name after it.
+        return checks, seen, []
+    count = len(times(first))
+
+    the_key()
+    s, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + 1 and not keyboard(s))
+    checks["Command-Space opens the launcher: its picture on the screen, and no window has the keyboard"] = ok
+    note("Command-Space", s)
+    shot("G7-launcher")
+    strokes("esc")
+    s, ok = until(lambda s: is_kept(s) and keyboard(s) == keyboard(first))
+    checks["Escape closes it: the same windows, and the keyboard where it was"] = ok and ids(s) == ids(first)
+    note("Escape", s)
+
+    the_key()
+    s, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + 2)
+    strokes(*name)
+    time.sleep(1)
+    shot("G7-launcher-typed")
+    strokes("ret")
+    s, opened = until(lambda s: is_kept(s) and any(w["app_id"] == app and w["focused"] for w in s["windows"]), 60)
+    checks["a name typed and Return: that app's window opens with the keyboard, and the panel is gone"] = ok and opened
+    note(f"{name!r} typed and Return", s)
+
+    the_key()
+    s2, ok = until(lambda n: n["launcher"]["open"] and len(times(n)) == count + 3 and not keyboard(n))
+    the_key()
+    s2, closed = until(lambda n: is_kept(n) and keyboard(n) == keyboard(s))
+    checks["Command-Space again closes it, with nothing left over"] = ok and closed and ids(s2) == ids(s) and bool(keyboard(s))
+    note("Command-Space twice", s2)
+    if (s2.get("launcher") or {}).get("open"):
+        strokes("esc", "esc")
+    return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
+
+
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
     desktop's painter (kit/painter.bst) in a user's session with ours. The
@@ -3613,8 +3701,12 @@ def t_play():
             "QEMU's screendump of the scanout (G7-return.png) matches G7-opened.png in the same areas by the same measure, "
             "with under half of their pixels near black (the console's text screen is); and ours' journal has 'session "
             "taken back' and 'the first frame after the session's return is on the screen', and no 'page flip lost'. With the opener replaced by one that fails, `rouge-session start` "
-            "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed; stop "
-            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed. In that session "
+            "the launcher (T972): its panel is kept off the screen with a picture; Command-Space on the VM's keyboard puts it on the "
+            "screen (ours counts its first frame) with the keyboard in no window, and Escape takes it away; 'files' typed there "
+            "and Return opens a window of Files, which has the keyboard; Command-Space twice opens and closes it, with the same windows "
+            "and the keyboard in the same one; stop "
+            "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
@@ -3623,7 +3715,8 @@ def t_play():
              "service-files --installed /usr/lib/rouge/apps/files, run in that folder) exits 0 and writes exactly the "
              "three files, each byte for byte the installed /usr/share/applications/com.rougeos.Files.desktop, "
              "/usr/share/dbus-1/services/com.rougeos.Files.service and /usr/lib/systemd/user/app-com.rougeos.Files.service, "
-             "each root's and 644, as is the drop-in app-com.rougeos.Files.service.d/50-at-sign-in.conf; "
+             "each root's and 644; the unit itself says After= and PartOf= graphical-session.target (T574), with no "
+             "drop-in of the image's for it; "
              "graphical-session.target.wants/app-com.rougeos.Files.service links to ../app-com.rougeos.Files.service; "
              "/usr/lib/rouge/system-apps.list (root's, 644) names com.rougeos.Files and nothing else; "
              "desktop-file-validate accepts the desktop entry. After `rouge-session start`, within 60 s: "
@@ -3681,7 +3774,12 @@ def t_play():
              "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
-             "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. Recorded: the unit's journal, the installed files, the data folder")
+             "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. "
+             "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
+             "kept out for this step: the compositor killed four times within a minute, Files stops and is back each time, "
+             "by the session's target (its unit counts no restart of its own), and an Activate then opens its window; with "
+             "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same. "
+             "Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -3931,7 +4029,9 @@ def t_play():
                                                                  f"./dbus-1/services/{id8}.service",
                                                                  f"./systemd/user/{unit8}"])
             and all(fs.get(f"same_{k}") == "yes" for k in ("desktop", "bus", "unit"))
-            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit", "dropin")))
+            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit")))
+        checks8["the unit follows the session by its own lines, with no drop-in"] = (
+            fs.get("follows") == "2" and fs.get("dropins", "?").strip() == "")
         checks8["started at sign-in by the session's target"] = fs.get("wants") == f"../{unit8}"
         checks8["the list of system apps names Files alone"] = (
             fs.get("list", "").split() == [id8] and fs.get("mode_list") == "644 root:root")
@@ -4912,7 +5012,7 @@ def t_play():
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         ev.append(f"--- stop (rc {rc})\n{out}")
 
-        # G8: Files is stopped with the session (its drop-in's PartOf=).
+        # G8: Files is stopped with the session (its unit's PartOf=).
         end, f_end = time.time() + 15, {}
         while time.time() < end:
             _, o = v.run(f"echo state=$({mgr} systemctl --user show -P ActiveState {files_unit} 2>&1 | head -1); "
@@ -5232,6 +5332,61 @@ def t_play():
         five_c += [f"{k}: {five[k]}" for k in ("failed", "not put back", "seconds") if k in five]
         print("\n".join(five_c), flush=True)
         rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)
+
+        # The launcher (T972): a person's first press after signing in is
+        # likely its key. Here, in the second session, where Files can be
+        # started as at sign-in, with no window, and be the app that is typed
+        # for: the only app of ours with a desktop entry.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher-guest.py"), "/run/g7/launcher-guest.py")
+        v.run(f"{mgr} systemctl --user restart {files_unit}", timeout=60)
+        end = time.time() + 30
+        while time.time() < end and any(w.get("app_id") == "com.rougeos.Files" for w in windows()):
+            time.sleep(1)
+
+        def launcher_state():
+            _, t = v.run(f"{mgr} python3 -I /run/g7/launcher-guest.py 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"error": t.strip()[-300:]}
+        c, seen_l, ms = launcher_steps(
+            launcher_state, lambda keys: qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}] for k, down in keys]),
+            lambda n: screendump(qsock, n), "com.rougeos.Files", "files")
+        checks.update(c)
+        _, t = v.run("grep '^launcher' /usr/share/rouge/shell.d/shell.shell", timeout=30)
+        ev.append(f"--- the launcher; its piece's line: {t.strip()}\n" + "\n".join(seen_l)
+                  + f"\n--- from the key to the panel's first frame on the screen, ms (recorded, not judged; no graphics card here): {ms}")
+        print(f"launcher: ms from the key to its first frame (no graphics card): {ms}", flush=True)
+
+        # G8, the session's compositor killed four times (T1032, kit T574). Its
+        # unit's own limit, three starts in 60 s, would end the session at the
+        # fourth (G5), and each return would open the play set's windows
+        # again: both are kept out for this step. It stands by itself: it waits
+        # for the session to be in front with its compositor up, and leaves it
+        # so, whatever comes before it or after it.
+        t_fo = time.time()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "follows-session-guest.py"),
+                  "/run/g7/follows-session-guest.py")
+        v.run("d=/run/systemd/user; mkdir -p $d/rouge-compositor.service.d && "
+              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/rouge-compositor.service.d/90-g8-no-limit.conf && "
+              f"ln -sfn /dev/null $d/rouge-dev-apps.service && {mgr} systemctl --user daemon-reload", check=True)
+        _, o = v.run(f"{mgr} python3 -I /run/g7/follows-session-guest.py /run/g7/windows.py 2>&1 | tail -1", timeout=400)
+        try:
+            fo = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            fo = {"failed": o[-1500:]}
+        kills = fo.get("kills") or []
+        checks8["the session is in front with its compositor up, before those kills and after"] = (
+            fo.get("in front before") is True and fo.get("in front after") is True)
+        checks8["the compositor killed four times in a minute: Files stops and comes back with the session each time"] = (
+            len(kills) == 4 and all(k["followed"] for k in kills) and fo.get("took_s", 99) < 60)
+        checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
+        checks8["without the unit's two lines the same reading fails"] = (
+            len(fo.get("lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
+        v.run("d=/run/systemd/user; rm -rf $d/rouge-compositor.service.d $d/rouge-dev-apps.service; "
+              f"{mgr} systemctl --user daemon-reload")
+        ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
+                   f"{json.dumps(fo)}")
 
         def trace_ms(what):
             ms = [t.get("ms") for t in trace_c if t.get("what") == what]
@@ -5741,6 +5896,54 @@ def t_keeper_hook():
            crit, ok, f"results: {got}\n{out}")
 
 
+def t_leave():
+    """LV1: a restart asked of the login service while a person is signed in
+    and working closes that person's folder in time, with everything written
+    up to the end (task T878, os/tests/leave-guest.sh)."""
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "leave-guest.sh")
+    d = overlay("LV1")
+    with vm(d, "LV1") as v:
+        v.login(300)
+        push_file(v, guest, "/run/lv1.sh")
+        _, before = v.run("bash /run/lv1.sh before 2>&1", timeout=300)
+        mark, t0 = v.mark(), time.time()
+        v.send("\nbash /run/lv1.sh restart\n")
+        up = relogin(v, mark, timeout=600)
+        took = time.time() - t0
+        after = f"no login after the restart\n{tail(v)}"
+        if up:
+            push_file(v, guest, "/run/lv1.sh")
+            _, after = v.run("bash /run/lv1.sh after 2>&1", timeout=300)
+            v.poweroff()
+    b, a = esp_fields(before), esp_fields(after)
+
+    def num(s):
+        try:
+            return float(s)
+        except (TypeError, ValueError):
+            return None
+    asked, last, stopped = num(a.get("asked")), num((a.get("stubborn") or "").split(" ")[-1]), num(a.get("stopped"))
+    # The image's limits: 5 s for a program of the person's, 30 s for all of
+    # them (os/files/presets/50-rouge-user-stop.conf and its neighbours).
+    told = num(a.get("told"))
+    wrote_on = (last - told) / 1000 if told and last else None
+    closed_in = stopped - asked / 1000 if asked and stopped else None
+    ok = (b.get("signin") == "0" and b.get("session") == "1" and b.get("programs") == "active active" and up
+          and a.get("signin") == "0" and wrote_on is not None and 4 <= wrote_on <= 8
+          and (a.get("stubborn-lines") or "x").split(" ")[-1] == "0" and a.get("saved") == "whole" and a.get("big") == "whole"
+          and '"signed_out":["lv1"]' in (a.get("closed") or "") and '"data_may_be_lost":false' in (a.get("closed") or "")
+          and a.get("timeouts") == "0" and closed_in is not None and closed_in <= 20)
+    record("LV1", "A restart while a person is signed in closes their folder in time, with a program that ignores the order to end",
+           "A person is signed in, with a program that ignores SIGTERM and writes a line every 50 ms, one that takes 3 s to "
+           "save when it is told to end, and 150 MB just written. The login service is asked for a restart over its Varlink "
+           "socket. The first program is ended by force 4 to 8 s after it is told to end (the image's limit is 5 s), and the "
+           "account service closes the folder within 20 s of the request, says that nothing may be lost, and "
+           "does not reach its own stop limit. At the next start its lines are there without a gap up to its end, "
+           "and the saved file and the 150 MB are whole", ok,
+           f"wrote on for {wrote_on} s after it was told to end; folder closed {closed_in} s after it; login again after {took:.0f} s\n"
+           f"before:\n{before}\nafter:\n{after}")
+
+
 def t_keeper_dump():
     """MS3: a keeper of the machine's secret that crashes while it holds
     what it would answer leaves no core dump when machine-secret started it
@@ -6004,7 +6207,10 @@ def t_delivery():
                 "address, and no key file in the account, and Flathub as before; `flatpak install --user` of the TEST app "
                 "takes the app, the framework's extension and a stand-in platform from it, at the published commit; the "
                 "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
-                "the compositor. Recorded: a second start while the first runs"),
+                "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
+                "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
+                "JPEG and a PNG; started without that sandbox it refuses (T1017). Its command started "
+                "again while it is open ends with 0, and there is still one window of it (T661)"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
                 "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
                 "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "
@@ -6124,7 +6330,9 @@ def t_fonts():
     """F1 (task T373): the image's font preferences give each generic family,
     each script and each Han variant by language the family the file means;
     the file is read without a word from fontconfig; the font caches the
-    image carries are valid, so that no program builds its own."""
+    image carries are valid, so that no program builds its own; and a cache
+    made under an older image, with other fonts, hides none of this image's
+    and names none that is gone (T1147)."""
     crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
             "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; for a Han character with "
             "the language ja, ko, zh-cn, zh-tw, zh-hk, bare zh (and zh-Hant-HK, zh-Hans), with no family, sans-serif, "
@@ -6133,12 +6341,18 @@ def t_fonts():
             "file's serif (Noto Naskh Arabic, Noto Serif Hebrew, Thai, Devanagari) with serif. "
             f"{F1_CONF} leads to {F1_FILE} and fc-conflist lists it as read; no fontconfig call writes anything on "
             "stderr; a first fontconfig call with an empty cache folder writes no cache (every cache in the image is "
-            "valid); no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
+            "valid), and the image has caches under one version's name only (T1169); with an "
+            "old cache, made under an older image with other fonts, a person's fontconfig and a "
+            "sandboxed app's give every font of this image and none that is gone; "
+            "no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
             "listed")
     d = overlay("F1")
     with vm(d, "F1") as v:
         v.login(300)
-        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts-guest.sh"), "/run/f1.sh")
+        here = os.path.dirname(os.path.abspath(__file__))
+        push_file(v, os.path.join(here, "fonts-guest.sh"), "/run/f1.sh")
+        push_file(v, os.path.join(here, "fonts-old-cache.sh"), "/run/f1-old.sh")
+        push_file(v, os.path.join(here, "..", "files", "oci", "font-dates.py"), "/run/font-dates.py")
         # The families first, for system-ui's case; the queries then go in
         # a file (one line each, through the console).
         _, fam_out = v.run("fc-list : family 2>/dev/null | tr ',' '\\n' | sort -u", timeout=60)
@@ -6150,8 +6364,9 @@ def t_fonts():
         for q in F1_RECORDED:
             v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
         _, out = v.run("bash /run/f1.sh /run/f1.q", timeout=300)
+        _, old = v.run("bash /run/f1-old.sh /run/font-dates.py 2>&1", timeout=300)
         v.poweroff()
-    ok, ev = f1_verdict(out, cases, families)
+    ok, ev = f1_verdict(out + "\n" + old, cases, families)
     record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
            "file's family; the file is read cleanly; the font caches are valid", crit, ok, ev)
 
@@ -6163,6 +6378,8 @@ def f1_verdict(out, cases, families):
     other = {r[0] + " " + r[1]: (r[2] if len(r) > 2 else "") for r in rows if r[0] in ("cache", "stderr")}
     val = {r[0]: (r[1] if len(r) > 1 else "") for r in rows if r[0] in ("link", "journal_lines")}
     conf = [r[1] for r in rows if r[0] == "conf"]
+    # With an old cache: who asked -> (fonts found, hidden, named but gone).
+    old = {r[1]: tuple(r[2:5]) for r in rows if r[0] == "old" and len(r) == 5}
     ev, ok = [], True
     for q, want in cases:
         fam, err = got.get(q, ("(not asked)", ""))
@@ -6178,6 +6395,10 @@ def f1_verdict(out, cases, families):
         "fc-conflist lists it as read": read,
         "nothing on stderr (fc-conflist, fc-list)": not other.get("stderr fc-conflist") and not other.get("stderr fc-list"),
         "a first call wrote no cache": other.get("cache written") == "0",
+        f"the caches have one version's name only ({other.get('cache versions') or 'not read'})":
+            len((other.get("cache versions") or "").split()) == 1,
+        "an old cache hides no font and names none that is gone (a person, an app, an app with only its own caches)":
+            all(who in old and old[who][0] != "0" and old[who][1:] == ("0", "0") for who in ("person", "app", "app-own")),
         "no journal line names fontconfig": val.get("journal_lines") == "0",
     }
     for name, good in checks.items():
@@ -6185,6 +6406,8 @@ def f1_verdict(out, cases, families):
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
     ev.append(f"cache files a first call wrote: {other.get('cache written')}; folders it rebuilt: "
               f"{other.get('cache rebuilt') or 'none'}")
+    ev.append("with an old cache (found, hidden, gone): " + (", ".join(f"{w} {' '.join(n)}" for w, n in old.items()) or "not read")
+              + "; the folders' dates: " + next((r[1] for r in rows if r[0] == "dates"), "not read"))
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "fonts", "52-rouge-fonts.conf")
     named = re.findall(r"<(?:family|string)>([^<]+)</(?:family|string)>", open(src).read()) if os.path.exists(src) else []
     named = sorted({n for n in named if n not in ("sans-serif", "serif", "monospace", "system-ui", "emoji")
@@ -6699,6 +6922,7 @@ TESTS["G7"] = t_play  # the play set and the painter in a session with ours (tas
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
+TESTS["LV1"] = t_leave  # a restart while a person is signed in and working (task T878)
 TESTS["MS3"] = t_keeper_dump  # a keeper that crashes leaves no core dump (task T362)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)

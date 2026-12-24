@@ -3,6 +3,7 @@
 // them at a time has the keyboard: what the backend tells of one names it by its element
 // (docs/protocol.md, `root`), and only the components in that one hear of it.
 import { createContext } from "react";
+import type { FocusedField } from "./focusedField.ts";
 
 /** A value that components render with, and those that do. */
 export interface Told<T> {
@@ -14,6 +15,8 @@ export interface Told<T> {
 export interface Surface {
   /** The scale of the display it is on. */
   readonly scale: Told<number>;
+  /** The text field in it that has the focus (focusedField.ts). */
+  readonly field: Told<FocusedField | undefined>;
 }
 
 /** The surface a component is in. None: it is above or beside them, or its app draws no `<Window>`. */

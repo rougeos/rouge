@@ -6,12 +6,15 @@
 //! draws never parses anything.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::Arc;
 
+use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{NodeId, ROOT};
+use crate::record::{ReadRecords, Reader, Record};
 use crate::styles::{Drawing, StyleTable};
 use crate::system_menu::SystemMenu;
 
@@ -122,6 +125,8 @@ pub enum Op {
     /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
     /// undo step, and an [`Event::Input`] to the interface.
     InsertText { id: NodeId, text: String },
+    /// Do an edit in a text input, as the edit's key does there ([`Event::Edits`]).
+    Edit { id: NodeId, edit: FieldEdit },
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
     /// up and down, one sideways), at once, in the frame that draws this batch.
     Reveal { id: NodeId },
@@ -135,7 +140,7 @@ pub enum Op {
     FocusPlace { id: NodeId, ask: u64 },
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
-    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value>, drawings: Vec<Arc<Drawing>> },
+    Records { id: NodeId, start: usize, delete: usize, records: Vec<Record>, drawings: Vec<Arc<Drawing>> },
     /// Set a named shared value (the source of `bind`s) from the interface: what is bound to it
     /// follows in the frame that draws this batch, with no element rebuilt (a table's column
     /// widths, bound by every row).
@@ -297,11 +302,96 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
     decode_batch_with(&mut StyleTable::default(), s)
 }
 
+/// A batch as it is read: its own fields, and its ops.
+#[derive(Default)]
+struct Sent {
+    own: Map<String, Value>,
+    ops: Option<Vec<SentOp>>,
+}
+
+/// An op's parts, `[tag, ...]`. The records of an `rd` are read as a list keeps them, never as JSON
+/// objects: a folder's records are nearly all of its batch.
+struct SentOp {
+    parts: Vec<Value>,
+    records: Option<Vec<Record>>,
+}
+
+struct ReadBatch<'a>(&'a mut Reader);
+struct ReadOps<'a>(&'a mut Reader);
+struct ReadOp<'a>(&'a mut Reader);
+
+impl<'de> Visitor<'de> for ReadBatch<'_> {
+    type Value = Sent;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a batch")
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Sent, A::Error> {
+        let mut sent = Sent::default();
+        while let Some(key) = a.next_key::<String>()? {
+            if key == "ops" {
+                sent.ops = Some(a.next_value_seed(ReadOps(self.0))?);
+            } else {
+                sent.own.insert(key, a.next_value()?);
+            }
+        }
+        Ok(sent)
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for ReadOps<'_> {
+    type Value = Vec<SentOp>;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Vec<SentOp>, D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for ReadOps<'_> {
+    type Value = Vec<SentOp>;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a list of ops")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Vec<SentOp>, A::Error> {
+        let mut ops = vec![];
+        while let Some(op) = a.next_element_seed(ReadOp(self.0))? {
+            ops.push(op);
+        }
+        Ok(ops)
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for ReadOp<'_> {
+    type Value = SentOp;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<SentOp, D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for ReadOp<'_> {
+    type Value = SentOp;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("an op, which is an array")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<SentOp, A::Error> {
+        let mut op = SentOp { parts: vec![], records: None };
+        while let Some(part) = a.next_element()? {
+            op.parts.push(part);
+            if op.parts.len() == 4 && op.parts[0] == "rd" {
+                op.records = a.next_element_seed(ReadRecords(self.0))?;
+                while a.next_element::<IgnoredAny>()?.is_some() {}
+                break;
+            }
+        }
+        Ok(op)
+    }
+}
+
 /// Decodes one batch of an interface whose shared styles and glyphs are in `styles`: its `st` and
 /// `gl` ops define them there, and the `tws` and `gls` ids of its elements are replaced by what
 /// they name ([`crate::styles`]).
 pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, String> {
-    let mut v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+    let mut json = serde_json::Deserializer::from_str(s);
+    let sent = json.deserialize_map(ReadBatch(&mut styles.records)).and_then(|sent| json.end().map(|()| sent));
+    let Sent { own: v, ops: list } = sent.map_err(|e| e.to_string())?;
     let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
@@ -317,10 +407,12 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         Some(InputAnswer { n: i.get("n")?.as_u64()?, received: f("received"), handled: f("handled"), committing: f("committing"), sent: f("sent") })
     });
-    let Some(list) = v.get_mut("ops").and_then(Value::as_array_mut) else { return Err("no ops".into()) };
+    // Kept whole until all of it is read: freed op by op, the elements made here would lie scattered
+    // in the holes, and a window of 3,000 of them is then slower to draw.
+    let mut list = list.ok_or("no ops")?;
     let mut ops = Vec::with_capacity(list.len());
-    for op in list {
-        let a = op.as_array_mut().ok_or("op is not an array")?;
+    for SentOp { parts, records } in &mut list {
+        let a = &parts[..];
         let tag = a.first().and_then(Value::as_str).ok_or("op without tag")?;
         ops.push(match tag {
             "st" => {
@@ -356,15 +448,15 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
             "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
+            "ed" => Op::Edit {
+                id: id_at(a, 1)?,
+                edit: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("edit: {e}"))?,
+            },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "rd" => {
-                // Taken, not copied: a folder's records are nearly all of its batch.
-                let mut records = match a.get_mut(4).map(Value::take) {
-                    Some(Value::Array(r)) => r,
-                    _ => return Err("rd: records must be an array".into()),
-                };
+                let mut records = records.take().ok_or("rd: records must be an array")?;
                 let drawings = styles.expand_records(&mut records);
                 Op::Records { id: id_at(a, 1)?, start: u64_at(a, 2) as usize, delete: u64_at(a, 3) as usize, records, drawings }
             }
@@ -397,6 +489,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
             Op::InsertText { id, text } => json!(["it", id, text]),
+            Op::Edit { id, edit } => json!(["ed", id, edit]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
@@ -508,6 +601,19 @@ pub enum Event {
     /// input.
     #[serde(rename = "selection")]
     Selection { id: NodeId, start: usize, end: usize },
+    /// The text input with the focus, and the edits it can do now ([`Op::Edit`]): when either
+    /// changes. A menu takes the focus while it is open; the input it opened over is told of all the
+    /// same. `id` and `can` are absent when no input has the focus. `root`: the surface it is about,
+    /// as for [`Event::DisplayScale`].
+    #[serde(rename = "edits")]
+    Edits {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        id: Option<NodeId>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        can: Vec<FieldEdit>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     #[serde(rename = "hover")]
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
@@ -901,6 +1007,18 @@ impl Request {
             o => return Err(format!("unknown request {o}")),
         })
     }
+}
+
+/// An edit that a text input does itself: the platforms' own, by their keys and from the Edit menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FieldEdit {
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
 }
 
 /// Where the held close of a window is ([`Event::WindowClosed`]).

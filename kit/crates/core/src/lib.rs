@@ -27,6 +27,7 @@ pub mod filters;
 #[cfg(unix)]
 pub mod fs;
 pub mod globs;
+pub mod icon_fit;
 pub mod image;
 pub mod inspect;
 pub mod launch;
@@ -41,6 +42,7 @@ pub mod paragraph;
 pub mod picture;
 pub mod props;
 pub mod protocol;
+pub mod record;
 pub mod review;
 pub mod role;
 pub mod scroll_fade;

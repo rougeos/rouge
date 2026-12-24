@@ -172,6 +172,8 @@
 //!                                                from the last layer commit to the last of each, or -1)
 //!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-keyboard NAME none|ondemand|exclusive  which keyboard it asks for, committed
+//!   layer-ask NAME [W H]                         that size asked for, or nothing new, committed with no buffer:
+//!                                                "configured W H", or "none" in 300 ms
 //!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
 //!   layer-level NAME LAYER                       moved to another layer, committed
 //!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
@@ -3073,6 +3075,22 @@ fn main() {
                 s.commit();
                 cx.roundtrip();
                 "ok".into()
+            }
+            // A size asked for by itself, as a client that holds its picture
+            // until it is answered does.
+            ["layer-ask", name, size @ ..] => {
+                let (s, l) = &layers[*name];
+                if let [w, h] = size {
+                    l.set_size(w.parse().unwrap(), h.parse().unwrap());
+                }
+                cx.roundtrip();
+                cx.state.layer_size = None;
+                s.commit();
+                let end = Instant::now() + Duration::from_millis(300);
+                while cx.state.layer_size.is_none() && Instant::now() < end {
+                    cx.dispatch_for(Duration::from_millis(5));
+                }
+                cx.state.layer_size.map_or_else(|| "none".into(), |(w, h)| format!("configured {w} {h}"))
             }
             // Moved to another layer.
             ["layer-level", name, level] => {

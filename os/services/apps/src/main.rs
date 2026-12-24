@@ -67,7 +67,7 @@ impl Service {
         static REFUSED: AtomicU64 = AtomicU64::new(0);
         if !(c.is_user_unsandboxed() && c.uid() == self.uid) {
             sparingly(&REFUSED, &format!("uid {} ({}) refused", c.uid(), c.class()));
-            let _ = write_message(&mut s, &wire::error(Reason::NotAllowed), WRITE_TIME);
+            let _ = write_message(&mut s, &wire::error(wire::INTERFACE, Reason::NotAllowed), WRITE_TIME);
             return;
         }
         self.answer(&mut s);
@@ -81,8 +81,9 @@ impl Service {
             Ok(m) => m,
             Err(e) => return sparingly(&UNREAD, &format!("no call ({e:?})")),
         };
-        let result = match wire::parse(&message) {
-            Ok(Call::Refresh { source, more }) => return self.refresh(s, source, more),
+        let (name, call) = wire::parse(&message);
+        let result = match call {
+            Ok(Call::Refresh { source, more }) => return self.refresh(s, name, source, more),
             Ok(call) => match self.worker.answer(&call, &|_| {}) {
                 Said::Answer(answer) => Ok(answer.into_bytes()),
                 Said::Failed(reason) => Err(reason),
@@ -92,22 +93,26 @@ impl Service {
                 sparingly(&BAD, "not a call");
                 Err(Reason::BadRequest)
             }
+            Err(BadCall::NoSuchInterface(interface)) => {
+                sparingly(&BAD, "no such interface");
+                Ok(wire::no_such_interface(&interface))
+            }
             Err(BadCall::NoSuchMethod) => {
                 sparingly(&BAD, "no such method");
                 Ok(wire::no_such_method())
             }
         };
-        let _ = write_message(s, &result.unwrap_or_else(wire::error), WRITE_TIME);
+        let _ = write_message(s, &result.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME);
     }
 
     /// Starts or joins the refresh of a source, and follows it to its end or
     /// until the caller leaves. The refresh goes on without them.
-    fn refresh(&self, s: &mut UnixStream, source: String, more: bool) {
+    fn refresh(&self, s: &mut UnixStream, name: &str, source: String, more: bool) {
         // Known at once, whatever is being refreshed now.
         let is_known = sources::of_image(&self.worker.apps.folders).iter().any(|k| k.name == source);
         let started = if is_known { Ok(()) } else { Err(Reason::UnknownSource) }.and_then(|()| {
-            let (worker, name) = (self.worker.clone(), source.clone());
-            let work = move |on_percent: &dyn Fn(u32)| match worker.answer(&Call::Refresh { source: name, more }, on_percent) {
+            let (worker, asked) = (self.worker.clone(), source.clone());
+            let work = move |on_percent: &dyn Fn(u32)| match worker.answer(&Call::Refresh { source: asked, more }, on_percent) {
                 Said::Done(changed) => Ok(changed),
                 Said::Failed(reason) => Err(reason),
                 Said::Fetched(_) | Said::Answer(_) => Err(Reason::Failed),
@@ -119,7 +124,7 @@ impl Service {
         });
         let job = match started {
             Ok(job) => job,
-            Err(reason) => return drop(write_message(s, &wire::error(reason), WRITE_TIME)),
+            Err(reason) => return drop(write_message(s, &wire::error(name, reason), WRITE_TIME)),
         };
         let (mut seen, mut sent) = (None, Instant::now());
         loop {
@@ -130,12 +135,13 @@ impl Service {
             let is_due = seen != Some(now) || sent.elapsed() >= self.repeat;
             seen = Some(now);
             let (message, is_last) = match now {
-                Err(reason) => (wire::error(reason), true),
+                Err(reason) => (Err(reason), true),
                 Ok(step @ Step::Done { .. }) => (wire::answer(&step, false), true),
                 Ok(step) if more && is_due => (wire::answer(&step, true), false),
                 Ok(_) => continue,
             };
             sent = Instant::now();
+            let message = message.unwrap_or_else(|reason| wire::error(name, reason));
             if write_message(s, &message, WRITE_TIME).is_err() || is_last {
                 return;
             }
@@ -180,6 +186,6 @@ fn main() {
         refresh: Limits { silence: s(120), total: s(3600) },
     };
     let service = Service { worker: Arc::new(worker), refreshes: Arc::default(), uid, repeat: REPEAT };
-    let e = rouge_peer::serve(&listener, &Slots::new(CONNECTIONS, CONNECTIONS), wire::error(Reason::NotAllowed), move |s, c| service.handle(s, c));
+    let e = rouge_peer::serve(&listener, &Slots::new(CONNECTIONS, CONNECTIONS), wire::error(wire::INTERFACE, Reason::NotAllowed), move |s, c| service.handle(s, c));
     die("accepting; stopping", e)
 }

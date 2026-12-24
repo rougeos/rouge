@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T23:57Z
+updated: 2026-12-24T02:53Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ Not a build of its own: each part rides with the next change that already runs t
 - 2026-12-23T02:22Z Coordinator: the desktop's part is on main with the pin's merge (painter, play set and the tests under com.rougeos), green on run 51215608652. The base's own names remain
 - 2026-12-23T23:49Z The App Store's service landed today as io.rouge.Apps, against this task's own form. It becomes com.rougeos.Apps with its next change, and answers the old name until the image's pin holds the framework's move. The account service's user-database name rides with T617's run. The Touch ID service has the right form already.
 - 2026-12-23T23:57Z The account service's user-database name is com.rougeos.Accounts, in a commit of its own on base/full-mark (a1e2f9a7f, not pushed). It runs with T617's accounts tests. Nothing else named it: no unit, tmpfiles line, allow list or name service setting
+- 2026-12-24T02:53Z The App Store's service answers com.rougeos.Apps, and its first name beside it until the framework has moved. Lands on main now.

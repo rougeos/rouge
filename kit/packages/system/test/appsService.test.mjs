@@ -1,10 +1,11 @@
 // The apps service's answers as an app reads them (src/appsService.ts): the examples of the
 // service's page, what is left out with its reason, and what a later service may add, over the
-// socket of the package's fake; then the readers against the service's own interface file, so that a
-// field, a word or an error that changes there is seen here. Run with Node's type stripping.
+// socket of the package's fake; then the readers against the service's own interface file and the
+// answers recorded from it, so that a field, a word or an error that changes there is seen here. Run
+// with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { appsService, appsServiceError } from "../src/appsService.ts";
 import { callService, followService } from "../src/serviceCall.ts";
 import { startFakeService, unreadableImage } from "../src/testing.ts";
@@ -274,20 +275,10 @@ test("a service that knows only the former name is asked by it, once, and its er
 // Against the interface file.
 //
 
-const NAMES = [appsService.list.service.interface, appsService.list.service.formerInterface];
-const FILE = NAMES.map((name) => new URL(`../../../../os/services/apps/${name}.varlink`, import.meta.url)).find((file) => existsSync(file));
+const SERVICE = new URL("../../../../os/", import.meta.url);
 
 test("the readers and the interface file name the same fields, words and errors", () => {
-  assert.ok(FILE, "the service's interface file has neither of its names");
-  const { name, types, methods, errors } = readInterface(readFileSync(FILE, "utf8"));
-  // Agreed for T1158 and read already: the reader works with a service from before it too. These lines
-  // go once the file has the two fields.
-  const { List: { answer: { fields: list } }, Look: { answer: { fields: look } } } = methods;
-  list.image_apps ??= { name: "string", above: "known, not-known" };
-  if (!look.can_missing) {
-    look.can = { optional: look.can, above: look.can.above };
-    look.can_missing = { optional: { name: "string" }, above: "not-known" };
-  }
+  const { name, types, methods, errors } = readInterface(readFileSync(new URL(`services/apps/${appsService.list.service.interface}.varlink`, SERVICE), "utf8"));
   const read = new Set(), declared = new Set();
 
   /** An answer of `type`, that notes in `read` each field looked at. `pick` chooses the word of the
@@ -348,4 +339,25 @@ test("the readers and the interface file name the same fields, words and errors"
     assert.deepEqual(Object.keys(methods[name].parameters.fields), parameters, `${name}'s parameters`);
   }
   for (const error of errors) assert.equal(appsServiceError(`${name}.${error}`), error);
+});
+
+test("the answers recorded from the service are read whole", () => {
+  const folder = new URL("tests/apps-service-answers/", SERVICE);
+  const files = readdirSync(folder).filter((file) => file.endsWith(".json"));
+  const asked = new Set();
+  for (const file of files) {
+    const method = appsService[file.match(/^[a-z]+/)[0]];
+    assert.ok(method, `${file}: of which method`);
+    asked.add(method);
+    for (const { parameters, error } of JSON.parse(readFileSync(new URL(file, folder), "utf8"))) {
+      if (error !== undefined) {
+        assert.equal(`${method.service.interface}.${appsServiceError(error)}`, error, file);
+        continue;
+      }
+      // Only what the service itself does not know is read as not known.
+      const isUnknown = JSON.stringify(parameters).includes('"not-known"');
+      assert.equal(JSON.stringify(method.read(parameters)).includes('"not-known"'), isUnknown, file);
+    }
+  }
+  assert.equal(asked.size, Object.keys(appsService).length, "a method without a recorded answer");
 });

@@ -5,7 +5,8 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-17
-updated: 2026-12-24T01:47Z
+updated: 2026-12-24T04:20Z
+blocked: waits for the seventh tree's landing
 parent: T034
 preview: page Icons as a 1x display shows them
 ---
@@ -208,3 +209,13 @@ Lean: 1
   - kit/t041-fit (74fc04048): one constant in the rule, with its reason; its tests; a check that every icon at 20 px is drawn as without the fit, byte for byte, light and dark; the documents, D068, Q91 and the plan say the same limit.
   - The first trial on the seventh tree stopped early, on two faults of the trial's own files: a renderer crate missing from its patch list, and a measuring page that breaks the component rules. Neither is on the landing branch. Types, the rule's tests and the plain tests passed there.
   - Running again, with the limit and a deliberate break of it.
+- 2026-12-24T02:08Z The branch's content holds on the seventh tree, with the patched renderer, on a hosted arm64 runner.
+  - The pictures' part whole: 1,179 checks pass, none fails. Types, the rule's tests and the plain tests of the components and the icons pass.
+  - Scale 1: 100 of 220 component pictures change with the fit. Scale 2: none.
+  - Every icon at 20 px is as before, byte for byte. With the limit taken out on purpose, the check fails, as it must.
+  - Since then KIT_ICON_FIT is the largest size that is fitted (0 for none, 16 unless set), so that one build shows 18 to 24 px both ways for T1131. It is on kit/t041-fit (0bb0b5034); a short run that compiles it is going.
+- 2026-12-24T02:15Z KIT_ICON_FIT as the largest size that is fitted compiles and does what it says, on a hosted runner.
+  - Not set, it is the same as 16. With 0, every icon is as before. With 24, the icons of 20 px are fitted too, and those of 12 to 16 px do not change.
+  - Left before it lands: the pin with the renderer's patch in the seventh tree, then one full run with x86_64 and the macOS module.
+- 2026-12-24T02:39Z Merged the seventh joint tree into kit/t041-fit: one conflict, in the list of changes for app authors, where both had an entry for today; both are kept. Nothing else of the branch changed. It still waits for the pin with the renderer's patch.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing

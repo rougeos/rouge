@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:31Z
+updated: 2026-12-24T02:26Z
 blocked: Building waits for T455, T972 and T1068, which change the same files, then for the coordinator's word. The bar's place beside or below a housing waits for the design round.
 waiting: the owner
 preview: canvas kit/t606-bar: Menu bar: with a camera housing (try)
@@ -73,3 +73,4 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
 - 2026-12-23T23:31Z The OS coordinator's answer on the capture monitor, which is decided and not built (T114): both points go into its design
   - For each capture it passes on what the device's own file says: kernel, none, no such file or not read; and again when it changes.
   - For a device made by software it names the real devices that the media service's graph shows at that moment. Where a program breaks that chain the answer is 'not known', and then ours is drawn, as the page has it.
+- 2026-12-24T02:26Z The page is on main in afaaf9582.

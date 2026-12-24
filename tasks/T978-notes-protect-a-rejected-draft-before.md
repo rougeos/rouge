@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:59Z
+updated: 2026-12-24T03:32Z
 blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 parent: T496
 ---
@@ -37,3 +37,4 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 - 2026-12-23T18:59Z Signed a071969910428671bc5d5c8908e8f9a8c2d54474 locally on kit/t978-notes-quit after Apps review. Confirmed the signature header, parent 6dd77e8ca and exact committed patch 0fdedf324fc105df4782ab425ce76e9b57b2ad684f97642f748cb9b8c56e9882. No push.
   - T496 must use one stable reporter, keep a dirty editor mounted, handle a missed registration and separately protect Close for a window that is not the last. The app and preview still have no active gate. Forced exit remains outside this protection.
 - 2026-12-23T18:59Z blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
+- 2026-12-24T03:32Z T1202 checked a real capacity failure. The reporter received only the count on all nine failed updates. The latest edits survived, a stale Retry did nothing and one current Retry per draft saved it. Keep one stable reporter on the live window and preserve the editor while recovery is possible.

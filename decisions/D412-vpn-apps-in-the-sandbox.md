@@ -1,6 +1,6 @@
 ---
 id: D412
-title: VPN apps run as sandboxed apps, through an interface of the system
+title: VPN apps such as Tailscale run as sandboxed apps, through an interface of the system
 status: decided
 date: 2026-12-23
 decided_by: owner
@@ -13,7 +13,7 @@ specs:
   - specs/03-app-model.md
 ---
 
-# D412: VPN apps run as sandboxed apps, through an interface of the system
+# D412: VPN apps such as Tailscale run as sandboxed apps, through an interface of the system
 
 Tailscale and other VPNs work on Rouge as ordinary Flatpak apps. They reach the network through a special interface of the system, in the manner of iOS. No program of theirs is installed outside the sandbox.
 

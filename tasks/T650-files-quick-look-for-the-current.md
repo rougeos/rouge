@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:20Z
+updated: 2026-12-24T03:45Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-compare: Quick Look Inset; Quick Look
@@ -272,3 +272,13 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-24T01:07Z preview: canvas kit/t650-compare: Quick Look Inset; Quick Look
 - 2026-12-24T02:20Z T1174 used a real file queue and generated images in an arm64 controller trial. If a readable folder stops listing the selected file after a move, dismiss the preview for that selection. Keeping the panel requested showed a different picture when its name returned. Discarding the request left it closed.
   - An atomic replacement with no observed gap still refreshed the picture. A missing folder and a deliberately hidden row are separate cases. Check these transitions when connecting the live window. The comparison in iteration 8 is unchanged.
+- 2026-12-24T02:34Z T1180. The Kit comparison pictures for T1047 now show the outer shadow around the shared Quick Look panel. Title, image and rounded clipping are intact. This evidence is for the Kit example on Linux.
+  - The T650 design uses a separate shadow and clipping frame. It also has a layout choice and passes the displayed picture to Open. Preserve those behaviors during integration. The review left the preview unchanged.
+- 2026-12-24T02:45Z Follow-up to T1180. The comparison declares an Open callback with the displayed picture, but its current shared panel has only Close. The callback never runs in this sample. The main panel uses a different Open signature.
+  - T1189 will test the handoff with a recording launcher. No control is being added to the comparison.
+- 2026-12-24T02:53Z T1189. During two rapid steps the panel can still show the first picture while the last row is selected. Launching the selection reached that last row. A controller tied to the visible picture’s ID retained the exact byte name of the first. A late thumbnail changed the item object without changing its ID.
+  - If Open stays, ask Kit T102 for the displayed ID and its lifetime. The comparison still has only Close. No visible control or registered preview changed.
+- 2026-12-24T02:54Z Kit T102 agrees that if Open stays, the panel should report the displayed ID, say when it retires and deliver it on Open. T1191 covers bringing the viewer forward. A file can still be replaced after submission.
+- 2026-12-24T03:10Z If Open stays, it needs both the currently displayed item from T102 and the handling of later input in T1198. A check that the file still matches can finish after the person starts typing in another Files window.
+- 2026-12-24T03:45Z T1204 found that Kit can retain an image it decodes itself. Files supplies decoded pixels. Keep the previous picture and its name together in the comparison until the next result arrives.
+  - The integration branch still switches immediately by item. T1189 covers the identity needed by Open if that button stays.

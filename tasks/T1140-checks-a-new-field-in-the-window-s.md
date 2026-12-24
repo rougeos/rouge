@@ -5,7 +5,8 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:40Z
+updated: 2026-12-24T04:19Z
+blocked: Work finished and accepted. Waits for the joint tree's run and its landing by the coordinator; the run is also the first to have the new test in the workflow's unit job.
 ---
 
 ## Goal
@@ -45,3 +46,5 @@ The check is in `kit/apps/tasks/test/behaviour.py`.
   - Not seen in the workflow itself: the new test runs there with the unit job's npm test, on the joint tree's next run.
 - 2026-12-24T01:40Z checked: A change that adds a field to the window's report is told so by a check that answers within the unit tests' time, not at the end of the behavior shards
 - 2026-12-24T01:40Z checked: The Tasks app's check judges what the title bar's request changes in that report, and still fails when the request changes anything else
+- 2026-12-24T02:39Z Accepted by the coordinator and in the joint tree (d2bd2d65c), unchanged; its four checks pass there.
+- 2026-12-24T04:19Z blocked: Work finished and accepted. Waits for the joint tree's run and its landing by the coordinator; the run is also the first to have the new test in the workflow's unit job.

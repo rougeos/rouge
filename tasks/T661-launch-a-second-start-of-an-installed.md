@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:22Z
+updated: 2026-12-24T02:26Z
 blocked: the next desktop pin in the image: then the second start is tried on the test PC
 ---
 
@@ -171,3 +171,4 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - The whole answer judged: 18 PASS, 0 FAIL. The old 240 characters, on the same bus: 16 PASS, 2 FAIL (root-stalls and stuck-cap).
   - The whole part on a new bus: 194 PASS, 0 FAIL. Main has three checks more, which came after this branch began.
   - Two runs before it checked nothing, by faults of the job's script, and count for nothing (51460255901 and 51460473134).
+- 2026-12-24T02:26Z The launch checks judge a whole answer and say where they stand, on main in b80e832b8. Left: a second start on an image.

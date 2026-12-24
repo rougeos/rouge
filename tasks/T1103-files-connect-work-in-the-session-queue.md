@@ -1,12 +1,11 @@
 ---
 id: T1103
 title: Files — Connect work in the session queue to Kit before starting transfers
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
-blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+updated: 2026-12-24T03:02Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ This prepares the existing nonvisual session for T856. Keep transfer commands, t
 
 - [x] Exercise real Files startup with the host boundary controlled. Reproduce the previous problem, then show that host refusal before closing leaves source and destination intact, including a move. Confirm a later accepted job and summary clearing in a live session.
 - [x] Check closing the last browser, a repeated Quit request, Cancel, Finish and Stop through the session queue. Preserve committed outcomes and never expose paths in the summary. Review the integration and verify affected checks, types and structure.
-- [ ] Verify the signed change with Kit on both Linux targets and land it. Record the limits of the controlled host test separately from the native presentation in T856.
+- [x] Verify the signed change with Kit on both Linux targets and land it. Record the limits of the controlled host test separately from the native presentation in T856.
 
 ## Log
 
@@ -65,3 +64,14 @@ This prepares the existing nonvisual session for T856. Keep transfer commands, t
 - 2026-12-24T02:25Z blocked: Awaiting x86_64 in run 51486420154 on 584242e90. All arm64 checks have passed.
 - 2026-12-24T02:26Z Kit landed bb303d555 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
 - 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T02:57Z At 02:57 UTC the x86_64 build, conformance and groups one, three and four had passed. Group two and unit pictures were still running. Asked Kit once for the final counts at the deadline.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z checked: Verify the signed change with Kit on both Linux targets and land it. Record the limits of the controlled host test separately from the native presentation in T856.
+- 2026-12-24T03:02Z done
+
+## Result
+
+Files asks Kit to register work before starting a transfer. A refusal leaves the files intact. The host was controlled in the tests. T856 retains native presentation and T859 retains installed shutdown. Landed at bb303d555.
+
+Both Linux suites passed. Kit landed the change before the x86_64 result.

@@ -1,11 +1,11 @@
 ---
 id: T1080
 title: macOS: a check that a registered font is in memory once
-status: in-progress
+status: done
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:08Z
+updated: 2026-12-24T03:29Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ It lands after the tree that carries T653's repair. The kit coordinator asked fo
 ## Done when
 
 - [x] On macOS 27 the check is green with the repaired reading of a font and red with the one before, with the same module otherwise
-- [ ] It runs in the macOS 27 job, decides no run, and its time is written in kit/docs/ci.md
+- [x] It runs in the macOS 27 job, decides no run, and its time is written in kit/docs/ci.md
 
 ## Log
 
@@ -35,3 +35,12 @@ It lands after the tree that carries T653's repair. The kit coordinator asked fo
   - Both macOS jobs on the merged state (51459814691): macOS 15 122 PASS, no FAIL; macOS 27 122 PASS and 2 FAIL, first-size.first.document and .big: the first frame shows the loading state.
   - Starts were 3 to 8 times slower there than in the two runs before the merge. Whether that is the runner or the fifth tree is being measured: both states in turn on the same runners.
 - 2026-12-24T01:08Z Waits for the sixth tree (kit/ci-three, e7891e37b, is in it): its first run on `main` is read for this task then. Not on `main` at 01:08Z.
+- 2026-12-24T02:10Z Still waits for the sixth tree. Its third run, 51486420154, began at 01:53Z on the head that is to land.
+- 2026-12-24T02:26Z On main in 262c41f82.
+- 2026-12-24T02:55Z It ran in the macOS 27 job of main's run 51491335384 and passed: 1.0 times the font's size, in 20 s. The job decides no run. The time is in kit/docs/ci.md on kit/t1127-shards.
+- 2026-12-24T02:55Z checked: It runs in the macOS 27 job, decides no run, and its time is written in kit/docs/ci.md
+- 2026-12-24T03:29Z done
+
+## Result
+
+On macOS 27, a font registered from its file is in memory once: checked in that job, and seen red with the reading from before the repair.

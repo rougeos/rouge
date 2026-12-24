@@ -1,0 +1,765 @@
+// SPDX-License-Identifier: MIT
+//! Unified Stage 1 Signal-Path Speaker Protection Engine (`T600`).
+//!
+//! Single-loop state machine (`run_signal_path_service`) with zero separate heartbeat
+//! threads and zero heap allocations in the active audio loop. Enforces `P1`–`P5`,
+//! `F1`–`F9`, and G2 `R1`–`R11` identically across Linux ALSA and deterministic mock tests.
+
+use std::fmt;
+
+use crate::limiter::{ProcessedBlock, SpeakerLimiter, SILENCE_THRESHOLD_LSB};
+use crate::profiles::SignalPathProfile;
+
+const DRIFT_TRIM_INTERVAL_NS: u64 = 200_000_000;
+const DRIFT_DEADBAND_FRAMES: u64 = 128;
+const MAX_BLOCK_AGE_CAP_NS: u64 = 25_000_000;
+const ROUTE_REFUSAL_BACKOFF_MS: u32 = 1_000;
+pub const RATE_SHIFT_BASE: i64 = 100_000;
+pub const RATE_SHIFT_UNIT_PPM: i32 = 10;
+pub const MAX_RATE_SHIFT_PPM: i32 = 200;
+pub const MAX_CONSECUTIVE_XRUNS: u32 = 5;
+pub const STEADY_STEPS_TO_CLEAR_XRUN: u32 = 12;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeaseWriteError {
+    /// Kernel returned `-EBUSY` (`spk_route_moved` or active route conflict).
+    RouteMoved,
+    /// Kernel returned `-ETIMEDOUT` (active lease lapsed before renewal).
+    TimedOut,
+    /// Interrupted by stop request (`SIGTERM`/`SIGINT`).
+    Interrupted,
+    /// Unrecoverable or unexpected control write error.
+    Io(String),
+}
+
+impl fmt::Display for LeaseWriteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LeaseWriteError::RouteMoved => f.write_str("speaker route moved (-EBUSY)"),
+            LeaseWriteError::TimedOut => {
+                f.write_str("speaker protection lease timed out (-ETIMEDOUT)")
+            }
+            LeaseWriteError::Interrupted => f.write_str("lease write interrupted by stop"),
+            LeaseWriteError::Io(m) => f.write_str(m),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PcmReadError {
+    /// Loopback playback client went inactive (`PCM Slave Active == 0`).
+    Inactive,
+    /// Loopback capture xrun (`-EPIPE`); recover with prepare + start.
+    Overrun,
+    /// System suspended (`-ESTRPIPE`); drop & recover with prepare + start (never RESUME).
+    Suspended,
+    /// Bounded wait genuinely timed out without a full period arriving.
+    Timeout,
+    /// Interrupted by stop request.
+    Interrupted,
+    /// Short/invalid read, control hangup/error, or unrecoverable I/O error.
+    Io(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PcmWriteError {
+    /// Hardware playback underrun (`-EPIPE`).
+    Underrun,
+    /// Hardware playback suspended (`-ESTRPIPE`).
+    Suspended,
+    /// Fewer than `period_frames` frames were accepted (stream already dropped).
+    ShortWrite { written: usize, expected: usize },
+    /// Bounded wait timed out before any frames were accepted (stream already dropped).
+    TimedOut,
+    /// Interrupted by stop request.
+    Interrupted,
+    /// Unrecoverable I/O error (ends the service non-zero).
+    Io(String),
+}
+
+impl fmt::Display for PcmWriteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PcmWriteError::Underrun => f.write_str("hardware PCM underrun (-EPIPE)"),
+            PcmWriteError::Suspended => f.write_str("hardware PCM suspended (-ESTRPIPE)"),
+            PcmWriteError::ShortWrite { written, expected } => {
+                write!(f, "hardware PCM short write ({written}/{expected} frames)")
+            }
+            PcmWriteError::TimedOut => f.write_str("hardware PCM write timed out"),
+            PcmWriteError::Interrupted => f.write_str("hardware PCM write interrupted"),
+            PcmWriteError::Io(m) => f.write_str(m),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitOutcome {
+    /// Loopback control event, activity wakeup, or elapsed timer.
+    Wakeup,
+    /// Stop requested (`SIGTERM`/`SIGINT`).
+    StopRequested,
+}
+
+/// Live hardware playback PCM state and queued delay (`F5`, `P2`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HwPlaybackStatus {
+    pub is_running: bool,
+    pub delay_frames: i64,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct EngineStats {
+    pub grants: u64,
+    pub renewals: u64,
+    pub blocks_processed: u64,
+    pub underrun_count: u64,
+    pub route_retries: u64,
+    pub lease_lapses: u64,
+    pub silence_releases: u64,
+    pub sleep_releases: u64,
+}
+
+/// Hardware & loopback backend seam for the signal-path speaker protection engine.
+pub trait SignalPathBackend {
+    fn stop_requested(&self) -> bool;
+    fn now_boottime_ns(&self) -> Result<u64, String>;
+
+    /// Returns `true` when loopback playback client is active (`"PCM Slave Active" != 0`).
+    fn is_loopback_active(&mut self) -> Result<bool, String>;
+
+    /// Sleep in `poll(2)` on loopback `controlC<L>` until active/event or stop requested.
+    fn wait_for_active_or_stop(&mut self) -> Result<WaitOutcome, String>;
+
+    /// Stop-responsive wait for `ms` milliseconds (`R8` route refusal throttle).
+    fn sleep_stoppable_ms(&mut self, ms: u32) -> Result<WaitOutcome, String>;
+
+    /// Prepare AND start loopback capture PCM (`PREPARE` + `START`, `P1`).
+    fn prepare_and_start_loopback_capture(&mut self) -> Result<(), String>;
+
+    /// Drop loopback capture PCM (discards buffered audio; keeps `cable->valid` locked).
+    fn drop_loopback_capture(&mut self) -> Result<(), String>;
+
+    /// Read one period (`period_frames * channels` `i32` samples) from loopback capture.
+    fn read_loopback_period(&mut self, buf: &mut [i32]) -> Result<(), PcmReadError>;
+
+    /// Read `"Speaker Protection Sleeps"` (`u32`) to detect system suspend/resume (`F9`).
+    fn read_sleep_count(&mut self) -> Result<u32, String>;
+
+    /// Ensure `route_control == route_value` (`"Secondary"`) and verify by readback.
+    fn verify_and_ensure_route(&mut self) -> Result<(), String>;
+
+    /// Write `lease_ms` (`> 0`) to `lease_control` (`"Speaker Protection"`).
+    fn grant_or_renew_lease(&mut self, lease_ms: u32) -> Result<(), LeaseWriteError>;
+
+    /// Write `0` to `lease_control` (`"Speaker Protection"`), revoking immediately.
+    fn revoke_lease(&mut self) -> Result<(), String>;
+
+    /// Prepare hardware playback PCM (`SNDRV_PCM_IOCTL_PREPARE`).
+    fn prepare_hw_playback(&mut self) -> Result<(), String>;
+
+    /// Immediately halt hardware playback PCM (`SNDRV_PCM_IOCTL_DROP`).
+    fn drop_hw_playback(&mut self) -> Result<(), String>;
+
+    /// Write one period (`period_frames * channels` `i32` samples) to hardware playback
+    /// before `block_deadline_ns` (`CLOCK_BOOTTIME`).
+    fn write_hw_period(&mut self, buf: &[i32], block_deadline_ns: u64) -> Result<(), PcmWriteError>;
+
+    /// Query live hardware playback state (`RUNNING`) and queued delay in frames (`F5`, `P2`).
+    fn hw_playback_status(&mut self) -> Result<HwPlaybackStatus, String>;
+
+    /// Adjust loopback `PCM Rate Shift 100000` by `ppm` (strictly `±200 ppm` -> `99980..=100020`).
+    fn set_rate_shift_ppm(&mut self, ppm: i32) -> Result<(), String>;
+}
+
+/// Compute bounded `±200 ppm` desired loopback speed change from hardware playback delay
+/// measured right BEFORE a write (aiming at `target_delay_frames` = midpoint of hw buffer).
+#[must_use]
+pub fn compute_rate_shift_ppm(hw_delay_frames: i64, target_delay_frames: i64) -> i32 {
+    let err = target_delay_frames.saturating_sub(hw_delay_frames);
+    if err.unsigned_abs() <= DRIFT_DEADBAND_FRAMES {
+        return 0;
+    }
+    (err / 2).clamp(i64::from(-MAX_RATE_SHIFT_PPM), i64::from(MAX_RATE_SHIFT_PPM)) as i32
+}
+
+/// Convert desired loopback speed change in `ppm` (`±200`) to Linux `sound/drivers/aloop.c`
+/// `"PCM Rate Shift 100000"` units (`NO_PITCH = 100_000`, 1 unit = 10 ppm, `99_980..=100_020`).
+/// Values below `100_000` run faster (`+ppm`); values above `100_000` run slower (`-ppm`).
+#[must_use]
+pub fn ppm_to_rate_shift_raw(ppm: i32) -> i64 {
+    let units = ppm.clamp(-MAX_RATE_SHIFT_PPM, MAX_RATE_SHIFT_PPM) / RATE_SHIFT_UNIT_PPM;
+    RATE_SHIFT_BASE - i64::from(units)
+}
+
+/// R1: Fail-closed freshness check anchored to the block's single capture timestamp.
+/// Rejects both stale blocks (`age > max_age_ns`) and backward clock anomalies (`now < t_capture`).
+#[inline]
+fn block_is_fresh(t_capture_ns: u64, now_ns: u64, max_age_ns: u64) -> bool {
+    matches!(now_ns.checked_sub(t_capture_ns), Some(age) if age <= max_age_ns)
+}
+
+struct EngineState {
+    granted: bool,
+    last_grant_ns: u64,
+    last_trim_ns: u64,
+    last_rate_shift_raw: i64,
+    grant_sleeps: Option<u32>,
+    last_sleep_count: Option<u32>,
+    loopback_running: bool,
+    route_refused: bool,
+    consecutive_xruns: u32,
+    steady_steps: u32,
+    stats: EngineStats,
+}
+
+impl EngineState {
+    fn new(initial_sleeps: u32) -> Self {
+        Self {
+            granted: false,
+            last_grant_ns: 0,
+            last_trim_ns: 0,
+            last_rate_shift_raw: RATE_SHIFT_BASE,
+            grant_sleeps: None,
+            last_sleep_count: Some(initial_sleeps),
+            // T5: open() only runs PREPARE (locking cable format); loop starts capture when active.
+            loopback_running: false,
+            route_refused: false,
+            consecutive_xruns: 0,
+            steady_steps: 0,
+            stats: EngineStats::default(),
+        }
+    }
+
+    /// Unified fail-safe release (`F1`, `F2`, `F6`, `R2`, `R8`): revokes lease (`write 0`) and
+    /// drops `hw_pcm` FIRST; drops loopback capture on every non-silence release (`R2`); updates
+    /// `last_rate_shift_raw` cache ONLY when `set_rate_shift_ppm(0)` succeeds (`R8`).
+    fn release_lease_and_drop<B: SignalPathBackend>(
+        &mut self,
+        backend: &mut B,
+        limiter: &mut SpeakerLimiter,
+        drop_capture: bool,
+    ) -> Result<(), String> {
+        let mut revoke_err = None;
+        if self.granted {
+            match backend.revoke_lease() {
+                Ok(()) => self.granted = false,
+                Err(e) => revoke_err = Some(e),
+            }
+            let _ = backend.drop_hw_playback();
+            self.last_grant_ns = 0;
+            self.last_trim_ns = 0;
+            self.grant_sleeps = None;
+            self.steady_steps = 0;
+            if self.last_rate_shift_raw != RATE_SHIFT_BASE
+                && backend.set_rate_shift_ppm(0).is_ok()
+            {
+                self.last_rate_shift_raw = RATE_SHIFT_BASE;
+            }
+        }
+        if drop_capture && self.loopback_running {
+            let _ = backend.drop_loopback_capture();
+            self.loopback_running = false;
+        }
+        limiter.reset_state();
+        match revoke_err {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+
+    /// R3: Count a stall/xrun/timeout; exits `Err` once `MAX_CONSECUTIVE_XRUNS` is reached.
+    fn record_stall(&mut self, context: &str) -> Result<(), String> {
+        self.steady_steps = 0;
+        self.consecutive_xruns = self.consecutive_xruns.saturating_add(1);
+        if self.consecutive_xruns >= MAX_CONSECUTIVE_XRUNS {
+            return Err(format!(
+                "exceeded {MAX_CONSECUTIVE_XRUNS} consecutive audio stalls ({context})"
+            ));
+        }
+        Ok(())
+    }
+
+    /// R3: Clear stall counter after sustained healthy writes or silent reads.
+    fn record_healthy_step(&mut self) {
+        self.steady_steps = self.steady_steps.saturating_add(1);
+        if self.steady_steps >= STEADY_STEPS_TO_CLEAR_XRUN {
+            self.consecutive_xruns = 0;
+        }
+    }
+
+    /// R3: Clear stall counter immediately when source goes inactive.
+    fn clear_stalls(&mut self) {
+        self.consecutive_xruns = 0;
+        self.steady_steps = 0;
+    }
+
+    /// R3: Check whether a `-ESTRPIPE` reflects a system sleep (does NOT count as a stall).
+    fn check_system_sleep<B: SignalPathBackend>(&mut self, backend: &mut B) -> Result<bool, String> {
+        let sleeps = backend.read_sleep_count()?;
+        if self.last_sleep_count != Some(sleeps) {
+            self.last_sleep_count = Some(sleeps);
+            self.stats.sleep_releases = self.stats.sleep_releases.saturating_add(1);
+            return Ok(true);
+        }
+        Ok(false)
+    }
+}
+
+fn block_is_silent(samples: &[i32]) -> bool {
+    samples
+        .iter()
+        .all(|&s| s.unsigned_abs() <= SILENCE_THRESHOLD_LSB)
+}
+
+/// Run the single-loop signal-path speaker protection engine until stop or unrecoverable error.
+///
+/// Guarantees via the outer wrapper (`F6`) that NO error path can return with a held lease or
+/// running hardware PCM, and returns `Ok` when `SIGTERM` interrupted an ioctl cleanly (`R10`).
+pub fn run_signal_path_service<B: SignalPathBackend>(
+    profile: &SignalPathProfile,
+    backend: &mut B,
+) -> Result<EngineStats, String> {
+    profile.validate()?;
+    let limiter_cfg = profile.to_limiter_config().map_err(|e| e.to_string())?;
+    let mut limiter = SpeakerLimiter::new(limiter_cfg).map_err(|e| e.to_string())?;
+
+    // Safe floor at startup before entering idle/active loop.
+    backend.revoke_lease()?;
+    let _ = backend.drop_hw_playback();
+    let _ = backend.set_rate_shift_ppm(0);
+    let initial_sleeps = match backend.read_sleep_count() {
+        Ok(s) => s,
+        Err(_) if backend.stop_requested() => return Ok(EngineStats::default()),
+        Err(e) => return Err(e),
+    };
+    let mut st = EngineState::new(initial_sleeps);
+
+    let loop_res = run_signal_path_loop(profile, backend, &mut limiter, &mut st);
+    let teardown_res = st.release_lease_and_drop(backend, &mut limiter, true);
+
+    match (loop_res, teardown_res) {
+        (Ok(()), Ok(())) => Ok(st.stats),
+        // R10: Clean SIGTERM/SIGINT mid-ioctl ends with success once teardown succeeded.
+        (Err(_), Ok(())) if backend.stop_requested() => Ok(st.stats),
+        (Ok(()), Err(t)) => Err(format!("teardown revoke failed: {t}")),
+        (Err(e), Ok(())) => Err(e),
+        (Err(e), Err(t)) => Err(format!("{e}; teardown revoke failed: {t}")),
+    }
+}
+
+fn run_signal_path_loop<B: SignalPathBackend>(
+    profile: &SignalPathProfile,
+    backend: &mut B,
+    limiter: &mut SpeakerLimiter,
+    st: &mut EngineState,
+) -> Result<(), String> {
+    let block_samples = profile.limiter.period_frames.saturating_mul(profile.limiter.channels);
+    let target_delay_frames =
+        (profile.limiter.hw_buffer_frames / 2).max(profile.limiter.period_frames) as i64;
+    let prefill_periods =
+        (profile.limiter.hw_buffer_frames / (2 * profile.limiter.period_frames)).max(1);
+    let lease_ms = profile.kernel_guard.lease_ms;
+    let refresh_interval_ns = u64::from(profile.kernel_guard.refresh_interval_ms)
+        .saturating_mul(1_000_000);
+    let hw_buf_ns = (profile.limiter.hw_buffer_frames as u64)
+        .saturating_mul(1_000_000_000)
+        / u64::from(profile.limiter.sample_rate_hz);
+    let max_block_age_ns = hw_buf_ns.min(MAX_BLOCK_AGE_CAP_NS);
+
+    let mut in_buf = vec![0i32; block_samples];
+    let mut out_buf = vec![0i32; block_samples];
+    let zero_buf = vec![0i32; block_samples];
+
+    loop {
+        if backend.stop_requested() {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            return Ok(());
+        }
+
+        if !backend.is_loopback_active()? {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            st.clear_stalls();
+            st.route_refused = false;
+            match backend.wait_for_active_or_stop()? {
+                WaitOutcome::StopRequested => return Ok(()),
+                WaitOutcome::Wakeup => continue,
+            }
+        }
+
+        if !st.loopback_running {
+            backend.prepare_and_start_loopback_capture()?;
+            st.loopback_running = true;
+        }
+
+        match backend.read_loopback_period(&mut in_buf) {
+            Ok(()) => {}
+            Err(PcmReadError::Inactive) => {
+                st.release_lease_and_drop(backend, limiter, true)?;
+                st.clear_stalls();
+                st.route_refused = false;
+                continue;
+            }
+            Err(PcmReadError::Overrun) => {
+                st.release_lease_and_drop(backend, limiter, true)?;
+                eprintln!("rouge-audio-dsp: loopback overrun; released lease and restarting capture");
+                st.record_stall("loopback overrun")?;
+                continue;
+            }
+            Err(PcmReadError::Suspended) => {
+                st.release_lease_and_drop(backend, limiter, true)?;
+                if st.check_system_sleep(backend)? {
+                    eprintln!("rouge-audio-dsp: loopback suspended on system sleep; released lease");
+                } else {
+                    eprintln!("rouge-audio-dsp: loopback suspended; released lease");
+                    st.record_stall("loopback suspended")?;
+                }
+                continue;
+            }
+            Err(PcmReadError::Timeout) => {
+                let was_granted = st.granted;
+                st.release_lease_and_drop(backend, limiter, true)?;
+                if was_granted {
+                    eprintln!("rouge-audio-dsp: loopback read timeout while granted; released lease");
+                }
+                if backend.is_loopback_active()? {
+                    st.record_stall("loopback read timeout")?;
+                } else {
+                    st.clear_stalls();
+                }
+                continue;
+            }
+            Err(PcmReadError::Interrupted) => {
+                st.release_lease_and_drop(backend, limiter, true)?;
+                if backend.stop_requested() {
+                    return Ok(());
+                }
+                continue;
+            }
+            Err(PcmReadError::Io(msg)) => {
+                return Err(format!("loopback capture read failed: {msg}"));
+            }
+        }
+
+        // R1: Single capture timestamp for this block; EVERY freshness check uses this value.
+        let t_capture_ns = backend.now_boottime_ns()?;
+        let block_deadline_ns = t_capture_ns.saturating_add(max_block_age_ns);
+
+        if backend.stop_requested() {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            return Ok(());
+        }
+
+        if !backend.is_loopback_active()? {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            st.clear_stalls();
+            st.route_refused = false;
+            continue;
+        }
+
+        // Do not grant a lease for digital silence while ungranted (`R3`: counts as healthy read).
+        if !st.granted && block_is_silent(&in_buf) {
+            st.record_healthy_step();
+            continue;
+        }
+
+        let starting_new_grant = !st.granted;
+        if starting_new_grant {
+            limiter.reset_state();
+        }
+
+        let block: ProcessedBlock = limiter
+            .process_block(&in_buf, &mut out_buf)
+            .map_err(|e| format!("limiter processing failed: {e}"))?;
+        st.stats.blocks_processed = st.stats.blocks_processed.saturating_add(1);
+
+        if block.should_release_for_silence() {
+            st.stats.silence_releases = st.stats.silence_releases.saturating_add(1);
+            // Normal idle silence release: keep capture running (`R2`) and count healthy (`R3`).
+            st.release_lease_and_drop(backend, limiter, false)?;
+            st.record_healthy_step();
+            continue;
+        }
+
+        // R1: Freshness check before grant or drift trim.
+        let now = backend.now_boottime_ns()?;
+        if !block_is_fresh(t_capture_ns, now, max_block_age_ns) {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            eprintln!(
+                "rouge-audio-dsp: stale block before grant/write; released lease and restarting capture"
+            );
+            st.record_stall("stale block before grant/write")?;
+            continue;
+        }
+
+        if starting_new_grant {
+            match acquire_new_grant(backend, lease_ms, t_capture_ns, max_block_age_ns, st)? {
+                GrantOutcome::Granted => {}
+                GrantOutcome::Stale => {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    eprintln!(
+                        "rouge-audio-dsp: stale block before lease grant; released lease and restarting capture"
+                    );
+                    st.record_stall("stale block before lease grant")?;
+                    continue;
+                }
+                GrantOutcome::Retry => {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    continue;
+                }
+                GrantOutcome::RouteRefused => {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    if !st.route_refused {
+                        st.route_refused = true;
+                        eprintln!(
+                            "rouge-audio-dsp: speaker route refused (-EBUSY); waiting 1 s before retry"
+                        );
+                    }
+                    if backend.sleep_stoppable_ms(ROUTE_REFUSAL_BACKOFF_MS)?
+                        == WaitOutcome::StopRequested
+                    {
+                        return Ok(());
+                    }
+                    continue;
+                }
+            }
+            let mut prefill_aborted = false;
+            for _ in 0..prefill_periods {
+                if backend.stop_requested() {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    return Ok(());
+                }
+                // R1: Freshness check before EVERY prefill write.
+                let now_pre = backend.now_boottime_ns()?;
+                if !block_is_fresh(t_capture_ns, now_pre, max_block_age_ns) {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    eprintln!(
+                        "rouge-audio-dsp: stale block during prefill; released lease and restarting capture"
+                    );
+                    st.record_stall("stale block during prefill")?;
+                    prefill_aborted = true;
+                    break;
+                }
+                if let Err(err) = backend.write_hw_period(&zero_buf, block_deadline_ns) {
+                    match handle_hw_write_error(err, backend, limiter, st)? {
+                        WriteRecovery::Stop => return Ok(()),
+                        WriteRecovery::Continue => {
+                            prefill_aborted = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if prefill_aborted {
+                continue;
+            }
+        } else if now.saturating_sub(st.last_trim_ns) >= DRIFT_TRIM_INTERVAL_NS {
+            st.last_trim_ns = now;
+            let status = backend.hw_playback_status()?;
+            let ppm = compute_rate_shift_ppm(status.delay_frames, target_delay_frames);
+            let raw = ppm_to_rate_shift_raw(ppm);
+            if raw != st.last_rate_shift_raw {
+                backend.set_rate_shift_ppm(ppm)?;
+                st.last_rate_shift_raw = raw;
+            }
+        }
+
+        if backend.stop_requested() {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            return Ok(());
+        }
+        // R1: Freshness check right before writing the processed block to the speaker.
+        let now_wr = backend.now_boottime_ns()?;
+        if !block_is_fresh(t_capture_ns, now_wr, max_block_age_ns) {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            eprintln!(
+                "rouge-audio-dsp: stale block before speaker write; released lease and restarting capture"
+            );
+            st.record_stall("stale block before speaker write")?;
+            continue;
+        }
+
+        match backend.write_hw_period(&out_buf, block_deadline_ns) {
+            Ok(()) => st.record_healthy_step(),
+            Err(err) => match handle_hw_write_error(err, backend, limiter, st)? {
+                WriteRecovery::Stop => return Ok(()),
+                WriteRecovery::Continue => continue,
+            },
+        }
+
+        // Conditional lease renewal (`R1`, `F5`, `F9`): read sleep_count and hw_playback_status,
+        // THEN read `now_renew` AFTER both and verify `now_renew - t_capture_ns <= max_block_age_ns`.
+        let now_after = backend.now_boottime_ns()?;
+        if st.granted && now_after.saturating_sub(st.last_grant_ns) >= refresh_interval_ns {
+            let sleeps = backend.read_sleep_count()?;
+            if Some(sleeps) != st.grant_sleeps {
+                st.last_sleep_count = Some(sleeps);
+                st.stats.sleep_releases = st.stats.sleep_releases.saturating_add(1);
+                st.release_lease_and_drop(backend, limiter, true)?;
+                eprintln!(
+                    "rouge-audio-dsp: system sleep counter changed ({:?} -> {sleeps}); released lease",
+                    st.grant_sleeps
+                );
+                continue;
+            }
+
+            let status = backend.hw_playback_status()?;
+            if !status.is_running || status.delay_frames <= 0 {
+                st.release_lease_and_drop(backend, limiter, true)?;
+                eprintln!(
+                    "rouge-audio-dsp: refusing renewal on non-running/empty hw PCM (running={} delay={})",
+                    status.is_running, status.delay_frames
+                );
+                st.record_stall("hw PCM not running or empty at renewal")?;
+                continue;
+            }
+
+            if backend.stop_requested() {
+                st.release_lease_and_drop(backend, limiter, true)?;
+                return Ok(());
+            }
+
+            let now_renew = backend.now_boottime_ns()?;
+            if !block_is_fresh(t_capture_ns, now_renew, max_block_age_ns) {
+                st.release_lease_and_drop(backend, limiter, true)?;
+                eprintln!("rouge-audio-dsp: refusing renewal on stale block; released lease");
+                st.record_stall("stale block at renewal")?;
+                continue;
+            }
+
+            match backend.grant_or_renew_lease(lease_ms) {
+                Ok(()) => {
+                    st.last_grant_ns = now_renew;
+                    st.stats.renewals = st.stats.renewals.saturating_add(1);
+                }
+                Err(LeaseWriteError::TimedOut) => {
+                    st.stats.lease_lapses = st.stats.lease_lapses.saturating_add(1);
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    eprintln!(
+                        "rouge-audio-dsp: speaker protection lease lapsed (-ETIMEDOUT); dropped hw PCM (lapses={})",
+                        st.stats.lease_lapses
+                    );
+                    continue;
+                }
+                Err(LeaseWriteError::RouteMoved) => {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    eprintln!(
+                        "rouge-audio-dsp: route conflict (-EBUSY) during renewal; released lease"
+                    );
+                    st.record_stall("route conflict (-EBUSY) during renewal")?;
+                    continue;
+                }
+                Err(LeaseWriteError::Interrupted) => {
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    if backend.stop_requested() {
+                        return Ok(());
+                    }
+                    continue;
+                }
+                Err(LeaseWriteError::Io(msg)) => {
+                    return Err(format!("lease renewal failed: {msg}"));
+                }
+            }
+        }
+    }
+}
+
+enum WriteRecovery {
+    Stop,
+    Continue,
+}
+
+fn handle_hw_write_error<B: SignalPathBackend>(
+    err: PcmWriteError,
+    backend: &mut B,
+    limiter: &mut SpeakerLimiter,
+    st: &mut EngineState,
+) -> Result<WriteRecovery, String> {
+    match err {
+        PcmWriteError::Interrupted => {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            if backend.stop_requested() {
+                Ok(WriteRecovery::Stop)
+            } else {
+                Ok(WriteRecovery::Continue)
+            }
+        }
+        PcmWriteError::Io(msg) => Err(format!("hardware PCM write failed: {msg}")),
+        PcmWriteError::Suspended => {
+            st.release_lease_and_drop(backend, limiter, true)?;
+            if st.check_system_sleep(backend)? {
+                eprintln!("rouge-audio-dsp: hardware PCM suspended on system sleep; released lease");
+            } else {
+                st.stats.underrun_count = st.stats.underrun_count.saturating_add(1);
+                eprintln!(
+                    "rouge-audio-dsp: hardware PCM suspended (-ESTRPIPE); released speaker lease (underrun_count={})",
+                    st.stats.underrun_count
+                );
+                st.record_stall("hardware PCM suspended (-ESTRPIPE)")?;
+            }
+            Ok(WriteRecovery::Continue)
+        }
+        err @ (PcmWriteError::Underrun
+        | PcmWriteError::TimedOut
+        | PcmWriteError::ShortWrite { .. }) => {
+            st.stats.underrun_count = st.stats.underrun_count.saturating_add(1);
+            st.release_lease_and_drop(backend, limiter, true)?;
+            eprintln!(
+                "rouge-audio-dsp: {err}; released speaker lease (underrun_count={})",
+                st.stats.underrun_count
+            );
+            st.record_stall(&err.to_string())?;
+            Ok(WriteRecovery::Continue)
+        }
+    }
+}
+
+enum GrantOutcome {
+    Granted,
+    Stale,
+    RouteRefused,
+    Retry,
+}
+
+/// F3, F9, R1, R8: Verify route, read sleep counter, PREPARE hardware PCM BEFORE writing
+/// the grant, re-check freshness right before the ioctl, mark `st.granted = true` before the
+/// positive write so every error path revokes uniformly, and make one attempt per grant.
+fn acquire_new_grant<B: SignalPathBackend>(
+    backend: &mut B,
+    lease_ms: u32,
+    t_capture_ns: u64,
+    max_block_age_ns: u64,
+    st: &mut EngineState,
+) -> Result<GrantOutcome, String> {
+    let sleeps = backend.read_sleep_count()?;
+    st.last_sleep_count = Some(sleeps);
+    backend.verify_and_ensure_route()?;
+    backend.prepare_hw_playback()?;
+
+    let now_grant = backend.now_boottime_ns()?;
+    if !block_is_fresh(t_capture_ns, now_grant, max_block_age_ns) {
+        let _ = backend.drop_hw_playback();
+        return Ok(GrantOutcome::Stale);
+    }
+
+    st.granted = true;
+    match backend.grant_or_renew_lease(lease_ms) {
+        Ok(()) => {
+            st.route_refused = false;
+            st.last_grant_ns = now_grant;
+            st.last_trim_ns = now_grant;
+            st.grant_sleeps = Some(sleeps);
+            st.stats.grants = st.stats.grants.saturating_add(1);
+            Ok(GrantOutcome::Granted)
+        }
+        Err(LeaseWriteError::RouteMoved) => {
+            st.stats.route_retries = st.stats.route_retries.saturating_add(1);
+            Ok(GrantOutcome::RouteRefused)
+        }
+        Err(LeaseWriteError::TimedOut) => {
+            st.stats.lease_lapses = st.stats.lease_lapses.saturating_add(1);
+            Ok(GrantOutcome::Retry)
+        }
+        Err(LeaseWriteError::Interrupted) => Ok(GrantOutcome::Retry),
+        Err(LeaseWriteError::Io(msg)) => Err(format!("initial lease grant failed: {msg}")),
+    }
+}

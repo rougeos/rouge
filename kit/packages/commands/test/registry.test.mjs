@@ -5,7 +5,7 @@ import { command, input } from "../src/command.ts";
 import { defineShortcuts } from "../src/shortcuts.ts";
 import { CommandRegistry } from "../src/registry.ts";
 import { item, role, separator, submenu } from "../src/menu.ts";
-import { Back, CloseWindow, Copy, Forward, Quit, STANDARD_COMMANDS, STANDARD_SHORTCUTS } from "../src/standard.ts";
+import { Back, CloseWindow, Copy, Forward, Quit, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
 
 const NewFile = command("file.new", { title: "New" });
 const OpenTab = command("view.openTab", { title: "Open Tab", input: input() });
@@ -441,6 +441,69 @@ test("Quit and Close Window: the platform's own action where the app has no hand
   own.remove();
   r.setWindowActions(undefined);
   assert.equal(r.stateOf(CloseWindow, r.root).isEnabled, false);
+});
+
+/** The text field with the focus, as the window tells it: what is done in it goes to `ran`. */
+const fieldWith = (ran, ...can) => ({ can, edit: (edit) => ran.push(`field ${edit}`) });
+
+test("the text field with the focus does its own edits, from the menu bar and by a key, before any handler", () => {
+  const { r, errors } = make();
+  const ran = [];
+  const edit = [role("undo"), role("copy"), role("selectAll"), item(NewFile)];
+  const enabled = () => r.resolveMenu(edit).map((it) => it.isEnabled);
+  assert.deepEqual(enabled(), [false, false, false, false], "no field has the focus, and nothing handles them");
+
+  const list = r.createScope(r.root, "list");
+  r.register(list, Copy, () => ran.push("list copy"), on);
+  r.register(r.root, NewFile, () => ran.push("new"), on);
+  r.setField(fieldWith(ran, "undo", "copy"));
+  assert.deepEqual(enabled(), [true, true, false, true], "what the field can do, and the app's other commands");
+  for (const id of ["edit.undo", "edit.copy", "file.new"]) {
+    assert.equal(r.invokeMenuItem(edit, id), true);
+  }
+  assert.equal(r.invokeMenuItem(edit, "edit.selectAll"), false);
+  assert.equal(r.key(cmd("c")), true);
+  assert.deepEqual(ran, ["field undo", "field copy", "new", "field copy"]);
+
+  // Nothing is selected: the field's Copy does nothing, and the list's is not run in its place.
+  r.setField(fieldWith(ran, "undo"));
+  assert.deepEqual(enabled(), [true, false, false, true]);
+  assert.equal(r.invokeMenuItem(edit, "edit.copy"), false);
+
+  // The focus left the field: the list's Copy again.
+  r.setField(undefined);
+  assert.deepEqual(enabled(), [false, true, false, true]);
+  assert.equal(r.invokeMenuItem(edit, "edit.copy"), true);
+  assert.deepEqual(ran.slice(4), ["list copy"]);
+  assert.deepEqual(errors, []);
+});
+
+test("a menu inside the interface: the part it is in, then the field, then the window; a button has no field", () => {
+  const { r } = make();
+  const ran = [];
+  const list = r.createScope(r.root, "list");
+  r.register(list, Copy, () => ran.push("list"), on);
+  r.register(r.root, Copy, () => ran.push("window"), on);
+  r.register(r.root, Undo, () => ran.push("window undo"), on);
+  r.setField(fieldWith(ran, "copy"));
+  const menu = [role("copy"), role("undo")];
+  r.invokeMenuItem(menu, "edit.copy", list);
+  r.invokeMenuItem(menu, "edit.copy", r.root);
+  assert.deepEqual(ran, ["list", "field copy"]);
+  assert.deepEqual([list, r.root].map((s) => r.resolveMenu(menu, s)[1].isEnabled), [false, false], "the field has nothing to undo");
+  // A press on a button takes the focus from the field, so what the button says is the window's.
+  assert.equal(r.stateOf(Undo, r.root).isEnabled, true);
+  r.invoke(Copy, undefined, r.root);
+  assert.equal(ran.at(-1), "window");
+});
+
+test("a conflict is one while a field has the focus too", () => {
+  const { r } = make();
+  r.register(r.createScope(r.root, "a"), Copy, () => {}, on);
+  r.register(r.createScope(r.root, "b"), Copy, () => {}, on);
+  assert.equal(r.conflicts().length, 1);
+  r.setField(fieldWith([], "copy"));
+  assert.equal(r.conflicts().length, 1);
 });
 
 test("the mouse's back and forward buttons run Back and Forward, from outside, as their keys do", () => {

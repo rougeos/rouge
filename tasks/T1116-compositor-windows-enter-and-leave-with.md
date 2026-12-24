@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:43Z
+updated: 2026-12-24T01:58Z
 waiting: the owner
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
@@ -91,3 +91,6 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - 2026-12-24T01:43Z The window's fade, kit/t1116-leaving 4c0cb1dbc: the exits pass on both painters, and all 16 faults put in are caught (gh-51478388519, gh-51482761919, gh-51483858322).
   - The last one needed the probe to destroy a window and its popup in one batch.
   - The whole desktop workflow now runs on that head, arm64 and x86_64.
+- 2026-12-24T01:58Z The desktop workflow is green on kit/t1116-leaving 4c0cb1dbc: run 51484912042, all four parts on arm64 and on x86_64, the portal and the touchpad.
+  - The fade of a window that leaves is ready, with its pictures. It waits for the owner's word on the look.
+  - The page has three small changes since it was accepted (kit/t1116-compositor 4951bfd6a). It has to land before this branch or with it, as the README links to it.
