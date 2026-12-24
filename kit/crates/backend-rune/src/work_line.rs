@@ -17,7 +17,9 @@
 //! - The line goes as the work ends, on the app's own call. A line that comes for work that is over
 //!   is let go as it comes.
 //! - A new text takes its line before the old one goes, so that there is one throughout. One line a
-//!   second at most ([`AT_MOST_EVERY`]): of the texts in between, the last.
+//!   second at most for the texts of one stretch of work ([`AT_MOST_EVERY`]): of the texts in
+//!   between, the last. The first line of a new stretch waits for [`ASKS_AFTER`] alone: the list has
+//!   none of this app's by then, and the login service has no limit of its own.
 //! - When the service gives none, the log says so once and the app goes on, with the line it had, if
 //!   any. The next text asks again.
 //! - A sandboxed app has none: what it may ask is not decided (T341).
@@ -29,8 +31,7 @@ use std::time::{Duration, Instant};
 
 const ASKS_AFTER: Duration = Duration::from_millis(100);
 const AT_MOST_EVERY: Duration = Duration::from_secs(1);
-/// Longer than the pauses between the saves of a person who is typing. Longer than
-/// [`AT_MOST_EVERY`] too, so that a new thread cannot ask too soon after the last one.
+/// Longer than the pauses between the saves of a person who is typing.
 const STAYS_FOR: Duration = Duration::from_secs(5);
 
 /// A stretch of work without a break.
@@ -105,7 +106,7 @@ fn keep() {
             continue;
         }
         let mut early = ASKS_AFTER.saturating_sub(since.elapsed());
-        if let Some((at, ..)) = &asked {
+        if let Some((at, ..)) = asked.as_ref().filter(|(_, s, _)| *s == since) {
             early = early.max(AT_MOST_EVERY.saturating_sub(at.elapsed()));
         }
         if !early.is_zero() {
