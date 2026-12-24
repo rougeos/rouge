@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:13Z
+updated: 2026-12-24T05:18Z
 blocked: Awaiting the shared Kit verification on both architectures and landing.
 parent: T771
 ---
@@ -35,3 +35,4 @@ Carry the current public type into the selection. Test both choices when the lis
 - 2026-12-24T05:12Z checked: Check against the Kit reader, including an older reply. Keep a missing installation distinct from a known unrecorded one. Run Files checks and review the result with OS T770.
 - 2026-12-24T05:12Z Reviewed the two-file change on the shared tree at 6aeada33b. Verified both file digests and signed 06dcf6c0a. The Linux arm64 run passed Files types, structure and 585 Files and Store access checks. Only the missing-decoder case skipped. Receipt is simulated. T770 still controls real removal.
 - 2026-12-24T05:13Z blocked: Awaiting the shared Kit verification on both architectures and landing.
+- 2026-12-24T05:18Z Kit took the change as a82565de0. Verified the Apps tree there and on the combined branch at 34dac799a against signed 06dcf6c0a. Joint results are still pending.

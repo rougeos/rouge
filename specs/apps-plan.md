@@ -274,6 +274,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - With Kit T1137, show one Automatic brightness switch for display and keyboard where the power service offers it (T601). The service remembers each person’s manual keyboard level. Turning off automatic adjustment leaves the brightness keys and idle dimming working.
 - Onboarding (T497) derives the next question from saved answers and explicit skips. Show the entire first run, starting with Welcome and accessibility. Try the lock screen’s Sand background in gold. Hand off from the system to personal setup at first sign-in (T864, D528). Coordinate computer settings with OS T863.
   - Try restarting the personal setup in T964. Derive what remains after a partial answer, a deliberate skip, going back or a settings change. Use generated accounts and leave the first sign-in boundary open.
+  - In T1245 compare the sample picture viewer choice with per-type defaults in Settings. Check what can be offered when a viewer opens only some pictures or setup is interrupted.
 
 Use Mail and Calendar to exercise one account across two apps. Follow with Messages and Photos. The browser, local video, passwords, screen capture and the developer terminal depend on their platform capabilities. Revisit their order as those become available. This is a proposal for the owner, and the board numbers do not set priorities.
 
