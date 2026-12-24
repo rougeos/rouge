@@ -552,10 +552,10 @@ mod tests {
     #[test]
     fn who_only_opens_is_not_asked() {
         let none = of(1, 7, Some(FILM), &[]);
-        assert_eq!(row(&[Member { is_new: true, ..none.clone() }]).ask, []);
-        assert_eq!(row(&[Member { is_opening: true, ..none.clone() }]).ask, []);
+        assert!(row(&[Member { is_new: true, ..none.clone() }]).ask.is_empty());
+        assert!(row(&[Member { is_opening: true, ..none.clone() }]).ask.is_empty());
         // Its second window may take its time.
-        assert_eq!(row(&[Member { is_new: true, is_opening: true, ..of(1, 7, Some(FILM), &[FILM]) }]).ask, [1]);
+        assert_eq!(row(&[Member { is_new: true, is_opening: true, ..of(1, 7, Some(FILM), &[FILM]) }]).ask, vec![1]);
     }
 
     #[test]
