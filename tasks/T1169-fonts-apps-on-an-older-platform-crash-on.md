@@ -5,7 +5,7 @@ status: in-progress
 owner: t576-default-apps
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:02Z
+updated: 2026-12-24T02:12Z
 parent: T1147
 ---
 
@@ -36,3 +36,13 @@ It goes with T1147: that repair makes apps leave their own old caches, and more 
   - So leaving the links out is right.
   - The cost for an app with an older library, once: 11 files, 1.4 MB, 95 to 788 ms (the last with nothing in memory). The next call takes 10 ms.
   - The image step removes the links. F1 and lint ask that the caches have one version's name. The row is in os/docs/upstream.md. Pushed together with T1147; Firefox and Zen are next.
+- 2026-12-24T02:12Z Firefox 162 and Zen on aarch64, in T1138's VM, with the repaired set laid over the image (dates from the content, no links). Each start had fresh data; one that was still up after 7 seconds counts.
+  - Firefox as today: 0 of 5.
+  - Repaired: Firefox 10 of 10, Zen 10 of 10. Each made 13 caches of its own.
+  - Firefox with that own cache kept: 3 of 3.
+  - A first round showed nothing alive because no desktop was running in the VM; it does not count.
+  - Not repaired, the same cause: fonts a person adds. The host's fontconfig writes their cache with the same links into the person's cache folder, and Flatpak shows that folder to every app (/run/host/user-fonts-cache).
+  - With 685 own fonts (copies of ours): Firefox 0 of 6, and the platform's own fc-list crashes 3 of 3.
+  - With those links removed: Firefox 6 of 6.
+  - With only 6 files of Noto Sans Mono: 6 of 6, so it depends on the font.
+  - The VM is shut down and the slot given back.

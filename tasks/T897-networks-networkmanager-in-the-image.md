@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:30Z
+updated: 2026-12-24T02:18Z
 parent: T197
 ---
 
@@ -55,3 +55,16 @@ The lab machine and every dev image are reached over the network, so a start wit
   - With no network the time client and the name service used about a thousandth of a second of processor in a minute, where a try every 5 seconds took a tenth.
   - When the network's service hangs, signing in goes on after 30 s, with no network. The service is started again by itself: with one start that hung, the cable was there after 30.7 s. When every start hangs, it is tried again every 30 s without end.
   - For this branch only, and to be taken out before a merge: its entry in base.yml, and memory at rest on main's image and on this one, recorded in U3.
+- 2026-12-24T02:14Z The narrowed run 51482816710 at 15f93b009 has ended red: MS1, MS2 and NW2 fail, everything else in the four groups passes, G15 and G16 among it.
+  - MS1 and MS2: the tests close the machine area while the system runs, and the network's service now keeps its files there. It must be stopped first. No start or shutdown in the other tests failed to close the area.
+  - NW2: before the restart the network is joined. After it, the test's own base station was down, so there was nothing to join. So a real restart is still not shown.
+  - Shown on x86_64: a cable works from a new disk's first start and without the machine area (NW1, NW3), the time client tries when the computer goes online, and a saved password stays closed to the person (G16).
+  - Memory at rest, main's image and this one in the same machine (U3): about 1 MB more in use by programs (AnonPages 40.0 and 41.0 MB); what is available differs by less than the readings do. The service itself counts 10.4 MB with its shared parts, networkd 3.9 MB.
+  - Size: 11 MB more in /usr, unpacked.
+  - The start: ordinary starts take as long as before (3.73 s and 3.71 s). The first start of a new disk took 5.6 s and 5.0 s, one reading each; making the area took 0.3 s of the difference, and signing in now waits for the network's service, 0.2 s.
+  - The repairs of the three tests are in local commit 0980b787c, not pushed and not tried.
+- 2026-12-24T02:18Z Pushed once more, as agreed with the coordinator: c79519388, run 51490033752, for MS1, MS2 and NW1 (which also records NW2 and NW3) only.
+  - MS1 and MS2 now print who holds the machine area before the test stops the two services, and again after: name, unit, open files and mounts of its own. Another holder would be seen.
+  - On a person's machine the area is closed only at shutdown, after the services that keep files in it. Each has After=rouge-machine-area.service, which systemd reverses when it stops. The logs of run 51482816710 show that order at each shutdown with the area open. It is written in os/docs/sealing.md.
+  - NW2 prints the network service's journal on the radio when it fails.
+  - After this run the branch rests until the owner has answered Q400.

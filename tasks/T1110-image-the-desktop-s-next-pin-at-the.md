@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:34Z
+updated: 2026-12-24T02:15Z
 ---
 
 ## Goal
@@ -67,3 +67,4 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
 - 2026-12-24T00:34Z kit/node-host no longer installs the two records of its own compile, memory.txt and settings.txt (T264): 80f85aef5 on base/desktop-pin5, a commit of its own, not pushed.
   - Searched again on the branch, on main and at the sixth tree: nothing reads the two files or their folder.
   - The build step was tried with a stand-in for the compile: both texts are still printed, and a failed compile still fails the step. BuildStream loads the element. The real element has not been built with this change.
+- 2026-12-24T02:15Z Still waiting for the desktop's commit on main. The desktop's coordinator says their sixth joint tree is in its last tests (02:12Z). Nothing for the agent to do until then.

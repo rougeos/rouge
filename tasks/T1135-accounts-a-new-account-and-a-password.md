@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:06Z
+updated: 2026-12-24T02:20Z
 parent: T1117
 ---
 
@@ -23,7 +23,7 @@ The way: the numbers are written down once, in place of being measured at every 
 
 ## Done when
 
-- [ ] The numbers of a password's key derivation are fixed in the code, with the reason for them and what they cost on the lab PC, an M1 and a hosted runner
+- [ ] The numbers of a password's key derivation are fixed in the code, with the reason for them and what they cost on the lab PC and on hosted runners
 - [ ] On the lab PC a new account takes under 3 s and a password change under 4 s; on a hosted runner, whose processors are slower, under 5 s and 6 s; of two at once there, both under 15 s
 - [ ] A folder made before opens as before, and gets the new numbers at its next password change
 - [ ] The limits of T1117 for two at once come down from 20 s to 15 s
@@ -77,3 +77,8 @@ The way: the numbers are written down once, in place of being measured at every 
   - The unit tests that need libcryptsetup now run in the image's build and fail there if it is missing. They were skipped until now.
   - Unit tests on the change: 124 passed, 0 failed, 44 need root. Two faults of the new order each make its test fail.
   - Pushed to base/key-cost; the run is the accounts tests only.
+- 2026-12-24T02:11Z The two commits after the readings (3ceaab12c, 5054030f3) are read by the coordinator and accepted. It lands when its runs show the times, together with spec 26's text.
+- 2026-12-24T02:20Z The coordinator read both commits after the readings. The point on many password checks at once is a task of its own, before the sign-in screen lands.
+- 2026-12-24T02:20Z reworded item 1 of 'Done when'; it was: The numbers of a password's key derivation are fixed in the code, with the reason for them and what they cost on the lab PC, an M1 and a hosted runner
+- 2026-12-24T02:20Z The figure for an M1 is taken out of item 1: the Mac was never at rest in four tries this evening, so it has no figure worth keeping (the coordinator: not worth a fifth try).
+  - The coordinator read the change and found it right. Now, in this order: the accounts run and the times before and after, five each; then main merged in and one full run; the text for spec 26; the two limits of T1117.
