@@ -45,6 +45,15 @@ and the pieces are data, and may be wrong.
                tried. Without stage2-seq there is no selector: nothing is
                written or deleted. The same when it is not one cell, is 0, or
                names no whole bundle in the folder; the journal says why.
+  Deleted      At a start, when the running image's bundle is older than the
+  under us     one that started the machine, the newer one is deleted, and
+               its number is noted first in /run (empty again at the next
+               restart); if the note cannot be written, it stays. For the rest
+               of that boot a started number that is noted and no longer in
+               the folder counts as in order, as long as a whole, confirmed
+               bundle is there: shutdown and `ready` write and delete as
+               usual. Any other number that names no whole bundle: nothing is
+               written or deleted, and an update is held back.
 
   When         `shutdown` (rouge-esp-pieces.service's stop, before bootc's
                own last step): if a deployment is staged and will be
@@ -151,6 +160,8 @@ EFIVARS = "/sys/firmware/efi/efivars"
 STAGED = "/run/composefs/staged-deployment"
 VERITY = r"[0-9a-f]{128}"
 LOCK = "/run/rouge-esp-pieces.lock"
+# The number of the started bundle that a start of this boot deleted.
+NOTE = "/run/rouge-esp-pieces.started-deleted"
 # For shutdown and ready: how long another run's lock is waited for.
 LOCK_WAIT = 30
 
@@ -496,7 +507,8 @@ def write(dfd, data, record, keep):
     if room < need:
         raise Refused(f"not enough room on the EFI partition for the new boot bundle: {need} bytes needed, "
                       f"{room} to be had; nothing was changed")
-    seq = max([record.data["last_seq"], *bundles, *markers], default=0) + 1
+    # Never the number a start deleted in this boot: the selector still says it.
+    seq = max([record.data["last_seq"], noted(), *bundles, *markers]) + 1
     if seq > SEQ_MAX:
         raise Refused(f"the next boot bundle's number would be {seq}, more than the selector reads ({SEQ_MAX}); "
                       "nothing was changed")
@@ -511,6 +523,21 @@ def write(dfd, data, record, keep):
             delete(dfd, seq)
         raise
     return seq
+
+
+def note_deleted(seq):
+    with open(NOTE + ".tmp", "w") as f:
+        f.write(str(seq))
+    os.rename(NOTE + ".tmp", NOTE)
+
+
+def noted():
+    """The number note_deleted() wrote in this boot, or 0."""
+    try:
+        with open(NOTE) as f:
+            return int(f.read(16))
+    except (OSError, ValueError):
+        return 0
 
 
 def stays(dfd, started):
@@ -542,6 +569,12 @@ def make_newest(dfd, data, record, started, at_shutdown=False):
             return True
         for n in sorted((set(bundles) | set(markers)) - set(have)):
             if n > max(have):
+                if n == started:
+                    try:
+                        note_deleted(n)
+                    except OSError as e:
+                        say(f"boot bundle {n} stays: {NOTE} cannot be written ({e})", 4)
+                        continue
                 delete(dfd, n)
                 say(f"deleted boot bundle {n}, newer than the image's own ({h})")
         return True
@@ -695,10 +728,17 @@ def selected():
 
 
 def whole(dfd, started):
-    bundles, _ = scan(dfd)
-    if started not in bundles or not bundles[started][2]:
-        raise Refused(f"boot bundle {started}, which the selector says started this machine, is not whole in "
-                      "the folder: nothing is written or deleted")
+    """Refused unless the bundle that started this machine is whole in the
+    folder, or a start of this boot deleted it (noted, and gone) and a whole,
+    confirmed one is there."""
+    bundles, markers = scan(dfd)
+    if started in bundles:
+        if bundles[started][2]:
+            return
+    elif started == noted() and any(b[2] and n not in markers for n, b in bundles.items()):
+        return
+    raise Refused(f"the boot files this computer started with (bundle {started}) are missing or damaged: "
+                  "restart, then try again")
 
 
 def bundle_of(root):

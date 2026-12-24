@@ -193,7 +193,7 @@ These are rules between your selector and our tool.
 - **What it tells us**, in the device tree's `/chosen`: `rouge,stage2-seq`, one big-endian 32-bit cell with the number of the bundle it started; `rouge,stage2-skipped`, a row of big-endian 32-bit cells, one for each number skipped by rule (a), highest first, the property missing or empty when none was. A bundle whose content does not fit its name (a torn write) is not listed, so it never counts as a failed try.
 - **The error count** is back at 0 after a good start of the bundle it fell back to, so a bundle written again is really tried.
 
-`rouge,stage2-seq` is exactly one cell, not 0, and names a bundle that is whole in the folder. Without it, or when it is anything else, the tool writes and deletes nothing, and says why in the journal.
+`rouge,stage2-seq` is exactly one cell, not 0, and names a bundle that is whole in the folder. Without it, or when it is anything else, the tool writes and deletes nothing, and says why in the journal. One case is in order: a start that finds the running image's bundle older than the one it started on deletes the newer one and notes its number until the next restart; for the rest of that boot the number counts, as long as a whole, confirmed bundle is there.
 
 ### What happens
 

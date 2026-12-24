@@ -231,7 +231,8 @@ class Folder(unittest.TestCase):
         self.dir = self.tmp.name + "/m1n1"
         os.mkdir(self.dir)
         self.dfd = os.open(self.dir, os.O_RDONLY | os.O_DIRECTORY)
-        self.saved = {n: getattr(E, n) for n in ("AREA", "RECORD_DIR", "free_bytes", "say", "syncfs")}
+        self.saved = {n: getattr(E, n) for n in ("AREA", "RECORD_DIR", "free_bytes", "say", "syncfs", "NOTE")}
+        E.NOTE = self.tmp.name + "/note"
         E.syncfs = lambda fd: None  # Linux's; its place in the order: test_each_step_is_durable
         E.AREA, E.RECORD_DIR = "/", self.tmp.name + "/record"
         E.say = lambda msg, level=6: None
@@ -416,7 +417,7 @@ class Folder(unittest.TestCase):
         self.assertEqual(E.scan(self.dfd)[1], {})
         E.delete(self.dfd, 9)
         self.assertIn(f"boot-9-{h16(self.B)}.bin", os.listdir(self.dir))
-        with self.assertRaisesRegex(E.Refused, "not whole"):
+        with self.assertRaisesRegex(E.Refused, "restart, then try again"):
             E.whole(self.dfd, 9)
         E.whole(self.dfd, 1)
 
@@ -512,6 +513,68 @@ class Folder(unittest.TestCase):
         self.assertEqual(of(), "update")
         self.record().settled("update")
         self.assertIsNone(of())
+
+    def deleted_under_us(self):
+        """B runs, started on C's newer bundle (3), which the start deletes."""
+        self.installed_a_b()
+        E.make_newest(self.dfd, self.C, self.record(), 2)
+        self.assertEqual(self.start(self.B), 3)
+        self.assertEqual(sorted(self.ours()), [2])
+
+    def test_a_started_bundle_is_noted_before_it_is_deleted(self):
+        self.installed_a_b()
+        E.make_newest(self.dfd, self.C, self.record(), 2)
+        real = os.unlink
+        seen = []
+        os.unlink = lambda *a, **k: (seen.append(E.noted()), real(*a, **k))[1]
+        try:
+            E.make_newest(self.dfd, self.B, self.record(), 3)
+        finally:
+            os.unlink = real
+        self.assertEqual(seen, [3, 3])  # the file, then its marker
+        self.assertEqual(sorted(self.ours()), [2])
+
+    def test_no_note_no_delete(self):
+        self.installed_a_b()
+        E.make_newest(self.dfd, self.C, self.record(), 2)
+        E.NOTE = self.tmp.name + "/no/such/folder"
+        self.start(self.B)
+        self.assertEqual(sorted(self.ours()), [2, 3])
+
+    def test_noted_and_gone_is_in_order(self):
+        self.deleted_under_us()
+        E.whole(self.dfd, 3)
+        E.make_newest(self.dfd, self.A, self.record(), 3, at_shutdown=True)
+        got = self.ours()
+        self.assertEqual(sorted(c for c, _ in got.values()), [self.A, self.B])
+        self.assertGreater(max(got), 3)
+
+    def test_noted_without_a_confirmed_one_is_refused(self):
+        self.deleted_under_us()
+        with open(self.dir + "/pending-2", "wb"):
+            pass
+        with self.assertRaises(E.Refused):
+            E.whole(self.dfd, 3)
+
+    def test_any_other_missing_number_is_refused(self):
+        self.deleted_under_us()
+        for n in (1, 4):
+            with self.assertRaises(E.Refused):
+                E.whole(self.dfd, n)
+
+    def test_noted_but_still_there_counts_as_any_other(self):
+        self.installed_a_b()
+        E.note_deleted(2)
+        with open(f"{self.dir}/boot-2-{h16(self.B)}.bin", "r+b") as f:
+            f.truncate(10)
+        with self.assertRaises(E.Refused):
+            E.whole(self.dfd, 2)
+
+    def test_the_noted_number_is_not_used_again(self):
+        self.deleted_under_us()
+        r = self.record()
+        r.data["last_seq"] = 0  # as without the machine area
+        self.assertEqual(E.write(self.dfd, self.C, r, {2}), 4)
 
     def cut_at(self, step, action):
         """ACTION with the machine dead from its STEP'th change of the disk:
