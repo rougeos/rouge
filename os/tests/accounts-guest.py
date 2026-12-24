@@ -39,6 +39,7 @@ import random
 import re
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -2089,6 +2090,47 @@ def _in(user, ctx):
 def _gb_signout(user):
     ok, reply, secs = signout(user)
     return {"ok": ok, "client_seconds": round(secs, 2), **{k: reply.get(k) for k in ("error", "outcome", "shrink", "image_allocated")}}
+
+
+def cmd_framed(user, other):
+    """The sign-in screen's two needs of the service (task T1306): `signin`
+    with the password as bytes after the line, and `list`'s last sign-in and
+    note of what was not saved."""
+    pw = S["users"][user]["pw"].encode()
+
+    def ask(req, *parts):
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(120)
+            s.connect("/run/rouge/accounts/socket")
+            s.sendall(json.dumps(req).encode() + b"\n" + (parts[0] if parts else b""))
+            for p in parts[1:]:
+                time.sleep(0.3)
+                s.sendall(p)
+            return json.loads(s.makefile("rb").readline() or b"{}")
+
+    def signin(password, *parts, name=user, length=None):
+        reply = ask({"op": "signin", "user": name, "length": len(password) if length is None else length},
+                    *(parts or (password,)))
+        return {k: reply.get(k) for k in ("ok", "answer", "reason", "seconds", "already") if k in reply and not (k == "seconds" and reply.get("ok"))}
+
+    def listed():
+        return {u["user"]: {k: u.get(k) for k in ("state", "last_signin", "unsaved")} for u in ask({"op": "list"})["users"]}
+
+    res = {"wrong": signin(b"not-the-password"), "state_after_wrong": listed()[user]["state"]}
+    res["unknown"] = signin(pw, name="nobody-here")
+    res["too_long"] = signin(pw, length=len(pw) - 1)
+    res["none"] = signin(b"", length=0)
+    # In three pieces, the first with the line.
+    res["right"] = signin(pw, pw[:2], pw[2:5], pw[5:])
+    res["already"] = signin(pw)
+    signout(user)
+    fe("signin", other, env={"PASSWORD": S["users"][other]["pw"]})
+    signout(other)
+    res["later_other"] = listed()
+    signin(pw)
+    signout(user)
+    res["later_user"] = listed()
+    return res
 
 
 def cmd_pam_closing(user):
@@ -4144,6 +4186,8 @@ def main():
         res = cmd_pam(*args)
     elif cmd == "pam-closing":
         res = cmd_pam_closing(*args)
+    elif cmd == "framed":
+        res = cmd_framed(*args)
     elif cmd == "binding":
         res = cmd_binding()
     elif cmd == "hostile":

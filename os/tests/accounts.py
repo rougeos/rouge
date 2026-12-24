@@ -634,6 +634,23 @@ def part_o():
     good = b.ag("pam", "u1", u1["pw"])["result"]
     gate = b.ag("pam-closing", "u1", timeout=600)["result"]
     b.ag("prep", "u1", "out")
+    framed = b.ag("framed", "u1", "u2", timeout=600)["result"]
+    one, two = framed.get("later_other", {}), framed.get("later_user", {})
+    record("O32", "The sign-in screen's requests: a password as bytes, the reason of a refusal, the last sign-in",
+           "`signin` with a length and the password's bytes after the line answers wrong, unavailable (account; request "
+           "for bytes past the length and for none) and done, the last also in three pieces, leaving the folder closed "
+           "after a wrong one; `list` then ranks by last sign-in whoever signed in last and says of nobody that "
+           "anything was not saved",
+           framed.get("wrong") == {"ok": False, "answer": "wrong", "seconds": 0}
+           and framed.get("state_after_wrong") == "inactive"
+           and framed.get("unknown", {}).get("reason") == "account"
+           and framed.get("too_long", {}).get("reason") == "request"
+           and framed.get("none", {}).get("reason") == "request"
+           and framed.get("right") == {"ok": True, "answer": "done", "already": False}
+           and framed.get("already") == {"ok": True, "answer": "done", "already": True}
+           and one.get("u2", {}).get("last_signin", 0) > (one.get("u1", {}).get("last_signin") or 0) > 0
+           and two.get("u1", {}).get("last_signin", 0) > (two.get("u2", {}).get("last_signin") or 0) > 0
+           and not any(v.get("unsaved") for v in two.values()), json.dumps(framed))
     record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",

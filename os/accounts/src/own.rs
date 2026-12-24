@@ -13,6 +13,7 @@ use crate::folder::{self, Disk};
 use crate::form::{self, Formed};
 use crate::mounts;
 use crate::procs;
+use crate::signin;
 use crate::slow;
 use crate::space;
 use crate::record::Record;
@@ -21,7 +22,7 @@ use crate::sys;
 use crate::turns;
 use crate::steps::Hook;
 use crate::steps::{self, Ctx, Images, NewAccount, Res};
-use crate::store::Area;
+use crate::store::{Area, Note};
 use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
@@ -420,7 +421,12 @@ fn op_create(req: &Value) -> R {
 fn op_signin(req: &Value) -> R {
     let name = user_of(req)?;
     let pw = password(req, "password")?;
-    with_user_as(name, true, || {
+    signin_with(name, pw.bytes())
+}
+
+/// The sign-in itself, with the password's bytes in their one form.
+fn signin_with(name: &str, pw: &[u8]) -> R {
+    let r = with_user_as(name, true, || {
         let t0 = Instant::now();
         let rec = record(name)?;
         let home = folder::home_of(name);
@@ -428,7 +434,7 @@ fn op_signin(req: &Value) -> R {
             // Already open: the full check (spec 26 section 18.1) on the
             // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
-            drop(steps::authenticate(&rec, &*keys, pw.bytes())?);
+            drop(steps::authenticate(&rec, &*keys, pw)?);
             folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
             // Left open and unwatched (a sign-out that failed after its
             // shrink): every block allocated and watched again, or
@@ -444,7 +450,7 @@ fn op_signin(req: &Value) -> R {
         // its share of the free space (spec 26 section 6.5).
         let dev = svc().disk.device(name)?;
         let slot = {
-            let (slot, vk) = steps::authenticate(&rec, &dev, pw.bytes())?;
+            let (slot, vk) = steps::authenticate(&rec, &dev, pw)?;
             dev.activate_with_key(&folder::new_dm_name(name)?, &vk).map_err(maybe_full)?;
             slot
         };
@@ -499,7 +505,52 @@ fn op_signin(req: &Value) -> R {
                   "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64(),
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
                   "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v}))
-    })
+    });
+    if r.is_ok() {
+        note_signin(name);
+    }
+    r
+}
+
+/// `signin` in its framed form (task T1306, signin.rs): the line gives the
+/// password's length, and `early` is what of its bytes came with the line.
+fn framed_signin(stream: &mut UnixStream, req: &Value, length: usize, early: &mut [u8]) -> Result<Value, Value> {
+    let got = signin::password(stream, length, early);
+    let r = match (user_of(req), got) {
+        (Ok(_), None) | (Err(_), _) => return Err(signin::refused("request", "bad request")),
+        (Ok(name), Some(_)) if space::leaving(name) => return Err(signin::refused("closing", "the account is being signed out")),
+        (Ok(name), Some(mut pw)) => signin_with(name, pw.bytes()),
+    };
+    let kind = answer_of(&r.as_ref().map(|_| ()).map_err(Clone::clone));
+    signin::answered(r, kind)
+}
+
+/// The notes are changed one at a time: the count of sign-ins is the greatest
+/// of all of them and one.
+fn notes_lock() -> &'static Mutex<()> {
+    static L: Mutex<()> = Mutex::new(());
+    &L
+}
+
+fn note_signin(name: &str) {
+    let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let area = &svc().area;
+    let last = area.record_names().unwrap_or_default().iter().filter_map(|n| area.read_note(n).signin).max();
+    let note = Note { signin: Some(last.map_or(1, |n| n.saturating_add(1))), unsaved: false };
+    if let Err(e) = area.write_note(name, &note) {
+        eprintln!("{name}: the note of the sign-in: {e}");
+    }
+}
+
+/// A sign-out could not save everything: said until this person's next
+/// sign-in.
+fn note_unsaved(name: &str) {
+    let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let area = &svc().area;
+    let note = Note { unsaved: true, ..area.read_note(name) };
+    if let Err(e) = area.write_note(name, &note) {
+        eprintln!("{name}: the note of what was not saved: {e}");
+    }
 }
 
 /// The in-folder copy at sign-in (spec 26 section 3): a provisional record
@@ -653,6 +704,9 @@ fn signout_locked(name: &str, budget: std::time::Duration) -> R {
     // reply (the client exits 3 and prints it); `close` has logged it in the
     // operations log. A socket client must read `outcome`, not `ok` alone
     // (review L-3).
+    if c.data_may_be_lost {
+        note_unsaved(name);
+    }
     let warning = c.data_may_be_lost.then(|| {
         format!("{name}: signed out, but its last writes may not have been saved (the folder was still held by other processes, or its partition is full or failing)")
     });
@@ -896,6 +950,10 @@ fn op_wipe(req: &Value) -> R {
             shrink = signout_locked(name, std::time::Duration::ZERO)?["shrink"].take();
         }
         let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
+        // Not of the account's existence: a name made again starts without it.
+        if let Err(e) = svc().area.remove_note(name) {
+            eprintln!("{name}: the note: {e}");
+        }
         let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
         // Asked of the kernel, not of /dev/mapper (udev's links can lag a
         // retired mapping's rename).
@@ -969,8 +1027,12 @@ fn op_list(_req: &Value) -> R {
         .area
         .records()?
         .iter()
-        .map(|r| json!({"user": r.user_name, "state": state(&r.user_name), "admin": r.admin,
-                        "real_name": r.real_name, "provisional": r.provisional}))
+        .map(|r| {
+            let note = svc().area.read_note(&r.user_name);
+            json!({"user": r.user_name, "state": state(&r.user_name), "admin": r.admin,
+                   "real_name": r.real_name, "provisional": r.provisional,
+                   "last_signin": note.signin, "unsaved": note.unsaved})
+        })
         .collect();
     Ok(json!({"users": v}))
 }
@@ -1202,6 +1264,10 @@ fn serve_one(mut stream: UnixStream) {
     let trailing = end + 1 < line.len();
     let parsed = serde_json::from_slice::<Value>(&line[..end]);
     let mut hold: Option<space::Hold> = None;
+    // A framed sign-in: what came after the line is the start of the
+    // password, moved on before the line is zeroed.
+    let framed = parsed.as_ref().ok().and_then(signin::length);
+    let mut early = framed.map(|_| signin::Early::new(&line[(end + 1).min(line.len())..]));
     util::zero_bytes(&mut line);
     turns::serving(&stream);
     let (mut resp, op, user) = match parsed {
@@ -1213,6 +1279,8 @@ fn serve_one(mut stream: UnixStream) {
                 // A protocol error, however the reads were grouped: nothing
                 // is held (H4).
                 Err(json!({"error": "bad request: bytes after the room request's line (a caller that holds sends nothing more)"}))
+            } else if let (Some(length), Some(early)) = (framed, early.as_mut()) {
+                framed_signin(&mut stream, &req, length, early.bytes())
             } else if op == "room" {
                 op_room(&stream, &req).map(|(h, v)| {
                     hold = Some(h);

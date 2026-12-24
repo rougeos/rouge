@@ -304,7 +304,7 @@ impl Block {
     }
 
     /// Where the password goes, and where its form is made.
-    fn parts(&mut self) -> (&mut [u8], &mut [u8]) {
+    pub(crate) fn parts(&mut self) -> (&mut [u8], &mut [u8]) {
         self.all().split_at_mut(form::MAX)
     }
 
@@ -324,7 +324,7 @@ impl Drop for Block {
 // --- the connection ---------------------------------------------------------------
 
 /// Fill `to`, all of it by `end`.
-fn read_by(s: &mut UnixStream, to: &mut [u8], end: Instant) -> Option<()> {
+pub(crate) fn read_by(s: &mut UnixStream, to: &mut [u8], end: Instant) -> Option<()> {
     let mut n = 0;
     while n < to.len() {
         let left = end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
