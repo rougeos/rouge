@@ -5,10 +5,10 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T11:43Z
+updated: 2026-12-24T11:50Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t1416-files-copy-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
+preview: canvas kit/t1421-files-transfer-results: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
 ---
 
 ## Goal
@@ -40,6 +40,9 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T11:34Z agent, iteration 5: Open Copy and move — check destinations. The photo finished copying, but Files couldn’t verify its destination folder. The two moves below it also need checking.
   - Pop out the 41 MB/s move. The shared window should show 123.5 MB/s for the remaining copy. Collapse it and the strip shows 164.5 MB/s for both. Show All brings them back together.
   - These are simulated transfers. No files change. Is it clear what finished and which destinations to check?
+- 2026-12-24T11:50Z agent, iteration 6: Open Copy and move — check destinations. Collapse the transfers, choose Close Browser, then Finish Active Transfers. The three warnings now stay in the window until you close it.
+  - Try popping out the photo first. Closing the group leaves that photo in its own window. Rejoin brings it back. While a transfer is running its speed stays visible.
+  - This example uses simulated files. Does Close clear the results you expect?
 
 ## Done when
 
@@ -108,3 +111,5 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T11:34Z preview: canvas kit/t1416-files-copy-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
 - 2026-12-24T11:34Z T1416 at 43c5f2343 keeps all four entries. I reviewed the transfer warnings and speed totals in both appearances. The branch’s matching native module took 238 seconds to prepare. The progress control from T804 remains local to this preview.
 - 2026-12-24T11:43Z T1420 reproduced a missing result in the proposed interaction. Collapse the group, close the browser and finish the last active copy. The queue still holds the three warnings. T1421 will keep them visible and separate dismissal from minimizing.
+- 2026-12-24T11:50Z preview: canvas kit/t1421-files-transfer-results: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
+- 2026-12-24T11:50Z T1421 at 2f1df707e. Reviewed the active, grouped and separate examples in both appearances. Close affects the group, including its scrolling rows, while leaving the separate copy alone. At compact size a separate window overlaps rows but leaves the other title and scroll controls visible. The live integration stays with T856.
