@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T06:46Z
+updated: 2026-12-24T07:20Z
 ---
 
 ## Goal
@@ -146,3 +146,27 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-24T06:46Z Both real screens have been read, so nothing is waited for there any more. Two trials run on hosted runners:
   - what changes late after a letter, with four ways to draw a result's icon;
   - the probe for the page flips.
+- 2026-12-24T06:52Z The probe for the page flips is ready and with the coordinator: it tells whether a screen's driver answers early only after a pause, or each time.
+  - Tried whole on a hosted runner without a screen (gh-51529101840), and ended at four moments: it leaves nothing behind. Not tried yet: a real screen.
+  - The trial of the results' icons is still running.
+- 2026-12-24T07:05Z Why the test PC's opening time looked too good is settled, by a probe there. After a pause its driver answers the first change at once, 1.8 ms in the middle, and not at the screen's refresh. From the second change on every answer keeps to the refresh, 59.9 a second.
+  - So the compositor draws no more than the screen shows: nothing to repair there.
+  - The panel is on the screen at the next refresh after the answer. With 5.5 ms at the most to the answer and 16.7 for a refresh, that is within about 22 ms of the key, far inside the 100 ms asked for.
+- 2026-12-24T07:05Z The probe ran on the test PC: its driver answers a page flip at once only after a pause (1.8 ms in the middle). From the second change on, the answers keep to the refresh, 59.9 a second, none early.
+  - So the compositor draws no more than the screen shows, and there is no task for it.
+  - Each opening of the launcher is a first change after a pause. The 2.6 ms are to the driver's answer; the refresh that shows it comes 1 to 16 ms later. So about 10 ms in the middle and 22 at the most, worked out and not measured.
+  - The script for a real screen says it by itself now, and gives the results a time apart from their icons.
+- 2026-12-24T07:09Z Proven on a hosted runner (gh-51530335653): what changes late after a letter is the icons alone. The names change once, 37 to 47 ms after the first letter; the icons go on until 155 to 203 ms with 500 apps.
+  - The grid's picture, scaled, until the right one is there: helps 1 letter in 10, as the grid decodes only the page that is shown. It looks right at scale 1 and 2.
+  - All icons decoded at rest: nothing is left to wait for, 48 ms instead of 177, with 500 apps.
+  - Proposed to the coordinator: one size for the grid and the results, decoded at rest, up to the 16 MB that the store keeps. Waiting for the word before it is built.
+- 2026-12-24T07:09Z The script for a real screen passed its whole trial again (gh-51530565023, 2e85a18f6 on kit/t972-lab): it gives the results and the last icon a time each, and says when a driver answers before a refresh can come. A run takes 124 s.
+- 2026-12-24T07:09Z Decided on the late icons: each app's icon is decoded once, at the grid's size, while the desktop is at rest, and the results draw the same picture. In the trial the last change after a first letter came at 48 ms instead of 177 (500 apps), and no letter showed a stand-in. It costs at most 16 MB. It goes into the tree after the next one.
+- 2026-12-24T07:11Z The coordinator's word: build "one size". Every icon is decoded once at the grid's 48 points, at rest, and the results draw the same picture; 16 MB at most.
+  - Built on the next joint tree, on kit/t972-icons.
+  - Measured with it: the processor's time of the real helper for 40 and 500 apps.
+  - A new check: with 60 apps, the first picture of a letter's results has every icon.
+- 2026-12-24T07:20Z The icons are read ahead, at one size: written on kit/t972-icons (9dedc2caa), not landed.
+  - The store reads them while nothing shown waits, two at a time, each once, and stops at 16 MB. 19 unit tests pass; each of 13 rules taken away makes one fail.
+  - The base's picture helper cannot run on a hosted runner: user namespaces are refused there (gh-51533687913). The launcher's check has a stand-in in its place. The real one's processor time becomes a row of the lab script's table.
+  - Two hosted jobs run now: the launcher's check with five faults put in, and the lab script with a search for the cause of the late single times.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T06:50Z
+updated: 2026-12-24T07:13Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -141,3 +141,5 @@ Lean: 1
   - the place of an open window can be dropped while those of closed ones are kept;
   - a terminal, which always draws another size than it was offered, can stay under a bar that comes later.
   - Each gets a check that fails today. Step 1 goes into the tree after the next one.
+- 2026-12-24T07:13Z Step 1's eleven repairs: written and compiled; ten other steps of the compositor's check pass with them. Of windows_return the case of a window that is hidden and shown again failed, by the probe, which did not say the title again; repaired (a2a369556) and running again.
+  - Step 2, meanwhile: its tests, its behaviour part (window-names), what an app writes, and the renderer's change as a proposed patch are written on kit/t426-names, with step 1's repairs merged in (fe58105ea). Its first build is under way; nothing of it has run yet.

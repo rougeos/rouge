@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T06:49Z
+updated: 2026-12-24T07:11Z
 parent: T664
 ---
 
@@ -102,3 +102,10 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
   - In the tree's first run (51525934625) the check ended with a traceback: it looked for the question by the size 480 by 320, and a window that gives no minimum is at least 400 points high. That is read from the code; the trial shows whether it is the whole cause.
   - Whether a key was early is now judged by when it began, as the rule does, and not by when the app came to it.
   - A line that cannot run is now a FAIL or an UNJUDGED of its own, and the lines after it still run.
+- 2026-12-24T07:06Z The macOS half has its first judged runs, and passes: 497d51221 on kit/t949-mac-check, run 51530000443 (macOS 15, arm64).
+  - Three times of three, all of the check's lines pass, the key that came early and the first click on a window behind among them. The early key began 65 to 92 ms after the window was there.
+  - With the half second taken out of the rule, both of those lines fail.
+  - The wrong size was the whole cause of the traceback.
+  - A Linux run of the same question window follows, as its size in the test app is now the one it has.
+- 2026-12-24T07:06Z The check on macOS repaired and in the next tree (7ecf14c7d). It looked for the question by a size that the window never had. Read in the trial 51530000443: three rounds of all eight lines pass, and with the half second taken out of the framework the two lines on it fail and the last one still runs.
+- 2026-12-24T07:11Z The Linux run of the changed test app is green too: may-confirm 21 of 21, twice (gh-51532716307, arm64). The repair is in the next tree (7ecf14c7d). Not tried: macOS 27.

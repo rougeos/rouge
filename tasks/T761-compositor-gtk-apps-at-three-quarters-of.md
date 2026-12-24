@@ -5,7 +5,8 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:23Z
+updated: 2026-12-24T07:03Z
+blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
 preview: page GTK apps at our size
 ---
 
@@ -209,3 +210,4 @@ Lean: 1
   - "Rouge System" is a fontconfig rule, which Flatpak does not pass on: GTK 4, GTK 3 and Qt draw it as a name that does not exist, Latin in DejaVu Sans
   - a list of our three names gives our Thai and Korean in GTK 4, GTK 3 and Qt, but Firefox takes it as an unknown name and loses Inter
   - Qt takes no font from the portal: KCalc is the same picture under all three names
+- 2026-12-24T07:03Z blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
