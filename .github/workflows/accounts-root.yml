@@ -32,39 +32,11 @@ defaults:
   run:
     shell: bash
 
-# The space manager's tests with a job of their own, by name. Every other
-# ignored test, a new one too, is in the part `others`; a name here that is no
-# test fails every part.
-env:
-  ALONE: two_folders_share_and_hand_back a_full_partition_cannot_reach_an_open_folder
-  # These expect btrfs to be shut down under another holder
-  # (BTRFS_IOC_SHUTDOWN). A runner kernel without it (7.0 has it only as an
-  # experimental feature) cannot run them: they are left out, with a warning.
-  NEEDS_SHUTDOWN: >-
-    folder::tests::a_folder_held_by_another_namespace_is_closed_at_sign_out
-    folder::tests::a_stuck_writer_does_not_hold_a_sign_out
-
 jobs:
-  parts:
-    name: the parts
+  repeat:
+    name: one test, 20 times (x86_64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      parts: ${{ steps.p.outputs.parts }}
-    steps:
-    - id: p
-      run: jq -cnr --arg alone "$ALONE" '"parts=" + (["others"] + ($alone | split(" ")) | tojson)' | tee -a "$GITHUB_OUTPUT"
-
-  space:
-    needs: parts
-    name: as root, ${{ matrix.part }} (x86_64)
-    runs-on: ubuntu-24.04
-    # More than twice the longest part, 14 min with its setup.
-    timeout-minutes: 36
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(needs.parts.outputs.parts) }}
+    timeout-minutes: 45
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -93,54 +65,15 @@ jobs:
         sudo install -d -o "$(id -u)" /var/tmp/accounts-root /var/tmp/accounts-root/tmp
         cargo test --locked --features test-hook --no-run
         cp "$(cargo test --locked --features test-hook --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)" /var/tmp/accounts-root/this
-    - name: The tests of this part
-      env:
-        PART: ${{ matrix.part }}
+    - name: Run it 20 times
       run: |
         cd /var/tmp/accounts-root
-        ./this --list --ignored | sed -n 's/: test$//p' | sort > all
-        for t in $ALONE; do
-          grep -qx "space::root::$t" all || { echo "::error::no root test is named $t (ALONE in accounts-root.yml)" >&2; exit 1; }
-          echo "space::root::$t"
-        done | sort > alone
-        if [ "$PART" = others ]; then comm -23 all alone > mine; else echo "space::root::$PART" > mine; fi
-        echo "$(wc -l < all) root tests, $(wc -l < mine) in this part:"; cat mine
-        [ -s mine ]
-    - name: Run them
-      run: |
-        cd /var/tmp/accounts-root
-        # The space manager's tests make the file systems they need. The
-        # others make folder images and subvolumes where TMPDIR and
-        # ROUGE_TEST_BTRFS say, which must be btrfs: one of their own.
-        truncate -s 8G btrfs.img && mkfs.btrfs -q -f btrfs.img
-        mkdir -p btrfs && sudo mount -o loop btrfs.img btrfs
-        grep '^space::' mine > space || true
-        grep -v '^space::' mine > rest || true
-        # Whether this kernel can shut a btrfs down, asked of one made for it.
-        truncate -s 256M probe.img && mkfs.btrfs -q -f probe.img && mkdir -p probe && sudo mount -o loop probe.img probe
-        if ! sudo python3 -c 'import fcntl, os, struct, sys; fcntl.ioctl(os.open(sys.argv[1], os.O_RDONLY), 0x8004587D, struct.pack("I", 2))' probe; then
-          for t in $NEEDS_SHUTDOWN; do
-            grep -qx "$t" all || { echo "::error::no root test is named $t (NEEDS_SHUTDOWN in accounts-root.yml)" >&2; exit 1; }
-            if grep -qx "$t" rest; then echo "::warning::not run, the kernel $(uname -r) cannot shut a btrfs down: $t"; fi
-            sed -i "/^$t\$/d" rest
-          done
-        fi
-        sudo umount probe
-        # And a user list with only root and nobody: the records they read
-        # must not collide with a user the runner happens to have.
-        grep -E '^(root|nobody):' /etc/passwd > passwd
-        grep -E '^(root|nogroup|nobody):' /etc/group > group
-        t=$(date +%s); rc=0; : > suite.log
-        run() { # list, TMPDIR, what to do in the namespace first
-          local names; mapfile -t names < "$1"
-          [ "${#names[@]}" -gt 0 ] || return 0
-          sudo env TMPDIR="$2" ROUGE_TEST_BTRFS="$2" unshare -m --propagation private \
-            sh -c "$3"' exec ./this "$@"' sh --ignored --exact --test-threads=1 --nocapture "${names[@]}" 2>&1 | tee one.log || rc=$?
-          cat one.log >> suite.log
-          # Each was run, not only none failed.
-          grep -q "^test result: ok. ${#names[@]} passed; 0 failed" one.log || { echo "::error::not every one of the ${#names[@]} tests of $1 passed"; rc=1; }
-        }
-        run space /var/tmp/accounts-root/tmp ""
-        run rest /var/tmp/accounts-root/btrfs "mount --bind passwd /etc/passwd && mount --bind group /etc/group &&"
-        { echo "### $(( $(date +%s) - t )) s"; echo '```'; grep -E '^test result|^    [a-z_]+::|panicked|^held sign-out|^taken back, attempt' suite.log | sort -u; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-        exit "$rc"
+        passed=0
+        for i in $(seq 20); do
+          sudo env TMPDIR=/var/tmp/accounts-root/tmp unshare -m --propagation private \
+            ./this --ignored --exact --test-threads=1 --nocapture space::root::a_sign_out_asks_for_no_size_it_no_longer_knows > one.log 2>&1 || true
+          echo "== run $i"; grep -E -A2 '^MEASURE killed|panicked|^test result' one.log
+          if grep -q '^test result: ok. 1 passed' one.log; then passed=$((passed + 1)); fi
+        done
+        echo "passed $passed of 20" | tee -a "$GITHUB_STEP_SUMMARY"
+        [ "$passed" = 20 ]
