@@ -73,18 +73,9 @@ index 37ad932f7..668367958 100644
              let mut instance_words = [0u32; INSTANCE_WORDS];
              instance_words.copy_from_slice(bytemuck::cast_slice(std::slice::from_ref(inst)));
 diff --git a/crates/rune-render-core/src/pipelines/cache/compact.rs b/crates/rune-render-core/src/pipelines/cache/compact.rs
-index 64c22cf07..29697b653 100644
+index 64c22cf07..97400bf30 100644
 --- a/crates/rune-render-core/src/pipelines/cache/compact.rs
 +++ b/crates/rune-render-core/src/pipelines/cache/compact.rs
-@@ -1,7 +1,7 @@
- //! Compact glyph and filtered backdrop-blur entries for [`super::DevicePipelineCache`].
- 
- use super::{
--    BackdropFilterBase, BackdropFilterPipelines, BoundedList, CompactGlyphBase,
-+    BackdropCompositePipelines, BackdropFilterBase, BackdropFilterPipelines, BoundedList, CompactGlyphBase,
-     DevicePipelineCache, UberKey,
- };
- use crate::dxbc;
 @@ -22,6 +22,10 @@ pub(super) struct CompactStore {
      pub(super) backdrop_filter_base: BoundedList<(UberKey, bool), BackdropFilterBase>,
      pub(super) backdrop_filter_pipelines:
@@ -92,19 +83,10 @@ index 64c22cf07..29697b653 100644
 +    /// What draws a backdrop blur behind the layer it is in (`backdrop_blur::through`).
 +    pub(super) backdrop_through_base: BoundedList<(UberKey, bool), BackdropFilterBase>,
 +    pub(super) backdrop_through_pipelines:
-+        BoundedList<(UberKey, rune_gpu::TextureFormat, bool), BackdropCompositePipelines>,
++        BoundedList<(UberKey, rune_gpu::TextureFormat, bool, u8), rune_gpu::RenderPipeline>,
      #[cfg(target_os = "windows")]
      pub(super) warp_layer_composites:
          BoundedList<(rune_gpu::TextureFormat, rune_gpu::BlendState), rune_gpu::RenderPipeline>,
-@@ -51,7 +55,7 @@ impl CompactStore {
-             }
-             b.lcd_gray_shaders_precompiled = false;
-         }
--        for (_, b) in &mut self.backdrop_filter_base.entries {
-+        for (_, b) in self.backdrop_filter_base.entries.iter_mut().chain(&mut self.backdrop_through_base.entries) {
-             if let Some(sh) = b.shaders.take() {
-                 dropped.push(sh);
-             }
 @@ -68,7 +72,9 @@ impl CompactStore {
              + self.compact_glyph_lcd_unfaded_pipelines.len()
              + self.compact_glyph_lcd_gray_pipelines.len()
@@ -123,7 +105,7 @@ index 64c22cf07..29697b653 100644
 -            .saturating_add(lb(self.backdrop_filter_pipelines.entries.capacity(), std::mem::size_of::<((UberKey, rune_gpu::TextureFormat, bool), BackdropFilterPipelines)>()));
 +            .saturating_add(lb(self.backdrop_filter_pipelines.entries.capacity(), std::mem::size_of::<((UberKey, rune_gpu::TextureFormat, bool), BackdropFilterPipelines)>()))
 +            .saturating_add(lb(self.backdrop_through_base.entries.capacity(), std::mem::size_of::<((UberKey, bool), BackdropFilterBase)>()))
-+            .saturating_add(lb(self.backdrop_through_pipelines.entries.capacity(), std::mem::size_of::<((UberKey, rune_gpu::TextureFormat, bool), BackdropCompositePipelines)>()));
++            .saturating_add(lb(self.backdrop_through_pipelines.entries.capacity(), std::mem::size_of::<((UberKey, rune_gpu::TextureFormat, bool, u8), rune_gpu::RenderPipeline)>()));
          #[cfg(target_os = "windows")]
          let bytes = bytes.saturating_add(lb(
              self.warp_layer_composites.entries.capacity(),
@@ -133,19 +115,11 @@ index 64c22cf07..29697b653 100644
              + self.compact_glyph_lcd_gray_pipelines.entries.len()
 -            + self.backdrop_filter_pipelines.entries.len() * 2;
 +            + self.backdrop_filter_pipelines.entries.len() * 2
-+            + self.backdrop_through_pipelines.entries.len() * 3;
++            + self.backdrop_through_pipelines.entries.len();
          #[cfg(target_os = "windows")]
          let count = count + self.warp_layer_composites.entries.len();
          count
-@@ -121,6 +130,7 @@ impl CompactStore {
-             .backdrop_filter_base
-             .entries
-             .iter()
-+            .chain(&self.backdrop_through_base.entries)
-             .filter_map(|(_, b)| b.shaders.as_ref())
-             .map(count_fn)
-             .sum();
-@@ -128,7 +138,7 @@ impl CompactStore {
+@@ -128,7 +137,7 @@ impl CompactStore {
      }
  
      pub(super) fn layout_count(&self) -> usize {
@@ -154,12 +128,12 @@ index 64c22cf07..29697b653 100644
      }
  }
  
-@@ -162,6 +172,8 @@ compact_accessors! {
+@@ -162,6 +171,8 @@ compact_accessors! {
      compact_glyph_lcd_gray_pipelines: get_compact_glyph_lcd_gray_pipeline / put_compact_glyph_lcd_gray_pipeline (uber: UberKey, format: rune_gpu::TextureFormat) -> rune_gpu::RenderPipeline;
      backdrop_filter_base: get_backdrop_filter_base / put_backdrop_filter_base (uber: UberKey, precompiled: bool) -> BackdropFilterBase;
      backdrop_filter_pipelines: get_backdrop_filter_pipeline / put_backdrop_filter_pipeline (uber: UberKey, format: rune_gpu::TextureFormat, precompiled: bool) -> BackdropFilterPipelines;
 +    backdrop_through_base: get_backdrop_through_base / put_backdrop_through_base (uber: UberKey, precompiled: bool) -> BackdropFilterBase;
-+    backdrop_through_pipelines: get_backdrop_through_pipeline / put_backdrop_through_pipeline (uber: UberKey, format: rune_gpu::TextureFormat, precompiled: bool) -> BackdropCompositePipelines;
++    backdrop_through_pipelines: get_backdrop_through_pipeline / put_backdrop_through_pipeline (uber: UberKey, format: rune_gpu::TextureFormat, precompiled: bool, step: u8) -> rune_gpu::RenderPipeline;
  }
  
  #[cfg(target_os = "windows")]
@@ -232,7 +206,7 @@ index 91615ee0f..10a714c47 100644
  
      /// Points the first down pass at the pooled backdrop of `format` (new or resized).
 diff --git a/crates/rune-render-fx/src/backdrop_blur/draw.rs b/crates/rune-render-fx/src/backdrop_blur/draw.rs
-index 93a270411..a681887b4 100644
+index 93a270411..a44160b5b 100644
 --- a/crates/rune-render-fx/src/backdrop_blur/draw.rs
 +++ b/crates/rune-render-fx/src/backdrop_blur/draw.rs
 @@ -108,17 +108,33 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
@@ -381,10 +355,10 @@ index 93a270411..a681887b4 100644
 +        if !uniforms.is_empty() {
 +            let gpu = blur.through.get_or_insert_with(|| through::ThroughGpu::new(device, bind_layout, blur.warmed.uber_key));
 +            if throughs.iter().any(|t| t.target.is_none()) {
-+                gpu.ensure_composite(device, main_format);
-+                for (format, _) in extra { gpu.ensure_composite(device, *format); }
++                gpu.ensure_composite(main_format);
++                for (format, _) in extra { gpu.ensure_composite(*format); }
 +            }
-+            if throughs.iter().any(|t| t.target.is_some()) { gpu.ensure_composite(device, layer_fmt); }
++            if throughs.iter().any(|t| t.target.is_some()) { gpu.ensure_composite(layer_fmt); }
 +            if let Some(pyramid) = &blur.pyramid {
 +                gpu.prepare(device, &staging, pyramid, &blur.warmed.sampler, &uniforms, rotate_in_flight);
 +            }
@@ -453,10 +427,10 @@ index cc41a2255..788b0cc1e 100644
          dst_factor: rune_gpu::BlendFactor::OneMinusSrcAlpha,
 diff --git a/crates/rune-render-fx/src/backdrop_blur/through.rs b/crates/rune-render-fx/src/backdrop_blur/through.rs
 new file mode 100644
-index 000000000..7fa6cdfbc
+index 000000000..07b28e2fe
 --- /dev/null
 +++ b/crates/rune-render-fx/src/backdrop_blur/through.rs
-@@ -0,0 +1,641 @@
+@@ -0,0 +1,653 @@
 +//! What is behind a layer that fades or moves, blurred where a backdrop blur inside that layer is.
 +//!
 +//! A `Kind::BackdropBlur` inside a layer drawn into a target of its own (an ancestor below full
@@ -477,6 +451,7 @@ index 000000000..7fa6cdfbc
 +//! here and the blur reads its layer alone.
 +
 +use std::mem::size_of;
++use std::sync::OnceLock;
 +
 +use rune_paint::{homography_bounds_f64, invert_homography_3x3};
 +
@@ -861,7 +836,6 @@ index 000000000..7fa6cdfbc
 +}
 +"#;
 +
-+type Pipelines = crate::pipelines::cache::BackdropCompositePipelines;
 +type Base = crate::pipelines::cache::BackdropFilterBase;
 +
 +fn base(device: &rune_gpu::Device, uber: &rune_gpu::BindGroupLayout, uber_key: crate::pipelines::cache::UberKey) -> Base {
@@ -893,43 +867,22 @@ index 000000000..7fa6cdfbc
 +    base
 +}
 +
-+/// The pipelines for `format`, from the device's cache or compiled now. `base` keeps the shaders
-+/// for the next format.
-+fn pipelines(device: &rune_gpu::Device, uber_key: crate::pipelines::cache::UberKey, base: &mut Base, format: rune_gpu::TextureFormat) -> Pipelines {
-+    use crate::pipelines::{cache, fullscreen::{FullscreenPipeline, fullscreen_pipeline}};
-+    let device_cache = cache::for_device(device);
-+    let precompiled = cache::pass_precompiled();
-+    if let Some(p) = device_cache.as_ref().and_then(|c| c.get_backdrop_through_pipeline(uber_key, format, precompiled)) {
-+        return p;
-+    }
-+    let shaders = base.shaders.get_or_insert_with(|| {
-+        crate::dxbc::Shaders::from_effect_wgsl(device, Some("backdrop blur through a layer"), &[CLIP_WGSL, "\n", WGSL].concat())
-+    });
-+    let make = |label, entry, blend| {
-+        fullscreen_pipeline(
-+            device,
-+            FullscreenPipeline::shaders(label, &base.pipeline_layout, shaders, format)
-+                .fragment_entry(entry)
-+                .uber(&[Some(metallib::uber_vertex_layout())], metallib::uber_primitive())
-+                .blend(blend),
-+        )
-+    };
-+    let made = Pipelines {
-+        source_over: make("backdrop blur through a layer", "fs", crate::blend_state(Blend::SourceOver)),
-+        erase: make("backdrop blur through a layer erase", "fs_erase", super::pipelines::ERASE_BLEND),
-+        add: make("backdrop blur through a layer add", "fs", super::pipelines::ADD_BLEND),
-+    };
-+    if let Some(c) = &device_cache {
-+        c.put_backdrop_through_pipeline(uber_key, format, precompiled, made.clone());
-+    }
-+    made
++/// What a pipeline does: all of it over an opaque pass, or one of the two steps any other takes.
++#[derive(Clone, Copy)]
++enum Step {
++    Over,
++    Erase,
++    Add,
 +}
 +
 +/// What drawing behind a layer needs of the GPU, made by the first frame that does.
 +pub struct ThroughGpu {
++    device: rune_gpu::Device,
 +    uber_key: crate::pipelines::cache::UberKey,
 +    base: Base,
-+    pub composites: Vec<(rune_gpu::TextureFormat, Pipelines)>,
++    shaders: OnceLock<crate::dxbc::Shaders>,
++    /// One pipeline a [`Step`], made as it is first drawn: a motion over an opaque pass takes one.
++    composites: Vec<(rune_gpu::TextureFormat, [OnceLock<rune_gpu::RenderPipeline>; 3])>,
 +    pub uniforms: rune_staging::OwnedBuffer,
 +    capacity: usize,
 +    pub result: Option<rune_gpu::BindGroup>,
@@ -955,8 +908,10 @@ index 000000000..7fa6cdfbc
 +    pub fn new(device: &rune_gpu::Device, uber: &rune_gpu::BindGroupLayout, uber_key: crate::pipelines::cache::UberKey) -> Self {
 +        let capacity = MAX_BACKDROP_BLURS;
 +        Self {
++            device: device.clone(),
 +            uber_key,
 +            base: base(device, uber, uber_key),
++            shaders: OnceLock::new(),
 +            composites: Vec::new(),
 +            uniforms: Self::buffer(device, capacity),
 +            capacity,
@@ -967,11 +922,46 @@ index 000000000..7fa6cdfbc
 +        }
 +    }
 +
-+    pub fn ensure_composite(&mut self, device: &rune_gpu::Device, format: rune_gpu::TextureFormat) {
++    /// Makes room for `format`'s pipelines.
++    pub fn ensure_composite(&mut self, format: rune_gpu::TextureFormat) {
 +        if !self.composites.iter().any(|(f, _)| *f == format) {
-+            let made = pipelines(device, self.uber_key, &mut self.base, format);
-+            self.composites.push((format, made));
++            self.composites.push((format, Default::default()));
 +        }
++    }
++
++    /// The pipeline for `step` on `format`, from the device's cache or compiled now.
++    fn pipeline(&self, format: rune_gpu::TextureFormat, step: Step) -> Option<&rune_gpu::RenderPipeline> {
++        let (_, made) = self.composites.iter().find(|(f, _)| *f == format)?;
++        Some(made[step as usize].get_or_init(|| self.compile(format, step)))
++    }
++
++    fn compile(&self, format: rune_gpu::TextureFormat, step: Step) -> rune_gpu::RenderPipeline {
++        use crate::pipelines::{cache, fullscreen::{FullscreenPipeline, fullscreen_pipeline}};
++        let device = &self.device;
++        let device_cache = cache::for_device(device);
++        let precompiled = cache::pass_precompiled();
++        if let Some(p) = device_cache.as_ref().and_then(|c| c.get_backdrop_through_pipeline(self.uber_key, format, precompiled, step as u8)) {
++            return p;
++        }
++        let shaders = self.shaders.get_or_init(|| {
++            crate::dxbc::Shaders::from_effect_wgsl(device, Some("backdrop blur through a layer"), &[CLIP_WGSL, "\n", WGSL].concat())
++        });
++        let (label, entry, blend) = match step {
++            Step::Over => ("backdrop blur through a layer", "fs", crate::blend_state(Blend::SourceOver)),
++            Step::Erase => ("backdrop blur through a layer erase", "fs_erase", super::pipelines::ERASE_BLEND),
++            Step::Add => ("backdrop blur through a layer add", "fs", super::pipelines::ADD_BLEND),
++        };
++        let made = fullscreen_pipeline(
++            device,
++            FullscreenPipeline::shaders(label, &self.base.pipeline_layout, shaders, format)
++                .fragment_entry(entry)
++                .uber(&[Some(metallib::uber_vertex_layout())], metallib::uber_primitive())
++                .blend(blend),
++        );
++        if let Some(c) = &device_cache {
++            c.put_backdrop_through_pipeline(self.uber_key, format, precompiled, step as u8, made.clone());
++        }
++        made
 +    }
 +
 +    /// Writes this frame's uniforms and binds them with the pyramid. `in_flight` says that an
@@ -1016,11 +1006,11 @@ index 000000000..7fa6cdfbc
 +    }
 +
 +    pub fn drop_shader_module(&mut self) {
-+        self.base.shaders = None;
++        self.shaders = OnceLock::new();
 +    }
 +
 +    pub fn cpu_heap_bytes(&self) -> usize {
-+        self.composites.capacity() * size_of::<(rune_gpu::TextureFormat, Pipelines)>() + self.scratch.capacity()
++        self.composites.capacity() * size_of::<(rune_gpu::TextureFormat, [OnceLock<rune_gpu::RenderPipeline>; 3])>() + self.scratch.capacity()
 +    }
 +}
 +
@@ -1034,7 +1024,6 @@ index 000000000..7fa6cdfbc
 +        return;
 +    }
 +    let Some(gpu) = &blur.through else { return };
-+    let Some((_, pipelines)) = gpu.composites.iter().find(|(f, _)| *f == format) else { return };
 +    let Some(result) = &gpu.result else { return };
 +    let (origin, size) = renderer.target_frame(target);
 +    let pass_size = draw::active_pass_size(pass, size);
@@ -1068,14 +1057,11 @@ index 000000000..7fa6cdfbc
 +        pass.set_bind_group(0, picture, &[]);
 +        pass.set_vertex_buffer(0, renderer.instances.slice(..));
 +        pass.set_bind_group(1, result, &offset);
-+        if target.is_none() && pass.is_opaque() {
-+            pass.set_pipeline(&pipelines.source_over);
++        let steps: &[Step] = if target.is_none() && pass.is_opaque() { &[Step::Over] } else { &[Step::Erase, Step::Add] };
++        for step in steps {
++            let Some(pipeline) = gpu.pipeline(format, *step) else { break };
++            pass.set_pipeline(pipeline);
 +            pass.draw(0..4, t.at..t.at + 1);
-+        } else {
-+            for pipeline in [&pipelines.erase, &pipelines.add] {
-+                pass.set_pipeline(pipeline);
-+                pass.draw(0..4, t.at..t.at + 1);
-+            }
 +        }
 +        pass.set_scissor(scope, pass_size);
 +    }

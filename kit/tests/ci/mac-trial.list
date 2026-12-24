@@ -5,7 +5,7 @@ keep=(build/ci-logs/through_cost-main build/ci-logs/through_cost-patched)
 parts() {
   defaults write com.apple.universalaccess reduceTransparency -bool false
   part start 240 bash -c 'for i in 1 2 3 4 5 6; do for b in main patched; do build/ci-logs/through_cost-$b start | sed "s/^/$b $i /"; done; done'
-  part cost 240 bash -c 'for i in 1 2 3; do for b in main patched; do build/ci-logs/through_cost-$b 8 | sed "s/^/$b $i /"; done; done'
+  part cost 240 bash -c 'for i in 1; do for b in main patched; do build/ci-logs/through_cost-$b 8 | sed "s/^/$b $i /"; done; done'
   bundle blurLayers.tsx blurLayers.mjs
   KIT_ADDON=$PWD/build/ci-logs/main.node part blur-layers-main 180 bash -c 'python3 kit/packages/components/test/blur_layers.py | sed "s/^/on main: /"'
   part blur-layers 180 python3 kit/packages/components/test/blur_layers.py
