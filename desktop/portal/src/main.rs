@@ -16,12 +16,13 @@ use std::fmt::Display;
 use std::future::poll_fn;
 use std::io::Write;
 use std::path::PathBuf;
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::process::ExitCode;
-use std::task::Poll;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use tokio::sync::{mpsc, watch};
+use tokio::task::JoinHandle;
 use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
 
@@ -37,6 +38,8 @@ const PATH: &str = "/org/freedesktop/portal/desktop";
 const FIRST_READ: Duration = Duration::from_millis(500);
 /// How much may wait for a module's task. Past it, nothing more is read from the bus.
 const EVENTS: usize = 32;
+
+type Failure = Box<dyn std::error::Error>;
 
 fn main() -> ExitCode {
     let Some(folder) = folder() else {
@@ -69,7 +72,7 @@ fn folder() -> Option<PathBuf> {
     (arguments.next().is_none() && folder.is_absolute()).then_some(folder)
 }
 
-fn start(folder: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+fn start(folder: PathBuf) -> Result<(), Failure> {
     let (send, values) = watch::channel(None);
     std::thread::Builder::new().name("store".into()).spawn(move || store::follow(&folder, &send))?;
     // One thread answers everything: no handler does blocking work.
@@ -77,9 +80,9 @@ fn start(folder: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     runtime.block_on(serve(values))
 }
 
-/// Returns only when it could not start, the bus is gone, or no change would be told any more. Each
-/// is an error, and the service manager starts the program again.
-async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Box<dyn std::error::Error>> {
+/// Returns only when it could not start, the bus is gone, or a part of it has ended. Each is an error,
+/// and the service manager starts the program again.
+async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Failure> {
     // Past the wait it starts with the defaults, and what the file says is signaled when it is read.
     if matches!(tokio::time::timeout(FIRST_READ, file.wait_for(Option::is_some)).await, Ok(Err(_))) {
         return Err(settings::UNREAD.into());
@@ -91,19 +94,57 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Box<
     let awake_gate = awake::Gate::default();
     let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake) };
     let connection = bus::connect(ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
-    // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
-    let mut awake = tokio::spawn(Awake::new(connection.clone(), awake_gate, awake_events).run());
-    let mut dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell).await?.run());
-    connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
-    let emitter = SignalEmitter::new(&connection, PATH)?;
+    let parts = async {
+        // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
+        let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events);
+        let (awake, told) = (tokio::spawn(awake.run()), tokio::spawn(told));
+        let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell).await?.run());
+        let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told)];
+        // (Another program that has it is an error of this call's.)
+        connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
+        let emitter = SignalEmitter::new(&connection, PATH)?;
+        let mut announcer = pin!(settings::announce(&emitter, file, show));
+        let why: String = poll_fn(|context| match first_end(&mut tasks, context) {
+            Poll::Pending => announcer.as_mut().poll(context),
+            ended => ended,
+        })
+        .await;
+        Err::<(), Failure>(why.into())
+    };
+    // From here on, what waits for the bus is not told when it goes.
+    let (mut closed, mut parts) = (pin!(connection.closed()), pin!(parts));
+    poll_fn(|context| match (closed.as_mut().poll(context), parts.as_mut().poll(context)) {
+        (Poll::Ready(()), _) => Poll::Ready(Err("the session bus went away".into())),
+        (_, ended) => ended,
+    })
+    .await
+}
 
-    let mut closed = pin!(connection.closed());
-    let mut announcer = pin!(settings::announce(&emitter, file, show));
-    let why = poll_fn(|context| match (closed.as_mut().poll(context), pin!(&mut dialogs).poll(context), pin!(&mut awake).poll(context)) {
-        (Poll::Ready(()), ..) => Poll::Ready("the session bus went away".into()),
-        (_, Poll::Ready(ended), _) => Poll::Ready(ended.unwrap_or_else(|error| format!("the file dialogs broke off: {error}"))),
-        (.., Poll::Ready(ended)) => Poll::Ready(ended.unwrap_or_else(|error| format!("the requests to keep the screen on broke off: {error}"))),
-        _ => announcer.as_mut().poll(context),
-    });
-    Err(why.await.into())
+/// Which of the parts has ended, and why. None of them does while the program is as it should be.
+fn first_end(tasks: &mut [(&str, JoinHandle<String>)], context: &mut Context<'_>) -> Poll<String> {
+    for (what, task) in tasks {
+        if let Poll::Ready(ended) = Pin::new(task).poll(context) {
+            return Poll::Ready(ended.unwrap_or_else(|error| format!("{what} broke off: {error}")));
+        }
+    }
+    Poll::Pending
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_that_ends_or_breaks_off_is_named() {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().expect("a runtime");
+        runtime.block_on(async {
+            let ended = tokio::spawn(async { "it has ended".to_owned() });
+            let broken: JoinHandle<String> = tokio::spawn(async { std::panic::resume_unwind(Box::new(())) });
+            for (last, said) in [(ended, "it has ended"), (broken, "the third broke off: ")] {
+                let mut tasks = [("the first", tokio::spawn(std::future::pending())), ("the second", tokio::spawn(std::future::pending())), ("the third", last)];
+                let why = poll_fn(|context| first_end(&mut tasks, context)).await;
+                assert!(why.starts_with(said), "{why}");
+            }
+        });
+    }
 }

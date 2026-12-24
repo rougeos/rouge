@@ -40,6 +40,8 @@ The design page of T1119, read by the coordinator on 2026-12-24 and built as wri
 | The front end goes | All requests end: no app could close one any more |
 | This service goes | All requests end. An app that still plays asks again at its next start of playing, not before |
 | The compositor goes, or the connection to it | The requests stay, and new ones are taken. The service connects again, every two seconds while an app asks, and says its list again |
+| The compositor stands still with its connection open | After 5 seconds in which it reads nothing, the service ends that connection and connects again. What it was told may be over by then |
+| The bus does not tell when the app goes | Its requests end, and the journal says so once |
 
 **Why the service does not end with the compositor.** Open file dialogs and the settings would go with it, for the sake of the screen. When the compositor itself stops, the session stops this service with it and starts it after (spec 34, section 3). What is described here is for a connection that breaks alone.
 
@@ -47,15 +49,26 @@ The design page of T1119, read by the coordinator on 2026-12-24 and built as wri
 
 **A compositor that hangs** holds up nothing. The service says what is, not each change: some of it at a time, and the next part once the compositor has read this one.
 
+**A part of this service that ends, ends the service**, and it is started again. One of the parts is what tells the compositor: without it, apps would go on being told "taken" while nothing kept the screen on.
+
 **A request that never closes** has no limit of time: a film has none either. It is held by the rows above: the app has to run, be seen and be in the menu bar's list.
 
 **A request's path** is `…/request/1_42/t`: the app's connection (`:1.42`) and a word the app chose. Where the front end still has that path it adds a word of its own, `…/1_42/t/9f3a…`. Firefox always chooses the same word, so each of its requests after the first comes that way (tried, 1.22.1).
 
-**A `Close` that comes before its request** is possible with the image's front end (read, 1.22.1). The service remembers such a path for 5 seconds, 64 of them at most, and the request is over as it comes.
+**A `Close` that comes before its request** is possible with the image's front end (read, 1.22.1). For 5 seconds such a path counts as closed, and the request with it is not taken.
+
+- 1.22.2 waits for this service's answer before the app can close anything, so there it is not possible (read).
+- In neither version can a new request come before the `Close` of an older one with the same path. The front end gives a path free only once this service has answered that `Close` (read).
+
+**What is remembered of a path that is not open** is kept by the connection it names: 16 paths each, of 64 connections. Only a connection's own later paths push one out. Of one connection more nothing is remembered, and its requests are served as any other's.
+
+- Paths closed before they were asked for, as above.
+- Paths of what was refused here, and of the file dialogs' requests. Their `Close` is not taken for one that came early, or the app's next request with that path would be refused.
+- After this service was started again, the end of an older request looks like one that came early. If the app asks again with the same path within 5 seconds, that one request is not taken. **Firefox does not notice**: the front end says a refusal in a signal that Firefox does not listen to (read). It asks again at the next pause and play.
 
 ## 3. What an app can learn
 
-- **"Taken" or "not taken"**, at once, and nothing after that. Not whether the screen is kept on, whether its window counts as seen, whether the person stopped it, or whether the menu bar runs.
+- **"Taken" or "not taken"**, at once, and nothing after that. A request that is dropped is never answered "taken". Not whether the screen is kept on, whether its window counts as seen, whether the person stopped it, or whether the menu bar runs.
 - **Nothing about the person.** The portal can also tell an app when the screen is locked or dark (`CreateMonitor`). That says when somebody is away, which is private (D184). It is refused, always the same way.
   - Chromium, Epiphany and Showtime ask for it at every start and go on without it (tried).
 - The app's reason ("Playing video") is dropped. It is not shown and not in the log.
@@ -63,10 +76,10 @@ The design page of T1119, read by the coordinator on 2026-12-24 and built as wri
 ## 4. Limits
 
 - **64 requests at once for one app**, the compositor's own number for windows. The most seen from one app is 2. One more is answered "not taken".
-- **1,024 at once for all apps.** The compositor hears of each app once, whatever number it has.
+- **1,024 at once for all apps.** The compositor hears of each app once, whatever number it has. It takes 1,024 apps from one client, so another program that speaks the private protocol takes no room of this service's.
 - An app without an id, or with one that is not in an app id's form, is "not taken": the person could not be told who it is. That is a program outside a sandbox that is no installed app.
 - A path or an id over 255 bytes is "not taken".
-- **What was refused leaves only its path here**, the last 64 of them, so that its `Close` is not taken for one that came early (section 2). Otherwise an app that asks again under the same path would be taken for closed. Some apps never close a refused request: Chromium left eight open until it ended (tried).
+- **What was refused leaves only its path here** (section 2). Some apps never close a refused request: Chromium left eight open until it ended (tried). So it goes with the app's connection too.
 
 ## 5. What is not held
 
@@ -128,13 +141,16 @@ Beyond the limits and the ends above:
 3. It does not count while no window of the app is in the last frame, and counts again after.
 4. **An app that is gone before its request arrives**, and **one that goes between the two steps** (the request written down, then its name looked up): nothing stays. The test holds each moment open; it does not sleep.
 5. A connection's name that comes back as another process is never the same holder. The bus gives no name twice, so the test says it in the bus's place.
-6. A stop ends both ways of one app, and holds for its next request.
-7. The limits: the 65th request, the 1,025th, a long path, an app without an id.
+6. A stop ends both ways of one app, and holds for its next request. One that comes once the app has gone does not hold for its next start.
+7. The limits: the 65th request, the 1,025th, a long path, an app without an id. In the compositor, another client's 1,024.
 8. Sign-out, switch and suspend alone are not taken; idle with suspend is, for the screen.
 9. `CreateMonitor` is refused, the same way with the screen locked and not.
 10. A sandboxed client does not see the private protocol.
-11. The compositor goes and comes back: it is told again of what is still asked. One that hangs is told how things are once it reads.
-12. The real Firefox and Chromium in Flatpak, by hand, before it lands.
+11. The compositor goes and comes back: it is told again of what is still asked. One that hangs is told how things are once it reads. One that stands still while an app closes its request holds nothing of it after, and another one in its place is told.
+12. A `Close` that came early, that of a refused request, of a file dialog's and of `CreateMonitor`'s, with 170 other paths of other connections in between.
+13. An answer of the bus about an earlier request of a connection does not end its next one. One that says no ends that one, and is not asked again for nothing.
+14. The bus goes while the service starts, and a second copy that does not get the name: each ends.
+15. The real Firefox and Chromium in Flatpak, by hand, before it lands.
     - Done on 2026-12-24, arm64, with the front end 1.22.1, this service and this compositor without a screen: a video plays, pauses and plays again; the window is covered and seen again; the person stops the app and allows it again; the page's own request; the app is killed.
     - The first time Firefox failed from its second request on, since the service refused a path with the front end's added word. The check has that case now.
 

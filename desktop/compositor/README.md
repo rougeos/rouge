@@ -1097,8 +1097,8 @@ shares no build with the renderer.
   - The piece's state line carries `"awake":[{"id":"org.example.Video","stopped":false}]`: each app whose
     request holds now, or would if it were not stopped. It is the whole list at each change.
   - The piece says back, one line each, `{"awake":"stop","id":"…"}` or `{"awake":"allow","id":"…"}`. There is
-    no answer but the next state line. A stop for an app that asks for nothing now does nothing. An app
-    that is stopped can be allowed at any time.
+    no answer but the next state line. A stop for an app that asks for nothing now, or has just gone, does
+    nothing. An app that is stopped can be allowed at any time.
   - A stop is for the app, not for a window: it holds for all of its windows and connections, until the
     person allows the app again or the last connection of the app to the desktop has gone. Nothing else
     is looked at: an app that closes everything and comes back has quit, for the person, and if it asks
@@ -1110,7 +1110,7 @@ shares no build with the renderer.
     counts while the last frame showed any window of that app. The rest is the same: one line in the
     list for both ways of asking, and one stop.
     - The service gets no answer, and what it said ends with its connection.
-    - 1,024 such requests at once, of all clients; one more, and an id that is no app's, count for
+    - 1,024 such requests at once from one client; one more, and an id that is no app's, count for
       nothing. An app in a sandbox is not offered this.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
