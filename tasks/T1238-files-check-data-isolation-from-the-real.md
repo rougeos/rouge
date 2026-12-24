@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:07Z
-blocked: Awaiting an OS development image with the updated Files pin and an installable account trial plus matching extension for both Linux targets. T245 currently packages TestSample only.
+updated: 2026-12-24T07:26Z
+blocked: Waiting for the x86_64 DL5 comparison on T1240 and the separate installed arm64 check.
 parent: T891
 ---
 
@@ -45,3 +45,7 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T06:40Z OS T1240 reports both images built in 51523003288. The trial installed and could reach Home. The test exited its launcher before Files could check who called. The request was refused. The window state comparison remains unverified.
   - OS is switching the test to the normal desktop entry and clearing older windows first.
 - 2026-12-24T07:07Z OS T1240 reports that the only remaining failure in 51523003288 is the launcher in DL5. It now waits for the answer and clears the test session’s first windows. The focused rerun is 51531681500 on d788c08dd. Installed state separation still needs both results.
+- 2026-12-24T07:26Z I checked the workflow at d788c08dd. The two image builds are separate from DL5. The integrity group uses the x86_64 image alone, so this rerun can only prove an installed launch there.
+  - The six arm64 launches used the real Files worker with a generated host and mounts. I asked OS where the installed arm64 comparison can run.
+- 2026-12-24T07:26Z blocked: Waiting for the x86_64 DL5 comparison on T1240 and the separate installed arm64 check.
+- 2026-12-24T07:26Z OS confirmed that the first installed x86_64 run reached the baseline. The trial installed, read the shared Home marker and found both window lists empty. The next launch failed before the five remaining checks. The arm64 package is built but has no installed caller yet.
