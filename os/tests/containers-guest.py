@@ -650,6 +650,7 @@ def spc7(user, pw):
     """The account's file of the disk's space is not in a container (T803)."""
     ok, reply = signin(user, pw)
     print(json.dumps({"signin": [ok, reply.get("error")], "host": sh(["ls", "/run/rouge/space"])[1],
+                      "file": f"{uid_of(user)}.json",
                       "container": as_user(user, "podman run --rm --network=none --pull=never localhost/ct-multi "
                                                  "sh -c 'echo ran; [ -e /run/rouge ] && echo SEEN; true'")}))
 

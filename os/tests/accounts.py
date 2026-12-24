@@ -1873,7 +1873,7 @@ def part_ct():
         inside = sp["container"]
         record("SPC7c", "A container does not see the files of where the space is", "rootless Podman runs and finds no "
                "/run/rouge, while the account's file is there outside (task T803)",
-               ".json" in sp["host"] and inside[0] == 0 and "ran" in inside[1] and "SEEN" not in inside[1], json.dumps(sp))
+               sp["file"] in sp["host"].split() and inside[0] == 0 and "ran" in inside[1] and "SEEN" not in inside[1], json.dumps(sp))
         phase = "CT-after"
         b.poweroff()
         b.boot()
@@ -2369,7 +2369,7 @@ def part_fp():
     app = sp.get("app") or [1, ""]
     record("SPC7", "A Flatpak does not see the files of where the space is", "the app the policy gives most runs and finds "
            "no /run/rouge, while the account's file is there outside (task T803)",
-           ".json" in sp.get("host", "") and app[0] == 0 and "ran" in app[1] and "SEEN" not in app[1], json.dumps(sp))
+           sp.get("file", "none") in sp.get("host", "").split() and app[0] == 0 and "ran" in app[1] and "SEEN" not in app[1], json.dumps(sp))
     record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
            "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "

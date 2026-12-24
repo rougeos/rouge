@@ -371,7 +371,7 @@ Measurements: section 13.
 
 For the coordinator to mark decided. The code is `os/accounts/src/answer.rs`.
 
-**The files.** `/run/rouge/space/<uid>.json`, one for each signed-in account: root's, the account's group, mode 0440, in a folder that is root's, 0755. There is no request: the kernel's file permissions decide who reads. A file is written anew and renamed into place when a figure, a state, the list of accounts or a right has changed, and otherwise every 20 s; also before a sign-in, sign-out, creation, wipe or change of administrator is answered. It is removed at sign-out and wipe, and the folder when the service stops (`ExecStopPost`).
+**The files.** `/run/rouge/space/<uid>.json`, one for each signed-in account: root's, the account's group, mode 0440, in a folder that is root's, 0755. There is no request: the kernel's file permissions decide who reads. A file is written anew and renamed into place when a figure, a state, the list of accounts or a right has changed, and otherwise every 10 s; also before a sign-in, creation or change of administrator that worked, and any sign-out or wipe, is answered. It is removed at sign-out and wipe, and the folder when the service stops (`ExecStopPost`).
 
 **A reader** opens the file by its name each time, replaces a reading as a whole, and takes no file for no reading. A file whose `taken` is over 30 s old is out of date. It drops an administrator's details at once when the view changes or the file is missing or too old, also when the totals are the same.
 
@@ -380,16 +380,16 @@ For the coordinator to mark decided. The code is `os/accounts/src/answer.rs`.
 | Figure | Rule |
 | --- | --- |
 | `capacity` | the size of the images' partition |
-| `used` | the account's folder file, less what is free inside its folder |
+| `used` | the account's folder file, less what is free inside its folder; the two read together, under the folder's lock |
 | `free` | free inside its folder: can be written now |
 | `shared` | the partition's free space beyond `kept`, and what is free in the other open folders: an upper bound, no promise |
 | `others` | what the other folder files take, less what is free inside the open ones |
 | `system` | by subtraction: the partition's size less its free space less all folder files |
 | `kept` | the service's reserve, or the room held for an update, at most the free space |
 
-The six after `capacity` are apart from each other and add up to it. A figure is whole (alone), in part (`<name>_partial`, `busy` or `not-read`: at least this much, may be 0) or not measured (no figure, `<name>_missing`), never 0 for unknown. A partial zero needs one measurement; a list read whole and empty is a whole zero. `system` is not measured where any folder file was not read, or where the figures, read at slightly different moments, do not fit (`busy`). "Up to", of `free` and `shared` together, is said only when both are whole.
+The six after `capacity` are apart from each other and add up to it. A figure is whole (alone), in part (`<name>_partial`, `busy` or `not-read`: at least this much, may be 0) or not measured (no figure, `<name>_missing`), never 0 for unknown. A partial zero needs one measurement; a list read whole and empty is a whole zero. A folder that a step holds is `busy`, as is a folder file still being made (`.home.new`) and a folder with more free than its file takes; one whose free space cannot be read is `not-read`. A reading waits 100 ms in all for held folders. `system` is not measured where any folder file was not read (`not-read`), where the figures do not fit, or where the service took or gave back space during the reading and again during a second one (`busy`). "Up to", of `free` and `shared` together, is said only when both are whole.
 
-**An ordinary account** has these fields and nothing of another: no name, ID, count or line. **An administrator** also has `accounts`: a line for each other account and each folder file of no account, `{"key", "user", "holds"}` (`user` left out for a file of none; `holds_missing` where not measured). `key` is a string, stable while the service runs. The lines add up to `others`. Where the list of accounts cannot be read there are no lines and no sum. Who is an administrator is the service's own record, read at each writing.
+**An ordinary account** has these fields and nothing of another: no name, ID, count or line. **An administrator** also has `accounts`: a line for each other account and each folder file of no account, `{"key", "user", "holds"}` (`user` left out for a file of none; `holds_missing` where not measured). `key` is a string: the folder file's inode number (for an account with no file, one of its own). The lines add up to `others`. Where the list of accounts cannot be read there are no lines and no sum. Who is an administrator is the service's own record, read at each writing.
 
 It says nothing of anyone's files or apps, or of who is signed in. With two accounts, the others' figure is the other person's: not a secret (D526).
 

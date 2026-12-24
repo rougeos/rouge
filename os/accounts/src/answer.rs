@@ -10,14 +10,17 @@
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::io::Write;
+use std::time::{Duration, Instant};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirEntryExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 pub const DIR: &str = "/run/rouge/space";
 /// A file whose figures did not change is written again after this long, in
 /// seconds, so that its reader sees it is current.
-const RENEW: u64 = 20;
+const RENEW: u64 = 10;
+/// All that one reading waits for folders that a step holds.
+const WAIT: Duration = Duration::from_millis(100);
 
 /// Why a figure is not measured, or only in part.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,13 +46,28 @@ pub enum Folder {
     Open(u64),
     /// Opening, closing, or in the middle of the service's own step.
     Busy,
+    /// Open, and what is free inside it could not be read.
+    Unread,
+}
+
+/// A folder as the caller of [`images`] finds it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Now {
+    Closed,
+    /// The bytes its file takes and what is free inside it, read together.
+    Open { holds: u64, free: u64 },
+    Busy,
+    Unread,
 }
 
 /// One folder file on the images' partition, or one account without one.
 #[derive(Clone, Debug)]
 pub struct Image {
-    /// Its file's name: tells the lines apart, and is in none of them.
+    /// Its file's name.
     pub file: String,
+    /// Tells the lines apart: the file's inode number, which btrfs does not
+    /// give to another.
+    pub key: String,
     /// The account whose folder it is; None for a file of no account.
     pub user: Option<String>,
     /// The bytes the file takes; None where that could not be read.
@@ -66,6 +84,8 @@ pub struct Reading {
     pub kept: u64,
     /// None where the list of accounts or of folder files could not be read.
     pub images: Option<Vec<Image>>,
+    /// The service took or gave back space while this was read, twice over.
+    pub moved: bool,
 }
 
 /// An account a file is written for.
@@ -119,22 +139,83 @@ fn figure(v: &mut Map<String, Value>, name: &str, x: Result<u64, Why>) {
     };
 }
 
-/// What another account's folder holds: its file, less what is free inside it
-/// while it is open (that is open to everyone signed in).
+/// Every folder file in `dir`, whose it is and what it takes, and each account
+/// of `names` that has none. `names`: every account with a record, one that
+/// cannot be read included. `now`: an account's folder, waited for until the
+/// time given at most.
+pub fn images(dir: &Path, names: &[String], now: &mut dyn FnMut(&str, Instant) -> Now) -> Result<Vec<Image>, String> {
+    let at = |e: std::io::Error| format!("{}: {e}", dir.display());
+    let until = Instant::now() + WAIT;
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(at)? {
+        let entry = entry.map_err(at)?;
+        let file = entry.file_name().to_string_lossy().into_owned();
+        let Some(name) = file.strip_suffix(".home").or_else(|| file.strip_suffix(".home.new")) else { continue };
+        let meta = entry.metadata();
+        if meta.as_ref().is_ok_and(|m| !m.is_file()) {
+            continue;
+        }
+        let user = names.iter().any(|n| n == name).then(|| name.to_string());
+        let takes = meta.ok().map(|m| m.blocks() * 512);
+        // One being made is in the middle of a step.
+        let found = if file.ends_with(".new") { Now::Busy } else { now(name, until) };
+        let (holds, folder) = match found {
+            Now::Closed => (takes, Folder::Closed),
+            Now::Open { holds, free } => (Some(holds), Folder::Open(free)),
+            Now::Busy => (takes, Folder::Busy),
+            Now::Unread => (takes, Folder::Unread),
+        };
+        out.push(Image { key: entry.ino().to_string(), file, user, holds, folder });
+    }
+    for n in names {
+        if !out.iter().any(|i| i.user.as_ref() == Some(n)) {
+            let file = format!("{n}.home");
+            out.push(Image { key: format!("none:{n}"), file, user: Some(n.clone()), holds: Some(0), folder: Folder::Closed });
+        }
+    }
+    Ok(out)
+}
+
+/// Read with `read`, and once more if the service's own space changes moved
+/// meanwhile (`changes`: how many were made, and whether one is under way).
+/// True with the reading where they moved again.
+pub fn steady<T>(changes: &dyn Fn() -> (u64, bool), mut read: impl FnMut() -> T) -> (T, bool) {
+    let mut once = || {
+        let before = changes();
+        let r = read();
+        (r, before.1 || changes() != before)
+    };
+    match once() {
+        (r, false) => (r, false),
+        _ => once(),
+    }
+}
+
+/// What is free inside an open folder. More than its file takes is a reading
+/// that does not fit: never a folder that holds nothing.
+fn free_inside(i: &Image, free: u64) -> Result<u64, Why> {
+    match i.holds {
+        Some(file) if free > file => Err(Why::Busy),
+        _ => Ok(free),
+    }
+}
+
+/// What a folder holds: its file, less what is free inside it while it is open
+/// (that is open to everyone signed in).
 fn holds(i: &Image) -> Result<u64, Why> {
     let file = i.holds.ok_or(Why::NotRead)?;
     match i.folder {
         Folder::Closed => Ok(file),
-        Folder::Open(free) => Ok(file.saturating_sub(free)),
+        Folder::Open(free) => file.checked_sub(free).ok_or(Why::Busy),
         Folder::Busy => Err(Why::Busy),
+        Folder::Unread => Err(Why::NotRead),
     }
 }
 
 /// The figures of `r` for `who`: all of the answer but its serial and time.
 /// Whole figures are apart from each other and add up to the capacity: used,
-/// free, shared, others, system and kept. `key` names a folder file for the
-/// lines of an administrator's answer.
-pub fn body(r: &Reading, who: &Reader, key: &mut dyn FnMut(&str) -> String) -> Value {
+/// free, shared, others, system and kept.
+pub fn body(r: &Reading, who: &Reader) -> Value {
     let mut v = Map::new();
     v.insert("version".into(), json!(1));
     v.insert("view".into(), json!(if who.admin { "admin" } else { "own" }));
@@ -146,9 +227,12 @@ pub fn body(r: &Reading, who: &Reader, key: &mut dyn FnMut(&str) -> String) -> V
     let own = format!("{}.home", who.name);
     let mine = |i: &Image| i.user.as_deref() == Some(who.name.as_str()) && i.file == own;
     let image = r.images.as_ref().and_then(|l| l.iter().find(|i| mine(i))).ok_or(Why::NotRead);
-    let (used, free) = match image.map(|i| (i.holds, i.folder)) {
-        Ok((file, Folder::Open(free))) => (file.map(|a| a.saturating_sub(free)).ok_or(Why::NotRead), Ok(free)),
-        Ok(_) => (Err(Why::Busy), Err(Why::Busy)),
+    let (used, free) = match image {
+        Ok(i) => match i.folder {
+            Folder::Open(free) => (holds(i), free_inside(i, free)),
+            Folder::Unread => (Err(Why::NotRead), Err(Why::NotRead)),
+            Folder::Closed | Folder::Busy => (Err(Why::Busy), Err(Why::Busy)),
+        },
         Err(w) => (Err(w), Err(w)),
     };
     figure(&mut v, "used", used);
@@ -167,8 +251,9 @@ pub fn body(r: &Reading, who: &Reader, key: &mut dyn FnMut(&str) -> String) -> V
             for i in &others {
                 match i.folder {
                     Folder::Closed => {}
-                    Folder::Open(free) => shared.add(Ok(free)),
+                    Folder::Open(free) => shared.add(free_inside(i, free)),
                     Folder::Busy => shared.add(Err(Why::Busy)),
+                    Folder::Unread => shared.add(Err(Why::NotRead)),
                 }
             }
             shared.put(&mut v, "shared");
@@ -187,7 +272,7 @@ pub fn body(r: &Reading, who: &Reader, key: &mut dyn FnMut(&str) -> String) -> V
             if who.admin {
                 let mut lines: Vec<(Option<&str>, &str, Value)> = others.iter().map(|i| {
                     let mut line = Map::new();
-                    line.insert("key".into(), json!(key(&i.file)));
+                    line.insert("key".into(), json!(i.key));
                     if let Some(u) = &i.user {
                         line.insert("user".into(), json!(u));
                     }
@@ -206,7 +291,9 @@ pub fn body(r: &Reading, who: &Reader, key: &mut dyn FnMut(&str) -> String) -> V
     let system = match (partition, files) {
         // Read at slightly different moments: a sum over what there is means
         // that something moved meanwhile.
-        (Ok((size, pfree)), Some(files)) => size.checked_sub(pfree).and_then(|x| x.checked_sub(files)).ok_or(Why::Busy),
+        (Ok((size, pfree)), Some(files)) => {
+            size.checked_sub(pfree).and_then(|x| x.checked_sub(files)).filter(|_| !r.moved).ok_or(Why::Busy)
+        }
         _ => Err(Why::NotRead),
     };
     figure(&mut v, "system", system);
@@ -221,7 +308,6 @@ pub struct Files {
     serial: u64,
     /// For each account's file: its figures, their serial, and when written.
     written: HashMap<u32, (Value, u64, u64)>,
-    keys: HashMap<String, String>,
 }
 
 impl Files {
@@ -235,7 +321,7 @@ impl Files {
         }
         std::fs::create_dir(dir)?;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755))?;
-        Ok(Files { dir: dir.into(), serial: boot_ms, written: HashMap::new(), keys: HashMap::new() })
+        Ok(Files { dir: dir.into(), serial: boot_ms, written: HashMap::new() })
     }
 
     /// Write each reader's file, where its figures changed or it is due, and
@@ -249,11 +335,7 @@ impl Files {
         }
         self.written.retain(|uid, _| readers.iter().any(|r| r.uid == *uid));
         for who in readers {
-            let keys = &mut self.keys;
-            let body = body(reading, who, &mut |file| {
-                let next = (keys.len() + 1).to_string();
-                keys.entry(file.to_string()).or_insert(next).clone()
-            });
+            let body = body(reading, who);
             let path = self.dir.join(format!("{}.json", who.uid));
             let serial = match self.written.get(&who.uid) {
                 Some((b, serial, at)) if *b == body => {
@@ -291,12 +373,12 @@ fn put(path: &Path, gid: u32, data: &[u8]) -> std::io::Result<()> {
     let new = path.with_extension("new");
     let _ = std::fs::remove_file(&new);
     let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o400).open(&new)?;
+    f.write_all(data)?;
     // SAFETY: a descriptor we hold; the owner stays.
     if unsafe { libc::fchown(f.as_raw_fd(), u32::MAX, gid) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
     f.set_permissions(std::fs::Permissions::from_mode(0o440))?;
-    f.write_all(data)?;
     std::fs::rename(&new, path)
 }
 
@@ -308,7 +390,8 @@ mod tests {
     const G: u64 = 1 << 30;
 
     fn open(user: &str, holds: u64, free: u64) -> Image {
-        Image { file: format!("{user}.home"), user: Some(user.into()), holds: Some(holds), folder: Folder::Open(free) }
+        Image { file: format!("{user}.home"), key: format!("k-{user}"), user: Some(user.into()), holds: Some(holds),
+                folder: Folder::Open(free) }
     }
 
     fn closed(user: &str, holds: u64) -> Image {
@@ -316,7 +399,7 @@ mod tests {
     }
 
     fn reading(images: Vec<Image>) -> Reading {
-        Reading { partition: Some((500 * G, 480 * G)), kept: 4 * G, images: Some(images) }
+        Reading { partition: Some((500 * G, 480 * G)), kept: 4 * G, images: Some(images), moved: false }
     }
 
     fn who(name: &str, admin: bool) -> Reader {
@@ -324,7 +407,7 @@ mod tests {
     }
 
     fn of(r: &Reading, who: &Reader) -> Value {
-        body(r, who, &mut |f| format!("k-{}", f.len()))
+        body(r, who)
     }
 
     fn n(v: &Value, name: &str) -> u64 {
@@ -344,6 +427,7 @@ mod tests {
             partition: Some((511_101_108_224, 493_744_685_056)),
             kept: 4_294_967_296,
             images: Some(vec![open("ann", 2_289_434_624 + 1_000_000, 1_000_000), closed("bob", 4_311_744_512)]),
+            moved: false,
         };
         let v = of(&r, &who("ann", false));
         assert_eq!((n(&v, "used"), n(&v, "free"), n(&v, "others")), (2_289_434_624, 1_000_000, 4_311_744_512));
@@ -391,7 +475,7 @@ mod tests {
         assert_eq!((n(&v, "others"), v["others_partial"].as_str()), (2 * G, Some("busy")));
         assert_eq!(v["shared_partial"], "busy");
         assert!(v.get("system").is_some(), "its file is still read");
-        assert_eq!(v["accounts"][0], json!({"key": "k-8", "user": "bob", "holds_missing": "busy"}));
+        assert_eq!(v["accounts"][0], json!({"key": "k-bob", "user": "bob", "holds_missing": "busy"}));
         // A partial zero has one measurement; with none, there is no figure.
         let v = of(&reading(vec![open("ann", G, 0), busy(closed("bob", G)), closed("cat", 0)]), &ask);
         assert_eq!((n(&v, "others"), v["others_partial"].as_str()), (0, Some("busy")));
@@ -424,13 +508,100 @@ mod tests {
         assert_eq!(v["system_missing"], "busy");
     }
 
+    // A folder that grew between the reading of its file and of its free
+    // space: never a folder that holds nothing.
+    #[test]
+    fn more_free_than_its_file_takes_is_busy_not_nothing() {
+        let v = of(&reading(vec![open("ann", G, 2 * G), open("bob", G, 2 * G), closed("cat", G)]), &who("ann", true));
+        for f in ["used", "free"] {
+            assert!(v.get(f).is_none() && v[format!("{f}_missing")] == "busy", "{f}: {v}");
+        }
+        assert_eq!((v["others_partial"].as_str(), v["shared_partial"].as_str(), n(&v, "others")), (Some("busy"), Some("busy"), G));
+        assert_eq!(v["accounts"][0]["holds_missing"], "busy");
+    }
+
+    #[test]
+    fn what_cannot_be_read_inside_a_folder_is_not_read() {
+        let unread = |i: Image| Image { folder: Folder::Unread, ..i };
+        let v = of(&reading(vec![unread(open("ann", G, 0)), unread(open("bob", G, 0))]), &who("ann", false));
+        assert_eq!((v["used_missing"].as_str(), v["others_missing"].as_str(), v["shared_partial"].as_str()),
+                   (Some("not-read"), Some("not-read"), Some("not-read")));
+        assert!(v.get("system").is_some(), "the files are read");
+    }
+
+    #[test]
+    fn a_reading_the_services_own_changes_crossed_is_read_again() {
+        let r = Reading { moved: true, ..reading(vec![open("ann", G, 0)]) };
+        assert_eq!(of(&r, &who("ann", false))["system_missing"], "busy");
+        let ran = std::cell::Cell::new(0);
+        let read = || {
+            ran.set(ran.get() + 1);
+            ran.get()
+        };
+        assert_eq!(steady(&|| (7, false), read), (1, false));
+        // Moved during the first reading only: the second stands.
+        ran.set(0);
+        assert_eq!(steady(&|| (u64::from(ran.get() > 0), false), read), (2, false));
+        // Moved during both, or one under way.
+        ran.set(0);
+        assert_eq!(steady(&|| (ran.get() as u64, false), read), (2, true));
+        ran.set(0);
+        assert_eq!(steady(&|| (7, true), read), (2, true));
+    }
+
+    #[test]
+    fn folder_files_are_listed_with_whose_they_are() {
+        let dir = folder("images");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("dir.home")).unwrap();
+        for f in ["ann.home", "new.home.new", "gone.home", "other"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        // "bad": an account whose record cannot be read is in the names all the
+        // same; "none" has no file at all.
+        let names: Vec<String> = ["ann", "new", "gone", "none"].map(String::from).to_vec();
+        std::fs::write(dir.join("bad.home"), "x").unwrap();
+        let names = [names, vec!["bad".into()]].concat();
+        let mut asked = Vec::new();
+        let l = images(&dir, &names, &mut |name, _| {
+            asked.push(name.to_string());
+            if name == "ann" { Now::Open { holds: 9, free: 4 } } else { Now::Closed }
+        }).unwrap();
+        let of = |user: &str| l.iter().filter(|i| i.user.as_deref() == Some(user)).collect::<Vec<_>>();
+        assert_eq!(l.len(), 5, "{l:?}");
+        assert_eq!((of("ann")[0].holds, of("ann")[0].folder), (Some(9), Folder::Open(4)), "as read together");
+        // Being made: busy, never closed and whole, and no line beside it.
+        assert_eq!((of("new").len(), of("new")[0].folder), (1, Folder::Busy));
+        assert!(!asked.contains(&"new".to_string()));
+        assert_eq!((of("none")[0].holds, of("none")[0].folder, of("bad").len()), (Some(0), Folder::Closed, 1));
+        assert_eq!(of("gone")[0].key, std::fs::metadata(dir.join("gone.home")).unwrap().ino().to_string());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // Every folder held: the reading waits once, not once for each.
+    #[test]
+    fn a_reading_waits_once_for_all_its_folders() {
+        let dir = folder("wait");
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["a.home", "b.home", "c.home", "d.home", "e.home"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        let t = Instant::now();
+        images(&dir, &[], &mut |_, until| {
+            std::thread::sleep(until.saturating_duration_since(Instant::now()));
+            Now::Busy
+        }).unwrap();
+        assert!(t.elapsed() >= WAIT && t.elapsed() < 3 * WAIT, "{:?}", t.elapsed());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn an_administrator_has_a_line_for_each_other_and_they_add_up() {
         let r = reading(vec![Image { user: None, ..closed("gone", 7) }, open("cat", 10, 4), open("ann", G, 0), closed("bob", 3)]);
-        let v = body(&r, &who("ann", true), &mut |f| f.replace(".home", "-key"));
+        let v = body(&r, &who("ann", true));
         assert_eq!(v["view"], "admin");
-        assert_eq!(v["accounts"], json!([{"key": "bob-key", "user": "bob", "holds": 3}, {"key": "cat-key", "user": "cat", "holds": 6},
-                                         {"key": "gone-key", "holds": 7}]));
+        assert_eq!(v["accounts"], json!([{"key": "k-bob", "user": "bob", "holds": 3}, {"key": "k-cat", "user": "cat", "holds": 6},
+                                         {"key": "k-gone", "holds": 7}]));
         assert_eq!(n(&v, "others"), 16);
     }
 
@@ -464,13 +635,13 @@ mod tests {
         let first = read(&dir, 1000);
         assert_eq!((n(&first, "serial"), n(&first, "taken"), n(&first, "version")), (5001, 100, 1));
         // Nothing changed and not due: not written again.
-        f.write(&r, &readers, 119);
+        f.write(&r, &readers, 109);
         assert_eq!(read(&dir, 1000), first);
         assert_eq!(std::fs::metadata(dir.join("1000.json")).unwrap().ino(), m.ino());
         // Due: the time alone changes.
-        f.write(&r, &readers, 120);
+        f.write(&r, &readers, 110);
         let renewed = read(&dir, 1000);
-        assert_eq!((n(&renewed, "serial"), n(&renewed, "taken")), (5001, 120));
+        assert_eq!((n(&renewed, "serial"), n(&renewed, "taken")), (5001, 110));
         // The role taken: a new serial and the ordinary answer at once.
         f.write(&r, &[me(1000, "ann", false)], 121);
         let own = read(&dir, 1000);
@@ -487,12 +658,6 @@ mod tests {
         std::fs::remove_file(dir.join("1000.json")).unwrap();
         f.write(&r, &readers, 125);
         assert_eq!(n(&read(&dir, 1000), "serial"), 5004);
-        // A key stays with its file.
-        let key = read(&dir, 1000)["accounts"][0]["key"].clone();
-        let more = reading(vec![open("ann", G, 0), closed("abe", G), closed("bob", G)]);
-        f.write(&more, &readers, 126);
-        assert_eq!(read(&dir, 1000)["accounts"][1]["key"], key);
-        assert_ne!(read(&dir, 1000)["accounts"][0]["key"], key);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

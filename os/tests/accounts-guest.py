@@ -4150,12 +4150,12 @@ def space_accounts():
 
 def spc2(say):
     r = space_until(SPA, adds_up)
-    text = json.dumps(r)
+    text = json.dumps({k: v for k, v in r.items() if k not in ("serial", "taken")})
     others = [str(S["users"][u]["uid"]) for u in (SPB, SPC)]
     say("the ordinary answer", r, adds_up(r) and r["view"] == "own" and r["version"] == 1
         and sorted(r) == sorted((*SPACE_PARTS, "capacity", "serial", "taken", "version", "view")))
     say("no trace of another", [SPB, SPC, others], "spmark" not in text
-        and not any(isinstance(v, int) and str(v) in others for v in r.values()))
+        and not any(isinstance(v, int) and str(v) in others for k, v in r.items() if k not in ("serial", "taken")))
 
 
 def spc3(say):
@@ -4166,7 +4166,10 @@ def spc3(say):
     say("the role given: told before the answer", [reply, given], ok and given.get("view") == "admin" and SPB in names
         and SPC in names and SPA not in names and given["serial"] > before["serial"]
         and len({line["key"] for line in given["accounts"]}) == len(names))
-    say("the lines add up", given, "others" in given and sum(x.get("holds", 0) for x in given.get("accounts", [])) == given["others"])
+    whole = space_until(SPA, lambda r: "others" in r and "others_partial" not in r)
+    lines = whole.get("accounts", [])
+    say("the lines add up", whole, "others_partial" not in whole and lines and all("holds" in x for x in lines)
+        and sum(x["holds"] for x in lines) == whole.get("others"))
     ok, reply, _ = fe("admin", SPA, "off")
     taken = space_read(SPA)
     say("the role taken: gone before the answer", [reply, taken], ok and taken.get("view") == "own" and "accounts" not in taken
@@ -4183,12 +4186,16 @@ def spc4(say):
     say("its own account reads it", mine, mine[0] == 0 and '"version":1' in mine[1])
     theirs = as_account(SPC, f"cat {space_file(SPA)}")
     say("another signed-in account does not", theirs, theirs[0] != 0 and '"version"' not in theirs[1])
+    mine = f"/home/{SPA}/user/spc4"
+    made = as_account(SPA, f"echo x > {mine}")
+    say("a file of its own to put there", made, made[0] == 0)
     for what, cmd in [("write it", f"echo x >> {space_file(SPA)}"), ("put a file beside it", f"echo x > {SPACE_DIR}/x"),
-                      ("remove it", f"rm -f {space_file(SPA)}"), ("replace it", f"mv /dev/null {space_file(SPA)}"),
+                      ("remove it", f"rm -f {space_file(SPA)}"), ("replace it", f"mv {mine} {space_file(SPA)}"),
                       ("change its mode", f"chmod 666 {space_file(SPA)}")]:
         got = as_account(SPA, cmd)
         say(f"its account cannot {what}", got, got[0] != 0)
-    say("and it is as it was", space_read(SPA), adds_up(space_read(SPA)))
+    r = space_until(SPA, adds_up)
+    say("and it is still the service's", r, adds_up(r))
 
 
 def spc5(say):
@@ -4212,22 +4219,31 @@ def spc5(say):
         with contextlib.suppress(OSError):
             os.unlink(PAUSED)
         t.join(120)
-    r = space_read(SPA)
+    r = space_until(SPA, lambda r: adds_up(r) and "others_partial" not in r)
     say("whole again once it is closed", [out, r], out.get("ok") is True and adds_up(r) and "others_partial" not in r)
+
+
+def service_pid():
+    return sh(["systemctl", "show", "-P", "MainPID", "rouge-accounts.service"])[1].strip()
 
 
 def spc6(say):
     before = space_until(SPA, adds_up)
     sh(["systemctl", "stop", "rouge-accounts.service"], timeout=300)
-    left = os.listdir(SPACE_DIR) if os.path.isdir(SPACE_DIR) else []
-    say("stopped: no file", left, not left)
+    say("stopped: the folder is gone", os.path.exists(SPACE_DIR) and os.listdir(SPACE_DIR), not os.path.exists(SPACE_DIR))
     sh(["systemctl", "start", "rouge-accounts.service"], timeout=300)
     _in(SPA, "SPC6")
     after = space_until(SPA, adds_up)
     say("started: new files, above every old serial", [before, after], adds_up(after) and after["serial"] > before["serial"])
+    old = service_pid()
     sh(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"])
-    again = space_until(SPA, lambda r: r["serial"] > after["serial"], 90)
-    say("killed: written anew by the next one", again, again.get("serial", 0) > after["serial"])
+    deadline = time.time() + 90
+    while service_pid() in (old, "0", "") and time.time() < deadline:
+        time.sleep(0.2)
+    new = service_pid()
+    again = space_until(SPA, lambda r: adds_up(r) and r["serial"] > after["serial"], 90)
+    say("killed: written anew by the next one", [old, new, again], new not in (old, "0", "") and adds_up(again)
+        and again["serial"] > after["serial"])
     deadline = time.time() + 60
     while not fe("ping")[0] and time.time() < deadline:
         time.sleep(0.5)
@@ -4259,20 +4275,25 @@ def spc9(say):
         uid = S["users"][user]["uid"]
         rc, out = as_account(user, f"dd if=/dev/urandom of=/home/{user}/user/spc9 bs=1M count={mib} conv=fsync 2>&1")
         say(f"{user} writes {mib} MiB", [uid, out], rc == 0)
-    signout(SPB)
+    ok, reply, _ = signout(SPB)
+    say(f"{SPB} signs out", reply, ok)
     sh(["sync"])
-    time.sleep(40)
-    r = space_read(SPA)
+    synced = int(time.clock_gettime(time.CLOCK_BOOTTIME))
+    r = space_until(SPA, lambda r: r["taken"] > synced and adds_up(r))
     p = os.statvfs(IMAGES)
     files = {n: os.stat(f"{IMAGES}/{n}").st_blocks * 512 for n in os.listdir(IMAGES) if n.endswith((".home", ".home.new"))}
     free = {n: os.statvfs(f"/home/{n[:-5]}") for n in files if n.endswith(".home") and is_open(n[:-5])}
     free = {n: v.f_bavail * v.f_frsize for n, v in free.items()}
     size, pfree = p.f_blocks * p.f_frsize, p.f_bavail * p.f_frsize
-    root = {"capacity": size, "used": files[f"{SPA}.home"] - free[f"{SPA}.home"], "free": free[f"{SPA}.home"],
-            "others": sum(a - free.get(n, 0) for n, a in files.items() if n != f"{SPA}.home"),
+    mine = f"{SPA}.home"
+    # The unit's reserve: 4 GiB, at most an eighth of the partition.
+    kept = min(min(4 << 30, size // 8) & ~((1 << 20) - 1), pfree)
+    root = {"capacity": size, "used": files[mine] - free[mine], "free": free[mine], "kept": kept,
+            "shared": pfree - kept + sum(f for n, f in free.items() if n != mine),
+            "others": sum(a - free.get(n, 0) for n, a in files.items() if n != mine),
             "system": size - pfree - sum(files.values())}
     off = {k: r.get(k, -1) - v for k, v in root.items()}
-    say("the sum", r, adds_up(r))
+    say("the sum, of a reading after the sync", [synced, r], adds_up(r) and r.get("taken", 0) > synced)
     say("against root's own figures (answer less root's)", [root, off, files],
         off["capacity"] == 0 and all(abs(x) <= 128 << 20 for x in off.values()))
     say("what was written is there", r, r.get("used", 0) >= 200 << 20 and r.get("others", 0) >= 300 << 20)

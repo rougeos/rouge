@@ -447,7 +447,7 @@ def greedy(user):
     as_user(user, f"mkdir -p {home}/apps/{GREEDY}/sandbox/sub")
     res["run"] = as_user(user, f"flatpak run --command=bash {GREEDY} -c \"$(cat {WORK}/greedy.sh)\"", timeout=300)
     # The account's file of the disk's space is not in a sandbox (SPC7, T803).
-    res["space"] = {"host": sh("ls /run/rouge/space")[1],
+    res["space"] = {"host": sh("ls /run/rouge/space")[1], "file": f"{uid_of(user)}.json",
                     "app": as_user(user, f"flatpak run --command=bash {GREEDY} -c 'echo ran; for p in /run/rouge "
                                          "/run/host/run/rouge; do [ -e $p ] && echo SEEN $p; done; true'")}
     data = f"{home}/apps/{GREEDY}"
