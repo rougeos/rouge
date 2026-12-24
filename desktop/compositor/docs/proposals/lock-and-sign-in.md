@@ -191,6 +191,8 @@ front when it is ready. Only then do the session's programs end. [OS]
 - **On entering:** every client loses the keyboard and the pointer; touches, pens and gestures are cancelled; menus,
   drags and pointer locks end; tokens and presses are forgotten; last pictures of closed windows are dropped; the feed
   says that no window is focused.
+- **Another terminal in front counts only once this session has been in front.** So a session that starts behind the
+  sign-in screen does not lose its permission to open by it.
 - **X11 apps need nothing more.** Their server will be a program of its own and a client like any other (D118); none is
   started today, and the compositor has no X11 code (R, its README and `src/`).
 - **"Locked" is said** (to the login service, and to whoever waits for sleep) only once every lit screen has shown a
@@ -481,7 +483,8 @@ Until step 8 the test image signs in as it does today.
      which app does, and you can stop it there.
 2. **How long should one wait after wrong passwords?**
    - (a) Five tries without a wait, then 30 seconds, 1, 5 and 15 minutes, and never more than 15 minutes.
-   - (b) As on a Mac: from the fourth try 1 minute, up to 8 hours.
+   - (b) As on a Mac: 1 minute from the fourth try, up to 8 hours (D,
+     [Apple's table](https://support.apple.com/guide/security/passcodes-and-passwords-sec20230a10d/web)).
    - (c) 30 seconds after every fifth try, always the same.
    - **My pick:** (a). A child at the keyboard locks you out for a quarter of an hour at a time at most, and somebody
      who guesses gets about a hundred tries a day. Signing in and unlocking count together, so restarting gives no new
