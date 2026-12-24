@@ -11,10 +11,9 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+use crate::dsp::{DspConfig, EnvelopeConfig, EqBandConfig, EqBandKind, MAX_EQ_BANDS};
 use crate::json::{self, JsonValue};
-use crate::limiter::{
-    DspConfig, EnvelopeConfig, EqBandConfig, EqBandKind, LimiterConfig, LimiterError, MAX_EQ_BANDS,
-};
+use crate::limiter::{LimiterConfig, LimiterError};
 
 pub const MAX_PROFILE_BYTES: usize = 64 * 1024;
 pub const MAX_DT_BYTES: usize = 64 * 1024;

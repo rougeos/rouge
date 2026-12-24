@@ -7,10 +7,8 @@
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 use std::time::Instant;
 
-use rouge_audio_dsp::limiter::{
-    max_sample_for_cdb, DspConfig, EnvelopeConfig, EqBandConfig, EqBandKind, LimiterConfig,
-    SpeakerLimiter, MAX_EQ_BANDS,
-};
+use rouge_audio_dsp::dsp::{DspConfig, EnvelopeConfig, EqBandConfig, EqBandKind, MAX_EQ_BANDS};
+use rouge_audio_dsp::limiter::{max_sample_for_cdb, LimiterConfig, SpeakerLimiter};
 
 const BLOCK_COUNT: usize = 10_000;
 const WARMUP_BLOCKS: usize = 200;
