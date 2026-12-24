@@ -108,11 +108,43 @@ test("T782 full, partial and refused requests, including the baseline-only reque
     await s.calls[index].answer({ ...listing, commit, permissions });
     const app = s.current.offered.value;
     assert.equal(app.hasRequests, index < 4);
+    assert.deepEqual(app.summaryGrants, app.permissions.value.gets);
     assert.deepEqual(app.permissions.value.gets.map(g => [g.what.name, g.from, g.isAsked]),
       permissions.gets.map(g => [g.what.name, g.from, g.asked]));
     assert.deepEqual(app.permissions.value.refused.map(r => [r.what.kind, r.what.name, r.what.level, r.part.map(p => p.name)]),
       permissions.refused.map(r => [r.what.kind, r.what.name, r.what.level, r.part.map(p => p.name)]));
   }
+});
+
+test("the access summary omits only the two shared style grants and keeps both full reports", async t => {
+  const s = await session(t);
+  await s.select(selected);
+  const gtk3 = { what: { kind: "folder", name: "xdg-config/gtk-3.0/gtk.css", level: "read" }, from: "image", asked: false };
+  const gtk4 = { ...gtk3, what: { ...gtk3.what, name: "xdg-config/gtk-4.0/gtk.css", only_if: [] } };
+  const keep = [
+    { ...gtk3, asked: true },
+    { ...gtk4, from: "account" },
+    { ...gtk3, from: "future" },
+    { ...gtk3, what: { ...gtk3.what, only_if: ["future-condition"] } },
+    { ...gtk4, what: { ...gtk4.what, level: "write" } },
+    { ...gtk3, what: { ...gtk3.what, kind: "future" } },
+    { ...gtk3, what: { ...gtk3.what, name: "xdg-config/gtk-3.0" } },
+    { ...gtk3, what: { ...gtk3.what, name: "xdg-config/gtk-3.0/gtk.css.bak" } },
+  ];
+  const refused = [{ what: { ...gtk3.what, level: "write" }, part: [gtk3.what] }];
+  const look = { ...listing, permissions: { gets: [gtk4, ...keep, gtk3], refused } };
+  const access = { ...installed, access: { gets: [gtk3, gtk4], refused: [] } };
+  await s.calls[1].answer(access);
+  await s.calls[0].answer(look);
+
+  const offered = s.current.offered.value;
+  const copy = s.current.installed.value;
+  assert.deepEqual(offered.permissions, appsService.look.read(look).permissions);
+  assert.deepEqual(offered.summaryGrants, offered.permissions.value.gets.slice(1, -1));
+  assert.equal(offered.hasRequests, true);
+  assert.deepEqual(copy.access, appsService.access.read(access).access);
+  assert.deepEqual(copy.summaryGrants, []);
+  assert.equal(copy.hasRequests, false);
 });
 
 test("the installed grant is independent of the offered build and late replies", async t => {
@@ -123,6 +155,7 @@ test("the installed grant is independent of the offered build and late replies",
   await access.answer({ ...installed, access: { gets: [{ what: allDevices, from: "account", asked: true }], refused: [] } });
   const current = s.current.installed;
   assert.equal(current.value.access.value.gets[0].from, "account");
+  assert.deepEqual(current.value.summaryGrants, current.value.access.value.gets);
   assert.equal(current.value.hasRequests, true);
   assert.equal(s.current.offered.kind, "loading");
 
@@ -197,6 +230,8 @@ test("missing rules leave the listing intact, unknown rights and conditions surv
   assert.deepEqual(app.permissions, { kind: "missing", reason: "rules-not-readable" });
   assert.deepEqual(s.current.installed.value.access, app.permissions);
   assert.equal(app.hasRequests, undefined);
+  assert.equal(app.summaryGrants, undefined);
+  assert.equal(s.current.installed.value.summaryGrants, undefined);
   assert.deepEqual([app.name.value, app.disk, app.download, app.can, app.commit], ["Studio", 400, 120, "OtherSource", "new"]);
 
   await act(() => s.current.reload());

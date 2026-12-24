@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import {
   appsService, callService,
-  type InstalledAccess, type InstalledApp, type OfferedApp, type ServiceResult,
+  type GivenPermission, type InstalledAccess, type InstalledApp, type OfferedApp, type ServiceResult,
 } from "@rouge-kit/system";
 
 export interface AccessSelection {
@@ -20,6 +20,8 @@ type Report<T> =
     /** Requests in the package, including rights already given to every app.
      *  Undefined when the service has no answer. Says nothing about prompts at runtime. */
     readonly hasRequests: boolean | undefined;
+    /** Grants except the image's shared GTK styles. Undefined without a report. */
+    readonly summaryGrants: readonly GivenPermission[] | undefined;
   }>;
 
 export interface AppAccessController {
@@ -58,10 +60,13 @@ function useReport<T extends OfferedApp | InstalledAccess>(request: Request<T> |
       // Keep the details even when the rules are unreadable. A refused
       // request can have a granted part. Both lists stay exactly as Kit read them.
       const rights = "permissions" in app ? app.permissions : app.access;
-      const hasRequests = rights.kind === "value"
-        ? rights.value.refused.length > 0 || rights.value.gets.some(item => item.isAsked)
-        : undefined;
-      setLast({ request, report: { kind: "done", value: { ...app, hasRequests } } });
+      const permissions = rights.kind === "value" ? rights.value : undefined;
+      const hasRequests = permissions && (permissions.refused.length > 0 || permissions.gets.some(item => item.isAsked));
+      const summaryGrants = permissions?.gets.filter(({ from, isAsked, what }) => !(
+        from === "image" && isAsked === false && what.kind === "folder" && what.level === "read" &&
+        what.onlyIf.length === 0 && (what.name === "xdg-config/gtk-3.0/gtk.css" || what.name === "xdg-config/gtk-4.0/gtk.css")
+      ));
+      setLast({ request, report: { kind: "done", value: { ...app, hasRequests, summaryGrants } } });
     });
     return () => reading.abort();
   }, [request]);
