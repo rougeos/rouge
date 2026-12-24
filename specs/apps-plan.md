@@ -20,6 +20,8 @@ T1180 checks existing windows and design previews against the new Kit window rul
 
 T1204 reviews the existing screens and previews against Kit’s changes to displaying large pictures and routing Edit commands to the field with focus.
 
+T1269 checks how existing grids describe their cells to screen readers, which menu actions can discard work and which pane edges should follow the reading direction.
+
 T1246 moves the Files and Settings checks to Kit’s shared test helpers (T1037). Check that neither app needs to load the component test suite.
 
 In T1134 keep looking for an unreadable folder while letting the window rest between changes. T1086 found that repeating the same error every two seconds kept Files from releasing idle memory.
@@ -248,6 +250,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1255 recover the Settings switch for automatic updates from a new Watch after a lost reply. In T1256 follow a background download that restarts and an Update All that leaves some apps unchanged or failed.
   - T1261 connects Store to the shared job list. Follow one stream across Store pages, keep each visible failure with its app, and take progress directly from the latest reading.
   - T1264 starts one installation for the offer on the current Store page. A changed build needs a new press. After a lost reply read the jobs and local inventory before offering Retry.
+  - In T1268 follow Cancel from that installation to its exact job. If installing has already started, keep showing the actual outcome.
   - T889 measures offline browsing and search from each source’s AppStream catalog. Keep the selected source and app together through a refresh. Ask for build details when the person opens the app page.
   - T979 checks that the description and pictures on an open page belong to the branch the service now offers, even when a refresh replaces the catalog at the same location.
   - T987 keeps the other branches available for an exact lookup on the app page while showing one search result per source and app. Retire the old listings when the inventory changes.

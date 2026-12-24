@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:56Z
+updated: 2026-12-24T05:57Z
+blocked: Waiting for the shared run after Kit T1254 and Files T1258, followed by review on main.
 parent: T771
 ---
 
@@ -30,3 +31,8 @@ Keep this nonvisual. Use a supplied reader and simulated recipient. Do not add a
 - 2026-12-24T05:55Z checked: Keep launching independent of inventory and avoid background service calls when no removal is requested. Check Files types, controller structure, launch and removal tests. Identify remaining service, design and delivery work.
 - 2026-12-24T05:56Z Coordinator replay found a missed selection during a desktop refresh. With A and B still visible, adding a system app and selecting B before render left the earlier question for A open. The simulated recipient got a delete choice for A. No real action ran.
   - Retire the previous question and its pending read even if the clicked row now belongs to an older listing. Sent back for correction.
+- 2026-12-24T05:57Z Coordinator review found that an explicit selection of a row invalidated by a just-published desktop list could leave the previous question usable. Moving the row check after retirement, retaining the binding guard and testing an open question and a pending List.
+- 2026-12-24T05:57Z An explicit selection now retires the old question and held List before checking the clicked row. A stale binding cannot retire the new one. The new case passed alongside the independent coordinator reproduction, with zero deliveries. Scoped replay passed 144, with 10 Linux-only checks skipped. The coordinator replay added a 145th passing case. No temporary Kit changes in the worktree.
+- 2026-12-24T05:57Z Signed 67126f11f on kit/t1265-files-selection after review. Replayed 145 passing checks including my extra selection during refresh. Ten Linux checks skipped on macOS. The old answer now closes with no delivery.
+  - A change visible only to the system service still needs a fresh inventory or the final comparison at delivery. Real removal and erasure remain off.
+- 2026-12-24T05:57Z blocked: Waiting for the shared run after Kit T1254 and Files T1258, followed by review on main.

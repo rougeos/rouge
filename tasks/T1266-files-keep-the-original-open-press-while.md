@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:56Z
+updated: 2026-12-24T05:58Z
 parent: T644
 ---
 
@@ -23,3 +23,5 @@ Keep the existing browser and design previews unchanged. Use generated rows and 
 ## Log
 
 - 2026-12-24T05:56Z started
+- 2026-12-24T05:57Z The new Kit Press can be captured in invoke and passed to Open after commit. The immediate call and subsequent choice should use their own input. Pausing for a narrow T1265 review correction before the recording checks.
+- 2026-12-24T05:58Z Resumed after T1265. The T1198 host accepts an opaque Press on OpenRequest. The row already checks the pending window state and snapshot in layout, but an older viewer action can bypass those checks before layout. I’ll verify both paths with recording calls.
