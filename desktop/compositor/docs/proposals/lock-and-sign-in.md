@@ -6,7 +6,7 @@ says what stands behind it.
 
 Claims are marked **(R)** read in our source or specs, **(M)** measured, where is said, **(D)** read in public
 documentation (Sources), **(E)** an estimate or a judgment. What has no mark is proposed here. **[OS]** marks what the
-base system's side builds or has told us, agreed with its coordinator on 2026-12-24; **[OS?]** what is not settled there.
+base system's side builds or has told us, agreed with its coordinator on 2026-12-24.
 
 ## 1. In short
 
@@ -17,8 +17,8 @@ base system's side builds or has told us, agreed with its coordinator on 2026-12
 - **One program draws both screens.** Before a sign-in it runs under a compositor of its own, as a system user that can
   do nothing else; in a session it runs under the person's compositor.
 - **A compositor that starts again after a crash starts locked,** unless a note says that the screen was open.
-- **The next picture is ready before the last one goes,** so no black and no text console is seen in between. At a
-  sign-in that is agreed; at a sign-out one point is open (section 3).
+- **The next picture is ready before the last one goes,** at a sign-in and at a sign-out, so no black and no text
+  console is seen in between.
 - **The account service gets one new request,** "is this my password?", which opens nothing. It counts wrong ones and
   says how long to wait. [OS]
 - **The first version has one person signed in to the desktop at a time.** Section 9 says what that costs.
@@ -108,13 +108,14 @@ takes to come up, and what is in front of it moves apart from it in the approved
 ### After a sign-out
 
 The other way round: the person's compositor covers everything, the greeter starts behind it, and the screen goes to it
-when it is ready. [OS]
+when it is ready. Only then do the session's programs end. [OS]
 
-- **Open: whether the sign-out waits for the greeter.** The base system's side starts it at the same moment and does not
-  wait. The programs of a session often end sooner than a greeter starts, so the screen would be dark for 1 to 2 s at
-  most sign-outs (E). I propose to wait until it is ready, 2 s at most. The next person can type no later for it. [OS?]
-- **"Ready" means two things.** In front, that the first frame was shown. Behind another session nothing can be shown, so
-  there it means that the lock program has drawn. [OS?]
+- **The sign-out waits for the greeter, 2 s at most.** Without that the programs often end sooner than a greeter starts,
+  and the screen is dark for a second or two (E). The next person can type no later for it. There is no wait at a
+  restart, a shutdown or a forced sign-out, nor for a greeter that has already failed. [OS]
+- **"Ready" means two things,** for the greeter and for the person's compositor. In front: the first frame was shown.
+  Behind another session, where nothing can be shown: the lock program has drawn. So each compositor also writes a line
+  in the log at its first shown frame every time it comes to the front.
 - Accounts have a state for this moment, `closing` (D404), so the screen can be used while the folder is still being
   closed. A sign-out that is refused or fails before the switch takes the cover away again.
 
@@ -217,8 +218,8 @@ but not the case where the program is dead.
   pasted or copied. The drawn field shows a caret after the last dot.
 - **Dead keys and compose** must work in it. Smithay's keyboard code has nothing for them (R, at our pin), so the
   compositor uses xkbcommon's compose tables. Whether the image has the tables is not known.
-- **The same text as at the account's creation:** a letter with an accent can be written in two ways. Unicode's composed
-  form (NFC) is sent, and whatever creates an account must do the same. The service changes nothing in it (R). [OS?]
+- **The same text as at the account's creation:** a letter with an accent can be written in two ways. The compositor sends
+  what was typed, and the service brings it into one form wherever it takes a password. It does not yet (R). [OS]
 - **No input method and no on-screen keyboard** types into it in the first version. The second would be drawn by the lock
   program, which would then know the keys pressed on it: an exception to write down when it is built.
 
@@ -312,7 +313,7 @@ other places where the person uses the same one. So:
 | **Keyboard layout** | The menu in the look. The compositor has one layout, from its start, and no way to change it (R): it needs that first |
 | **The way back to the desktop** (D84) | Does nothing. There is no app to come back from, and it never opens the lock |
 | **Sleep, restart, shut down** | From the menu, without a password, as in the approved look: whoever stands there can hold the power button. The leave service names others who are signed in and asks first (R, its branch). Its rule for them waits for the owner (T878). **Sign Out is not offered:** anyone walking by could throw away open work |
-| **Memory is full** (D197) | Not settled. Apps are paused and the person must choose; the names of apps are the session's. A check also needs 512 MB (R). Proposal: the lock says "Memory is full" and offers a restart; the choice comes after unlocking. The service needs its 512 MB kept free for that. [OS?] |
+| **Memory is full** (D197) | Apps are paused and the person must choose; the names of apps are the session's. A check also needs 512 MB (R). So apps are paused while there is still room for one check, and the choice comes after unlocking. With too little room the service says so without checking or counting, and the lock offers a restart [OS] |
 
 **What does not work while locked**
 
@@ -384,13 +385,13 @@ and 8 are read by both outside readers before they land.
 | --- | --- | --- |
 | 0 | **A trial, nothing lands:** our compositor gets ready behind another session, then comes to the front. On every driver we have, Nvidia's among them | It decides whether section 3's handover stands |
 | 1 | **The state and the cover,** opened by the test tool only. The note, and starting locked | Headless: a red window, then lock: no red pixel in any frame, no key at the client, an old token refused. Killed while locked, it comes back locked |
-| 2 | **[OS]** T1178, then `check` on its own socket | Right, wrong, busy; from a sandbox; for a closed folder; nothing is mounted |
+| 2 | **[OS]** T1178, then `check` on its own socket (T1305) | Right, wrong, busy; from a sandbox; for a closed folder; nothing is mounted |
 | 3 | **The password in the compositor.** The lock works now, plain: the menu's line and the key appear | A marker typed as the password is in no log and no dump, and another process of the person cannot read it. Dead keys work |
-| 4 | **[OS]** The count and the waits. After question 2, and before any real person uses any of this | Too early, a restart in between, a power cut right after a wrong one |
+| 4 | **[OS]** The count and the waits (T1307). After question 2, and before any real person uses any of this | Too early, a restart in between, a power cut right after a wrong one |
 | 5 | **The lock program,** from the prototype, with real data | Killed, stopped or missing in the middle of a password: the cover, the dots go on, the unlock works. Pictures against the approved ones |
 | 6 | **Sleep** | A machine asked to sleep while the lock program hangs sleeps locked. After waking no frame has anything of the desktop, over 200 cycles |
-| 7 | **What works while locked:** the keys and their pill, battery, network, the power menu (needs the leave service) | One line in the check for each row of section 8 |
-| 8 | **[OS]** The greeter's user, unit and helper; the switch after readiness; the sign-out starts it; what `list` keeps. **Ours:** `--greeter` | The test image starts to a screen that takes a password, and a desktop comes. The greeter killed ten times is back. Another user cannot open the helper's socket. The lab's capture shows no console between two sessions |
+| 7 | **What works while locked:** the keys and their pill, battery, network, the power menu (needs the leave service) | One line in the check for each row of section 8. Memory full: needs the guard that pauses apps (T1308) [OS] |
+| 8 | **[OS]** The greeter's user, unit and helper; the switch after readiness; the sign-out that waits for it; what `list` keeps (T1306, after step 0). **Ours:** `--greeter` | The test image starts to a screen that takes a password, and a desktop comes. The greeter killed ten times is back. Another user cannot open the helper's socket. The lab's capture shows no console between two sessions |
 | 9 | **The moves** of the approved look over the real desktop, the sign-in's among them | Pictures at fixed moments; the times of frames on both machines |
 | 10 | **[OS]** The account cards. **Ours:** pictures, languages, layouts | The second person's layout holds once they are chosen |
 | 11 | What the owner says to questions 1 and 4 | |
