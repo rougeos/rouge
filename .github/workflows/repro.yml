@@ -90,7 +90,7 @@ jobs:
         PY
         mkdir -p /tmp/old/os/tools
         cp os/tools/own-cache os/tools/bst /tmp/old/os/tools/
-        git show origin/main:os/tools/own-cache.py > /tmp/old/os/tools/own-cache.py
+        git fetch -q --depth=1 origin main && git show FETCH_HEAD:os/tools/own-cache.py > /tmp/old/os/tools/own-cache.py
         echo "== main's own-cache"
         sudo -E /tmp/old/os/tools/own-cache export-keys out/old out/keys 2>&1 | tail -4 || true
         sudo rm -rf out/old
