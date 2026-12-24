@@ -43,6 +43,27 @@
 # machine-secret: that is a fresh install followed by a switch to an older
 # image, which is not supported.
 #
+# Limits (task T916). The area is shared, and small: of its 128 MiB, about
+# 32 MiB can hold files (LUKS's header, and btrfs keeps two copies of its
+# own tables). So that no folder can use up the room of the others, the
+# folders below are btrfs subvolumes, each in a level-1 quota group of its
+# own with a limit, under simple quotas (squota). A group counts everything
+# under its folder, whatever it is made of, and writing past a limit fails
+# with "Disk quota exceeded". The three top folders' limits together are 16
+# MiB, half of that room, and everything else (accounts/ first) is never
+# held to a limit: so the other half is the accounts', whatever a service
+# does. A folder inside shared/ or services/ is declared by its owner in
+# /usr/lib/rouge/area.d/*.conf, one "<folder> <size>" a line (os/docs/
+# service.md), and takes its share of the parent's room; one that is not
+# declared is counted in the parent.
+# An area from an image before this gets them at its next start (limit,
+# below): a plain folder is copied into a new subvolume, <folder>.limit-new,
+# which is then exchanged with it in one rename. The folder's own name holds
+# whole data at every moment; <folder>.limit-new is always to be removed.
+# The previous image opens such an area as before and keeps the limits.
+# Nothing here may keep the area closed: a folder that cannot be limited is
+# logged and left as it is.
+#
 # Simplified from spec 04 section 3.6, and said so in spec 23: the key is not
 # bound to our signed boot policy (any system booted on this machine can
 # compute the secret), the TPM is not talked to over an encrypted session,
@@ -71,6 +92,14 @@ new_slot=1
 # and sees tpm2 still used).
 maker=/var/lib/rouge/machine/machine.area.keeper
 old_slot=0
+# The top folders' limits, and where the others are declared (Limits, above).
+# shared/: what is shared by everyone who uses the computer; crash/: the
+# crash records (rouge-crash-logs keeps 4 MiB and needs room for one more);
+# services/: every service's own state.
+top_limits="shared 4M
+crash 6M
+services 6M"
+declared=/usr/lib/rouge/area.d
 
 log() { echo "rouge-machine-area: $*"; }
 
@@ -274,6 +303,125 @@ secure_dir() {
     fi
 }
 
+# A warning (priority 4) for the journal.
+warn() { echo "<4>rouge-machine-area: $*"; }
+
+is_subvolume() { [ -d "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %i -- "$1")" = 256 ]; }
+
+# The folder's own quota group (1/<the subvolume's number>), which everything
+# under the folder is counted in. Made, or found made.
+group() {
+    local id groups
+    id=$(btrfs inspect-internal rootid "$1") || return 1
+    btrfs qgroup create "1/${id}" "${area}" >/dev/null 2>&1 || true
+    btrfs qgroup assign "0/${id}" "1/${id}" "${area}" >/dev/null 2>&1 || true
+    # Both refuse what is there already: the list says whether it is.
+    groups=$(btrfs qgroup show -p "${area}") || return 1
+    awk -v q="0/${id}" -v g="1/${id}" \
+        '$1 == q { n = split($4, a, ","); for (i = 1; i <= n; i++) if (a[i] == g) found = 1 } END { exit !found }' \
+        <<<"${groups}"
+}
+
+# Remove what an earlier or a failed start left at <folder>.limit-new: a
+# part copy, or the plain folder that was exchanged for its copy.
+drop() {
+    local id=
+    if is_subvolume "$1"; then id=$(btrfs inspect-internal rootid "$1") || id=; fi
+    rm -rf -- "$1" || return 1
+    if [ -n "${id}" ]; then
+        btrfs qgroup remove "0/${id}" "1/${id}" "${area}" >/dev/null 2>&1 || true
+        btrfs qgroup destroy "1/${id}" "${area}" >/dev/null 2>&1 || true
+    fi
+}
+
+# Make the folder $1 of the area a subvolume with its group. A new one is
+# root's alone (systemd gives a service's folder to its user). A plain folder
+# from before is copied, with owners, modes and attributes, and exchanged.
+# The copy is a real one (no reflink): simple quotas count what is written
+# from now on, not what was there.
+folder() {
+    local d="${area}/$1" t="${area}/$1.limit-new"
+    if [ -e "${t}" ] || [ -L "${t}" ]; then drop "${t}" || return 1; fi
+    if [ -L "${d}" ] || { [ -e "${d}" ] && [ ! -d "${d}" ]; }; then
+        return 1
+    fi
+    if is_subvolume "${d}"; then
+        group "${d}"
+        return
+    fi
+    if ! btrfs subvolume create "${t}" >/dev/null || ! group "${t}"; then
+        drop "${t}" || true
+        return 1
+    fi
+    if [ ! -e "${d}" ]; then
+        chmod 0700 "${t}" && mv -T -- "${t}" "${d}"
+        return
+    fi
+    log "giving ${1} its limit: copying what it holds"
+    if ! cp -a --reflink=never -- "${d}/." "${t}/" || ! sync -f "${t}" ||
+        ! mv --exchange -T -- "${t}" "${d}"; then
+        drop "${t}" || true
+        return 1
+    fi
+    sync -f "${d}" && drop "${t}"
+}
+
+# "<folder> <size>" for every limit: the top folders, then what is declared
+# inside them, parents before what is inside them.
+limits_wanted() {
+    local f line
+    printf '%s\n' "${top_limits}"
+    for f in "${declared}"/*.conf; do
+        [ -f "${f}" ] || continue
+        while IFS= read -r line || [ -n "${line}" ]; do
+            [[ "${line}" =~ ^[[:space:]]*(#|$) ]] && continue
+            if [[ "${line}" =~ ^(shared|services)/[a-z0-9]+(-[a-z0-9]+)*\ [1-9][0-9]{0,3}[KM]$ ]]; then
+                printf '%s\n' "${line}"
+            else
+                warn "${f}: not '<folder> <size>' for a folder in shared/ or services/; the line is not used: ${line}" >&2
+            fi
+        done < "${f}"
+    done
+}
+
+set_limit() {
+    local id
+    id=$(btrfs inspect-internal rootid "${area}/$1") && btrfs qgroup limit "$2" "1/${id}" "${area}" >/dev/null
+}
+
+# Every folder a subvolume with its limit. A second run changes nothing.
+limit() {
+    local want f size change= rc=0
+    # Fails while quotas are off: the first start of an area, or the first
+    # under this script.
+    if ! btrfs qgroup show "${area}" >/dev/null 2>&1; then
+        btrfs quota enable --simple "${area}" || return 1
+    fi
+    want=$(limits_wanted)
+    while read -r f size; do
+        is_subvolume "${area}/${f}" && [ ! -e "${area}/${f}.limit-new" ] || change=1
+    done <<<"${want}"
+    # While a folder is copied, both copies are in its parent's group: no
+    # limit is in the way, and all are set again below.
+    if [ -n "${change}" ]; then
+        while read -r f size; do
+            if is_subvolume "${area}/${f}"; then set_limit "${f}" none || rc=1; fi
+        done <<<"${want}"
+    fi
+    while read -r f size; do
+        folder "${f}" || { warn "${f} could not be given a limit; it is left as it is"; rc=1; }
+    done <<<"${want}"
+    while read -r f size; do
+        is_subvolume "${area}/${f}" || continue
+        set_limit "${f}" "${size}" || { warn "${f}: the limit ${size} could not be set"; rc=1; }
+    done <<<"${want}"
+    # shared/ is root's alone; services/ is passed through by each service's
+    # own user.
+    chmod 0700 "${area}/shared" || rc=1
+    chmod 0755 "${area}/services" || rc=1
+    return "${rc}"
+}
+
 start() {
     secure_dir
     if [ -e "/dev/mapper/${name}" ]; then
@@ -329,6 +477,7 @@ start() {
     fi
     mkdir -p "${area}"
     mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
+    limit || warn "not every folder of the machine area has its limit (above)"
     mkdir -p "${area}/shared"
     if [ "${ROUGE_AREA_HOMED_CARDS:-0}" = 1 ]; then
         mkdir -p "${area}/cards/records" "${area}/cards/blobs"

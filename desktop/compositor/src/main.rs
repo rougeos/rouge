@@ -109,8 +109,9 @@ fn usage() -> ! {
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
          \x20                       [--wallpaper gradient|none]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
-         (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
-         user manager's environment and READY=1 is sent once each shell process is in\n\
+         (XDG_SESSION_ID); behind another session it gets ready and waits for its turn.\n\
+         Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY (and on a screen XDG_SESSION_ID) is\n\
+         put in the user manager's environment and READY=1 is sent once each shell process is in\n\
          (its first layer surface, or the painter's global; for one that reserves space,\n\
          a layer surface holding its exclusive zone), at most 2 s from the start.\n\
          Each --shell command is started as one of the shell's processes, on a\n\
@@ -265,17 +266,24 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     let descriptors = clients::raise().map_err(|e| format!("the limit on open descriptors: {e}"))?;
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle = event_loop.handle();
-    session::quit_on_signals(&handle, |state: &mut Comp, sig| {
+    session::on_signals(&handle, !args.headless, |state: &mut Comp, sig| {
+        if sig == libc::SIGHUP {
+            // In a session only: its end sends SIGTERM too, which is what
+            // ends us, and with exit 0. Without a session (a check run from
+            // a terminal), a terminal that goes still ends us.
+            tracing::info!("signal {sig} (hangup): dropped");
+            return;
+        }
         tracing::info!("signal {sig}: leaving");
         state.loop_signal.stop();
     })
     .map_err(|e| format!("signals: {e}"))?;
 
     // The screen first (its mode is the output's), or a headless output.
-    let (backend_open, mode, name, panel, screen) = if args.headless {
+    let (backend_open, mode, name, panel, screen, session) = if args.headless {
         let mode = Mode { size: args.size.into(), refresh: 60_000 };
         let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
-        (None, mode, "HEADLESS-1".to_string(), panel, Default::default())
+        (None, mode, "HEADLESS-1".to_string(), panel, Default::default(), None)
     } else {
         // The session first: a compositor without one has nothing to draw for.
         let id = session::logind_session_id().ok_or(Failure {
@@ -294,7 +302,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             panel.mm = args.physical;
             panel.internal = args.internal;
         }
-        (Some(open), mode, name, panel, screen)
+        (Some(open), mode, name, panel, screen, Some(id))
     };
     // The scale: as asked, or the default from the panel's density.
     let (default, why) = scale::default_for(&panel);
@@ -467,7 +475,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // manager's environment, then READY=1. READY=1 waits for the shell's
     // processes (their exclusive zones), at most to a bound (T351).
     if let Some(ns) = notify {
-        session::export_wayland_display(&socket_name)?;
+        session::export_environment(&socket_name, session.as_deref())?;
         shell::wait_ready(&mut state, ns, format!("listening on {socket_name}"), start);
     }
     state.frames.ready_ms = Some(state.ms_since_start());

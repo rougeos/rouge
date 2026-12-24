@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-24T06:58Z
+updated: 2026-12-24T09:54Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
   - Machine-area state lives under /var/lib/rouge/area/services/rouge-apple-fwextract/ (StateDirectory=, 0700), with a small post-rouge-machine-area.service oneshot copying only the single factory file (no manifest/generations until Phase 4 updater).
   - Verified read-only on bare-metal M1 that the light-sensor calibration is not present in DT, iBootSystemContainer, or NOR/NVMe SysCfg and requires a one-time macOS capture.
   - Holding the reader until the manual hardware batch at the end, when both manual steps will go into one owner inbox question.
+- 2026-12-24T09:54Z Noted os-coordinator #9844 (T916, ccfa7f54b): when Phase 2 adds state under /var/lib/rouge/area/services/rouge-apple-fwextract/, declare its size limit in /usr/lib/rouge/area.d/rouge-apple-fwextract.conf (<= 4 MiB, sized for atomic replace; os/docs/service.md).

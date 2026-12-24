@@ -20,16 +20,25 @@ screen (task T209; docs in os/docs/mac-vm.md).
                                                 the app repository of one base run, in a machine
                                                 made for the test and removed after it
 
-Everything but test-delivery's lives in the gitignored build/mac-vm/ of the main checkout: the
-disk (disk.qcow2), the firmware's variable store (efivars.fd) and the software
-TPM's state (tpm/). The machine area is sealed to that TPM, so the three are
-kept together; `make` starts all three again.
+Each machine's files are in the gitignored build/mac-vm/ of the main checkout
+(MAC_VM_DIR): the disk (disk.qcow2), the firmware's variable store (efivars.fd),
+the software TPM's state (tpm/) and the SSH key. The machine area is sealed to
+that TPM, so disk, store and TPM are kept together; `make` starts all three
+again.
 
-`make` downloads the artifact on the Mac with one `gh run download`, then runs
-the Linux steps (load, seal with THROWAWAY test keys made for this disk and
-deleted after, install with os/tools/make-disk-subvol) in an OrbStack machine
-(MAC_VM_ORB_MACHINE, default rouge-base), through the shared lock
-build/locks/heavy. `start` runs QEMU under HVF with no window (a virtio-gpu
+The disk is sealed once for each image and then cloned. `make` (and
+test-delivery) keeps the sealed, never started disk in build/mac-vm-disks/,
+under a name made from the artifact's digest, --size and the content of the
+scripts that make the disk, and gives each machine an APFS clone of it
+(cp -c) with that machine's public keys written into it. The first make of an
+image downloads it, then runs the Linux steps (load, seal with THROWAWAY test
+keys made for this disk and deleted after, install with
+os/tools/make-disk-subvol) in an OrbStack machine (MAC_VM_ORB_MACHINE, default
+rouge-base), through the shared lock build/locks/heavy; a second make of the
+same disk waits for the first. The shared disk holds no private key and no
+machine's state. The 3 disks used last are kept: making another removes the
+rest (a machine's clone is not touched). Removing build/mac-vm-disks/ by hand
+is safe when no make is running. `start` runs QEMU under HVF with no window (a virtio-gpu
 screen, read with `shot`), swtpm, user networking with SSH forwarded to
 127.0.0.1:MAC_VM_SSH_PORT (default 2290), and QMP and the serial console on
 Unix sockets. --window shows the screen in a QEMU window instead (for a
@@ -48,9 +57,13 @@ Firmware: Homebrew QEMU's edk2, which has no Secure Boot: the image's
 signatures are not checked by the firmware in this VM.
 """
 import fcntl
+import glob
 import hashlib
+import inspect
 import json
+import mmap
 import os
+import shlex
 import shutil
 import socket
 import struct
@@ -91,6 +104,19 @@ STATE = os.path.join(D, "state.json")
 KEY = os.path.join(D, "ssh", "id_ed25519")
 KNOWN = os.path.join(D, "known_hosts")
 SSH_PORT = int(os.environ.get("MAC_VM_SSH_PORT", "2290"))
+# The sealed, never started disks that machines are cloned from, and how many
+# of them are kept.
+STORE = os.path.join(ROOT, "build", "mac-vm-disks")
+KEPT_DISKS = 3
+# The files that decide what is in such a disk, besides linux_make itself.
+RECIPE_FILES = ("os/tools/load-image", "os/tools/test-keys", "os/tools/seal-image", "os/tools/make-disk-subvol",
+                "os/tools/initramfs-check", "os/tools/oci-labels", "os/files/update/rouge_version.py",
+                "os/files/bootc/initramfs-required-aarch64", "os/files/variants/*/initramfs-required")
+# The ESP file of the machine's public keys, in the shared disk: comment lines
+# that a clone's keys are written over. One file-system cluster, so that its
+# bytes lie together on the disk.
+KEYS_ROOM = 4096
+KEYS_PLACEHOLDER = "".join(f"# mac-vm: a machine's public keys go here {n:020d}\n" for n in range(80)).encode()[:KEYS_ROOM]
 ORB = os.environ.get("MAC_VM_ORB_MACHINE", "rouge-base")
 
 
@@ -120,43 +146,154 @@ def cmd_make(args):
     os.makedirs(D, exist_ok=True)
     with open(os.path.join(D, "authorized_keys"), "w") as f:
         f.write("\n".join(keys) + "\n")
+    if os.path.getsize(os.path.join(D, "authorized_keys")) > KEYS_ROOM:
+        die(f"the public keys take more than {KEYS_ROOM} bytes")
     if running():
         die("the VM is running; stop it first")
-    os.makedirs(D, exist_ok=True)
-    dl = os.path.join(D, f"download-{run}-{artifact}")
     t0 = time.time()
-    if not os.path.exists(os.path.join(dl, "rouge-test-aarch64.oci.tar.zst")):
-        shutil.rmtree(dl, ignore_errors=True)
-        log(f"downloading {artifact} of run {run}")
-        # gh writes the artifact's zip (several GB) to the temporary folder
-        # before it unpacks it: that folder under the VM's, not the Mac's.
-        subprocess.run(["gh", "run", "download", run, "-R", "rougeos/rouge", "-n", artifact, "-D", dl], check=True,
-                       env=dict(os.environ, TMPDIR=D))
-    t1 = time.time()
-    log(f"download: {t1 - t0:.0f} s; sealing and installing in OrbStack machine {ORB} (shared lock)")
-    in_linux("linux-make", dl, size, run)
+    commit = gh_json(f"runs/{run}")["head_sha"]
+    machine_disk(artifact_of(run, commit, artifact), size)
     # A new disk gets a new TPM and variable store: the machine area of the
     # new disk is sealed to the TPM it first starts with.
     shutil.rmtree(TPM, ignore_errors=True)
     for f in (VARS, SERIAL_LOG, KNOWN):
         if os.path.exists(f):
             os.unlink(f)
-    shutil.rmtree(dl, ignore_errors=True)
-    log(f"disk ready: {DISK} ({os.path.getsize(DISK) / 2**30:.1f} GiB on disk) in {time.time() - t0:.0f} s")
+    log(f"disk ready: {DISK} ({os.path.getsize(DISK) / 2**30:.1f} GiB, a clone) in {time.time() - t0:.0f} s")
 
 
-def in_linux(*args):
+# --- the sealed disks -------------------------------------------------------------
+
+def disk_key(artifact, size):
+    """The name of the sealed disk of this artifact: it changes with anything
+    that changes what the disk holds."""
+    h = hashlib.sha256(json.dumps([artifact["digest"], size, KEYS_ROOM]).encode())
+    h.update(inspect.getsource(linux_make).encode() + KEYS_PLACEHOLDER)
+    for pattern in RECIPE_FILES:
+        for f in sorted(glob.glob(os.path.join(CHECKOUT, pattern))):
+            with open(f, "rb") as fh:
+                data = fh.read()
+            h.update(f"{os.path.relpath(f, CHECKOUT)} {len(data)} ".encode() + data)
+    return h.hexdigest()[:16]
+
+
+def take(key, wait=True):
+    """The lock of one sealed disk, held until the returned file is closed;
+    None when it is held and `wait` is false."""
+    os.makedirs(STORE, exist_ok=True)
+    lock = open(os.path.join(STORE, f"{key}.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        if not wait:
+            lock.close()
+            return None
+        log("another make of this disk is at work: waiting for it")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
+def machine_disk(artifact, size, downloads=None):
+    """This machine's disk (DISK): a clone of the sealed disk of `artifact`,
+    made first when there is none, with the keys of D/authorized_keys on its
+    ESP. `downloads` is a folder that keeps what is fetched."""
+    key = disk_key(artifact, size)
+    sealed = os.path.join(STORE, f"{key}.qcow2")
+    lock = take(key)
+    try:
+        if os.path.exists(sealed):
+            log(f"sealed disk {key} of this image is there already")
+        else:
+            seal_disk(artifact, size, key, downloads)
+            remove_old_disks()
+        os.utime(sealed)
+        with open(os.path.join(STORE, f"{key}.json")) as f:
+            keys_at = json.load(f)["keys_at"]
+        new = DISK + ".new"
+        if os.path.exists(new):
+            os.unlink(new)
+        subprocess.run(["cp", "-c", sealed, new], check=True)
+    finally:
+        lock.close()
+    os.chmod(new, 0o644)
+    padded = os.path.join(D, "authorized_keys.padded")
+    with open(os.path.join(D, "authorized_keys"), "rb") as f:
+        keys = f.read()
+    with open(padded, "wb") as f:
+        f.write(keys.ljust(KEYS_ROOM, b"\n"))
+    qemu_io = shutil.which("qemu-io") or die("qemu-io not found (Homebrew: qemu)")
+    r = subprocess.run([qemu_io, "-f", "qcow2", "-c", f"write -q -s {shlex.quote(padded)} {keys_at} {KEYS_ROOM}", new],
+                       capture_output=True, text=True)
+    os.unlink(padded)
+    # qemu-io says a failed command on its output and can still answer 0.
+    if r.returncode or r.stdout.strip() or r.stderr.strip():
+        die(f"the keys could not be written into the disk: {(r.stdout + r.stderr).strip()}")
+    os.replace(new, DISK)
+
+
+def seal_disk(artifact, size, key, downloads):
+    """Makes STORE/<key>.qcow2; the caller holds its lock. It is there only
+    when it is whole."""
+    t0 = time.time()
+    work = os.path.join(STORE, f"{key}.{os.getpid()}.part")
+    keep = downloads or os.path.join(STORE, f"{key}.downloads")
+    os.makedirs(keep, exist_ok=True)
+    try:
+        image = fetch(artifact, keep)
+        # By links of its own: load-image removes the archive that it read.
+        given = os.path.join(work, "image")
+        os.makedirs(given)
+        for f in os.listdir(image):
+            os.link(os.path.join(image, f), os.path.join(given, f))
+        log(f"sealing and installing in OrbStack machine {ORB} (shared lock)")
+        out = os.path.join(work, "disk.qcow2")
+        in_linux("linux-make", given, size, artifact["run"], out, folder=work)
+        with open(out + ".json") as f:
+            made = json.load(f)
+        with open(out + ".json", "w") as f:
+            json.dump(dict(made, artifact=artifact, size=size), f)
+        os.replace(out + ".json", os.path.join(STORE, f"{key}.json"))
+        os.replace(out, os.path.join(STORE, f"{key}.qcow2"))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if not downloads:
+        shutil.rmtree(keep, ignore_errors=True)
+    log(f"sealed disk {key} made in {time.time() - t0:.0f} s")
+
+
+def remove_old_disks():
+    """Keeps the KEPT_DISKS sealed disks used last, and removes what cut off
+    makes left. Whatever is of a disk whose lock is held is left alone."""
+    disks = sorted(glob.glob(os.path.join(STORE, "*.qcow2")), key=os.path.getmtime, reverse=True)
+    old = [f for d in disks[KEPT_DISKS:] for f in (d, d.removesuffix(".qcow2") + ".json")]
+    old += glob.glob(os.path.join(STORE, "*.part"))
+    day_ago = time.time() - 86400
+    old += [f for f in glob.glob(os.path.join(STORE, "*.downloads")) if os.path.getmtime(f) < day_ago]
+    for f in old:
+        lock = take(os.path.basename(f).split(".")[0], wait=False)
+        if not lock:
+            continue
+        with lock:
+            if os.path.isdir(f):
+                shutil.rmtree(f, ignore_errors=True)
+            elif os.path.exists(f):
+                os.unlink(f)
+            log(f"removed the old {os.path.basename(f)}")
+
+
+def in_linux(*args, folder=None):
     """One of this program's Linux steps, as root in the OrbStack machine,
     through the shared lock."""
     heavy = os.path.join(ROOT, "build", "locks", "heavy")
     if not os.path.exists(heavy):
         die(f"{heavy} is missing (the shared lock; AGENTS.md)")
-    subprocess.run(["orb", "-m", ORB, "-u", "root", "env", f"MAC_VM_DIR={D}", heavy, "python3", os.path.realpath(__file__),
+    subprocess.run(["orb", "-m", ORB, "-u", "root", "env", f"MAC_VM_DIR={folder or D}", heavy, "python3", os.path.realpath(__file__),
                     *args], check=True)
 
 
-def linux_make(dl, size, run):
-    """Inside the OrbStack machine, as root: load, seal, install."""
+def linux_make(dl, size, run, out):
+    """Inside the OrbStack machine, as root: load, seal, install. Writes the
+    disk to `out`, and to `out`.json where its keys' room is."""
     def sh(*cmd, **kw):
         print("+", " ".join(cmd), flush=True)
         subprocess.run(cmd, check=True, **kw)
@@ -166,7 +303,8 @@ def linux_make(dl, size, run):
     key = hashlib.sha256(D.encode()).hexdigest()[:8]
     tag = f"localhost/mac-vm-{run}-{key}"
     work = f"/var/tmp/mac-vm-{run}-{key}"
-    keys = os.path.join(D, "keys")
+    # In the machine, never in a folder of the Mac's.
+    keys = work + "/keys"
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work + "/seal-tools")
     try:
@@ -175,14 +313,14 @@ def linux_make(dl, size, run):
         sh(f"{tools}/load-image", f"{dl}/rouge-test-aarch64.oci.tar.zst", f"{tag}:unsigned")
         print(f"load_seconds={time.time() - t:.0f}", flush=True)
         t = time.time()
-        shutil.rmtree(keys, ignore_errors=True)
         sh(f"{tools}/test-keys", keys)
         sh(f"{tools}/seal-image", f"{work}/seal-tools", f"{tag}:unsigned", f"{tag}:sealed", keys)
         print(f"seal_seconds={time.time() - t:.0f}", flush=True)
         t = time.time()
         sh(f"{tools}/make-disk-subvol", f"{tag}:sealed", f"{work}/disk.raw", size, "1G")
-        # The SSH public keys on the ESP, where the dev image takes them at
-        # every start (os/docs/dev-image.md).
+        # Room for the SSH public keys on the ESP, where the dev image takes
+        # them at every start (os/docs/dev-image.md); each clone writes its
+        # own there.
         dev = subprocess.run(["losetup", "-P", "--show", "-f", f"{work}/disk.raw"], check=True,
                              capture_output=True, text=True).stdout.strip()
         mnt = f"{work}/esp"
@@ -199,20 +337,30 @@ def linux_make(dl, size, run):
             try:
                 c = os.path.join(mnt, "loader", "credentials")
                 os.makedirs(c, exist_ok=True)
-                shutil.copyfile(os.path.join(D, "authorized_keys"), os.path.join(c, "rouge.dev.authorized_keys.cred"))
+                with open(os.path.join(c, "rouge.dev.authorized_keys.cred"), "wb") as f:
+                    f.write(KEYS_PLACEHOLDER)
+                # A seed for the boot's random numbers must not be the same
+                # in two machines; a started one writes its own.
+                seed = os.path.join(mnt, "loader", "random-seed")
+                if os.path.exists(seed):
+                    os.unlink(seed)
             finally:
                 sh("umount", mnt)
         finally:
             subprocess.run(["losetup", "-d", dev])
+        with open(f"{work}/disk.raw", "rb") as f, mmap.mmap(f.fileno(), (1 << 30) + (2 << 20), prot=mmap.PROT_READ) as m:
+            keys_at = m.find(KEYS_PLACEHOLDER)
+            if keys_at < 0 or keys_at % 512 or m.find(KEYS_PLACEHOLDER, keys_at + 1) >= 0:
+                raise RuntimeError(f"the keys' room is not once and whole on the ESP (found at {keys_at})")
         # Written as qcow2: the raw file is sparse here, but copying it to the
         # Mac's folder through OrbStack's share does not keep it sparse.
-        sh("qemu-img", "convert", "-O", "qcow2", f"{work}/disk.raw", DISK + ".new")
-        os.replace(DISK + ".new", DISK)
+        sh("qemu-img", "convert", "-O", "qcow2", f"{work}/disk.raw", out)
+        with open(out + ".json", "w") as f:
+            json.dump({"keys_at": keys_at}, f)
         print(f"install_seconds={time.time() - t:.0f}", flush=True)
     finally:
-        # The throwaway keys are not needed after sealing (no Secure Boot in
-        # this VM's firmware) and are not kept.
-        shutil.rmtree(keys, ignore_errors=True)
+        # The throwaway keys go with the work folder: not needed after sealing
+        # (no Secure Boot in this VM's firmware) and never kept.
         shutil.rmtree(work, ignore_errors=True)
         subprocess.run(["podman", "rmi", "-f", f"{tag}:unsigned", f"{tag}:sealed"], capture_output=True)
 
@@ -517,7 +665,9 @@ def run_test(tid, memory, **disks):
     import tempfile
     import types
     import integrity
+    import person_times
     import vmtest
+    person_times.install(vmtest)  # as integrity.py's own start does
     out = os.path.join(D, f"test-{tid.lower()}" if tid != "G1" else "test-graphics")
     work = os.path.join(out, "work")
     shutil.rmtree(out, ignore_errors=True)
@@ -635,14 +785,12 @@ def cmd_test_delivery(args):
         # Both looked at before anything large is fetched.
         for a in found:
             kept_is_of(a, downloads)
-        image, apps = (fetch(a, downloads) for a in found)
         ensure_key()
         shutil.copyfile(KEY + ".pub", os.path.join(D, "authorized_keys"))
-        # By links of its own: load-image removes the archive that it read.
-        os.makedirs(given)
-        for f in os.listdir(image):
-            os.link(os.path.join(image, f), os.path.join(given, f))
-        in_linux("linux-make", given, "32G", run)
+        # The image is fetched only when its sealed disk is not there yet, or
+        # when the downloads are to be kept.
+        machine_disk(found[0], "32G", downloads)
+        apps = fetch(found[1], downloads)
         in_linux("linux-app-disk", apps, app_disk)
         ok = run_test("DL1", memory_of(args), app_repo_disk=app_disk)
         with open(os.path.join(D, "test-dl1", "commits.txt"), "w") as f:

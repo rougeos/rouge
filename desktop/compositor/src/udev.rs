@@ -17,6 +17,12 @@
 //! ever. Bind what is done under `lock()` in a statement of its own, so the
 //! guard ends there, never in the scrutinee of a `match` or an `if let`
 //! (T443: the screen never came back after a pause).
+//!
+//! Started behind another session (T1324: a sign-in starts the desktop behind
+//! the sign-in screen), the card and the renderer are taken and the screen is
+//! read, but nothing of the output is made: a card may refuse even its
+//! buffers to a session that is not in front. The output is set up, and the
+//! input devices are opened, when the session first comes to the front.
 
 use std::{
     path::{Path, PathBuf},
@@ -56,7 +62,7 @@ use smithay::{
             LoopHandle, RegistrationToken,
             timer::{TimeoutAction, Timer},
         },
-        drm::control::{Device as _, ModeTypeFlags, connector, crtc},
+        drm::control::{Device as _, ModeTypeFlags, ResourceHandles, connector, crtc},
         input::Libinput,
         rustix::fs::OFlags,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
@@ -82,20 +88,113 @@ type DumbManager = DrmOutputManager<DumbAllocator, DrmDeviceFd, Feedback, DrmDev
 /// The screen's buffers: GBM for OpenGL ES; dumb buffers for pixman, which
 /// are linear by definition (a plane that names no modifiers, as
 /// virtio-gpu's, makes GBM allocate with an implicit one, which pixman
-/// refuses to map).
+/// refuses to map). No output until the session is in front (`set_up`).
 pub enum Screen {
-    Gbm { manager: GbmManager, output: GbmOut },
-    Dumb { manager: DumbManager, output: DumbOut },
+    Gbm { manager: GbmManager, output: Option<GbmOut> },
+    Dumb { manager: DumbManager, output: Option<DumbOut> },
 }
 
-/// The same call on either kind of screen.
-macro_rules! on_screen {
-    ($screen:expr, |$m:ident, $o:ident| $body:expr) => {
+/// The same call on either kind of screen's manager.
+macro_rules! on_manager {
+    ($screen:expr, |$m:ident| $body:expr) => {
         match $screen {
-            Screen::Gbm { manager: $m, output: $o } => $body,
-            Screen::Dumb { manager: $m, output: $o } => $body,
+            Screen::Gbm { manager: $m, .. } => $body,
+            Screen::Dumb { manager: $m, .. } => $body,
         }
     };
+}
+
+/// The same call on either kind of screen's output: None if there is none.
+macro_rules! on_output {
+    ($screen:expr, |$o:ident| $body:expr) => {
+        match $screen {
+            Screen::Gbm { output, .. } => output.as_ref().map(|$o| $body),
+            Screen::Dumb { output, .. } => output.as_ref().map(|$o| $body),
+        }
+    };
+}
+
+/// The connector we show on, the CRTC that drives it, and its mode.
+#[derive(Clone, Copy)]
+struct Found {
+    connector: connector::Handle,
+    crtc: crtc::Handle,
+    mode: smithay::reexports::drm::control::Mode,
+}
+
+impl Found {
+    /// As the card says now: the session that was in front may have driven
+    /// the connector with another CRTC since, or its screen may be gone.
+    fn again(self, drm: &DrmDevice) -> Result<Found, String> {
+        let info = drm.get_connector(self.connector, false).map_err(|e| format!("the screen's connector cannot be read: {e}"))?;
+        if info.state() != connector::State::Connected {
+            return Err("no screen is connected to the connector that had one at the start".into());
+        }
+        if !info.modes().contains(&self.mode) {
+            return Err(format!("the screen that is connected now has no mode {}", mode_name(&self.mode)));
+        }
+        let res = drm.resource_handles().map_err(|e| format!("DRM resources: {e}"))?;
+        let crtc = crtc_for(drm, &res, &info).ok_or("no CRTC can drive the screen")?;
+        Ok(Found { crtc, ..self })
+    }
+}
+
+/// The CRTC already driving this connector if there is one (keeps the
+/// picture), else the first its encoders allow.
+fn crtc_for(drm: &DrmDevice, res: &ResourceHandles, info: &connector::Info) -> Option<crtc::Handle> {
+    let current = info.current_encoder().and_then(|e| drm.get_encoder(e).ok()).and_then(|e| e.crtc());
+    current.or_else(|| {
+        info.encoders()
+            .iter()
+            .filter_map(|&e| drm.get_encoder(e).ok())
+            .flat_map(|e| res.filter_crtcs(e.possible_crtcs()))
+            .next()
+    })
+}
+
+/// The elements of an output's first commit.
+enum Scene {
+    Gles(Vec<OutElem<GlesRenderer>>),
+    Pixman(Vec<OutElem<PixmanRenderer>>),
+}
+
+impl Screen {
+    fn is_set_up(&self) -> bool {
+        on_output!(self, |_o| ()).is_some()
+    }
+
+    /// The first setup of an output, while the session is in front: its
+    /// buffers, the card's test of them, and a commit that shows `scene` and
+    /// returns once it is on the screen. Without a scene that commit is
+    /// black.
+    fn set_up(&mut self, renderer: &mut ScreenRenderer, found: &Found, output: &smithay::output::Output, scene: Option<Scene>) -> Result<(), String> {
+        match (self, renderer) {
+            (Screen::Gbm { manager, output: made }, ScreenRenderer::Gles(r)) => {
+                let mut first = DrmOutputRenderElements::default();
+                if let Some(Scene::Gles(elems)) = scene {
+                    first.add_output(&found.crtc, BG.into(), elems);
+                }
+                let new = manager
+                    .lock()
+                    .initialize_output::<_, OutElem<GlesRenderer>>(found.crtc, found.mode, &[found.connector], output, None, r, &first)
+                    .map_err(|e| format!("DRM output: {e:?}"))?;
+                *made = Some(new);
+            }
+            (Screen::Dumb { manager, output: made }, ScreenRenderer::Pixman(r)) => {
+                let mut first = DrmOutputRenderElements::default();
+                if let Some(Scene::Pixman(elems)) = scene {
+                    first.add_output(&found.crtc, BG.into(), elems);
+                }
+                let new = manager
+                    .lock()
+                    .initialize_output::<_, OutElem<PixmanRenderer>>(found.crtc, found.mode, &[found.connector], output, None, r, &first)
+                    .map_err(|e| format!("DRM output: {e:?}"))?;
+                *made = Some(new);
+            }
+            _ => return Err("renderer and screen do not match".into()),
+        }
+        Ok(())
+    }
 }
 
 // One value for the life of the process: boxing a variant buys nothing.
@@ -116,13 +215,21 @@ pub struct Udev {
     pub device_path: String,
     pub connector_name: String,
     pub mode_size: Size<i32, Physical>,
+    /// What the output is set up on.
+    found: Found,
+    /// The input devices are open, and libinput was given its seat (which it
+    /// takes once).
+    input: bool,
+    input_assigned: bool,
     /// The frame in flight, and the session's return.
     flip: Flip,
     /// The timer that gives up on the frame in flight's completion: armed
     /// when the frame is queued, removed at its completion and at a pause.
     flip_watchdog: Option<RegistrationToken>,
-    /// Failed attempts to take the screen and input back after a pause.
+    /// Failed attempts to take the screen and input back after a pause, and
+    /// the timer of the next one.
     resume_tries: u32,
+    resume_timer: Option<RegistrationToken>,
     /// The session is active: we hold the screen.
     pub active: bool,
     /// The shrink way's picture (render.rs).
@@ -133,17 +240,65 @@ impl Udev {
     /// Every connector's display properties, with the CRTC and plane we
     /// drive named (display_props.rs). Queries only.
     pub fn display_properties(&self) -> serde_json::Value {
-        on_screen!(&self.screen, |m, o| {
-            let ours = (o.crtc(), o.with_compositor(|c| c.plane()));
-            let mut v = crate::display_props::report(m.device(), Some(ours));
-            v["active"] = serde_json::json!(self.active);
-            v
-        })
+        let ours = on_output!(&self.screen, |o| (o.crtc(), o.with_compositor(|c| c.plane())));
+        let mut v = on_manager!(&self.screen, |m| crate::display_props::report(m.device(), ours));
+        v["active"] = serde_json::json!(self.active);
+        v
+    }
+
+    /// The card takes our commits now. The login service says that a session
+    /// is in front just before it gives the card back, and what is asked of
+    /// the card in between is refused. Only the one who may set the screen
+    /// may authenticate a token: with our own, that changes nothing.
+    #[allow(deprecated)] // (Meant for those who use it in place of a render node.)
+    fn has_card(&self) -> bool {
+        use smithay::reexports::drm::Device;
+        let asked = on_manager!(&self.screen, |m| m.device().generate_auth_token().and_then(|t| m.device().authenticate_auth_token(t)));
+        !matches!(asked, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
+    }
+
+    /// Open the input devices (again). The seat is given to libinput the
+    /// first time, not before the session is in front: a device opened
+    /// behind another session is dead, and libinput would keep it.
+    fn take_input(&mut self) -> bool {
+        if self.input_assigned {
+            return self.libinput.resume().is_ok();
+        }
+        // libinput keeps the seat's name even when it then fails: what is
+        // tried again is `resume`.
+        self.input_assigned = true;
+        self.libinput.udev_assign_seat(&self.session.seat()).is_ok()
     }
 }
 
 /// How long a queued frame's page flip may take before it is given up.
 const FLIP_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// How often the output's first setup is tried once the session is in front
+/// (at 0, 0.2, 0.6 and 1.4 s): then the compositor ends, in words.
+const SET_UP_TRIES: u32 = 4;
+
+/// How long the card may take to be ours once the session is said to be in
+/// front, and how often it is asked. After it the return counts as failed.
+const CARD_WAIT: Duration = Duration::from_millis(200);
+const CARD_ASKED: Duration = Duration::from_millis(1);
+
+/// The session's return to the front, for the one line that says when its
+/// first frame was on the screen and where the time before it went.
+struct Back {
+    at: Instant,
+    /// The card is ours again.
+    taken: Option<Instant>,
+    /// The output was set up in this return, for the first time.
+    set_up: bool,
+    /// The first frame was queued (none again if it was lost), and shown.
+    queued: Option<Instant>,
+    shown: Option<Instant>,
+    /// The input devices were opened from here to here, and whether they were.
+    input: Option<(Instant, Instant, bool)>,
+    /// A pass found nothing to draw (its line written).
+    empty: bool,
+}
 
 /// What we keep of the frame in flight across frames and across a pause
 /// (T443), apart from the screen so that it is checked without one. Smithay
@@ -155,43 +310,35 @@ struct Flip {
     pending: bool,
     /// When it was queued.
     queued_at: Option<Instant>,
-    /// The session came back at this time; cleared when the first frame
-    /// after it is on the screen.
-    resumed: Option<Instant>,
-    /// The first frame after the return has been queued (its line written).
-    resumed_queued: bool,
-    /// A pass after the return found nothing to draw (its line written).
-    resumed_empty: bool,
+    /// Until the first frame after the session's return is on the screen and
+    /// its line is written.
+    back: Option<Back>,
 }
 
 impl Flip {
-    /// A frame was queued for a page flip now. The line to write if it is
-    /// the first after the session's return.
-    fn queued(&mut self, now: Instant) -> Option<String> {
+    /// A frame was queued for a page flip now.
+    fn queued(&mut self, now: Instant) {
         self.pending = true;
         self.queued_at = Some(now);
-        let at = self.resumed.filter(|_| !self.resumed_queued)?;
-        self.resumed_queued = true;
-        Some(format!("the first frame after the session's return is queued, {} ms after it", ms(now, at)))
+        if let Some(b) = &mut self.back {
+            b.queued.get_or_insert(now);
+        }
     }
 
-    /// The page flip completed. The line to write if it was the first frame
-    /// after the session's return.
-    fn completed(&mut self, now: Instant) -> Option<String> {
+    /// The page flip completed, and the frame was on the screen at `shown`.
+    fn completed(&mut self, shown: Instant) {
         self.pending = false;
         self.queued_at = None;
-        let at = self.resumed.filter(|_| self.resumed_queued)?;
-        *self = Flip::default();
-        Some(format!("the first frame after the session's return is on the screen, {} ms after it", ms(now, at)))
+        if let Some(b) = self.back.as_mut().filter(|b| b.queued.is_some()) {
+            b.shown.get_or_insert(shown);
+        }
     }
 
     /// A pass found nothing to draw. The line to write, once, if no frame
     /// has been queued since the session's return.
     fn empty_pass(&mut self) -> Option<String> {
-        if self.resumed.is_none() || self.resumed_queued || self.resumed_empty {
-            return None;
-        }
-        self.resumed_empty = true;
+        let b = self.back.as_mut().filter(|b| b.queued.is_none() && !b.empty)?;
+        b.empty = true;
         Some("a pass after the session's return found nothing to draw".to_string())
     }
 
@@ -201,7 +348,9 @@ impl Flip {
         self.pending = false;
         self.queued_at = None;
         // The next frame queued is the first after the return again.
-        self.resumed_queued = false;
+        if let Some(b) = self.back.as_mut().filter(|b| b.shown.is_none()) {
+            b.queued = None;
+        }
         was
     }
 
@@ -214,9 +363,59 @@ impl Flip {
         was
     }
 
-    /// The session is ours again now.
-    fn resumed(&mut self, now: Instant) {
-        *self = Flip { resumed: Some(now), ..Flip::default() };
+    /// The session is in front again since now.
+    fn returned(&mut self, at: Instant) {
+        *self = Flip { back: Some(Back { at, taken: None, set_up: false, queued: None, shown: None, input: None, empty: false }), ..Flip::default() };
+    }
+
+    /// How long ago the session came back; for ever, with no return open.
+    fn since_return(&self) -> Duration {
+        self.back.as_ref().map_or(Duration::MAX, |b| b.at.elapsed())
+    }
+
+    /// The card is ours again.
+    fn taken(&mut self, now: Instant) {
+        if let Some(b) = &mut self.back {
+            b.taken.get_or_insert(now);
+        }
+    }
+
+    /// The output was set up, its first commit on the screen now.
+    fn set_up(&mut self, now: Instant) {
+        if let Some(b) = &mut self.back {
+            b.set_up = true;
+            b.queued = Some(now);
+            b.shown = Some(now);
+        }
+    }
+
+    /// The input devices were opened, or could not be: the first try counts.
+    fn input(&mut self, from: Instant, to: Instant, ok: bool) {
+        if let Some(b) = &mut self.back {
+            b.input.get_or_insert((from, to, ok));
+        }
+    }
+
+    /// The return's line, once: when its first frame has been shown and the
+    /// input devices have been asked for.
+    fn line(&mut self) -> Option<String> {
+        let b = self.back.as_ref()?;
+        let (shown, (from, to, ok)) = (b.shown?, b.input?);
+        let at = |t: Instant| ms(t, b.at);
+        let drawn = match (b.set_up, b.queued) {
+            (true, _) => "the output set up with it for the first time".to_string(),
+            (false, q) => format!("the frame queued at {}", at(q.unwrap_or(shown))),
+        };
+        let line = format!(
+            "the first frame after the session's return is on the screen, {} ms after it (the card taken at {}, {drawn}; the input devices opened from {} to {}{})",
+            at(shown),
+            at(b.taken.unwrap_or(shown)),
+            at(from),
+            at(to),
+            if ok { "" } else { ", which FAILED" }
+        );
+        self.back = None;
+        Some(line)
     }
 
     /// How long the watchdog of the frame in flight waits from now.
@@ -265,9 +464,7 @@ pub struct UdevOpen {
     render_node: Option<DrmNode>,
     renderer_desc: String,
     device_path: String,
-    crtc: crtc::Handle,
-    connector: connector::Handle,
-    drm_mode: smithay::reexports::drm::control::Mode,
+    found: Found,
     pub mode: Mode,
     pub connector_name: String,
     /// The panel's pixels, physical size (from the EDID, through the
@@ -326,7 +523,12 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
     let fd = DrmDeviceFd::new(DeviceFd::from(fd));
     // false: do not reset the connectors and CRTCs (that blanks the screen);
     // start from the state the kernel has.
-    let (drm, drm_notifier) = DrmDevice::new(fd.clone(), false).map_err(|e| format!("DRM device: {e}"))?;
+    let (mut drm, drm_notifier) = DrmDevice::new(fd.clone(), false).map_err(|e| format!("DRM device: {e}"))?;
+    let behind = !session.is_active();
+    if behind {
+        // Not ours to set, nor to set back if we leave before it is.
+        drm.pause();
+    }
     let gbm = GbmDevice::new(fd).map_err(|e| format!("GBM device: {e}"))?;
 
     // The EGL display and whether its device is a software one, without a
@@ -386,17 +588,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
         if info.state() != connector::State::Connected || info.modes().is_empty() {
             continue;
         }
-        // The CRTC already driving this connector if there is one (keeps
-        // the picture), else the first its encoders allow.
-        let current = info.current_encoder().and_then(|e| drm.get_encoder(e).ok()).and_then(|e| e.crtc());
-        let crtc = current.or_else(|| {
-            info.encoders()
-                .iter()
-                .filter_map(|&e| drm.get_encoder(e).ok())
-                .flat_map(|e| res.filter_crtcs(e.possible_crtcs()))
-                .next()
-        });
-        if let Some(crtc) = crtc {
+        if let Some(crtc) = crtc_for(&drm, &res, &info) {
             found = Some((info, crtc));
             break;
         }
@@ -411,6 +603,9 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
     let panel = crate::scale::Panel { px: (w as i32, h as i32), mm: info.size(), internal };
     tracing::info!(connector = %connector_name, mm = ?info.size(), internal, "the panel");
     tracing::info!(connector = %connector_name, mode = ?drm_mode, renderer = %renderer_desc, "the screen");
+    if behind {
+        tracing::info!(renderer = %renderer_desc, "another session is in front: the renderer is made; the screen is set up and the input devices are opened when ours comes to the front");
+    }
 
     Ok(UdevOpen {
         session,
@@ -422,9 +617,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
         render_node,
         renderer_desc,
         device_path: path.display().to_string(),
-        crtc,
-        connector: info.handle(),
-        drm_mode,
+        found: Found { connector: info.handle(), crtc, mode: drm_mode },
         mode: Mode::from(drm_mode),
         connector_name,
         panel,
@@ -434,7 +627,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
 impl UdevOpen {
     /// Which screen it is, by what it says of itself (its EDID).
     pub fn screen(&self) -> crate::places::Screen {
-        crate::display_props::edid_of(&self.drm, self.connector).map(|b| crate::display_props::screen(&b)).unwrap_or_default()
+        crate::display_props::edid_of(&self.drm, self.found.connector).map(|b| crate::display_props::screen(&b)).unwrap_or_default()
     }
 }
 
@@ -447,8 +640,8 @@ fn pixman() -> Result<PixmanRenderer, String> {
 }
 
 impl UdevOpen {
-    /// Set up the DRM output and the event sources (page flips, the
-    /// session, libinput).
+    /// Set up the DRM output, if the session is in front, and the event
+    /// sources (page flips, the session, libinput).
     pub fn start(self, output: &smithay::output::Output, handle: &LoopHandle<'static, Comp>) -> Result<Udev, String> {
         let UdevOpen {
             session,
@@ -460,15 +653,13 @@ impl UdevOpen {
             render_node,
             renderer_desc,
             device_path,
-            crtc,
-            connector,
-            drm_mode,
+            found,
             connector_name,
             ..
         } = self;
         // Opaque first: nothing is behind the primary plane.
         let color_formats = [Fourcc::Xrgb8888, Fourcc::Xbgr8888, Fourcc::Argb8888, Fourcc::Abgr8888];
-        let screen = match &mut renderer {
+        let mut screen = match &mut renderer {
             ScreenRenderer::Gles(r) => {
                 let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
                 let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node.into());
@@ -481,12 +672,7 @@ impl UdevOpen {
                     .filter(|f| render_node.is_some() || f.modifier == Modifier::Linear)
                     .copied()
                     .collect();
-                let mut manager: GbmManager = DrmOutputManager::new(drm, allocator, exporter, Some(gbm), color_formats, formats);
-                let output = manager
-                    .lock()
-                    .initialize_output::<_, OutElem<GlesRenderer>>(crtc, drm_mode, &[connector], output, None, r, &DrmOutputRenderElements::default())
-                    .map_err(|e| format!("DRM output: {e:?}"))?;
-                Screen::Gbm { manager, output }
+                Screen::Gbm { manager: DrmOutputManager::new(drm, allocator, exporter, Some(gbm), color_formats, formats), output: None }
             }
             ScreenRenderer::Pixman(r) => {
                 let allocator = DumbAllocator::new(drm.device_fd().clone());
@@ -496,14 +682,21 @@ impl UdevOpen {
                     .iter()
                     .map(|f| smithay::backend::allocator::Format { code: f.code, modifier: Modifier::Linear })
                     .collect();
-                let mut manager: DumbManager = DrmOutputManager::new(drm, allocator, exporter, Some(gbm), color_formats, formats);
-                let output = manager
-                    .lock()
-                    .initialize_output::<_, OutElem<PixmanRenderer>>(crtc, drm_mode, &[connector], output, None, r, &DrmOutputRenderElements::default())
-                    .map_err(|e| format!("DRM output: {e:?}"))?;
-                Screen::Dumb { manager, output }
+                Screen::Dumb { manager: DrmOutputManager::new(drm, allocator, exporter, Some(gbm), color_formats, formats), output: None }
             }
         };
+        // In front, what the card refuses ends us. Only a session that is
+        // behind by now, by the login service's record and not by the
+        // error, waits for its turn like one that was started there.
+        let mut active = session.is_active();
+        if active && let Err(e) = screen.set_up(&mut renderer, &found, output, None) {
+            if !crate::session::went_behind() {
+                return Err(e);
+            }
+            tracing::warn!("another session came to the front while the screen was set up: it is set up when ours comes back ({e})");
+            on_manager!(&mut screen, |m| m.pause());
+            active = false;
+        }
 
         handle
             .insert_source(drm_notifier, |event, meta, state| match event {
@@ -517,7 +710,9 @@ impl UdevOpen {
             .map_err(|e| format!("DRM events: {e}"))?;
 
         let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
-        libinput.udev_assign_seat(&session.seat()).map_err(|_| "libinput: cannot assign the seat".to_string())?;
+        if active {
+            libinput.udev_assign_seat(&session.seat()).map_err(|_| "libinput: cannot assign the seat".to_string())?;
+        }
         handle
             .insert_source(LibinputInputBackend::new(libinput.clone()), |event, _, state| state.on_input(event))
             .map_err(|e| format!("libinput events: {e}"))?;
@@ -525,8 +720,7 @@ impl UdevOpen {
             .insert_source(session_notifier, |event, _, state| state.on_session(event))
             .map_err(|e| format!("session events: {e}"))?;
 
-        let mode_size = Size::from((drm_mode.size().0 as i32, drm_mode.size().1 as i32));
-        let active = session.is_active();
+        let mode_size = Size::from((found.mode.size().0 as i32, found.mode.size().1 as i32));
         Ok(Udev {
             session,
             screen,
@@ -537,11 +731,15 @@ impl UdevOpen {
             device_path,
             connector_name,
             mode_size,
+            found,
+            input: active,
+            input_assigned: active,
             flip: Flip::default(),
             flip_watchdog: None,
             resume_tries: 0,
-            // Started on another VT, the session is not ours yet: its
-            // activation draws the first frame.
+            resume_timer: None,
+            // Started behind another session, the screen is not ours yet:
+            // the session's activation draws the first frame.
             active,
             shrink: ShrinkCache::default(),
         })
@@ -551,7 +749,7 @@ impl UdevOpen {
 impl Udev {
     /// The next frame drawn in full (a change of scale).
     pub fn redraw_all(&mut self) {
-        on_screen!(&mut self.screen, |_m, o| o.reset_buffers());
+        on_output!(&self.screen, |o| o.reset_buffers());
         self.shrink.reset();
     }
 }
@@ -580,7 +778,7 @@ impl Comp {
         let Backend::Udev(u) = &mut self.backend else { return };
         let (mut failed, mut spared) = (None, None);
         let result = match (&mut u.renderer, &mut u.screen) {
-            (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
+            (ScreenRenderer::Gles(r), Screen::Gbm { output: Some(output), .. }) => {
                 let mut c = compose_gles(r, &input, &mut u.shrink, true);
                 failed = c.failed.take();
                 let inner = c.inner.take();
@@ -606,7 +804,7 @@ impl Comp {
                 });
                 res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
-            (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
+            (ScreenRenderer::Pixman(r), Screen::Dumb { output: Some(output), .. }) => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
                 // frame's `render_frame`, which keeps no texture of them
                 // (the picture's element has no storage to scan out; the
@@ -624,7 +822,7 @@ impl Comp {
                 });
                 res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
-            _ => Err("renderer and screen do not match".to_string()),
+            _ => Err("no output, or renderer and screen do not match".to_string()),
         };
         self.frames.sharp = u.shrink.sharp_seen();
         if let Some(why) = spared {
@@ -649,11 +847,10 @@ impl Comp {
         if drawn {
             let feedback = self.take_feedback(&states);
             let Backend::Udev(u) = &mut self.backend else { return };
-            match on_screen!(&mut u.screen, |_m, o| o.queue_frame(Some(feedback)).map_err(|e| format!("{e:?}"))) {
+            let queued = on_output!(&u.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")));
+            match queued.unwrap_or_else(|| Err("no output".into())) {
                 Ok(()) => {
-                    if let Some(line) = u.flip.queued(Instant::now()) {
-                        tracing::info!("{line}");
-                    }
+                    u.flip.queued(Instant::now());
                     self.launcher.queued(&states);
                     // Armed now, not at the next frame asked for: on an idle
                     // screen there may be none, and a completion that never
@@ -661,6 +858,10 @@ impl Comp {
                     arm_flip_watchdog(u, &self.handle);
                 }
                 Err(e) => {
+                    // The screen may have been turned off since its state was
+                    // read (the process whose picture it showed has ended):
+                    // it is read again, or every page flip would be refused.
+                    let _ = on_output!(&u.screen, |o| o.with_compositor(|c| c.reset_state()));
                     self.frame_failed(&format!("queue frame: {e}"));
                     return;
                 }
@@ -696,8 +897,15 @@ impl Comp {
         };
         self.last_refresh_us = flags.contains(wp_presentation_feedback::Kind::HwClock).then(|| std::time::Duration::from(time).as_micros() as u64);
         let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
+        // When it was shown, on our own clock: this may be read later.
+        let now = Instant::now();
+        let ago = match flags.contains(wp_presentation_feedback::Kind::HwClock) {
+            true => Duration::from(self.clock.now()).saturating_sub(time.into()),
+            false => Duration::ZERO,
+        };
+        let shown = now.checked_sub(ago).unwrap_or(now);
         let Backend::Udev(u) = &mut self.backend else { return };
-        match on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}"))) {
+        match on_output!(&u.screen, |o| o.frame_submitted().map_err(|e| format!("{e:?}"))).unwrap_or(Ok(None)) {
             Ok(fb) => {
                 if let Some(Some(mut fb)) = fb {
                     fb.presented(time, Refresh::fixed(frame), seq, flags);
@@ -706,7 +914,8 @@ impl Comp {
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
-        if let Some(line) = u.flip.completed(Instant::now()) {
+        u.flip.completed(shown);
+        if let Some(line) = u.flip.line() {
             tracing::info!("{line}");
         }
         if let Some(t) = u.flip_watchdog.take() {
@@ -726,7 +935,7 @@ impl Comp {
     /// commit sets it again, and draw.
     fn flip_lost(&mut self, why: &str) {
         let Backend::Udev(u) = &mut self.backend else { return };
-        let after_return = u.flip.resumed.is_some();
+        let after_return = u.flip.back.is_some();
         if !u.flip.lost() {
             return;
         }
@@ -735,11 +944,11 @@ impl Comp {
         if let Some(t) = u.flip_watchdog.take() {
             self.handle.remove(t);
         }
-        let done = on_screen!(&mut u.screen, |_m, o| o.with_compositor(|c| {
+        let done = on_output!(&u.screen, |o| o.with_compositor(|c| {
             let _ = c.reset_state();
             c.frame_submitted().map_err(|e| format!("{e:?}"))
         }));
-        if let Ok(Some(Some(mut fb))) = done {
+        if let Some(Ok(Some(Some(mut fb)))) = done {
             fb.discarded();
         }
         self.schedule_redraw();
@@ -775,9 +984,13 @@ impl Comp {
                 self.cancel_hold();
                 let Backend::Udev(u) = &mut self.backend else { return };
                 u.active = false;
+                u.input = false;
                 u.resume_tries = 0;
+                if let Some(t) = u.resume_timer.take() {
+                    self.handle.remove(t);
+                }
                 u.libinput.suspend();
-                on_screen!(&mut u.screen, |m, _o| m.pause());
+                on_manager!(&mut u.screen, |m| m.pause());
                 // A frame in flight is dropped with the pause, in Smithay
                 // too: its completion may never come once the console has
                 // the screen, and Smithay would hold the first frame after
@@ -787,9 +1000,9 @@ impl Comp {
                 if let Some(t) = u.flip_watchdog.take() {
                     self.handle.remove(t);
                 }
-                let pending = on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}")));
-                let in_smithay = matches!(pending, Ok(Some(_)));
-                if let Ok(Some(Some(mut fb))) = pending {
+                let pending = on_output!(&u.screen, |o| o.frame_submitted().map_err(|e| format!("{e:?}")));
+                let in_smithay = matches!(pending, Some(Ok(Some(_))));
+                if let Some(Ok(Some(Some(mut fb)))) = pending {
                     fb.discarded();
                 }
                 tracing::info!(
@@ -800,72 +1013,157 @@ impl Comp {
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("session active again");
+                if let Backend::Udev(u) = &mut self.backend
+                    && !u.active
+                {
+                    u.flip.returned(Instant::now());
+                }
                 self.resume();
             }
         }
     }
 
-    /// Take the screen and input back. What fails is tried again, after
-    /// 100 ms, doubling to 2 s, while the session stays active.
+    /// Take the screen and input back, the screen and its first frame first:
+    /// opening the input devices can take many frames' time. What fails is
+    /// tried again, after 200 ms, doubling to 2 s, while the session stays
+    /// active; but an output that has never been set up ends us after
+    /// `SET_UP_TRIES`.
+    ///
+    /// Not the person's input (idle.rs): a service can bring this console
+    /// back, at a wake for one. The first device event is.
     fn resume(&mut self) {
         let Backend::Udev(u) = &mut self.backend else { return };
-        if !u.session.is_active() || u.active {
+        if !u.session.is_active() || (u.active && u.input) {
             return;
         }
-        let input = u.libinput.resume().is_ok();
+        let screen = if u.active {
+            Ok(())
+        } else if u.has_card() {
+            self.take_screen()
+        } else if u.resume_tries == 0 && u.flip.since_return() < CARD_WAIT {
+            self.resume_after(CARD_ASKED);
+            return;
+        } else {
+            Err("the card is not given to the session".to_string())
+        };
+        let Backend::Udev(u) = &mut self.backend else { return };
+        if !u.input {
+            let from = Instant::now();
+            u.input = u.take_input();
+            u.flip.input(from, Instant::now(), u.input);
+        }
+        if let Some(line) = u.flip.line() {
+            tracing::info!("{line}");
+        }
+        if u.active && u.input {
+            u.resume_tries = 0;
+            return;
+        }
+        u.resume_tries = u.resume_tries.saturating_add(1);
+        if let Err(e) = &screen
+            && !u.screen.is_set_up()
+            && u.resume_tries >= SET_UP_TRIES
+        {
+            self.failure = Some(format!("the session is in front and its screen cannot be set up, after {SET_UP_TRIES} tries: {e}"));
+            self.loop_signal.stop();
+            return;
+        }
+        let delay = (Duration::from_millis(100) * (1u32 << u.resume_tries.min(5))).min(Duration::from_secs(2));
+        tracing::warn!(
+            "taking the session back failed (input {}, screen {screen:?}); again in {delay:?}",
+            if u.input { "ok" } else { "failed" },
+        );
+        self.resume_after(delay);
+    }
+
+    /// `resume` again after `delay`, one at a time.
+    fn resume_after(&mut self, delay: Duration) {
+        let next = self.handle.insert_source(Timer::from_duration(delay), |_, _, state| {
+            if let Backend::Udev(u) = &mut state.backend {
+                u.resume_timer = None;
+            }
+            state.resume();
+            TimeoutAction::Drop
+        });
+        let Backend::Udev(u) = &mut self.backend else { return };
+        if let Some(t) = std::mem::replace(&mut u.resume_timer, next.ok()) {
+            self.handle.remove(t);
+        }
+    }
+
+    /// The card taken back and the next frame drawn on it now, whole.
+    fn take_screen(&mut self) -> Result<(), String> {
+        let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         // Activating re-reads the CRTC's state from the kernel (the console
         // may have changed it) and makes the next frame a full commit.
         //
         // The manager's lock (`m.lock()`) holds the write side of the lock
         // every output call takes for reading (`with_compositor`): it must
-        // end before any call on `o`, so its result is bound first. Held
-        // through a `match` on it, it blocked the compositor for ever at
-        // every return of the session (T443).
-        let screen = on_screen!(&mut u.screen, |m, o| {
-            let activated = m.lock().activate(false);
-            activated.map_err(|e| e.to_string()).map(|()| {
-                o.reset_buffers();
-                o.with_compositor(|c| {
-                    let s = c.surface();
-                    (s.commit_pending(), s.current_mode(), s.pending_mode())
-                })
+        // end before any call on an output, so it has a statement of its
+        // own. Held through a `match` on it, it blocked the compositor for
+        // ever at every return of the session (T443).
+        on_manager!(&mut u.screen, |m| m.lock().activate(false).map_err(|e| e.to_string()))?;
+        let state = on_output!(&u.screen, |o| {
+            o.reset_buffers();
+            o.with_compositor(|c| {
+                let s = c.surface();
+                (s.commit_pending(), s.current_mode(), s.pending_mode())
             })
         });
-        if input && let Ok((modeset, kernel, ours)) = &screen {
-            let kernel_state = if *modeset {
-                format!("differs from ours (its mode {}, ours {}): the first frame sets the mode", mode_name(kernel), mode_name(ours))
-            } else {
-                "is ours: the first frame is a page flip".to_string()
-            };
-            tracing::info!(
-                "session taken back: input resumed, the screen activated, every buffer drawn again; the kernel's state of {} {kernel_state}",
-                u.connector_name
-            );
-            // The shrink way's picture drawn whole at the first frame back,
-            // as the screen's buffers are.
-            u.shrink.reset();
-            u.active = true;
-            u.resume_tries = 0;
-            u.flip.resumed(Instant::now());
-            if let Some(t) = u.flip_watchdog.take() {
-                self.handle.remove(t);
-            }
-            self.schedule_redraw();
-            // Not the person's input (idle.rs): a service can bring this
-            // console back, at a wake for one. The first device event is.
-            return;
-        }
-        u.resume_tries = u.resume_tries.saturating_add(1);
-        let delay = (Duration::from_millis(100) * (1u32 << u.resume_tries.min(5))).min(Duration::from_secs(2));
-        tracing::warn!(
-            "taking the session back failed (input {}, screen {:?}); again in {delay:?}",
-            if input { "ok" } else { "failed" },
-            screen
+        u.flip.taken(Instant::now());
+        let Some((modeset, kernel, ours)) = state else { return self.set_up_screen() };
+        let kernel_state = if modeset {
+            format!("differs from ours (its mode {}, ours {}): the first frame sets the mode", mode_name(&kernel), mode_name(&ours))
+        } else {
+            "is ours: the first frame is a page flip".to_string()
+        };
+        tracing::info!(
+            "session taken back: the screen activated, every buffer drawn again; the kernel's state of {} {kernel_state}",
+            u.connector_name
         );
-        let _ = self.handle.insert_source(Timer::from_duration(delay), |_, _, state| {
-            state.resume();
-            TimeoutAction::Drop
+        // The shrink way's picture drawn whole at the first frame back,
+        // as the screen's buffers are.
+        u.shrink.reset();
+        u.active = true;
+        if let Some(t) = u.flip_watchdog.take() {
+            self.handle.remove(t);
+        }
+        self.dirty = true;
+        self.render();
+        Ok(())
+    }
+
+    /// The output set up when the session first comes to the front. The
+    /// scene is the picture of its first commit: Smithay commits one as it
+    /// sets an output up, and black would be seen between two sessions.
+    fn set_up_screen(&mut self) -> Result<(), String> {
+        let t = Instant::now();
+        self.before_frame();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
+        // Tried again without the scene, in case it is one of its elements
+        // that cannot be drawn (`draw_sparing` finds which in a frame).
+        let scene = (u.resume_tries == 0).then(|| match &mut u.renderer {
+            ScreenRenderer::Gles(r) => Scene::Gles(compose_gles(r, &input, &mut u.shrink, true).elems),
+            // SAFETY: the elements go to `set_up`, whose one frame keeps no
+            // texture of them, and are dropped there, before `u.shrink` is
+            // used again.
+            ScreenRenderer::Pixman(r) => Scene::Pixman(unsafe { compose_pixman(r, &input, &mut u.shrink, true) }.elems),
         });
+        let found = on_manager!(&u.screen, |m| u.found.again(m.device()))?;
+        u.screen.set_up(&mut u.renderer, &found, input.output, scene)?;
+        u.found = found;
+        u.active = true;
+        u.flip.set_up(Instant::now());
+        tracing::info!("the session is in front for the first time: the screen is set up on {}", u.connector_name);
+        let (at, has_window) = (self.ms_since_start(), self.has_window());
+        self.frames.drawn(at, t.elapsed(), has_window);
+        self.frames.first_flip_ms.get_or_insert(at);
+        self.after_frame(true);
+        // The next pass tells the clients what is shown where.
+        self.schedule_redraw();
+        Ok(())
     }
 
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
@@ -1010,45 +1308,76 @@ impl Comp {
 mod tests {
     use super::*;
 
+    fn at(t: Instant, ms: u64) -> Instant {
+        t + Duration::from_millis(ms)
+    }
+
     /// T443: a frame in flight when the pause comes is dropped with it, so
     /// that after the return nothing waits for its completion, and the
-    /// first frame after the return is reported when it is queued and when
-    /// it is on the screen, once each.
+    /// first frame after the return is reported once, when it has been on
+    /// the screen.
     #[test]
     fn a_frame_in_flight_is_dropped_with_the_pause() {
         let t = Instant::now();
         let mut f = Flip::default();
-        assert!(f.queued(t).is_none(), "no line before any return");
-        assert!(f.pending);
+        f.queued(t);
+        assert!(f.pending && f.line().is_none(), "no line before any return");
         assert!(f.paused(), "the frame in flight is reported dropped");
         assert!(!f.pending && f.queued_at.is_none());
         assert!(!f.paused(), "nothing is left to drop");
 
-        let back = t + Duration::from_secs(2);
-        f.resumed(back);
+        f.returned(t);
         assert!(!f.pending, "nothing is waited for after the return");
-        let line = f.queued(back + Duration::from_millis(16)).expect("the first frame queued is reported");
-        assert!(line.contains("queued, 16 ms after it"), "{line}");
-        assert!(f.queued(back + Duration::from_millis(20)).is_none(), "once");
-        let line = f.completed(back + Duration::from_millis(33)).expect("its completion is reported");
-        assert!(line.contains("on the screen, 33 ms after it"), "{line}");
-        assert!(!f.pending && f.resumed.is_none());
-        assert!(f.queued(back + Duration::from_millis(50)).is_none());
-        assert!(f.completed(back + Duration::from_millis(66)).is_none());
+        f.taken(at(t, 1));
+        f.queued(at(t, 9));
+        f.input(at(t, 10), at(t, 95), true);
+        assert!(f.line().is_none(), "not before it is on the screen");
+        f.completed(at(t, 16));
+        assert_eq!(
+            f.line().as_deref(),
+            Some(
+                "the first frame after the session's return is on the screen, 16 ms after it \
+                 (the card taken at 1, the frame queued at 9; the input devices opened from 10 to 95)"
+            )
+        );
+        f.queued(at(t, 26));
+        f.completed(at(t, 33));
+        assert!(f.line().is_none(), "once");
+    }
+
+    /// The output set up in the return: its first commit is the first frame
+    /// (T1324). The line waits for the input devices, which come after it,
+    /// and says so when they cannot be opened.
+    #[test]
+    fn the_first_setup_is_the_first_frame() {
+        let t = Instant::now();
+        let mut f = Flip::default();
+        f.returned(t);
+        f.taken(t);
+        f.set_up(at(t, 20));
+        assert!(!f.pending, "its commit has been waited for");
+        assert!(f.line().is_none(), "not before the input devices were asked for");
+        f.input(at(t, 21), at(t, 22), false);
+        let line = f.line().unwrap();
+        assert!(line.contains("on the screen, 20 ms after it (the card taken at 0, the output set up with it for the first time;"), "{line}");
+        assert!(line.contains("from 21 to 22, which FAILED"), "{line}");
     }
 
     /// The first frame after the return lost (no completion): the next one
-    /// queued is reported as the first again.
+    /// queued is the first again.
     #[test]
     fn a_lost_first_frame_is_reported_again() {
         let t = Instant::now();
         let mut f = Flip::default();
-        f.resumed(t);
-        assert!(f.queued(t).is_some());
+        f.returned(t);
+        f.input(t, t, true);
+        f.queued(t);
         assert!(f.lost());
-        assert!(!f.pending && f.resumed.is_some());
-        assert!(f.queued(t + FLIP_TIMEOUT).is_some(), "the next frame is the first again");
-        assert!(f.completed(t + FLIP_TIMEOUT * 2).is_some());
+        assert!(!f.pending && f.line().is_none());
+        f.queued(t + FLIP_TIMEOUT);
+        f.completed(t + FLIP_TIMEOUT * 2);
+        let line = f.line().unwrap();
+        assert!(line.contains("2000 ms after it") && line.contains("queued at 1000"), "{line}");
         assert!(!f.lost(), "nothing in flight");
     }
 
@@ -1059,11 +1388,11 @@ mod tests {
         let t = Instant::now();
         let mut f = Flip::default();
         assert!(f.empty_pass().is_none(), "not before any return");
-        f.resumed(t);
+        f.returned(t);
         assert!(f.empty_pass().is_some());
         assert!(f.empty_pass().is_none());
-        f.resumed(t);
-        assert!(f.queued(t).is_some());
+        f.returned(t);
+        f.queued(t);
         assert!(f.empty_pass().is_none());
     }
 

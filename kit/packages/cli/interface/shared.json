@@ -156,6 +156,7 @@
       "--bundle",
       "--files",
       "--from-bus",
+      "--uris",
       "--windowless"
     ],
     "did-not-start": []

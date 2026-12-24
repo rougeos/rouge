@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:36Z
+updated: 2026-12-24T09:44Z
 parent: T1135
 ---
 
@@ -45,3 +45,6 @@ Found while reading T1135's change.
 - 2026-12-24T08:23Z It builds on T1117's branch as soon as that is pushed, so that both full runs go side by side.
 - 2026-12-24T08:36Z T1117 is pushed: base/slow-requests at bdf82abcc, main's 313230431 merged in. Its full run is under way, so it may still get a fix on top.
   - Its own trigger lines in base.yml and accounts-root.yml go at the merge.
+- 2026-12-24T09:35Z T1117 is on main; merging main into base/password-turns.
+- 2026-12-24T09:43Z Merged main (4f060e410); the wait is logged as 'waiting for a turn'. 157 unit tests, 284 harness tests, HC7 by hand (2 requests an account now). Pushed base/password-turns at 44afaa912 for one full run.
+- 2026-12-24T09:44Z The build machine has 39 unit tests that fail there on any tree, main's too (seen at 09:42Z on main's own code). The image's build runs them all, green.

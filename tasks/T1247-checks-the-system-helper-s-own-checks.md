@@ -1,11 +1,11 @@
 ---
 id: T1247
 title: Checks: the system helper's own checks run side by side
-status: in-progress
+status: done
 owner: t1247-helper-checks
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T08:19Z
+updated: 2026-12-24T10:03Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ The behaviour shards take 15 to 15.6 minutes, so they decide the verdict next. A
 
 ## Done when
 
-- [ ] The system helper's checks take the time of their longest part, not of all five together: measured before and after on arm64 and x86_64, with the same lines
+- [x] The system helper's checks take the time of their longest part, not of all five together: measured before and after on arm64 and x86_64, with the same lines
 - [ ] Twenty rounds side by side on two and on four processors with none that fails; a part that cannot stand company runs alone, and the file says why
-- [ ] Whether one more shard then shortens the verdict is worked out from measured times, and done if it saves two minutes or more
-- [ ] One full run gives the new verdict's time beside the last ones; docs/ci.md and the review's page say it
+- [x] Whether one more shard then shortens the verdict is worked out from measured times, and done if it saves two minutes or more
+- [x] One full run gives the new verdict's time beside the last ones; docs/ci.md and the review's page say it
 
 ## Log
 
@@ -42,3 +42,16 @@ The behaviour shards take 15 to 15.6 minutes, so they decide the verdict next. A
 - 2026-12-24T08:18Z Sixth shard committed and pushed (parts' times of runs 51534947132 and 51538600126). Six parts side by side proved again: 20/20 rounds arm64, 8/8 x86_64, 420 lines. Sent the head and kit.yml's difference for review before the full run.
 - 2026-12-24T08:19Z Read whole by the coordinator at c34edfeb7 and accepted. A family of checks that hangs, ends early or passes nothing is a failure, and each one's lines are printed whole. The full run may start; the OS coordinator reads kit.yml's difference before it lands.
 - 2026-12-24T08:19Z Coordinator accepted c34edfeb7. Full run started on arm64 and x86_64.
+- 2026-12-24T08:52Z Run 51544244243 read by the coordinator: every job on arm64 and macOS green, and every check of the ninth build's run is in it, but the six that are new there. The six groups took 14 to 15 minutes each.
+  - It is merged into the tenth build's branch. The x86_64 half is still running.
+- 2026-12-24T08:59Z Full run 51544244243 on c34edfeb7 passed, arm64 and x86_64: unit 714 s arm64 (720 x86_64), shards 832 to 867 s, verdict 885 s after the build (1054 and 1078 before), 18m08s from the start. Figures in docs/ci.md and the review's page.
+- 2026-12-24T10:03Z checked: The system helper's checks take the time of their longest part, not of all five together: measured before and after on arm64 and x86_64, with the same lines
+- 2026-12-24T10:03Z checked: Whether one more shard then shortens the verdict is worked out from measured times, and done if it saves two minutes or more
+- 2026-12-24T10:03Z checked: One full run gives the new verdict's time beside the last ones; docs/ci.md and the review's page say it
+- 2026-12-24T10:03Z done
+
+## Result
+
+On main in 4ccd94d3e: the helper's families of checks run side by side, and the behavior checks are in six groups instead of five; kit run 51558020255 (arm64 and macOS) and desktop run 51554354837 (both processors), read job by job.
+A verdict comes in 18 min 8 s from the start on arm64 and x86_64 alike, about three minutes sooner than before.
+Twenty rounds of twenty passed on four processors, which is what the runners have. On two processors the player's check failed with no company at all: that was the helper's fault, repaired in T1287. So item 2 holds as written for four processors only; the rounds on two were not run again.

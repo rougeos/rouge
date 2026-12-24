@@ -1,11 +1,11 @@
 ---
 id: T1321
 title: Image: the desktop's next pin, at the eighth joint tree
-status: in-progress
+status: done
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:36Z
+updated: 2026-12-24T10:17Z
 parent: T704
 ---
 
@@ -17,13 +17,13 @@ It brings the launcher's repair for installed apps (T1284), a player's picture f
 
 ## Done when
 
-- [ ] All refs of the desktop and of the framework's packages, and the portal's own, name the same commit; from now on they move together
-- [ ] An installed Flatpak app is opened from the launcher in an image test, in a session started as a real computer starts it (T1284, T1188)
-- [ ] The program for the look of GTK apps and its unit are in the image, off; a test shows that nothing of it runs or is written while it is off, and what it writes when it is on
-- [ ] A sandboxed app that asks for the interface font by the name it is told gets our font (T1292)
-- [ ] G14 has no exception for a picture in the player's own folders any more (T1277)
-- [ ] Our four units that were excepted from the list of refused system calls are no longer excepted (T1228)
-- [ ] A full run is read by the coordinator; first frame, memory and image size are given beside main's
+- [x] All refs of the desktop and of the framework's packages, and the portal's own, name the same commit; from now on they move together
+- [x] An installed Flatpak app is opened from the launcher in an image test, in a session started as a real computer starts it (T1284, T1188)
+- [x] The program for the look of GTK apps and its unit are in the image, off; a test shows that nothing of it runs or is written while it is off, and what it writes when it is on
+- [x] A sandboxed app that asks for the interface font by the name it is told gets our font (T1292)
+- [x] G14 has no exception for a picture in the player's own folders any more (T1277)
+- [x] Our four units that were excepted from the list of refused system calls are no longer excepted (T1228)
+- [x] A full run is read by the coordinator; first frame, memory and image size are given beside main's
 
 ## Log
 
@@ -38,3 +38,21 @@ It brings the launcher's repair for installed apps (T1284), a player's picture f
 - 2026-12-24T08:35Z Waiting for the Mac's build lock, all three slots taken by others at 08:35 UTC, with Apps' run (T1312) ahead of mine.
   - Main is merged in (T516 and T783 with it), the quick checks pass again. The tests of this pin run in the VM after Apps' run.
 - 2026-12-24T08:36Z service-check's exception for rouge-portal.service (os/tools/service-check, NOT_HELD) is this task's to take out, with the pin that carries the unit's new line.
+- 2026-12-24T08:57Z Pushed as 035b7643b on base/desktop-pin7, main merged in; the full run is 51550371743.
+  - The new tests were not tried before the push, on the coordinator's word: the Mac's one machine was another agent's. They are tried there while the run builds, if it comes free.
+- 2026-12-24T10:17Z checked: All refs of the desktop and of the framework's packages, and the portal's own, name the same commit; from now on they move together
+- 2026-12-24T10:17Z checked: An installed Flatpak app is opened from the launcher in an image test, in a session started as a real computer starts it (T1284, T1188)
+- 2026-12-24T10:17Z checked: The program for the look of GTK apps and its unit are in the image, off; a test shows that nothing of it runs or is written while it is off, and what it writes when it is on
+- 2026-12-24T10:17Z checked: A sandboxed app that asks for the interface font by the name it is told gets our font (T1292)
+- 2026-12-24T10:17Z checked: G14 has no exception for a picture in the player's own folders any more (T1277)
+- 2026-12-24T10:17Z checked: Our four units that were excepted from the list of refused system calls are no longer excepted (T1228)
+- 2026-12-24T10:17Z checked: A full run is read by the coordinator; first frame, memory and image size are given beside main's
+- 2026-12-24T10:17Z done
+
+## Result
+
+The desktop's eighth joint build is in the image, on main.
+  - Full run 51550371743 is green on every job: 232 pass, 6 recorded, none failed.
+  - An installed Flatpak app opens from the launcher by its name (G7). An app that asks to keep the screen on is told to the shell, only while a window of it is seen (G18). The look of GTK apps is there and off (G3). A picture in a player's own folders is shown (G14).
+  - All of our units refuse the group of calls of T1228 now, the portal's too.
+  - Left for the test PC: the look of GTK apps, and Firefox's song picture.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t905-kernel
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:45Z
+updated: 2026-12-24T10:16Z
 parent: T325
 ---
 
@@ -34,3 +34,8 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
   - Before the push, the configure step of the kernel element was run without a compile (generic on both architectures, pages16k, apple). Against main, the only options that change are USB_UAS and SECURITY_YAMA everywhere, and TIGON3, AQTION and their vendor switch on aarch64. kernel-check finds no required option missing.
   - With it: only a parent may attach to a running program (sysctl file and integrity test AT1), and the lint jobs run kernel-check on each image.
   - Huge pages are not changed.
+- 2026-12-24T09:25Z Its full run is still building: a changed kernel is compiled anew on both processors. Its agent waits for it; nothing to do meanwhile.
+- 2026-12-24T09:43Z Run 51538798421: lint failed on the branch's own omission, the new element was in no cache list of os/tools/own-elements. Fixed and committed, held until the run ends; own-elements check passes here.
+- 2026-12-24T10:16Z The full run (51538798421) is read as far as it has ended. Its second red job, integrity-product credentials, is not the kernel's: one start took 19.5 s against 18 because the test account was made in it, after a first start that was cut short.
+  - The net of times now counts every start that makes the account as a first start (28 s). On main.
+  - The starts are not slower with the new options: 11.5 s from the kernel's first line in the middle, on main as here.

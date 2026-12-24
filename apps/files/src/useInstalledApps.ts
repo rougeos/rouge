@@ -1,8 +1,9 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { startApp, type StartResult } from "@rouge-kit/apps";
 import { controller } from "@rouge-kit/react";
 import { apps, current, watch, type AppIconFile, type SystemValue } from "@rouge-kit/system";
 import type { removalSession } from "./appRemoval.ts";
+import { FilesWindowContext } from "./useWindowState.ts";
 
 export interface InstalledApp {
   readonly id: string;
@@ -35,20 +36,38 @@ export interface InstalledAppsController {
 // This list can start with the image alone. Absence says nothing about
 // removal or saved data. Selection belongs to the table, keyed by id.
 export const useInstalledApps = controller(function useInstalledApps(removal?: Removal): InstalledAppsController {
-  const [launch, setLaunch] = useState<Launch>();
+  const closed = useContext(FilesWindowContext)?.closed;
+  const owner = useRef(closed);
+  const [last, setLast] = useState<{ closed: typeof closed; launch: Launch }>();
+  const launch = last?.closed === closed ? last?.launch : undefined;
   const active = useRef<Session | undefined>(undefined);
+  // Close can leave both the component and the saved row in place.
+  // The next browser can even have the same key.
+  const isOpen = () => owner.current === closed && !closed?.aborted;
+  useLayoutEffect(() => {
+    owner.current = closed;
+    return () => {
+      if (active.current) active.current.launch = undefined;
+    };
+  }, [closed]);
+
   const binding = useRef<Removal | undefined>(undefined);
   useLayoutEffect(() => {
-    if (!removal) return;
+    if (!removal || closed?.aborted) return;
     binding.current = removal;
-    return () => {
+    const retire = () => {
       binding.current = undefined;
       if (active.current) {
         active.current.selection?.retire();
         active.current.selection = undefined;
       }
     };
-  }, [removal]);
+    closed?.addEventListener("abort", retire, { once: true });
+    return () => {
+      closed?.removeEventListener("abort", retire);
+      retire();
+    };
+  }, [removal, closed]);
 
   // An id can disappear and return between two renders. Retire its reply
   // at the first missing report, even if React combines both updates.
@@ -59,7 +78,7 @@ export const useInstalledApps = controller(function useInstalledApps(removal?: R
       const next = current(apps.names);
       if (session.launch && (next.kind !== "value" || next.value.apps.get(session.launch.id)?.isUnlisted !== false)) {
         session.launch = undefined;
-        setLaunch(undefined);
+        setLast(undefined);
       }
       if (session.selection) {
         const app = next.kind === "value" && next.value.apps.get(session.selection.id);
@@ -101,7 +120,7 @@ export const useInstalledApps = controller(function useInstalledApps(removal?: R
 
   const select = (row: InstalledApp | undefined) => {
     const session = active.current;
-    if (!session || !removal || binding.current !== removal || displayed.current !== rows) return;
+    if (!session || !isOpen() || !removal || binding.current !== removal || displayed.current !== rows) return;
     session.selection?.retire();
     session.selection = row && row.isSystemApp === false && isCurrent(row) ? removal.select(row.id) : undefined;
     return session.selection?.request;
@@ -111,27 +130,27 @@ export const useInstalledApps = controller(function useInstalledApps(removal?: R
   // A newer press retires the older reply without canceling its delivery.
   const start = async (row: InstalledApp) => {
     const session = active.current;
-    if (!session || !isCurrent(row)
+    if (!session || !isOpen() || !isCurrent(row)
       || session.launch !== launch || (launch?.id === row.id && launch.result.kind === "starting")) {
       return;
     }
     const { id } = row;
     const abort = new AbortController();
     const cancel = () => {
-      if (active.current === session && session.launch === job) abort.abort();
+      if (isOpen() && active.current === session && session.launch === job) abort.abort();
     };
     const job: Launch = { id, result: { kind: "starting", cancel } };
     session.launch = job;
-    setLaunch(job);
+    setLast({ closed, launch: job });
     let result: Launch["result"];
     try {
       result = await startApp(id, { signal: abort.signal });
     } catch {
       result = { kind: "unavailable" };
     }
-    if (active.current === session && session.launch === job) {
+    if (isOpen() && active.current === session && session.launch === job) {
       session.launch = { id, result };
-      setLaunch(session.launch);
+      setLast({ closed, launch: session.launch });
     }
   };
 
