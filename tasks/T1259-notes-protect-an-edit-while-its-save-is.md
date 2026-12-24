@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:43Z
+updated: 2026-12-24T05:45Z
 parent: T978
 ---
 
@@ -22,3 +22,5 @@ Keep the work private pending T496. Add no UI, persistence or new platform inter
 ## Log
 
 - 2026-12-24T05:43Z started
+- 2026-12-24T05:45Z Working from T978 at a07196991. The opt-in reporter runs only after an update fails and treats a false reply as an announcement. Kit requires an immediate decision even if the count stays the same.
+  - I will cover update and recovery writes, including a successful save after a notification exception. Ordinary Close still needs T1248’s stable owner above the Window.

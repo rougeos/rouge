@@ -243,6 +243,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1252 check how an incomplete system list affects the Install and Update actions from T851. Include a later Retry when the first request may have reached the service.
   - With Kit T1254 and OS T516, use the installation IDs of every branch and follow jobs across a disconnect. T851 and T852 need the same job snapshots and saved update setting. Removing the program keeps app data. Files’ separate choice to erase data still needs OS T770.
   - In T1255 recover the Settings switch for automatic updates from a new Watch after a lost reply. In T1256 follow a background download that restarts and an Update All that leaves some apps unchanged or failed.
+  - T1261 connects Store to the shared job list. Follow one stream across Store pages, keep each visible failure with its app, and take progress directly from the latest reading.
   - T889 measures offline browsing and search from each source’s AppStream catalog. Keep the selected source and app together through a refresh. Ask for build details when the person opens the app page.
   - T979 checks that the description and pictures on an open page belong to the branch the service now offers, even when a refresh replaces the catalog at the same location.
   - T987 keeps the other branches available for an exact lookup on the app page while showing one search result per source and app. Retire the old listings when the inventory changes.
