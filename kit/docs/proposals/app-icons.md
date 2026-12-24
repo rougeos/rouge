@@ -149,6 +149,11 @@ desktop are to be one program (D236, not built yet), so with one store of decode
 - **Two at a time,** the number that `readPicture` asks of its callers for thumbnails, in the order in
   which they were first shown. One that is left before its turn is not read; one that is left while it is
   read is kept.
+- **Read ahead** (T972): an app that will show many, as the launcher does, has them read before that, with
+  `readAppIconsAhead(icons, side)`. They wait for every icon that is shown, take no place from one, stop at
+  the 16 MiB, and are read once each, a broken one too. An icon that is no longer among them goes.
+- **One picture for two sizes** (T972): `<AppIcon size={22} decodedSize={48}>` draws the picture of a larger
+  place that shows the same apps, instead of having each decoded twice.
 - **The time.** The base measured 9 ms for the smallest PNG and 32 ms for an SVG with text at a large
   size **(R)**. A launcher of 40 visible apps would have its icons in 0.2 to 0.6 s the first time
   **(C)**, after its first frame. If the measurement on the image is worse, a store on the disk is a step
