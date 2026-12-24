@@ -454,7 +454,7 @@ impl Comp {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
+                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut h.shrink)))
             }
             HeadlessGfx::Pixman { renderer, fb } => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -470,7 +470,7 @@ impl Comp {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
+                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut h.shrink)))
             }
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.
