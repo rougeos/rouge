@@ -277,6 +277,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1281 checks the open Store page after an automatic update or a removal requested elsewhere. A job can finish while the person is reading the old permissions.
   - T1286 refreshes the affected page from local records. After a disconnect the service can return the same jobs even though the installed version has changed.
   - T1310 checks whether someone can cancel while a runtime lookup stalls, including after changing pages. A failure can concern a different source from the one supplying the app.
+  - In T1316 reopen Store while a job is running or after its result has disappeared. Check the first inventory and job readings in either order. Never infer a right to cancel from a matching name.
   - T889 measures offline browsing and search from each source’s AppStream catalog. Keep the selected source and app together through a refresh. Ask for build details when the person opens the app page.
   - T979 checks that the description and pictures on an open page belong to the branch the service now offers, even when a refresh replaces the catalog at the same location.
   - T987 keeps the other branches available for an exact lookup on the app page while showing one search result per source and app. Retire the old listings when the inventory changes.

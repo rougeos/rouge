@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:33Z
+updated: 2026-12-24T07:35Z
 blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.
 parent: T891
 ---
@@ -56,3 +56,4 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T07:33Z OS T1240 landed in acdbc8665. Its x86_64 delivery check passed in 51531681500 on d788c08dd with desktop 3687a4105. The saved window counts for image and trial went from 0/0 to 1/0, 1/1, 0/1, 0/0 and then 0/1 and 1/1 after restart.
   - Only the intended database changed and each reopened window had a fresh key. Renaming the shared marker changed each window and reversing the rename restored its picture. This used a test platform assembled from image libraries. The arm64 run is still outstanding.
 - 2026-12-24T07:33Z blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.
+- 2026-12-24T07:35Z The installed test waits for activation to finish. On a separate test PC, the earlier desktop refused two launches when the caller exited immediately. Kit T1315 is following that launch path. The passing seven steps do not cover callers that exit early.

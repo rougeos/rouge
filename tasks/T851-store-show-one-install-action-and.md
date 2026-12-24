@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T07:22Z
+updated: 2026-12-24T07:35Z
 blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
@@ -76,3 +76,5 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-24T07:19Z OS T516 measured an install waiting 60 seconds in Preparing when another source cannot resolve, then succeeding. A blocked source produced SourceDown after 300 seconds. This happened when the app needed a runtime.
   - The job names the app’s own source. Check what the service identifies before naming the unavailable source in the Store. Keep Preparing cancellable until the service moves on. The repaired OS test took 88 seconds in the VM, with a hosted rerun pending.
 - 2026-12-24T07:22Z OS confirmed that SourceDown on a job or a lookup may name no specific supplier. Do not use the app’s source title to identify which one failed. The service notes will reflect this.
+- 2026-12-24T07:35Z T1310 passed nine controlled cases. The waiting job stayed cancellable after navigating back to the original offer, including while its lookup was pending. Only a fresh press after a new inventory and offer could retry. The service outcome takes precedence over an unanswered or late Cancel.
+  - The action controller remembers the app across sources. Use the source-specific job list for the page. A source failure still does not identify the supplier. T1316 checks reopening during work.
