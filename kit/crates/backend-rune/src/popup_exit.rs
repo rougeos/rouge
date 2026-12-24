@@ -52,7 +52,7 @@ struct Told {
 
 thread_local! {
     /// Looked for until a window goes; within, none: the compositor has no such object.
-    static TOLD: Held<Option<Told>> = const { Held::new() };
+    static TOLD: Held<Option<Told>> = Held::default();
 }
 
 fn open(display: *mut c_void) -> Option<Told> {

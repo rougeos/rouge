@@ -661,10 +661,11 @@ entry) took 35 s in behaviour-3 (arm64) of run 51369085283, its three test apps 
 needs no compositor and is in shard 3. There is no GPU there, so it sees the gold's plain form.
 
 `window-parent` (T1070: a window over another program's, on both painters under our compositor: its
-first frame, a stuck app, an app or a window that goes, a desktop without the protocol, and a file
-dialog used with real keys) took 44 s with a session of its own on a hosted arm64 runner (job
-gh-51457878021). About 19 s of it are an app that answers nothing for 6 s, three times. It needs the
-compositor and is in shard 2.
+first frame, a stuck app, an app or a window that goes, a desktop without the protocol, a second and a
+third window of one app, and a file dialog used with real keys) took 71 s with a session of its own on a
+hosted arm64 runner (job gh-51479750640). On the same machine it took 59 s without the app of several
+windows. In about 25 s of it an app answers nothing for 6 s, four times. It needs the compositor and is
+in shard 2.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 

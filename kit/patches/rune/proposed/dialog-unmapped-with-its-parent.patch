@@ -8,9 +8,9 @@ its own, with an animation or by who gets the keyboard, was told of a dialog onl
 The surface is unmapped first (a null buffer, committed), and only for a window that has a transient
 parent.
 ---
- .../unreleased/2026-12-24-dialog-unmapped-with-its-parent.md     | 1 +
- crates/rune-host/src/window/surface/win.rs                       | 9 +++++++++
- 2 files changed, 10 insertions(+)
+ .../unreleased/2026-12-24-dialog-unmapped-with-its-parent.md   |  1 +
+ crates/rune-host/src/window/surface/win.rs                     | 10 ++++++++++
+ 2 files changed, 11 insertions(+)
 
 diff --git a/changelog/unreleased/2026-12-24-dialog-unmapped-with-its-parent.md b/changelog/unreleased/2026-12-24-dialog-unmapped-with-its-parent.md
 new file mode 100644
@@ -20,10 +20,14 @@ index 00000000..105e695c
 @@ -0,0 +1 @@
 +- **A Wayland window with a transient parent leaves the screen while it still has it.** Closing one released its `zxdg_imported_v2` / `xdg_dialog_v1` first and destroyed the toplevel a loop pass later (up to 3 ms with a GPU surface to tear down), so a compositor saw an ordinary window go: no dialog to animate out, and no parent to hand the keyboard back to. The surface is unmapped before the parent is released.
 diff --git a/crates/rune-host/src/window/surface/win.rs b/crates/rune-host/src/window/surface/win.rs
-index 7d9d6a01..7bf5d7e6 100644
+index 7d9d6a01..e3630bed 100644
 --- a/crates/rune-host/src/window/surface/win.rs
 +++ b/crates/rune-host/src/window/surface/win.rs
-@@ -217,6 +217,15 @@ impl Drop for Win {
+@@ -214,9 +214,19 @@ impl Drop for Win {
+ #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+ impl Drop for Win {
+     fn drop(&mut self) {
++        use winit::platform::wayland::WindowExtWayland as _;
          // Detach and tear down hosted X11 child windows or Wayland subsurfaces strictly before
          // `window` (and its parent `wl_surface` or X11 host window) drops.
          self.native.native_views.detach_all();

@@ -2392,7 +2392,7 @@ size.
 ### Linux: a dialog leaves the screen while it has its parent (T1070)
 
 - **What**: `proposed/dialog-unmapped-with-its-parent.patch`, on `5a8a5e42`. As a window with a transient
-  parent closes, its surface is unmapped (a null buffer, committed) before the parent is let go. Nine lines
+  parent closes, its surface is unmapped (a null buffer, committed) before the parent is let go. Ten lines
   in `Win`'s drop, on Wayland, for such a window only.
 - **Why**: the parent went first, and the window is destroyed on the loop's next pass: 0.1 ms later with the
   CPU painter, 1.1 to 2.7 ms with the GPU one (measured on a hosted runner). So the window that closed was an

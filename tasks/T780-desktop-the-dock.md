@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:34Z
+updated: 2026-12-23T23:23Z
 waiting: the owner
 preview: canvas kit/t780-dock: Dock: choose; Dock: what an icon can say
 ---
@@ -41,6 +41,7 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - The app icons are the unsettled ones of T224. The two folders and the small window picture are stand-ins. None of them is judged here.
   - Some menu items and the Apps button do nothing yet. There is no Trash.
   - Your turn: which of the seven would you change, and is anything missing?
+- 2026-12-23T23:23Z agent: A small change since iteration 1: Photos turns dark after 10 seconds now, not 3, because a healthy app on a slow machine can take that long. Until then its dot pulses. An app that quit by a fault can also be dismissed from its menu. Nothing else changed, and the seven questions are the same.
 
 ## Done when
 
@@ -80,3 +81,8 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - What the dock starts needs a token handed on, or its window opens behind the one in front. launchEnvironment() gives it, asked for at the press.
   - Which apps ask for attention is in the shell feed's state line, under attention; the piece needs readsShellFeed. It gives no number, which is the state iteration 1 shows as "Asks for you".
   - Where it is written: kit/docs/shell-surfaces.md and desktop/compositor/docs/activation.md.
+- 2026-12-23T23:23Z The prototype follows T662's accepted design (42ec42d41):
+  - An app is called slow to open after 10 seconds, not 3; one that does not answer, after 3.
+  - The menu of an app that quit by a fault has Open and Dismiss.
+  - A hosted trial with a real pointer is as meant. Dismiss itself was not pressed: no app quits by a fault in the live sample.
+  - Rule for the real piece, on an opening quicker than 0.3 s: the dot comes at the press, and only the pulse and the words "is opening" wait 0.3 s. A press is always answered, and nothing flashes, since the dot is the one a running app has.
