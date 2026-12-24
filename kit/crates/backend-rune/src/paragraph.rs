@@ -53,6 +53,7 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
     let mut forced: Vec<(usize, usize, rune::Color, f32)> = Vec::new();
     let mut spans = spans;
     let mut links: HashMap<String, NodeId> = HashMap::new();
+    let mut is_ringed = false;
     for l in p.presses.iter().filter(|l| !l.disabled && !l.range.is_empty()) {
         let mut link = Link::new(l.range.clone(), l.key.clone()).role(role(l.role));
         if let Some(label) = &l.label {
@@ -71,6 +72,7 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
             None => LinkPaint::new().bg(rune::Color::TRANSPARENT),
         };
         link = link.focused(focused);
+        is_ringed |= l.ring.is_some() || l.forced_ring.is_some();
         if let Some(r) = &l.forced_ring {
             forced.push((l.range.start, l.range.end, paint::cv(&r.2, dark), r.0));
             let mut s = Span::new(l.range.start, l.range.end);
@@ -82,6 +84,11 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
         e = e.link(link);
     }
     e = e.spans(spans);
+    // A link that wraps has one ring around its lines, not one a line (T284). Only a paragraph
+    // with a ringed link asks: no other text does anything more.
+    if is_ringed {
+        e = e.ring_one_shape();
+    }
     if !styles.is_empty() {
         e = e.span_styles(styles);
     }

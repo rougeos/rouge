@@ -1,0 +1,254 @@
+diff --git a/crates/rune-el/src/el/isolates.rs b/crates/rune-el/src/el/isolates.rs
+index c3012063..a76297dc 100644
+--- a/crates/rune-el/src/el/isolates.rs
++++ b/crates/rune-el/src/el/isolates.rs
+@@ -538,6 +538,7 @@ impl TextSpec {
+             secure_revealed,
+             secure_concealed,
+             no_drag_selection,
++            ring_one_shape,
+             lang,
+             isolates: _,
+         } = cold;
+@@ -554,6 +555,7 @@ impl TextSpec {
+             secure_revealed: *secure_revealed,
+             secure_concealed: *secure_concealed,
+             no_drag_selection: *no_drag_selection,
++            ring_one_shape: *ring_one_shape,
+             lang: *lang,
+             isolates: None,
+         };
+diff --git a/crates/rune-el/src/el/text/spans.rs b/crates/rune-el/src/el/text/spans.rs
+index bd122dba..6461cdc4 100644
+--- a/crates/rune-el/src/el/text/spans.rs
++++ b/crates/rune-el/src/el/text/spans.rs
+@@ -225,6 +225,20 @@ impl El {
+         }
+         self
+     }
++    /// Draws the ring of a range that wraps as one outline around its line boxes, in place of one
++    /// ring a line: where the boxes of two neighboring lines meet, the stretch of edge they share
++    /// is left out, the outer corners stay rounded and the inner ones are square. It is for the
++    /// rings of links (hover, press and keyboard focus) and of [`El::span_ring`].
++    ///
++    /// Two boxes that overlap sideways by no more than two ring widths stay two rings: the
++    /// outline's two sides would meet in the neck between them, which reads as a fault. So do
++    /// boxes with a gap between their lines.
++    pub fn ring_one_shape(mut self) -> Self {
++        if let Some(t) = &mut self.text {
++            t.cold.ring_one_shape = true;
++        }
++        self
++    }
+     /// The corner radius in points of this text's rounded [`Span::bg`] backgrounds (4 by
+     /// default), as a stylesheet's `border-radius` on one kind of span: a diff's changed words
+     /// at 3, say, while inline code keeps 4.
+diff --git a/crates/rune-el/src/el/text_spec/storage.rs b/crates/rune-el/src/el/text_spec/storage.rs
+index 6319a91b..cabfe2d0 100644
+--- a/crates/rune-el/src/el/text_spec/storage.rs
++++ b/crates/rune-el/src/el/text_spec/storage.rs
+@@ -52,6 +52,8 @@ use super::{LineFill, TextShadow, TextSpec, TextStroke};
+     /// Preserves [`El::drag_selection`](crate::El::drag_selection)`(false)` when a read-only
+     /// selectable `text_input` is demoted to a selectable [`TextSpec`] leaf.
+     #[doc(hidden)] pub no_drag_selection: bool,
++    /// See [`El::ring_one_shape`](crate::El::ring_one_shape).
++    #[doc(hidden)] pub ring_one_shape: bool,
+     /// Resolved non-secure content language stamped during flatten (`El::lang`).
+     #[doc(hidden)] pub lang: Option<crate::text::Language>,
+     /// Pending authored bidi isolates (`El::isolate`), boxed out-of-line so `TextCold` stays
+@@ -202,6 +204,7 @@ impl Empty for TextCold {
+         secure_revealed: false,
+         secure_concealed: false,
+         no_drag_selection: false,
++        ring_one_shape: false,
+         lang: None,
+         isolates: None,
+     };
+diff --git a/crates/rune-el/src/memo/verify/diff.rs b/crates/rune-el/src/memo/verify/diff.rs
+index 5d372342..2c05d353 100644
+--- a/crates/rune-el/src/memo/verify/diff.rs
++++ b/crates/rune-el/src/memo/verify/diff.rs
+@@ -416,6 +416,7 @@ fn same_text_cold(ta: &TextSpec, tb: &TextSpec) -> bool {
+         || a.secure_revealed != b.secure_revealed
+         || a.secure_concealed != b.secure_concealed
+         || a.no_drag_selection != b.no_drag_selection
++        || a.ring_one_shape != b.ring_one_shape
+         || a.lang != b.lang
+         || a.isolates_slice() != b.isolates_slice()
+     {
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
+index 397a74b3..c1332bdb 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
+@@ -27,6 +27,126 @@ fn inline_image_rect(at: [f32; 2], glide: [f32; 2], drawn: [f32; 2], size: [f32;
+     }
+ }
+ 
++/// One line's part of a ringed range: the box around its decorations.
++struct RingBox {
++    line: u32,
++    rect: [f32; 4],
++    radius: f32,
++    members: Vec<usize>,
++}
++
++impl RingBox {
++    /// Whether this box and `below`, on the next line, are drawn as one outline: they meet, and
++    /// share more than two ring widths sideways. In a narrower neck the outline's two sides would
++    /// meet, which reads as a fault, so such boxes keep two rings.
++    fn joins(&self, below: &RingBox, width: f32) -> bool {
++        let shared = (self.rect[0] + self.rect[2]).min(below.rect[0] + below.rect[2]) - self.rect[0].max(below.rect[0]);
++        below.line == self.line + 1 && below.rect[1] <= self.rect[1] + self.rect[3] && shared > 2.0 * width
++    }
++}
++
++/// Redraws the ring of bytes `range` as one outline around the line boxes that join
++/// (`El::ring_one_shape`): their decorations keep their fill and lose their ring, and ring-only
++/// pieces with some sides left out draw the outline. A box that joins none keeps its own ring.
++fn one_shape_ring(out: &mut Vec<PaintedDeco>, range: std::ops::Range<u32>, ring: (Color, f32)) {
++    let width = ring.1;
++    let mut members: Vec<usize> = (0..out.len())
++        .filter(|&i| {
++            let d = &out[i];
++            !d.is_line() && d.ring == Some(ring) && d.start_byte < range.end && d.end_byte > range.start
++        })
++        .collect();
++    // By line, then from the left: decorations of one line that touch share one box.
++    members.sort_by(|&a, &b| out[a].line_index.cmp(&out[b].line_index).then(out[a].rect[0].total_cmp(&out[b].rect[0])));
++    let mut boxes: Vec<RingBox> = Vec::new();
++    for i in members {
++        let d = &out[i];
++        let [x, y, w, h] = d.rect;
++        let radius = d.corners.map_or(d.radius, |c| c.into_iter().fold(0.0, f32::max));
++        match boxes.last_mut().filter(|b| b.line == d.line_index && x <= b.rect[0] + b.rect[2] + 1.5) {
++            Some(b) => {
++                let right = (b.rect[0] + b.rect[2]).max(x + w);
++                let bottom = (b.rect[1] + b.rect[3]).max(y + h);
++                b.rect[1] = b.rect[1].min(y);
++                b.rect[2] = right - b.rect[0];
++                b.rect[3] = bottom - b.rect[1];
++                b.radius = b.radius.max(radius);
++                b.members.push(i);
++            }
++            None => boxes.push(RingBox { line: d.line_index, rect: d.rect, radius, members: vec![i] }),
++        }
++    }
++    let mut pieces = Vec::new();
++    let mut joined = Vec::new();
++    for b in &boxes {
++        let above: Vec<&RingBox> = boxes.iter().filter(|a| a.joins(b, width)).collect();
++        let below: Vec<&RingBox> = boxes.iter().filter(|c| b.joins(c, width)).collect();
++        if above.is_empty() && below.is_empty() {
++            continue;
++        }
++        joined.extend_from_slice(&b.members);
++        let [x0, y, w, h] = b.rect;
++        let x1 = x0 + w;
++        // Boxes that overlap are cut at the middle of the overlap, so that a ring that lets the
++        // ground through is never painted twice.
++        let top = above.iter().map(|a| ((a.rect[1] + a.rect[3] + y) * 0.5).round()).fold(y, f32::max);
++        let bottom = below.iter().map(|c| ((y + h + c.rect[1]) * 0.5).round()).fold(y + h, f32::min);
++        // The stretches of an edge that a neighbor covers. They stop a ring width inside the
++        // neighbor's own ends, so that the step's edge runs into the neighbor's side.
++        let covered = |others: &[&RingBox]| -> Vec<(f32, f32)> {
++            others.iter().map(|o| {
++                let (ox0, ox1) = (o.rect[0], o.rect[0] + o.rect[2]);
++                (if ox0 > x0 { (ox0 + width).round() } else { x0 }, if ox1 < x1 { (ox1 - width).round() } else { x1 })
++            }).collect()
++        };
++        let (covered_top, covered_bottom) = (covered(&above), covered(&below));
++        let mut cuts: Vec<f32> = [x0, x1].into_iter()
++            .chain(covered_top.iter().chain(&covered_bottom).flat_map(|&(a, b)| [a, b]))
++            .filter(|&c| c >= x0 && c <= x1)
++            .collect();
++        cuts.sort_by(f32::total_cmp);
++        cuts.dedup();
++        // An outer corner is round, and no rounder than the step that makes it.
++        let corner = |others: &[&RingBox], at_left: bool| -> f32 {
++            let step = others.iter().map(|o| if at_left { o.rect[0] - x0 } else { x1 - (o.rect[0] + o.rect[2]) }).fold(f32::INFINITY, f32::min);
++            b.radius.min(step.max(0.0)).min((bottom - top) * 0.5)
++        };
++        let radii = [corner(&above, true), corner(&above, false), corner(&below, false), corner(&below, true)];
++        for span in cuts.windows(2) {
++            let (l, r) = (span[0], span[1]);
++            let is_open = |edge: &[(f32, f32)]| !edge.iter().any(|&(a, b)| l >= a && r <= b);
++            let sides = [
++                if is_open(&covered_top) { width } else { 0.0 },
++                if r == x1 { width } else { 0.0 },
++                if is_open(&covered_bottom) { width } else { 0.0 },
++                if l == x0 { width } else { 0.0 },
++            ];
++            if sides == [0.0; 4] {
++                continue;
++            }
++            let corners = [
++                if l == x0 { radii[0] } else { 0.0 },
++                if r == x1 { radii[1] } else { 0.0 },
++                if r == x1 { radii[2] } else { 0.0 },
++                if l == x0 { radii[3] } else { 0.0 },
++            ];
++            let first = &out[b.members[0]];
++            let deco = crate::text::Deco { rect: [l, top, r - l, bottom - top], color: Color::TRANSPARENT, radius: 0.0 };
++            pieces.push(
++                PaintedDeco::with_corners(deco, Some(ring), corners, first.byte)
++                    .with_text_range(first.start_byte, first.end_byte)
++                    .with_line(b.line)
++                    .with_ring_sides(sides),
++            );
++        }
++    }
++    for i in joined {
++        out[i].ring = None;
++        out[i].ring_sides = None;
++    }
++    out.append(&mut pieces);
++}
++
+ #[allow(clippy::too_many_arguments)]
+ fn place_inline_image(
+     images: &mut crate::pixels::ImageAtlas, paint: &mut paint_state::PaintState, instances: &mut Vec<Instance>,
+@@ -404,6 +524,23 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+                 }
+             }
+         }
++        if spec.cold.ring_one_shape {
++            // Each ringed range once: a link may be both focused and ringed by `El::span_ring`.
++            let mut ringed: Vec<(u32, u32, Color, f32)> = link_fx.0.iter()
++                .filter_map(|&(a, b, p, _, _)| p.ring.map(|(c, w)| (a, b, c, w * s)))
++                .collect();
++            let drawn_rings = n.elided.map(|e| e.rings(&spec.cold.rings));
++            for &(a, b, c, w) in drawn_rings.as_deref().unwrap_or(&spec.cold.rings) {
++                let ring = (a, b, c, w * s);
++                if !ringed.contains(&ring) {
++                    ringed.push(ring);
++                }
++            }
++            for (a, b, c, w) in ringed {
++                one_shape_ring(&mut self.paint.deco_scratch, a..b, (c, w));
++            }
++            if let Some(m) = meta.as_mut() { m.resize(self.paint.deco_scratch.len(), ("span_background", None)); }
++        }
+         true
+     }
+     fn paint_block_and_line_fills(&mut self, leaf: &TextLeaf) {
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs b/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
+index a5ba08bd..f3dc02c7 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
+@@ -193,7 +193,7 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
+     let crate::el::TextCold {
+         rare, selection, copy_prefix, span_radius, text_indent, fade_em,
+         copy_breaks, align_y, mono_tab_columns, secure_revealed, secure_concealed,
+-        no_drag_selection, lang, isolates,
++        no_drag_selection, ring_one_shape, lang, isolates,
+     } = &**b;
+     a.selection == *selection
+         && a.copy_prefix == *copy_prefix
+@@ -206,6 +206,7 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
+         && a.secure_revealed == *secure_revealed
+         && a.secure_concealed == *secure_concealed
+         && a.no_drag_selection == *no_drag_selection
++        && a.ring_one_shape == *ring_one_shape
+         && a.lang == *lang
+         && a.isolates_slice() == isolates.as_deref().map_or(&[][..], Vec::as_slice)
+         && same_text_rare(&a.rare, rare)

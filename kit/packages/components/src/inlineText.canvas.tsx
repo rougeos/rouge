@@ -184,6 +184,44 @@ export const InlineRuns = entry("Text: inline runs", () => {
             </Width>
           </Case>
           <Case>
+            <Caption>Focused, the two lines apart sideways</Caption>
+            <Width $w="320">
+              <Hint testID="ring-apart">Press Return to save, or <Link forceState={["focus"]} onPress={() => {}}>read{"\n"}help</Link>.</Hint>
+            </Width>
+          </Case>
+          <Case>
+            <Caption>Focused, three lines</Caption>
+            <Width $w="320">
+              <Hint testID="ring-three">
+                Please <Link forceState={["focus"]} onPress={() => {}}>read the whole of the{"\n"}help page before you write to us about{"\n"}a fault</Link> you found.
+              </Hint>
+            </Width>
+          </Case>
+        </Cases>
+        <Cases>
+          <Case>
+            <Caption>Focused, four lines in a narrow column</Caption>
+            <Width $w="80">
+              <Hint testID="ring-narrow"><Link forceState={["focus"]} onPress={() => {}}>read the whole help page before you write</Link></Hint>
+            </Width>
+          </Case>
+          <Case>
+            <Caption>Two focused links side by side</Caption>
+            <Width $w="320">
+              <Hint testID="ring-beside">
+                See <Link forceState={["focus"]} onPress={() => {}}>the whole help{"\n"}page</Link> <Link forceState={["focus"]} onPress={() => {}}>and the list of{"\n"}changes</Link>.
+              </Hint>
+            </Width>
+          </Case>
+          <Case>
+            <Caption>Focused, right to left</Caption>
+            <Width $w="320">
+              <Hint testID="ring-rtl">
+                אפשר <Link forceState={["focus"]} onPress={() => {}}>לקרוא את כל דף{"\n"}העזרה</Link> לפני שכותבים.
+              </Hint>
+            </Width>
+          </Case>
+          <Case>
             <Caption>Pressed</Caption>
             <Width $w="200">
               <Hint testID="runs-press">Or <Link forceState={["press"]} onPress={() => {}}>read the help</Link>.</Hint>
