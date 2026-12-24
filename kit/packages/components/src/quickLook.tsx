@@ -104,17 +104,29 @@ const Room = tiwi.view`
   inset-4
 `;
 
-// Apart from the panel, whose own motion is the change of size, and which cuts what it draws outside
-// its corners, a shadow too.
+// The opening alone. It is as large as the room whatever the panel's size, so it scales about the
+// panel's center and its spring has no part in a resize.
 const Entrance = tiwi(Column)`
-  rounded-window
-  corner-continuous
-  shadow-dialog
+  w-full
+  h-full
+  items-center
+  justify-center
   motion-state
   enter-scale-75
 `;
 
+// The panel's size and its shadow, which a box that cuts its content would cut too.
 const Panel = tiwi(Column)`
+  shrink-0
+  rounded-window
+  corner-continuous
+  shadow-dialog
+  motion-resize
+`;
+
+const Frame = tiwi(Column)`
+  w-full
+  h-full
   rounded-window
   corner-continuous
   overflow-hidden
@@ -210,10 +222,12 @@ export const QuickLook: FC<QuickLookProps> = props => {
       {readings.map(read => <QuickLookReading key={read.id} item={read} onRead={result => setLast({ item: read, result })} />)}
       {shown && sizes ? (
         <Entrance key="panel" role="none">
-          <Panel $look={look} style={{ w: sizes.panel.width, h: sizes.panel.height }} isFloatingPanel role="group" aria-label={t`Quick Look`} testID={testID}>
-            <OnMaterial.Provider value={look === "inset"}>
-              <QuickLookContent shown={shown} look={look} size={sizes.picture} isSlow={isSlow} testID={testID} onClose={close} />
-            </OnMaterial.Provider>
+          <Panel style={{ w: sizes.panel.width, h: sizes.panel.height }} isFloatingPanel role="group" aria-label={t`Quick Look`} testID={testID}>
+            <Frame $look={look} role="none">
+              <OnMaterial.Provider value={look === "inset"}>
+                <QuickLookContent shown={shown} look={look} size={sizes.picture} isSlow={isSlow} testID={testID} onClose={close} />
+              </OnMaterial.Provider>
+            </Frame>
           </Panel>
         </Entrance>
       ) : isSlow ? (
