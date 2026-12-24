@@ -19,6 +19,8 @@
 //! - **Its place** is the middle of the output, whatever edges it asks for and
 //!   whatever space the bar keeps: who shows it places it. Its size is what it
 //!   asks for, or the output's where it asks for 0.
+//!   Each size it asks for is answered, also one it may not have: it draws
+//!   nothing until it is.
 //! - **Ready** is: it has a buffer, asks for the keyboard exclusively and is on
 //!   the top or the overlay layer, where that is given. The shell asks for no
 //!   keyboard to have the panel taken away, and for it again once the panel is
