@@ -90,7 +90,8 @@ In Rust the constructor takes the name or says the picture is decorative
   picture with a side over 512 pixels also goes up on a thread of the renderer's, after it is
   decoded: only then is it drawn, told by `onLoad` and `shown` to inspect, and only then does
   inspect's `idle` answer (T1146). It is waited for 2 s at most, in case the GPU was lost: it is told
-  as loaded then all the same, with a line on standard error.
+  as loaded then all the same, with a line on standard error. At 24 megapixels it is drawn 14 to 54 ms
+  after it was decoded on a hosted macOS machine's GPU, and 46 to 76 ms on a software one.
 - **Held at the drawn size.** A fitted picture is decoded straight to its box at the display's
   scale, with no smaller levels, and its copy in memory is dropped once it is on the GPU (it is
   decoded again from its source if the GPU loses it). A 5K file (5120x2880) as a wallpaper on a

@@ -16,6 +16,8 @@ Then:
 - `idle-waits-for-it`: a picture taken as soon as the window is idle has it (the canvas's pictures);
 - `taken-away-on-its-way`: an element unmounted while its picture is on its way to the GPU holds
   nothing up, is told nothing, and mounted again is told once;
+- `a-wait-that-runs-out-says-so`: a wait for the window to be idle that ends while a picture is on its
+  way is an error that says so, which the canvas's pictures tell as not settled;
 - `one-that-never-comes`: with a GPU that never says that it has the picture (a hook of the checks'
   build), onLoad comes once all the same, and the window is idle;
 - `a-small-one-is-not-waited-for`: one that goes up with its frame is as before.
@@ -198,6 +200,12 @@ def never(folder, n):
     try:
         t = time.time()
         w.a.action("li-next")
+        try:
+            w.a.inspect.idle(1)
+            said = "idle"
+        except Exception as e:  # noqa: BLE001
+            said = str(e)
+        check("large-images.a-wait-that-runs-out-says-so", "a picture is still loading" in said and w.loads("li-pair") == [], {"said": said, "loads": w.loads("li-pair")})
         w.a.inspect.idle(10)
         took = time.time() - t
         time.sleep(1)

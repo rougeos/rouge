@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. `onLoad` of a large picture comes when it is drawn, and the picture before it stays until then**
+  (T1146; [images.md](images.md), "Off the frame's path"). A picture with a side over 512 pixels goes to
+  the GPU after it is decoded. It was told as loaded before that, and could be missing from the next frames.
+  - `onLoad` is later for such a picture, by 15 to 75 ms at 24 megapixels. Smaller pictures are as before.
+  - An `<Image>` given another `source` shows the one before it until the new one can be drawn. It never shows
+    its empty box in between, so an app needs no second `<Image>` or cover for that. To show the empty box
+    at once, give the element another `key`.
+  - Each picture still ends in one `onLoad` or one `onError`, unless it is replaced or taken away first.
+  - A shot of the canvas, and a test that waits for the window to be idle, now has its large pictures. If one
+    is still loading when the wait ends, inspect's `idle` says so with an error; it answered as idle before.
 - **New. The battery drawn to its level: `batteryLevel(82, isCharging)`** of `@rouge-kit/icons` (T619): the
   menu bar's own drawing, for an `Icon` or anything that takes one.
   - It is only filled, so it needs no `isFilled`. Name the level in the icon's `label`.
