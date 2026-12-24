@@ -1,0 +1,22 @@
+diff --git a/changelog/unreleased/2026-12-23-a11y-row-insides-follow-the-list.md b/changelog/unreleased/2026-12-23-a11y-row-insides-follow-the-list.md
+new file mode 100644
+index 00000000..de1a2502
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-a11y-row-insides-follow-the-list.md
+@@ -0,0 +1 @@
++- **Accessibility:** an item deeper inside a list's row is read again when the list changes, so its place and the size of its set follow. A table that gained or lost rows in place no longer keeps the old row count until its first row is redrawn.
+diff --git a/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs b/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs
+index d7fc7a65..b1c0d9c8 100644
+--- a/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs
++++ b/crates/rune-runtime-a11y/src/a11y/tree/cache/incremental.rs
+@@ -193,7 +193,9 @@ use crate::runtime::semantic::SemanticView;
+             if view.contains_virtual(&n.path) {
+                 flags |= F_VIRTUAL_LIST | F_SUB_VIRTUAL;
+             }
+-            if parent.is_some_and(|p| (cache.node_flags[p] & F_VIRTUAL_LIST) != 0) {
++            // The whole of a row, not its own box only: the item may be deeper in it, and its place
++            // and the size of its set come from the list.
++            if parent.is_some_and(|p| (cache.node_flags[p] & (F_VIRTUAL_LIST | F_VIRTUAL_ROW)) != 0) {
+                 flags |= F_VIRTUAL_ROW | F_SUB_VIRTUAL;
+             }
+         }
