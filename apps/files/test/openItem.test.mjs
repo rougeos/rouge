@@ -764,7 +764,12 @@ async function rowBrowser(t) {
   const sent = [];
   const writes = [];
   const taken = [];
+  const lookups = [];
   globalThis.__kitHost = {
+    async appsForFiles(paths) {
+      lookups.push(paths);
+      return [{ ...imageApps, defaultFrom: "onlyApp" }];
+    },
     takePress() {
       taken.push(browser.press);
       return browser.press;
@@ -793,13 +798,19 @@ async function rowBrowser(t) {
   let tree;
   const browser = {
     press: {}, taken, sent,
-    writes,
-    view,
+    writes, lookups,
+    view, db,
     replace(next) {
       snapshot = next;
       for (const notify of listeners) notify();
     },
     close() { tree?.unmount(); tree = undefined; },
+    render(window) {
+      const child = createElement(FilesWindowContext.Provider, { value: window },
+        createElement(FolderCacheContext.Provider, { value: cache }, createElement(Read)));
+      if (tree) tree.update(child);
+      else tree = create(child);
+    },
   };
   function Read() {
     const window = useWindowState();
@@ -817,11 +828,70 @@ async function rowBrowser(t) {
     db.raw.close();
     globalThis.__kitHost = {};
   });
-  await act(() => {
-    tree = create(createElement(FilesWindowContext.Provider, { value: view },
-      createElement(FolderCacheContext.Provider, { value: cache }, createElement(Read))));
-  });
+  await act(() => browser.render(view));
   return browser;
+}
+
+test("closing retires document callbacks before the browser unmounts or reads its deleted row", async t => {
+  const b = await rowBrowser(t);
+  const { invoke, opening } = b.current;
+  b.view.finish("closed");
+  invoke([literal.name]);
+  await opening.listApps();
+  await opening.open();
+  assert.deepEqual([b.taken, b.lookups, b.sent], [[], [], []]);
+});
+
+test("a failed window deletion cannot leave a live viewer choice", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.current.opening.listApps());
+  const choice = b.current.opening;
+  assert.equal(choice.state.kind, "apps");
+  b.db.raw.exec("CREATE TRIGGER refuse BEFORE DELETE ON open_windows BEGIN SELECT RAISE(ABORT, 'refused'); END");
+  assert.throws(() => b.view.finish("closed"), /refused/);
+  void choice.setDefaultAndOpen(imageApp.id);
+  void choice.openWith(imageApp.id);
+  assert.deepEqual(b.lookups, [[literalPath]]);
+  assert.deepEqual([b.sent, b.writes], [[], []]);
+});
+
+test("a closed browser cannot submit an already selected group", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.view.update({ selected: [bytes.name, literal.name] }));
+  assert.equal(b.group.canOpen, true);
+  b.view.finish("closed");
+  void b.group.open();
+  assert.deepEqual(b.sent, []);
+});
+
+for (const group of [false, true]) {
+  test(`closing retires Cancel and late replies for ${group ? "a group" : "one file"} at the same paths`, async t => {
+    const b = await rowBrowser(t);
+    const selected = group ? [bytes.name, literal.name] : [literal.name];
+    if (group) await act(() => b.view.update({ selected }));
+    const current = () => group ? b.group : b.current.opening;
+    const paths = group ? [bytePath, literalPath] : [literalPath];
+    await act(() => { void current().open(); });
+    const old = current();
+    b.view.finish("closed");
+    old.cancel();
+    assert.equal(b.sent[0].request.gaveUp, undefined);
+    const next = new FilesWindows(b.db).open();
+    next.update({ path: folder, selected });
+    await act(() => b.render(next));
+    assert.equal(current().state, undefined);
+    await act(() => { void current().open(); });
+    await act(() => {
+      old.cancel();
+      b.sent[0].answer.resolve(paths.map(() => delivered));
+    });
+    assert.equal(current().state.kind, "opening");
+    assert.deepEqual(b.sent.map(job => job.paths), [paths, paths]);
+    assert.equal(b.sent[1].request.gaveUp, undefined);
+    await act(() => b.sent[1].answer.resolve(paths.map(() => delivered)));
+    assert.equal(current().state.kind, group ? "answers" : "delivered");
+    next.finish("quit");
+  });
 }
 
 test("Open selects and invokes an exact byte name in one turn and does not repeat a slow handoff", async t => {
@@ -919,6 +989,7 @@ for (const [reason, retire] of [
   ["deselection", b => b.view.update({ selected: [] })],
   ["change and return", b => { b.view.update({ selected: [] }); b.view.update({ selected: [bytes.name] }); }],
   ["unmount", b => b.close()],
+  ["Quit before unmount", b => b.view.finish("quit")],
 ]) {
   test(`Open before a commit drops its request on ${reason}`, async t => {
     const b = await rowBrowser(t);
