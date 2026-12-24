@@ -2594,9 +2594,9 @@ size.
   - On Mesa's software driver: 245 and 258 ms at half opacity, 260 and 275 tilted.
   - The first frame of the first motion also compiles the one or two pipelines it draws with, about 30 ms
     of processor time each on a hosted Linux runner. The renderer's own first blur takes 40 there.
-  - On the graphics card that frame takes a fifth longer than the renderer's own first blur, and several
-    frames are not shown. It happens once for each cache the driver keeps, so in each app of its own. With
-    the pipeline kept it takes about a millisecond.
+  - On the graphics card that frame took a fifth longer than the one with the renderer's own first blur,
+    long enough to miss several frames at 60 Hz (it was read off screen). It happens once for each cache
+    the driver keeps. With the pipeline kept, it takes about a millisecond.
   - Nothing compiles it ahead: our apps do not turn on the renderer's warming of effects, and this
     pipeline is not among them. T1046 is the task for what a first opening waits for.
   - On the Mac the shader is compiled from source once, about a quarter of a second in the first run
