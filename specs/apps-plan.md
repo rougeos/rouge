@@ -182,6 +182,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1265 retires a removal question as soon as the selected app disappears, even if it returns before the next render. Ignore replies from the previous selection.
    - T1299 follows Remove App Only from the Files confirmation through the job result. Check a reinstall before the job runs, a second window and a lost reply without removing a real app.
    - T1301 retires other windows’ old confirmations once one window submits a choice. Wait for the outcome and a fresh inventory for that app. Keep other apps independent.
+   - T1302 connects that session to a test recipient using Kit’s job and inventory calls. An answer can arrive after the job ends. Check the exact job, report a lost reply as unknown and never send Remove for an erase choice.
    - In T1152 check which app data Files can list after confirmation, including saved data kept after removing the program. Compare the current inventory with the folders the platform provides.
    - T1154 checks what happens if the app is reinstalled during a copy from its saved data. Find when a change can still stop a copy without touching a file that is already visible.
    - T1155 asks whether removing or reinstalling an app should interrupt a recovery copy that has already started (Q531). Coordinate any change to the copy operation with Kit and OS.
