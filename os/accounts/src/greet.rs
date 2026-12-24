@@ -16,14 +16,14 @@
 //! systemd and the login service.
 
 use crate::check::{self, Real};
-use crate::signin;
+use crate::signin::{self, Password};
 use crate::turns::hung_up;
 use crate::util;
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 /// Who is answered: this user's session of this PAM service
@@ -39,11 +39,15 @@ const PERMIT: Duration = Duration::from_secs(15);
 /// The account service's answer to a sign-in: it may repair a folder first.
 const SIGNIN: Duration = Duration::from_secs(120);
 const LINE_MAX: usize = 256;
+/// How long a sign-in waits for the one before it: one taken back ends its
+/// check and its sign-out first.
+const TURN: Duration = Duration::from_secs(5);
 
 /// What the sign-in asks of the system.
 pub trait World {
-    /// The account service's framed `signin`: its answer.
-    fn signin(&mut self, user: &str, password: &[u8]) -> Value;
+    /// The account service's framed `signin`: its answer. The password is
+    /// let go with it.
+    fn signin(&mut self, user: &str, password: Password) -> Value;
     fn signout(&mut self, user: &str);
     /// Whether the person's session unit runs already.
     fn runs(&mut self, user: &str) -> bool;
@@ -64,7 +68,7 @@ pub trait World {
 
 /// One sign-in. `gone`: the sign-in screen has closed the connection; `say`:
 /// a line to it. The answer is None when the try was taken back.
-pub fn attempt(w: &mut dyn World, user: &str, password: &[u8], gone: &dyn Fn() -> bool, say: &mut dyn FnMut(Value)) -> Option<Value> {
+pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn() -> bool, say: &mut dyn FnMut(Value)) -> Option<Value> {
     say(json!({"step": "checking"}));
     let reply = w.signin(user, password);
     if reply["answer"] != "done" {
@@ -108,14 +112,16 @@ pub fn attempt(w: &mut dyn World, user: &str, password: &[u8], gone: &dyn Fn() -
         }
         return Some(json!({"answer": "done"}));
     };
+    // The sign-in screen first: it still runs behind, and the rest takes as
+    // long as a session takes to stop.
+    w.back();
     if !running {
-        w.stop(user);
         w.withdraw(user);
+        w.stop(user);
     }
     if opened {
         w.signout(user);
     }
-    w.back();
     Some(json!({"answer": "failed", "at": at}))
 }
 
@@ -172,7 +178,7 @@ fn until(limit: Duration, mut done: impl FnMut() -> Option<bool>) -> bool {
         if Instant::now() >= end {
             return false;
         }
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
 
@@ -190,8 +196,9 @@ fn accounts(request: &Value, bytes: &[u8]) -> io::Result<Value> {
 struct System;
 
 impl World for System {
-    fn signin(&mut self, user: &str, password: &[u8]) -> Value {
-        accounts(&json!({"op": "signin", "user": user, "length": password.len()}), password).unwrap_or_else(|e| {
+    fn signin(&mut self, user: &str, mut password: Password) -> Value {
+        let bytes = password.bytes();
+        accounts(&json!({"op": "signin", "user": user, "length": bytes.len()}), bytes).unwrap_or_else(|e| {
             eprintln!("greet: the account service: {e}");
             json!({"answer": "unavailable", "reason": "error"})
         })
@@ -276,9 +283,11 @@ fn listed(reply: &Value) -> Value {
     })
 }
 
-/// Whether the list can change by itself.
+/// Whether the list can change by itself: any account that is not closed. A
+/// sign-out brings the sign-in screen forward before the account reads
+/// "closing", and what it could not save is known only at its end.
 fn moving(list: &Value) -> bool {
-    list["accounts"].as_array().is_some_and(|a| a.iter().any(|u| u["state"] == "opening" || u["state"] == "closing"))
+    list["accounts"].as_array().is_some_and(|a| a.iter().any(|u| u["state"] != "inactive"))
 }
 
 fn send(s: &mut UnixStream, v: &Value) -> bool {
@@ -291,7 +300,7 @@ fn list(s: &mut UnixStream, busy: &Mutex<()>) {
     let mut said = Value::Null;
     let mut was_busy = true;
     loop {
-        let under_way = matches!(busy.try_lock(), Err(std::sync::TryLockError::WouldBlock));
+        let under_way = matches!(busy.try_lock(), Err(TryLockError::WouldBlock));
         // Once more after a sign-in's end.
         if said.is_null() || under_way || was_busy || moving(&said) {
             match accounts(&json!({"op": "list"}), b"") {
@@ -310,6 +319,20 @@ fn list(s: &mut UnixStream, busy: &Mutex<()>) {
         std::thread::sleep(Duration::from_secs(1));
         if hung_up(s.as_raw_fd()) {
             return;
+        }
+    }
+}
+
+/// The one sign-in's place, waited for `limit` at most and not once the
+/// caller has gone.
+fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<MutexGuard<'_, ()>> {
+    let end = Instant::now() + limit;
+    loop {
+        match busy.try_lock() {
+            Ok(g) => return Some(g),
+            Err(TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+            Err(TryLockError::WouldBlock) if Instant::now() < end && !gone() => std::thread::sleep(Duration::from_millis(100)),
+            Err(TryLockError::WouldBlock) => return None,
         }
     }
 }
@@ -337,21 +360,17 @@ fn serve(mut s: UnixStream, busy: &Mutex<()>) {
             let user = req["user"].as_str().unwrap_or_default();
             let length = req["length"].as_u64().and_then(|l| usize::try_from(l).ok()).unwrap_or(0);
             let password = signin::password(&mut s, length, &mut []);
-            let (Some(mut password), true) = (password, util::valid_name(user)) else {
+            let (Some(password), true) = (password, util::valid_name(user)) else {
                 send(&mut s, &json!({"answer": "unavailable", "reason": "request"}));
                 return;
             };
-            let one = match busy.try_lock() {
-                Ok(g) => g,
-                Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    send(&mut s, &json!({"answer": "busy"}));
-                    return;
-                }
+            let Some(one) = turn(busy, TURN, || hung_up(s.as_raw_fd())) else {
+                send(&mut s, &json!({"answer": "busy"}));
+                return;
             };
             let fd: RawFd = s.as_raw_fd();
             let mut to = &s;
-            let answer = attempt(&mut System, user, password.bytes(), &|| hung_up(fd), &mut |v| {
+            let answer = attempt(&mut System, user, password, &|| hung_up(fd), &mut |v| {
                 let _ = to.write_all(format!("{v}\n").as_bytes());
             });
             drop(one);
@@ -431,7 +450,7 @@ mod tests {
     }
 
     impl World for Fake {
-        fn signin(&mut self, _: &str, _: &[u8]) -> Value {
+        fn signin(&mut self, _: &str, _: Password) -> Value {
             self.reply.clone()
         }
         fn signout(&mut self, _: &str) {
@@ -476,7 +495,10 @@ mod tests {
 
     fn run(mut w: Fake, gone: bool) -> (Option<Value>, Vec<&'static str>, Vec<String>) {
         let mut steps = Vec::new();
-        let a = attempt(&mut w, "u", b"p", &|| gone, &mut |v| steps.push(v["step"].as_str().unwrap().to_string()));
+        let (mut a_end, mut b_end) = UnixStream::pair().unwrap();
+        a_end.write_all(b"p").unwrap();
+        let password = signin::password(&mut b_end, 1, &mut []).unwrap();
+        let a = attempt(&mut w, "u", password, &|| gone, &mut |v| steps.push(v["step"].as_str().unwrap().to_string()));
         (a, w.did, steps)
     }
 
@@ -534,7 +556,7 @@ mod tests {
         ] {
             let (a, did, _) = run(fake(done(false), false, fails), false);
             assert_eq!(a.unwrap(), json!({"answer": "failed", "at": at}), "{fails}");
-            assert_eq!(did, [before, &["stop", "withdraw", "signout", "back"]].concat(), "{fails}");
+            assert_eq!(did, [before, &["back", "withdraw", "stop", "signout"]].concat(), "{fails}");
         }
         // A folder that was open before the try stays open.
         let (_, did, _) = run(fake(done(true), false, "ready"), false);
@@ -554,7 +576,25 @@ mod tests {
         assert_eq!(l["last"], "b");
         assert_eq!(l["accounts"][1], json!({"user": "b", "name": "B", "state": "closing", "unsaved": true}));
         assert!(moving(&l));
+        assert!(moving(&listed(&json!({"users": [{"user": "a", "state": "active"}]}))));
+        assert!(!moving(&listed(&json!({"users": [{"user": "a", "state": "inactive"}]}))));
         assert_eq!(listed(&json!({"users": []}))["last"], Value::Null);
+    }
+
+    #[test]
+    fn a_second_sign_in_waits_for_the_first() {
+        let busy = Mutex::new(());
+        let held = busy.lock().unwrap();
+        assert!(turn(&busy, Duration::from_millis(150), || false).is_none());
+        let t = Instant::now();
+        assert!(turn(&busy, Duration::from_secs(5), || true).is_none(), "its caller has gone");
+        assert!(t.elapsed() < Duration::from_secs(1));
+        std::thread::scope(|sc| {
+            let second = sc.spawn(|| turn(&busy, Duration::from_secs(5), || false).is_some());
+            std::thread::sleep(Duration::from_millis(200));
+            drop(held);
+            assert!(second.join().unwrap());
+        });
     }
 
     #[test]
