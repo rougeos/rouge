@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. An app holds less memory for what it shows** (T566; [lists.md](lists.md), "What an element
+  weighs"): 13 MB less in Files after some scrolling, 4 to 5 in Tasks, 25 for a list of 1,200 rows scrolled to
+  its end. Nothing to change in an app. Build the native module again.
+
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of
