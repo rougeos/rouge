@@ -2774,8 +2774,12 @@ def t_session():
         # Sign-out alone ends a running session.
         # Both timed to what the screen shows (T1136).
         v.run("mkdir -p /run/systemd/user/rouge-compositor.service.d && printf '%s\\n' '[Service]' "
-              "'ExecStartPre=/bin/sleep 12' 'ExecStop=/bin/sleep 8' "
-              "> /run/systemd/user/rouge-compositor.service.d/trial.conf", check=True)
+              "'ExecStartPre=/bin/sleep 12' > /run/systemd/user/rouge-compositor.service.d/trial.conf", check=True)
+        # A sign-out kills the person's programs, so the wait is put where the
+        # screen goes back to the console: before the session unit's chvt.
+        v.run("mkdir -p /run/systemd/system/rouge-session@.service.d && printf '%s\\n' '[Service]' ExecStopPost= "
+              "'ExecStopPost=+/usr/bin/sleep 8' 'ExecStopPost=+-/usr/bin/chvt 1' "
+              "> /run/systemd/system/rouge-session@.service.d/trial.conf && systemctl daemon-reload", check=True)
         _, (rc, out) = sign_in_to_desktop(v, qsock, user, pw, "/run/g3")
         ev.append(f"--- second session (rc {rc})\n{out}")
         so = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {user} > /run/g3/so 2>&1",
