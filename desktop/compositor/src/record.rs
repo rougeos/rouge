@@ -16,7 +16,11 @@
 //!   synced. So the file is always a whole one. One state waits at the most, the
 //!   last given.
 //! - **The guard** (guard.rs) is written by the same thread: at the start before
-//!   the record is read, and from then on after the record that it was given with.
+//!   the record is read, and from then on beside the record. Its mark that a restore
+//!   is under way goes before the record that it is given with, and goes out only
+//!   after that, and only if the last record given is on the disk: a mark is never
+//!   gone before the record says what was set aside. One that was not written is
+//!   given again with the next change.
 //! - **Reading** is that thread's too, so that a slow disk holds up no picture
 //!   (`Record::opened`).
 //! - **A write that fails** leaves the old file, and stays due: the next change
@@ -354,6 +358,9 @@ pub fn start(dir: PathBuf, date: u64, slow: Slow, tells: impl Fn() + Send + 'sta
 
 /// Until nothing more is given, and all that was is written.
 fn writes(dir: &Path, shared: &Shared, slow: Slow, tells: &dyn Fn()) {
+    // Whether the guard on the disk may say that a restore is under way: so every
+    // start leaves it.
+    let mut is_marked = true;
     loop {
         let waits = |s: &mut Slot| s.next.is_none() && s.guard.is_none() && !s.is_over;
         let mut slot = shared.changed.wait_while(shared.slot(), waits).unwrap_or_else(|e| e.into_inner());
@@ -362,24 +369,43 @@ fn writes(dir: &Path, shared: &Shared, slow: Slow, tells: &dyn Fn()) {
             return;
         }
         (slot.is_writing, slot.is_guarding) = (true, guard.is_some());
-        let (had_failed, had_guard_failed) = (slot.has_failed, slot.has_guard_failed);
+        let (mut has_failed, mut has_guard_failed) = (slot.has_failed, slot.has_guard_failed);
         drop(slot);
-        thread::sleep(slow.write);
-        let failed = kept.as_ref().map(|k| write_kept(dir, k).err());
-        if let Some(Some(Failed(e, what_is_there))) = failed.as_ref().filter(|_| !had_failed) {
-            tracing::warn!("windows' places: they cannot be written ({e}); {what_is_there}");
+        let sets_mark = guard.as_ref().is_some_and(Guard::is_restoring);
+        if let Some(guard) = guard.as_ref().filter(|_| sets_mark) {
+            // (Once it is tried the mark may be there, whatever is said.)
+            is_marked = true;
+            has_guard_failed = !is_guard_written(dir, guard, slow, has_guard_failed);
         }
-        let guard_failed = guard.as_ref().map(|g| g.write(dir).err());
-        if let Some(Some(Failed(e, _))) = guard_failed.as_ref().filter(|_| !had_guard_failed) {
-            tracing::warn!("the guard against a restore that fails cannot be written ({e})");
+        if let Some(kept) = &kept {
+            has_failed = !is_kept_written(dir, kept, slow, has_failed);
         }
-        shared.set(|s| {
-            (s.is_writing, s.is_guarding) = (false, false);
-            s.has_failed = failed.map_or(s.has_failed, |f| f.is_some());
-            s.has_guard_failed = guard_failed.map_or(s.has_guard_failed, |f| f.is_some());
-        });
+        if let Some(guard) = guard.as_ref().filter(|_| !sets_mark) {
+            has_guard_failed = (is_marked && has_failed) || !is_guard_written(dir, guard, slow, has_guard_failed);
+            is_marked &= has_guard_failed;
+        }
+        shared.set(|s| (s.is_writing, s.is_guarding, s.has_failed, s.has_guard_failed) = (false, false, has_failed, has_guard_failed));
         tells();
     }
+}
+
+/// The log says it once that one failed (`had_failed`), until one succeeds.
+fn is_kept_written(dir: &Path, kept: &Kept, slow: Slow, had_failed: bool) -> bool {
+    thread::sleep(slow.write);
+    let failed = write_kept(dir, kept).err();
+    if let Some(Failed(e, what_is_there)) = failed.as_ref().filter(|_| !had_failed) {
+        tracing::warn!("windows' places: they cannot be written ({e}); {what_is_there}");
+    }
+    failed.is_none()
+}
+
+fn is_guard_written(dir: &Path, guard: &Guard, slow: Slow, had_failed: bool) -> bool {
+    thread::sleep(slow.write);
+    let failed = guard.write(dir).err();
+    if let Some(Failed(e, _)) = failed.as_ref().filter(|_| !had_failed) {
+        tracing::warn!("the guard against a restore that fails cannot be written ({e})");
+    }
+    failed.is_none()
 }
 
 impl Record {
@@ -398,7 +424,7 @@ impl Record {
         });
     }
 
-    /// After a state that waits.
+    /// In the place of one given before that waits still.
     pub fn write_guard(&self, guard: Guard) {
         self.0.set(|s| s.guard = Some(guard));
     }
@@ -406,6 +432,12 @@ impl Record {
     /// Whether the last write failed: what was given is to be given again.
     pub fn has_failed(&self) -> bool {
         self.0.slot().has_failed
+    }
+
+    /// Whether the guard that was given last is not on the disk, and is to be given
+    /// again.
+    pub fn has_guard_failed(&self) -> bool {
+        self.0.slot().has_guard_failed
     }
 
     /// Whether the guard that was given last is written, or could not be.
@@ -487,6 +519,7 @@ pub mod tests {
             place: place(),
             had_keyboard: true,
             aside: Some(DATE),
+            is_taken: false,
         };
         let places = Places::from_disk(names.iter().enumerate().map(|(n, name)| known(n, name)).collect());
         Kept { places, entries: names.iter().map(entry).collect(), is_on: false }
@@ -614,6 +647,53 @@ pub mod tests {
         record.write(kept(&["three"]));
         settle(&record);
         assert!(!record.has_failed() && there(&dir) == Some(kept(&["three"])));
+    }
+
+    /// The guard's mark on the disk that a restore is under way, and that it runs.
+    fn marks(dir: &Folder) -> (bool, bool) {
+        let g: serde_json::Value = serde_json::from_slice(&fs::read(dir.0.join("guard.json")).unwrap()).unwrap();
+        (g["is_restoring"] == true, g["is_running"] == true)
+    }
+
+    #[test]
+    fn a_mark_is_set_before_the_record_and_goes_after_it() {
+        let dir = Folder::new("order");
+        let mut guard = guard::start(&dir.0, DATE).0.unwrap();
+        for sets_mark in [true, false] {
+            guard.restores(sets_mark);
+            // (No thread: both wait, and are written in one turn.)
+            let record = Record(Arc::new(Shared::default()));
+            record.write(kept(&["one"]));
+            record.write_guard(guard.clone());
+            record.0.set(|s| s.is_over = true);
+            writes(&dir.0, &record.0, Slow { write: Duration::from_millis(30), ..Slow::default() }, &|| ());
+            let at = |name: &str| fs::metadata(dir.0.join(name)).unwrap().modified().unwrap();
+            assert_eq!((at("guard.json") < at(NAME), marks(&dir).0), (sets_mark, sets_mark));
+        }
+    }
+
+    #[test]
+    fn a_mark_stays_while_the_record_cannot_say_what_was_set_aside() {
+        let dir = Folder::new("mark");
+        let (opened, record) = starts(&dir);
+        let mut guard = opened.guard.unwrap();
+        guard.restores(false);
+        let gives = |guard: &Guard| {
+            record.write(kept(&["one"]));
+            settle(&record);
+            // (Given later, it is held to the record before it all the same.)
+            record.write_guard(guard.clone());
+            settle(&record);
+            (marks(&dir), record.has_guard_failed())
+        };
+        let in_the_way = dir.0.join(format!("{NAME}{NEW}"));
+        fs::create_dir(&in_the_way).unwrap();
+        assert_eq!(gives(&guard), ((true, true), true));
+        fs::remove_dir(&in_the_way).unwrap();
+        assert_eq!(gives(&guard), ((false, true), false));
+        // With no mark there, an end is written whatever became of the record.
+        fs::create_dir(&in_the_way).unwrap();
+        assert_eq!(gives(&Guard::at_end()), ((false, false), false));
     }
 
     #[test]
