@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:07Z
+updated: 2026-12-24T00:24Z
 parent: T498
 ---
 
@@ -44,3 +44,18 @@ Start with what the current platform can measure. Never expose another accountâ€
   - Please allow an eligible reading to refer back to the exact entry under Home. Files could verify the measured parent and child together. A changed parent with a hard link to the original file passed a child-only comparison. A scoped reference is another option. Keep the representation open.
 - 2026-12-23T23:07Z Settings T1097 reproduced a late program list labeling live app data as retained. A reinstall after enumeration gave the same delayed answer as staying removed. Removing a second branch left List and Access unchanged while the program estimate halved.
   - Can T803 return a consistent reading or an invalidation marker shared by both program lists, starting copies, app bytes and cache savings? A known old list should be withheld. Calling its positive rows partial still labels them active.
+- 2026-12-23T23:31Z First question of the design, from T1041 (Show in Files): a reading for Settings hands over a large file's folder, name and identity. Identities taken from a snapshot differ from the live folder's, so it has to be the live one that is read, or the identity taken there.
+  - Also from Apps: two items with the same label and size must stay apart (T1040), and one reading or a mark that it is out of date across both program lists (T1097).
+- 2026-12-24T00:03Z The owner's choice on T805 (D526): only administrators see each account's total; everyone else sees one total for the other people. What it means for the service's answer:
+  - The service decides by the account that asks, as the kernel gives it, and by its own record of who is an administrator. The app says neither.
+  - An ordinary account's answer has one figure for the others, with no name, no id and no count of accounts. If one of them could not be measured, the figure is marked as measured in part, and does not say whose is missing.
+  - An administrator's answer has a line for each account, by its totals only. No folder is opened for it.
+  - On a computer with two accounts, the total for the others is the other person's. That follows from the choice and is said in the page, so that nobody takes the total for a secret.
+  - Tests: the same question as each kind of account, an account that loses the role between two questions, and an answer read whole for any name or id that should not be there.
+- 2026-12-24T00:24Z Apps trial T1129 compared whole, partial and unavailable Other People readings. A known subtotal of zero has to differ from nothing measured. With 42 GB and 18 GB in an administrator reply, a fresh combined 60 GB answer is fine. A caller merging fields from its last reply can retain old labels at the same total. Settings will replace a reply as a whole.
+  - Please distinguish no contributing measurement, a partial zero and a complete zero. For an incomplete administrator result, can we rely on a combined partial reading only, or will there be incomplete per-account rows? No wire format assumed.
+- 2026-12-24T00:24Z Three states of a figure, asked by Apps (T1129), as in the apps service's answers:
+  - Not measured: the figure is left out, with the reason beside it, never 0.
+  - Measured in part: the figure, marked partial: at least this much, and it may be 0.
+  - Measured whole: the figure alone; 0 is then really nothing.
+  - An administrator's answer has a line for each account with its own state, and the sum is partial as soon as one line is. If the list of accounts cannot be read there are no lines and no sum.

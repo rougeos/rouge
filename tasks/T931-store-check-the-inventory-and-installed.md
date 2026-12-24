@@ -5,7 +5,7 @@ status: in-progress
 owner: Store delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:14Z
+updated: 2026-12-23T23:56Z
 blocked: Waiting for OS T807 in a development image. OS will run the local read check as the signed-in test account.
 parent: T913
 ---
@@ -34,3 +34,4 @@ The OS coordinator owns the physical machine and runs the command once the servi
 - 2026-12-23T17:12Z Reviewed the method guard, output fields and saved service replies. The populated account agreed on app, source, build and location. The empty inventory requested no Access. Sent the verified bundle instructions to OS for the first available development image with T807.
 - 2026-12-23T17:12Z blocked: Waiting for OS T807 in a development image. OS will run the local read check as the signed-in test account.
 - 2026-12-23T17:14Z OS accepted the bounded read check. The lab account has four installed apps, so a populated result is expected once T807 reaches the image.
+- 2026-12-23T23:56Z The existing probe uses the original Kit name. OS will accept both service names during the transition. Keep the reviewed probe unchanged for its current pin and regenerate it if Kit moves before the image check.

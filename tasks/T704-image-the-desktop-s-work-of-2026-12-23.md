@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:01Z
+updated: 2026-12-24T01:13Z
 ---
 
 ## Goal
@@ -16,10 +16,10 @@ What it brings: no window is shown before its first content (T590), the blur beh
 
 ## Done when
 
-- [ ] The eight refs of the desktop's elements are at 4b175fa05 or later, and the image's checks that look at an app window's color or first frame pass on the new behaviour
-- [ ] The TEST app is packaged by kit-react package; our stand-in and its files are gone
-- [ ] An app of ours that needs no folder does not get ~/user on the TEST image, though every other app does (T701), shown with the TEST app
-- [ ] Each app of the image has a /tmp of its own (T657): Files starts, takes a launch and a second start, opens a Flatpak app and a file, and a program in no scope calling it is refused; or it is written why not
+- [x] The eight refs of the desktop's elements are at 4b175fa05 or later, and the image's checks that look at an app window's color or first frame pass on the new behaviour
+- [x] The TEST app is packaged by kit-react package; our stand-in and its files are gone
+- [x] An app of ours that needs no folder does not get ~/user on the TEST image, though every other app does (T701), shown with the TEST app
+- [x] Each app of the image has a /tmp of its own (T657): Files starts, takes a launch and a second start, opens a Flatpak app and a file, and a program in no scope calling it is refused; or it is written why not
 - [ ] Files' first frame is not later than before by more than 10 percent, measured in the image test
 
 ## Log
@@ -212,3 +212,12 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - T1061 is a lead. On the existing test image, compare the same candidate for 12 alternating pairs with material on and off. Keep per-start commit, release, frame and blur counts. Preserve the official comparison and first useful rows.
 - 2026-12-23T23:01Z Kit confirmed the material comparison in T1061 already covers this question. Next compare G8 on the sixth Kit pin with faster blur. Skip the suggested extra toggle trial.
   - A 17 ms reduction in a different environment would still leave the measured 197.7 ms near 180 ms, above 172.92 ms. Only the image comparison can settle this.
+- 2026-12-23T23:27Z checked: The eight refs of the desktop's elements are at 4b175fa05 or later, and the image's checks that look at an app window's color or first frame pass on the new behaviour
+- 2026-12-23T23:27Z checked: The TEST app is packaged by kit-react package; our stand-in and its files are gone
+- 2026-12-23T23:27Z checked: An app of ours that needs no folder does not get ~/user on the TEST image, though every other app does (T701), shown with the TEST app
+- 2026-12-23T23:27Z checked: Each app of the image has a /tmp of its own (T657): Files starts, takes a launch and a second start, opens a Flatpak app and a file, and a program in no scope calling it is refused; or it is written why not
+- 2026-12-23T23:27Z On main in 1976231e3 with the framework at 829a6291c.
+  - The first frame's item stays open: 1.26 times the older image's on a machine with no graphics card. The desktop found the cause and made it faster (T1061); it is measured again with the next pin, and on the test PC with its card.
+- 2026-12-24T01:12Z On the test PC with its graphics card: Files' first frame takes 95.0 ms, and 89.9 ms with the older image's Files, median of 40 starts a side in turns.
+  - That is 1.06 times, against 1.26 on a machine with no graphics card.
+- 2026-12-24T01:13Z On the test PC with its card: Files' first frame 95.0 ms at the median against 89.9 for the image before, 40 starts a side by turns: 1.06 times, not 1.26. The larger figure came from a machine without a card.

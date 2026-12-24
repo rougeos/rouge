@@ -5,9 +5,9 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T14:51Z
+updated: 2026-12-24T00:51Z
 waiting: the owner
-preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
+preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields; Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
 ---
 
 ## Goal
@@ -70,6 +70,22 @@ Lean: 1
   - The switch above the other entries has "3D, old size", to compare. Color bitmap and Color vector are still at their published size.
   - The first entry's second line at each size is the sharper shrinking you asked to try, now drawn by the change proposed for our renderer.
   - I would like to know: is the size right?
+- 2026-12-24T00:32Z owner: The 3D old size toggle doesn't do anything. Instead, can you show emojis next to standard text in inputs, with old size and new size side by side?
+- 2026-12-24T00:32Z agent, state: working on it: the switch first, then old and new size side by side in input fields
+- 2026-12-24T00:44Z agent, iteration 2: The old and the new size are side by side in real text fields: small, regular, large, a search field and a text area. It is the preview's first entry. You can type in them.
+  - Close and open the preview once: it reads the fonts when it starts.
+  - You were right about the switch: "3D, old size" drew the new size, a mistake of mine in the font's name. It works now.
+  - I was wrong last time: the new size is not as large as the Mac's in small text. I had compared them at 28 pt only. The Mac enlarges its emoji in small text and stops at 24 pt.
+  - In these fields, 12 to 14 pt, the old size is about 95% of the Mac's and the new one about 80%. From 24 pt up the new size matches the Mac's, and the old one is about a fifth larger.
+  - A third way is the Mac's own: larger in small text, the new size from 24 pt up. A font alone cannot do it; it needs a change in how we draw text.
+  - your turn: the old size, the new size, or the Mac's way?
+- 2026-12-24T00:46Z agent, state: adding a third column, our emoji as large as the Mac's; the preview will need one more close and open
+- 2026-12-24T00:51Z agent, iteration 3: A third column: our emoji as large as the Mac draws its own. All three sizes are now side by side in the same text fields, still the preview's first entry.
+  - If the preview is open, close it and open it once more: it reads the fonts when it starts.
+  - In the fields, the old size and the Mac's look nearly alike, and the new size is clearly smaller.
+  - The last line, a 28 pt title, shows where they part: there the old size is a fifth larger than the Mac's, and the new size is the same as the Mac's.
+  - The old and the new size need only the font. The Mac's needs a small change in how we draw text as well, and on our system emoji in web pages would then be smaller than in our own small text.
+  - your turn: old, new, or the Mac's?
 
 ## Done when
 
@@ -264,3 +280,18 @@ Lean: 1
   - The coordinator opens the base system's task for the font.
   - The branch stays unmerged until the owner has answered, so that Open Preview keeps its ready module.
 - 2026-12-23T14:51Z On it again after the stop; it waits for the owner's word on the size. Meanwhile the same agent works on T861.
+- 2026-12-24T00:32Z The owner answered in the thread (2026-12-24T00:32Z): "The 3D old size toggle doesn't do anything. Instead, can you show emojis next to standard text in inputs, with old size and new size side by side?"
+  - Under way: why the switch does nothing, and an entry with both sizes in input fields. The size is not settled yet.
+- 2026-12-24T00:44Z preview: canvas kit/t131-emoji-render: Emoji: old and new size, in text fields; Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
+- 2026-12-24T00:45Z Iteration 2 is posted (8be8de19b, pushed, no workflow run): the old and the new size side by side in real text fields, the preview's first entry.
+  - The switch: "3D, old size" drew the new size, because the renderer reads a family name with a comma as a list. Reproduced (same picture as "3D"); with the comma gone it draws its own.
+  - A correction: the new size is as large as the Mac's emoji only from 24 pt up. Iteration 1 said so of every size; I had measured at 28 pt only.
+  - Measured from Core Text: the Mac draws emoji at 1.25 em up to 16 pt, 1.1 em at 20 pt and 1 em from 24 pt. At 12 to 14 pt the old size is about 95% of the Mac's, the new one about 80%.
+  - Checked off-screen, light and dark: the letters are the same pixels in both columns, and the six earlier live entries are unchanged. Not opened in a window by me.
+  - Not settled: the owner is asked for the old size, the new size, or the Mac's way, which needs a change in how text is drawn. Nothing of that is started.
+- 2026-12-24T00:51Z preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields; Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
+- 2026-12-24T00:51Z Iteration 3 is posted (83c962174, pushed, no workflow run, no native build): a third column with our emoji at the Mac's size, asked for by the coordinator.
+  - Measured in the pictures: in 12 to 14 pt fields the old size is 93 to 96% of the third column's height, the new one 77 to 78%; at 28 pt they are 122% and 100%.
+  - The letters are the same pixels in the old and new columns; in the third they differ by at most 2 of 255. The six earlier live entries are unchanged.
+  - The estimate for the Mac's way is in kit/docs/proposals/emoji-size.md on the branch: decided in the renderer where a line is shaped, about 150 lines and one check, one more patch to carry. Nothing of it is built.
+  - Not settled: the owner is asked for old, new or the Mac's.

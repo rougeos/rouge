@@ -5,7 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
+updated: 2026-12-24T01:23Z
 blocked: Nothing to build here now. The image starts the one piece with the desktop's next pin (os-coordinator, launcher.bst in that same commit; main's pin is still 96c35739, from before the program). The memory on the test PC is measured after it. A second part waits for T808's step 2, which is not on main yet.
 ---
 
@@ -92,3 +92,21 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - The line is `launcher = com.rougeos.Shell.launcher`. kit-react writes it from the program's declaration (`launcherSurface` in kit/apps/shell/package.json), as it does `feed` and `keys`, so nothing is written by hand.
   - A piece file without that line gives a desktop with no launcher: the compositor then leaves Command-Space to the apps.
   - The compositor's half is in the fifth tree; the part itself is on kit/t972-framework and lands after it.
+- 2026-12-23T23:53Z The memory before, on the test PC with its graphics card, read by the OS coordinator with the script of T323 (main's image of fef56bfad, the desktop running for 6.6 hours). In MB, shared memory shared out:
+  - The desktop: 422, the same in three readings; the card holds 162 more.
+  - Compositor 66, menu bar 111, development strip 106, background 103, painter 32, the system service 1.7.
+  - This is the state before the one program and before the compositor's own wallpaper (T810): the three programs are still separate.
+  - About 70 of each of the three goes to the graphics driver, Node and V8, by the OS coordinator's reading, and one program would pay it once.
+  - Without a card, on the build machine, the same state was 492.
+  - Still missing: the same reading after, once the PC runs an image that starts the one program. It comes with the bar's restart time.
+- 2026-12-24T01:13Z Reading on the test PC (OS): the desktop's memory 7 to 8.5 minutes after its start is 450 MB shared out, against 422 for the image before, which had run 6.6 hours. The one program pays: 142 MB where bar and background were 214. The compositor is 128 where it was 66: its C heap holds 63 MB against 7.5, from the start, not growing. The cause is not known; t430-menubar looks for it.
+- 2026-12-24T01:17Z The bar's restart time on the test PC (read by the OS coordinator, image 1.20261223.4324, its process killed three times, 5 s apart), from the kill to its first picture: 428, 500 and 687 ms.
+  - A single crash costs 0.43 s: about 0.08 s until the compositor sees the end, its own wait of 0.1 s, and about 0.2 s of start.
+  - The wait doubles each time (0.1, 0.2, 0.4 s): the three counted as in a row, though the program had run for 5 s in between.
+  - Its place on the screen is held from the 4th ms on, and the bar is right in the picture after the third.
+- 2026-12-24T01:17Z The compositor's 57 MB more of C heap: looking for the cause, no repair yet.
+  - Known from the two readings: all of it is in the C library's main heap (7,664 kB before, 64,856 after); its other private memory is unchanged.
+  - A lead, not proven: since T810 the wallpaper is made in main memory at the first frame (14,400 kB at 2560x1440), given to the card and freed. After such a free the C library keeps later big blocks in its heap and gives less back. That alone does not explain 57 MB.
+  - Running: both commits (96c357391, 829a62914) in turns on a hosted x86_64 runner with software GL, with the wallpaper off and with a fixed threshold as controls, and a list of every big block and who asked for it (gh-51480932650).
+- 2026-12-24T01:23Z On the lab PC (1.20261223.4324), the menu bar's program killed three times: its first frame is back after 428, 500 and 687 ms. Its place on the screen is held from the 4th ms on.
+  - Of it 68 to 88 ms until the compositor has seen the end, 100, 200 and 400 ms of the compositor's own wait, about 0.2 s of start.
