@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:57Z
+updated: 2026-12-24T03:59Z
 parent: T1117
 ---
 
@@ -120,3 +120,7 @@ The way: the numbers are written down once, in place of being measured at every 
   - Main as of today merges without a conflict, and on the merged tree 131 unit tests and 75 tests of the harness pass.
 - 2026-12-24T03:57Z checked: The limits of T1117 for two at once come down: a creation from 20 s to 10 s, a password change from 20 s to 15 s; a sign-in gets one of its own, 8 s
 - 2026-12-24T03:57Z checked: Both outside readings are done and judged, and the accounts tests are green
+- 2026-12-24T03:59Z OS coordinator: on main (0a80d8021). Run 51496666633 is green on every job; I counted 186 passes, 6 recorded, none failed.
+  - On hosted runners half of the new accounts take under 3.7 s, the slowest of 66 took 4.6 s beside heavy writing. A password change takes about 5 s.
+  - The tests' limits went down with it: a new account 7 s (was 10), a password change 8 s (was 10), so that a doubling fails.
+  - Left: the times on the lab PC, which I take after its next update.

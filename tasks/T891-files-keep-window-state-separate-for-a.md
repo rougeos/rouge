@@ -5,7 +5,7 @@ status: in-progress
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:50Z
+updated: 2026-12-24T04:11Z
 blocked: Waiting for both Linux checks and actual installed and trial launches with Kit.
 parent: T117
 ---
@@ -80,3 +80,4 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
 - 2026-12-24T01:08Z blocked: Waiting for both Linux checks and actual installed and trial launches with Kit.
 - 2026-12-24T01:14Z Kit accepted df0a06107 for the next integration branch after the panel correction.
 - 2026-12-24T02:50Z Verified that 48aa40680 in kit/joint-g0 carries the reviewed df0a06107 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.

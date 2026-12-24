@@ -11,6 +11,24 @@
           {
             "what": {
               "kind": "folder",
+              "name": "xdg-config/gtk-3.0/gtk.css",
+              "level": "read"
+            },
+            "from": "image",
+            "asked": false
+          },
+          {
+            "what": {
+              "kind": "folder",
+              "name": "xdg-config/gtk-4.0/gtk.css",
+              "level": "read"
+            },
+            "from": "image",
+            "asked": false
+          },
+          {
+            "what": {
+              "kind": "folder",
               "name": "~/user",
               "level": "write"
             },

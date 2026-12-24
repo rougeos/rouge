@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T02:50Z
+updated: 2026-12-24T04:16Z
 blocked: Awaiting the shared Kit check on both Linux architectures and coordinator landing.
 parent: T659
 ---
@@ -38,3 +38,5 @@ Find the point where progress stops, determine whether the application or the fi
 - 2026-12-24T02:31Z checked: Show that the check now finishes with the problematic ordering and repeat the affected suite. Report times and how many runs completed. Keep the other dialog checks.
 - 2026-12-24T02:31Z blocked: Awaiting the shared Kit check on both Linux architectures and coordinator landing.
 - 2026-12-24T02:50Z Verified that e69a28390 in kit/joint-g0 carries the reviewed f3ea6b0ba change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T04:16Z T1216 isolates late setup events for the two additional static tests. The previous and next real folder watchers retain their normal behavior. The new tests are in the next batch after 51506102329.

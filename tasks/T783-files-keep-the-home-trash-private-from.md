@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T03:24Z
+updated: 2026-12-24T04:11Z
 parent: T723
 ---
 
@@ -38,3 +38,6 @@ Keep payloads and their original locations inaccessible through an app’s gener
   - An older account is moved in a later landing: a complete copy is prepared (without copying data) and swapped in at once, so the account is always wholly in the old form or wholly in the new one.
   - Kit and Apps have the paths. Now: the code of the first landing.
 - 2026-12-24T03:24Z Step 1's code is written in the worktree; unit and root tests of the account service pass in rouge-base. Now: the guest tests (TR1 to TR3, F21) on a TEST image in a VM.
+- 2026-12-24T04:09Z Step 1 committed on base/home-trash, not pushed: diff with the coordinator. In a VM (aarch64 TEST image of a green main run, the branch's service bound over it) TR1, TR2, TR3 and F21 pass; an old account's mounts and modes are the same as under main's service. Unit tests and the root tests of folder.rs and session.rs pass in rouge-base. Not run yet: the workflow (needs the push), x86_64, the request-time rows.
+- 2026-12-24T04:11Z OS coordinator: the first half is read whole and accepted with two small points: a mount left over from another folder is never taken for this person's Trash, and the service's other tests that need root run in the workflow too.
+  - Both outside reviews run now. Then one push for the account tests, and a full run before it lands. No folder changes its layout with this half.

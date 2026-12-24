@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:21Z
+updated: 2026-12-24T04:01Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -195,3 +195,4 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-24T02:34Z T1180. Keep the current Escape behavior in this inline design. Both footers turn off the Cancel shortcut while Quick Look is visible.
   - For the live chooser use the shared panel outside Preview and one parented Window per request. The first Escape dismisses Quick Look through Kit. A later Escape can cancel the request. Avoid a second handler that could close both at once.
 - 2026-12-24T03:21Z For T949 use a fresh Window key for every dialog instance and pass onShown to its presented callback. T948 reproduced a stale frame marking a reused ID visible. Check mayConfirm synchronously in the original handler, including for Replace. Cancel and Escape remain immediate. The new Kit signal measures the window, not a second inline question.
+- 2026-12-24T04:01Z In T1209 a concurrent Save dialog could be inferred as the target for a refused folder visit. Each Open needs its own explicit browser or refusal. Check the desktop fallback at 500 ms separately because a later refusal cannot undo it.

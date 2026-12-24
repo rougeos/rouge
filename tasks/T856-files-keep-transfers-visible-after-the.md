@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:32Z
+updated: 2026-12-24T04:01Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -110,3 +110,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - Keep the last good result visible and preserve conflict and rate semantics when improving that path. The installed handoff still needs T797, Kit and OS.
 - 2026-12-24T03:32Z T1201 review confirmed a 57 ms response with the three mounted React hooks, but 285 to 308 ms forcing the same three groups to update synchronously at 100,000 jobs. No tested alternative was reliably faster without a regression.
   - Measure acknowledgment at the native handoff, including a late stop during admission. Keep one shared subscription and avoid asking closed windows to read all canceled rows.
+- 2026-12-24T04:01Z T1209 found that Open can answer before the visit is checked. Give each queued request its own answer. Name its live browser on acceptance or a repeat visit, and return false for refusal or cancellation. A transfer must never answer for it.

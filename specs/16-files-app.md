@@ -190,7 +190,9 @@ An edit in place can preserve the highlight. Some editors replace the item on sa
 
 **Home volume layout agreed with OS in T783.** The volume holds `files` and `trash` side by side. Home (`~/user`) shows only `files`. A person can still use any ordinary name there, including `trash` and `.Trash-<uid>`.
 
-Files uses the second mount at `/run/rouge/volume/<uid>` for both ends of a move (T1200). The presence of `trash/info` there at session start indicates that the account has Trash. If it is absent, report that Trash is unavailable. Never create a substitute in Home.
+Files uses the second mount at `/home/.volume/<uid>` for both ends of a move (T1200, T1222). Keeping this mount under `/home` also keeps it out of reach of services that cannot see home folders.
+
+Trash is available only when both `trash/files` and `trash/info` are directories on that mount. A session can lack Trash even after the account has migrated. Report it as unavailable in that case. Never create a substitute in Home.
 
 For `~/user/X`, check that `files/X` through that mount refers to the listed item. Write the record in `trash/info` first, with `Path=` relative to Home. Then rename the item from `files/X` into `trash/files` without replacing anything. Use the same mount for Put Back. Never follow a link when resolving the folders. Kit T784 supplies the reversible operations.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-23
-updated: 2026-12-24T03:46Z
+updated: 2026-12-24T03:59Z
 ---
 
 ## Goal
@@ -85,3 +85,5 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
   - One condition: G8's folder check must show on the image that the chosen program gets the session's own folders. If it is red, it is a finding, and the test is not changed.
 - 2026-12-24T03:46Z OS coordinator: a second test of the same run is red for a reason of its own: G8's folder check calls the framework by a name that has changed (openFile, now openFiles). The repair, two lines of that test, is read. Both groups run again in one push, once the full run has ended with nothing else red.
   - The launcher passes on the image: first frame 4 ms after the key. Files' first frame is no faster than before (142 ms against 139), which Kit had expected; they are told.
+- 2026-12-24T03:59Z Base run 51492199995 has ended, 85 minutes. Red only in memory (DL1) and graphics (G8), each explained by its own test. Both images, the product images, lint, accounts, updates and the other integrity groups pass.
+  - Both test fixes are pushed once, with [integrity:memory] [integrity:graphics]: base run 51504923165.
