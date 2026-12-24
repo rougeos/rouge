@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T21:13Z
+updated: 2026-12-24T21:32Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -237,3 +237,15 @@ Lean: 1
   - Before it, on hosted runners: 376 unit tests, 79 cases of the step five times over, and 741 cases of the 14 steps beside it.
   - 86 faults were put in, one at a time, and 85 are caught. The one that is not makes no difference that anybody could see.
   - Main's new rule for an app that shows no token (T1396) met ours in the merge: a window whose app the person has just opened from the shell comes forward, though it is one that comes back. That has its own case.
+- 2026-12-24T21:27Z The repairs after the first outside review are read by the coordinator, the code whole: they are right.
+  - Still to come: the desktop run on 5bfd6b051, and the second outside reader, which waits for T1487.
+- 2026-12-24T21:31Z The desktop run on 5bfd6b051 is read whole by the coordinator (51667960261): every job passes, 6,074 checks on each processor type and none failed, the portal's 415 and the touchpad's 32. Every step of main's last run is there, and the new one, windows_come_back.
+  - The step runs with the processor's painter only: nothing in it depends on how a picture is drawn.
+  - Step 3 is ready to land but for the second outside reader (T1487).
+- 2026-12-24T21:32Z Step 3 is ready to be landed or read again: kit/t426-entries at 5bfd6b051. The desktop check is green on both processor types (run 51667960261, 6,074 checks on each).
+  - All findings of the first review are answered; the table is with the coordinator. The library for the login service adds 2.4 MB to the file and about 2 MB of memory.
+  - Not shown yet: a real sign-in with Shift held, and the first picture's time with a full record. Both need an image with this code.
+  - The second outside reader comes after this. What steps 4 and 5 must know is in the design page.
+- 2026-12-24T21:32Z Step 3 is accepted by the coordinator, with the choice made in the merge: a window that comes back, of an app that the person has just opened from the shell, comes forward. It is their own press.
+  - 86 faults were put in one at a time, and 85 are caught. The last changes nothing that anybody could see.
+  - It lands once the second outside reader has been heard (T1487). Step 4 goes to a new agent after that.

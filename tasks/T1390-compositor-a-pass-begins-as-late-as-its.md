@@ -5,7 +5,7 @@ status: in-progress
 owner: t1390-late-pass
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T21:10Z
+updated: 2026-12-24T21:26Z
 parent: T820
 ---
 
@@ -76,3 +76,7 @@ The ideas come from public documentation and our own measurements; no code of an
 - 2026-12-24T21:03Z Kit coordinator: a first reading on one of the two real machines. No pass ever waited there, as each took too much of the refresh, and a pass took several times as long as with that image's older version. Nothing stayed black and nothing froze.
   - It is not known yet whether that comes from this task or is on main already: the image's version is 17 changes older. Seven builds are compared on the machine next. The fourteenth waits for it, and so does the image's pin of the thirteenth.
 - 2026-12-24T21:10Z Kit coordinator: the reading on the second real machine is in, and it is good there: every pass waits, none was late in a minute of moving and resizing, and the time to the screen is steadier. The first machine's slower passes are not seen on it. Seven builds are compared on the first one next.
+- 2026-12-24T21:24Z Read on both real machines. On one it does what it should: passes wait, and none came too late in a minute.
+  - On the other a pass is slow in some starts and not in others, with every version tried, the one of the image too. That is not this change, and has its own task now (T1507). In a slow start this one simply does not wait, and draws as before.
+  - It stays in the fourteenth build. Still to see: that it waits there in a fast start.
+- 2026-12-24T21:26Z The other machine is read in full. In its fast starts passes wait there too, and one or two in several hundred came too late. What looked like a slow start is the cost of a blur behind a translucent window, and has its own task (T1507): a pass is too long then to wait, and it does not.
