@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T06:40Z
+updated: 2026-12-24T07:44Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -194,3 +194,4 @@ What exists: the launch knows when it was asked and when the first window came, 
   - A second trial is with the base system's coordinator: our own helper is the one that subscribes, follows the unit through two reloads and ends it.
 - 2026-12-24T06:40Z The second trial of a reload, on the lab PC with our own helper: at both reloads the service manager says what its source promised, in that order; the helper kept the unit as running through both, and its end was answered as done.
   - The two sentences that said this was not recorded are corrected on the branch, words only.
+- 2026-12-24T07:44Z Steps 2 and 3 are on main in 99d5dad3a, a0623c6ee and 9c689d262; kit run 51534947132 and desktop run 51534951840, read job by job. The bar's round is with the owner.

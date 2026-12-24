@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:32Z
+updated: 2026-12-24T07:38Z
 parent: T1312
 ---
 
@@ -26,3 +26,6 @@ Apps does the run (T1312).
 ## Log
 
 - 2026-12-24T07:32Z started
+- 2026-12-24T07:38Z The command is written: mac-vm test-delivery RUN_ID, on branch base/arm64-apps.
+  - It fetches the arm64 image and the app repository of one run by their artifact ids, checks their digests, says both commits, and refuses kept downloads of another run.
+  - Its first trial waits for the end of another agent's virtual machine.

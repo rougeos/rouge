@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:39Z
+updated: 2026-12-24T07:51Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -117,3 +117,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - One worker per case. All 15 active Quit requests reached Files, all five idle requests proceeded, and the controlled peer saw release within 33 µs of clear. Real sign-out and windows remain separate.
 - 2026-12-24T06:39Z Replayed on arm64 replacing only the Kit worker with 3f949cfcb. The second request took 102 or 103 ms instead of 898 or 900. The copy that finished in 444 ms appeared after 102 ms. All 15 active Quit probes waited for the question and all five idle ones were accepted.
   - This was a controlled recipient. The last window, actual sign-out and desktop warning remain separate.
+- 2026-12-24T07:51Z Kit T1282 is on main. Keep the installed sign-out test with OS T859. The new work delay applies only after the previous entry has cleared. The open transfer design and the quit question are separate.

@@ -1,11 +1,11 @@
 ---
 id: T1210
 title: Apps daily report for 2026-12-23
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:42Z
+updated: 2026-12-24T07:59Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ Use the report format in reports/README.md and refresh the evidence at the end o
 ## Done when
 
 - [x] Cross-check the day’s main changes, decisions and bottlenecks with the board and the test results.
-- [ ] Refresh the outstanding questions and publish the report on main at the end of the day.
+- [x] Refresh the outstanding questions and publish the report on main at the end of the day.
 
 ## Log
 
@@ -38,3 +38,10 @@ Use the report format in reports/README.md and refresh the evidence at the end o
 - 2026-12-24T07:33Z Shortened the report and checked all 37 questions and 18 decision IDs. The x86_64 installed comparison passed after the first draft. Keep the arm64 rehearsal separate from it.
 - 2026-12-24T07:42Z unblocked: Publishing at the close of the local day.
 - 2026-12-24T07:42Z Checked all 37 pending questions in order and decisions D511 through D528 against the final board reading. Recorded the missed Store update, the simulated simultaneous requests and the limits of the installed x86_64 check. The shared Linux and OS checks are still running.
+- 2026-12-24T07:42Z checked: Refresh the outstanding questions and publish the report on main at the end of the day.
+- 2026-12-24T07:42Z done
+- 2026-12-24T07:59Z Refreshed the report at 23:59 local after the late landing at 6dd6c9db3. Confirmed the 37 inbox items in order and D511 through D528 again. Distinguished the pending x86_64 checks from the 656 app and 65 window passes on arm64. Included the first-frame trial and the two image checks needed for T1315.
+
+## Result
+
+The Apps report for 23 December is on main in 4f5ef3772. It covers the outstanding decisions and distinguishes installed results from simulations and work in review.

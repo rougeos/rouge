@@ -3,8 +3,10 @@
 //! they mean is in os/docs/apps-service.md. The App Store codes against both:
 //! a change here is a change there first.
 
+use crate::framework::TooOld;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
+use std::collections::BTreeSet;
 
 pub const INTERFACE: &str = "com.rougeos.Apps";
 
@@ -28,7 +30,9 @@ macro_rules! reasons {
 
 reasons! {
     NotAllowed, BadRequest, Offline, SourceDown, BadSignature, UnknownSource,
-    SourceOff, UnknownApp, InImage, NoCatalogue, NoRoom, Failed,
+    SourceOff, UnknownApp, InImage, NoCatalogue, NoRoom, Failed, Reserved,
+    AlreadyInstalled, OtherSource, NotInstalled, Changed, Busy, UnknownJob,
+    TooLate, NoRuntime, NoFramework, Interrupted,
 }
 
 /// A call: `{"method": …, "parameters": {…}, "more": true}`. Its parameters
@@ -48,11 +52,40 @@ pub enum Call {
     Look { id: String, source: String },
     Access { id: String },
     Refresh { source: String, more: bool },
+    Change(Ask),
+    Cancel { job: String },
+    Watch { more: bool },
+    Settings,
+    SetUpdates { on: bool },
+    /// The service's own, for `UpdateAll`: no caller can send it.
+    Newer,
 }
 
 impl Call {
     pub fn asks_a_source(&self) -> bool {
-        matches!(self, Call::Look { .. } | Call::Refresh { .. })
+        matches!(self, Call::Look { .. } | Call::Refresh { .. } | Call::Newer)
+    }
+}
+
+/// A call that changes something: what its job is to do. The same call again
+/// is an equal one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Ask {
+    Install { id: String, source: String, commit: String },
+    Update { id: String, installations: Option<BTreeSet<String>> },
+    /// What several apps share. The service's own, part of `All`.
+    Shared,
+    All,
+    Remove { id: String, installations: BTreeSet<String> },
+}
+
+impl Ask {
+    /// The one app that it is about.
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Ask::Install { id, .. } | Ask::Update { id, .. } | Ask::Remove { id, .. } => Some(id),
+            Ask::Shared | Ask::All => None,
+        }
     }
 }
 
@@ -87,6 +120,33 @@ struct AppOfSource {
     source: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OneBuild {
+    id: String,
+    source: String,
+    commit: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Installations {
+    id: String,
+    installations: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OneJob {
+    job: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Switch {
+    on: bool,
+}
+
 /// serde's derived readers also take a struct written as an array.
 fn object<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, BadCall> {
     if !json.trim_start().starts_with('{') {
@@ -111,6 +171,16 @@ pub fn is_app_id(s: &str) -> bool {
             && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || (is_last && b == b'-'))
     };
     s.len() <= 255 && parts.len() >= 3 && parts.iter().enumerate().all(is_part)
+}
+
+/// A build, as `Look` gives it.
+fn is_commit(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// A name that this service made: a job's, or an installation's.
+fn is_ours(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 /// The call, and the name of ours it was made by.
@@ -138,8 +208,29 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "Look" => object::<AppOfSource>(parameters).and_then(|p| Ok(Call::Look { id: id(p.id)?, source: source(p.source)? })),
         "Access" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Access { id: id(p.id)? })),
         "Refresh" => object::<OneSource>(parameters).and_then(|p| Ok(Call::Refresh { source: source(p.source)?, more: frame.more == Some(true) })),
+        "Install" => object::<OneBuild>(parameters).and_then(|p| {
+            let commit = if is_commit(&p.commit) { Ok(p.commit) } else { Err(BadCall::Malformed) };
+            Ok(Call::Change(Ask::Install { id: id(p.id)?, source: source(p.source)?, commit: commit? }))
+        }),
+        "Update" => object::<Installations>(parameters).and_then(|p| Ok(Call::Change(Ask::Update { id: id(p.id)?, installations: p.installations.map(installations).transpose()? }))),
+        "UpdateAll" => object::<Nothing>(parameters).map(|_| Call::Change(Ask::All)),
+        "Remove" => object::<Installations>(parameters)
+            .and_then(|p| Ok(Call::Change(Ask::Remove { id: id(p.id)?, installations: installations(p.installations.ok_or(BadCall::Malformed)?)? }))),
+        "Cancel" => object::<OneJob>(parameters).and_then(|p| if is_ours(&p.job) { Ok(Call::Cancel { job: p.job }) } else { Err(BadCall::Malformed) }),
+        "Watch" => object::<Nothing>(parameters).map(|_| Call::Watch { more: frame.more == Some(true) }),
+        "Settings" => object::<Nothing>(parameters).map(|_| Call::Settings),
+        "SetUpdates" => object::<Switch>(parameters).map(|p| Call::SetUpdates { on: p.on }),
         _ => Err(BadCall::NoSuchMethod),
     }
+}
+
+/// The set of an app's installations, as `List` gave them. An empty one is
+/// none: a guard that says nothing.
+fn installations(all: Vec<String>) -> Result<BTreeSet<String>, BadCall> {
+    if all.is_empty() || !all.iter().all(|i| is_ours(i)) {
+        return Err(BadCall::Malformed);
+    }
+    Ok(all.into_iter().collect())
 }
 
 /// A field, or beside it why there is none: `name`, or `name_missing`.
@@ -173,6 +264,54 @@ pub struct App {
     pub in_image: bool,
     pub running: bool,
     pub update: Or<bool>,
+    /// When the installed build was made. Seconds since 1970, here and below.
+    pub date: Or<u64>,
+    /// Told from any other install of the app.
+    pub installation: Or<String>,
+    pub installed: Or<u64>,
+    /// The app's other branches in the account.
+    pub others: Vec<Other>,
+    /// The builds that are open.
+    pub open: Vec<Open>,
+    /// Whether one of them is not the installed one.
+    pub restart: Or<bool>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Other {
+    pub branch: String,
+    pub source: String,
+    pub installation: Or<String>,
+}
+
+impl Serialize for Other {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("branch", &self.branch)?;
+        m.serialize_entry("source", &self.source)?;
+        or_missing!(m, "installation" => self.installation);
+        m.end()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Open {
+    pub commit: Or<String>,
+    pub version: Or<String>,
+    pub date: Or<u64>,
+    /// How many times it is open.
+    pub count: u64,
+}
+
+impl Serialize for Open {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        or_missing!(m, "commit" => self.commit, "version" => self.version, "date" => self.date);
+        m.serialize_entry("count", &self.count)?;
+        m.end()
+    }
 }
 
 impl Serialize for App {
@@ -187,7 +326,10 @@ impl Serialize for App {
         m.serialize_entry("place", &self.place)?;
         m.serialize_entry("in_image", &self.in_image)?;
         m.serialize_entry("running", &self.running)?;
-        or_missing!(m, "update" => self.update);
+        or_missing!(m, "update" => self.update, "date" => self.date, "installation" => self.installation, "installed" => self.installed);
+        m.serialize_entry("others", &self.others)?;
+        m.serialize_entry("open", &self.open)?;
+        or_missing!(m, "restart" => self.restart);
         m.end()
     }
 }
@@ -388,6 +530,133 @@ pub enum Step {
     Done { changed: bool },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobKind {
+    Install,
+    Update,
+    UpdateAll,
+    Remove,
+}
+
+/// Who asked for a job: the person, by a program of theirs, or the service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum By {
+    Person,
+    Itself,
+}
+
+/// Where a job is. The last three are ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobStep {
+    Waiting,
+    Preparing,
+    Downloading { percent: u32 },
+    Installing,
+    Removing,
+    Done { changed: bool, restart: bool },
+    Failed { error: Reason, too_old: Option<TooOld> },
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Job {
+    pub job: String,
+    pub kind: JobKind,
+    /// The app; `many`, or `shared` for what several apps need.
+    pub id: Or<String>,
+    pub source: Option<String>,
+    pub by: By,
+    pub step: JobStep,
+}
+
+impl Serialize for Job {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("job", &self.job)?;
+        m.serialize_entry("kind", &self.kind)?;
+        or_missing!(m, "id" => self.id);
+        if let Some(source) = &self.source {
+            m.serialize_entry("source", source)?;
+        }
+        m.serialize_entry("by", &self.by)?;
+        let step = match self.step {
+            JobStep::Waiting => "waiting",
+            JobStep::Preparing => "preparing",
+            JobStep::Downloading { .. } => "downloading",
+            JobStep::Installing => "installing",
+            JobStep::Removing => "removing",
+            JobStep::Done { .. } => "done",
+            JobStep::Failed { .. } => "failed",
+            JobStep::Cancelled => "cancelled",
+        };
+        m.serialize_entry("step", step)?;
+        match self.step {
+            JobStep::Downloading { percent } => m.serialize_entry("percent", &percent)?,
+            JobStep::Done { changed, restart } => {
+                m.serialize_entry("changed", &changed)?;
+                m.serialize_entry("restart", &restart)?;
+            }
+            JobStep::Failed { error, too_old } => {
+                m.serialize_entry("error", &error)?;
+                if let Some(too_old) = too_old {
+                    m.serialize_entry("too_old", &too_old)?;
+                }
+            }
+            _ => {}
+        }
+        m.end()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Started {
+    pub job: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Updates {
+    On,
+    Off,
+}
+
+/// Whether the service makes updates by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Setting(pub Or<Updates>);
+
+impl Serialize for Setting {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        or_missing!(m, "updates" => self.0);
+        m.end()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct WatchAnswer {
+    /// The newest first.
+    pub jobs: Vec<Job>,
+    pub updates: Setting,
+}
+
+impl Serialize for WatchAnswer {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("jobs", &self.jobs)?;
+        or_missing!(m, "updates" => self.updates.0);
+        m.end()
+    }
+}
+
+/// An answer that says only that it is done.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Empty {}
+
 #[derive(Serialize)]
 struct Answer<'a, T> {
     parameters: &'a T,
@@ -472,6 +741,37 @@ mod tests {
     }
 
     #[test]
+    fn what_changes_an_app_is_held_to_its_form() {
+        let commit = "0f".repeat(32);
+        let call = |method: &str, parameters: &str| p(&format!(r#"{{"method":"com.rougeos.Apps.{method}","parameters":{parameters}}}"#));
+        let set = |all: &[&str]| all.iter().map(|i| i.to_string()).collect::<BTreeSet<_>>();
+        assert_eq!(
+            call("Install", &format!(r#"{{"id":"a.b.C","source":"s","commit":"{commit}"}}"#)),
+            Ok(Call::Change(Ask::Install { id: "a.b.C".into(), source: "s".into(), commit: commit.clone() }))
+        );
+        assert_eq!(call("Update", r#"{"id":"a.b.C"}"#), Ok(Call::Change(Ask::Update { id: "a.b.C".into(), installations: None })));
+        // A set: the order means nothing, so it is the same call.
+        for order in [r#"["1-a","2-b"]"#, r#"["2-b","1-a","1-a"]"#] {
+            let parameters = format!(r#"{{"id":"a.b.C","installations":{order}}}"#);
+            assert_eq!(call("Remove", &parameters), Ok(Call::Change(Ask::Remove { id: "a.b.C".into(), installations: set(&["1-a", "2-b"]) })));
+            assert_eq!(call("Update", &parameters), Ok(Call::Change(Ask::Update { id: "a.b.C".into(), installations: Some(set(&["1-a", "2-b"])) })));
+        }
+        for (method, bad) in [
+            ("Install", r#"{"id":"a.b.C","source":"s"}"#.to_string()),
+            ("Install", format!(r#"{{"id":"a.b.C","source":"s","commit":"{}"}}"#, &commit[1..])),
+            ("Install", format!(r#"{{"id":"a.b.C","source":"s","commit":"{}"}}"#, commit.to_uppercase())),
+            ("Remove", r#"{"id":"a.b.C"}"#.into()),
+            ("Remove", r#"{"id":"a.b.C","installations":[]}"#.into()),
+            ("Update", r#"{"id":"a.b.C","installations":[]}"#.into()),
+            ("Remove", r#"{"id":"a.b.C","installations":["../x"]}"#.into()),
+            ("Cancel", r#"{"job":""}"#.into()),
+            ("SetUpdates", r#"{"on":"yes"}"#.into()),
+        ] {
+            assert_eq!(call(method, &bad), Err(BadCall::Malformed), "{method} {bad}");
+        }
+    }
+
+    #[test]
     fn it_answers_its_name() {
         assert_eq!(parse(br#"{"method":"com.rougeos.Apps.List"}"#), (INTERFACE, Ok(Call::List)));
         let (asked, bad) = parse(br#"{"method":"com.rougeos.Apps.Look"}"#);
@@ -481,7 +781,7 @@ mod tests {
 
     #[test]
     fn a_method_it_does_not_have() {
-        for method in ["Install", "list", ""] {
+        for method in ["Newer", "Erase", "list", ""] {
             assert_eq!(p(&format!(r#"{{"method":"com.rougeos.Apps.{method}"}}"#)), Err(BadCall::NoSuchMethod), "{method}");
         }
     }
@@ -531,13 +831,21 @@ mod tests {
             in_image: false,
             running: true,
             update: Err("never-asked"),
+            date: Ok(9),
+            installation: Ok("1f-2".into()),
+            installed: Ok(8),
+            others: vec![Other { branch: "beta".into(), source: "flathub".into(), installation: Ok("1f-3".into()) }],
+            open: vec![Open { commit: Ok("b".into()), version: Err("not-known"), date: Ok(7), count: 2 }],
+            restart: Ok(true),
         };
         let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched") };
         assert_eq!(
             text(answer(&ListAnswer { apps: vec![app], image_apps: "known", shared_disk: Ok(7), sources: vec![source] }, false).unwrap()),
             concat!(
                 r#"{"parameters":{"apps":[{"id":"org.example.Editor","name":"Editor","version_missing":"not-given","source":"flathub","commit":"c","#,
-                r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked"}],"image_apps":"known","shared_disk":7,"#,
+                r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked","date":9,"installation":"1f-2","installed":8,"#,
+                r#""others":[{"branch":"beta","source":"flathub","installation":"1f-3"}],"open":[{"commit":"b","version_missing":"not-known","date":7,"count":2}],"#,
+                r#""restart":true}],"image_apps":"known","shared_disk":7,"#,
                 r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched"}]}}"#
             )
         );
@@ -585,6 +893,19 @@ mod tests {
         assert_eq!(text(answer(&Step::Fetching { percent: 12 }, true).unwrap()), r#"{"parameters":{"step":"fetching","percent":12},"continues":true}"#);
         assert_eq!(text(answer(&Step::Done { changed: true }, false).unwrap()), r#"{"parameters":{"step":"done","changed":true}}"#);
         assert_eq!(text(error(INTERFACE, Reason::SourceDown)), r#"{"error":"com.rougeos.Apps.SourceDown","parameters":{}}"#);
+        let job = |step| Job { job: "17".into(), kind: JobKind::Install, id: Ok("a.b.C".into()), source: Some("s".into()), by: By::Person, step };
+        let shared = Job { kind: JobKind::UpdateAll, id: Err("many"), source: None, by: By::Itself, ..job(JobStep::Done { changed: true, restart: false }) };
+        let jobs = vec![job(JobStep::Downloading { percent: 41 }), job(JobStep::Failed { error: Reason::NoFramework, too_old: Some(TooOld::App) }), shared];
+        assert_eq!(
+            text(answer(&WatchAnswer { jobs, updates: Setting(Ok(Updates::On)) }, true).unwrap()),
+            concat!(
+                r#"{"parameters":{"jobs":[{"job":"17","kind":"install","id":"a.b.C","source":"s","by":"person","step":"downloading","percent":41},"#,
+                r#"{"job":"17","kind":"install","id":"a.b.C","source":"s","by":"person","step":"failed","error":"NoFramework","too_old":"app"},"#,
+                r#"{"job":"17","kind":"update_all","id_missing":"many","by":"itself","step":"done","changed":true,"restart":false}],"updates":"on"},"continues":true}"#
+            )
+        );
+        assert_eq!(text(answer(&Setting(Err("not-readable")), false).unwrap()), r#"{"parameters":{"updates_missing":"not-readable"}}"#);
+        assert_eq!(text(answer(&Empty {}, false).unwrap()), r#"{"parameters":{}}"#);
         assert_eq!(serde_json::to_string(&Can::OtherSource).unwrap(), r#""OtherSource""#);
     }
 
@@ -680,7 +1001,26 @@ mod tests {
             in_image: false,
             running: false,
             update: if is_given { Ok(true) } else { Err("not-known") },
+            date: if is_given { Ok(1) } else { Err("not-given") },
+            installation: if is_given { Ok("1-1".into()) } else { Err("not-recorded") },
+            installed: if is_given { Ok(1) } else { Err("not-recorded") },
+            others: vec![],
+            open: vec![],
+            restart: if is_given { Ok(false) } else { Err("not-known") },
         };
+        let other = |is_given: bool| Other { branch: "beta".into(), source: "s".into(), installation: if is_given { Ok("1-1".into()) } else { Err("not-recorded") } };
+        let open = |is_given: bool| {
+            let given = |text: &str| if is_given { Ok(text.to_string()) } else { Err("not-known") };
+            Open { commit: given("c"), version: given("1"), date: if is_given { Ok(1) } else { Err("not-known") }, count: 1 }
+        };
+        let job = |id: Or<String>, source: Option<String>, step| Job { job: "1".into(), kind: JobKind::Update, id, source, by: By::Itself, step };
+        let jobs = [
+            job(Ok("a".into()), Some("s".into()), JobStep::Downloading { percent: 1 }),
+            job(Err("shared"), None, JobStep::Done { changed: true, restart: false }),
+            job(Err("many"), None, JobStep::Failed { error: Reason::NoFramework, too_old: Some(TooOld::Framework) }),
+        ];
+        let setting = |is_given: bool| Setting(if is_given { Ok(Updates::On) } else { Err("not-readable") });
+        let watch = |is_given: bool| WatchAnswer { jobs: vec![], updates: setting(is_given) };
         let catalogue = || Catalogue { path: "/p".into(), asked: 1 };
         let source = |is_given: bool| SourceState {
             name: "s".into(),
@@ -739,15 +1079,47 @@ mod tests {
         code.insert("Look>".into(), seen(&[json(&look(true)), json(&look(false))]));
         code.insert("Access>".into(), seen(&[json(&access(true)), json(&access(false))]));
         code.insert("Refresh>".into(), seen(&steps.map(|s| json(&s))));
-        for (call, parameters) in [("List", &[][..]), ("Look", &["id", "source"]), ("Access", &["id"]), ("Refresh", &["source"])] {
-            code.insert(format!("{call}<"), parameters.iter().map(|p| (p.to_string(), false)).collect());
+        code.insert("Other".into(), seen(&[json(&other(true)), json(&other(false))]));
+        code.insert("Open".into(), seen(&[json(&open(true)), json(&open(false))]));
+        code.insert("Job".into(), seen(&jobs.map(|j| json(&j))));
+        code.insert("Watch>".into(), seen(&[json(&watch(true)), json(&watch(false))]));
+        for method in ["Settings>", "SetUpdates>"] {
+            code.insert(method.into(), seen(&[json(&setting(true)), json(&setting(false))]));
+        }
+        for method in ["Install>", "Update>", "UpdateAll>", "Remove>"] {
+            code.insert(method.into(), seen(&[json(&Started { job: "1".into() })]));
+        }
+        code.insert("Cancel>".into(), seen(&[json(&Empty {})]));
+        let calls: [(&str, &[&str]); 12] = [
+            ("List", &[]),
+            ("Look", &["id", "source"]),
+            ("Access", &["id"]),
+            ("Refresh", &["source"]),
+            ("Install", &["id", "source", "commit"]),
+            ("Update", &["id", "installations?"]),
+            ("UpdateAll", &[]),
+            ("Remove", &["id", "installations"]),
+            ("Cancel", &["job"]),
+            ("Watch", &[]),
+            ("Settings", &[]),
+            ("SetUpdates", &["on"]),
+        ];
+        for (call, parameters) in calls {
+            code.insert(format!("{call}<"), parameters.iter().map(|p| (p.trim_end_matches('?').to_string(), p.ends_with('?'))).collect());
         }
         assert_eq!(code, file);
 
         // Each call of the file is taken with exactly its parameters.
         for (call, parameters) in file.iter().filter_map(|(n, f)| Some((n.strip_suffix('<')?, f))) {
             let with = |leave: Option<&str>| {
-                let given: Vec<String> = parameters.keys().filter(|k| Some(k.as_str()) != leave).map(|k| format!(r#""{k}":"org.example.App""#)).collect();
+                let value = |k: &str| match k {
+                    "commit" => format!(r#""{}""#, "0f".repeat(32)),
+                    "installations" => r#"["1f-2"]"#.into(),
+                    "job" => r#""1f-2""#.into(),
+                    "on" => "true".into(),
+                    _ => r#""org.example.App""#.to_string(),
+                };
+                let given: Vec<String> = parameters.keys().filter(|k| Some(k.as_str()) != leave).map(|k| format!(r#""{k}":{}"#, value(k))).collect();
                 p(&format!(r#"{{"method":"{INTERFACE}.{call}","parameters":{{{}}}}}"#, given.join(",")))
             };
             let name = match with(None).unwrap_or_else(|e| panic!("{call}: {e:?}")) {
@@ -755,10 +1127,19 @@ mod tests {
                 Call::Look { .. } => "Look",
                 Call::Access { .. } => "Access",
                 Call::Refresh { .. } => "Refresh",
+                Call::Change(Ask::Install { .. }) => "Install",
+                Call::Change(Ask::Update { .. }) => "Update",
+                Call::Change(Ask::All) => "UpdateAll",
+                Call::Change(Ask::Remove { .. }) => "Remove",
+                Call::Cancel { .. } => "Cancel",
+                Call::Watch { .. } => "Watch",
+                Call::Settings => "Settings",
+                Call::SetUpdates { .. } => "SetUpdates",
+                Call::Change(Ask::Shared) | Call::Newer => "not a caller's",
             };
             assert_eq!(name, call);
-            for leave in parameters.keys() {
-                assert_eq!(with(Some(leave)), Err(BadCall::Malformed), "{call} without {leave}");
+            for (leave, can_be_left) in parameters {
+                assert_eq!(with(Some(leave)).is_ok(), *can_be_left, "{call} without {leave}");
             }
         }
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T07:28Z
+updated: 2026-12-24T07:39Z
 ---
 
 ## Goal
@@ -287,3 +287,6 @@ Nothing stays on the laptop.
   - Re-measured on bare-metal M1 little cores (taskset -c 0-3, 10,000 blocks, all sections on): median 55.79 us, p99 57.83 us, max 69.71 us vs 5,333 us block length (1.31%), 0 violations.
   - Verified G1 dual-snd-aloop harness on updated release binary (60 s soak + 200 random SIGSTOP pauses): 9/9 PASS + contract checks A-D PASS, 0 underruns, 0 missing blocks, 0 stale blocks, max_abs=67909395 <= 67909395 across 10,643,968 samples.
   - Handed b79609535 to os-coordinator for diff review and dual outside readings.
+- 2026-12-24T07:39Z Both outside readings of the speaker filters (b79609535) are in and judged. No way past the ceiling, no unstable filter, no wrong formula.
+  - Eight changes go back to the Mac coordinator in one round: very small numbers, tighter limits for the equalizer, four more refusals when a profile is loaded, a whole block of silence when a value is not finite, the checked block as the only thing that can be written, an end with an error when a drop fails, and corrected text.
+  - After that the G1 gate again, then the merge. No shipped profile uses the filters.

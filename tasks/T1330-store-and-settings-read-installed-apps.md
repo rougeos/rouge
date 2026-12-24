@@ -1,0 +1,37 @@
+---
+id: T1330
+title: Store and Settings — Read installed apps and listen for updates on the new image
+status: in-progress
+owner: Store and Settings agent
+area: apps
+created: 2026-12-24
+updated: 2026-12-24T08:15Z
+blocked: Awaiting an image with T516 and a disposable test session. Both installed targets are open.
+parent: T1274
+---
+
+## Goal
+
+OS has landed the app service in 2efe2b965. Turn the T1274 rehearsal into a small read-only check of the Store inventory, Store jobs and Settings automatic updates. Use the service and controllers that are going into the combined Kit build. Keep the original T931 probe for the previous image.
+
+The check is for the disposable test account only. Never start a job, change a setting, select a real app or reveal app names, identifiers, account details or service replies.
+
+## Done when
+
+- [x] Prepare a bounded offline bundle and a single run command for the image operator. Limit the client to List and Watch. Check it against the OS examples, a quiet account, changed readings, interrupted connections and service absence. Verify that failures and timeouts cannot pass.
+- [ ] Review the exact combined sources and the allowed calls before the first installed check. Report each tested image and architecture, observed coverage and limits. Coordinate the test account with OS. Keep app windows, settings writes and installs separate.
+
+## Log
+
+- 2026-12-24T08:06Z started
+- 2026-12-24T08:07Z Pinned the combined Store and Settings at 70df137b5, including the corrected Kit T1254 at 5710bff08. Recorded service replies come from OS 2efe2b965.
+  - The check will use one List with no selection and one followed Watch per app. A second snapshot on each stream checks the heartbeat on a quiet account.
+- 2026-12-24T08:10Z The first bundled replay passed four positive and sixteen negative cases using only isolated sockets. All 54 connections closed. A missing second Watch timed out after the real 30-second wait.
+  - Thirty-three controls rejected other methods, arguments, additional calls or invalid frames before a send. No installed account or image has been used.
+- 2026-12-24T08:11Z Final offline bundle on the combined revision passed five matches and seventeen deliberate failures. All sixty fixture connections closed. The actual ten-second List and thirty-second Watch timeout paths both returned nonzero.
+  - One account app with an image copy and a separate image app counted as two. Three snapshots ended with zero jobs and updates on in both consumers.
+  - The operator command, checksum, source pins and results are ready for coordinator review. Neither installed architecture has been exercised.
+- 2026-12-24T08:11Z checked: Prepare a bounded offline bundle and a single run command for the image operator. Limit the client to List and Watch. Check it against the OS examples, a quiet account, changed readings, interrupted connections and service absence. Verify that failures and timeouts cannot pass.
+- 2026-12-24T08:15Z I reviewed the source pins and the checks at both the method and socket. The rebuild matched byte for byte. Repeated five matches and 17 expected failures, including silent List and Watch. All 60 sockets closed and 33 invalid calls were blocked.
+  - Requested a disposable session with OS for the first image that includes 2efe2b965. This checks the app controllers outside an app sandbox. T931 stays available for the prior service.
+- 2026-12-24T08:15Z blocked: Awaiting an image with T516 and a disposable test session. Both installed targets are open.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:13Z
+updated: 2026-12-24T07:26Z
 ---
 
 ## Goal
@@ -67,3 +67,8 @@ Waits for T613 to land. A short note of the design comes before the code:
   - Three tests that could pass without proving their point are mended. The TypeScript half is checked on the Mac; the helper is compiled and checked on a hosted runner now.
 - 2026-12-23T17:13Z The repairs hold on a hosted runner (gh-51390151544, arm64): 76 unit tests, and the 55 checks of the apps family twice. With each repair in the helper taken out, its own check fails.
   - The head, cc91fa6ff, is with the coordinator for a joint tree. Still open: x86_64, a full run, and an icon in a window on the image. Our own drawings in the image wait for the owner's answer on the icon set (T224).
+- 2026-12-24T07:26Z On the image, seen by the OS coordinator on the test PC (x86_64, desktop b6fe0bf4), 2026-12-24.
+  - The icons probe passes with the image's own library: a generated SVG came as 16 x 16 pixels, sorting kept the same objects, and no row was left after the exit. The day before it had stopped at a missing prerequisite.
+  - The launcher shows the icons of the installed apps, Flatpak's among them (T1284, where opening them is the fault).
+  - That answers 'an icon in a window on the image', which was open here.
+  - Still open: our own drawings in the image, which wait for the owner's answer on the icon set (T224; round 8 is shown).

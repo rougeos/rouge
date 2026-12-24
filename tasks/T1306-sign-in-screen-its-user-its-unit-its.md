@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:37Z
+updated: 2026-12-24T07:52Z
 parent: T1276
 ---
 
@@ -37,3 +37,5 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
   - One helper that stays and takes one sign-in at a time. Limits: 10 s from the folder being open to ready, 3 s from the switch to the first shown frame; past either it ends the session, brings the greeter to the front and says which step failed.
   - Terminals: one of a small fixed set from 8 on, brought forward through logind by the session's id. The greeter stays on 1, and restarts with pauses that grow to 10 s.
 - 2026-12-24T07:37Z The compositor's folder for the windows' places (T426 step 1, StateDirectory= in its unit) is made by the leader once the leader starts the compositor: private to the person, in the account's state folder.
+- 2026-12-24T07:48Z Simpler form chosen for the leader (T1317), if a trial on the test PC holds: the session's own system unit runs the compositor itself, with no program of ours in between. The compositor is then the session's leader; it opens the connection to the account service, and gets the permission to open as a file from systemd at the first start only. The sign-in screen is the same unit with another user.
+- 2026-12-24T07:52Z The trial of two compositors changing places (T1276, step 0) ran on the test PC. The change is clean once both are ready. It waits for a change in the compositor: it sets up the screen only when it first comes to the front. Whoever ends a session has to bring the sign-in screen forward, since nothing switches back by itself.

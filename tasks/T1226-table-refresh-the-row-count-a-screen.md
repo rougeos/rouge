@@ -1,11 +1,11 @@
 ---
 id: T1226
 title: Table — Refresh the row count a screen reader reports after changing folders
-status: in-progress
+status: done
 owner: t1213-reader-words
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T07:00Z
+updated: 2026-12-24T07:44Z
 parent: T1224
 ---
 
@@ -18,7 +18,7 @@ See Apps T1224 and hosted arm64 gh-51510205509 on 02425fd8d. The earlier header 
 ## Done when
 
 - [x] Reproduce the difference between Orca and public table state, check both shrinking and growing in place, and locate the cause. Distinguish a missing notification from a reader issue.
-- [ ] Check the corrected behavior with a real reader using text output only. Keep the correct static row count and first folder activation. Coordinate the Files replay with Apps.
+- [x] Check the corrected behavior with a real reader using text output only. Keep the correct static row count and first folder activation. Coordinate the Files replay with Apps.
 
 ## Log
 
@@ -52,3 +52,9 @@ See Apps T1224 and hosted arm64 gh-51510205509 on 02425fd8d. The earlier header 
   - A new identity for the table at each change would cure it and could lose the focus and the scroll position: not done.
   - Telling Orca's project is the owner's call.
 - 2026-12-24T07:00Z kit-coordinator accepted 37eb9ea8f with the two patches (#9611): the table keeps its identity, no timer. The focus case stays a known Orca limit, which the coordinator writes down. Nothing left with t1213-reader-words; its listeners are ended.
+- 2026-12-24T07:44Z checked: Check the corrected behavior with a real reader using text output only. Keep the correct static row count and first folder activation. Coordinate the Files replay with Apps.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 1106105a0; kit run 51534947132 and desktop run 51534951840, read job by job. One limit of the reader itself is written down in 48efe73e1.
