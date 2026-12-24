@@ -66,7 +66,7 @@ fn a_plus_stays_centered_at_its_own_width() {
         (14.0, "M2.5 7L11.5 7 M7 2.5L7 11.5"),
         (12.0, "M1.5 6L10.5 6 M6 1.5L6 10.5"),
     ] {
-        let own = f64::from(STROKE) * f64::from(size) / 24.0;
+        let own = f64::from(STROKE) * (f64::from(size) / 24.0);
         assert_eq!(outline(PLUS, size), Some(vec![Layer { stroke: Some(own), path: path.into() }]), "{size} px");
     }
 }
@@ -90,7 +90,7 @@ fn stems_have_their_edges_on_whole_pixels() {
 fn only_the_run_on_the_center_line_keeps_its_own_width() {
     // The door's lintel is on the center line, and its two sides are in the same subpath.
     let house = outline(HOUSE, 16.0).unwrap();
-    assert_eq!(house.iter().map(|l| l.stroke.unwrap()).collect::<Vec<_>>(), [1.0, 1.75 * 16.0 / 24.0]);
+    assert_eq!(house.iter().map(|l| l.stroke.unwrap()).collect::<Vec<_>>(), [1.0, 1.75 * (16.0 / 24.0)]);
     let [lintel] = &points(&house[1])[..] else { panic!("{:?}", house[1]) };
     assert!(lintel.iter().all(|p| p[1] == 8.0), "{lintel:?}");
 }

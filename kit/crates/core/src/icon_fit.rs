@@ -17,6 +17,8 @@
 //! stroke only thins it. Nothing here knows a renderer or a scale: the backend asks for a fit
 //! where it draws an icon at its own size at scale 1.
 
+use std::fmt::Write;
+
 use crate::props::Glyph;
 
 /// Past this many pixels a glyph is an illustration, with strokes many pixels wide.
@@ -267,7 +269,6 @@ fn layers(pieces: &[(Subpath, f64)], is_filled: bool) -> Vec<Layer> {
     let mut widths: Vec<f64> = pieces.iter().map(|p| p.1).collect();
     widths.sort_by(f64::total_cmp);
     widths.dedup();
-    let round = |v: f64| js_round(v * 1000.0) / 1000.0 + 0.0;
     widths
         .into_iter()
         .map(|width| {
@@ -279,7 +280,9 @@ fn layers(pieces: &[(Subpath, f64)], is_filled: bool) -> Vec<Layer> {
                         0 => " M",
                         _ => "L",
                     };
-                    path += &format!("{} {}", round(p[0]), round(p[1]));
+                    number(&mut path, p[0]);
+                    path.push(' ');
+                    number(&mut path, p[1]);
                 }
                 if s.is_closed {
                     path.push('Z');
@@ -290,150 +293,150 @@ fn layers(pieces: &[(Subpath, f64)], is_filled: bool) -> Vec<Layer> {
         .collect()
 }
 
+/// A coordinate to a thousandth of a pixel.
+fn number(path: &mut String, v: f64) {
+    let thousandths = js_round(v * 1000.0) as i64;
+    if thousandths < 0 {
+        path.push('-');
+    }
+    let v = thousandths.unsigned_abs();
+    let _ = write!(path, "{}", v / 1000);
+    if v % 1000 != 0 {
+        let _ = write!(path, ".{:03}", v % 1000);
+        path.truncate(path.trim_end_matches('0').len());
+    }
+}
+
 // ----- whether a drawing mirrors itself -----
 
 /// Whether the drawing's pixels mirror each other left to right, and top to bottom: every pixel's
 /// coverage within one sample of its mirror's. The pixels decide, not the path: a symmetric
-/// glyph's two halves are often drawn with different commands.
+/// glyph's two halves are often drawn with different commands. Read two rows at a time, from the
+/// outside in, and no further than the answer: most glyphs mirror neither way.
 fn mirrored(subpaths: &[Subpath], size: usize, width: f64) -> [bool; 2] {
-    let covered = coverage(subpaths, size, width);
-    let same = |other: fn(usize, usize, usize) -> usize| {
-        (0..size * size).all(|i| covered[i].abs_diff(covered[other(i % size, i / size, size)]) <= 1)
-    };
-    [same(|x, y, n| y * n + n - 1 - x), same(|x, y, n| (n - 1 - y) * n + x)]
+    let ink = Ink::new(subpaths, size, width);
+    let same = |a: &mut dyn Iterator<Item = (u32, u32)>| a.all(|(a, b)| a.abs_diff(b) <= 1);
+    let mut is_mirrored = [true; 2];
+    for y in 0..size.div_ceil(2) {
+        let rows = [ink.row(y), ink.row(size - 1 - y)];
+        for row in &rows {
+            is_mirrored[0] = is_mirrored[0] && same(&mut row.iter().copied().zip(row.iter().rev().copied()));
+        }
+        is_mirrored[1] = is_mirrored[1] && same(&mut rows[0].iter().copied().zip(rows[1].iter().copied()));
+        if is_mirrored == [false; 2] {
+            break;
+        }
+    }
+    is_mirrored
 }
 
-/// How many of each pixel's samples the drawing covers, row by row.
-fn coverage(subpaths: &[Subpath], size: usize, width: f64) -> Vec<u32> {
-    let mut hits = Samples::new(size);
-    if width == 0.0 {
-        fill(subpaths, &mut hits);
-    } else {
+/// A drawing, asked for its pixels' coverage a row at a time.
+struct Ink {
+    size: usize,
+    /// Half the stroke's width; 0 for a filled drawing.
+    radius: f64,
+    segments: Vec<(Point, Point)>,
+}
+
+impl Ink {
+    fn new(subpaths: &[Subpath], size: usize, width: f64) -> Self {
+        let mut segments = Vec::new();
         for s in subpaths {
-            if let [only] = s.points[..] {
-                stroke_segment(only, only, width / 2.0, &mut hits);
+            segments.extend(s.segments());
+            // A fill closes every subpath, and a stroke draws a lone point as a dot.
+            let is_open = !s.is_closed && (width == 0.0 || s.points.len() == 1);
+            if let (true, [first, ..], [.., last]) = (is_open, &s.points[..], &s.points[..]) {
+                segments.push((*last, *first));
             }
-            for (a, b) in s.segments() {
-                stroke_segment(a, b, width / 2.0, &mut hits);
-            }
         }
-    }
-    hits.per_pixel(size)
-}
-
-/// A bit a sample, a whole number of words a row.
-struct Samples {
-    side: usize,
-    words: usize,
-    bits: Vec<u64>,
-}
-
-impl Samples {
-    fn new(size: usize) -> Self {
-        let side = size * SAMPLES;
-        let words = side.div_ceil(64);
-        Self { side, words, bits: vec![0; words * side] }
+        Self { size, radius: width / 2.0, segments }
     }
 
-    /// Covers `from` to `to`, both included, of a row; what lies outside the drawing is dropped.
-    fn cover(&mut self, row: usize, from: f64, to: f64) {
-        let (from, to) = (from.max(0.0), to.min(self.side as f64 - 1.0));
-        if from > to {
-            return;
-        }
-        let (from, to) = (from as usize, to as usize);
-        for word in from / 64..=to / 64 {
-            let low = if word == from / 64 { from % 64 } else { 0 };
-            let high = if word == to / 64 { to % 64 } else { 63 };
-            self.bits[row * self.words + word] |= (u64::MAX >> (63 - (high - low))) << low;
-        }
-    }
-
-    fn per_pixel(&self, size: usize) -> Vec<u32> {
-        let mut out = vec![0; size * size];
-        for row in 0..self.side {
-            for x in 0..size {
+    /// How many of its samples each pixel of a row has covered.
+    fn row(&self, y: usize) -> Vec<u32> {
+        let side = self.size * SAMPLES;
+        let mut covered = vec![0; self.size];
+        let mut bits = vec![0u64; side.div_ceil(64)];
+        for sample in 0..SAMPLES {
+            bits.fill(0);
+            // The samples from `from` to `to`, in pixels; one that lies on an end counts.
+            let cover = |from: f64, to: f64| {
+                let first = (from * SAMPLES as f64 - 0.5 - 1e-9).ceil().max(0.0) as usize;
+                let last = (to * SAMPLES as f64 - 0.5 + 1e-9).floor().min(side as f64 - 1.0);
+                if last >= first as f64 {
+                    set(&mut bits, first, last as usize);
+                }
+            };
+            let y = y as f64 + (sample as f64 + 0.5) / SAMPLES as f64;
+            if self.radius > 0.0 { self.stroked(y, cover) } else { self.filled(y, cover) }
+            for (x, covered) in covered.iter_mut().enumerate() {
                 let at = x * SAMPLES;
-                let bits = (self.bits[row * self.words + at / 64] >> (at % 64)) & ((1 << SAMPLES) - 1);
-                out[row / SAMPLES * size + x] += bits.count_ones();
+                *covered += (bits[at / 64] >> (at % 64) & ((1 << SAMPLES) - 1)).count_ones();
             }
         }
-        out
+        covered
     }
-}
 
-/// The samples within `radius` of the line from `a` to `b`: on each row, one run of them.
-fn stroke_segment(a: Point, b: Point, radius: f64, hits: &mut Samples) {
-    let scale = SAMPLES as f64;
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let length = dx * dx + dy * dy;
-    let is_hit = |column: f64, y: f64| {
-        let x = (column + 0.5) / scale;
-        let t = if length > 0.0 { (((x - a[0]) * dx + (y - a[1]) * dy) / length).clamp(0.0, 1.0) } else { 0.0 };
-        let (ex, ey) = (a[0] + t * dx - x, a[1] + t * dy - y);
-        ex * ex + ey * ey <= radius * radius
-    };
-    let side = if length > 0.0 { radius / length.sqrt() } else { 0.0 };
-    let (nx, ny) = (-dy * side, dx * side);
-    let corners = [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
-    let first = ((a[1].min(b[1]) - radius) * scale).floor().max(0.0) as usize;
-    let last = ((a[1].max(b[1]) + radius) * scale).ceil().clamp(0.0, hits.side as f64 - 1.0) as usize;
-    for row in first..=last {
-        let y = (row as f64 + 0.5) / scale;
-        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-        let mut reach = |x: f64| (low, high) = (low.min(x), high.max(x));
-        for end in [a, b] {
-            let half = radius * radius - (y - end[1]) * (y - end[1]);
-            if half >= 0.0 {
-                reach(end[0] - half.sqrt());
-                reach(end[0] + half.sqrt());
+    /// Where the height `y` is within the radius of each segment: one run a segment.
+    fn stroked(&self, y: f64, mut cover: impl FnMut(f64, f64)) {
+        let r = self.radius;
+        for &(a, b) in &self.segments {
+            if y < a[1].min(b[1]) - r || y > a[1].max(b[1]) + r {
+                continue;
             }
-        }
-        for k in 0..4 {
-            let (p, q) = (corners[k], corners[(k + 1) % 4]);
-            if (p[1] <= y) != (q[1] <= y) {
-                reach(p[0] + (y - p[1]) * (q[0] - p[0]) / (q[1] - p[1]));
-            }
-        }
-        if low > high {
-            continue;
-        }
-        // The run's ends to the sample: rounding may put an end on either side of one.
-        let (mut from, mut to) = ((low * scale - 0.5).ceil() - 1.0, (high * scale - 0.5).floor() + 1.0);
-        while from <= to && !is_hit(from, y) {
-            from += 1.0;
-        }
-        while to >= from && !is_hit(to, y) {
-            to -= 1.0;
-        }
-        hits.cover(row, from, to);
-    }
-}
-
-/// The samples inside the subpaths, by non-zero winding.
-fn fill(subpaths: &[Subpath], hits: &mut Samples) {
-    let scale = SAMPLES as f64;
-    let mut crossings: Vec<(f64, i32)> = Vec::new();
-    for row in 0..hits.side {
-        let y = (row as f64 + 0.5) / scale;
-        crossings.clear();
-        for s in subpaths {
-            let n = s.points.len();
-            for k in 0..n {
-                let (a, b) = (s.points[k], s.points[(k + 1) % n]);
-                if (a[1] <= y) != (b[1] <= y) {
-                    crossings.push((a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]), if b[1] > a[1] { 1 } else { -1 }));
+            let (mut from, mut to) = (f64::INFINITY, f64::NEG_INFINITY);
+            let mut reach = |x: f64| {
+                from = from.min(x);
+                to = to.max(x);
+            };
+            for end in [a, b] {
+                let half = r * r - (y - end[1]) * (y - end[1]);
+                if half >= 0.0 {
+                    reach(end[0] - half.sqrt());
+                    reach(end[0] + half.sqrt());
                 }
             }
+            // The two long edges, beside the segment, and the points on them nearest the row.
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let length = dx.hypot(dy);
+            if length > 0.0 {
+                let (nx, ny) = (-dy / length * r, dx / length * r);
+                for way in [1.0, -1.0] {
+                    let along = (y - a[1] - way * ny) / dy;
+                    if (0.0..=1.0).contains(&along) {
+                        reach(a[0] + way * nx + along * dx);
+                    }
+                }
+            }
+            cover(from, to);
         }
-        crossings.sort_by(|p, q| p.0.partial_cmp(&q.0).unwrap_or(std::cmp::Ordering::Equal));
+    }
+
+    /// Where the height `y` is inside, by non-zero winding.
+    fn filled(&self, y: f64, mut cover: impl FnMut(f64, f64)) {
+        let mut crossings: Vec<(f64, i32)> = Vec::new();
+        for &(a, b) in &self.segments {
+            if (a[1] <= y) != (b[1] <= y) {
+                crossings.push((a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]), if b[1] > a[1] { 1 } else { -1 }));
+            }
+        }
+        crossings.sort_by(|p, q| p.0.total_cmp(&q.0));
         let mut winding = 0;
         for pair in crossings.windows(2) {
             winding += pair[0].1;
             if winding != 0 {
-                hits.cover(row, (pair[0].0 * scale - 0.5).ceil(), (pair[1].0 * scale - 0.5).floor());
+                cover(pair[0].0, pair[1].0);
             }
         }
+    }
+}
+
+/// Sets the bits from `first` to `last`, both included.
+fn set(bits: &mut [u64], first: usize, last: usize) {
+    for (k, word) in bits.iter_mut().enumerate().take(last / 64 + 1).skip(first / 64) {
+        let low = if k == first / 64 { first % 64 } else { 0 };
+        let high = if k == last / 64 { last % 64 } else { 63 };
+        *word |= (u64::MAX >> (63 - (high - low))) << low;
     }
 }
 
@@ -643,7 +646,8 @@ fn arc(out: &mut Vec<Point>, a: Point, radii: Point, turn: f64, is_large: bool, 
         quarter += 1.0;
     }
     parts.sort_by(f64::total_cmp);
-    parts.dedup();
+    // Two points on one place would hide that the curve turns back there.
+    parts.dedup_by(|b, a| *b - *a < 1e-6);
     out.extend(parts.into_iter().map(|part| {
         let (sin_t, cos_t) = (from + part * by).sin_cos();
         let (ex, ey) = (rx * cos_t, ry * sin_t);

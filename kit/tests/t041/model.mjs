@@ -2,7 +2,7 @@
 // them and compares each with the model's, number by number.
 import { readFileSync } from "node:fs";
 import * as icons from "../../packages/icons/src/index.ts";
-import { drawing, pathLayers } from "./icon-fit.ts";
+const { drawing, pathLayers, raster } = await import(process.env.MODEL ?? "./icon-fit.ts");
 const SIZES = [[16, 1.75], [14, 1.75], [12, 1.75], [16, 2], [14, 2.5], [12, 2], [12, 3], [10, 3], [8, 3], [24, 1.75], [15, 1.75], [20, 1.5], [32, 1.75]];
 const set = Object.values(icons).filter((i) => i && typeof i === "object" && typeof i.o === "string");
 const cases = SIZES.flatMap(([px, stroke]) => set.flatMap((i) => [[i, px, stroke, false], ...(i.f ? [[i, px, stroke, true]] : [])]));

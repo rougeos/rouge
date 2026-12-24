@@ -5,7 +5,7 @@ step() { echo "== $1"; shift; local s=$SECONDS; "$@"; local r=$?; echo "exit $r,
 step "the rule's tests" cargo test -q -p kit-core --test icon_fit
 node --experimental-strip-types tests/t041/model.mjs cases > /tmp/cases.tsv 2>/dev/null
 cargo build -q --release -p kit-core --example icon_fit_dump && D=target/release/examples/icon_fit_dump
-$D < /tmp/cases.tsv > /tmp/core.txt; step "the rule against the model" node --experimental-strip-types --no-warnings tests/t041/model.mjs compare /tmp/core.txt
+$D < /tmp/cases.tsv > /tmp/core.txt; step "the rule against the mended model" env MODEL=./icon-fit-mended.ts node --experimental-strip-types --no-warnings tests/t041/model.mjs compare /tmp/core.txt
 step "the rule's time" sh -c "$D time < /tmp/cases.tsv"
 step "types" node ../node_modules/typescript/bin/tsc -p .
 step "the patched module" bash tests/t041/patched.sh /tmp/after.node || exit 1

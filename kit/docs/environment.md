@@ -111,6 +111,7 @@ behavior for comparison.
 | `KIT_SCENE_TIMES` | `crates/backend-rune/src/scene/times.rs` | `1`: the GPU's time for each pass of a scene; `each`: for every frame. |
 | `KIT_DEV_HMR_LOG` | `packages/cli/node/dev-worker.mjs` | `1`: all that dev mode's module reloading says. |
 | `KIT_LIST_TRACE` | `tests/bench/threads.py` (passed to the app) | Logs list waits for the threads benchmark. |
+| `KIT_ICON_FIT` | `crates/backend-rune/src/icons.rs` | `0`: on a display at scale 1, icons are drawn as at any other scale instead of fitted to whole pixels ([icons-at-1x.md](icons-at-1x.md)), for the comparison on a real display. Read once, at the first icon. Default on. |
 | `KIT_ROWS_SYNC` | `crates/backend-rune/src/rows.rs` | `0`: a frame does not wait for missing rows (the behavior before D70), for comparison in `tests/bench/lists.py`. Default on. |
 | `KIT_WATCH_NODES` | `crates/backend-rune/src/rows.rs` | Keys (comma-separated) whose props each recorded frame lists. |
 | `KIT_WATCH_DRAWN` | `crates/backend-rune/src/rows.rs`, set by the behaviour checks | Test ids (a trailing `*` matches a prefix) whose paint each drawn frame records while recording, for the checks on drawn frames. |

@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and icons with a drawing of their own for a display at scale 1 (`icons-fitted-at-scale-1.patch`, T041; its note is below).
 
 ## Building with a proposed patch
 
@@ -2490,6 +2490,29 @@ size.
 - **Tests**: none in the renderer. In the framework: `os.mac.reader.menu`, in the macOS job; heard with VoiceOver.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `67f4b89f` (in `24870d5b`, tag `pin-2026-12-23g`), on `923ba6f9`.
+
+### Icons: a drawing of its own at scale 1 (T041)
+
+- **What**: `proposed/icons-fitted-at-scale-1.patch`, against `5a8a5e42` (tag `pin-2026-12-23h`).
+  `OwnedIcon::from_parts_fitted(name, view, body, fit)` makes a runtime icon that also answers how it is
+  drawn at a size on a display at scale 1: `fit` is given the size in device pixels and returns the markup
+  for it, or nothing to draw the icon as at any other scale.
+
+  The painter asks for it only where the device scale is 1 and the icon is drawn at its element's own
+  size. It keeps that drawing while the icon glides, turns or settles, so that its shape does not change as
+  it starts to move. An icon in a rotation loop, or one that a transform sizes, is drawn as before.
+
+  The atlas asks on a miss, and keeps the mask under a key of its own (one bit of the packed size).
+- **Why**: at scale 1 most edges of a 14 or 16 point icon fall between two pixels. The owner chose to fit
+  them (`docs/icons-at-1x.md`).
+- **Off by default**: an icon made any other way has no fit, and is drawn as before at every scale. Text,
+  images and catalog icons never have one. The rule that fits is ours, in the core
+  (`crates/core/src/icon_fit.rs`); the renderer knows nothing of it.
+- **Used by**: `kit-backend-rune` (`icons.rs`), for every `icon` element.
+- **Not covered**: `icon_coverage_owned`, which macOS's own menus take their icons from, and frame snapshots.
+- **Cost**: once for an icon and a size; nothing on a frame after it.
+- **Tests**: none in the renderer. In the framework: `icon-fit.mjs`, in the pictures' part.
+- **Upstream**: a candidate, as an option.
 
 ## Open
 

@@ -59,8 +59,8 @@ const Strip: FC<StripProps> = props => {
 
   return (
     <>
-      <Line>{ICONS.map(icon => <Icon key={icon.name} icon={icon} size={size} testID={`fit-${size}-${icon.name}`} />)}</Line>
-      <Line>{FILLED.map(icon => <Icon key={icon.name} icon={icon} isFilled size={size} testID={`fit-${size}-${icon.name}-filled`} />)}</Line>
+      <Line>{ICONS.map(icon => <Icon key={icon.name} icon={icon} size={size} label={icon.name} testID={`fit-${size}-${icon.name}`} />)}</Line>
+      <Line>{FILLED.map(icon => <Icon key={icon.name} icon={icon} isFilled size={size} label={icon.name} testID={`fit-${size}-${icon.name}-filled`} />)}</Line>
     </>
   );
 };
