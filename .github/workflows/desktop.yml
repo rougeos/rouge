@@ -18,7 +18,7 @@
 # either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone.
 #
 # A sixth, `portal` (T340), builds and checks the portal backend (desktop/portal/: unit tests,
-# clippy, and its two checks on private buses with the distribution's own xdg-desktop-portal). It needs
+# clippy, and its checks on private buses with the distribution's own xdg-desktop-portal). It needs
 # nothing of the compositor's, and a branch that changes only desktop/portal/ runs it alone.
 #
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.

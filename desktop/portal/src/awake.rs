@@ -39,7 +39,8 @@ const MAX_REQUESTS: usize = 1024;
 const MAX_REQUESTS_OF_ONE: usize = 64;
 /// The longest path, and the longest id of an app.
 const LONGEST: usize = 255;
-/// The front end may send a `Close` before the request it ends. So long is it remembered, and so many.
+/// The front end may send a `Close` before the request it ends. So long is it remembered, and so many
+/// of them. As many refused requests are remembered, whose `Close` is not one of these.
 const EARLY: Duration = Duration::from_secs(5);
 const MAX_EARLY: usize = 64;
 
@@ -120,6 +121,8 @@ struct Requests {
     open: HashMap<String, Request>,
     /// Paths that were closed before they were asked for, the oldest first.
     early: VecDeque<(String, Instant)>,
+    /// Paths of what was refused and not closed, the oldest first.
+    refused: VecDeque<String>,
 }
 
 /// What came of a request.
@@ -137,6 +140,19 @@ enum Outcome {
 impl Requests {
     fn ask(&mut self, path: &str, app: &str, flags: u32, now: Instant) -> Outcome {
         self.forget(now);
+        self.refused.retain(|refused| refused != path);
+        let is_closed = self.early.iter().position(|(early, _)| early == path).and_then(|place| self.early.remove(place)).is_some();
+        let outcome = self.judge(path, app, flags, is_closed);
+        if matches!(outcome, Outcome::Other | Outcome::Refused(_)) && !is_closed && path.len() <= LONGEST {
+            if self.refused.len() >= MAX_EARLY {
+                self.refused.pop_front();
+            }
+            self.refused.push_back(path.into());
+        }
+        outcome
+    }
+
+    fn judge(&mut self, path: &str, app: &str, flags: u32, is_closed: bool) -> Outcome {
         if flags & IDLE == 0 {
             return Outcome::Other;
         }
@@ -144,8 +160,7 @@ impl Requests {
         if !is_app_id(app) {
             return Outcome::Refused("the person could not be told which app asks");
         }
-        if let Some(place) = self.early.iter().position(|(early, _)| early == path) {
-            self.early.remove(place);
+        if is_closed {
             return Outcome::Over;
         }
         // The front end sees to it that a path stands for one request, and nothing here rests on that.
@@ -161,6 +176,10 @@ impl Requests {
     fn close(&mut self, path: &str, now: Instant) {
         self.forget(now);
         if self.open.remove(path).is_some() || path.len() > LONGEST {
+            return;
+        }
+        if let Some(place) = self.refused.iter().position(|refused| refused == path) {
+            self.refused.remove(place);
             return;
         }
         if self.early.len() >= MAX_EARLY {
@@ -311,8 +330,8 @@ fn to_bus(member: &'static str, is_unanswered: bool, body: &(impl serde::Seriali
 }
 
 /// The connection that a request's path names: `:1.42` is `1_42` there. The bus gives no name twice.
-/// The rest is the app's own word, and one more of the front end's where it still has a request of
-/// that path.
+/// The rest is the app's own word, and one more of the front end's where it still has that
+/// path.
 fn connection_of(path: &str) -> Option<String> {
     let (name, word) = path.strip_prefix(REQUESTS)?.split_once('/')?;
     let (first, second) = name.split_once('_')?;
@@ -391,5 +410,20 @@ mod tests {
             requests.close(&path(n, "c"), now);
         }
         assert_eq!(requests.early.len(), MAX_EARLY);
+    }
+
+    #[test]
+    fn a_close_of_what_was_refused_ends_nothing_else() {
+        let (mut requests, now) = (Requests::default(), Instant::now());
+        assert_eq!(requests.ask(&path(1, "a"), APP, 4, now), Outcome::Other);
+        requests.close(&path(1, "a"), now);
+        assert_eq!(requests.ask(&path(1, "a"), APP, IDLE, now), Outcome::Held, "the same path, asked again");
+        assert_eq!(requests.ask(&path(1, "a"), APP, 4, now), Outcome::Other);
+        requests.close(&path(1, "a"), now);
+        assert!(requests.open.is_empty(), "what is open is closed first");
+        for n in 0..1000 {
+            requests.ask(&path(n, "b"), APP, 4, now);
+        }
+        assert_eq!(requests.refused.len(), MAX_EARLY);
     }
 }
