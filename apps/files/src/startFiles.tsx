@@ -13,7 +13,7 @@ import { FilesWindowContext } from "./useWindowState.ts";
 import { FilesWindows } from "./windowState.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
-// window retires its key. Kit currently presents one window at a time.
+// browser retires its key. A dialog or transfer never answers for it.
 export async function startFiles(
   home: string, db: LiveDb, key?: string,
   identify = process.platform === "linux" ? identifyEntries : undefined,
@@ -22,12 +22,13 @@ export async function startFiles(
   // a presenter for that queue's Quit question even after the last browser closes.
   const cache = new FolderCache(home, undefined, undefined, undefined, { setUnfinishedWork, quit });
   let active: ReturnType<FilesWindows["open"]> | undefined;
+  type Answer = (window: string | false) => void;
   // A verified request holds its listing until the screen subscribes.
-  let pending: { pin: AbortController; path?: string; restoreKey?: string } | undefined;
+  let pending: { pin: AbortController; path?: string; restoreKey?: string; answer?: Answer } | undefined;
   let dispose = () => {};
   let stopLaunches = () => {};
   let finished = false;
-  const requests: Launch[] = [];
+  const requests: { launch: Launch; answer?: Answer }[] = [];
 
   // Dialogs share the session's cache, never the browser's lifetime or queue.
   const dialogs = new Set<() => void>();
@@ -43,7 +44,8 @@ export async function startFiles(
   };
 
   const cancel = () => {
-    requests.length = 0;
+    pending?.answer?.(false);
+    for (const request of requests.splice(0)) request.answer?.(false);
     pending?.pin.abort();
     pending = undefined;
   };
@@ -102,14 +104,15 @@ export async function startFiles(
     // supersede an accepted request or swallow a later Activate.
     const advance = () => {
       while (!finished && !pending && requests.length) {
-        const launch = requests.shift()!;
+        const { launch, answer } = requests.shift()!;
         const restoreKey = launch.kind === "activate" ? key : undefined;
         key = undefined;
-        void open(restoreKey, launch.kind === "open" ? launch.paths : undefined)
+        void visit(restoreKey, launch.kind === "open" ? launch.paths : undefined, answer)
           .catch(() => log("[Files] Unable to open a window"));
       }
     };
-    const release = () => {
+    const release = (answer: string | false = false) => {
+      pending?.answer?.(answer);
       pending?.pin.abort();
       pending = undefined;
       if (requests.length) {
@@ -126,7 +129,7 @@ export async function startFiles(
         }
         const unsubscribe = cache.subscribe(path, notify);
         if (pending?.path === path) {
-          release();
+          release(active?.key);
         }
         return unsubscribe;
       },
@@ -177,10 +180,13 @@ export async function startFiles(
       const resize = (size: WindowSize) => {
         if (!finished && instance === lifetime) keepSize(size);
       };
+      // Keep the same React window as the initial frame. Only a browser
+      // with a saved row has an id that can answer an Open.
       render(
         <FilesRoot>
           <Window
             key={instance}
+            id={active?.key}
             initialSize={current === undefined ? undefined : windows.size(current)}
             onResizeEnd={resize}
             onClose={() => close(instance)}
@@ -197,12 +203,12 @@ export async function startFiles(
       );
     };
 
-    const open = async (restoreKey?: string, paths?: readonly (string | Buffer)[]) => {
+    const visit = async (restoreKey?: string, paths?: readonly (string | Buffer)[], answer?: Answer) => {
       if (finished || pending || (!paths && active)) {
         return;
       }
       const pin = new AbortController();
-      pending = { pin, restoreKey };
+      pending = { pin, restoreKey, answer };
       const current = active;
       let created: string | undefined;
       let shown = false;
@@ -219,7 +225,11 @@ export async function startFiles(
           pin.signal.addEventListener("abort", cache.subscribe(path, () => {}), { once: true });
           await cache.prepareForOpen(path);
         }
-        if (pin.signal.aborted || path === undefined || before?.path === path || active?.get() !== before) {
+        if (pin.signal.aborted || path === undefined || active?.get() !== before) {
+          return;
+        }
+        if (before?.path === path) {
+          release(active?.key);
           return;
         }
         // A synchronous render can commit the visit and release this pin.
@@ -297,14 +307,21 @@ export async function startFiles(
       show();
     }
     stopLaunches = onLaunch(launch => {
-      if (launch.kind !== "action") {
-        requests.push(launch);
-        advance();
+      if (finished) return false;
+      if (launch.kind === "action") return;
+      if (launch.kind === "open") {
+        return new Promise<string | false>(answer => {
+          requests.push({ launch, answer });
+          advance();
+        });
       }
+      requests.push({ launch });
+      advance();
     });
     if (windowless && !finished) {
       await cache.preload("");
     }
+    const open = (restoreKey?: string, paths?: readonly (string | Buffer)[]) => visit(restoreKey, paths);
     return { cache, open, requestDialog };
   } catch (error) {
     finish("ended");
