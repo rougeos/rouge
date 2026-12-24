@@ -8,7 +8,8 @@ which moves and resizes windows as a person does by their frames (its control so
   app's own window and for a further one.
 - `.closed`: moved, resized, closed and opened again, a window is where it was, from its first picture.
 - `.two`: each by its own `id`, whichever opens first.
-- `.at-once`: closed and opened again before the desktop has heard anything, too, and nothing ends the app.
+- `.at-once`: several times in a row, too, and nothing ends the app. `.let-go`: it lets go of a window's name
+  before it asks for it again, whatever has become of the old window by then.
 - `.next-start`, `.next-session`: so are both after the app's next start, and after the compositor's.
 - `.over-first-size`: the size it had goes over the app's `initialSize`.
 - `.not-restorable`: `isRestorable={false}` opens as a new one each time.
@@ -134,6 +135,19 @@ class Names:
                 by_surface[id_]["is_committed"] = True
         return [(w["name"], w["is_late"]) for w in windows]
 
+    def doubled(self):
+        """The names that were asked for while the object of the last window by that name was still there."""
+        there, twice = {}, []
+        for kind, id_, what, args in self.requests():
+            if what == "restore_toplevel":
+                name = args.split('"')[1]
+                if name in there.values():
+                    twice.append(name)
+                there[shape.OBJECT.findall(args)[0]] = name
+            elif what == "destroy":
+                there.pop((kind, id_), None)
+        return twice
+
     def said(self):
         """The end of its log without the requests, for a check that fails."""
         return [l for l in open(self.a.err_path, errors="replace").read().splitlines() if not re.match(r"\[ *\d+[.:]\d+", l)][-12:]
@@ -195,6 +209,8 @@ def windows_of_one_start(work, desk):
             s.set(A, B)
         got = desk.comes("a", was), desk.comes("b", other)
         judge("at-once", got == (was, other), {"was": [was, other], "is": got}, s)
+
+        judge("at-once.let-go", s.doubled() == [] and len(s.named()) > 10, {"twice": s.doubled(), "windows": len(s.named())}, s)
 
         s.again({**A, "size": [640, 480]})
         judge("over-first-size", desk.comes("a", was) == was, {"was": was, "is": desk.at("a")}, s)
@@ -261,10 +277,11 @@ def run(work):
         places = windows_of_one_start(work, desk)
         text, mode = once_kept(work)
         file = os.path.join(folder_of(work), ".window-session")
-        before = os.stat(file).st_mtime_ns
+        written = lambda: os.stat(file).st_mtime_ns if os.path.exists(file) else None
+        before = written()
         starts(work, desk, "next-start", places)
         names = sorted(os.listdir(folder_of(work)))
-        judge("kept", re.fullmatch(r"[A-Za-z0-9]{32}\n", text or "") and mode == 0o600 and names == [".window-session"] and kept(work)[0] == text and os.stat(file).st_mtime_ns == before,
+        judge("kept", re.fullmatch(r"[A-Za-z0-9]{32}\n", text or "") and mode == 0o600 and names == [".window-session"] and kept(work)[0] == text and written() == before,
               {"letters": len(text or ""), "mode": oct(mode or 0), "files": names, "same": kept(work)[0] == text})
 
         s = Names(work, desk, "asked", A, size="500x320")
