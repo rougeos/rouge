@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T07:18Z
+updated: 2026-12-24T07:23Z
 ---
 
 ## Goal
@@ -178,3 +178,5 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Found for the service, not changed here: an install from our own source waits for the other sources when the app's runtime is not here yet.
   - 60 s at preparing when no name server answers, then it works.
   - On a network that blocks the other source it fails after 300 s as SourceDown.
+- 2026-12-24T07:23Z The test's repair (bd7fc4d0c) is read and accepted. The merge rests on the full run and on this one, 51534495517.
+  - An install that waits for a source it has no need of is a task of its own. One sentence for the service's page before the merge, asked by Apps: SourceDown says that a source did not answer, not which one, for jobs and for Look.

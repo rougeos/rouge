@@ -103,6 +103,24 @@ The account service writes the time of every request to its own log. Every part 
 - HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service. Each request says what shows that the condition held.
 - Not read: the sign-out of everybody at a shutdown, whose line goes with the machine.
 
+### No start, sign-in, sign-out, restart or shut-down may become slow
+
+Every machine of the image tests times itself, so no test starts one for this (task T1136). The times are read from outside, where a person would see them: on the console, and for the desktop on the screen. Each group fails (`PT-<group>`) when one wait passes its limit, and prints one table of all it saw.
+
+| Wait | Limit | Seen on hosted runners, slowest |
+| --- | --- | --- |
+| Start, from power on to the login | 30 s | 21.5 s; 6 to 9 s of it is the test machine's firmware |
+| Start, from the kernel's first line | 15 s | 11.9 s |
+| A disk's first start, which makes the machine area and the test account | 28 s | 18.4 s |
+| Restart | 35 s | 26 s, with a program that ignores the order to end |
+| Shut-down | 10 s | 7.4 s |
+| Sign-in to the desktop | 10 s | 3.8 s |
+| Sign-out of the desktop | 5 s | 0.5 s |
+
+- A shut-down that hangs fails. So does a test that stops a machine without ordering a shut-down, unless it says why (`cut`).
+- A wait over its limit keeps the screen's pictures with the report.
+- The limits and their reasons are in `os/tests/person_times.py`. `lab/person-times.sh` reads the same waits on the test PC.
+
 ## The account service's root tests
 
 The image's build runs `cargo test` for the account service, and that leaves out the tests that need root, dm-crypt and btrfs: they are listed as "ignored", so a green base run says nothing about them (found on 2026-12-23, task T617; until then they had run on one build machine only).
