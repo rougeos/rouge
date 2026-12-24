@@ -18,6 +18,7 @@
   },
   "events": {
     "action": [
+      {"early":"shown","id":7,"n":1,"t":"action"},
       {"id":7,"n":1,"t":"action"}
     ],
     "activationtoken": [
@@ -53,6 +54,7 @@
       {"root":7,"scale":1.5,"t":"displayscale"}
     ],
     "dpress": [
+      {"early":"focus","id":7,"t":"dpress"},
       {"id":7,"t":"dpress"}
     ],
     "drag": [
@@ -83,10 +85,11 @@
       {"id":7,"seq":3,"t":"input","v":"a"}
     ],
     "key": [
-      {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"shift":true,"t":"key"},
+      {"alt":true,"cmd":true,"ctrl":true,"early":"repeat","key":"a","repeat":true,"shift":true,"t":"key"},
       {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"root":7,"shift":true,"t":"key"}
     ],
     "keydown": [
+      {"alt":true,"cmd":true,"ctrl":true,"early":"repeat","id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"},
       {"alt":true,"cmd":true,"ctrl":true,"id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"}
     ],
     "launch": [
@@ -109,7 +112,7 @@
       {"detail":"why","id":7,"kind":"tooLarge","t":"loadfailed"}
     ],
     "longpress": [
-      {"alt":true,"cmd":true,"count":2,"id":7,"shift":true,"t":"longpress"},
+      {"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"longpress"},
       {"id":7,"t":"longpress"}
     ],
     "navigate": [
@@ -126,7 +129,7 @@
       {"ms":1.5,"seq":3,"t":"presented"}
     ],
     "press": [
-      {"alt":true,"cmd":true,"count":2,"id":7,"shift":true,"t":"press"},
+      {"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"press"},
       {"id":7,"t":"press"}
     ],
     "quitrequest": [
@@ -136,7 +139,7 @@
       {"first":1,"id":7,"last":20,"t":"range"}
     ],
     "row": [
-      {"action":3,"alt":true,"cmd":true,"count":2,"id":7,"key":"r1","shift":true,"t":"row"},
+      {"action":3,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","shift":true,"t":"row"},
       {"action":3,"id":7,"key":"r1","t":"row"}
     ],
     "rows": [
@@ -152,16 +155,17 @@
       {"h":40.5,"id":7,"t":"size","w":30.5}
     ],
     "submit": [
+      {"early":"shown","id":7,"seq":3,"t":"submit","v":"a"},
       {"id":7,"seq":3,"t":"submit","v":"a"}
     ],
     "system-menu-closed": [
-      {"id":3,"t":"system-menu-closed","value":"copy"},
+      {"early":"shown","id":3,"t":"system-menu-closed","value":"copy"},
       {"id":3,"t":"system-menu-closed","value":null}
     ],
     "track": [
       {"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"down","t":"track","w":30.5,"x":1.5,"y":2.5},
       {"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"move","t":"track","w":30.5,"x":1.5,"y":2.5},
-      {"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"up","t":"track","w":30.5,"x":1.5,"y":2.5}
+      {"canceled":false,"dx":5.5,"dy":6.5,"early":"focus","h":40.5,"id":7,"input":9,"phase":"up","t":"track","w":30.5,"x":1.5,"y":2.5}
     ],
     "windowclosed": [
       {"t":"windowclosed"},

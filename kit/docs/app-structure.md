@@ -491,6 +491,50 @@ ordinary window for each, over the window that asked:
 
 A whole one, with a list and Quick Look, is `packages/components/test/app/fileDialog.tsx`.
 
+## A press that confirms
+
+A person types a message and presses Return. In that moment a dialog opens over it, and the Return saves,
+replaces or allows something that they never read. So what confirms asks first (T949):
+
+```tsx
+const save = () => {
+  if (!mayConfirm()) return;
+  dialog.save(name);
+};
+```
+
+- **`mayConfirm()` is on the first line of the function that confirms**: a dialog's Save, Open, Replace,
+  Delete or Allow, a double press on a row that opens a document, a field's Return. One line serves the
+  default button, the keyboard, the pointer, a menu's choice and assistive technology.
+- **Cancel does not ask.** It is taken at once, and so is Escape.
+- **When it is false.** The press or the key began in the first half second of one of these:
+  - the window's content is on the screen, also for a `<Window>` that took over an open one;
+  - the window has the keyboard;
+  - the pointer is in the window, for a press in one that does not have the keyboard. The first click on
+    an inactive window acts (D213), but not when what covered that window has only just gone.
+- And it is false for a held key that comes again.
+- **The person presses again, and that press is judged by itself.** An early one moves nothing. The button
+  is pressed on the screen as always, and nothing else is shown.
+- **A press counts from the button's going down**, and a double press from its first. A Return that was
+  pressed early and is held confirms nothing.
+- **Ask before anything is awaited.** Outside of a press or a key there is nothing to judge, and the answer
+  is false. So it is in no `<Window>`, a shell surface included.
+- **In development the log says why**: `mayConfirm() is false: of an input in the window "save": it began less
+  than 500 ms after the window got the keyboard`.
+- **A test that presses a dialog as it opens** waits half a second first, as a person does.
+- **On the canvas nothing is in a `<Window>`**, so the answer is false there. Asked in the controller that
+  saves, it is out of the way with the controller's fake.
+
+It is for a window. A `<Dialog>` that opens inside a window the person is using is not covered.
+
+**What it does not see.** On Linux a press is timed when the window reads it, and not when the person made it. A
+window that is stuck as the dialog opens reads the press late, and one made too early can then count as made in
+time. On a busy machine a key was read 7 ms after it was sent at the latest, of 60 (a hosted arm64 runner, two
+busy loops a processor, the app drawing all the time). A slow script of the app's adds nothing to it, as it runs
+in a thread of its own ([threads.md](threads.md)); a slow frame does.
+
+A whole one is `packages/components/test/app/severalWindows.tsx` (`Question`).
+
 ## The window's first size and its title bar
 
 An app states them in its declaration, beside its minimum size (T561;
@@ -605,6 +649,10 @@ content already in it ([proposals/first-content.md](proposals/first-content.md),
   a title, a sidebar, a placeholder. An element that draws nothing counts as content, so an app
   that mounts an empty root first gets a blank window.
 - `isLoading` is for the first showing only. A window that is on screen is never hidden by it.
+- **`onShown` says when it is there** (T949): called once, as the first frame with this `<Window>`'s
+  content is on the screen, its loading state included. For what counts from there: a request that now
+  waits for the person. A `<Window>` that takes over an open one hears it for its own content, so give each
+  request a `key` of its own. What may be pressed needs none of it ("A press that confirms").
 - On X11 the window is on screen from its making, and on Windows nothing is held yet.
 
 ## A window that stays

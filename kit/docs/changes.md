@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. A press that was meant for something else confirms nothing: `mayConfirm()`, and `<Window onShown>`**
+  (T949; [app-structure.md](app-structure.md), "A press that confirms").
+  - `if (!mayConfirm()) return;` goes on the first line of what saves, opens, replaces, deletes or allows
+    something, before anything is awaited. It is false for a press or a key that began in the first half second
+    in which its window was on the screen or had the keyboard. The person presses again.
+  - Ask it in a window that can open while the person is doing something else, a dialog for another app first of
+    all. Cancel does not ask.
+  - `onShown` is called once, as the first frame with that `<Window>`'s content is on the screen, also for one
+    that takes over an open window.
+  - Nothing changes in a function that does not ask. To use it: build the native module again.
 - **New. System values: automatic brightness, read and set** (T1137;
   [packages/system/README.md](../packages/system/README.md#brightnessautomatic)). `useSystemValue(brightness.automatic)`
   gives `{ isPresent, isOn }` for the display and the keys together, and `useSystemWrite` sets `{ isOn }`.

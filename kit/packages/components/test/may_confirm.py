@@ -13,7 +13,8 @@ or `ours`.
 - `.pointer`: the same for a button pressed at once and let go after the half second; and for quick presses
   one after the other, which get through.
 - `.cancel`: Escape cancels at once.
-- `.each`: once there, the field's Return, a choice in the menu, and one made by letting go of it confirm.
+- `.repeats`: once there, Return held in the field confirms once, however often it comes again.
+  `.menu`: a choice in the menu, and one made by letting go of it, confirm.
 - `.keyboard`: a question that is given the keyboard back: Return at once does not confirm, later it does.
   `.assistive` (sway): nor does the press of assistive technology.
 - `.first-click` (ours): with the keyboard in `a`, and the pointer resting on the question, the first click
@@ -181,13 +182,14 @@ def by_the_pointer(s, p, at):
     time.sleep(0.45)
     p.button(save)
     then = heard(q, n + len(held), 1)
+    saw = {"held": seen(q, held), "then": seen(q, then)}
     n = q.anew()
     run, ok = pressed_on(q, lambda: p.button(save), n)
     judge(f"{at}.pointer", [e["isConfirmed"] for e in held] == [False] and [e["isConfirmed"] for e in then] == [True] and ok and len(run) > 2,
-          {"held": seen(q, held), "then": seen(q, then), "one_after_the_other": seen(q, run)}, s)
+          {**saw, "one_after_the_other": seen(q, run)}, s)
 
 
-def by_each(s, p, at):
+def by_the_field_and_the_menu(s, p, at):
     q = Question(s, "d1")
     settled(q)
     n = len(q.answers())
@@ -195,11 +197,17 @@ def by_each(s, p, at):
     p.move(field)
     p.button(field)
     time.sleep(0.2)
-    p.key(RETURN)
-    heard(q, n, 1)
+    # Held, the field submits again and again.
+    p.key(RETURN, "press")
+    time.sleep(1.2)
+    p.key(RETURN, "release")
+    time.sleep(0.2)
+    held = [e["isConfirmed"] for e in q.answers(n)]
+    judge(f"{at}.repeats", len(held) > 2 and held[0] and not any(held[1:]), {"answers": held}, s)
+    n = len(q.answers())
 
     menu = q.at("menu")
-    item = lambda: find(s.tree("d1"), "menu-one") or find(s.tree("d1"), "One")
+    item = lambda: find(s.tree("d1"), "menu-menu-one")
     p.move(menu)
     time.sleep(0.45)
     p.button(menu)
@@ -210,7 +218,7 @@ def by_each(s, p, at):
         choice = (w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
         p.move(choice)
         p.button(choice)
-        heard(q, n, 2)
+        heard(q, n, 1)
         time.sleep(0.5)
         # Held from the trigger to the item.
         p.move(menu)
@@ -221,9 +229,9 @@ def by_each(s, p, at):
             p.move((menu[0] + (choice[0] - menu[0]) * part, menu[1] + (choice[1] - menu[1]) * part))
             time.sleep(0.05)
         p.button(choice, "release")
-        heard(q, n, 3)
+        heard(q, n, 2)
     answers = [[e["by"], e["isConfirmed"]] for e in q.answers(n)]
-    judge(f"{at}.each", answers == [["submit", True], ["menu", True], ["menu", True]], {"answers": answers, "item": bool(one)}, s)
+    judge(f"{at}.menu", answers == [["menu", True]] * 2, {"answers": answers, "item": bool(one)}, s)
 
 
 def given_the_keyboard(s, p, at):
@@ -272,23 +280,24 @@ def first_click(s, p, at):
     n = len(q.answers())
     p.button(save)
     rested = heard(q, n, 1)
+    judge(f"{at}.first-click", [e["isConfirmed"] for e in rested] == [True], {"answers": seen(q, rested)}, s)
     p.move(away)
     s.focus("a")
     time.sleep(0.5)
     p.move(save)
     p.button(save)
     came = heard(q, n + 1, 1)
+    at_once = seen(q, came)
     settled(q)
     p.button(save)
     then = heard(q, n + 2, 1)
-    judge(f"{at}.first-click", [e["isConfirmed"] for e in rested] == [True], {"answers": seen(q, rested)}, s)
-    judge(f"{at}.came-just-now", [e["isConfirmed"] for e in came + then] == [False, True], {"at_once": seen(q, came), "then": seen(q, then)}, s)
+    judge(f"{at}.came-just-now", [e["isConfirmed"] for e in came + then] == [False, True], {"at_once": at_once, "then": seen(q, then)}, s)
 
 
 def stacked(s, p, at):
     below, landed, wrong, went = Question(s, "d2"), [], [], []
+    s.set("a", "d2")
     for gap in (0, 10, 20, 30, 60, 100, 150):
-        s.set("a", "d2")
         s.rest("d2")
         time.sleep(0.2)
         s.set("a", "d2", "q1")
@@ -369,7 +378,7 @@ def run(work, side):
             return lag(s, p, at)
         by_the_keyboard(s, p, at)
         by_the_pointer(s, p, at)
-        by_each(s, p, at)
+        by_the_field_and_the_menu(s, p, at)
         given_the_keyboard(s, p, at)
         if side.name == "ours":
             first_click(s, p, at)

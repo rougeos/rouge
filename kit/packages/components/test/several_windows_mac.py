@@ -12,6 +12,9 @@ apps/tasks/test/macpointer.swift):
 - `os.mac.several.own-first`: a press on `a`'s close button closes `a` alone, told of `a`. `b` stays, draws
   what changes, and its close button goes off and on as before.
 - `os.mac.several.again`: `a` opened again is on the screen at its own size, with its buttons.
+- `os.mac.several.early` (T949): a window that asks a question (`d1`) opens over the two and gets the keyboard.
+  Return at once confirms nothing, and later it does. `os.mac.several.first-click`: with the keyboard in `a`,
+  a click on the question confirms nothing as the pointer has just come to it, and confirms once it has rested there.
 - `os.mac.several.last`: a press on the close button of each, and the app ends with the last, with 0 and
   `closing` `closed`.
 
@@ -34,7 +37,7 @@ NODE = os.environ.get("KIT_NODE", "node")
 BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
 POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
 # As the app has them (severalWindows.tsx).
-SIZES = {"a": [420, 300], "b": [520, 360]}
+SIZES = {"a": [420, 300], "b": [520, 360], "d1": [480, 320]}
 ALL, NO_CLOSE = [True, True, True], [False, True, True]
 
 
@@ -123,6 +126,61 @@ class App:
             self.p.kill()
 
 
+def early(app):
+    at = "os.mac.several"
+    told = lambda kind: max([e["ms"] for e in app.events("signal") if e["id"] == "d1" and e["kind"] == kind], default=0)
+    answers = lambda: [e for e in app.events("confirm") if e["id"] == "d1"]
+
+    def answer(*input):
+        n = len(answers())
+        app.run(*input)
+        wait_for(lambda: len(answers()) > n, 2)
+        return answers()[n:]
+
+    app.cmd("set", ids=["a", "b", "d1"])
+    has_it = wait_for(lambda: told("shown") and told("focus"), 5, 0.005)
+    first = answer("key", 36) if has_it else []
+    after = first and round(first[0]["at"] - max(told("shown"), told("focus")))
+    time.sleep(0.8)
+    then = answer("key", 36) if has_it else []
+    saw = {"has the keyboard": bool(has_it), "first": first, "ms after": after, "then": then}
+    if not then or not first or after >= 500:
+        not_judged(f"{at}.early", "no key reached the window in time", saw)
+    else:
+        check(f"{at}.early", [e["isConfirmed"] for e in first + then] == [False, True], saw)
+
+    # Beside `a`, by its title, so that the button is not under it.
+    frames = lambda: {name: (x, y) for name, x, y in app.on_screen()}
+    x, y = frames()["d1"]
+    ax, ay = frames()["a"]
+    app.run("drag", x + 240, y + 12, ax + SIZES["a"][0] + 260, ay + 12)
+    time.sleep(0.5)
+    b = find(app.asked("tree", "d1"), "save-d1")["bounds"]
+    x, y = frames()["d1"]
+    save = (x + b[0] + b[2] / 2, y + b[1] + b[3] / 2)
+    ax, ay = frames()["a"]
+
+    def in_a():
+        """The keyboard in `a`, and the pointer over it."""
+        app.run("move", ax + 200, ay + 200)
+        app.cmd("bring", id="a")
+        return wait_for(lambda: app.names()[:1] == ["a"], 5) and time.sleep(0.6) is None
+
+    ready = in_a()
+    came = answer("click", *save)
+    ready = ready and in_a()
+    app.run("move", *save)
+    time.sleep(0.8)
+    rested = answer("click", *save)
+    saw = {"a in front": bool(ready), "just came": came, "rested": rested, "windows": app.on_screen(), "at": save}
+    if not ready or not came or not rested:
+        not_judged(f"{at}.first-click", "no press reached the window", saw)
+    else:
+        check(f"{at}.first-click", [e["isConfirmed"] for e in came + rested] == [False, True], saw)
+    app.cmd("set", ids=["a", "b"])
+    wait_for(lambda: sorted(app.names()) == ["a", "b"], 5)
+
+
 def judge(app):
     at = "os.mac.several"
     seen = lambda **more: {**more, "log": app.log()[-1500:]}
@@ -165,6 +223,8 @@ def judge(app):
     app.cmd("set", ids=["a", "b"])
     back = wait_for(lambda: sorted(app.names()) == ["a", "b"], 5)
     check(f"{at}.again", back and app.buttons("a", "b") == {"a": ALL, "b": ALL}, {"on_screen": app.on_screen(), "buttons": app.buttons("a", "b")})
+
+    early(app)
 
     for id in "ab":
         app.cmd("bring", id=id)

@@ -639,6 +639,11 @@ their first frame 23 ms after they were asked for, and took 1 and 3 MB of privat
 first). It needs the compositor and is in shard 2. What a further window does to the frames of the first
 is `tests/bench/several_windows.sh`'s to say.
 
+`may-confirm` (T949: a press or a key that came too early in its window confirms nothing, by the keyboard, the
+pointer and assistive technology, and the second press of a double press that closes one window over another;
+on sway and under our compositor) took PARTTIME s on a hosted arm64 runner (PARTRUN). It needs the
+compositor and is in shard 2. `CONFIRM_MEASURE=1` measures how late the app reads a key.
+
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
 the compositor and is in shard 2.
@@ -804,7 +809,8 @@ a key did not reach the window. About 15 s.
 Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
 the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
 buttons, one of them off in one window and on in the other, which of the two is in front, and the app's
-first window closed before the other. UNJUDGED where no press reached a close button.
+first window closed before the other. A third that asks a question holds `mayConfirm()` there (T949): a Return
+as it opens, and a first click without the keyboard. UNJUDGED where no press reached a window.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when

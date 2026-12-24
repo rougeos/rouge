@@ -75,8 +75,9 @@ const open = (path: string) => {
   once there are two.
 - **`bringForward` shows a minimized window again.**
 - **Which window was used last** the app keeps itself, from each window's own focus event. That event, with
-  what caused it, and the one for a window's first frame on the screen are T949's: their public form is
-  written there. Both name their window.
+  what caused it, and the one for a window's first frame on the screen were T949's to give a public form. It
+  is `<Window onShown>` and `mayConfirm()` ([app-structure.md](../app-structure.md), "A press that
+  confirms"); the focus event itself stays inside the framework.
 - **Where a window goes on the screen** stays the desktop's to say.
 
 ## 2. Moving a view into a window of its own
