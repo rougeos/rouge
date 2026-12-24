@@ -15,8 +15,9 @@ For each of `list`, `table` and `sidebar`, under `os.mac.reader-rows`:
 For the list, the table and the sidebar of test/app/longLists.tsx, 12,000 rows, 12,000 and 60 (T1121):
 - `.long`: a client that goes by the index each row states, and asks each to scroll into view, comes to
   every row in turn, on to the last and back, while no more than MOST_ROWS are told at once. The count
-  of rows is the true one. The first 60 rows and the last 60. With `--whole`, every row of the list,
-  down and back, in some minutes: `list.whole`.
+  of rows is the true one. The first 60 rows and the last 60. A row begins with its name, though a
+  sidebar's has no icon here. With `--whole`, every row of the list, down and back, in some minutes:
+  `list.whole`.
 
     KIT_ADDON=… python3 packages/components/test/reader_rows_mac.py   # after building the bundles
 
@@ -77,7 +78,9 @@ def reader(w, *args, seconds=60):
 def ask_long(w, verdict):
     for kind, rows in LONG.items():
         name = f"Long {kind}"
-        reader(w, "read", name)
+        # VoiceOver reads a row by the first thing in it. These rows have no icon, which is told by nothing.
+        told = [c for c in json.loads(reader(w, "read", name))["children"] if c["name"].startswith("Row ")]
+        unsaid = [c for c in told if c.get("first", ["", c["name"]])[1] != c["name"]]
         far = min(rows, 60)
 
         def walk(row, steps):
@@ -89,8 +92,8 @@ def ask_long(w, verdict):
             return got, got["names"] == want and got["most"] <= MOST_ROWS and got["count"] == rows
 
         def judge(what, *walks):
-            verdict(f"{kind}.{what}", all(ok for _, ok in walks), [
-                {"walked": len(g["names"]), "to": g["names"][-1:], "most": g["most"], "count": g["count"], "s": g["s"], "right": ok} for g, ok in walks])
+            verdict(f"{kind}.{what}", bool(told) and not unsaid and all(ok for _, ok in walks), [{"unsaid": unsaid[:2]}, *(
+                {"walked": len(g["names"]), "to": g["names"][-1:], "most": g["most"], "count": g["count"], "s": g["s"], "right": ok} for g, ok in walks)])
 
         down = walk(1, far - 1)
         w.app.inspect.call("scroll", id=f"{kind}-list", y=10_000_000)
