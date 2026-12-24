@@ -19,6 +19,8 @@ export interface StoreInventoryController {
   /** Only a fresh list supplies reports. Even a fresh list can lack system apps:
    *  absence is conclusive only when imageApps is "known". */
   readonly inventory: InstalledApps | undefined;
+  /** A new visit can share its first local read with a deferred job check. */
+  readonly restartCheckId: string | undefined;
   readonly isLoading: boolean;
   readonly isStale: boolean;
   readonly failure: Failure | undefined;
@@ -74,7 +76,26 @@ export const useStoreInventory = controller(function useStoreInventory(
   }, [call, revision]);
 
   const inventory = last?.call === call ? last.inventory : undefined;
-  const isLoading = last?.call !== call || last.revision !== revision;
+  const [refreshState, setRefreshState] = useState<Refresh>();
+  const watch = useRef<{ source: string; request: AbortController } | undefined>(undefined);
+  useEffect(() => () => watch.current?.request.abort(), []);
+  const isFollowing = refreshState?.status.kind === "following";
+
+  // A job says which copies were open at completion. Retire the reading
+  // on the first render of a new visit, before any action can use it.
+  const id = selection?.id;
+  const sourceName = selection?.offer?.source;
+  const [previous, setPrevious] = useState({ id, sourceName, revision });
+  const changed = id !== previous.id || sourceName !== previous.sourceName;
+  const restart = changed && id && previous.revision === revision && !isFollowing
+    ? inventory?.apps.find(app => app.id === id)?.needsRestart : undefined;
+  const restartCheckId = restart?.kind === "value" && restart.value ? id : undefined;
+  useLayoutEffect(() => {
+    if (changed || revision !== previous.revision) setPrevious({ id, sourceName, revision });
+    if (restartCheckId) advance();
+  }, [id, sourceName, revision, previous, changed, restartCheckId]);
+
+  const isLoading = !!restartCheckId || last?.call !== call || last.revision !== revision;
   const failure = isLoading ? undefined : last.failure;
   // Reload belongs to one visit, including a failed or pending List. Returning
   // to the same offer must not revive an earlier menu action. Refresh still
@@ -91,11 +112,7 @@ export const useStoreInventory = controller(function useStoreInventory(
     advance();
   }, []);
 
-  const [refreshState, setRefreshState] = useState<Refresh>();
-  const watch = useRef<{ source: string; request: AbortController } | undefined>(undefined);
-  useEffect(() => () => watch.current?.request.abort(), []);
   const isCurrent = useCallback(() => currentVisit.current === visit && !!visit.read && !watch.current, [visit]);
-  const isFollowing = refreshState?.status.kind === "following";
   const isStale = inventory !== undefined && (isLoading || failure !== undefined || isFollowing);
 
   // Look uses the network. A Refresh finishes with local reads only, until
@@ -145,11 +162,16 @@ export const useStoreInventory = controller(function useStoreInventory(
   const active = inventory && !isStale ? selection : undefined;
   const source = active && inventory?.sources.find(item => item.name === active.offer?.source);
   const installed = active && inventory?.apps.find(app => app.id === active.id);
+  // A job or return visit can retire this reading before the page's
+  // Access and Look effects run.
+  const details = useCallback<typeof callService>((method, parameters, options) =>
+    currentVisit.current?.read && !watch.current ? call(method, parameters, options) :
+      Promise.resolve({ kind: "notSent", reason: "stopped" }), [call]);
   const { offered, installed: access } = useAppAccess(active && {
     id: active.id, offer: source?.isOn && !isLocalOnly ? active.offer : undefined, installed,
-  }, call);
-  const page = selection && (active || refreshState) ? {
+  }, details);
+  const page = selection && !restartCheckId && (active || refreshState) ? {
     selection, source, installed, isLookDeferred: !!source?.isOn && isLocalOnly, offered, access, isCurrent,
   } : undefined;
-  return { inventory, isLoading, isStale, failure, page, refreshState, refresh, rereadLocal, reload };
+  return { inventory, restartCheckId, isLoading, isStale, failure, page, refreshState, refresh, rereadLocal, reload };
 });

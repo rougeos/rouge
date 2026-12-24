@@ -65,8 +65,9 @@ type App (
   # not-known, false means only that none was seen.
   in_image: bool,
   running: bool,
-  # The source has another build, as of the last time it was asked; for an
-  # app with in_image, a newer one.
+  # The source has something to fetch for the app, as of the last time it was
+  # asked: another build (for an app with in_image, a newer one), or a language
+  # of the person's that is not here yet.
   update: ?bool,
   # never-asked, not-offered, unknown-source, source-off, not-known
   update_missing: ?string,
@@ -103,8 +104,8 @@ type Job (
   id: ?string,
   # many: UpdateAll. shared: an update of what several apps need
   id_missing: ?string,
-  # There when the job is about one app. For Update and Remove, where the app
-  # came from.
+  # There exactly when `id` is. For Update and Remove, where the app came from,
+  # also for a removal that is asked for again after it was made.
   source: ?string,
   # person: a program of theirs asked. itself: the service's own updates. More
   # values may come: read one that you do not know as person.
@@ -114,6 +115,9 @@ type Job (
   # service's own goes from preparing or downloading back to waiting when the
   # person asks for something, and begins again after it.
   step: (waiting, preparing, downloading, installing, removing, done, failed, cancelled),
+  # Another source that is asked for the runtime, by its name in `sources`: the
+  # app's own does not have it. There with `preparing` at the most.
+  waits_for: ?string,
   # 0 to 100, never less than before unless the job waited again in between.
   # There with `downloading`, and only then.
   percent: ?int,
@@ -308,7 +312,8 @@ method Install(id: string, source: string, commit: string) -> (job: string)
 # the app's `installation` and those of all its `others`.
 method Update(id: string, installations: ?[]string) -> (job: string)
 
-# Asks every source, then makes a job for each app that has something newer.
+# Asks the sources that something here came from, then makes a job for each app
+# that has something to fetch.
 # Ends when they have ended; an app that fails does not stop the others. It
 # fails when none of them is done and one or more failed: with the first of
 # their errors, or with Offline if that is one of them.
@@ -383,7 +388,8 @@ error NoCatalogue ()
 # The disk is full.
 error NoRoom ()
 
-# Install: the id is kept for the system's own apps, whatever the source.
+# Install: the id is kept for the system's own apps, whatever the source. A
+# job: that id, or the id of a part that the app would bring.
 error Reserved ()
 
 # Install: installed, from this source.

@@ -5,7 +5,7 @@ status: done
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:23Z
+updated: 2026-12-24T10:31Z
 parent: T1274
 ---
 
@@ -53,6 +53,7 @@ The check is for the disposable test account only. Never start a job, change a s
   - One List and two Watches gave two snapshots per reader. Both reported automatic updates on, with zero jobs, groups, failures or unknowns. This checks the empty case. The earlier x86_64 account covered four installed apps.
 - 2026-12-24T10:23Z checked: Review the exact combined sources and the allowed calls before the first installed check. Report each tested image and architecture, observed coverage and limits. Coordinate the test account with OS. Keep app windows, settings writes and installs separate.
 - 2026-12-24T10:23Z done
+- 2026-12-24T10:31Z The arm64 operator confirmed removal of the temporary bundle along with the disposable machine. The local sources and replay remain available.
 
 ## Result
 

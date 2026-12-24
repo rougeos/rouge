@@ -5,7 +5,7 @@ status: in-progress
 owner: Files listing agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:06Z
+updated: 2026-12-24T10:53Z
 waiting: the owner
 parent: T775
 preview: canvas kit/t1133-files-details: List by name; List by modified date; List by size at minimum width
@@ -48,3 +48,4 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-24T00:42Z preview: canvas kit/t1133-files-details: List by name; List by modified date; List by size at minimum width
 - 2026-12-24T06:06Z T1269 checked the current source. Use border-e for the separator after each folder pane in filesColumns.tsx when adopting Kit T154. The registered compiler still rejects it. No visual change made.
   - After design approval check dividers and folder arrows in right-to-left reading order, and the spoken column count after resizing the icon grid.
+- 2026-12-24T10:53Z Two readers can share short groups of 24 requests per listing. T1403 reproduced a stale size for a row whose group had finished. Before adopting a full sort, retire a reading on a listing change, an interruption of its watch or an edit through final use. Bound retries. A write through another link can escape the watch.

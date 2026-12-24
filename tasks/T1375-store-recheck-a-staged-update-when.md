@@ -1,12 +1,11 @@
 ---
 id: T1375
 title: Store — Recheck a staged update when returning to its page
-status: in-progress
+status: done
 owner: Store agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:19Z
-blocked: Waiting for the next Kit build after 1bd7fb761, both hosted Linux checks and comparison with main.
+updated: 2026-12-24T12:37Z
 parent: T851
 ---
 
@@ -19,7 +18,7 @@ Recheck the local inventory on a new visit to an app last known to need a restar
 ## Done when
 
 - [x] Reproduce the stale page and cover return with an old copy remaining, last copy gone, unavailable or delayed replies and a changed selection. Measure List, Access and Look calls and preserve ordinary visits and completed job history.
-- [ ] Check both Linux targets and compare the reviewed change with main. Record what a page left open still cannot know.
+- [x] Check both Linux targets and compare the reviewed change with main. Record what a page left open still cannot know.
 
 ## Log
 
@@ -43,3 +42,14 @@ Recheck the local inventory on a new visit to an app last known to need a restar
 - 2026-12-24T10:19Z Signed 83c171e12 from 1bd7fb761 and gave it to Kit. The revised local Linux arm64 run waited 171 seconds for a slot. With T1381 it passed types, controller checks and 670 tests with one skip. The 24 staged scenarios matched.
   - Rechecked 46 shared action cases. All requests, outcomes and listener counts matched. The change cost one or two extra layout commits in some readers. The job and cancel display counts also shifted with those commits. No lost reply acquired cancellation rights.
 - 2026-12-24T10:19Z blocked: Waiting for the next Kit build after 1bd7fb761, both hosted Linux checks and comparison with main.
+- 2026-12-24T10:32Z The T1388 installation comparison also kept six List calls, two Look calls and four Access calls on both successful orders. The restart correction added no requests during this cycle.
+- 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:36Z Replayed T1443 on 9c03aea91. The first return requested List and Access, cleared Restart, and kept it clear when the new version launched. The completed job still correctly described the old process at update time.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified 83c171e12 in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z checked: Check both Linux targets and compare the reviewed change with main. Record what a page left open still cannot know.
+- 2026-12-24T12:37Z done
+
+## Result
+
+The Store checks for an old running copy when a person returns to a staged update. A page left open still needs another reading to notice the last old copy exit. Landed in 6f1f9640f.

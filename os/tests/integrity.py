@@ -3136,9 +3136,9 @@ echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
 G8_ROWS = r"""import { DatabaseSync } from "node:sqlite";
 try {
   const db = new DatabaseSync(process.argv[2], { readOnly: true });
-  const rows = db.prepare("SELECT window_key AS key, path FROM open_windows ORDER BY rowid").all();
+  const rows = db.prepare("SELECT window_key AS key, path, selected FROM open_windows ORDER BY rowid").all();
   db.close();
-  console.log(JSON.stringify({ ok: true, rows: rows.map(r => ({ key: String(r.key), path: String(r.path) })) }));
+  console.log(JSON.stringify({ ok: true, rows: rows.map(r => ({ key: String(r.key), path: String(r.path), selected: String(r.selected) })) }));
 } catch (e) {
   console.log(JSON.stringify({ ok: false, error: String((e && e.message) || e).slice(0, 300) }));
 }
@@ -3244,6 +3244,20 @@ def g18_awake(v, user, checks, ev):
     the shell that it reads was put in the machine's folder before the session."""
     t0 = time.time()
     _, o = v.run(f"python3 -I /run/g7/awake-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g19_compositor(v, user, checks, ev):
+    """G19: os/tests/compositor-guest.py, beside now-playing-guest.py that G14 put there, with the
+    tests' Flatpak app that G10 installed."""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "compositor-guest.py"), "/run/g7/compositor-guest.py")
+    t0 = time.time()
+    _, o = v.run(f"python3 -I /run/g7/compositor-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
     try:
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
@@ -3690,10 +3704,22 @@ def launcher_steps(state, press, shot, app, name):
     strokes(*"zebra")
     time.sleep(1)
     shot("G7-launcher-flatpak")
+    entered = time.time()
     strokes("ret")
     s3, opened = until(lambda s: is_kept(s) and any((w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland" for w in s["windows"]), 60)
     checks["an installed Flatpak app's name typed and Return: a window of that app opens from its sandbox, and the panel is gone"] = ok and opened
     note("'zebra' typed and Return", s3)
+
+    # The test's client uses no activation token, so no window has the keyboard
+    # until the compositor's wait for one is over (desktop/compositor/src/
+    # opening.rs, OPENING, 5 s): then the window that had it has it again.
+    def is_given_back(n):
+        had = [w for w in n["windows"] if w["focused"] and w["active"]]
+        return (len(had) == 1 and had[0]["app_id"] == app
+                and any((w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland" for w in n["windows"]))
+    s4, back = until(is_given_back, max(0, entered + 8 - time.time()))
+    checks["within 8 s of that Return the window that had the keyboard has it again, and the client's has not"] = opened and back
+    note(f"{round(time.time() - entered, 2)} s after that Return", s4)
     if (s2.get("launcher") or {}).get("open"):
         strokes("esc", "esc")
     return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
@@ -3793,7 +3819,7 @@ def t_play():
             "screen (ours counts its first frame) with the keyboard in no window, and Escape takes it away; 'files' typed there "
             "and Return opens a window of Files, which has the keyboard; Command-Space twice opens and closes it, with the same windows "
             "and the keyboard in the same one; 'zebra' typed there and Return opens a window of the tests' Flatpak app, installed for the person "
-            "and not running, from its sandbox, with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
+            "and not running, from its sandbox, and within 8 s of that Return the window of Files has the keyboard and is drawn active again, and the client's is not (that client uses no activation token, T455); with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
             "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-flatpak.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
@@ -3835,7 +3861,10 @@ def t_play():
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
              "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, read-only with "
              "Node's SQLite as the user) holds exactly one row it did not hold before, whose path is g8-open-<hex>. "
-             "The window's title is recorded, not judged. Temporary folders (T657), in the first session before the "
+             "The window's title is recorded, not judged. With that window there (T1326), one Open over the bus, by gdbus, "
+             "of another new folder of Home and /usr together is answered com.rougeos.Launch.NotInHome, and 10 s later the "
+             "same window, process and saved rows (path and selection) are there; an Open of that folder alone then succeeds, "
+             "and the same window's row has its path. Temporary folders (T657), in the first session before the "
              "launches: the main process of every active app-*.service of the user (Files', the demo's, a "
              "transient one whose name holds an escaped '-', and one that this one starts with systemd-run) has TMPDIR "
              "$XDG_RUNTIME_DIR/app-tmp/<its own unit's name without .service>, or for Files and the demo, which the image "
@@ -4009,6 +4038,16 @@ def t_play():
               "stopped. After `flatpak kill` the list is empty within 20 s. Asked again with no window, the request is taken and "
               "the list stays empty")
     checks18, ev18 = {}, []
+    # G19, recorded from the same machine, in G8's second session (T426):
+    # os/tests/compositor-guest.py holds the checks.
+    title19 = "Our compositor offers every app its windows' session, and keeps their places in a folder of the person's own"
+    crit19 = ("os/tests/compositor-guest.py, as root in the signed-in user's second session. The compositor's state folder "
+              "~/config/xdg/state/rouge-compositor is a folder, the person's, mode 0700, and its unit sets none for it. A program of "
+              "the user's manager and the tests' Flatpak app are each offered xdg_session_manager_v1 version 1, neither is offered "
+              "zwlr_layer_shell_v1, and only the program is offered zxdg_importer_v2 (the control that the sandbox is known). A "
+              "window that the program names and shows has its place in windows.json (mode 0600) within 20 s, which holds ids, "
+              "names and numbers and not the window's title, and nothing else is in the folder")
+    checks19, ev19 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -4143,6 +4182,7 @@ def t_play():
             record("G15", title15, crit15, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G17", title17, crit17, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G18", title18, crit18, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G19", title19, crit19, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -5265,6 +5305,7 @@ def t_play():
         g12_starts(v, uid, mgr, rcrun, checks12, ev12)
         g14_picture(v, u, checks14, ev14)
         g18_awake(v, u, checks18, ev18)
+        g19_compositor(v, u, checks19, ev19)
 
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
@@ -5317,6 +5358,39 @@ def t_play():
                    f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/user/{child} "
                    f"(rc {rc_o2})\n{o_o2}\n--- then: {f_o2}; saved windows {rows_after}; new {new_rows}; "
                    f"the window's title (recorded) {titles}")
+
+        # T1326: one Open with a folder in Home and one outside it, while the
+        # window is there, is refused as a whole; then a valid folder alone is
+        # taken, by the same window. gdbus waits, and names the error.
+        child2 = f"g8-open-{os.urandom(4).hex()}"
+        rc_d2, o_d2 = rcrun(f"{mgr} mkdir /home/{u}/user/{child2}", timeout=60, lines=3)
+
+        def open_call(*paths):
+            uris = ",".join(f"'file://{p}'" for p in paths)
+            return rcrun(f"{mgr} gdbus call --session --timeout 10 --dest com.rougeos.Files "
+                         f"--object-path /com/rougeos/Files --method org.freedesktop.Application.Open "
+                         f"\"[{uris}]\" '@a{{sv}} {{}}'", timeout=60, lines=4)
+        was, f_was = rows(), files_state()
+        rc_o3, o_o3 = open_call(f"/home/{u}/user/{child2}", "/usr")
+        time.sleep(10)
+        still, f_still = rows(), files_state()
+        checks8["one Open of a folder in Home and one outside: NotInHome, the same window, folder and selection"] = (
+            rc_d2 == 0 and rc_o3 != 0 and "com.rougeos.Launch.NotInHome" in o_o3
+            and was.get("ok") is True and still == was and f_was["windows_ok"] and f_still["windows_ok"]
+            and len(f_was["windows"]) == 1 and f_still["windows"] == f_was["windows"] and same_2(f_still))
+        rc_o4, o_o4 = open_call(f"/home/{u}/user/{child2}")
+        end, now, f_now = time.time() + 30, {}, {}
+        while time.time() < end:
+            now, f_now = rows(), files_state()
+            if any(r.get("path") == child2 for r in now.get("rows", [])):
+                break
+            time.sleep(2)
+        checks8["then that folder alone is taken, by the same window"] = (
+            rc_o4 == 0 and f_now["windows"] == f_was["windows"] and same_2(f_now)
+            and [r.get("path") for r in now.get("rows", [])].count(child2) == 1
+            and len(now.get("rows", [])) == len(was.get("rows", [])))
+        ev8.append(f"--- Open of {child2} and /usr (rc {rc_o3})\n{o_o3}\n--- saved before {was}, after {still}; {f_still}\n"
+                   f"--- Open of {child2} alone (rc {rc_o4})\n{o_o4}\n--- then: {now}; {f_now}")
 
         # G10 (T591), Files not running: its unit stopped, the name with no
         # owner; the sandboxed call makes the bus start the unit, and is
@@ -5600,6 +5674,8 @@ def t_play():
         ev17.append("--- the harness failed: the traceback is in G7's evidence")
         checks18["harness"] = False
         ev18.append("--- the harness failed: the traceback is in G7's evidence")
+        checks19["harness"] = False
+        ev19.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
@@ -5612,6 +5688,7 @@ def t_play():
     record("G15", title15, crit15, all(checks15.values()) and bool(checks15), f"checks: {checks15}\n" + "\n".join(ev15))
     record("G17", title17, crit17, all(checks17.values()) and bool(checks17), f"checks: {checks17}\n" + "\n".join(ev17))
     record("G18", title18, crit18, all(checks18.values()) and bool(checks18), f"checks: {checks18}\n" + "\n".join(ev18))
+    record("G19", title19, crit19, all(checks19.values()) and bool(checks19), f"checks: {checks19}\n" + "\n".join(ev19))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -6376,6 +6453,27 @@ LAUNCHER_REFUSALS = {"not_start": "only 'start", "no_app": "is required", "app_o
                      "bundle_absolute": "without '..'", "bundle_dotdot": "without '..'"}
 
 
+def check_attach(v):
+    """AT1, in N1's machine: only a parent may attach to a running program
+    (files/hardening/60-rouge-ptrace.conf), tried as a user that is not root."""
+    title = "Only a parent may attach to a running program"
+    if A.kernel != "rouge":
+        record("AT1", title, "Not judged on freedesktop-sdk's kernel, which is built without Yama", "recorded", A.kernel)
+        return
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "attach-guest.py"), "/run/attach-guest.py")
+    _, sysctl = v.run("echo scope=$(cat /proc/sys/kernel/yama/ptrace_scope); "
+                      "echo \"set_by=$(grep -l '^kernel.yama.ptrace_scope' /usr/lib/sysctl.d/*.conf /etc/sysctl.d/*.conf 2>/dev/null | tr '\\n' ' ')\"")
+    _, out = v.run("setpriv --reuid=65534 --regid=65534 --clear-groups python3 -I /run/attach-guest.py", timeout=90)
+    s, k = kv(sysctl), kv(out)
+    ok = (s.get("scope") == "1" and s.get("set_by", "").split() == ["/usr/lib/sysctl.d/60-rouge-ptrace.conf"]
+          and k.get("uid") == "65534" and k.get("other") == "EPERM" and k.get("parent") == "ok" and k.get("traced") == "ok")
+    record("AT1", title,
+           "kernel.yama.ptrace_scope reads 1, set by our file under /usr/lib/sysctl.d alone; as a user that is not root, a "
+           "program attaching to another running program of the same user, not its child, is refused (EPERM); that "
+           "program's parent attaches to it; a program started under a tracer stops for it and runs to its end",
+           ok, f"{sysctl}\n{out}")
+
+
 def t_node():
     """N1 (task T231): Node in the TEST image, built from source
     (rouge/nodejs.bst), runs what the desktop's shell and apps use; and
@@ -6435,6 +6533,7 @@ def t_node():
                          "echo \"he=$(fc-match sans:lang=he)\"; echo \"emoji=$(fc-match emoji)\"; "
                          "echo \"emoji_char=$(fc-match ':charset=1f600')\"; du -sh /usr/share/fonts/* 2>/dev/null", timeout=120)
         ev.append(f"-- fonts (recorded)\n{fonts}")
+        check_attach(v)
         v.poweroff()
     record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module; the framework's launcher refuses what it must",
            crit, ok, "\n".join(ev))
@@ -7239,7 +7338,7 @@ TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its 
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
-TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
+TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records N1 and AT1 (only a parent may attach to a running program)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3

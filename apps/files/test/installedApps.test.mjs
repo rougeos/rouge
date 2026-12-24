@@ -571,6 +571,79 @@ test("a lost reply cannot repeat a choice or block an unrelated app with the sam
 const branch = { branch: "beta", installation: "second", source: record.source };
 const installed = { ...record, others: [branch] };
 const replaced = { ...installed, others: [{ ...branch, installation: "new" }] };
+
+test("a newer conflicting List retires an open question across visits", async t => {
+  const { removal, sends, reads, answer } = inventory();
+  const first = await browser(t, removal);
+  const second = await first.mount();
+  const other = await first.mount();
+  await first.list(alpha, beta);
+  const one = first.current.select(first.current.rows.value[0]);
+  const two = second.current.select(second.current.rows.value[0]);
+  const independent = await answer(other.current.select(other.current.rows.value[1]), account({ ...record, id: beta[0] }));
+  const pending = one();
+  const earlier = reads.at(-1);
+  const later = two();
+  earlier.resolve(account(installed));
+  const old = await pending;
+  assert.equal(old.isOpen, true);
+  reads.at(-1).resolve(account(replaced));
+  const current = await later;
+  assert.equal(old.isOpen, false);
+  assert.equal(await old.confirm("delete"), "closed");
+  assert.equal(current.isOpen, true);
+  assert.deepEqual(sends, []);
+  assert.equal(await current.confirm("keep"), "refused");
+  assert.deepEqual(sends.map(({ target }) => target.installations), [["first", "new"]]);
+  assert.equal(independent.isOpen, true);
+});
+
+for (const action of ["open", "cancel", "close", "unavailable"]) {
+  test(`a late conflicting List stays retired across visits after ${action}`, async t => {
+    const { removal, reads, sends, answer } = inventory();
+    const first = await browser(t, removal);
+    const second = await first.mount();
+    await first.list(alpha);
+    const one = first.current.select(first.current.rows.value[0]);
+    const two = second.current.select(second.current.rows.value[0]);
+    const pending = one();
+    const held = reads.at(-1);
+    const current = await answer(two, action === "unavailable" ? account() : account(replaced));
+    if (action === "cancel") current.cancel();
+    if (action === "close") await second.close();
+    held.resolve(account(installed));
+    assert.equal(await pending, undefined);
+    assert.equal(current?.isOpen ?? false, action === "open");
+    assert.deepEqual(sends, []);
+    const fresh = await answer(one, account(replaced));
+    assert.equal(fresh.isOpen, true);
+    assert.equal(reads.length, 3);
+  });
+}
+
+test("equivalent installation sets keep questions across visits even with overlapping reads", async t => {
+  const { removal, reads, sends, answer } = inventory();
+  const first = await browser(t, removal);
+  const second = await first.mount();
+  await first.list(alpha);
+  const one = first.current.select(first.current.rows.value[0]);
+  const two = second.current.select(second.current.rows.value[0]);
+  const extra = { ...branch, branch: "edge", installation: "third" };
+  const original = account({ ...record, others: [branch, extra] });
+  const old = await answer(one, original);
+  const pending = one();
+  const held = reads.at(-1);
+  const current = await answer(two, account({ ...record, commit: "other", others: [extra, branch] }));
+  held.resolve(original);
+  assert.equal(await pending, undefined);
+  assert.equal(current.isOpen, true);
+  assert.equal(old.isOpen, true);
+  assert.equal(await answer(two, { kind: "unknown", reason: "closed" }), undefined);
+  assert.equal(current.isOpen, false);
+  assert.equal(old.isOpen, true);
+  assert.deepEqual(sends, []);
+});
+
 const finished = {
   job: "job", id: record.id, source: record.source, by: "person", kind: "remove",
   step: "done", changed: true, restart: false,

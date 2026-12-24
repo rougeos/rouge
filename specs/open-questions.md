@@ -136,6 +136,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q532 | When should a copied folder get its final name? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T1163) | A folder can fill under its requested name or keep a clearly unfinished name until the last item arrives. D90 makes both visible. |
 | Q533 | What should Stop do with a partly copied folder? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T1170) | The folder can hold completed files and work from other apps. Keeping it, offering to move it to Trash and asking each time have different consequences for that work. |
 | Q534 | What should Move do with the original after a verified copy from Home to another disk? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T1297) | Trash permits recovery but keeps space in use. A completed byte count alone cannot establish that the file arrived under the requested name (T1295). |
+| Q535 | Should an open Files window keep a highlight when another item replaces the selection at the same path? | owner | [Restoring a selection](16-files-app.md#restoring-a-selection) (T1428) | D517 covers reopening a saved window. In a live window the highlight can transfer to another item (T1424). Some editors replace a file on save. |
 
 ## Resolved without a decision
 

@@ -38,7 +38,12 @@ interface TransferAttempt extends TransferRequest {
 // Keep the queue independent of the native producer. A move requests
 // only a rename. An otherVolume result never triggers a copy.
 export type TransferResult =
-  | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean }
+  | {
+      readonly kind: "copied";
+      readonly completedBytes: number;
+      readonly isShared: boolean;
+      readonly isFolderUnverified?: true;
+    }
   | { readonly kind: "exists"; readonly sizes?: { readonly incoming: number; readonly existing: number } }
   // The rename committed even when a later look cannot confirm the
   // selected item at the new name. Never offer a retry for that result.
@@ -170,7 +175,7 @@ export class TransferQueue {
   }
 
   // Results can be dismissed. Keep looking for work that must stay visible
-  // even after finding a failure or a move that needs checking.
+  // even after finding a failure or a transfer that needs checking.
   windowReason(visible: ReadonlySet<string>): TransferWindowReason {
     if (this.quit?.phase === "ended") return;
     let reason: TransferWindowReason;
@@ -179,6 +184,7 @@ export class TransferQueue {
       if (isUnfinished(job)) return "work";
       const { result } = job;
       if (result && (resultPhase(result) === "failed"
+        || (result.kind === "copied" && result.isFolderUnverified)
         || (result.kind === "moved" && result.destinationStatus !== "confirmed"))) {
         reason = "result";
       }

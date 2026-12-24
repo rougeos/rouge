@@ -2,8 +2,10 @@ import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MAX_FILES, openFiles, type OpenResult } from "@rouge-kit/apps";
 import { controller } from "@rouge-kit/react";
 import { filePath } from "./filePath.ts";
-import type { FolderEntry } from "./folderCache.ts";
+import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
+import type { WindowState } from "./windowState.ts";
 
 //
 // Types.
@@ -33,7 +35,7 @@ export interface OpenSelectionController {
 
 // One document belongs to useOpenItem. Opening folders belongs to the browser.
 export const useOpenSelection = controller(function useOpenSelection(
-  home: string | undefined, folder: string, items: readonly FolderEntry[],
+  home: string | undefined, visit: WindowState, snapshot: FolderSnapshot | undefined, items: readonly FolderEntry[],
 ): OpenSelectionController {
   // A redraw can collect the same rows in a new array. A replacement row
   // (even at the same path), a different order or navigation retires the job.
@@ -41,7 +43,10 @@ export const useOpenSelection = controller(function useOpenSelection(
   if (rows.length !== items.length || rows.some((row, index) => row !== items[index])) {
     setRows(items);
   }
-  const closed = useContext(FilesWindowContext)?.closed;
+  const window = useContext(FilesWindowContext);
+  const cache = useContext(FolderCacheContext);
+  const closed = window?.closed;
+  const folder = visit.path;
   const target = useMemo(() => {
     if (closed?.aborted || home === undefined || rows.length < 2 || rows.some(row => row.kind !== "file")) {
       return;
@@ -83,6 +88,10 @@ export const useOpenSelection = controller(function useOpenSelection(
     if (closed?.aborted || !canOpen || !job || job.target !== target || job.state !== state || job.pending) {
       return;
     }
+    // A refresh may retain the old rows on screen. Check the listing only
+    // at the press so an unrelated change cannot retire a submitted group.
+    if (window && window.get() !== visit) return;
+    if (!snapshot || snapshot.error || (cache && cache.get(folder) !== snapshot)) return;
     const controller = new AbortController();
     job.pending = { controller, from: state };
     job.state = { kind: "opening" };
