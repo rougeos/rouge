@@ -81,6 +81,8 @@ start)
   docker run -d --name "$name" --shm-size=2g --privileged \
     -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" sleep infinity >/dev/null
   docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "${setup[@]}"
+  # The trial's packages and folders, by root from outside: the job's own user has no way to root (T655).
+  docker exec "$name" bash /src/kit/tests/trial-t1119/trial.sh prepare
   echo "box: ready in $(( $(date +%s) - t )) s"
   if [ "$image" = "$prepared" ]; then output box=prepared; else output box=installed; fi
   ;;

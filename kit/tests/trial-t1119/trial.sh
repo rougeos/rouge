@@ -1,5 +1,5 @@
 #!/bin/bash
-# T1119's trial, never to land: what browsers and video players from the store send to keep the screen on, each in its
+# T1119's trial, never to land (`prepare` is root's, from outside: box.sh): what browsers and video players from the store send to keep the screen on, each in its
 # real sandbox, with and without the portal and the older screen saver name.    trial.sh all   (as ci, in the job's container)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); arch=$(uname -m); W=/tmp/t1119
@@ -12,6 +12,7 @@ prepare() {
     "https://kojipkgs.fedoraproject.org/packages/xdg-desktop-portal/1.22.1/1.fc44/$arch/xdg-desktop-portal-1.22.1-1.fc44.$arch.rpm" 2>&1 | tail -3 || echo "dnf: exit $?"
   rpm -q flatpak xdg-desktop-portal sway wtype grim pulseaudio ffmpeg-free || true
   rm -rf /usr/share/xdg-desktop-portal; install -d -o ci /usr/share/xdg-desktop-portal /usr/share/xdg-desktop-portal/portals $W
+  install -d -m 700 -o ci /run/user /run/user/"$(id -u ci)"; chmod 755 /run/user; chown root /run/user
 }
 
 files() {
@@ -31,8 +32,8 @@ files() {
 case "$1" in
 prepare) prepare ;;
 all)
-  sudo bash "$0" prepare
-  sudo install -d -m 700 -o ci /run/user/"$(id -u)"; export XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=Rouge
+  rpm -q flatpak xdg-desktop-portal sway pulseaudio ffmpeg-free
+  export XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=Rouge
   export XDG_DATA_DIRS=$HOME/.local/share/flatpak/exports/share:/usr/local/share:/usr/share
   pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load=module-null-sink || echo "sound: exit $?"
   dbus-run-session -- bash "$0" files
