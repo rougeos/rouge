@@ -14589,7 +14589,7 @@ def dialogs(renderer, target, work):
     os.mkdir(rt, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     KEY_A, KEY_B, RETURN, CTRL, LOGO, RIGHT = 30, 48, 28, 29, 125, 0x111
-    TAB, SPACE, SHIFT = 15, 57, 42
+    TAB, SPACE, SHIFT, ESC = 15, 57, 42, 1
     TOP = 28  # the strip's
     given = []  # every handle of the step
 
@@ -15417,6 +15417,16 @@ def dialogs(renderer, target, work):
         expect(menu == ("ok done 1", ia), f"a held window that still has the keys opens no menu with one of them: {menu}")
         expect(s == (ia, [ib, ia, "ask"], True, "ask") and n == 1 and t == "ask",
                f"the person types in the window: the dialog opens above it without the keyboard, and asks for attention: {s}; the keys go on to the window ({n}) until the next press: {t}")
+
+        k.click(k.corner(ia))
+        got = {}
+        for what, codes in (("Escape twice", (ESC, ESC)), ("two letters and Escape", (KEY_A, KEY_B, ESC))):
+            for c in codes:
+                k.key(c)
+            f(opens)
+            got[what] = k.keyboard()
+            f("d close ask")
+        expect(list(got.values()) == ["ask", "ask"], f"asked for right after Escape: the dialog has the keyboard: {got}")
 
         # A button gone to with Tab and pressed with Space, as fast as one can.
         got = {}
@@ -17688,6 +17698,8 @@ def opening_edges(renderer, target, work):
     - A button acts on what is under the pointer, and then ends it; a window
       gets the keyboard back under its dialog. The launcher's key gives it to
       nobody else in between.
+    - The second press of a double click on an app in the panel, which has gone,
+      reaches nothing (T972). One farther off, or later, counts.
     - A modal dialog that opens over the window behind (T664) does not take the
       keyboard. It has it in that window's place once it is given back, and
       nothing is raised. That ends no press: a slower app still comes forward.
@@ -17895,6 +17907,32 @@ def opening_edges(renderer, target, work):
         check(came and came > 0.25, f"{renderer}: the panel asked for a second time, {t1 - t0:.2f} s after the first: it waits its own 0.3 s: {came} s (T455)")
         chord()
         goes_back("the panel closed", ib)
+
+        # A double click on an app in the panel, with a window behind it (T972).
+        w = next(w for w in windows() if w["id"] == ib)
+        x0, y0 = max(w["x"], SIZE[0] // 2 - 100) + 10, max(w["y"], SIZE[1] // 2 - 60) + 10
+        check(x0 + 10 < min(w["x"] + w["width"], SIZE[0] // 2 + 100) and y0 < min(w["y"] + w["height"], SIZE[1] // 2 + 60),
+              f"{renderer}: the panel is over the window at {x0}, {y0} (set-up): {w} (T972)")
+        presses = lambda: int(b("pointer").split()[3])
+
+        def double(by=0, after=0.0):
+            """An app is started by a click, and a second one comes: its token, how many presses and releases the window behind got, and who has the keyboard."""
+            chord()
+            click((x0, y0))
+            t = token(desk)
+            desk(f"layer-keyboard {PANEL} none")
+            desk(f"layer-keyboard {PANEL} exclusive")
+            n = presses()
+            time.sleep(after)
+            click((x0 + by, y0))
+            return t, presses() - n, state()
+        t, n, now = double()
+        e, ie = opened(rgb="aaaa22")
+        e(f"activate {t}")
+        is_("an app in the launcher is double-clicked: the window behind sees neither press nor release, and the app's window comes in front (T972)", (n, now, state()), (0, nobody, ([ie], [ie])))
+        close(e)
+        is_("a second press 4 points off is the window's, which has the keyboard (T972)", double(by=4)[1:], (2, ([ib], [ib])))
+        is_("so is one half a second later (T972)", double(after=0.5)[1:], (2, ([ib], [ib])))
 
         # A modal dialog holds the window that had it (T664).
         def dialog(name, more="modal"):

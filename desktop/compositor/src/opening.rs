@@ -33,6 +33,11 @@
 //!   still there. Its release is kept too, whoever has the keyboard by then. A
 //!   modifier acts on the keyboard as always, so that a window that comes is
 //!   told what is held. The compositor's own keys act as always.
+//! - **The second press of a double click** on an app in the launcher goes to
+//!   nobody, with its release, and is no press of the person's: the panel has
+//!   gone, and it would fall on what was behind. It is one of the first button
+//!   by the rule of a bar's double press (decorations.rs, `DOUBLE_PRESS`),
+//!   counted from the press that the app was started by. Any other counts.
 //! - **It ends** as a window takes the keyboard: the one that the token brings
 //!   forward, or one that the person presses. Escape, any other press that
 //!   counts (a button, the launcher's key, a VT switch), the session's pause
@@ -49,19 +54,27 @@
 
 use std::time::{Duration, Instant};
 
-use smithay::reexports::{
-    calloop::{
-        RegistrationToken,
-        timer::{TimeoutAction, Timer},
+use smithay::{
+    reexports::{
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::protocol::wl_surface::WlSurface,
     },
-    wayland_server::protocol::wl_surface::WlSurface,
+    utils::{Logical, Point},
 };
 
-use crate::state::Comp;
+use crate::{
+    decorations::{DOUBLE_PRESS, DOUBLE_PRESS_MOVE},
+    state::Comp,
+};
 
 /// How long after its press an app's window is waited for. To be tuned: the
 /// slowest start measured took 3 s.
 pub const OPENING: Duration = Duration::from_secs(5);
+/// The first button.
+const LEFT: u32 = 0x110;
 
 struct Wait {
     /// The window that had the keyboard, gone or not. None: nobody had it.
@@ -86,13 +99,15 @@ pub struct Opening {
     wait: Option<Wait>,
     /// The last press that a wait was asked for.
     press: u64,
+    /// The last press of the first button, and where.
+    click: Option<(u64, Point<f64, Logical>)>,
     /// `OPENING`, shorter for the check.
     pub life: Duration,
 }
 
 impl Default for Opening {
     fn default() -> Self {
-        Self { wait: None, press: 0, life: OPENING }
+        Self { wait: None, press: 0, click: None, life: OPENING }
     }
 }
 
@@ -151,6 +166,22 @@ impl Comp {
         if let Some(w) = &mut self.opening.wait {
             w.is_typed = true;
         }
+    }
+
+    /// A press of a button counted as the person's last, where the pointer is.
+    pub fn opening_clicked(&mut self, button: u32) {
+        if button == LEFT {
+            self.opening.click = Some((self.activation.presses.number(), self.seat.get_pointer().unwrap().current_location()));
+        }
+    }
+
+    /// Whether a press is the second of a double click on the app that opens,
+    /// in the launcher.
+    pub fn opening_doubles(&self, button: u32) -> bool {
+        let Opening { wait: Some(Wait { panel: Some(_), .. }), press, click: Some((clicked, from)), .. } = &self.opening else { return false };
+        let went = self.seat.get_pointer().unwrap().current_location() - *from;
+        let is_soon = self.activation.presses.made(*press).is_some_and(|at| at.elapsed() < DOUBLE_PRESS);
+        button == LEFT && clicked == press && is_soon && went.x.abs() + went.y.abs() < DOUBLE_PRESS_MOVE
     }
 
     /// A button did all that it does. `waits`: it went down on a window that

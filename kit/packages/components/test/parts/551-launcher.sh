@@ -1,0 +1,9 @@
+# The launcher as it ships, in the desktop's one program under our compositor (apps/shell-launcher,
+# T972): its key, the letters typed at once, starting an app, one that does not start, and the program
+# with its launcher broken for good. UNJUDGED without the compositor's binary, so it is in shard 2.
+part launcher 2
+build() {
+  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
+  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry test/app/faults.tsx --css src/app.css --out test/app/dist/faults.mjs)
+}
+run() { timeout 240 python3 apps/shell-launcher/test/launcher.py; }
