@@ -5,7 +5,8 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-24T00:53Z
+updated: 2026-12-24T02:33Z
+blocked: Waiting for the coordinator: the branch (ddd47a8f2) is in the joint tree kit/joint-g0, whose full run and landing are theirs. The image's part then goes to the OS side.
 preview: page Thai letters: with loops or without
 ---
 
@@ -354,3 +355,4 @@ Lean: 1
   - On the runner's own fonts it sees them: without T857's fix the first Korean line opens 7 files of Han characters, the first Thai line 16 others, and with it none.
   - So that pass with the image's fonts said nothing about the fault, either way. Whether the fault showed on the image itself was not tried.
   - Nothing changes on the branch: ddd47a8f2, handed over.
+- 2026-12-24T02:33Z blocked: Waiting for the coordinator: the branch (ddd47a8f2) is in the joint tree kit/joint-g0, whose full run and landing are theirs. The image's part then goes to the OS side.

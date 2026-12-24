@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T01:53Z
+updated: 2026-12-24T02:35Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ The first step is to find where the two clocks differ (our core or the renderer)
 
 ## Done when
 
-- [ ] It is named where an entering element's time and a leaving element's time are counted, and why they differ across a stalled frame.
-- [ ] Both move by the same clock across a stall; a check with a stall made on purpose was seen to fail first.
+- [x] It is named where an entering element's time and a leaving element's time are counted, and why they differ across a stalled frame.
+- [x] Both move by the same clock across a stall; a check with a stall made on purpose was seen to fail first.
 - [ ] The animated number's burst check judges its stalled repetitions again, with no known failure left.
 - [ ] Checked by the coordinator and on main.
 
@@ -78,3 +78,13 @@ The first step is to find where the two clocks differ (our core or the renderer)
   - kit/joint-g0 (b94bf98f0) is merged, one conflict in the table of kit/docs/ci.md, both rows kept; types clean (d05af0251).
   - The last job, gh-51485756373, switches that rule off, and runs the number quiet once and loaded four times with the mended exit-window, and menu-exit. I am waiting for it, 45 minutes at most.
 - 2026-12-24T01:53Z gh-51485756373 did not build, and says nothing about the patch: since the merge our backend names one more crate of the renderer (rune-window), and my script had an old list of them. The recipe in kit/patches/rune/README.md already had it. The script now reads the list from kit/Cargo.toml. Started again as gh-51486475039, 45 minutes at most.
+- 2026-12-24T02:22Z checked: It is named where an entering element's time and a leaving element's time are counted, and why they differ across a stalled frame.
+- 2026-12-24T02:22Z checked: Both move by the same clock across a stall; a check with a stall made on purpose was seen to fail first.
+- 2026-12-24T02:22Z Ready for the pin. The branch is kit/t442-unseen-exit at d0f238e25; its patch file is final: kit/patches/rune/proposed/unseen-exit-has-ink-by-now.patch, against 5a8a5e42.
+  - The last job is green (gh-51486475039, arm64, on d05af0251; after it only a comment and the README's note changed): animated-number 44 on a quiet machine, menu-exit 22, unseen-exit 5.
+  - On a loaded machine, four runs: no FAIL. Never blank in both streams each time, with the screen standing still for up to 304 ms. exit-window gave no verdict in three and passed in one.
+  - The case .early can fail: it does when the patched rule and the scene's rule for an exit too faint to see are both off, and either one alone holds it. The check's text and the README say so.
+  - On the first item: entering and leaving are counted by the same clock and did not differ. What differed was that a digit blank in the last frame was let go in the commit that removed it, whatever ink it had by then.
+  - The third item is not ticked: the stalled repetitions are judged again and pass with the patch, but on a pin without it they fail, and so does unseen-exit.stood-still. The branch has to land in the same commit as the pin.
+  - Not run with the patch: x86_64, macOS, pictures, the crates' own unit tests.
+- 2026-12-24T02:35Z The coordinator takes kit/t442-unseen-exit (d0f238e25) into the seventh joint tree. It lands in the same commit as the next renderer pin (i), and the README's three mentions change with it. Nothing is being worked on here; x86_64 and macOS are read in the tree's full run.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:52Z
+updated: 2026-12-24T02:36Z
 ---
 
 ## Goal
@@ -99,3 +99,18 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
 - 2026-12-24T01:52Z gh-51483323105 (x86_64, 9222fc79c) is read, and says the same as arm64: rest passes whole; lifetime, several-windows and launches have no FAIL, the same six lines UNJUDGED; 48 plain tests pass.
   - Tasks alone for five minutes: collected once, at 15 s, its heap grown by 5.5 to 7 MB afterwards, 64.3 MB of its own at the end.
   - Red at the same last step, the memory bench at Files.
+- 2026-12-24T02:01Z The ten minutes are read (gh-51484442075 arm64, gh-51484469931 x86_64), and they change what this task may claim.
+  - Tasks started and left alone, with its own clock:
+  - Collected at rest, at 13 s of the reading: from 101 MB of its own to 55. Not again in ten minutes. Median 63.1 MB (arm64) and 61.6 (x86_64), highest after that 71.9 and 69.7.
+  - Never collected by us: V8 did the same by itself at 28 s, from 106 MB to 61. Median 66.4 and 64.7 MB, as large as the other copy at the end.
+  - So for such a start the rule gives 45 MB back some 15 s earlier, then about 3 MB. The page's 38.6 and 39.3 MB for Tasks were read at 24 s, just before V8 would have done it: true at that second, and misleading.
+  - What still stands, from the earlier jobs: Tasks used every 15, 30 or 60 s with its clock stopped held 18 to 29 MB more at the median where it was never collected (one early trial, gh-51458843536, collected nothing and does not count).
+  - Not known yet: Tasks used and then left alone with its clock, and Files and the desktop's program over minutes. gh-51487566592 (arm64) and gh-51487581527 (x86_64) measure those on 67bc6786a, with limits of 4 and 8 MB beside 16. The page is written anew from them.
+- 2026-12-24T02:36Z gh-51487566592 (arm64, 67bc6786a) is read: programs used, then left alone as they ship. Their own MB, at the median.
+  - Tasks, used, then alone with its clock, from the second minute to the fifth:
+  - as built, collected at rest (16 MB): 82 to 89 after the first use, 88 to 92 after the second.
+  - never collected by us: 81 to 91, and 86 to 91. V8 collects by itself 19 to 27 s after the use. There is no gain.
+  - with a limit of 4 MB: 76 to 81, and 84 to 85, some 5 MB less, for a collection every 20 to 40 s for as long as the app is open. With 8 MB: 79 to 86, and 86 to 90.
+  - Files, started and not used much: 36.2 against 39.4, 3 MB less for all of its minutes.
+  - The desktop's program: 102 to 125 as built, 93 to 96 never collected, in two runs one after the other. It moves by steps of 22 MB that are not JavaScript memory, so this says nothing for the rule or against it.
+  - By the coordinator's test (clearly less, for minutes, in real use with its clock running) Tasks fails. x86_64 runs still. One case is open: an app that was used and has no clock.
