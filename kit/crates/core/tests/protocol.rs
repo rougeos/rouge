@@ -229,8 +229,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: None }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None, early: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
     assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None }), json!({"t": "launch", "kind": "activate"}));
-    assert_eq!(v(Event::ActivationToken { req: 3, token: Some("t".into()) }), json!({"t": "activationtoken", "req": 3, "token": "t"}));
-    assert_eq!(v(Event::ActivationToken { req: 4, token: None }), json!({"t": "activationtoken", "req": 4}));
+    assert_eq!(v(Event::ActivationToken { req: 3, environment: [("A", "t".into())].into() }), json!({"t": "activationtoken", "req": 3, "environment": {"A": "t"}}));
+    assert_eq!(v(Event::ActivationToken { req: 4, environment: [].into() }), json!({"t": "activationtoken", "req": 4, "environment": {}}));
     assert_eq!(
         v(Event::CutText { req: 5, text: Some("a.pdf".into()), rect: Some([1.0, 2.0, 30.0, 18.0]) }),
         json!({"t": "cuttext", "req": 5, "text": "a.pdf", "rect": [1.0, 2.0, 30.0, 18.0]})
