@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:52Z
+updated: 2026-12-24T05:56Z
 parent: T851
 ---
 
@@ -22,3 +22,5 @@ Use generated service replies through Kit only. No real installation, live servi
 ## Log
 
 - 2026-12-24T05:52Z started
+- 2026-12-24T05:54Z Prepared the Store on 46e65381a with separate local overlays for the Kit job methods at 58dc1475c and the T1261 reader. The current page already validates the offered build and the enabled source. Install also needs a complete system listing and a current Watch reading at the press.
+- 2026-12-24T05:56Z The T1261 reader skips duplicate heartbeats. After a lost reply, waiting for a different snapshot could strand an empty queue. OS T516 supports a one-time local Watch read. I will check the newer live reading first and keep uncertain work blocked until local evidence is fresh.

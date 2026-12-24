@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:52Z
+updated: 2026-12-24T05:56Z
 parent: T771
 ---
 
@@ -16,9 +16,17 @@ Keep this nonvisual. Use a supplied reader and simulated recipient. Do not add a
 
 ## Done when
 
-- [ ] Use the current canonical row and a fresh installed list. Cover a removal and return inside one render, selection A to B to A, a delayed list, two identical names, hidden and system apps, an unavailable list, a changed branch and unmount. A stale answer cannot reach the recipient.
-- [ ] Keep launching independent of inventory and avoid background service calls when no removal is requested. Check Files types, controller structure, launch and removal tests. Identify remaining service, design and delivery work.
+- [x] Use the current canonical row and a fresh installed list. Cover a removal and return inside one render, selection A to B to A, a delayed list, two identical names, hidden and system apps, an unavailable list, a changed branch and unmount. A stale answer cannot reach the recipient.
+- [x] Keep launching independent of inventory and avoid background service calls when no removal is requested. Check Files types, controller structure, launch and removal tests. Identify remaining service, design and delivery work.
 
 ## Log
 
 - 2026-12-24T05:52Z started
+- 2026-12-24T05:53Z Using the same desktop subscription and exact visible-row check for launch and selection. An explicit selection returns its own removal request action without starting any call. Only that action asks the supplied reader, and an earlier action retires on the first loss of its selection.
+- 2026-12-24T05:55Z The first scoped run passed Files types, Kit controller structure and all 22 installed-app and removal tests. Selecting or launching alone made no inventory call. The pending List and both answer callbacks retired on selection changes, source loss and unmount. Expanding the replay to the other Files launch checks.
+- 2026-12-24T05:55Z The broader replay on macOS passed strict Files types and controller structure. Of 153 launch, document, installed app and removal checks, 143 passed and 10 require Linux. Replay with bash build/t1265/replay. Only useInstalledApps.ts and installedApps.test.mjs changed and the temporary Kit package overlay was removed exactly.
+  - Kit T1254 including 58dc1475c is needed for integration. T771 still owns the screen and a real recipient must compare all installations again at delivery. A service-only change needs a fresh List or delivery check. Data association and any separate erasure stay with OS T770. No live calls or design changes.
+- 2026-12-24T05:55Z checked: Use the current canonical row and a fresh installed list. Cover a removal and return inside one render, selection A to B to A, a delayed list, two identical names, hidden and system apps, an unavailable list, a changed branch and unmount. A stale answer cannot reach the recipient.
+- 2026-12-24T05:55Z checked: Keep launching independent of inventory and avoid background service calls when no removal is requested. Check Files types, controller structure, launch and removal tests. Identify remaining service, design and delivery work.
+- 2026-12-24T05:56Z Coordinator replay found a missed selection during a desktop refresh. With A and B still visible, adding a system app and selecting B before render left the earlier question for A open. The simulated recipient got a delete choice for A. No real action ran.
+  - Retire the previous question and its pending read even if the clicked row now belongs to an older listing. Sent back for correction.

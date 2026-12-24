@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:10Z
+updated: 2026-12-24T05:56Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
@@ -126,3 +126,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - On main the installed app list passes an ID to startApp. Document opening uses openFiles. No direct execution in the app sources. OS enforcement is still open in T276.
 - 2026-12-24T03:10Z T1195 found that a delayed layout or file check can reach Kit after a second press. T1198 covers preserving the original request or declining to bring the viewer forward.
   - When wiring the chooser, compare the current selection before submitting the chosen app. A forced selection change and an old callback in the same call stack can still use the earlier file before the next render.
+- 2026-12-24T05:56Z Kit T1198 supplies takePress on its integration branch. T1266 covers the existing row controller and a choice delivered before a changed selection renders. Quick Look still needs the displayed item if Open stays.
