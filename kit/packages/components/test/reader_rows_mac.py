@@ -144,6 +144,7 @@ def ask(w, verdict):
 
 def ask_chosen(w, verdict):
     w.press("field")
+    reader(w, "read", "Results")  # the app builds its tree when it is first asked for
     watch = subprocess.Popen(command(w, "focus", "Results", 3), stdout=subprocess.PIPE, text=True)
     ready = watch.stdout.readline().strip()
     w.post("key", DOWN)
