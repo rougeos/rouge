@@ -423,44 +423,78 @@ fn axis_own(frame: AxisFrame, k: f64) -> AxisFrame {
     AxisFrame { axis: (frame.axis.0 / k, frame.axis.1 / k), ..frame }
 }
 
-/// Events with nothing to convert.
+/// Events with nothing to convert, which a client behind is never spared
+/// (behind.rs): the place it has not been told goes first.
 macro_rules! as_they_are {
     ($($name:ident($event:ty);)*) => {
         $(fn $name(&self, seat: &Seat<Comp>, data: &mut Comp, event: $event) {
+            self.tell_place(seat, data);
             PointerTarget::<Comp>::$name(&self.0, seat, data, event)
         })*
     };
 }
 
+impl Under {
+    /// The place held back from its client, sent as a frame of its own.
+    fn tell_place(&self, seat: &Seat<Comp>, data: &mut Comp) {
+        let Some((location, time)) = data.behind.untold_place(&self.0) else { return };
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        PointerTarget::<Comp>::motion(&self.0, seat, data, &MotionEvent { location, serial, time });
+        PointerTarget::<Comp>::frame(&self.0, seat, data);
+    }
+}
+
 impl PointerTarget<Comp> for Under {
     fn enter(&self, seat: &Seat<Comp>, data: &mut Comp, event: &MotionEvent) {
+        crate::behind::keep_more(&data.dh, &self.0);
+        data.behind.left_or_entered(&self.0);
         let event = MotionEvent { location: div(event.location, of(&self.0)), ..event.clone() };
         PointerTarget::<Comp>::enter(&self.0, seat, data, &event)
     }
     fn motion(&self, seat: &Seat<Comp>, data: &mut Comp, event: &MotionEvent) {
         let event = MotionEvent { location: div(event.location, of(&self.0)), ..event.clone() };
-        PointerTarget::<Comp>::motion(&self.0, seat, data, &event)
+        if data.behind.movement(&self.0, Some((event.location, event.time))) {
+            PointerTarget::<Comp>::motion(&self.0, seat, data, &event)
+        }
     }
     fn relative_motion(&self, seat: &Seat<Comp>, data: &mut Comp, event: &RelativeMotionEvent) {
+        if data.behind.is_holding(&self.0) {
+            return;
+        }
         let k = of(&self.0);
         let event = RelativeMotionEvent { delta: div(event.delta, k), delta_unaccel: div(event.delta_unaccel, k), ..event.clone() };
         PointerTarget::<Comp>::relative_motion(&self.0, seat, data, &event)
     }
     fn axis(&self, seat: &Seat<Comp>, data: &mut Comp, frame: AxisFrame) {
+        // A scroll's stop is its release: it is never held.
+        if frame.stop.0 || frame.stop.1 {
+            self.tell_place(seat, data);
+        } else if !data.behind.movement(&self.0, None) {
+            return;
+        }
         PointerTarget::<Comp>::axis(&self.0, seat, data, axis_own(frame, of(&self.0)))
     }
     fn gesture_swipe_update(&self, seat: &Seat<Comp>, data: &mut Comp, event: &GestureSwipeUpdateEvent) {
+        if !data.behind.movement(&self.0, None) {
+            return;
+        }
         let event = GestureSwipeUpdateEvent { delta: div(event.delta, of(&self.0)), ..event.clone() };
         PointerTarget::<Comp>::gesture_swipe_update(&self.0, seat, data, &event)
     }
     fn gesture_pinch_update(&self, seat: &Seat<Comp>, data: &mut Comp, event: &GesturePinchUpdateEvent) {
+        if !data.behind.movement(&self.0, None) {
+            return;
+        }
         let event = GesturePinchUpdateEvent { delta: div(event.delta, of(&self.0)), ..event.clone() };
         PointerTarget::<Comp>::gesture_pinch_update(&self.0, seat, data, &event)
     }
     fn frame(&self, seat: &Seat<Comp>, data: &mut Comp) {
-        PointerTarget::<Comp>::frame(&self.0, seat, data)
+        if data.behind.frame(&self.0) {
+            PointerTarget::<Comp>::frame(&self.0, seat, data)
+        }
     }
     fn leave(&self, seat: &Seat<Comp>, data: &mut Comp, serial: Serial, time: InputTime) {
+        data.behind.left_or_entered(&self.0);
         PointerTarget::<Comp>::leave(&self.0, seat, data, serial, time)
     }
     as_they_are! {
@@ -489,6 +523,8 @@ impl DndFocus<Comp> for Under {
         location: Point<f64, Logical>,
         serial: &Serial,
     ) -> Option<Self::OfferData<S>> {
+        crate::behind::keep_more(&data.dh, &self.0);
+        data.behind.left_or_entered(&self.0);
         DndFocus::<Comp>::enter(&self.0, data, dh, source, seat, div(location, of(&self.0)), serial)
     }
     fn motion<S: Source>(
@@ -499,12 +535,19 @@ impl DndFocus<Comp> for Under {
         location: Point<f64, Logical>,
         time: InputTime,
     ) {
-        DndFocus::<Comp>::motion(&self.0, data, offer, seat, div(location, of(&self.0)), time)
+        let location = div(location, of(&self.0));
+        if data.behind.movement(&self.0, Some((location, time))) {
+            DndFocus::<Comp>::motion(&self.0, data, offer, seat, location, time)
+        }
     }
     fn leave<S: Source>(&self, data: &mut Comp, offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
+        data.behind.left_or_entered(&self.0);
         DndFocus::<Comp>::leave(&self.0, data, offer, seat)
     }
-    fn drop<S: Source>(&self, data: &mut Comp, offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
+    fn drop<S: Source>(&self, data: &mut Comp, mut offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
+        if let Some((location, time)) = data.behind.untold_place(&self.0) {
+            DndFocus::<Comp>::motion(&self.0, data, offer.as_deref_mut(), seat, location, time);
+        }
         DndFocus::<Comp>::drop(&self.0, data, offer, seat)
     }
 }

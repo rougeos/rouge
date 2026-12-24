@@ -305,6 +305,8 @@ pub struct Comp {
     /// (`pointer_moved`: again in any case, the surface's own coordinates
     /// having moved). `pointer_follow` acts on them.
     pub pointer_recheck: bool,
+    /// Clients that have stopped reading (behind.rs).
+    pub behind: crate::behind::Behind,
     pub pointer_moved: bool,
     /// The window a move or resize grab of ours is on (grabs.rs): ended
     /// when that window changes mode, unmaps or goes.
@@ -584,6 +586,7 @@ impl Comp {
             overdue_timer: None,
             last_take_out: None,
             pointer_recheck: false,
+            behind: Default::default(),
             pointer_moved: false,
             grab_window: None,
             client_grab: None,
@@ -3494,6 +3497,9 @@ impl SeatHandler for Comp {
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
         set_data_device_focus(&self.dh, seat, client);
+        if let Some(f) = focused {
+            crate::behind::keep_more(&self.dh, f);
+        }
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()

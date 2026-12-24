@@ -1693,9 +1693,22 @@ What a client can and cannot do today:
   hot spots is no one's. `ROUGE_CURSOR_RECOGNITION=off` turns it off. The cursor debug mark
   (`ROUGE_CURSOR_DEBUG=on`, or the control socket's `cursor_debug`) is our own drawing, never a
   client's.
-- Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
-  queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
-  drops the client when a message does not fit. Commits to surfaces that are not shown draw
+- A client that stops reading for a while (`src/behind.rs`, T1486; step `behind`): an app busy
+  with a large file, under a moving pointer. The kernel's socket buffer takes about 280 sends,
+  and wayland-backend (0.3.17) ends a client whose own store is full.
+  - Once its socket is full and 500 more movements have gone to it, it is sent no more of them
+    (pointer motion, scrolling, gesture updates, a drag's motion). The 500 are so that a short
+    stall loses nothing, such as a drawing app's stroke. A client that reads gets every movement.
+  - Buttons, keys, drops, a scroll's stop, enters and leaves are never held. The place it has not
+    been told goes first, as a press or a drop carries none. A window the pointer has left is owed
+    nothing.
+  - Its store is 64 KiB once it has had the pointer or the keyboard (4 KiB until then), for what
+    the person types and presses meanwhile: some 1,300 keys beyond the kernel's buffer.
+  - It has the present place once it reads again and the loop turns (its commit or its pong does
+    that). Nothing wakes the loop for it.
+- Floods. A client that never reads is disconnected when its store is full. What is kept for it:
+  the store, 64 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
+  an app's 512 connections, 32 MiB of store. Commits to surfaces that are not shown draw
   nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
   the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
   they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame

@@ -136,6 +136,10 @@
 //!   leaves                                       "leaves L": pointer leaves seen so far
 //!   first-configure                              how many ms the last window mapped waited for its first
 //!                                                configure
+//!   heard                                        "M P PX PY X Y K S D DX DY": the pointer's motions, its
+//!                                                presses and where the last was, where it is now, keys
+//!                                                pressed, scroll stops, drops and where the last was
+//!   accept                                       take a drag that comes over (with `clipboard`)
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
@@ -516,6 +520,14 @@ struct State {
     tokens: Vec<String>,
     /// Where the pointer last entered or moved, surface-local.
     pointer_at: (f64, f64),
+    /// For `heard`: the pointer's motions, its presses and where the last
+    /// was; where a drag is (`accept`), and where the last was dropped.
+    moves: u32,
+    presses: u32,
+    press_at: (f64, f64),
+    drag_at: (f64, f64),
+    drop_at: (f64, f64),
+    accepts: bool,
     /// The scroll received (T369): the axis values summed, horizontal and
     /// vertical; the stops; the wheel's discrete steps summed; the sources.
     axis: [f64; 2],
@@ -2671,6 +2683,20 @@ fn main() {
                 format!("leaves {}", cx.state.leaves)
             }
             ["first-configure"] => format!("{:.3}", cx.state.first_configure.as_secs_f64() * 1000.0),
+            // A drag that comes over a window from now on is taken (`clipboard`).
+            ["accept"] => {
+                cx.state.accepts = true;
+                "ok".into()
+            }
+            ["heard"] => {
+                cx.dispatch_for(Duration::from_millis(200));
+                let st = &cx.state;
+                format!(
+                    "{} {} {} {} {} {} {} {} {} {} {}",
+                    st.moves, st.presses, st.press_at.0.round(), st.press_at.1.round(), st.pointer_at.0.round(),
+                    st.pointer_at.1.round(), st.keys, st.axis_stops, st.dragged.1, st.drop_at.0.round(), st.drop_at.1.round()
+                )
+            }
             ["scrolled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &cx.state;
@@ -4209,8 +4235,20 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
             // A new list begins.
             wayland_client::protocol::wl_data_device::Event::DataOffer { .. } => st.told_types.clear(),
             wayland_client::protocol::wl_data_device::Event::Selection { id } => st.selection = id,
-            wayland_client::protocol::wl_data_device::Event::Enter { .. } => st.dragged.0 += 1,
-            wayland_client::protocol::wl_data_device::Event::Drop => st.dragged.1 += 1,
+            wayland_client::protocol::wl_data_device::Event::Enter { serial, x, y, id, .. } => {
+                st.dragged.0 += 1;
+                st.drag_at = (x, y);
+                if let Some(offer) = id.filter(|_| st.accepts) {
+                    offer.accept(serial, Some("text/plain".into()));
+                    let copy = wayland_client::protocol::wl_data_device_manager::DndAction::Copy;
+                    offer.set_actions(copy, copy);
+                }
+            }
+            wayland_client::protocol::wl_data_device::Event::Motion { x, y, .. } => st.drag_at = (x, y),
+            wayland_client::protocol::wl_data_device::Event::Drop => {
+                st.dragged.1 += 1;
+                st.drop_at = st.drag_at;
+            }
             _ => {}
         }
     }
@@ -4329,6 +4367,9 @@ impl Dispatch<WlPointer, ()> for State {
                 let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
                 st.log("button", time, serde_json::json!({"button": button, "state": if pressed { "press" } else { "release" }}));
                 st.buttons += 1;
+                if pressed {
+                    (st.presses, st.press_at) = (st.presses + 1, st.pointer_at);
+                }
                 if state == WEnum::Value(wl_pointer::ButtonState::Pressed) {
                     st.input_serial = serial;
                     st.note("press");
@@ -4343,6 +4384,7 @@ impl Dispatch<WlPointer, ()> for State {
             }
             wl_pointer::Event::Motion { time, surface_x, surface_y } => {
                 st.pointer_at = (surface_x, surface_y);
+                st.moves += 1;
                 st.log("move", time, serde_json::json!({"x": surface_x, "y": surface_y}));
             }
             wl_pointer::Event::Axis { time, axis: WEnum::Value(a), value } => {

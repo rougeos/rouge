@@ -1008,6 +1008,187 @@ sys.stdin.read()
 """
 
 
+def behind(renderer, target, work):
+    """T1486 (behind.rs): an app that stops reading for a while under a
+    moving pointer stays, is sent no more movements after a few hundred, and
+    reads each press and drop at the place where it was made."""
+    rt = os.path.join(work, renderer + "-behind")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-behind", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    a, b = Probe(target, cenv), Probe(target, cenv)
+
+    def do(cmd, **more):
+        r = ask(ctl, {"cmd": cmd, **more})
+        if not r.get("ok"):
+            raise RuntimeError(f"{cmd}: {r}")
+        return r
+
+    def move(at):
+        do("test_motion", x=at[0], y=at[1])
+
+    def button(at, *states):
+        for s in states or ("press", "release"):
+            do("test_button", x=at[0], y=at[1], state=s, still=True)
+
+    def flood(at, end, n=4000):
+        for i in range(n):
+            move((at[0] + i % 40, at[1]))
+        move(end)
+
+    def heard(pr):
+        words = pr("heard").split()
+        v = [float(w) for w in words] if len(words) == 11 else [-1] * 11
+        return dict(moves=v[0], presses=v[1], pressed=(v[2], v[3]), at=(v[4], v[5]), keys=v[6], stops=v[7],
+                    drops=v[8], dropped=(v[9], v[10]))
+
+    def until(pr, ok):
+        """What the client has heard once `ok` of it, a turn of the
+        compositor's loop before each look (it wakes for nothing of this)."""
+        got = [heard(pr)]
+
+        def look():
+            do("info")
+            got[0] = heard(pr)
+            return ok(got[0])
+        wait_for(look, 5)
+        return got[0]
+
+    def stop_it(pr):
+        pr.p.send_signal(signal.SIGSTOP)
+
+    def go_on(pr):
+        pr.p.send_signal(signal.SIGCONT)
+
+    try:
+        a("toplevel 500 300 ff0000 server app=behind.a")
+        b("toplevel 800 200 00ff00 server app=behind.b")
+        b("clipboard")
+        b("accept")
+        wait_for(lambda: window(ctl, "behind.a") and window(ctl, "behind.b"))
+        wa, wb = window(ctl, "behind.a"), window(ctl, "behind.b")
+        inside = lambda w, x, y: (w["x"] + x, w["y"] + y)
+        pa = lambda x, y: inside(wa, x, y)
+        move(pa(10, 10))
+        button(pa(10, 10))
+        pb = (wa["x"] + 600, wb["y"] + 100)
+        desk = (SIZE[0] - 3, SIZE[1] - 3)
+        move(pa(100, 100))
+
+        was = until(a, lambda h: h["presses"] == 1)
+        for k in range(3):
+            flood(pa(100, 100), pa(150 + k, 100), 299)
+            now = until(a, lambda h: h["at"] == (150 + k, 100))
+        check(now["moves"] - was["moves"] == 900, f"{renderer}: a client that reads gets every movement: {now['moves'] - was['moves']:.0f} of 900")
+
+        was = heard(a)
+        stop_it(a)
+        flood(pa(100, 120), pa(321, 222))
+        button(pa(321, 222))
+        go_on(a)
+        now = until(a, lambda h: h["presses"] == was["presses"] + 1)
+        check(now["presses"] == was["presses"] + 1 and now["pressed"] == (321, 222),
+              f"{renderer}: stopped under 4,000 movements and a press: it reads the press where it was made: {now['pressed']} (want (321, 222))")
+        got = now["moves"] - was["moves"]
+        check(500 <= got < 1500, f"{renderer}: it was sent {got:.0f} of the 4,000 movements")
+
+        stop_it(a)
+        flood(pa(100, 140), pa(333, 111))
+        go_on(a)
+        now = until(a, lambda h: h["at"] == (333, 111))
+        check(now["at"] == (333, 111), f"{renderer}: once it reads again it has the present place: {now['at']} (want (333, 111))")
+
+        was = heard(a)
+        stop_it(a)
+        flood(pa(100, 160), pa(400, 50))
+        move(desk)
+        move(pa(222, 133))
+        button(pa(222, 133))
+        go_on(a)
+        now = until(a, lambda h: h["presses"] == was["presses"] + 1)
+        check(now["pressed"] == (222, 133), f"{renderer}: the pointer left and came back: the press is where it came: {now['pressed']} (want (222, 133))")
+
+        was = heard(a)
+        stop_it(a)
+        for _ in range(3000):
+            do("test_scroll", source="finger", dy=4)
+        do("test_scroll", source="finger", dy=0)
+        go_on(a)
+        now = until(a, lambda h: h["stops"] > was["stops"])
+        check(now["stops"] == was["stops"] + 1, f"{renderer}: a scroll's stop is not held: {now['stops'] - was['stops']:.0f}")
+
+        was = heard(a)
+        stop_it(a)
+        for _ in range(1000):
+            do("test_key", code=30)
+        go_on(a)
+        now = until(a, lambda h: h["keys"] >= was["keys"] + 1000)
+        check(now["keys"] == was["keys"] + 1000, f"{renderer}: 1,000 keys typed while it did not read all come: {now['keys'] - was['keys']:.0f}")
+
+        def turn_ms():
+            t = time.monotonic()
+            flood(pb, pb, 500)
+            return (time.monotonic() - t) / 501 * 1000
+        move(pa(100, 100))
+        move(pb)
+        healthy = turn_ms()
+        until(b, lambda h: h["at"] == (pb[0] - wb["x"], pb[1] - wb["y"]))
+        move(pa(100, 100))
+        stop_it(a)
+        flood(pa(100, 100), pa(100, 100))
+        move(pb)
+        was = heard(b)
+        for k in range(5):
+            flood(pb, (pb[0] + k, pb[1]), 299)
+            now = until(b, lambda h: h["at"] == (pb[0] - wb["x"] + k, pb[1] - wb["y"]))
+        check(now["moves"] - was["moves"] == 1500, f"{renderer}: with another client behind, it gets every movement: {now['moves'] - was['moves']:.0f} of 1,500")
+        print(f"    a movement's turn: {healthy:.3f} ms with all reading, {turn_ms():.3f} ms with one stopped", flush=True)
+
+        def switches():
+            with open(f"/proc/{comp.pid}/task/{comp.pid}/status") as f:
+                return int(next(l for l in f if l.startswith("voluntary_ctxt_switches")).split()[1])
+        move(pa(100, 100))
+        flood(pa(100, 100), pa(100, 100))
+        time.sleep(1.5)
+        n = switches()
+        time.sleep(2.0)
+        n = switches() - n
+        check(n <= 5, f"{renderer}: at rest with a client behind the loop woke {n} times in 2 s")
+        go_on(a)
+        until(a, lambda h: h["at"] == (100, 100))
+
+        # A drag from a's window over b's, which stops before the drop.
+        move(pa(50, 50))
+        button(pa(50, 50), "press")
+        until(a, lambda h: h["pressed"] == (50, 50))
+        a("drag")
+        move(pb)
+        wait_for(lambda: b("dragged").startswith("over 1 "), 3)
+        was = heard(b)
+        stop_it(b)
+        flood(pb, (pb[0] + 77, pb[1] + 33))
+        button((pb[0] + 77, pb[1] + 33), "release")
+        go_on(b)
+        want = (pb[0] + 77 - wb["x"], pb[1] + 33 - wb["y"])
+        now = until(b, lambda h: h["drops"] > was["drops"])
+        check(now["dropped"] == want, f"{renderer}: a drop on a client that did not read is where it was made: {now['dropped']} (want {want})")
+
+        # One that never reads is still cut off.
+        move(pa(100, 100))
+        button(pa(100, 100))
+        stop_it(a)
+        for _ in range(4000):
+            do("test_key", code=30)
+        other = Wire(os.path.join(rt, "wayland-behind"))
+        other.sync()
+        other.close()
+        check(wait_for(lambda: window(ctl, "behind.a") is None, 3), f"{renderer}: a client that never reads is cut off")
+    finally:
+        for pr in (a, b):
+            pr.p.send_signal(signal.SIGCONT)
+            pr.close()
+        stop(comp, log)
+
+
 def buffers_held(renderer, target, work):
     """T609: what clients' buffers hold of the compositor's descriptors
     (clients.rs, `relieve`), with a limit of 4,096: the process that holds
@@ -22719,6 +22900,8 @@ STEP_SECONDS = {
     # T609: not yet measured on a runner; 6 s, 9 s and 4 s on an
     # arm64 build machine.
     "connections": (7, 7),
+    # T1486: not yet measured on a runner.
+    "behind": (25, 25),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3), "copied_types": (2, 2),
     "callback_times": (4, 4),
@@ -22859,7 +23042,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
