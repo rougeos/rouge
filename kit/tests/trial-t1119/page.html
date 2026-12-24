@@ -1,0 +1,22 @@
+<!doctype html><title>trial</title>
+<video id="video" src="clip.webm" loop width="640"></video><video id="silent" src="silent.webm" loop width="320"></video><audio id="sound" src="sound.webm" loop></audio>
+<p id="says"></p>
+<script>
+  const all = ["video", "silent", "sound"].map(id => document.getElementById(id));
+  let last = "", lock;
+  const says = document.getElementById("says");
+  async function act(word) {
+    all.forEach(one => one.pause());
+    if (lock) { await lock.release(); lock = undefined; }
+    if (word === "video" || word === "muted") { all[0].muted = word === "muted"; await all[0].play(); }
+    if (word === "silent") await all[1].play();
+    if (word === "sound") await all[2].play();
+    if (word === "lock") lock = await navigator.wakeLock.request("screen");
+  }
+  setInterval(async () => {
+    const word = await (await fetch("/do")).text();
+    if (word === last) return;
+    last = word;
+    act(word).then(() => (says.textContent = word), error => (says.textContent = `${word}: ${error}`));
+  }, 250);
+</script>
