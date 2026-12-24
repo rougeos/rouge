@@ -5,7 +5,7 @@ status: in-progress
 owner: t576-default-apps
 area: os
 created: 2026-12-24
-updated: 2026-12-24T01:14Z
+updated: 2026-12-24T01:16Z
 parent: T373
 ---
 
@@ -28,3 +28,9 @@ With an empty cache folder both fonts are found at once. A fresh account never s
 ## Log
 
 - 2026-12-24T01:14Z started
+- 2026-12-24T01:16Z Read in the source (fontconfig 2.18.4, freedesktop-sdk's build-oci, our own layer steps):
+  - A cache is valid when the folder's date is exactly the one written in it. Among several valid ones the newest file wins, so a person's file always beats the image's. The reading in the goal is right.
+  - One exception: a folder and a cache both dated 0 win over everything. That is upstream's rule for systems with no dates. It does not help an app whose runtime cannot read the image's cache format: there a folder dated 0 makes the app's old cache valid for ever.
+  - build-oci writes one date on every entry of the layer, whatever the tree has. A date of our own must be put in where we rewrite that layer.
+  - fc-cache lowers a folder's date to the build's date when it is later, so dates from content must lie before the build's date.
+  - Next: a trial of the ways with the real library.

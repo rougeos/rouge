@@ -5,7 +5,7 @@ status: in-progress
 owner: t617 agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:09Z
+updated: 2026-12-24T01:17Z
 parent: T617
 ---
 
@@ -49,3 +49,6 @@ On main since 2026-12-16. Seen in a raced trial, 2 of 81 commits; it is the like
   - Slow disk (150 ms for each write): the longest wait 2.3 s against 14.1 s, 2 requests for a commit at most against 10
   - Random race: 1318 commits, the longest 0.5 s, none too many; the cap: 420 commits, 3.6 s, 2 too many. So this form is taken
   - The two checks count the further requests now, and the second one shows that a pass had to ask again while it held the space lock
+- 2026-12-24T01:17Z Pushed for the full run: base/commit-stall at 652649976 (57e7e356d, then main merged in), base run 51480867023, no job named
+  - The two checks on main's form: a commit 30.6 s; signed in after 47.5 s. On this form: 50 of 50 commits asked for again, the longest 0.7 s; signed in after 2.2 and 2.4 s, and 14.1 s once while the Mac was busy, with 9 to 19 further requests made by the passes beside it
+  - The second check's limit is 30 s and not 20 s: one lost request takes longer than that by itself, and a busy disk does not

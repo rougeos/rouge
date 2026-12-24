@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T01:13Z
+updated: 2026-12-24T01:16Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Measured in T835 on bare-metal M1 (volatile USB-NBD boot): rouge-machine-area.se
 - 2026-12-23T16:31Z Implemented 10 -> 20 -> 50 ms probe poll backoff locally on unpushed branch mac/t841-t842-boot-latency (commit 83ab11b7b, hardware/apple/sep/src/machine_secret.rs); verified 35/35 rouge-sep tests PASS (default + --features mock) with exact backoff ramp assertions. Holding push until T840 (51381760279) lands.
 - 2026-12-24T00:51Z Rebased onto main (494156207e), pinned machine-secret.bst at 51c66582b on mac/t841-t842-boot-latency, and dispatched warm variant=apple CI run 51476832598.
 - 2026-12-24T01:13Z Warm variant=apple CI run 51476832598 passed GREEN in 18m 45s on mac/t841-t842-boot-latency (51c66582b); handed to os-coordinator for merge onto main.
+- 2026-12-24T01:16Z Merged on main at b6aaa19fd (51c66582b); branch, worktree, and branch caches cleaned up. Next bare-metal M1 boot will record before/after overall boot and machine-secret timing.
