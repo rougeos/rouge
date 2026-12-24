@@ -92,7 +92,7 @@ def app_env(name, work):
     if name == "files":
         home = os.path.join(work, "home")
         os.makedirs(os.path.join(home, "user"))
-        data = os.path.join(home, "apps", "files", "data")
+        data = os.path.join(home, "apps", "com.rougeos.Files", "data")
         os.makedirs(data)
         for i in range(3000):
             open(os.path.join(home, "user", f"Document {i:04}.txt"), "w").close()
