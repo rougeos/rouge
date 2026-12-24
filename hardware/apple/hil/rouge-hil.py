@@ -1968,15 +1968,18 @@ def _probe_auto_brightness(env: ProbeEnv) -> ProbeOutcome:
     has_iio = bool(iio_names)
 
     active_svc: str | None = None
-    for cmd, label in (
-        (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
-        (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
-        (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
-    ):
-        rc, out, _ = env.run_cmd(cmd)
-        if rc == 0 and out.strip() == "active":
-            active_svc = label
-            break
+    if env.glob("/run/user/*/rouge-power/power"):
+        active_svc = "rouge-power"
+    if active_svc is None:
+        for cmd, label in (
+            (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
+            (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
+            (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
+        ):
+            rc, out, _ = env.run_cmd(cmd)
+            if rc == 0 and out.strip() == "active":
+                active_svc = label
+                break
 
     if active_svc and als_reading is not None and has_kbd_bl:
         dev_name, ch_name, val = als_reading
