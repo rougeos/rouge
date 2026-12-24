@@ -2829,30 +2829,42 @@ def stressed(name, run, short=None, full=None, lines=None):
     return Part(name, run, short, full, stress=lines or (name,))
 
 
+# The short test's jobs run side by side, each at most about 15 minutes with
+# its preparation (T1491), by the parts' times in base runs of 2026-12-24
+# (seconds, in each row's note). P-power and FP are longer alone; each is a
+# job of its own.
 TABLE = [
-    # The ordinary path, then the Flatpak tests.
+    # The ordinary path (500 s) and speaker protection (45 s).
     Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
-    Part("FP", part_fp, "O", "O", ids=numbered("F", 20, (4, 17, 18))),
-    stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-1"),
-    stressed("A", part_a, "short-1", "A"),
-    # F4, the Flatpak test with the network: a real Flathub install.
-    Part("F4", part_f4, "short-1", "O", ids=("F4",)),
+    Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
+    # The Flatpak tests (640 s).
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18))),
+    # Part P's power cuts (790 s).
+    stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
+    # Part P's kills (310 s) and Part A (190 s).
     stressed("P-kill", functools.partial(part_p, "kill", "P-kill"), "short-3"),
-    stressed("CDE", part_cde, "short-3", "CDE", ("C", "D", "E")),
-    stressed("B-power", functools.partial(part_b, "power"), "short-2", "B-power"),
-    stressed("F", part_f, "short-2", "F"),
-    stressed("B-restart", functools.partial(part_b, "restart"), "short-3", "B-restart"),
-    stressed("B-frontend", functools.partial(part_b, "frontend"), "short-2", "B-frontend"),
-    # The services (the skeleton rouge-example).
-    Part("SV", part_sv, "short-3", "O", ids=numbered("SV", 14)),
-    # Containers; what a sign-out gives back; speaker protection; the
-    # requests at the moments when they are most likely to be slow; the two
-    # layouts of a folder.
-    Part("CT", part_ct, "CT", "O", ids=numbered("CT", 9)),
-    Part("GB", part_gb, "CT", "O", ids=numbered("GB", 7)),
-    Part("AD", part_ad, "short-2", "O", ids=numbered("AD", 3)),
-    Part("HC", part_hc, "CT", "O", ids=numbered("HC", 7)),
-    Part("TR", part_tr, "CT", "O", ids=numbered("TR", 3) + ("F21",)),
+    stressed("A", part_a, "short-3", "A"),
+    # 400 s and 160 s.
+    stressed("B-power", functools.partial(part_b, "power"), "short-4", "B-power"),
+    stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4", "B-frontend"),
+    # 350 to 500 s.
+    stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
+    # Part F (350 s), and the requests at the moments when they are most
+    # likely to be slow (190 s).
+    stressed("F", part_f, "short-6", "F"),
+    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7)),
+    # What a sign-out gives back (420 s), and F4, the Flatpak test with the
+    # network: a real Flathub install (80 s).
+    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7)),
+    Part("F4", part_f4, "short-7", "O", ids=("F4",)),
+    # The two layouts of a folder (370 s), and the services, by the skeleton
+    # rouge-example (190 s).
+    Part("TR", part_tr, "short-8", "O", ids=numbered("TR", 3) + ("F21",)),
+    Part("SV", part_sv, "short-8", "O", ids=numbered("SV", 14)),
+    # Containers (150 s) and the account service restarted during requests
+    # (150 s).
+    Part("CT", part_ct, "short-9", "O", ids=numbered("CT", 9)),
+    stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
 ]
 for _j in (1, 2, 3):
     TABLE.append(stressed(f"P-power-{_j}", functools.partial(part_p, "power", f"P-power-{_j}"), full=f"P-power-{_j}"))

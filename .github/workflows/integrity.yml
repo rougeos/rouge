@@ -93,8 +93,9 @@ jobs:
       TESTS: ${{ matrix.tests }}
       NEEDS: ${{ matrix.needs }}
       ONCE: ${{ matrix.once }}
-      # false: the group's tests boot only the product images (P0, PN), so
-      # the TEST image is neither sealed nor installed.
+      # false: no test of the group boots this run's installed TEST disk (the
+      # product images' tests, and U3), so the TEST image is neither sealed
+      # nor installed.
       TESTDISK: ${{ matrix.testdisk }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -178,7 +179,8 @@ jobs:
       run: |
         sudo mkdir -p /var/tmp/seal-tools
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
-        images=(); [ "$TESTDISK" = true ] && images+=(rouge-test)
+        # Image B is sealed from the TEST image too.
+        images=(); [[ "$TESTDISK" = true || " $NEEDS " == *" imageb "* ]] && images+=(rouge-test)
         [[ " $NEEDS " == *" product "* ]] && images+=(rouge)
         if [[ " $NEEDS " == *" nvidia "* ]] && [ -f in/rouge-nvidia-x86_64.oci.tar.zst ]; then
           echo "NVIDIA_IMAGE=1" >> "$GITHUB_ENV"
