@@ -2436,7 +2436,7 @@ mod tests {
         w.entry("flatpak", "org.term", "Type=Application\nName=org.term\nExec=view %f\nTerminal=true\nMimeType=text/plain;\n");
         start("org.term", &w.places(), &Disks::default(), &noted, &pressed(1));
         assert_eq!(*asked.lock().unwrap(), Vec::<String>::new(), "started");
-        open(&[text.clone()], Some("org.term"), &w.places(), &Disks::default(), &noted, &pressed(1));
+        open(std::slice::from_ref(&text), Some("org.term"), &w.places(), &Disks::default(), &noted, &pressed(1));
         assert_eq!(*asked.lock().unwrap(), Vec::<String>::new(), "given a file");
         // The caller names no app: the one that the file's kind gives.
         open(&[text], None, &w.places(), &Disks::default(), &noted, &pressed(1));
