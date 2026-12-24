@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. The apps service: installing, updating, removing, jobs and the switch for updates** (T1254;
+  [packages/system/README.md](../packages/system/README.md#calling-a-service-of-the-systems)). `appsService` has
+  `watch`, `install`, `update`, `updateAll`, `remove`, `cancel` and `setUpdates`. An installed app has `builtAt`,
+  `installedAt`, `installation`, `otherBranches`, `openBuilds` and `needsRestart`, and `installationsOf(app)` gives
+  what `remove` takes. From a service that does not tell them, each is `not-known`, never "none".
+  - **Act** only for code that handles every name of `AppsServiceError`, or that builds an `InstalledApp` by hand:
+    there are new names and new fields.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.

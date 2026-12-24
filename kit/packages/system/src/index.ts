@@ -22,6 +22,6 @@ export type {
 } from "./serviceCall.ts";
 export { appsService, appsServiceError, installationsOf } from "./appsService.ts";
 export type {
-  AppBranch, AppCatalogue, AppExtra, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
+  AppBranch, AppCatalogue, AppExtra, AppJob, AppJobs, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
   InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
 } from "./appsService.ts";
