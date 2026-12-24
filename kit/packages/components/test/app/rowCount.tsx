@@ -1,6 +1,6 @@
 // A table whose rows change under a screen reader, for the count it says (T1226): the same table with
-// other rows, as a folder opened in it, with rows added and taken away in place, and with two changes
-// within a tenth of a second.
+// other rows, as a folder opened in it, with rows added and taken away in place, with rows put in above
+// the others, and with two changes within a tenth of a second.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -31,6 +31,7 @@ const SHOWN: Record<string, Shown> = {
   study: { label: "Study", rows: entries(["Marker"]) },
   shrunk: { label: "Home", rows: entries(["Alpha"]) },
   grown: { label: "Home", rows: entries(["Alpha", "Bravo", "Charlie", "Delta", "Echo"]) },
+  put: { label: "Home", rows: entries(["Aardvark", "Abacus", "Alpha", "Bravo", "Charlie"]) },
   empty: { label: "Home", rows: [] },
 };
 // What a press shows one after the other, 30 ms apart.

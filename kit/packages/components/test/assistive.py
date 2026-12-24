@@ -31,6 +31,8 @@ reading (tests/lib/session.sh assistive on):
   makes the table say that its attributes changed, after which its NRows is the new one; without that
   Orca goes on saying the count it first read. A change that keeps the count says nothing, and nor does
   scrolling 12,000 rows (`.scrolled`, T1226).
+- `assistive.table.places`: the same table: after rows come and go, at the end and above the others,
+  every row says its own place and the size of the table as it is now (T1226).
 
 A stored tree differs on any change of the renderer's accessibility or of its bridge. A renderer
 move lists each difference and judges it before the file moves
@@ -294,7 +296,7 @@ def table():
 
 
 def count():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "rowCount.mjs"), size="700x500")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "rowCount.mjs"), size="900x500")
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -302,19 +304,27 @@ def count():
         c = Client(a.p.pid)
         time.sleep(1.0)
         path = next(n["path"] for n in c.walk() if "Table" in n["ifaces"])
-        seen = []
+        seen, places = [], []
+        three = ["Alpha", "Bravo", "Charlie"]
+        five = three + ["Delta", "Echo"]
         # The press, the rows after it, and whether that is another count than before (not judged for
         # a press that shows two one after the other, the second of which may bring the first count back).
-        for press, rows, changes in (("to-study", 1, True), ("to-home", 3, True), ("to-home", 3, False), ("to-grown", 5, True),
-                                     ("shrinkGrow", 5, None), ("emptyFill", 3, True), ("to-shrunk", 1, True)):
+        for press, names, changes in (("to-study", ["Marker"], True), ("to-home", three, True), ("to-home", three, False),
+                                      ("to-grown", five, True), ("to-shrunk", ["Alpha"], True), ("to-home", three, True),
+                                      ("to-put", ["Aardvark", "Abacus"] + three, True), ("to-home", three, True),
+                                      ("shrinkGrow", five, None), ("emptyFill", three, True), ("to-shrunk", ["Alpha"], True)):
             with c.events() as e:
                 click(a, press)
                 time.sleep(0.3)
                 a.inspect.idle(5)
-            told = any(l.split(":")[0].strip() == path and "AttributesChanged" in l for l in e.lines)
+            changed = any(l.split(":")[0].strip() == path and "AttributesChanged" in l for l in e.lines)
             now = c.prop(path, "Table", "NRows")
-            seen.append([press, now, told, now == f"(<{rows}>,)" and changes in (None, told)])
+            seen.append([press, now, changed, now == f"(<{len(names)}>,)" and changes in (None, changed)])
+            rows = [list(r[:3]) for r in told(c, path)]
+            places.append([press, rows, rows == [[i + 1, len(names), n] for i, n in enumerate(names)]])
         check("assistive.table.count", all(s[-1] for s in seen), {"press_nrows_told_right": seen})
+        # A row's own place and the size it states, after rows came and went around it.
+        check("assistive.table.places", all(p[-1] for p in places), {"wrong": [p for p in places if not p[-1]]})
     finally:
         a.stop()
 
