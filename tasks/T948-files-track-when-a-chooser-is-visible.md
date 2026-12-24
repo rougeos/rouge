@@ -5,8 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:03Z
-blocked: Live first presentation and close events depend on Kit T949 and T664. The actual destination review is in T659.
+updated: 2026-12-24T03:16Z
 parent: T659
 ---
 
@@ -51,3 +50,5 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 - 2026-12-24T02:02Z Reviewed the two proposed Kit T949 calls against the server in T1069. The first content frame can call the current chooser’s presented callback. A synchronous check can guard each gesture before confirmation. No separate focus listener is needed.
   - Asked Kit to keep the delay when the cause of focus is unclear and to distinguish the time of a press from the time a busy thread receives it. These are proposed calls. Native coverage remains pending.
 - 2026-12-24T02:03Z Kit agreed to keep the 500 ms delay on uncertain focus changes. Their planned two-dialog case checks whether a second press intended for a dismissed dialog can reach the one underneath. The time of first presentation belongs to the new content even when Kit reuses a window.
+- 2026-12-24T03:15Z unblocked: Kit T949 now has onShown and mayConfirm on b7f21d86e. Exercise the public calls with the actual Files request adapter before wiring a window. Keep native presentation and owner review open.
+- 2026-12-24T03:16Z Kit b7f21d86e keeps mayConfirm true only inside a valid input handler. The Files adapter already exposes presented on the dialog and keeps the waiting flag true through checks. I will wire those entry points to Kit’s JS window and reconciler using a recording host. It supplies early flags and generated identity replies. No native focus or portal is involved.
