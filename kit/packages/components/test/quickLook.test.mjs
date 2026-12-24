@@ -120,7 +120,13 @@ function shown(item, read = reader().read) {
   })));
   let r;
   act(() => { r = create(tree(item)); });
-  const part = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === `ql-${id}`)[0];
+  // One element draws the thumbnail and then the picture: only the picture is named.
+  const drawn = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === `ql-${id}`)[0];
+  const part = (id) => {
+    if (id !== "picture" && id !== "thumbnail") return drawn(id);
+    const n = drawn("picture");
+    return n && (n.props["aria-label"] !== undefined) === (id === "picture") ? n : undefined;
+  };
   return {
     said,
     part,

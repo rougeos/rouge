@@ -35,6 +35,7 @@ interface QuickLookContentProps {
 const Header = tiwi(Row)`
   shrink-0
   items-center
+  motion-resize
 
   ${{
     look: {
@@ -64,13 +65,17 @@ const Name = tiwi.text`
   flex-1
 `;
 
+// One box whatever it says, so that it keeps to the panel's edge through a resize.
+const End = tiwi(Row)`
+  shrink-0
+  motion-resize
+`;
+
 const Detail = tiwi.text`
   text-xs
   text-secondary
-  shrink-0
 `;
 
-// It follows the panel's size through a resize and cuts the picture, which has its own already.
 const Stage = tiwi(Column)`
   relative
   flex-1
@@ -80,6 +85,7 @@ const Stage = tiwi(Column)`
   gap-3
   overflow-hidden
   text-tertiary
+  motion-resize
 
   ${{
     look: {
@@ -96,8 +102,11 @@ const Stage = tiwi(Column)`
   }}
 `;
 
+// One element from item to item, the thumbnail's too: through a resize its box goes from the last
+// picture's to this one's, which fills it and is cut to it, never stretched and with no bare sides.
 const Picture = tiwi(Image)`
   shrink-0
+  motion-resize
 `;
 
 const Reason = tiwi.text`
@@ -111,9 +120,10 @@ const Reason = tiwi.text`
 
 export const QuickLookContent: FC<QuickLookContentProps> = props => {
   const { shown, look, size, isSlow, testID, onClose } = props;
-  const { name, kind, thumbnail, id } = shown.item;
+  const { name, kind, thumbnail } = shown.item;
   const { picture, failure } = shown.result;
   const [isOver, setIsOver] = useState(false);
+  const box = { w: size.width, h: size.height };
 
   return (
     <>
@@ -122,9 +132,11 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
           <WindowControl kind="close" label={t`Close Quick Look`} hasGlyph={isOver} testID={testID && `${testID}-close`} onPress={onClose} />
         </Light>
         <Name testID={testID && `${testID}-name`}>{name}</Name>
-        {isSlow ? <Detail testID={testID && `${testID}-loading`}><Tr>Loading…</Tr></Detail>
-          : picture ? <Detail testID={testID && `${testID}-size`}><Tr>{picture.originalSize.width} × {picture.originalSize.height}</Tr></Detail>
-          : undefined}
+        <End role="none" testID={testID && `${testID}-detail`}>
+          {isSlow ? <Detail testID={testID && `${testID}-loading`}><Tr>Loading…</Tr></Detail>
+            : picture ? <Detail testID={testID && `${testID}-size`}><Tr>{picture.originalSize.width} × {picture.originalSize.height}</Tr></Detail>
+            : undefined}
+        </End>
       </Header>
       <Stage $look={look} role="none">
         {failure ? (
@@ -140,9 +152,9 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
             </Reason>
           </>
         ) : picture ? (
-          <Picture key={`${id}-picture`} source={{ pixels: picture.pixels }} label={name} style={{ w: size.width, h: size.height }} testID={testID && `${testID}-picture`} />
+          <Picture source={{ pixels: picture.pixels }} fit="cover" label={name} style={box} testID={testID && `${testID}-picture`} />
         ) : thumbnail ? (
-          <Picture key={`${id}-thumbnail`} source={{ pixels: thumbnail }} isDecorative style={{ w: size.width, h: size.height }} testID={testID && `${testID}-thumbnail`} />
+          <Picture source={{ pixels: thumbnail }} fit="cover" isDecorative style={box} testID={testID && `${testID}-picture`} />
         ) : undefined}
       </Stage>
     </>
