@@ -471,7 +471,8 @@ came. The check below saw frames with the first commit and without the second:
 - **Suspense fallbacks**: a fallback, then the content. Nothing in `packages/react` or
   `packages/components` uses Suspense.
 - **A controlled text field that rejects an edit.** The field shows the typed text, and the
-  app's value is put back a task later (`reconciler.ts`, `input`). The same happens in React
+  app's value is put back a task later (`reconciler.ts`, `input`), also when the change
+  handler threw; the caret is then at the end of the text. The same happens in React
   DOM. Typing is measured separately.
 - **The React list's rows.** They come from the app after the core asks for a range, and the
   frame waits for them (docs/lists.md).

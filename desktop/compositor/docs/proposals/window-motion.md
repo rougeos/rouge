@@ -132,8 +132,11 @@ turned, scaled and faded.
 
 - Nothing can come apart: no seam between the frame and the content, no corner cut in another place.
 - A fade is right. Parts faded one by one would show through each other.
-- While a window with a blur fades, what is behind it shows through **sharp**, over the blur in its
-  picture. That is what a fade of one picture does, as it enters and as it leaves.
+- The blur is there for the whole of the motion, as part of the picture (the owner, 2026-12-18: "the blur
+  isn't active during the animation. That's a problem."). While the picture is still partly transparent,
+  what is behind also shows through it sharp, less and less as it fades in. That is what a fade of one
+  picture does, as it enters and as it leaves. The canvas page of this round draws it the same way. What an
+  app blurs inside its own surfaces is the renderer's, and stays blurred by a patch of its own (T1123).
 - The picture is drawn again only where the app has drawn something new.
 - The app is told that its surfaces are shown, as when the screen is composed in two passes (`merged`).
 - When it is at rest, the window is drawn as it is today, from the next frame on. Nothing stays behind.

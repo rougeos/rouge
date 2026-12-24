@@ -1,11 +1,11 @@
 ---
 id: T510
 title: Touchpad: the framework-level probe app and its log (split from stage 1)
-status: in-progress
+status: done
 owner: t510-touch-probe
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T04:36Z
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Starts after T478's first parts and the held input (T444) are on main, since bot
 
 - [x] A probe app of the framework shows and logs what it receives for a scroll, a glide, a pointer move, a button and a pinch, in the same format as the macOS probe's log (the log's first line names its writer and level, "framework")
 - [x] The log writer is off unless asked for, costs nothing when off, and writes nothing of the machine or the person
-- [ ] A check feeds a replayed trace to the headless compositor with the probe running and reads the probe's log; read by the coordinator and on main
+- [x] A check feeds a replayed trace to the headless compositor with the probe running and reads the probe's log; read by the coordinator and on main
 
 ## Log
 
@@ -45,3 +45,10 @@ Starts after T478's first parts and the held input (T444) are on main, since bot
   - macOS jobs failed: os.mac.several.open and .front (both), os.mac.present.shipped.still (macos). Read as the base's own (T820's last repairs, 0f7928d33 and 3e752bd08, came after b6bda7b5b; the seventh tree 02425fd8d passed its macos job). Not proven by a run of this branch with them.
 - 2026-12-24T04:36Z checked: A probe app of the framework shows and logs what it receives for a scroll, a glide, a pointer move, a button and a pinch, in the same format as the macOS probe's log (the log's first line names its writer and level, "framework")
 - 2026-12-24T04:36Z checked: The log writer is off unless asked for, costs nothing when off, and writes nothing of the machine or the person
+- 2026-12-24T06:16Z The agent's work is finished and its report sent to kit-coordinator: nothing more runs. Waiting on the coordinator to read kit run 51500485143 (its macOS jobs' red lines too) and land kit/t510-touch-probe at 8ddc64ce9.
+- 2026-12-24T07:44Z checked: A check feeds a replayed trace to the headless compositor with the probe running and reads the probe's log; read by the coordinator and on main
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 17771ad6e: the probe app shows and records what the touchpad sends, and a replayed trace is read back in a check; kit run 51534947132 and desktop run 51534951840, read job by job. Real fingers are on the laptop's list.

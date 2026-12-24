@@ -244,7 +244,7 @@ const Writer = () => {
   return h("text", null, String(n));
 };
 render(h(Boundary, null, h(Writer)));
-await new Promise((done) => setTimeout(done, 100));
+for (const end = Date.now() + 10_000; caught === undefined && Date.now() < end; ) await new Promise((done) => setTimeout(done, 5));
 
 const e = db.entry("SELECT id, n FROM items", [], ["items"]);
 db.subscribe(e, add);

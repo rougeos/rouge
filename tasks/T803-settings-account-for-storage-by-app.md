@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T06:10Z
+updated: 2026-12-24T07:27Z
 parent: T498
 ---
 
@@ -67,3 +67,4 @@ Start with what the current platform can measure. Never expose another accountâ€
 - 2026-12-24T06:10Z From Apps' trial on made data (T1270, #9519), for the design: a file counted once and a disk that several kinds share are two different figures. The files' total passed Settings' own checks at 24 MiB and 8 KiB where the disk held 16 MiB and 8 KiB.
   - So the answer says of each figure whether it is known to be apart from the account's other kinds, or may overlap them. Only the first sort goes into the account's bar.
   - A new reading replaces all earlier details when the account or its rights change, also when the totals are the same.
+- 2026-12-24T07:27Z From Apps (T1303), measured: a detail list of 100,000 rows is 13 MB, the totals with three rows are 906 bytes. Asked of the service: a bound in bytes and not only in rows; whether there are more rows is said apart from whether the reading is whole; totals do not depend on the rows; a stable order with an identity for each row; a new start when the listing, the account or the right to see it changes.

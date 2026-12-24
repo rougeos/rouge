@@ -617,7 +617,7 @@ export class FolderCache {
   // separate bind of files/, so both ends of a rename must use the mount.
   // The caller closes directory when finished. Never create a substitute.
   async openHomeTrash(
-    volume = process.platform === "linux" && process.getuid ? `/run/rouge/volume/${process.getuid()}` : undefined,
+    volume = process.platform === "linux" && process.getuid ? `/home/.volume/${process.getuid()}` : undefined,
     fs: HomeTrash["fs"] = { identifyEntries, moveToTrash, putBack, readTrashRecord },
   ): Promise<HomeTrash | undefined> {
     if (!volume || !isAbsolute(volume) || this.closed) return;

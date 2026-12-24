@@ -3941,7 +3941,7 @@ mod root {
             };
             let top = folder::mount_top(user)?;
             let s = after_mount(user, &plan, dev.image(), &top.to_string_lossy());
-            let a = s.and_then(|_| folder::attach(user));
+            let a = s.and_then(|_| folder::attach(user, None));
             folder::unmount_top(user)?;
             a?;
             let path = format!("{}/user", folder::home_of(user));

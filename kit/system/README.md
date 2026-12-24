@@ -36,6 +36,9 @@ Lines of JSON on its standard output, one a message.
 - A source that costs more than listening is served only while it is watched, and the package says
   so: `{"watch":["player.artwork"]}`, the whole list each time it changes, `[]` for none. Until
   then the helper serves none of them. `player.artwork` is the only one.
+- `units` is the one family that may outlive its input: an app that somebody said to end is ended, though who asked
+  has gone. It writes nothing meanwhile, takes as long as the write would (below), and 30 seconds at the very most.
+  For the same reason a line that nobody takes does not end it; its input does.
 - When it ends for any other reason (the bus went, it failed), every value of its family is
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
   end to 30, and 1 again once one has run a minute.
@@ -43,8 +46,8 @@ Lines of JSON on its standard output, one a message.
 Nothing in the helper polls, but for the tries at a bus or a server that is not there, a minute
 apart at most, and the apps' folders, read again every five minutes. Between two changes its threads
 sleep in a read: for power the runtime's on the bus and the input's; for sound the monitor's reader,
-the input's and the main loop's on its channel; for the player the runtime's (which holds its loop)
-and the input's; for the apps one a folder on its watches, the one that writes their names, and the
+the input's and the main loop's on its channel; for the player and the units the runtime's (which holds its
+loop) and the input's; for the apps one a folder on its watches, the one that writes their names, and the
 input's. The checks below count their wakeups.
 
 ## The families
@@ -270,9 +273,10 @@ not only one its windows have; 2 for an app of the image; 4 for one that a list 
    where our sessions put them, and Flatpak's own place), then the system's Flatpak apps
    (`$FLATPAK_SYSTEM_DIR`, else `/var/lib/flatpak`).
 
-- **Flatpak's folders are looked for by the helper itself.** A program of the session has them in
-  `XDG_DATA_DIRS`, but the compositor starts the shell's pieces without that variable, and the menu
-  bar is one.
+- **Flatpak's folders need no variable.** A program of the session has them in `XDG_DATA_DIRS`, but the
+  compositor starts the shell's pieces without that variable, and the menu bar is one.
+- **What is listed can be started:** the rule for these folders is one file,
+  `../crates/core/src/app_folders.rs`, compiled into the helper and into what starts an app.
 - **An id the image names keeps the image's name.** Any process of the person can write an entry in
   the person's folder, and by the specification's order that one would come first.
 - **An entry** is an app's (`Type=Application`) and has a name. Its id is its file's name, with a
@@ -352,10 +356,76 @@ on the helper's error output.
 For the checks, `KIT_SYSTEM_IMAGE` stands for `/usr` and `KIT_SYSTEM_AGAIN` for the five minutes, in
 seconds.
 
+### `units`
+
+One source, `apps.runs`: how each start of an app goes, and how it ended, as the service manager of the
+person's session has it (T662). The design is [docs/proposals/app-states.md](../docs/proposals/app-states.md).
+
+Its value is `{"runs":[…],"ends":[…]}`:
+
+- a run, `{"id":"org.example.Photos","start":"<32 digits>","state":"running"}`, for each unit of an app that is not
+  over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id);
+- an end, `{"id":…,"start":…,"how":"fault","status":11}`, for each start that ended by itself, until the app's
+  next start. 64 at most, and 512 runs.
+
+**How it follows.** It asks the manager to be told (`Subscribe`, once: a second time is refused), and only then lists
+the units named after an app (`app-*.service`, `app-*.scope`), so that nothing falls between. From then on each
+change comes whole in the manager's own signals, and nothing is read again but after a reload.
+
+- **Only the manager's connection is heard,** by the unique name that has the manager's: any program of the session
+  can send a signal that looks the same.
+- **What is of a service comes first, and then what is of any unit,** so an end is judged at the second. The
+  manager's source promises that order.
+- **What was said comes before what was read:** the manager's signals are taken before the answers to calls, in the
+  order they were received. So a unit that ends while the list is read ends as its signals say.
+- **That a unit is new is not acted on.** The manager says each step of its start after that. Reading it would be
+  worse than useless: a unit that has gone by then is loaded again under its name, said to be new, and so on
+  without end.
+- **A manager that reads its files anew** (`daemon-reload`) says `Reloading` with true, then that every unit it had
+  is removed, then that each it has again is new, and `Reloading` with false. Of a unit that did not change nothing
+  follows. So a removal in between counts for nothing: the runs, their ends and what is being ended stay as they are.
+  Once it is done the list is read again, and what the list does not have, or has as over, is dropped, with nothing
+  said of how it ended. A unit that the manager will not tell of stays as it was. This order is from the manager's
+  source (systemd 261) and is not recorded from an image yet.
+- **A list that fails** makes the source `unknown`. It is read again after a pause, 1 second and doubled each time to
+  60, and what was being ended still is: a manager that is slow is when that is needed.
+- **512 units at most.** Those that run are read first, and one that is over gives way to one that runs.
+- **A manager that comes back** has another connection, and all of it is read anew.
+
+**How an end is judged,** from the unit's result and its main process's:
+
+| It ended by | Told as |
+| --- | --- |
+| a crash, the watchdog, the memory guard; a fault's signal; a status of 128 and a fault's signal, as a sandbox tells its program's | `fault`, with the signal's number |
+| a status, 0 too; a limit of the manager's; a program that is not there | `exited` |
+| a stop that was asked for, by us too, whatever then came of it; a signal that is a normal end or somebody's word (HUP, INT, KILL, PIPE, TERM) | nothing |
+| a scope: the manager does not see how its programs end | nothing |
+
+A unit that waits to be started again runs no longer, and its next start is another one.
+
+**A write** is `{"end":"<start>"}`:
+
+1. The manager is asked to stop that start's unit, by a path that is that start's alone. A manager that does not
+   answer in 2 s is asked again, three times in all: it may be slow, or read its files anew.
+2. What is left 2 s after it took that word is killed. Nothing is killed that it was not first told to stop: it
+   would start some units again.
+3. What is still there 3 s after that is given up.
+
+It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
+such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
+app does not end. `unavailable`: the manager or the bus went.
+
+A write needs no list. One that comes before the first, or while the manager reloads, goes to the manager all the
+same, which says whether there is such a start; one that is no app's is refused. So is the id of all zeros: for the
+manager it means the unit of whoever asks, the app's own.
+
+An app that no longer reads its pipe and does not close it holds its helper in the middle of a line, as in every
+family: what it asked for then waits too.
+
 ### What a family costs at rest
 
-Measured on the remote build machine (aarch64), and `apps` in the workflow's arm64 unit job, the
-helper alone, after 10 seconds with no wakeup:
+Measured on the remote build machine (aarch64), `apps` in the workflow's arm64 unit job, and `units`
+on a hosted arm64 runner; the helper alone, after 10 seconds with no wakeup:
 
 | Family | Threads | Resident | Anonymous | Beside it |
 | --- | --- | --- | --- | --- |
@@ -363,6 +433,7 @@ helper alone, after 10 seconds with no wakeup:
 | `sound`, a server of 122 objects (17 outputs and inputs) | 3 | 9.1 MB | 6.4 MB | its monitor, `pw-dump`: 6.9 MB, 2.6 MB anonymous |
 | `player`, two players on the bus (stand-ins) | 2 | 4.5 to 7.6 MB | 0.3 to 4.4 MB | nothing |
 | `apps`, five folders of entries beside the image's | 8 | 5.3 MB | 2.5 MB | nothing |
+| `units`, one app running (a stand-in) | 2 | 5.6 MB | 2.4 MB | nothing |
 
 The apps family has a thread a folder, asleep on its watch. Its folders are read again every five
 minutes: with 500 apps, 8.4 ms of a core each time.
@@ -401,7 +472,8 @@ its first step: a picture inside the player's message (`data:`), and a file of a
   doubt is "no": such a player may send a picture inside its message, no more.
 - **Which file:** in the app's own `/tmp`, in `data`, `cache` or `tmp` of `~/apps/<id>`, or in its
   runtime folder, found from the folder above that the app cannot replace, with no link followed at
-  any step. `tmp` is the app's `TMPDIR`.
+  any step. `tmp` is the app's `TMPDIR`. Every step is the account's own; the top of a home may be
+  root's, as on the system's image.
 - **The bytes** are copied into a sealed memory file, 10 MB at most, and that is all the decoder is
   given. The decoder is the base's picture helper (T675), with a sandbox of its own. Its answer
   counts only if it is whole and the decoder then ends as a success.
@@ -443,6 +515,7 @@ cargo test --release --locked               # the value's rules (helper/src/powe
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
                                             # (and an app's side: needs `npm ci` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
+python3 tests/units.py target/release       # the units family against a stand-in manager
 python3 tests/apps.py target/release        # the apps family, on folders made for it
 python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
 python3 tests/licences.py --metadata        # the crates against the list below
@@ -462,6 +535,16 @@ python3 tests/licences.py --metadata        # the crates against the list below
   wakeups are counted on its own threads; the JavaScript engine's (its scheduler of delayed tasks
   and its workers, which run the engine's own housekeeping at times of its choosing, seen once
   more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
+- `fake-units/` is a stand-in for the session's service manager, for the checks only; it is never shipped. It says
+  a unit's changes in the manager's order, only to who subscribed, and answers by the path of a start. It also
+  reloads, in the order that the manager's source has, and refuses who subscribes twice.
+  `tests/units.py` checks: no bus, no manager, one that comes; what runs already and what failed before; a start
+  step by step and each way to end; a change said in the manager's name by another connection; a reload, with an app
+  that runs, that went meanwhile, that is being ended, that is ended before the list is there again and that cannot
+  be read; a list that fails; six hundred units that are over; an end at once, after the kill, never, refused, of a
+  start that is over, asked for before the list, of a manager that is slow, that does not answer and that goes, and
+  seen through once the app has gone or nobody reads any more; the manager going and coming back; forty starts in a burst told in few lines; the bus going; and at
+  rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
 - `fake-helper/` is the helper with stand-in control groups and units, for the player family's checks
   only; it is never shipped, and `kit-system` itself reads no setting that changes them.
 - `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process

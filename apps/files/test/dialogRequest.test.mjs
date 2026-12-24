@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MAX_NAMES } from "@rouge-kit/apps";
-import { fileRequests, fileRequestServer } from "../src/fileRequests.ts";
+import { chooserWindows, fileRequests, fileRequestServer } from "./chooserInput.mjs";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
 
@@ -1147,34 +1147,36 @@ for (const change of ["appeared", "replaced", "same listing"]) {
     const caller = new AbortController();
     const result = server.choose({ ...save, name, id: "test", filters, filter: 1 },
       { signal: caller.signal, pinChoice, releaseChoice() {} });
+    const [input] = await chooserWindows(get()[0]);
+    input.shown();
     const { dialog } = get()[0];
     const before = await listed(dialog);
-    if (change === "appeared") await dialog.confirm(before);
+    if (change === "appeared") await input.confirm(before);
     else {
-      assert.equal(await dialog.confirm(before), "askReplace");
-      await dialog.confirm(before, "replace");
+      assert.equal(await input.confirm(before), "askReplace");
+      await input.confirm(before, "replace");
     }
     const current = await listed(dialog);
     assert.equal(pinChoice.mock.callCount(), 1);
     assert.equal(identify.mock.callCount(), 1);
-    await dialog.confirm(before, change === "appeared" ? undefined : "replace");
+    await input.confirm(before, change === "appeared" ? undefined : "replace");
     assert.deepEqual(pinChoice.mock.calls.map(call => call.arguments[0].items[0].identity), [original]);
     assert.deepEqual([current.path, current.name, current.filter], ["", name, 1]);
     assert(current.snapshot.entries.some(row => row.name === name));
     assert(!current.visible.entries.some(row => row.name === name));
     if (change === "same listing") assert.equal(current.snapshot, before.snapshot);
     assert.deepEqual(get()[0].check, changed);
-    await dialog.confirm(current);
-    await dialog.confirm(current, "replace");
+    await input.confirm(current);
+    await input.confirm(current, "replace");
     assert.equal(identify.mock.callCount(), 1);
     assert.equal(pinChoice.mock.callCount(), 1);
     await dialog.reviewFor(current)();
     const reviewed = dialog.get();
     assert.equal(get()[0].check, undefined);
-    await dialog.confirm(reviewed, "replace");
-    assert.equal(await dialog.confirm(reviewed), "askReplace");
+    await input.confirm(reviewed, "replace");
+    assert.equal(await input.confirm(reviewed), "askReplace");
     assert.equal(pinChoice.mock.callCount(), 1);
-    await dialog.confirm(reviewed, "replace");
+    await input.confirm(reviewed, "replace");
     assert.deepEqual(await result, { kind: "chosen", choice: {}, filter: 1 });
     assert.equal(identify.mock.callCount(), 2);
     assert.equal(pinChoice.mock.callCount(), 2);

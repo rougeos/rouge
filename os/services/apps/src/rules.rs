@@ -12,7 +12,7 @@
 //! are this program.
 
 use crate::flatpak::permissions_here;
-use crate::landlock::shut_in;
+use crate::landlock::{shut_in, Access};
 use crate::permissions::{self, METADATA_MAX};
 use crate::wire::{is_app_id, Or, Permissions, ANSWER_MAX};
 use rouge_peer::{read_message, write_message};
@@ -67,18 +67,24 @@ pub fn ask(socket: &Path, id: &str, metadata: Vec<u8>) -> Or<Permissions> {
 const RULES: [&str; 2] = ["/usr", "/var/lib/rouge/flatpak/grants"];
 const SYSTEM_OVERRIDES: &str = "/var/lib/flatpak/overrides";
 
-/// The other end: one caller, on the standard input.
-pub fn work(uid: u32, account: &Path) -> Result<(), String> {
+/// Who asks a unit of the service's, on the standard input: a program of the
+/// person's own, or it is refused before anything it sent is read.
+pub fn caller(uid: u32) -> Result<UnixStream, String> {
     let s = std::io::stdin().as_fd().try_clone_to_owned().map_err(|e| e.to_string())?;
-    let mut s = UnixStream::from(s);
     let caller = rouge_peer::caller(s.as_fd()).map_err(|e| format!("caller refused: {}", e.reason()))?;
     if !(caller.is_user_unsandboxed() && caller.uid() == uid) {
         return Err(format!("uid {} ({}) refused", caller.uid(), caller.class()));
     }
+    Ok(UnixStream::from(s))
+}
+
+/// The other end: one question.
+pub fn work(uid: u32, account: &Path) -> Result<(), String> {
+    let mut s = caller(uid)?;
     let own = account.join("overrides");
     let overrides = [Path::new(SYSTEM_OVERRIDES), &own];
-    let readable: Vec<&Path> = RULES.iter().map(Path::new).chain(overrides).collect();
-    shut_in(&readable).map_err(|e| format!("the person's files cannot be closed: {e}"))?;
+    let readable: Vec<(&Path, Access)> = RULES.iter().map(Path::new).chain(overrides).map(|p| (p, Access::Look)).collect();
+    shut_in(&readable, false).map_err(|e| format!("the person's files cannot be closed: {e}"))?;
     answer(&mut s, Path::new(EVERY), &overrides)
 }
 

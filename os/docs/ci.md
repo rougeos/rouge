@@ -92,7 +92,7 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: 173 s, two boots included (run 51475495138) |
 | `CT` too | GB, what a sign-out gives back (task T617): four boots or more, one for each power cut | 327 s, four boots included (base run 51506429826) |
 
-With `mode=full`, `O` also runs F4, SV, CT, HC and GB. `parts=["CT"]` runs the containers, the hard conditions and GB, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC6 and GB1 to GB5 whenever they ran, since they write no stress line.
+With `mode=full`, `O` also runs F4, SV, CT, HC and GB. `parts=["CT"]` runs the containers, the hard conditions and GB, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC6 and GB1 to GB7 whenever they ran, since they write no stress line.
 
 ### No request may become slow
 
@@ -102,6 +102,24 @@ The account service writes the time of every request to its own log. Every part 
 - A test that makes a request wait on purpose gives the condition a name (`condition` in `accounts-guest.py`), and the condition a row of its own with its reason, rather than a wider limit for all.
 - HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service. Each request says what shows that the condition held.
 - Not read: the sign-out of everybody at a shutdown, whose line goes with the machine.
+
+### No start, sign-in, sign-out, restart or shut-down may become slow
+
+Every machine of the image tests times itself, so no test starts one for this (task T1136). The times are read from outside, where a person would see them: on the console, and for the desktop on the screen. Each group fails (`PT-<group>`) when one wait passes its limit, and prints one table of all it saw.
+
+| Wait | Limit | Seen on hosted runners, slowest |
+| --- | --- | --- |
+| Start, from power on to the login | 30 s | 23.1 s; 6 to 9 s of it is the test machine's firmware |
+| Start, from the kernel's first line | 18 s | 15.0 s of 280; 10.6 s in the middle |
+| A disk's first start, which makes the machine area and the test account | 28 s | 18.5 s |
+| Restart | 35 s | 26 s, with a program that ignores the order to end |
+| Shut-down | 10 s | 7.4 s |
+| Sign-in to the desktop | 10 s | 3.8 s |
+| Sign-out of the desktop | 5 s | 0.5 s |
+
+- A shut-down that hangs fails. So does a test that stops a machine without ordering a shut-down, unless it says why (`cut`).
+- A wait over its limit keeps the screen's pictures with the report.
+- The limits and their reasons are in `os/tests/person_times.py`. `lab/person-times.sh` reads the same waits on the test PC: a sign-in took 2.7 s there on 2026-12-24, a sign-out 0.5 s, a shut-down 0.3 s and a start 15.9 s, 9.6 s of it firmware.
 
 ## The account service's root tests
 
@@ -139,10 +157,11 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | G7's step on the launcher (T972): Command-Space on the VM's keyboard, Escape, `files` and Return, then Command-Space twice; the time from the key to the panel's first frame is printed, not judged (no graphics card) | not timed apart: G7's machine with it, G8's step on the session and G15 was 441 s and 375 s (base runs 51492199995 and 51504923165) |
 | G8's step on the session (T1032): the compositor killed four times and Files back each time, a launch, then one kill with a copy of the unit that lacks its two lines | 13 s, of which 6.4 s for the four kills and the launch (base runs 51492199995 and 51504923165) |
 | G12, recorded from G7's machine (T657): what an app of the image starts: a Flatpak app, a file handed to it, Podman | 1.5 s for the opener; the rest not measured by itself. G7 to G10 and this together 251 s, before the picture helper's G11 (base run 51338353759) |
+| G14, recorded from G7's machine in G8's second session (T882): the picture of the song that plays, for a made-up player outside a sandbox and one inside the tests' Flatpak app, the unit's limits, a crash, 60 songs one after the other, 300 connections at once | 36 s (base run 51511654341), of which 12 s are the socket's wait after the connections |
 | G10, recorded from G7's machine in G8's second session (T591): the tests' Flatpak app made and installed, its sandboxed Activate to Files refused with Files running and with Files stopped (the bus starting it), 75 s for what that start does, then the session's own Activate | 100 s, of which 8 s make the repository, install the app and write the grant, and 75 s wait after the second refusal (base run 51231885539); at most about 3 minutes more when Files does not answer (10 s of readings for each state, 15 s for its stop, 30 s for the last window) |
 | G15, recorded from G7's machine at the end of G8's second session (T899): the power modes with nothing to drive and with a processor's files made for it, who may change them, a sandboxed app, and a switch to the text console and back | 10 s, of which 5 s are its own waits (base run 51388618222) |
 | G9, recorded from G7's machine (T571): kit-system as installed, then its power and sound families as the user | not measured yet; by its waits, a few seconds when it answers, and at most about 20 s when it does not (5 s for its lines and 3 s for its end, per family) |
-| DL1 to DL4 (T245, T701), on one machine of the group `memory`: the repository published twice with throwaway keys, the TEST app installed and opened, four updates and a rollback, the sign-in script's repairs and 24 kills, then the TEST app and an ordinary one beside it looking for the person's folder and a file opened through the entry (DL4) | 137 s, its machine's start and stop included: 31 s to publish, 13 s to install and open (DL1), 46 s for DL2, 12 s for DL3, 2 s for DL4 (base run 51338353759; the job `integrity memory (x86_64)`, 14.6 min) |
+| DL1 to DL5 (T245, T701, T1240), on one machine of the group `memory`: the repository published twice with throwaway keys, the TEST app installed and opened, four updates and a rollback, the sign-in script's repairs and 24 kills, then the TEST app and an ordinary one beside it looking for the person's folder and a file opened through the entry (DL4) | 137 s, its machine's start and stop included: 31 s to publish, 13 s to install and open (DL1), 46 s for DL2, 12 s for DL3, 2 s for DL4; DL5 came later and is not in it (base run 51338353759; the job `integrity memory (x86_64)`, 14.6 min) |
 
 ## By hand, with a lab image
 

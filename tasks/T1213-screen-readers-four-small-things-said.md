@@ -1,11 +1,11 @@
 ---
 id: T1213
 title: Screen readers: four small things said wrongly in lists, the app grid and table headers
-status: in-progress
+status: done
 owner: t1213-reader-words
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:07Z
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ None of them keeps anybody from an app. Each makes a person doubt what they hear
 
 - [x] Orca reads the launcher's app grid with its true rows and columns, or as a list with its true count; heard in the hosted job
 - [x] Orca's count of a list's items is the list's own, or it is shown why it says 1 and what would change it
-- [ ] On macOS a typed letter is said also while a result under the field is named, or it is shown that the Mac's own search fields do not say it either
+- [x] On macOS a typed letter is said also while a result under the field is named, or it is shown that the Mac's own search fields do not say it either
 - [x] A table's sortable column header is told to VoiceOver as what the Mac's own tables tell
 - [x] Each repair has a check that was seen to fail without it; Linux and macOS
 
@@ -50,3 +50,10 @@ None of them keeps anybody from an app. Each makes a person doubt what they hear
 - 2026-12-24T05:02Z checked: Each repair has a check that was seen to fail without it; Linux and macOS
 - 2026-12-24T05:07Z Accepted by the coordinator at e6d2e4504, macOS trial read (51511335000: every reader-rows check passes with the patch, only table.rows fails without). Both patches are commits on the renderer's next pin, not pushed yet. It lands with that pin.
   - Three things nobody has heard yet, for a person with VoiceOver: a sortable header says sort button, and its width separator can still be reached; a launcher tile is named once; whether a typed letter is echoed while a suggestion is highlighted.
+- 2026-12-24T06:47Z No work left with t1213-reader-words: kit-coordinator accepted e6d2e4504 (#9438); it waits for the renderer pin and landing.
+- 2026-12-24T07:44Z checked: On macOS a typed letter is said also while a result under the field is named, or it is shown that the Mac's own search fields do not say it either
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 4ee84fae7; kit run 51534947132 and desktop run 51534951840, read job by job. Three points nobody has heard yet are for a person with VoiceOver, on the log.

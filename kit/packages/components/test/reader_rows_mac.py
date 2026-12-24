@@ -8,7 +8,8 @@ For each of `list`, `table` and `sidebar`, under `os.mac.reader-rows`:
   stops on the way in. A sidebar's row starts with its name and not with its icon, which is read as
   "image". A list's row holds nothing and has no words for its role: VoiceOver says its name alone.
   Each names its columns, without which VoiceOver does not say the rows. A table's header is no row
-  but a group, as in the system's own: VoiceOver's command for the headers goes to no other.
+  but a group, as in the system's own: VoiceOver's command for the headers goes to no other. A column
+  that sorts is told there as a button that sorts, as the system's own tables tell theirs (T1213).
 - `.arrows`: an arrow key selects the next row, and the notification VoiceOver follows is told.
 - `.press`: a press from a screen reader selects the row, in a table by its cell.
 
@@ -125,7 +126,8 @@ def ask(w, verdict):
         icons = [c for c in rows if c.get("first", [""])[0] == "AXImage"]
         is_counted = seen["rows"] == ROWS and header == (["AXGroup", "Name"] if kind == "table" else None)
         is_said = kind != "list" or all(c.get("words") == "" for c in rows)
-        verdict(f"{kind}.rows", seen["role"] == role and [c["name"] for c in rows] == ROWS and is_counted and is_said and not levels and not icons and seen.get("columns") == columns, seen)
+        is_sorter = seen.get("headerCell") == (["AXButton", "AXSortButton"] if kind == "table" else None)
+        verdict(f"{kind}.rows", seen["role"] == role and [c["name"] for c in rows] == ROWS and is_counted and is_said and is_sorter and not levels and not icons and seen.get("columns") == columns, seen)
 
         # The press above selected a row in the middle, so there is one above it.
         above = ROWS[ROWS.index(seen["selected"][0]) - 1]

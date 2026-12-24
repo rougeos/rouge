@@ -65,6 +65,13 @@ export interface SaveAnswer {
 /** One request to open files, or to start an app, to give it up: what became of each, in their order. */
 export interface NativeOpenRequest {
   giveUp(): AppsAnswer[];
+  /** For a press taken earlier (`takePress`), not the one the app answers now. Before what opens. */
+  press?(press: NativePress): void;
+}
+
+/** A press of the person's, taken to be handed on later. Opaque: it is only given back. */
+export interface NativePress {
+  readonly __press?: never;
 }
 
 /** Gives up the match it was passed to. */
@@ -149,6 +156,8 @@ export interface NativeHost {
   openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
   startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  /** Takes the press that the app is answering, for a request's `press`. */
+  takePress?(): NativePress;
   /** Matches `count` names, each ended by a zero byte, against a file dialog's filters, off this thread
    *  (`@rouge-kit/apps`; absent from older modules). `floor(filters / 8) + 1` bytes for each name, the lowest
    *  bit of a byte first: whether its kind is unknown, then whether it passes each filter. Null: given up. */

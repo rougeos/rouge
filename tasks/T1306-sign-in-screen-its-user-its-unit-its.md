@@ -1,0 +1,41 @@
+---
+id: T1306
+title: Sign-in screen: its user, its unit, its helper, and the handover between sessions
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-24
+updated: 2026-12-24T07:52Z
+parent: T1276
+---
+
+## Goal
+
+The computer starts to a sign-in screen, and comes back to it after a sign-out or a crash of the session, with no text console in between.
+
+The base's half: the system user rouge-greeter, its unit on terminal 1, and a small root helper that signs a person in and starts the session. The screen itself is the desktop's.
+
+The switch between terminals happens only once the next picture is ready. A sign-out starts the sign-in screen first and waits for it, 2 seconds at most. A restart, a shutdown and a forced sign-out do not wait.
+
+Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It follows the desktop's trial (its step 0).
+
+## Done when
+
+- [ ] The test image starts to a screen that takes a password, and the desktop comes
+- [ ] Killed ten times, the screen is back each time; a session that crashes past its limit leads back to it
+- [ ] Only rouge-greeter can open the helper's socket
+- [ ] No console is seen between two sessions, in the lab's capture too
+- [ ] The list of accounts says who signed in last and what a sign-out could not save
+- [ ] The time to the screen has a limit in the image's tests (T1136); a sign-out keeps its own
+- [ ] Spec 34 section 6 says what is built; both outside harnesses have read it
+
+## Log
+
+- 2026-12-24T07:36Z After the outside readings of T1276's page, settled with the kit coordinator:
+  - The session's leader, a small program of ours in place of the test script, starts the compositor as its child in the session's scope, and again after a crash (three in a minute, as now). It brings graphical-session.target up and down. A unit of the person's manager can be changed by the person's programs, so nothing secret may pass through it. Spec 34 section 3 changes with this.
+  - At the first start only, the leader hands over a permission to open: used once, good for a short time, gone at a sleep or a lock.
+  - One helper that stays and takes one sign-in at a time. Limits: 10 s from the folder being open to ready, 3 s from the switch to the first shown frame; past either it ends the session, brings the greeter to the front and says which step failed.
+  - Terminals: one of a small fixed set from 8 on, brought forward through logind by the session's id. The greeter stays on 1, and restarts with pauses that grow to 10 s.
+- 2026-12-24T07:37Z The compositor's folder for the windows' places (T426 step 1, StateDirectory= in its unit) is made by the leader once the leader starts the compositor: private to the person, in the account's state folder.
+- 2026-12-24T07:48Z Simpler form chosen for the leader (T1317), if a trial on the test PC holds: the session's own system unit runs the compositor itself, with no program of ours in between. The compositor is then the session's leader; it opens the connection to the account service, and gets the permission to open as a file from systemd at the first start only. The sign-in screen is the same unit with another user.
+- 2026-12-24T07:52Z The trial of two compositors changing places (T1276, step 0) ran on the test PC. The change is clean once both are ready. It waits for a change in the compositor: it sets up the screen only when it first comes to the front. Whoever ends a session has to bring the sign-in screen forward, since nothing switches back by itself.

@@ -5,7 +5,7 @@ status: done
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:05Z
+updated: 2026-12-24T06:05Z
 ---
 
 ## Goal
@@ -71,6 +71,7 @@ A person gets there by quitting and opening Files four times in a minute, or aft
 - 2026-12-24T05:05Z checked: An app that crashes at every start is started again more and more slowly, never in a tight loop
 - 2026-12-24T05:05Z checked: bus.rs (QUIET_FOR), opens.md, app-lifetime.md and the unit writer's test say what holds now
 - 2026-12-24T05:05Z done
+- 2026-12-24T06:05Z Seen red once: "a press while a crashed app is still there goes to its next process, once", in job gh-51518995489 on the next batch (arm64). Repeated there: 40 of 40 alone and 3 of 3 with the whole set (gh-51521356228), and green in the full runs of the day on both processors. The first job kept no message, so the cause is not known. If it comes again, its message is read before anything is changed.
 
 ## Result
 

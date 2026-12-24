@@ -227,7 +227,7 @@
       "state": "partial",
       "pin": "7.4.0-rouge-apple (1291708fd)",
       "evidence": "cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon",
-      "task": "T597"
+      "task": "T1186"
     },
     "reboot": {
       "state": "pass",

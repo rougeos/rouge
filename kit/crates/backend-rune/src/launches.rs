@@ -24,6 +24,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
+use kit_core::apps::PressAsk;
 use kit_core::launch::{Launch, WaitingToken};
 use kit_core::protocol::{Event, LaunchAnswer};
 
@@ -381,27 +382,92 @@ pub(crate) fn show(app: &rune::AppHandle<Host>) {
 
 /// Answers with one `activationtoken` (kit-core's protocol.rs), by [`ask_token`].
 pub(crate) fn give_token(req: u64) {
-    ask_token(move |token| crate::emit(Event::ActivationToken { req, token }));
+    ask_token(None, move |token| crate::emit(Event::ActivationToken { req, token }));
 }
 
-/// Asks the compositor for a token for a program the app starts now. From the shell surface the
-/// person last used, whose last press or key the renderer names; none anywhere else for now: the
-/// renderer has no such call for an ordinary window. The behaviour checks' build has it from
-/// `KIT_TEST_PRESS_TOKEN`, where there is no compositor. On the JavaScript thread.
-pub(crate) fn ask_token(answer: impl FnOnce(Option<String>) + Send + 'static) {
-    let answer = move |token: Option<String>| answer(token.as_deref().and_then(kit_core::launch::token).map(str::to_string));
-    #[cfg(feature = "test-hooks")]
-    if let Ok(token) = std::env::var("KIT_TEST_PRESS_TOKEN") {
+/// Asks the compositor for a token for a program the app starts now, for the person's last press or
+/// key. From a piece of the shell, on the surface the person last used; else for an ordinary window.
+/// `app`: the one that the token is for, which our compositor then shows as opening. On the
+/// JavaScript thread.
+pub(crate) fn ask_token(app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
+    if crate::shell::active() {
+        ask_shell(app, answer);
+    } else {
+        ask_window(taken(), app, answer);
+    }
+}
+
+/// As [`ask_token`], for a program that is known later: a window's press is taken now, and its token
+/// asked for with the app's id. A piece of the shell asks now, with `app` as far as it is named.
+pub(crate) fn press_token(app: Option<&str>) -> PressAsk {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let answer = move |token| _ = tx.send(token);
+    if crate::shell::active() {
+        ask_shell(app, answer);
+        return Box::new(move |_| rx);
+    }
+    let press = taken();
+    Box::new(move |found| {
+        ask_window(press, Some(found), answer);
+        rx
+    })
+}
+
+/// The press that an ordinary window's token is asked for: the person's last in this app, with the
+/// app's own handle, which outlives its windows. None off Wayland.
+fn taken() -> Option<(rune::AppHandle<Host>, rune::LaunchPress)> {
+    let app = &crate::HANDLE.get()?.app;
+    Some((app.clone(), app.launch_press()?))
+}
+
+fn ask_window(press: Option<(rune::AppHandle<Host>, rune::LaunchPress)>, app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
+    let answer = checked(answer);
+    let app = sendable(app);
+    if let Some(token) = test_token(app) {
         return answer(Some(token));
     }
-    let Some(h) = crate::HANDLE.get().filter(|_| crate::shell::active()) else { return answer(None) };
+    match press {
+        Some((handle, press)) => handle.activation_token(press, app, answer),
+        None => answer(None),
+    }
+}
+
+fn ask_shell(app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
+    let answer = checked(answer);
+    let app = sendable(app);
+    if let Some(token) = test_token(app) {
+        return answer(Some(token));
+    }
+    let app = app.map(str::to_string);
+    let Some(h) = crate::HANDLE.get() else { return answer(None) };
     h.app.update_if(move |h, _tx| {
-        match crate::shell::last_used(h) {
-            Some(o) => o.activation_token(answer),
-            None => answer(None),
+        match (crate::shell::last_used(h), app) {
+            (Some(o), Some(app)) => o.activation_token_for(app, answer),
+            (Some(o), None) => o.activation_token(answer),
+            (None, _) => answer(None),
         }
         false
     });
+}
+
+/// `answer`, given only what may be a token.
+fn checked(answer: impl FnOnce(Option<String>) + Send + 'static) -> impl FnOnce(Option<String>) + Send + 'static {
+    move |token: Option<String>| answer(token.as_deref().and_then(kit_core::launch::token).map(str::to_string))
+}
+
+/// Longer than a name on the bus can be it is no app's, and may be more than a request can carry.
+fn sendable(app: Option<&str>) -> Option<&str> {
+    app.filter(|id| id.len() <= 255)
+}
+
+/// The behaviour checks' build has a token from `KIT_TEST_PRESS_TOKEN`, where there is no
+/// compositor, with the app's id for its `{app}`.
+fn test_token(_app: Option<&str>) -> Option<String> {
+    #[cfg(feature = "test-hooks")]
+    if let Ok(token) = std::env::var("KIT_TEST_PRESS_TOKEN") {
+        return Some(token.replace("{app}", _app.unwrap_or("nobody")));
+    }
+    None
 }
 
 /// The window the person used last comes forward, when one is open that is no dialog of another

@@ -2123,6 +2123,49 @@ def _while_leaving(user, what, stops=False):
     return r
 
 
+def _second_layout(user):
+    """USER's folder, open, made one of the second layout by hand (task T783;
+    os/tests/trash-guest.py says what it is), with a file in its Trash; then
+    signed out and in, so that the service opens it as such."""
+    uid, top = S["users"][user]["uid"], "/run/ag/top"
+    os.makedirs(top, mode=0o700, exist_ok=True)
+    subprocess.run(["mount", "-o", "nosuid,nodev", f"/dev/mapper/{mapped(user)[0]}", top], check=True)
+    try:
+        v = f"{top}/home/user"
+        names = os.listdir(v)
+        os.mkdir(f"{v}/.new")
+        for n in names:
+            os.rename(f"{v}/{n}", f"{v}/.new/{n}")
+        os.rename(f"{v}/.new", f"{v}/files")
+        for d in ("trash", "trash/files", "trash/info"):
+            os.mkdir(f"{v}/{d}")
+        data = os.urandom(1 << 20)
+        with open(f"{v}/trash/files/kept", "wb") as f:
+            f.write(data)
+        S["users"][user]["trash"] = hashlib.sha256(data).hexdigest()
+        for d in ("files", "trash", "trash/files", "trash/info", "trash/files/kept"):
+            os.chown(f"{v}/{d}", uid, uid)
+        os.chown(v, 0, uid)
+        os.chmod(v, 0o750)
+        os.setxattr(v, "trusted.rouge.layout", b"2")
+    finally:
+        subprocess.run(["umount", top], check=True)
+    _gb_signout(user)
+    save()
+    return _in(user, "GB-second")
+
+
+def _trash_whole(user):
+    """Whether the file in USER's Trash, if the folder has one, is as written;
+    the folder signed in."""
+    want = S["users"][user].get("trash")
+    try:
+        with open(f"/home/.volume/{S['users'][user]['uid']}/trash/files/kept", "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest() == want
+    except OSError:
+        return False
+
+
 def cmd_gb_alone(user):
     """One account on the machine: its sign-out only cuts the empty end."""
     res = {"grow": _grow_root_partition(), "created": new_space_user(user), "signin": _in(user, "GB-alone")}
@@ -2161,6 +2204,15 @@ def cmd_gb_back(user, other):
         res["signout"] = _words_of_signout(user)
     check_closed(user, "GB-back")
     res["again"] = _in(user, "GB-back-again")
+    _gb_signout(user)
+    s = res["second"] = {"created": res["created"], "signin": _in(other, "GB-second-first"), "layout": None}
+    s["layout"] = _second_layout(other)
+    _emptied(other)
+    with condition(GIVES_BACK):
+        s["signout"] = _words_of_signout(other)
+    check_closed(other, "GB-second")
+    s["again"] = _in(other, "GB-second-again")
+    s["trash"] = _trash_whole(other)
     return res
 
 
@@ -2189,10 +2241,23 @@ def cmd_gb_cut(user):
     return _while_leaving(user, cut)
 
 
+def cmd_gb_off(user):
+    """Switch the machine off, the ordinary way, while a sign-out gives back
+    (after gb-ready)."""
+    def off():
+        mark(f"GB OFF running={int(_shrinking())} end")
+        with open("/dev/console", "w") as f:  # the machine's own: its time is judged from here (person_times.py)
+            f.write("\nperson-times: order off\n")
+        subprocess.run(["systemctl", "poweroff"], check=False)
+        time.sleep(120)
+    return _while_leaving(user, off)
+
+
 def cmd_gb_after(user):
     """After the power cut: the folder opens, every file is whole, the rule
     holds, and the kernel says nothing against either file system."""
     res = {"signin": _in(user, "GB-power")}
+    res["trash"] = _trash_whole(user)
     res["folder"] = (svc_space().get("open") or {}).get(user)
     r = subprocess.run(["btrfs", "scrub", "start", "-B", "-r", f"/home/{user}/user"], capture_output=True, text=True)
     res["scrub"] = {"code": r.returncode, "out": (r.stdout + r.stderr)[-600:]}
@@ -2202,9 +2267,13 @@ def cmd_gb_after(user):
 
 
 def cmd_gb_wipe(user):
-    """USER, signed in, wiped with another account on the machine."""
-    res = {"open": is_open(user), "accounts": sorted(n for n in os.listdir(IMAGES) if n.endswith(".home"))}
+    """USER, signed in to a folder of the second layout, wiped with another
+    account on the machine."""
+    volume = f"/home/.volume/{S['users'][user]['uid']}"
+    res = {"open": is_open(user), "accounts": sorted(n for n in os.listdir(IMAGES) if n.endswith(".home")),
+           "second mount": [os.path.ismount(volume)]}
     ok, reply, secs = fe("wipe", user)
+    res["second mount"].append(os.path.lexists(volume))
     return {**res, "ok": ok, "client_seconds": round(secs, 2), "error": reply.get("error"), "shrink": reply.get("shrink")}
 
 
@@ -3473,7 +3542,7 @@ def main():
     elif cmd == "largedisk":
         res = cmd_largedisk(args[0])
     elif cmd.startswith("gb-"):
-        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-after": cmd_gb_after,
+        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-off": cmd_gb_off, "gb-after": cmd_gb_after,
                "gb-wipe": cmd_gb_wipe}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()

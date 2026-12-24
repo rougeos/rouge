@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T06:04Z
+updated: 2026-12-24T07:31Z
 ---
 
 ## Goal
@@ -23,11 +23,11 @@ What stays out: the look of GTK apps (T761). Its service comes with the eighth t
 
 ## Done when
 
-- [ ] Every reference to the desktop's commit is at 3687a4105, and each vendored digest is worked out again there
-- [ ] Thai and Korean text is drawn with our files in a program that is not ours, read on the image
-- [ ] The apps service has one name, and the desktop's reader lists the image's apps under it
-- [ ] Files under an account's trial id and the image's Files run side by side, each with its own data, and the same after a restart of both
-- [ ] One full run on the branch is read job by job, and Files' first frame beside main's is told to the coordinator
+- [x] Every reference to the desktop's commit is at 3687a4105, and each vendored digest is worked out again there
+- [x] Thai and Korean text is drawn with our files in a program that is not ours, read on the image
+- [x] The apps service has one name, and the desktop's reader lists the image's apps under it
+- [x] Files under an account's trial id and the image's Files run side by side, each with its own data, and the same after a restart of both
+- [x] One full run on the branch is read job by job, and Files' first frame beside main's is told to the coordinator
 
 ## Log
 
@@ -61,3 +61,18 @@ What stays out: the look of GTK apps (T761). Its service comes with the eighth t
   - DL5's waiting helper asked again after it had succeeded, which the reader refuses, so the test could only be red: found by Apps, corrected. Windows that cannot be read no longer count as closed.
   - All seven steps of DL5 now pass here through the test's own code, with the machine, the apps and the pictures stood in for.
 - 2026-12-24T06:04Z Second full run 51523003288 on 4f9997b20 is under way. In it beside the build's correction: the trial's test (DL5) asked twice after it had held and could only be red, found by the Apps coordinator; and an unreadable list of windows no longer counts as no window.
+- 2026-12-24T06:38Z Run 51523003288: both images build, F1 and DL1 to DL4 pass, and DL5 is red by the test's own code. The other groups are still running, so nothing is pushed before they end.
+  - What held in DL5: the trial installs, reaches the person's folder, and both apps say which step they need.
+  - Why it is red: the test launched the image's Files with a command that ends as soon as it has asked, and Files refuses a caller whose process it can no longer read. The test now calls as its desktop entry does and waits for the answer.
+  - A second fault would have come next: a window that nobody pressed for opens behind the one with the keyboard, here the demo's. The test closes the session's first windows before it starts.
+- 2026-12-24T07:01Z The full run 51523003288 has ended: DL5 is its only red, everything else passes. Files' first frame is 1.02 of main's (150.4 ms beside 147.1), under the limit of 1.10.
+  - DL5's correction is pushed, for the memory group alone: run 51531681500 on d788c08dd. The landing rests on both runs.
+- 2026-12-24T07:30Z checked: Every reference to the desktop's commit is at 3687a4105, and each vendored digest is worked out again there
+- 2026-12-24T07:30Z checked: Thai and Korean text is drawn with our files in a program that is not ours, read on the image
+- 2026-12-24T07:30Z checked: The apps service has one name, and the desktop's reader lists the image's apps under it
+- 2026-12-24T07:30Z checked: Files under an account's trial id and the image's Files run side by side, each with its own data, and the same after a restart of both
+- 2026-12-24T07:30Z checked: One full run on the branch is read job by job, and Files' first frame beside main's is told to the coordinator
+- 2026-12-24T07:30Z On main. DL5 passes in run 51531681500 with all seven steps: Files under a trial id and the image's Files each open, close and come back with their own data only. The full run 51523003288 passed otherwise; both are read by the coordinator.
+  - Files' first frame, no graphics card: 150.4 ms beside main's 147.1. The product images do not change; the TEST image is 11.9 MB larger, unpacked.
+- 2026-12-24T07:31Z DL5 passes in run 51531681500 on d788c08dd, all seven steps, and so does the rest of the memory group. It adds 49 s to the group.
+  - With the full run 51523003288, red in DL5 alone, every test has passed. The branch is ready for the coordinator to land; main is not merged in, as asked.

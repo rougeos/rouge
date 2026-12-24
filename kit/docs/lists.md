@@ -473,7 +473,7 @@ What the pointer costs, the boxed map against the other:
   1.6 in another, with either map.
 
 **What an element weighs (T566).** An element of the core's tree was 3,640 bytes, whatever it used, and
-a template list keeps the elements of up to 1,200 rows. It is at most 272 bytes now, with its class list
+a template list keeps the elements of up to 1,200 rows. It is at most 280 bytes now, with its class list
 beside it:
 
 - **The styles are shared.** Class lists and inline styles took 2,448 of those bytes. Few differ: in
@@ -501,7 +501,32 @@ six of the others:
 
 A new prop goes in `Rare`, unless most elements have it or it is a flag: the core's test
 `an_element_stays_small` fails when an element grows. What is left beside it is the props as they were
-sent, kept for the next patch, about 2.5 KB for an element of the window's own tree.
+sent, kept for the next patch, about 1 KB for an element of the window's own tree.
+
+**Equal class lists are one (T1100).** Each element of a window's own tree had its class list twice, as it
+was sent and as it was read, about 2.8 KB together. All elements with the same list now point to one
+(`ClassList` in `crates/core/src/styles.rs`). It is never changed: an element whose classes change points to
+another.
+
+- **It is kept only while an element has it.** An interface never says that it is done with a list, and 41
+  entries of the canvas defined 623. The table keeps what was sent, and reads it again if it is wanted
+  again.
+- **What cannot be read of a list** is kept with it, and named once for each kind of element that has it.
+- **A list is read with the batch**, on the interface's thread, and no longer in the frame. A batch takes up to
+  0.15 ms longer to read for it; read and applied together, it takes no longer.
+
+On hosted runners on 2026-12-23, before and after, by turns:
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| Tasks, what the core holds | 1.87 to 1.22 MB | 1.87 to 1.22 MB |
+| 41 canvas entries, the same (not the same 41) | 12.2 to 7.0 MB | 7.6 to 4.5 MB |
+| 3,000 plain elements, their first batch applied | 7.0 to 3.2 ms | 5.5 to 2.7 ms |
+| A change to all of them, applied | 2.2 to 1.9 ms | 2.3 to 1.8 ms |
+| Private memory of their window | 95 to 87 MB | 93 to 85 MB |
+
+In a whole app the gain is small: under 1 MB of the private memory of Tasks, and nothing to be seen in
+Files, which has 49 elements of its own beside its rows.
 
 **What a record weighs (T1145).** The records of a list were kept as JSON objects, each with its fields'
 names written out: 3.4 KB for a file whose record is 235 bytes of text. They are kept in a closer form

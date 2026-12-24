@@ -275,6 +275,7 @@ jobs:
             kit/packages/components/test/first_size.py|kit/packages/components/test/app/firstSize.tsx|\
             kit/packages/components/test/kept_size.py|kit/packages/components/test/app/keptSize.tsx|\
             kit/packages/components/test/scroll_into_view.py|kit/packages/components/test/app/scrollIntoView.tsx|\
+            kit/packages/components/test/blur_layers.py|kit/packages/components/test/app/blurLayers.tsx|kit/tests/lib/png.py|\
             kit/packages/components/test/description.py|kit/packages/components/test/app/description.tsx|kit/packages/components/test/macax.swift|\
             kit/packages/components/test/back_forward.py|kit/packages/components/test/app/backForward.tsx|\
             kit/packages/components/test/control_tab_mac.py|kit/packages/components/test/mac_input.py|kit/packages/components/test/app/controlTab.tsx|\
@@ -356,12 +357,20 @@ jobs:
     - name: Build
       id: build
       working-directory: desktop/compositor
-      run: cargo build --locked --profile checked --bin rouge-compositor
+      run: |
+        cargo build --locked --profile checked --bin rouge-compositor
+        # The touchpad trace and its replay, beside it, for the part probe-log (T510).
+        cd ../touchpad
+        cargo build --locked --profile checked -p rouge-touchpad-trace -p rouge-touchpad-replay
+        cp target/checked/rouge-touchpad-trace target/checked/rouge-touchpad-replay ../compositor/target/checked/
     - name: Hand it to the behaviour job
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: kit-compositor-${{ runner.arch }}
-        path: desktop/compositor/target/checked/rouge-compositor
+        path: |
+          desktop/compositor/target/checked/rouge-compositor
+          desktop/compositor/target/checked/rouge-touchpad-trace
+          desktop/compositor/target/checked/rouge-touchpad-replay
         retention-days: 1
         if-no-files-found: error
 
@@ -566,7 +575,7 @@ jobs:
       timeout-minutes: 25
       run: |
         chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace kit/target/addon/kit-system
-        if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-compositor; fi
+        if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-*; fi
         # A compositor job runs with every test job, on both architectures: a part that needs it
         # fails without it, never UNJUDGED (T437, T990).
         mkdir -p kit/target/compositor && touch kit/target/compositor/required
@@ -1265,6 +1274,34 @@ jobs:
         fi
         { echo; echo "scroll-into-view: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - &mac-blur-layers
+      name: A blurred panel stays blurred in a group that fades, tilts or stretches (blur-layers, T1123)
+      # The Linux part's own script and app, on this runner's own GPU; it posts no input and opens one
+      # window, so nothing here is UNJUDGED. Uses the workspace's npm ci from the step above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/blur-layers-mac.log"
+        # GitHub's runners have Reduce Transparency on, under which no blur is drawn at all. Only the
+        # hosted runner's own setting is changed, as Reduce Motion above.
+        if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+          defaults write com.apple.universalaccess reduceTransparency -bool false || true
+        fi
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry blurLayers.tsx --css app.css --out dist/blurLayers.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL blur-layers: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/blur_layers.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL blur-layers: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        [ "$code" = 0 ] || cp kit/tests/results/blur-layers/*.png "$KIT_CI_LOGS/" || true
+        { echo; echo "blur-layers: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - &mac-description
       name: An element's accessible description, as assistive technology reads it (description, T544)
       # The Linux part's own script and app; here it reads through the system's accessibility
@@ -1381,6 +1418,7 @@ jobs:
     - *mac-back-forward
     - *mac-first-size
     - *mac-scroll-into-view
+    - *mac-blur-layers
     - *mac-description
     - *mac-fs
     - name: A font registered from its file is in memory once (os.mac.font-memory, T653, T1080)

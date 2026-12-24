@@ -2,10 +2,10 @@
 id: T264
 title: Reproducibility check: it no longer finishes within a job's time limit
 status: in-progress
-owner: coordinator
+owner: t264-repro
 area: os
 created: 2026-12-21
-updated: 2026-12-24T03:14Z
+updated: 2026-12-24T08:11Z
 ---
 
 ## Goal
@@ -88,3 +88,12 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - Left: the first green run on main with Node and the module in it. It needs the desktop's next pin (T1110), so it is started by hand once that is on main.
   - How a release compares what it signs is written as open in the boot integrity spec.
 - 2026-12-24T03:14Z The agent's worktree, local branch and scratch files are removed; the logs of the runs named here are kept. The remote branch and its caches are the coordinator's.
+- 2026-12-24T06:39Z Run 51524230431 (by hand, main's artifacts of 3be34aea2): the job for freedesktop-sdk's own elements stopped before it compared anything.
+  - os/tools/own-cache export-keys copies the artifacts it is given and died on an object that is named and not in the cache (FileNotFoundError). The same job passed in 51489855353.
+  - The other four jobs are still building. What to do about it is decided when they have ended.
+- 2026-12-24T08:07Z Run 51524230431 has ended: image, rust, kernel and node are green, each built twice and identical. With them the framework's module is identical for the first time.
+  - The job for freedesktop-sdk's part stopped on one incomplete artifact in the restored cache, before it compared anything. An agent repairs it: the element is named, the others are compared, and it is found out how a cache entry can hold half an artifact.
+- 2026-12-24T08:08Z assigned: t264-repro
+- 2026-12-24T08:08Z Started on the fdsdk job's FileNotFoundError (run 51524230431); worktree base/repro-missing.
+- 2026-12-24T08:11Z Cause found in the code, being confirmed: own-cache.py traverses only the first ref of a strong key and copies every ref of it; two elements with one key (cryptsetup and cryptsetup-lvm2-stage1) then leave the second's log out of the saved entry.
+  - Repair pushed to base/repro-missing; a temporary diagnostic run on it: 51542837041 (restores main's two fdsdk entries, builds only test/cargo-vendor).
