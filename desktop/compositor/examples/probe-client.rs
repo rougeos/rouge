@@ -52,7 +52,7 @@
 //!                                                "kevents leave:popup,enter:submenu" (`kfocus`'s names)
 //!   decoration-toggle N                          N decoration set_mode requests, server and client in
 //!                                                turn, no commit: "configures C"
-//!   drag                                         wl_data_device.start_drag from the window with the
+//!   drag [SERIAL]                                wl_data_device.start_drag from the window with the
 //!                                                last press's serial; "ok"
 //!   drag-cancelled                               "cancelled N": the drags cancelled so far
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
@@ -3497,15 +3497,16 @@ fn main() {
                     format!("keys-on {}", if on.is_empty() { "-".to_string() } else { on.join(",") })
                 }
             }
-            ["drag"] => {
+            ["drag", with @ ..] => {
                 // wl_data_device.start_drag from the window, with the last
-                // press's serial (the press still held).
+                // press's serial (the press still held), or the one given.
                 let m: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("data device manager");
                 let source: WlDataSource = m.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
                 cx.more_types(&source);
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
-                dev.start_drag(Some(&source), &win.as_ref().unwrap().surface, None, cx.state.input_serial);
+                let serial = with.first().map_or(cx.state.input_serial, |n| n.parse().unwrap());
+                dev.start_drag(Some(&source), &win.as_ref().unwrap().surface, None, serial);
                 cx.roundtrip();
                 drags.push((source, dev));
                 "ok".into()
