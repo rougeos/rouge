@@ -2652,7 +2652,11 @@ fn read_process(pidfd: BorrowedFd<'_>, uid: u32, own_uid: u32, stuck: &Stuck) ->
 fn process_is_dying(pidfd: BorrowedFd<'_>, is_unreadable: bool) -> bool {
     let Some(pid) = pid_of(pidfd) else { return false };
     let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else { return false };
-    let is_dying = launch::is_dying(threads.filter_map(|thread| std::fs::read_to_string(thread.ok()?.path().join("status")).ok()), is_unreadable);
+    let threads: Vec<PathBuf> = threads.filter_map(|thread| Some(thread.ok()?.path())).collect();
+    let statuses = threads.iter().filter_map(|thread| std::fs::read_to_string(thread.join("status")).ok());
+    // A thread's name is in it, and need not be text.
+    let stats = threads.iter().filter_map(|thread| std::fs::read(thread.join("stat")).ok()).map(|stat| String::from_utf8_lossy(&stat).into_owned());
+    let is_dying = launch::is_dying(statuses, stats, is_unreadable);
     // Its number was not another's while that was read.
     is_dying && pid_of(pidfd) == Some(pid)
 }
