@@ -19255,9 +19255,9 @@ def window_exit(renderer, target, work):
 
     def dressed(p):
         """All that a window of ours has: round corners, a shadow, a material, its fill, a popup
-        that reaches out of it."""
+        that reaches out of it and leaves by a fade of its own."""
         return [p(c) for c in ("shape radius 18", "shape commit", "material win rects 0 0 420 300 0", "material win fill ffffffcc", "material win commit",
-                               "popup-at 340 200 120 81 22aa22")]
+                               "popup-at 340 200 120 81 22aa22", "popup-exit standard")]
 
     def start_of(on):
         """The start of the fade against the open window; its end against the screen before it."""
@@ -19277,7 +19277,7 @@ def window_exit(renderer, target, work):
                 p(how)
                 held, st = on.settled(), on.told()
                 far = apart(shown, held)
-                check(not bad and seen > 40 and not on.windows() and len(st["windows"]) == 1 and far[0] <= 2,
+                check(not bad and seen > 40 and not on.windows() and len(st["windows"]) == 1 and not st["leaving"] and far[0] <= 2,
                       f"{on.name}: a window {what}, gone by {how}, its fade held at its start: the screen as with it open, {far[0]} apart at most "
                       f"(at {far[1]}; the window itself {seen}), {st['windows']}, {bad or 'all asked'} (start)")
                 if how == "unmap" and dress:
@@ -19333,11 +19333,11 @@ def window_exit(renderer, target, work):
         n0, ended = len(on.told()["windows"]), on.gone()
         took = time.monotonic() - t0
         time.sleep(0.2)
-        f1 = frames(ctl)
+        f1, e1 = frames(ctl), ask(ctl, {"cmd": "frames"})["frames"]["empty"]
         time.sleep(0.8)
-        f2 = frames(ctl)
-        check(n0 == 1 and ended and 5 <= f1 - f0 <= 24 and f2 == f1,
-              f"{name}: a fade on its own: {f1 - f0} frames, ended in {took * 1000:.0f} ms, then {f2 - f1} frames in 0.8 s (idle)")
+        f2, e2 = frames(ctl), ask(ctl, {"cmd": "frames"})["frames"]["empty"]
+        check(n0 == 1 and ended and 5 <= f1 - f0 <= 24 and f2 == f1 and e2 == e1,
+              f"{name}: a fade on its own: {f1 - f0} frames, ended in {took * 1000:.0f} ms, then {f2 - f1} frames and {e2 - e1} looks for one in 0.8 s (idle)")
         far = apart(before, on.settled())
         check(far[0] == 0, f"{name}: after it the screen is as before: {far} (idle)")
         p.close()
