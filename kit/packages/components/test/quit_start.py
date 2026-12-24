@@ -1,17 +1,20 @@
 """An app that quits in the same turn as it asks for another app (T1230; docs/app-structure.md,
 "When the process ends"). The app (test/app/starter.tsx, SHELL_TEST_LEAVE) asks as it first renders
 and at once calls `quit()`; its process waits for what it asked, 3 s at most, and then ends with 0.
+The app asked for runs and is stopped until HELD_S after the quit, so that the call is surely
+not answered when the quit comes: an app that did not wait would be gone by the time the other
+reads it, which then refuses a caller it cannot ask the bus about.
 
-- `quit-start.app`: `startApp` of an app that runs: it has the launch.
-- `quit-start.file`: `openFile` of a file whose app is a program: the program is run with it.
-- `quit-start.settings`: `openSettings`: the image's Settings, which runs, has the link.
+- `quit-start.app`: `startApp`: it has the launch.
+- `quit-start.file`: `openFile` of a file of a kind it opens: it has the file.
+- `quit-start.settings`: `openSettings`: the image's Settings has the link.
 - `quit-start.deaf`: the app asked for does not answer (it is stopped): the other one is there for
   about 3 s after it quit, says that it did not end its request, and ends.
 - `quit-start.signal`: the same, ended by SIGTERM and not by itself: it does not wait.
 
 Linux, in the shard's sway session. Each check prints PASS or FAIL with what it saw; the exit status
 is the number of failures."""
-import json, os, shlex, shutil, signal, sys, tempfile, time
+import json, os, shutil, signal, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -23,9 +26,11 @@ from lifetime import Early, folder  # noqa: E402
 from compositor import wait_for  # noqa: E402
 
 STARTER = os.path.join(HERE, "app", "dist", "starter.mjs")
-APP = {"id": "com.rougeos.test.QuitStart"}
+APP = {"id": "com.rougeos.test.QuitStart", "opens": ["text/plain"]}
 SETTINGS = {"id": "com.rougeos.Settings", "links": ["rouge-settings"]}
 SAID = "to open or start another app had not ended"
+# How long the app asked for stays stopped after the quit.
+HELD_S = 0.5
 
 
 def written(path, text, mode=None):
@@ -49,18 +54,16 @@ def main():
     # The file that is opened is not under /tmp: a file of a temporary folder is given to no app.
     saved = os.path.join(KIT, "tests", "results", "quit-start")
     text_file = written(os.path.join(saved, "a.txt"), "a\n")
-    opened = os.path.join(work, "opened")
-    line = written(os.path.join(work, "line.sh"), f"#!/bin/sh\nprintf '%s\\n' \"$1\" >> {shlex.quote(opened)}\n", 0o755)
     entry = "[Desktop Entry]\nType=Application\nName=x\n"
-    written(os.path.join(work, "data", "applications", APP["id"] + ".desktop"), entry + "DBusActivatable=true\n")
-    written(os.path.join(work, "data", "applications", "org.example.Line.desktop"), entry + f"Exec={line} %f\nMimeType=text/plain;\n")
-    written(os.path.join(work, "config", "mimeapps.list"), "[Default Applications]\ntext/plain=org.example.Line.desktop\n")
+    written(os.path.join(work, "data", "applications", APP["id"] + ".desktop"), entry + "DBusActivatable=true\nMimeType=text/plain;\n")
+    written(os.path.join(work, "config", "mimeapps.list"), f"[Default Applications]\ntext/plain={APP['id']}.desktop\n")
     # Settings is the image's: its entry and its unit, which no manager here runs.
     written(os.path.join(work, "image", "applications", SETTINGS["id"] + ".desktop"),
             entry + "DBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n")
     written(os.path.join(work, "units", f"app-{SETTINGS['id']}.service"), "")
     image = {"KIT_TEST_IMAGE_UNITS": os.path.join(work, "units"), "KIT_TEST_OWNER_UNCHECKED": "1"}
     starting = {**image, "KIT_TEST_IMAGE_SHARE": os.path.join(work, "image"), "KIT_TEST_USER_MANAGER": "0",
+                "KIT_TEST_MIME_DIR": "/usr/share/mime",
                 "XDG_DATA_HOME": os.path.join(work, "data"), "XDG_CONFIG_HOME": os.path.join(work, "config"),
                 "SHELL_TEST_APP": written(os.path.join(work, "named-app"), APP["id"]),
                 "SHELL_TEST_FILE": written(os.path.join(work, "named-file"), text_file)}
@@ -87,17 +90,17 @@ def main():
         if not ready:
             return len(failures)
 
-        cases = (("app", "app", lambda: len(app.events("launch"))),
-                 ("file", "file", lambda: read(opened).count("a.txt")),
-                 ("settings", "settings", lambda: len(settings.events("launch"))))
-        for name, what, count in cases:
-            before = count()
+        for what, target in (("app", app), ("file", app), ("settings", settings)):
+            before = len(target.events("launch"))
+            os.kill(target.pid, signal.SIGSTOP)
             starter = leave(what)
             since = left(starter)
+            time.sleep(HELD_S)
+            os.kill(target.pid, signal.SIGCONT)
             status, took = ended(starter, since)
-            arrived = wait_for(lambda: count() > before, 5, 0.02)
+            arrived = wait_for(lambda: len(target.events("launch")) > before, 5, 0.02)
             err = read(starter.err_path)
-            check(f"quit-start.{name}", since and arrived and status == 0 and SAID not in err,
+            check(f"quit-start.{what}", since and arrived and status == 0 and SAID not in err,
                   {"arrived": arrived, "status": status, "took_s": took, "said": err[-600:]})
 
         os.kill(app.pid, signal.SIGSTOP)
@@ -120,8 +123,9 @@ def main():
         check("quit-start.signal", since and running and status == 0 and took < 2 and SAID not in err,
               {"status": status, "took_s": took, "said": err[-600:]})
     finally:
-        if app and app.alive():
-            os.kill(app.pid, signal.SIGCONT)
+        for target in (app, settings):
+            if target and target.alive():
+                os.kill(target.pid, signal.SIGCONT)
         for a in (starter, app, settings):
             if a:
                 a.stop()
