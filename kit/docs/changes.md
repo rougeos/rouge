@@ -76,6 +76,13 @@ Each entry says what changed, and one of:
   - A second Quit ends an app that has not reached its question after 3 s, where it was 2.
   - To have it: build the native module again.
 
+- **New, for the desktop's own surfaces. An element in a `<ShellSurface>` can be the material** (T1068;
+  [shell-surfaces.md](shell-surfaces.md), "The material"), in the words a window has: `isWindowMaterial`,
+  with `bg-chrome translucent:bg-material`. The launcher's panel has it.
+  - Its corners are its own: `corner-continuous`, one radius of whole points, at most 32. With others
+    it stays opaque.
+  - It is opaque where nothing is blurred, as everywhere.
+  - To use it: build the native module again.
 - **Note. A disabled row's icon in a table is dimmed with its text** (T1150; `table.tsx`), as in a list. It
   kept its tone: a folder in the accent looked as if it could be opened. Nothing to change. An icon with no
   `iconTone` is dimmed too: it had the secondary ink beside a tertiary text.

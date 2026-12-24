@@ -2430,6 +2430,19 @@ size.
 - **Upstream**: a candidate, with the patch above.
 - **Status**: proposed, not in the pin.
 
+### Overlays: the Wayland surface of one shown in a layer surface (T1068, proposed)
+
+- **What**: `proposed/overlay-wayland-surface.patch`, against `24870d5b`; it applies at `5a8a5e42` too.
+  `OverlayHandle::wayland_surface` gives the `wl_display` and the `wl_surface`, as
+  `rune::wayland_surface` does for a window and `PopupHost::wayland_surface` for a popup, and the
+  number of that layer surface in the process. No behavior changes.
+- **Why**: the material (`rouge_material_v1`) is asked for a surface, and a shell surface had no such
+  call. The number tells a surface from a later one at the same address: a request about one that is
+  gone is a protocol error, which would end the desktop's program.
+- **Tests**: behaviour `surface-material`, for which the framework does not compile without it. Its
+  `another-surface` has one overlay shown by three surfaces in turn. The renderer's own tests are not
+  run.
+
 ### Text: a line that ends at a soft hyphen draws a hyphen (T958)
 
 - **What**: `soft-hyphen-drawn.patch` (the fork's commit `121f0ad1`). A soft hyphen (U+00AD) was a place
