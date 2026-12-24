@@ -1,12 +1,14 @@
-// An app that asks when its changes are on the screen (test/presented.py; T1377). The window is one flat
-// color, another with each change, so a picture of the desktop says which change it shows.
+// An app that asks when its changes are on the screen (test/presented.py; T1377). Its window, or a strip
+// along the screen's top edge where PRESENTED_STRIP is set, is one flat color, another with each change, so a
+// picture of the desktop says which change it shows.
 import { rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { useEffect, useState, type FC } from "react";
-import { notifyOnNextCommit, render } from "@rouge-kit/react";
+import { notifyOnNextCommit, render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 const SOCK = process.env.PRESENTED_SOCK ?? "";
+const IS_STRIP = !!process.env.PRESENTED_STRIP;
 
 /** One after the other, by the number of the change: presented.py has the same list. */
 const COLORS = ["red", "green", "blue", "yellow"] as const;
@@ -32,7 +34,9 @@ const App: FC = () => {
   useEffect(() => {
     app.change = () => setChange((changes += 1));
   }, []);
-  return <Page $color={COLORS[change % COLORS.length]} />;
+  const page = <Page $color={COLORS[change % COLORS.length]} />;
+  if (!IS_STRIP) return page;
+  return <ShellSurface name="presented" level="aboveWindows" edge="top" thickness={60}>{page}</ShellSurface>;
 };
 
 /** A change, and when it was on the screen. */

@@ -375,7 +375,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`, in the pin from `432b3e09`): the same pixels for less work on the GPU | behaviour `gpu-pictures.gradients` holds the pixels. Nothing fails without the patch: gradients of several stops only cost more | T684 |
 | A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`, tag `pin-2026-12-23d`): its first frame as early as an opaque window's | behaviour `see-through-start.on-cpu` and `.no-later`, which fail without the patch | T766 |
 | A macOS window drawn on the CPU says when a frame was shown (`macos-cpu-after-presented.patch`, `34f1f335`, and `macos-cpu-after-presented-unchanged.patch`, `f17fb003`, in the pin from `f17fb003`): one frame asked for is one frame drawn | macOS job `os.mac.present.cpu.*` | T843 |
-| A window at rest draws nothing once `after_presented` has answered (`proposed/after-presented-quiet.patch`, not in the pin yet): one frame for each that somebody waits on | behaviour `presented`: `presented.gpu.asked`, `presented.gpu.chain` | T1377 |
+| A window at rest draws nothing once `after_presented` has answered (`proposed/after-presented-quiet.patch`, not in the pin yet): one frame for each that somebody waits on | behaviour `presented`: `presented.gpu.window.asked`, `presented.gpu.window.chain` | T1377 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -1666,8 +1666,8 @@ that fades or moves", below, is its successor, written anew (T1123).
   second took the window's frame callback, and the next change waited for another refresh.
 - **Not changed**: a window drawn on the CPU, whose own path presents nothing for a frame that changed
   nothing. A window that moves draws at each refresh with the patch and without it.
-- **Tests**: none in the renderer. In the framework: behaviour `presented` (`presented.gpu.asked` and
-  `presented.gpu.chain` fail without the patch; `presented.*.meanwhile` holds that a change made meanwhile
+- **Tests**: none in the renderer. In the framework: behaviour `presented` (`presented.gpu.window.asked`
+  and `.chain` fail without the patch; `.meanwhile` holds that a change made meanwhile
   is drawn).
 - **Upstream**: a candidate, a plain slip.
 - **Status**: proposed, not in the pin. Written on `pin-2026-12-24l`; it applies to `pin-2026-12-24i` too.
