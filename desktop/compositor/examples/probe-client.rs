@@ -831,6 +831,7 @@ impl Sessions {
             }
             ["close", w] => {
                 let (win, _) = self.windows.remove(*w).unwrap();
+                win.decoration.inspect(ZxdgToplevelDecorationV1::destroy);
                 win.toplevel.destroy();
                 win.xdg.destroy();
                 win.surface.destroy();
