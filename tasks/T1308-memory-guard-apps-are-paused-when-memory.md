@@ -1,0 +1,28 @@
+---
+id: T1308
+title: Memory guard: apps are paused when memory runs out, and the person chooses
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-24
+updated: 2026-12-24T07:21Z
+parent: T114
+---
+
+## Goal
+
+When memory runs out, apps are paused and the person chooses what to quit. Nothing is ended without an answer (D173, D197).
+
+The guard is decided and described in spec 32 section 2.2, and was never a task. Until it exists systemd-oomd ends an app, which is what the owner chose against.
+
+It pauses early enough that the compressed memory still has room: for the dialog, and for one password check (512 MB), so that a locked screen can be opened while apps are paused.
+
+It gives the desktop the list of what is paused, and two orders: end this one, go on.
+
+## Done when
+
+- [ ] A program that takes all memory is paused, not ended, and the desktop goes on drawing
+- [ ] While apps are paused a locked person is let in
+- [ ] Agents and dev environments are paused and listed by name with the apps
+- [ ] The limits come from a measurement on machines of 8, 16 and 32 GB, and are in spec 32
+- [ ] The old settings that end an app stay only behind the guard, as the last step before the kernel's own

@@ -122,6 +122,15 @@ At the front of the account's work since 2026-12-23 (owner: "34s to create an ac
 5. A limit for how many passwords are checked at the same time (T1178), before there is a sign-in screen: each check takes 512 MB of memory for a moment.
 6. The same net for the start, the sign-in to the desktop, the sign-out, the restart and the shut-down (T1136), in work since 2026-12-24: the limits are settled from four runs' figures (a shut-down takes 1.8 s in the middle and 6.6 s at most, and gets 10 s). Until it is there, most shut-downs that hang still pass every test.
 
+The lock screen and the sign-in screen (T1276, Kit's; the design is agreed since 2026-12-24). The base's half comes in this order, each piece read by both outside harnesses:
+
+1. The turn for a password check (T1178, above).
+2. One request that only checks a password, for the lock screen (T1305). With it a password with an accent works however it was typed, and a check looks for its 512 MB of memory before it starts.
+3. The sign-in screen's user, unit and helper, and the handover between two sessions without a text console (T1306), after the desktop's trial of a compositor that gets ready behind another one.
+4. Counts of wrong passwords and the waits after them (T1307): the numbers are the owner's, and it is there before a real person uses the screen.
+
+The memory guard (T1308) belongs to it. It was decided (D173, D197) and never had a task: when memory runs out apps are paused, and today they would be ended. It must act while there is room for one password check, or a locked computer cannot be opened.
+
 A folder that said it was full while there was room (T617): repaired on `main` since 2026-12-24. When btrfs refuses to make a folder smaller, it can mark the folder as full and keep that mark after the size came back. The folder now grows by one small piece within about 5 seconds, which clears the mark, and one that keeps refusing is asked less and less often. Both outside harnesses read it twice, and the service's tests that need root run on hosted machines since then, at every change of the service. A sign-out gives room back since the same day ([D404](../decisions/D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md)): it cuts the folder's empty end, which moves nothing, and moves data for 10 seconds at most, only where another account exists or an update lacked room lately. The person does not wait for it: the desktop may go on as soon as the programs have ended, and the account shows as "closing" until its folder is shut and its key gone. Every full run cuts the power three times in the middle of it (GB4). Not tested yet: the whole machine switched off at that moment.
 
 The word before a sign-out (T1223), small, since 2026-12-24: the compositor is told before the first program is ended, so that it can note what is open and take the windows' last pictures. The desktop's restoring of apps and windows (T426, D242) builds on it. At a restart the login service gives that word already; at a sign-out nobody does. It waits 1 second at most, and goes on at once where nothing listens.
