@@ -206,7 +206,10 @@ function start(family: Family): void {
   }
   const { spawn } = process.getBuiltinModule("node:child_process");
   const startedAt = performance.now();
-  const child = spawn(path, [family.name], { stdio: ["pipe", "pipe", "inherit"] });
+  // Two memory pools, as for an app (docs/environment.md, "The memory pools"): the C library reads the
+  // limit as a program starts, and the launcher took the app's own out of this environment.
+  const env = { ...process.env, MALLOC_ARENA_MAX: "2" };
+  const child = spawn(path, [family.name], { env, stdio: ["pipe", "pipe", "inherit"] });
   /** Whether this helper is still its family's: it was not told to end, and has not ended. */
   const isOurs = () => family.helper === helper;
   child.stdin.on("error", () => {});
