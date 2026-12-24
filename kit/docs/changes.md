@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. A command's menu item can be destructive** (T468; [commands.md](commands.md), "Controls and
+  menus"). `item(Delete, { isDestructive: true })` is drawn in the danger color, as a `Menu` entry with
+  `isDestructive` is.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.
