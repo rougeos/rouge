@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:08Z
+updated: 2026-12-24T08:16Z
 ---
 
 ## Goal
@@ -404,3 +404,4 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Every file whole, and nothing left behind on the machine.
   - Decided from it: a shut-down or a restart, which signs everyone out at once, gets 2 seconds for the moves, not 10. What it does not reach is given back at the next sign-out. It goes with T1117's branch.
 - 2026-12-24T07:08Z checked: The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
+- 2026-12-24T08:16Z Main's full run with it is green (51525138749, 193 of 193). The branch and its worktree are removed. Left: the fifth item, which comes with the Trash's own test (T783).

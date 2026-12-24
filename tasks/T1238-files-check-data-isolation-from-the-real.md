@@ -1,12 +1,11 @@
 ---
 id: T1238
 title: Files — Check data isolation from the real installed and trial launchers
-status: in-progress
+status: done
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:15Z
-blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.
+updated: 2026-12-24T08:54Z
 parent: T891
 ---
 
@@ -19,7 +18,7 @@ Check what can run now from the existing ingredients. Record any missing packagi
 ## Done when
 
 - [x] Check both generated launch environments with the available OS and Kit launchers on Linux. Verify the same Home and separate databases. Include a missing or wrong data folder and a second start. Distinguish generated environments from real installed apps.
-- [ ] Launch both installed IDs on the development image and compare state before and after opening, closing and reopening. Name the image and architectures checked and any remaining limits.
+- [x] Launch both installed IDs on the development image and compare state before and after opening, closing and reopening. Name the image and architectures checked and any remaining limits.
 
 ## Log
 
@@ -63,3 +62,23 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T08:06Z The driver reached the test guest but its repository disk was incomplete. OS corrected the transfer and is retrying on 51523003288. I requested the next available VM slot after that trial.
 - 2026-12-24T08:15Z The first arm64 trial in OS T1313 found a short app disk copy before the comparison. OS corrected its copy step and is testing again. The verified image and repository from run 51523003288 can be reused for the independent Apps check.
   - The retry has occupied the shared VM for over eight minutes. I requested the next slot and continued checking T1320, T1327, T1329 and T1330.
+- 2026-12-24T08:31Z I read the third OS trial. DL1 through DL4 passed. DL5 installed the trial and read the Home marker. The image copy opened and changed just its own saved window count from zero to one.
+  - The trial step stopped computing a button position with a missing coordinate, before the next data comparison. A listed window can precede its placement. Sent the fault and suggested a bounded wait to OS. No conclusion about trial data yet.
+- 2026-12-24T08:32Z unblocked
+- 2026-12-24T08:32Z Started the independent arm64 run at 08:32 UTC with 9e2b96b51 and both artifacts from 51523003288, commit 4f9997b20. Compared the guest script with x86_64. The new wait treats a listed window without coordinates as an incomplete reading. The seven comparisons are unchanged.
+  - OS measured 15 minutes 39 seconds including 222 seconds of checks. Expect the result by 08:58 UTC.
+- 2026-12-24T08:35Z Replayed the previous coordinate error with generated compositor replies and ran the same guest function from 9e2b96b51. All 28 launch and 8 close cases passed, including coordinates at zero, partial placement, an unreadable window list and a timed out launch.
+  - An unplaced window never counted as a completed close. This exercises the test driver alone.
+- 2026-12-24T08:35Z Three minutes after starting, the image step still awaits one of three shared build slots. No Apps guest is running. OS has released its planned short trial and I have reported the queue.
+- 2026-12-24T08:41Z The unpack began between 08:40:10 and 08:40:52 UTC, after about eight minutes in the queue. Keeping the 08:58 check on the run.
+- 2026-12-24T08:54Z The independent arm64 run passed DL1 through DL5. I verified the run and revision of both artifacts, examined the Home window and read all seven states. The image and trial saw the same Home marker. Only the relevant database changed. Counts matched x86_64 at every step.
+  - The elapsed time of 21 minutes 53 seconds included roughly eight minutes for a shared slot and 240 seconds in the test. The disks were released. OS has the result for T1312 and T1313.
+  - This used the TEST build of desktop 3687a4105, a platform assembled from image libraries and activation for the installed launcher. It does not test migration, general private data or the shipping platform.
+- 2026-12-24T08:54Z checked: Launch both installed IDs on the development image and compare state before and after opening, closing and reopening. Name the image and architectures checked and any remaining limits.
+- 2026-12-24T08:54Z done
+
+## Result
+
+The installed Files copies shared Home and kept separate saved windows on x86_64 (51531681500) and arm64 (51523003288 with driver 9e2b96b51). Opening, closing at each button and reopening in reverse changed only the intended record.
+
+This covers the two installed IDs on development images with desktop 3687a4105. Migration and the release runtime remain separate.

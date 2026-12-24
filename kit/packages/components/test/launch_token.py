@@ -59,8 +59,9 @@ only a token brings an app forward:
   `app`, with nothing pressed between. `.window-kept-key`, `.window-kept-window`: a key typed, or a
   press in another window of the other app, between: as `bare`. `.window-kept-line`: the same of the
   app with a command line, after a key: its first window does not get the keyboard.
-- `launch-token.log`: the compositor's log and the apps' hold no line with a token in it (the
-  variable's name, or the text a second start was given).
+- `launch-token.log`: the compositor's log and the apps' hold no line with a token in it (a
+  variable's name, or the text a second start was given). And each start was given the same text
+  under both names.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow,
@@ -90,6 +91,11 @@ COLD = {"id": "com.rougeos.test.LaunchGio"}
 # The keys, as the input device numbers them, and the secondary button.
 RETURN, KEY_A, BTN_RIGHT = 28, 30, 0x111
 NAME = "kit-launch-token"
+# The names a token is given under (kit_core::launch, T1296), and the line of a shell that says it: one
+# text for both, or that they differ.
+TOKEN_NAMES = NEW, OLD = "XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"
+DIFFERENT = "(not the same)"
+SAYS_TOKEN = f"""if [ "${NEW}" = "${OLD}" ]; then echo "${NEW}"; else echo "${NEW}${OLD}{DIFFERENT}"; fi"""
 # The buttons' centres in the bar, 40 high: 80 wide, from 16, from 112 and from 208. Its colour.
 OPEN, BARE, NAMED = (56, 20), (152, 20), (248, 20)
 BAR = (0xC0, 0x20, 0x40)
@@ -115,6 +121,7 @@ def main():
     rt = os.path.join(work, "run")
     os.mkdir(rt, 0o700)
     ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": NAME}
+    of_the_first = dict.fromkeys(TOKEN_NAMES, "of-the-first-start")
     given = os.path.join(work, "given")
     # The second start, as a dock makes it: a script, so that it can be held and can note what it
     # was given (read by this check alone).
@@ -125,7 +132,7 @@ def main():
         # a terminal's does.
         f.write(f"""#!/bin/sh
 if mv {shlex.quote(by_gio)} {shlex.quote(by_gio + '.sh')} 2>/dev/null; then exec setsid -w sh {shlex.quote(by_gio + '.sh')}; fi
-printf '%s\\n' "$XDG_ACTIVATION_TOKEN" >> {shlex.quote(given)}
+{SAYS_TOKEN} >> {shlex.quote(given)}
 sleep "$(cat {shlex.quote(work)}/late 2>/dev/null || echo 0)"
 cd "$(cat {shlex.quote(work)}/where 2>/dev/null || pwd)" || exit 1
 exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)} --size 400x300
@@ -141,7 +148,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
     with open(line, "w") as f:
         sets = "".join(f"export {k}={shlex.quote(v)}\n" for k, v in {**PAINTER_ENV["cpu"], **ours}.items())
         f.write(f"#!/bin/sh\n{sets}cd {shlex.quote(folder(work, 'line', LINE))} || exit 1\n"
-                f"printf '%s\\n' \"$XDG_ACTIVATION_TOKEN\" >> {shlex.quote(given_line)}\n"
+                f"{SAYS_TOKEN} >> {shlex.quote(given_line)}\n"
                 f"exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)} --size 400x300\n")
     os.chmod(line, 0o755)
     entries = os.path.join(work, "data", "applications")
@@ -189,7 +196,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             ask(ctl, {"cmd": "test_click", "x": x, "y": y})
 
         # The app first, then the other window over it, larger: a corner of it is always in reach.
-        app = Early(work, "app", APP, {**ours, "LIFETIME_HOLD_MS": "0", "XDG_ACTIVATION_TOKEN": "of-the-first-start"}, by_bus=False)
+        app = Early(work, "app", APP, {**ours, "LIFETIME_HOLD_MS": "0", **of_the_first}, by_bus=False)
         mine = wait_for(lambda: next((w for w in windows() if w.get("app_id") == APP["id"]), None), 30)
         other = App(bundle=STARTER, size="600x500", n=0, painter="cpu", cwd=KIT, env={**ours, **starting})
         other.wait_first_frame(30)
@@ -235,7 +242,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             return bool(arrived), state()
 
         rendered = app.events("render")
-        here = Early(work, "here", HERE_TOO, {**ours, "LIFETIME_HOLD_MS": "0", "KIT_THREAD": "interface", "XDG_ACTIVATION_TOKEN": "of-the-first-start"}, by_bus=False)
+        here = Early(work, "here", HERE_TOO, {**ours, "LIFETIME_HOLD_MS": "0", "KIT_THREAD": "interface", **of_the_first}, by_bus=False)
         wait_for(lambda: here.events("render"), 30)
         rendered += here.events("render")
         here.stop()
@@ -661,10 +668,11 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         # And what the app with a command line was started with: by the bar, then twice by the window.
         by_command_line = open(given_line).read().split("\n")[:-1]
         logs = {"compositor": log_path, "app": app.err_path, "other": other.err_path}
-        held = [n for n, p in logs.items() if any(t in open(p, errors="replace").read() for t in tokens + by_command_line + ["XDG_ACTIVATION_TOKEN="] if t)]
+        held = [n for n, p in logs.items() if any(t in open(p, errors="replace").read() for t in tokens + by_command_line + [f"{name}=" for name in TOKEN_NAMES] if t)]
+        differ = [t for t in tokens + by_command_line if DIFFERENT in t]
         check("launch-token.log", [bool(t) for t in tokens] == wanted and len({*filter(None, tokens)}) == sum(wanted)
-              and [bool(t) for t in by_command_line] == [True] * 4 and not held,
-              {"given": [len(t) for t in tokens], "by_command_line": [len(t) for t in by_command_line], "logs_with_one": held})
+              and [bool(t) for t in by_command_line] == [True] * 4 and not held and not differ,
+              {"given": [len(t) for t in tokens], "by_command_line": [len(t) for t in by_command_line], "logs_with_one": held, "names_that_differ": len(differ)})
     finally:
         for pid in (first, by_line):
             if pid:

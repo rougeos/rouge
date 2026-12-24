@@ -353,6 +353,13 @@ pub fn claim_instance(id: Option<String>, paths: Vec<Uint8Array>, windowless: bo
     answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))
 }
 
+/// The variables this start's token came in, and any left by the program that started this one:
+/// the launcher takes them out of the environment once `claim_instance` has read it (T511).
+#[napi]
+pub fn token_variables() -> Vec<String> {
+    kit_core::launch::TOKEN_VARIABLES.map(str::to_string).to_vec()
+}
+
 /// The thread that loads the app's code, once it has (`true`) or once it has failed to (`false`,
 /// before `exitNow`): the launches the bus handed this start meanwhile are answered (T714).
 #[napi]

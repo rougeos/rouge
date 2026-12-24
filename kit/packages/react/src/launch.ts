@@ -44,7 +44,7 @@ interface Launches {
   /** Held (holdLaunches): they wait, handlers or not, until releaseLaunches. */
   isHeld: boolean;
   /** The callers of launchEnvironment that wait for their answer, by request number. */
-  asked: Map<number, (token: string | undefined) => void>;
+  asked: Map<number, (environment: Readonly<Record<string, string>>) => void>;
   lastAsked: number;
 }
 const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handlers: new Set<LaunchHandler>(), waiting: [], isHeld: false, asked: new Map(), lastAsked: 0 });
@@ -150,22 +150,22 @@ export function launchEnvironment(): Promise<Readonly<Record<string, string>>> {
   const l = launches();
   const req = ++l.lastAsked;
   return new Promise(resolve => {
-    l.asked.set(req, token => resolve(token === undefined ? {} : { XDG_ACTIVATION_TOKEN: token }));
+    l.asked.set(req, resolve);
     try {
       loadHost().request(JSON.stringify({ op: "activationToken", req }));
     } catch (e) {
       log(`[react] no activation token could be asked for: ${(e as Error)?.message ?? e}`);
-      answerLaunchEnvironment(req, undefined);
+      answerLaunchEnvironment(req, {});
     }
   });
 }
 
 /** The backend's `activationtoken`: the caller that asked has its answer, once. */
-export function answerLaunchEnvironment(req: number, token: string | undefined): void {
+export function answerLaunchEnvironment(req: number, environment: Readonly<Record<string, string>>): void {
   const { asked } = launches();
   const answer = asked.get(req);
   asked.delete(req);
-  answer?.(token);
+  answer?.(environment);
 }
 
 /** Calls the handlers, and answers with the first that has something to say. One that fails says nothing,

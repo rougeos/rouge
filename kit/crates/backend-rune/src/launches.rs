@@ -343,8 +343,7 @@ pub(crate) fn keep_token(token: Option<String>) {
 /// process's environment once this has read it (launch.mjs), so that no program the app starts,
 /// on whichever thread and before its first window or after, is handed it.
 pub(crate) fn keep_start_token() {
-    let token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
-    keep_token(token.as_deref().and_then(kit_core::launch::token).map(str::to_string));
+    keep_token(kit_core::launch::own_token());
 }
 
 /// The token that waits for the next window shown, once, if it has not waited too long.
@@ -382,7 +381,7 @@ pub(crate) fn show(app: &rune::AppHandle<Host>) {
 
 /// Answers with one `activationtoken` (kit-core's protocol.rs), by [`ask_token`].
 pub(crate) fn give_token(req: u64) {
-    ask_token(None, move |token| crate::emit(Event::ActivationToken { req, token }));
+    ask_token(None, move |token| crate::emit(Event::ActivationToken { req, environment: kit_core::launch::token_environment(token.as_deref()) }));
 }
 
 /// Asks the compositor for a token for a program the app starts now, for the person's last press or

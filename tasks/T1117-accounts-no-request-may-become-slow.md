@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:13Z
+updated: 2026-12-24T08:52Z
 parent: T1107
 ---
 
@@ -116,3 +116,8 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
   - One real fault, found by both: a failed system call inside a timed step could report the error of a later call. It is read inside the step now.
   - At a restart or a shut-down each folder has 2 s to give room back, not 10.
   - Next: after T783 is on main, a merge, one push and one full run.
+- 2026-12-24T08:36Z Pushed: base/slow-requests at bdf82abcc, with main's 313230431 merged in (the Trash).
+  - The wipe test is GB7 and wipes an account of the second layout: its second mount must be gone with it. GB6 says on the console when it gives its order, so the shutdown's time is judged too.
+  - On the merged code 146 unit tests and 123 harness tests pass here. The full run and the root tests are on hosted machines.
+- 2026-12-24T08:37Z Accepted as it is: a shutdown that comes while somebody is already signing out waits for that sign-out's own limit, 10 s at most, and by the test PC's figures 8.5 s for a 100 GB folder. It is rare and bounded, so nothing is built for it.
+- 2026-12-24T08:52Z The root tests on hosted machines are green on bdf82abcc (run 51547028689). The full run 51547028745 goes on.

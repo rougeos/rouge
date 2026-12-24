@@ -9,7 +9,7 @@ use rouge_audio_dsp::limiter::{
     cdb_to_linear, max_sample_for_cdb, BiquadCoeffs, LimiterConfig, LimiterError, SpeakerLimiter,
     MAX_CEILING_CDB,
 };
-use rouge_audio_dsp::profiles::J313_MODEL_BOUNDS;
+use rouge_audio_dsp::profiles::{SignalPathProfile, J313_MODEL_BOUNDS};
 
 fn j313_limiter_cfg() -> LimiterConfig {
     LimiterConfig {
@@ -19,6 +19,7 @@ fn j313_limiter_cfg() -> LimiterConfig {
         ceiling_cdb: J313_MODEL_BOUNDS.max_ceiling_cdb,
         dc_blocker_hz: J313_MODEL_BOUNDS.dc_blocker_hz,
         idle_release_ms: J313_MODEL_BOUNDS.idle_release_ms,
+        dsp: None,
     }
 }
 
@@ -102,7 +103,7 @@ fn j313_stage1_config_is_strictly_bounded_at_minus_30_db() {
             .process_block(&input, &mut output)
             .expect("process sine");
         assert!(b.peak_abs() <= max_allowed);
-        verify_block_ceiling(&output, max_allowed);
+        verify_block_ceiling(b.samples(), max_allowed);
         max_sine_peak = max_sine_peak.max(b.peak_abs());
     }
     assert!(
@@ -152,7 +153,7 @@ fn dc_blocker_removes_full_scale_dc_offset() {
             let b = limiter
                 .process_block(&input, &mut output)
                 .expect("dc block");
-            verify_block_ceiling(&output, max_allowed);
+            verify_block_ceiling(b.samples(), max_allowed);
             if blk == 0 {
                 first_peak = b.peak_abs();
             }
@@ -282,4 +283,62 @@ fn config_and_biquad_validation_rejects_unsafe_inputs() {
         Err(LimiterError::InvalidBufferLength { .. })
     ));
     assert!(out.iter().all(|&s| s == 0));
+}
+
+#[test]
+fn shipped_j313_profile_has_no_dsp_and_matches_stage1_formula_bit_for_bit() {
+    let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let j313_path = manifest_dir.join("../../files/variants/apple/audio-dsp/j313.json");
+    let text = std::fs::read_to_string(&j313_path).unwrap_or_else(|e| {
+        panic!(
+            "shipped j313.json missing at {} ({e}); never silently fall back",
+            j313_path.display()
+        )
+    });
+    let profile = SignalPathProfile::from_json_str(&text).expect("parse shipped j313.json");
+    assert!(
+        profile.limiter.dsp.is_none(),
+        "shipped j313.json must omit dsp"
+    );
+    assert_eq!(profile.limiter.ceiling_cdb, -3000);
+    let cfg = profile.to_limiter_config().expect("to_limiter_config");
+
+    assert!(cfg.dsp.is_none());
+    let mut lim = SpeakerLimiter::new(cfg.clone()).expect("construct j313 limiter");
+
+    let dc = BiquadCoeffs::butterworth_highpass(cfg.sample_rate_hz, cfg.dc_blocker_hz).unwrap();
+    let gain_lin = cdb_to_linear(cfg.ceiling_cdb).clamp(0.0, 1.0);
+    let max_i32 = max_sample_for_cdb(cfg.ceiling_cdb).min(i32::MAX as u32) as i32;
+    let max_f = f64::from(max_i32);
+    let mut z1 = [0.0_f64; 2];
+    let mut z2 = [0.0_f64; 2];
+
+    let n = cfg.block_samples();
+    let mut input = vec![0_i32; n];
+    let mut out_actual = vec![0_i32; n];
+    let mut out_expected = vec![0_i32; n];
+
+    let mut rng = 0x517c_c1b7_2722_0a95_u64;
+    for blk in 0..32_u64 {
+        match blk % 4 {
+            0 => fill_sine(&mut input, 2, cfg.sample_rate_hz, 50.0, blk * 256),
+            1 => fill_sine(&mut input, 2, cfg.sample_rate_hz, 1_000.0, blk * 256),
+            2 => fill_xorshift_noise(&mut input, &mut rng),
+            _ => input.fill(if blk % 8 == 3 { i32::MAX } else { 0 }),
+        }
+        lim.process_block(&input, &mut out_actual)
+            .expect("process_block");
+        for (in_f, out_f) in input.chunks_exact(2).zip(out_expected.chunks_exact_mut(2)) {
+            for ch in 0..2 {
+                let x = f64::from(in_f[ch]) / 2_147_483_648.0;
+                let y = dc.b0 * x + z1[ch];
+                z1[ch] = dc.b1 * x - dc.a1 * y + z2[ch];
+                z2[ch] = dc.b2 * x - dc.a2 * y;
+                out_f[ch] = ((y * gain_lin) * f64::from(i32::MAX))
+                    .trunc()
+                    .clamp(-max_f, max_f) as i32;
+            }
+        }
+        assert_eq!(out_actual, out_expected, "block {blk} diverged from Stage 1");
+    }
 }

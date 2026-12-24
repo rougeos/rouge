@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:29Z
-blocked: Waiting for the joint Kit build with T1254 and T516 and the landing on main.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in 6ae925182. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T851
 ---
 
@@ -34,3 +34,4 @@ Supply the confirmed setting for the Updates page from the same Store Watch that
 - 2026-12-24T06:28Z blocked: Awaiting Apps review and combined Kit verification. The T508 preview and Settings writer are unchanged.
 - 2026-12-24T06:29Z Signed c885f9962 for the shared build. In a separate generated socket replay, two readers followed on, off, unreadable, unknown and back to on during one Update. All 86 checks passed. The two readers shared one live request and never repeated the Update after its lost answer.
 - 2026-12-24T06:29Z blocked: Waiting for the joint Kit build with T1254 and T516 and the landing on main.
+- 2026-12-24T08:52Z blocked: Landed on main in 6ae925182. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.

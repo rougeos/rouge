@@ -2,10 +2,10 @@
 id: T882
 title: Now playing's picture program in the image: its socket, its unit and the checks
 status: in-progress
-owner: now-playing agent
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:08Z
+updated: 2026-12-24T08:48Z
 ---
 
 ## Goal
@@ -101,3 +101,5 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 - 2026-12-24T07:08Z Both runs are read, and the work is merged into main.
   - The outside readings are the ones of 2026-12-23. Since then the two units lost the socket's second name and changed a comment, nothing else.
   - Left: the picture seen on the lab PC with two real players, once an image with it is on the machine.
+- 2026-12-24T08:48Z No agent is at work on it: it waits for main's run 51541895231 and then the picture of a song on the test PC with two real players, which is the coordinator's.
+- 2026-12-24T08:48Z assigned: os-coordinator

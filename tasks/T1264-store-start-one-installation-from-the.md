@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:04Z
-blocked: Waiting for the shared run with Kit T1254, T1220, T1233 and T1261, then review on main.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in 6e55964f7. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T851
 ---
 
@@ -37,3 +37,4 @@ Use generated service replies through Kit only. No real installation, live servi
 - 2026-12-24T06:04Z Reviewed and signed 0a838b5f0, dependent on Kit T1254, T1220, T1233 and T1261. Replayed strict types, structure and all 63 Store tests.
   - An independent generated socket closed without replying to Install. Two rapid presses and a later old callback sent one exact build. The only subsequent calls were Watch and List. All sockets closed. No new Look or write. No installed Store exercised.
 - 2026-12-24T06:04Z blocked: Waiting for the shared run with Kit T1254, T1220, T1233 and T1261, then review on main.
+- 2026-12-24T08:52Z blocked: Landed on main in 6e55964f7. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.

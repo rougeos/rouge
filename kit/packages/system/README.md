@@ -451,9 +451,29 @@ A result says first whether the service may have acted:
 - **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
   between two when followed, 1 MiB an answer.
 
-`appsService` is the apps service (`list`, `look`, `access`, `refresh`), for every app that asks it;
-`appsServiceError` turns a result's `error` into one of its own names. A field that the service could
+`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`,
+`refresh`), changes apps by jobs (`install`, `update`, `updateAll`, `remove`, `cancel`, `watch`) and has the
+switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
+
+**Changing an app is a job** (the service's page is [os/docs/apps-service.md](../../../os/docs/apps-service.md)).
+
+- The call answers at once with `job`, and the job goes on when the app leaves. Follow `watch` for how far it is:
+  each answer is the whole list, at least every 10 seconds. It has no last answer, so its result is `unknown`.
+- **Find your job by its id**, never by the order of things: `watch` can tell that it is done before the call
+  that began it has returned.
+- **After a lost answer to a job, make the same call again.** While its job waits or runs, that is the job you get.
+- A job of the service's own can go from `downloading` back to `waiting`, and its percent then starts again.
+- `updateAll` ends as `failed` when it had parts and none was done, with the first reason, `Offline` before the
+  others. If some were done it ends as `done`, and each part that failed says so in its own row. The parts
+  stay in the list as long as the whole runs.
+- `Offline`, `SourceDown` and `BadSignature`, of `look` and of a job, can be about another source than the app's own.
+  Which one is not told: say "try again later", and name no source.
+- `cancel` works until the job is `installing` (or `removing`): after that, `TooLate`.
+- `remove` takes `installationsOf(app)`, every branch's installation. Where that is `undefined`, offer no removal:
+  no app puts the set together by itself. An older service tells no other branches, which is not "there are none".
+- **The switch:** show `updates` as an answer gives it, not as it was pressed. After a `setUpdates` with no answer,
+  open a new `watch` and believe its first answer.
 
 **The apps that come with the system may not be readable** while the account's are (T1159). `list` still
 answers, with `imageApps: "not-known"`. `known` with no such app is a system that comes with none.

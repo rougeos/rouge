@@ -1047,7 +1047,8 @@ type Launch =
   either. A launch without a good one does not bring an open window forward: the window asks for
   attention instead.
 - **A window or a piece of the shell that starts a program** passes `await launchEnvironment()` on
-  in the program's environment, asked first thing in the press's handler. `startApp`, `openFile`,
+  in the program's environment, whole and as it is, asked first thing in the press's handler. It holds
+  one token under two names, as toolkits differ in which they read (T1296). `startApp`, `openFile`,
   `openFileWith`, `openFiles` and `openSettings` (@rouge-kit/apps) do this themselves.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
   second start starts a second process.

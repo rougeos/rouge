@@ -12,7 +12,8 @@ word and not by its answer), the shown one ending, the writes (done, pressed on 
 refused in the player's words, one the player cannot do, in order behind a slow one), a player that
 does not answer (a write and a read, each bounded, from its first or later), one that speaks while
 it is read, text of any length and with control characters, a flood of changes held to ten lines a
-second, the cap (a player's place taken when it goes), one player's change among 31 that speak
+second, the cap (a player's place taken when it goes), 32
+players on a bus slow to say whose their names are, one player's change among 31 that speak
 without end, a start among three at full speed, one that says 20 MB, and the helper at rest: no line
 and no wakeup of any of its threads in 10 seconds, a player playing.
 The track's length and position: read with the track, moving while it plays (and nothing said
@@ -661,6 +662,16 @@ try:
     close(other)
     out.drain()
 
+    # A bus slow to say who owns a name, as a busy one is to a slow computer: the 32 players are shown
+    # all the same, their owners being asked for together. One after another this takes over 6 s.
+    path = os.path.join(state, "slow-to-say-who-owns")
+    between(path, b"GetNameOwner", lambda n: time.sleep(0.2))
+    other, other_out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+    other_out.json()
+    line = other_out.json(8.0)
+    report(value(line) and value(line)["isPresent"], "a-slow-bus-lists-many-players-in-time", json.dumps(value(line) and value(line)["title"] or line))
+    close(other)
+
     # All the others speak without end, some hundreds of times a second each: what this one says is
     # shown all the same, soon, and the helper grows by nothing that they send.
     beta.tell({"status": "Playing"})
@@ -705,8 +716,9 @@ try:
     took = time.monotonic() - t
     report(value(line) and value(line)["isPresent"] and took <= 2.0, "one-that-starts-among-them-too", f"{json.dumps(value(line) and value(line)['title'])} in {took:.2f} s")
     close(other)
-    # Three as fast as the bus takes it (some 66,000 changes a second in all, on a hosted runner). A
-    # helper that starts then has its queues of signals full before it follows the last kind of them.
+    # Three as fast as the bus takes it (some 66,000 changes a second in all, on a hosted runner),
+    # beside the 28 others, which go on. A helper that starts then has its queues of signals full
+    # before it follows the last kind of them, and each of the bus's answers waits behind them.
     for f in many[:3]:
         f.proc.kill()
         f.proc.wait()
@@ -727,7 +739,11 @@ try:
     for f in many[3:] + fast:
         f.proc.kill()
         f.proc.wait()
+    # The helper may still be working through what they said, which on a slow computer takes seconds.
+    # What beta says now comes after all that on the bus: the rest begins once it is shown. The time
+    # given is only what ends a helper that never gets there.
     beta.tell({"status": "Paused"})
+    until_value(out, lambda v: v["appId"] == "org.example.beta" and v["state"] == "paused", 60.0)
     out.drain(1.0)
 
     # At rest: two players, one of them playing a track; nothing changing. No line, and no wakeup

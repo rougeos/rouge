@@ -1684,7 +1684,7 @@ def gb_during_ok(r):
 
 
 def gb_after_ok(r):
-    return gb_in(r.get("signin") or {}) and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+    return gb_in(r.get("signin") or {}) and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
 
 
 def part_gb():
@@ -1699,35 +1699,62 @@ def part_gb():
     record("GB1", "With one account, a sign-out only cuts the folder's empty end",
            "a folder filled with 4 GiB and emptied to 512 MiB at its end: signed out with no chunk moved, under 3 s for the cut; the same person signs in right after, every file whole",
            gb_alone_ok(r), json.dumps(r, indent=1))
-    r = b.ag("gb-back", "g1", "g2", timeout=900)["result"]
+    # g1 keeps the first layout; g2 is made one of the second (task T783), so
+    # that one boot has both. From GB3 on, g2 is the one signed out.
+    r = b.ag("gb-back", "g1", "g2", timeout=1800)["result"]
     record("GB2", "With another account, a sign-out gives back what an emptied folder holds",
            "the same folder once a second account exists: at least 1 GiB more is given back than by the cut, in under 15 s; the account reads active, closing, inactive meanwhile, "
-           "and nothing else; the same person signs in right after, every file whole",
-           gb_back_ok(r), json.dumps(r, indent=1))
-    r = b.ag("gb-during", "g1", "g2", timeout=1800)["result"]
+           "and nothing else; the same person signs in right after, every file whole; once for a folder of each layout, "
+           "the second with its file in the Trash whole",
+           gb_back_ok(r) and gb_back_ok(r["second"]) and r["second"]["trash"] is True, json.dumps(r, indent=1))
+    r = b.ag("gb-during", "g2", "g1", timeout=1800)["result"]
     record("GB3", "Another person signs in, or the service is restarted or killed, while a sign-out gives back",
            "one of each, two at least while a resize runs: the other person's sign-in works and the sign-out ends well; after each, the first person signs in, every file whole",
            gb_during_ok(r), json.dumps(r, indent=1))
     cuts, landed = [], 0
     while landed < 3 and len(cuts) < 6:
         c = {}
-        b.ag("gb-ready", "g1", timeout=900)
+        b.ag("gb-ready", "g2", timeout=900)
         offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
         b.read_times()
-        b.ag("gb-cut", "g1", background=True)
+        b.ag("gb-cut", "g2", background=True)
         c["seen"] = watch_console(b, offset, "GB CUT running=", 300)
-        b.power_cut(under=("signout", "g1"))
+        b.power_cut(under=("signout", "g2"))
         with open(b.journal, "rb") as f:
             f.seek(offset)
             c["running"] = b"GB CUT running=1" in f.read()
         landed += c["running"]
         b.boot()
-        c["after"] = b.ag("gb-after", "g1", timeout=900)["result"]
+        c["after"] = b.ag("gb-after", "g2", timeout=900)["result"]
         cuts.append(c)
     record("GB4", "The power is cut while a sign-out gives back: the folder opens and every file is whole",
            "three cuts while a resize runs: at the next start the sign-in works, every file has its checksum, the folder's space is set aside, a scrub of its file system "
            "finds nothing, and the kernel reports no error",
            landed >= 3 and all(gb_after_ok(c["after"]) for c in cuts), json.dumps(cuts, indent=1))
+    offs = []
+    while not (offs and offs[-1]["running"]) and len(offs) < 3:
+        o = {}
+        b.ag("gb-ready", "g2", timeout=900)
+        offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
+        b.read_times()
+        b.ag("gb-off", "g2", background=True)
+        o["seen"] = watch_console(b, offset, "GB OFF running=", 300)
+        t0 = time.time()
+        while b.v.alive() and time.time() - t0 < 180:
+            time.sleep(0.5)
+        o["off"], o["seconds"] = not b.v.alive(), round(time.time() - t0, 1)
+        # A machine that did not switch itself off is cut, and fails below.
+        b.power_cut(under=("signout", "g2"))
+        with open(b.journal, "rb") as f:
+            f.seek(offset)
+            o["running"] = b"GB OFF running=1" in f.read()
+        b.boot()
+        o["after"] = b.ag("gb-after", "g2", timeout=900)["result"]
+        offs.append(o)
+    record("GB6", "The machine is switched off while a sign-out gives back: the folder opens and every file is whole",
+           "`systemctl poweroff` while a resize runs: the machine is off within 180 s; at the next start the sign-in works, every file has its checksum, "
+           "the file in the Trash is whole, a scrub of the file system finds nothing, and the kernel reports no error",
+           offs[-1]["running"] and all(o["off"] and gb_after_ok(o["after"]) for o in offs), json.dumps(offs, indent=1))
     b.crashscan("0")
     crashes = b.crash_hits + b.console_crashes()
     evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]
@@ -2706,8 +2733,50 @@ def kv_lines(text):
     return out
 
 
-UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC", "GB")  # parts with no stress line
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "GB": part_gb, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+TRG = os.path.join(HERE, "trash-guest.py")
+TR_TITLES = {
+    "TR1": ("A folder of the first layout opens as before", "~/user is the volume, the person's, 0700; no mount but the "
+            "folder's four; a second sign-in changes nothing; closed at sign-out"),
+    "TR2": ("A folder of the second layout opens with its Trash", "~/user is `files`; the whole volume is at "
+            "/home/.volume/<uid>, root's, 0750, which another person cannot enter and a unit with ProtectHome= does not see; one rename without replacing moves a "
+            "file to the Trash and back; kept through a killed service and a repair; closed at sign-out with a program in "
+            "the Trash, at an orderly restart and by a wipe"),
+    "TR3": ("A folder of the second layout that is not whole", "a missing Trash is made again, with a line in the journal; a "
+            "mark this version does not know, and a missing `files`, refuse in words and leave nothing open"),
+    "F21": ("A sandboxed app sees no Trash", "with ~/user and every grant the ceiling gives, nothing of the Trash is in its "
+            "view, and a folder it holds open while the folder is moved to the Trash leads nowhere"),
+}
+
+
+def part_tr():
+    """TR1 to TR3 and F21 (task T783): the two layouts of the `user` volume,
+    in one machine; os/tests/trash-guest.py does the checks."""
+    b = Box("TR")
+    b.netdev = ",restrict=on"
+    b.boot()
+    b.run("mkdir -p /run/tr && chmod 755 /run/tr", check=True)
+    b.push(TRG, "/run/tr/trash-guest.py")
+    b.push(FG, "/run/tr/fg.py")
+    b.push(FG_REPO, "/run/tr/flatpak-repo.sh")
+    b.run("chmod 644 /run/tr/*", check=True)
+    rc, out = b.run("python3 /run/tr/trash-guest.py 2>/run/tr/err", timeout=1500)
+    try:
+        r = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/tr/err", timeout=60)
+        record("TR1", "Trash tests (harness error)", "-", "error", out[-3000:] + "\n" + err)
+        b.poweroff()
+        return
+    for tid, (title, criterion) in TR_TITLES.items():
+        t = r.get(tid) or {"checks": {}, "seen": "no result"}
+        bad = [k for k, v in t["checks"].items() if not v]
+        record(tid, title, criterion, bool(t["checks"]) and not bad,
+               f"failed: {bad}\n" + json.dumps(t, indent=1)[:5000])
+    b.poweroff()
+
+
+UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC", "GB", "TR")  # parts with no stress line
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "GB": part_gb, "TR": part_tr, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):

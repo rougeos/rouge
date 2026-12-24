@@ -26,7 +26,8 @@ homed's units stay in the image (they come with freedesktop-sdk's systemd and we
                               identity copy of the record (section 3)
     └── btrfs (label alice) top level, never visible to Alice:
         ├── home/           subvolume, mounted at /home/alice: owned by root, group alice, 0750
-        │   ├── apps/ config/ user/      subvolumes, owned by Alice, 0700 (D25)
+        │   ├── apps/ config/ user/      subvolumes, owned by Alice, 0700 (D25);
+        │                                `user` may have the second layout (below)
         └── rouge/          root-only: record.json, the in-folder copy of the record
 
 /home                       tmpfs made at boot (0755, nodev, nosuid, 1 MiB): only mount points,
@@ -46,6 +47,12 @@ homed's units stay in the image (they come with freedesktop-sdk's systemd and we
 
 - **The root holds exactly `apps`, `config` and `user`.** The record is outside the three folders, in three places, none of them in the root: the machine area (authoritative, and the account card of D111), the LUKS2 header (so a folder can be taken back in when the area's records are lost, spec 04 section 14.1 Part F) and the folder's top level (so the display name survives that loss as well). homed's `.identity` and `.identity-blob` do not come back in any form.
 - **The root is owned by root**, group the user, mode 0750, and mounted read-only. homed required the user to own it (spec 04 section 1.1); we do not. The user can list it and cannot add, rename or remove anything in it, with or without the mount; the read-only mount keeps root's own processes out as well. Nothing ever lifts it, so there is no window (D114's first exception goes away with its second).
+- **The `user` volume has two layouts** ([D415](../decisions/D415-the-trash-beside-the-files.md)), told apart by the attribute `trusted.rouge.layout` on its top, which only root can write.
+  - **Absent: the volume is `~/user`.** Every account has this layout today.
+  - **`2`: the volume holds `files/` and `trash/{files,info}`.** `~/user` shows `files/`. The top is root's, group the user, 0750; the folders in it are the user's, 0700. The whole volume is mounted a second time at `/home/.volume/<uid>` (nosuid, nodev), for the user's own programs; `/home/.volume` is root's, 0755. The second mount is made only when the top has that owner and mode.
+  - **Without the second mount the sign-in goes on**, with no Trash and a line in the journal. A missing `trash` or a folder in it is made again. A missing `files` is refused by name, since an empty one would hide that the files are elsewhere.
+  - **Any other value is refused** at sign-in: a newer version of the system wrote it.
+  - This version opens both and makes only the first. New accounts get the second, and the others are moved, only once the version that the system can go back to opens it as well (D185).
 - **Why the top level.** btrfs mounts the `home` subvolume at `/home/alice`; the top level is mounted only for a moment by the service at sign-in, at a root-only path. Snapshots (spec 09 section 7) will live there too.
 - **The image.** A file on `@homes` (`/var/lib/rouge/homes/<user>.home`) with copy-on-write off (`FS_NOCOW_FL`), apparent size the folder's size, sparse. The first 16 MiB (the LUKS2 header and key-slot area) are allocated with `fallocate` before formatting, so header writes are in-place overwrites that need no new space on the partition. Disk use is section 10.
 
