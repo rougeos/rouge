@@ -15,6 +15,7 @@
           "update": false
         }
       ],
+      "image_apps": "known",
       "shared_disk": 24908800,
       "sources": [
         {

@@ -69,6 +69,7 @@ It reads only what is on the machine, so it also answers offline.
       "update": true
     }
   ],
+  "image_apps": "known",
   "shared_disk": 2469606195,
   "sources": [
     {
@@ -107,13 +108,23 @@ It reads only what is on the machine, so it also answers offline.
 | `not-offered` | the source no longer has the app |
 | `unknown-source` | the app's source is not one of `sources` |
 | `source-off` | the app's source is turned off or removed in this account |
-| `not-known` | the source has another build, and the service cannot tell yet whether it is newer |
+| `not-known` | the source has another build, and the service cannot tell whether it is newer |
 
 For an app with `in_image: true`, `update` is true only when the source has something **newer** than the copy that runs. Another build is not enough. The store compares no versions itself.
 
 Only Flatpak apps are listed. Files, Settings and the other parts of the desktop are not.
 
-An app that someone installed for the whole computer (`flatpak install --system`) is not listed either: apps are installed for an account. If the system's own apps cannot be read, the account's are listed without them, and the journal says so.
+An app that someone installed for the whole computer (`flatpak install --system`) is not listed either: apps are installed for an account.
+
+**`image_apps`** is `known`, also on a system that comes without apps, or `not-known`: the system's own apps could not be read. That is a fault of the computer, and the journal says why. The account's apps are listed all the same. While it is `not-known`:
+
+- Apps that only the system has are not in `apps`.
+- `in_image: false` means "not seen". Do not show it as "not part of the system".
+- An app of which the source has another build has `update_missing: "not-known"`.
+- `Look` leaves `can` out for an app that the account does not have.
+- `Access` gives `Failed`, not `UnknownApp`, for one that the account does not have.
+
+For a reader written before this field, `can` is a field that is missing with its reason beside it (rule 1), and `image_apps` is a new one (rule 2). It then takes `in_image: false` for a fact, so read `image_apps` too.
 
 **`shared_disk`** is what the runtimes and extensions installed in this account take, all together, in bytes. Two versions of a runtime both count.
 
@@ -179,7 +190,7 @@ It asks the source, so that what it says is what an install would bring now.
 | `version` | the newest one in that catalogue, so it can be older than `commit`. Show it, never compare it. Missing: the same two, or `not-given` (the newest one is listed without a version) |
 | `download`, `disk` | bytes, for the app alone. `download` is the most it can be: files the machine has already are not fetched again |
 | `brings` | what else comes with it because the machine lacks it: the runtime, translations, graphics drivers. The same two sizes for each. `partial` means that only the person's languages are fetched, so far less than the sizes say: leave it out of a sum. Empty when nothing comes |
-| `can` | `yes`, or why an install would be refused |
+| `can` | `yes`, or why an install would be refused. Missing: `not-known`, while the system's own apps cannot be read (`image_apps` in `List`) and the account does not have the app. Offer no install then |
 | `permissions` | what the app would get here, and what it asks for and is refused: see [Permissions](#permissions). Something granted earlier to the same id counts |
 
 The person's languages are what `LANG` says in their service manager: today `en_US.UTF-8`, the image's `/etc/locale.conf`. When Settings gets a choice of language, it must reach Flatpak too, there or as Flatpak's own `xa.languages`.
@@ -211,7 +222,7 @@ For an app that is installed: what the copy that runs gets here now, with what w
 
 `branch` and `commit` are the installed build's, and `source` is where it came from. `access` has the same form as `permissions` in `Look`.
 
-An app that is not installed gives `UnknownApp`.
+An app that is not installed gives `UnknownApp`, or `Failed` while the system's own apps cannot be read.
 
 ## Permissions
 

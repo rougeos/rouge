@@ -1,0 +1,31 @@
+[
+  {
+    "parameters": {
+      "id": "org.rouge.Test.Ask.None",
+      "source": "rouge-test",
+      "branch": "stable",
+      "name_missing": "not-listed",
+      "developer_missing": "not-listed",
+      "version_missing": "not-listed",
+      "commit": "4444444444444444444444444444444444444444444444444444444444444444",
+      "download": 123,
+      "disk": 512,
+      "brings": [],
+      "can_missing": "not-known",
+      "permissions": {
+        "gets": [
+          {
+            "what": {
+              "kind": "folder",
+              "name": "~/user",
+              "level": "write"
+            },
+            "from": "image",
+            "asked": false
+          }
+        ],
+        "refused": []
+      }
+    }
+  }
+]

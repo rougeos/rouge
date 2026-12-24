@@ -234,6 +234,8 @@ impl Serialize for SourceState {
 #[derive(Debug, PartialEq, Eq)]
 pub struct ListAnswer {
     pub apps: Vec<App>,
+    /// Whether the image's apps could be read: `known`, or `not-known`.
+    pub image_apps: &'static str,
     pub shared_disk: Or<u64>,
     pub sources: Vec<SourceState>,
 }
@@ -243,6 +245,7 @@ impl Serialize for ListAnswer {
         use serde::ser::SerializeMap;
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("apps", &self.apps)?;
+        m.serialize_entry("image_apps", &self.image_apps)?;
         or_missing!(m, "shared_disk" => self.shared_disk);
         m.serialize_entry("sources", &self.sources)?;
         m.end()
@@ -338,7 +341,7 @@ pub struct LookAnswer {
     pub download: u64,
     pub disk: u64,
     pub brings: Vec<Brought>,
-    pub can: Can,
+    pub can: Or<Can>,
     pub permissions: Or<Permissions>,
 }
 
@@ -354,8 +357,7 @@ impl Serialize for LookAnswer {
         m.serialize_entry("download", &self.download)?;
         m.serialize_entry("disk", &self.disk)?;
         m.serialize_entry("brings", &self.brings)?;
-        m.serialize_entry("can", &self.can)?;
-        or_missing!(m, "permissions" => self.permissions);
+        or_missing!(m, "can" => self.can, "permissions" => self.permissions);
         m.end()
     }
 }
@@ -551,10 +553,10 @@ mod tests {
         };
         let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched") };
         assert_eq!(
-            text(answer(&ListAnswer { apps: vec![app], shared_disk: Ok(7), sources: vec![source] }, false).unwrap()),
+            text(answer(&ListAnswer { apps: vec![app], image_apps: "known", shared_disk: Ok(7), sources: vec![source] }, false).unwrap()),
             concat!(
                 r#"{"parameters":{"apps":[{"id":"org.example.Editor","name":"Editor","version_missing":"not-given","source":"flathub","commit":"c","#,
-                r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked"}],"shared_disk":7,"#,
+                r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked"}],"image_apps":"known","shared_disk":7,"#,
                 r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched"}]}}"#
             )
         );
@@ -569,7 +571,7 @@ mod tests {
             download: 1,
             disk: 2,
             brings: vec![Brought { id: "org.example.Platform".into(), branch: "1".into(), download: 3, disk: 4, partial: false }],
-            can: Can::Yes,
+            can: Ok(Can::Yes),
             permissions: Err("rules-not-readable"),
         };
         assert_eq!(
@@ -708,7 +710,7 @@ mod tests {
             catalogue: if is_given { Ok(catalogue()) } else { Err("never-fetched") },
         };
         let brought = |partial: bool| Brought { id: "b".into(), branch: "1".into(), download: 1, disk: 1, partial };
-        let list = |is_given: bool| ListAnswer { apps: vec![], shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![] };
+        let list = |is_given: bool| ListAnswer { apps: vec![], image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![] };
         let permission = |is_full: bool| Permission {
             kind: PermissionKind::Folder,
             name: "~/x".into(),
@@ -729,7 +731,7 @@ mod tests {
             download: 1,
             disk: 1,
             brings: vec![],
-            can: Can::Yes,
+            can: if is_given { Ok(Can::Yes) } else { Err("not-known") },
             permissions: if is_given { Ok(permissions()) } else { Err("not-given") },
         };
         let access = |is_given: bool| AccessAnswer {

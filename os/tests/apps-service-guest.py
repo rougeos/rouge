@@ -320,20 +320,27 @@ def refused(result):
     return "raw" not in result and all(x.get("error") == "com.rougeos.Apps.NotAllowed" or "closed" in x for x in a)
 
 
+def as_started():
+    """The whole computer's place as a start leaves it: the image's settings
+    for every app are in it, and nothing else."""
+    return fg.sh(f"find {MACHINE} -mindepth 1 -maxdepth 1 ! -name overrides -exec rm -rf {{}} +")
+
+
 def at_the_seat(user):
     """A person as on a real computer, an administrator with a session at the
     seat: for them Flatpak makes its folder for the whole computer by itself,
-    and that is where T1142's fault showed. The folder is taken away first."""
-    said = fg.sh(f"rouge-accounts admin {user} on; rm -rf {MACHINE}; chvt 9; systemd-run --unit=as-seat -p User={user} -p PAMName=rouge-signin "
+    and that is where T1142's fault showed."""
+    as_started()
+    said = fg.sh(f"rouge-accounts admin {user} on; chvt 9; systemd-run --unit=as-seat -p User={user} -p PAMName=rouge-signin "
                  "-p TTYPath=/dev/tty9 -p StandardInput=tty-force -E XDG_SESSION_TYPE=wayland -E XDG_SESSION_CLASS=user sleep infinity")
     for _ in range(20):
         _, session = fg.sh(f"loginctl show-session $(loginctl show-user {user} -P Display) -p Active -p Remote -p Seat; id -Gn {user}")
         if "Active=yes" in session:
             break
         time.sleep(0.5)
-    note("the person is an administrator at the seat, and nothing is there for the whole computer",
-         {"Active=yes", "Remote=no", "Seat=seat0"} < set(session.splitlines()) and "wheel" in session.split() and not os.path.exists(MACHINE),
-         (said, session))
+    note("the person is an administrator at the seat, and nothing was installed for the whole computer",
+         {"Active=yes", "Remote=no", "Seat=seat0"} < set(session.splitlines()) and "wheel" in session.split() and os.listdir(MACHINE) == ["overrides"],
+         (said, session, os.listdir(MACHINE)))
 
 
 def places(s, test):
@@ -346,28 +353,33 @@ def places(s, test):
         return fg.sh(f"export FLATPAK_SYSTEM_DIR={folder}; flatpak remote-add --system --gpg-import={REPO}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/ && "
                      f"flatpak install --system -y --noninteractive {SOURCE} {OTHER}", timeout=900)
 
-    def seen():
+    def seen(keep=None):
         s.restart()
-        listed, look, access = s.one("List"), s.one("Look", {"id": OTHER, **test}), s.one("Access", {"id": OTHER})
+        listed = s.one("List", keep=keep and f"list-{keep}")
+        look, access = s.one("Look", {"id": OTHER, **test}, keep=keep and f"look-{keep}"), s.one("Access", {"id": OTHER})
         apps = {a["id"]: (a["place"], a["in_image"]) for a in listed[0].get("apps", [])}
-        return apps or listed, look[1] or look[0].get("can"), access[1] or access[0].get("place")
-    account = ({APP: ("account", False)}, "yes", "com.rougeos.Apps.UnknownApp")
+        return apps or listed, listed[0].get("image_apps"), look[1] or look[0].get("can") or look[0].get("can_missing"), access[1] or access[0].get("place")
+    account = ({APP: ("account", False)}, "known", "yes", "com.rougeos.Apps.UnknownApp")
 
-    fg.sh(f"rm -rf {MACHINE}; mkdir {MACHINE}")
-    empty, made = seen(), os.listdir(MACHINE)
+    as_started()
+    fg.sh(f"mv {MACHINE} {MACHINE}.aside")
+    missing, made = seen(), os.path.exists(MACHINE)
+    fg.sh(f"rm -rf {MACHINE}; mv {MACHINE}.aside {MACHINE}")
     put = install(MACHINE)
     filled = seen()
-    fg.sh(f"rm -rf {MACHINE}")
-    note("the whole computer's place is neither read nor written", empty == filled == account and made == [] and put[0] == 0, (empty, made, put, filled))
+    as_started()
+    note("the whole computer's place changes no answer, missing or with an app in it", missing == filled == account and not made and put[0] == 0,
+         (missing, made, put, filled))
 
     fg.sh(f"mkdir -p {share} && cp -a {fg.CEIL_SHARE}/. {share}/ && mkdir {share}/core")
     put = install(f"{share}/core")
     mounted = fg.sh(f"mount --bind {share} {fg.CEIL_SHARE} && ls {IMAGE}")
     filled = seen()
-    note("the image's own apps are said to be the image's", filled == ({**account[0], OTHER: ("image", True)}, "com.rougeos.Apps.InImage", "image"), (put, mounted, filled))
+    note("the image's own apps are said to be the image's", filled == ({**account[0], OTHER: ("image", True)}, "known", "com.rougeos.Apps.InImage", "image"), (put, mounted, filled))
     fg.sh(f"rm -r {share}/core/repo/*")
-    broken, log = seen(), s.logged("the image's apps are left out")
-    note("image apps that cannot be read cost no answer, and are logged", broken == account and log[0], (broken, log))
+    broken, log = seen("image-not-known"), s.logged("the image's apps are left out")
+    note("image apps that cannot be read cost the account's no answer, and what depends on them is not known",
+         broken == (account[0], "not-known", "not-known", "com.rougeos.Apps.Failed") and log[0], (broken, log))
     evidence.append("--- the image as it was\n" + str(fg.sh(f"umount {fg.CEIL_SHARE} && rm -r {share}")))
     s.restart()
 
@@ -505,7 +517,8 @@ def run(user):
     note("the sockets are the person's alone", modes[1].splitlines() == [f"{user} 700 directory"] + [f"{user} 600 socket"] * 2, modes)
     before = s.show("ActiveState")
     first = s.one("List")
-    note("the first call starts it", before == "inactive" and s.show("ActiveState") == "active" and first[1] is None and not os.path.exists(MACHINE), (before, first))
+    note("the first call starts it", before == "inactive" and s.show("ActiveState") == "active" and first[1] is None and os.listdir(MACHINE) == ["overrides"],
+         (before, first, os.listdir(MACHINE)))
     sources = {x["name"]: x for x in first[0].get("sources", [])}
     note("List names the image's sources", sources.get("flathub", {}).get("state") == "on"
          and sources["flathub"].get("catalogue_missing") == "never-fetched" and first[0].get("shared_disk") == 0, first)
@@ -702,7 +715,7 @@ def run(user):
     evidence.append("--- left as it was\n" + str([
         fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
                          f"flatpak remote-delete --user --force {SOURCE}; systemctl --user stop {UNIT}"),
-        fg.sh(f"umount {REMOTES}; systemctl stop as-web as-seat; chvt 1; rouge-accounts admin {user} off; rm -rf {MACHINE}")]))
+        fg.sh(f"umount {REMOTES}; systemctl stop as-web as-seat; chvt 1; rouge-accounts admin {user} off"), as_started()]))
 
 
 if __name__ == "__main__":

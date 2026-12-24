@@ -242,7 +242,7 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(list.sources[0].catalogue, Err("never-fetched"));
 
     let look = apps.look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, look.name, look.developer, look.version), (Can::Yes, Err("no-catalogue"), Err("no-catalogue"), Err("no-catalogue")));
+    assert_eq!((look.can, look.name, look.developer, look.version), (Ok(Can::Yes), Err("no-catalogue"), Err("no-catalogue"), Err("no-catalogue")));
     // Only the image has rules: anywhere else no app is refused a thing, and
     // the answer says why there is none. F14 reads the real ones.
     let has_rules = Path::new("/usr/share/rouge/flatpak/ceiling").exists();
@@ -255,8 +255,8 @@ fn a_source_from_the_first_look_to_an_update() {
     assert!(brings.contains(&("org.example.Platform.Extra", "1", false, true)), "{brings:?}");
     assert!(brings.contains(&("org.example.Platform.Locale", "1", true, true)), "{brings:?}");
     assert_eq!(brings.len(), 3, "{brings:?}");
-    assert_eq!(apps.look("org.example.Lost", SOURCE).unwrap().can, Can::NoRuntime);
-    assert_eq!(apps.look("com.rougeos.Fake", SOURCE).unwrap().can, Can::Reserved);
+    assert_eq!(apps.look("org.example.Lost", SOURCE).unwrap().can, Ok(Can::NoRuntime));
+    assert_eq!(apps.look("com.rougeos.Fake", SOURCE).unwrap().can, Ok(Can::Reserved));
     assert_eq!(apps.look("org.example.Nothing", SOURCE).err(), Some(Reason::UnknownApp));
     assert_eq!(apps.look("org.example.Platform", SOURCE).err(), Some(Reason::UnknownApp), "a runtime is not an app");
 
@@ -268,15 +268,28 @@ fn a_source_from_the_first_look_to_an_update() {
     let look = apps.look(EDITOR, SOURCE).unwrap();
     assert_eq!((look.name, look.developer, look.version), (Ok("The Editor".into()), Ok("Example & Co".into()), Ok("1".into())));
 
+    // The image has apps, and they cannot be read: whether this is one of
+    // them is not known, and all else is as before.
+    let broken = fresh("broken");
+    std::fs::create_dir(broken.join("repo")).unwrap();
+    let unread = Apps { image: broken.clone(), ..apps.clone() };
+    let list = unread.list().unwrap();
+    assert_eq!((list.apps.len(), list.image_apps), (0, "not-known"));
+    assert_eq!(unread.look(EDITOR, SOURCE).unwrap(), LookAnswer { can: Err("not-known"), ..apps.look(EDITOR, SOURCE).unwrap() });
+    assert_eq!(unread.access(EDITOR).err(), Some(Reason::Failed));
+
     install(&apps, EDITOR);
+    let list = unread.list().unwrap();
+    assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update, list.image_apps), (Place::Account, false, &Ok(false), "not-known"));
     let list = apps.list().unwrap();
+    assert_eq!(list.image_apps, "known");
     let app = &list.apps[0];
     assert_eq!((app.id.as_str(), &app.name, &app.version, app.source.as_str()), (EDITOR, &Ok("The Editor".into()), &Ok("1".into()), SOURCE));
     assert_eq!((app.place, app.in_image, app.running, &app.update), (Place::Account, false, false, &Ok(false)));
     assert_eq!(app.commit, look.commit);
     assert!(app.disk > 100_000 && list.shared_disk.unwrap() > 400_000);
     let look = apps.look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, look.brings.len()), (Can::AlreadyInstalled, 0));
+    assert_eq!((look.can, look.brings.len()), (Ok(Can::AlreadyInstalled), 0));
     let access = apps.access(EDITOR).unwrap();
     assert_eq!((access.place, access.source.as_str(), access.commit, access.access.err()), (Place::Account, SOURCE, look.commit, (!has_rules).then_some("rules-not-readable")));
     assert_eq!(apps.access("org.example.Lost").err(), Some(Reason::UnknownApp));
@@ -300,16 +313,20 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(both.look(EDITOR, SOURCE).err(), Some(Reason::InImage));
 
     // An image without apps, or whose apps cannot be read: the account's own
-    // are an answer without them, and nothing is made in their place.
-    let broken = fresh("broken");
-    std::fs::create_dir(broken.join("repo")).unwrap();
-    for image in [root().join("nowhere"), fresh("empty"), broken] {
+    // are an answer without them, and nothing is made in their place. Only
+    // with apps that cannot be read may another build be an older one.
+    let nowhere = ("known", Ok(true), Reason::UnknownApp);
+    let cases = [(root().join("nowhere"), nowhere), (fresh("empty"), nowhere), (broken, ("not-known", Err("not-known"), Reason::Failed))];
+    for (image, (image_apps, update, other)) in cases {
         let before = image.join("repo").exists();
         let without = Apps { image: image.clone(), ..both.clone() };
-        let app = without.list().unwrap().apps.remove(0);
-        assert_eq!((app.id.as_str(), app.place, app.in_image), (EDITOR, Place::Account, false), "{}", image.display());
+        let mut list = without.list().unwrap();
+        let app = list.apps.remove(0);
+        assert_eq!((app.id.as_str(), app.place, app.in_image, app.update), (EDITOR, Place::Account, false, update), "{}", image.display());
+        assert_eq!((list.apps.len(), list.image_apps), (0, image_apps));
         assert_eq!(without.access(EDITOR).map(|a| a.place), Ok(Place::Account));
-        assert_eq!(without.look(EDITOR, SOURCE).map(|l| l.can), Ok(Can::AlreadyInstalled));
+        assert_eq!(without.access("org.example.Lost").err(), Some(other));
+        assert_eq!(without.look(EDITOR, SOURCE).map(|l| l.can), Ok(Ok(Can::AlreadyInstalled)));
         assert_eq!(refresh(&without), Ok(false));
         assert_eq!(image.join("repo").exists(), before);
         assert!(!image.join("repo/config").exists());
@@ -337,7 +354,7 @@ fn a_source_that_says_too_much_or_nothing() {
     );
     let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
     let huge = apps.look("org.example.Huge", SOURCE).unwrap();
-    assert_eq!((huge.can, huge.disk, huge.download), (Can::Yes, i64::MAX as u64, i64::MAX as u64));
+    assert_eq!((huge.can, huge.disk, huge.download), (Ok(Can::Yes), i64::MAX as u64, i64::MAX as u64));
 
     // Its list is here, and is none.
     install(&apps, EDITOR);
@@ -407,20 +424,20 @@ odd Broken '[Application]\nname=x\nnonsense\n'"#,
 
     // One that is down does not matter when another has the runtime.
     let look = of(&[("down", "broken"), ("good", "ok")]).look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, ids(&look)), (Can::Yes, whole));
+    assert_eq!((look.can, ids(&look)), (Ok(Can::Yes), whole));
     // It does when none has it: nobody knows whether it can be had.
     let apps = of(&[("down", "broken")]);
     assert_eq!(apps.look(EDITOR, SOURCE).err(), Some(Reason::SourceDown));
     let odd = apps.look("org.example.Odd", SOURCE).unwrap();
-    assert_eq!((odd.can, ids(&odd).len()), (Can::NoRuntime, 0), "an app is no runtime");
+    assert_eq!((odd.can, ids(&odd).len()), (Ok(Can::NoRuntime), 0), "an app is no runtime");
     // All were asked, and none has it.
-    assert_eq!(of(&[]).look(EDITOR, SOURCE).unwrap().can, Can::NoRuntime);
+    assert_eq!(of(&[]).look(EDITOR, SOURCE).unwrap().can, Ok(Can::NoRuntime));
 
     // The library reads the second runtime of the two, and nothing of what is
     // no key file.
     let apps = of(&[("good", "ok")]);
     let twice = apps.look("org.example.Twice", SOURCE).unwrap();
-    assert_eq!((twice.can, ids(&twice).len()), (Can::NoRuntime, 0));
+    assert_eq!((twice.can, ids(&twice).len()), (Ok(Can::NoRuntime), 0));
     assert_eq!(apps.look("org.example.Broken", SOURCE).err(), Some(Reason::Failed));
 
     // One that is silent is not waited for when another had the runtime the

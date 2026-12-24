@@ -28,7 +28,8 @@ type App (
   # Without what it shares with others (shared_disk).
   disk: int,
   place: Place,
-  # The system carries a copy, whichever copy runs.
+  # The system carries a copy, whichever copy runs. While image_apps is
+  # not-known, false means only that none was seen.
   in_image: bool,
   running: bool,
   # The source has another build, as of the last time it was asked; for an
@@ -138,6 +139,10 @@ type Permissions (
 # Reads the machine only.
 method List() -> (
   apps: []App,
+  # Whether the system's own apps could be read. If not, those that only it
+  # has are not in `apps`.
+  # known, not-known
+  image_apps: string,
   # What the runtimes and extensions of the account take, together.
   shared_disk: ?int,
   # not-measured
@@ -167,8 +172,12 @@ method Look(id: string, source: string) -> (
   download: int,
   disk: int,
   brings: []Brought,
-  # Whether an install would be taken, or why not.
-  can: (yes, AlreadyInstalled, OtherSource, Reserved, NoRuntime),
+  # Whether an install would be taken, or why not. Left out for an app that
+  # the account does not have while the system's own cannot be read: it may be
+  # one of them.
+  can: ?(yes, AlreadyInstalled, OtherSource, Reserved, NoRuntime),
+  # not-known
+  can_missing: ?string,
   # What the app would get here. What its id was granted earlier counts.
   permissions: ?Permissions,
   # not-given, not-readable, too-many, rules-not-readable
