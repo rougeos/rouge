@@ -10,19 +10,22 @@
 //!   somebody's word.
 //!
 //! A write `{"end":"START"}` ends that start and no other: the manager is asked to stop its unit,
-//! which it then does not start again, and what is left after 2 s is killed. It is `done` once it is
-//! over. What was asked for is seen through, even once the app has gone.
+//! which it then does not start again, and what is left 2 s after it took that word is killed. It is
+//! `done` once it is over. What was asked for is seen through, even once the app has gone.
 //!
 //! The manager says each change to whoever subscribed, with all that is read here in the one
 //! signal. Any program of the session can send a signal of that form, so only the manager's own
 //! connection is heard. A unit's name says whose it is; a program outside a sandbox can take any
 //! name (D183), so this is for showing.
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 use std::time::Duration;
 
-use futures_lite::{StreamExt, future};
+use futures_lite::{Stream, StreamExt, future};
 use serde_json::{Value as Json, json};
+use tokio::sync::OnceCell;
 use tokio::sync::mpsc::{Receiver, Sender, channel};
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use zbus::message::{Sequence, Type as MessageType};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -45,13 +48,16 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 /// The most units kept, and the most ends.
 const MAX_UNITS: usize = 512;
 const MAX_ENDS: usize = 64;
-/// The most starts being ended at once, and the most writes that wait for the manager's list.
+/// The most starts being ended at once, and the most writes that wait for one of them.
 const MAX_WRITES: usize = 64;
-/// How long an app has to end once asked, and then what was killed.
+/// How long an app has to end once the manager has taken the word, and then what was killed.
 const TO_END: Duration = Duration::from_secs(2);
 const TO_DIE: Duration = Duration::from_secs(3);
-/// How long the manager has to answer a call.
+/// How long the manager has to answer a word, and how often it is told one that it does not answer.
 const CALL_LIMIT: Duration = Duration::from_secs(2);
+const MAX_TRIES: u32 = 3;
+/// The longest that the helper goes on once its input has closed.
+const TO_FINISH: Duration = Duration::from_secs(30);
 /// The least time between two lines to the app.
 const LINE_GAP: Duration = Duration::from_millis(100);
 /// The most signals that wait for the loop.
@@ -72,10 +78,12 @@ enum Event {
     Signal(Message),
     /// A unit of the manager's list with this number was read.
     Read { list: u32, path: String, at: Sequence, unit: Properties },
-    /// That list was read whole.
+    /// These of that list are there, and nothing more is known of them.
+    There { list: u32, paths: Vec<String> },
+    /// That list was read whole, or could not be.
     Listed(u32, Result<(), Failure>),
-    /// The manager answered a word about a start; its refusal, if any.
-    Asked(String, Option<String>),
+    /// What came of a word.
+    Told(ToSay, Answer),
     /// Another connection has the manager's name, or none.
     ManagerGone,
     BusEnded,
@@ -95,7 +103,7 @@ pub async fn run() {
     let mut tries = Tries::new("units");
     loop {
         let failure = match connect().await {
-            Ok((conn, mut owners)) => match on_bus(&conn, &mut owners, &mut input, &mut said).await {
+            Ok((conn, mut owners)) => match on_bus(&conn, &mut owners, &mut input, &mut said, &mut tries).await {
                 Some(failure) => failure,
                 None => return,
             },
@@ -107,14 +115,16 @@ pub async fn run() {
 }
 
 /// Follows the manager on this bus, and the next one that takes its name, until the bus ends.
-async fn on_bus(conn: &Connection, owners: &mut MessageStream, input: &mut Receiver<Vec<u8>>, said: &mut Said) -> Option<Failure> {
+async fn on_bus(
+    conn: &Connection, owners: &mut MessageStream, input: &mut Receiver<Vec<u8>>, said: &mut Said, tries: &mut Tries,
+) -> Option<Failure> {
     loop {
         let manager = match bus::step("ask for the service manager", manager_now(conn)).await {
             Ok(manager) => manager,
             Err(failure) => return Some(failure),
         };
         match manager {
-            Some(manager) => match follow(conn, &manager, owners, input, said).await {
+            Some(manager) => match follow(conn, &manager, owners, input, said, tries).await {
                 // Its words are of units that the next one may not have.
                 Over::ManagerGone => said.state("unknown"),
                 Over::BusEnded => return None,
@@ -166,7 +176,9 @@ async fn manager_now(conn: &Connection) -> zbus::Result<Option<String>> {
 }
 
 /// Follows the units of the manager on the connection `manager`.
-async fn follow(conn: &Connection, manager: &str, owners: &mut MessageStream, input: &mut Receiver<Vec<u8>>, said: &mut Said) -> Over {
+async fn follow(
+    conn: &Connection, manager: &str, owners: &mut MessageStream, input: &mut Receiver<Vec<u8>>, said: &mut Said, tries: &mut Tries,
+) -> Over {
     let signals = async {
         let rule = MatchRule::builder().msg_type(MessageType::Signal).sender(manager)?.path_namespace(ROOT)?.build();
         MessageStream::for_match_rule(rule, conn, Some(MAX_WAITING)).await
@@ -176,97 +188,100 @@ async fn follow(conn: &Connection, manager: &str, owners: &mut MessageStream, in
         Err(failure) => return Over::Failed(failure),
     };
     let (tx, mut events) = channel(MAX_WAITING);
+    let subscribed = Arc::new(OnceCell::new());
     // It wants the list, as after a reload.
     let mut model = Model::default();
     model.reloading(false);
-    let mut asked = 0;
+    // The number of the list asked for last, who reads it, and how long to wait before the next.
+    let (mut asked, mut listing, mut pause) = (0, None::<JoinHandle<()>>, Duration::ZERO);
+    // Whether the last list that was asked for could be read, so that the app is told the runs.
+    let mut is_known = false;
     let mut endings = Endings::default();
-    // The writes that came before the list: which starts there are is not known until then.
-    let mut early: Option<Vec<Vec<u8>>> = Some(Vec::new());
-    let mut is_closed = false;
+    // Once the input has closed: when the helper ends, whatever is still to do.
+    let mut last: Option<Instant> = None;
 
     let over = loop {
         if let Some(list) = model.list.as_ref().filter(|list| list.number != asked) {
             asked = list.number;
-            spawn_list(conn, manager, &tx, asked);
+            let next = spawn_list(conn, manager, &tx, &subscribed, asked, std::mem::take(&mut pause));
+            if let Some(before) = listing.replace(next) {
+                before.abort();
+            }
         }
         let now = Instant::now();
-        if early.is_none() {
-            endings.settle(&model);
-            for start in endings.due(now) {
-                spawn_word(conn, manager, &tx, start, Word::Kill);
-            }
-            if !is_closed {
-                said.value(&model, now);
-            }
+        endings.settle(&mut model);
+        for word in endings.due(now) {
+            spawn_word(conn, manager, &tx, word);
         }
-        // A write sent and closed upon is one to see through: only the list is missing.
-        if is_closed && early.as_ref().is_none_or(Vec::is_empty) && endings.is_empty() {
+        if last.is_some_and(|last| endings.is_empty() || last <= now) {
             std::process::exit(0);
         }
-        let until = [said.due, endings.next()].into_iter().flatten().min();
-        let Some(event) = next(input, is_closed, &mut events, owners, &mut signals, until).await else { continue };
+        if is_known && last.is_none() {
+            said.value(&model, now);
+        }
+        let until = [said.due, endings.next(), last].into_iter().flatten().min();
+        let Some(event) = next(input, last.is_some(), &mut signals, owners, manager, &mut events, until).await else { continue };
         match event {
             Event::Input(None) => {
-                is_closed = true;
+                last = Some(Instant::now() + TO_FINISH);
                 lines::close();
                 // Nothing is told any more, so nothing waits to be.
                 said.due = None;
             }
-            Event::Input(Some(line)) => match &mut early {
-                Some(early) if early.len() < MAX_WRITES => early.push(line),
-                Some(_) => lines::send(&answer(id_of(&line), json!({ "result": "refused", "detail": "too many at once" }))),
-                None => write(&line, &model, &mut endings, |start| spawn_word(conn, manager, &tx, start, Word::Stop)),
-            },
-            Event::Signal(signal) => drop(model.heard(&signal)),
-            // What a list still says that a reload has overtaken is worth nothing, its failure too.
-            Event::Read { list, .. } | Event::Listed(list, _) if !model.reads(list) => {}
-            Event::Read { path, at, unit, .. } => model.read(&path, at, &unit),
-            Event::Listed(_, Ok(())) => {
-                model.listed();
-                for line in early.take().unwrap_or_default() {
-                    write(&line, &model, &mut endings, |start| spawn_word(conn, manager, &tx, start, Word::Stop));
+            Event::Input(Some(line)) => {
+                if let Some(word) = write(&line, &mut model, &mut endings) {
+                    spawn_word(conn, manager, &tx, word);
                 }
             }
-            Event::Listed(_, Err(failure)) => break Over::Failed(failure),
-            Event::Asked(start, refusal) => endings.answered(&start, refusal, &model),
+            Event::Signal(signal) => drop(model.heard(&signal)),
+            // What a list still says that a reload has overtaken is worth nothing, its failure too.
+            Event::Read { list, .. } | Event::There { list, .. } | Event::Listed(list, _) if !model.reads(list) => {}
+            Event::Read { path, at, unit, .. } => model.read(&path, at, &unit),
+            Event::There { paths, .. } => paths.iter().for_each(|path| model.seen(path)),
+            Event::Listed(_, Ok(())) => {
+                model.listed();
+                is_known = true;
+                tries.worked();
+            }
+            // What is being ended goes on: a manager that is slow is when that is needed. What ran is
+            // kept, and told again once a list was read.
+            Event::Listed(_, Err(failure)) => {
+                is_known = false;
+                said.state(failure.state);
+                pause = tries.failed(failure);
+                model.reloading(false);
+            }
+            Event::Told(word, answer) => {
+                if let Some(word) = endings.told(word, answer, &mut model, Instant::now()) {
+                    spawn_word(conn, manager, &tx, word);
+                }
+            }
             Event::ManagerGone => break Over::ManagerGone,
             Event::BusEnded => break Over::BusEnded,
         }
     };
     // Whoever it was that ended, nobody is left to end these.
-    for line in early.unwrap_or_default() {
-        lines::send(&answer(id_of(&line), json!({ "result": "unavailable" })));
+    if let Some(listing) = listing {
+        listing.abort();
     }
     endings.give_up();
-    if is_closed {
+    if last.is_some() {
         std::process::exit(0);
     }
     over
 }
 
-/// The next event, or none by `until`. The app's lines and the calls' ends first: there are few.
+/// The next event, or none by `until`. The app's lines first: there are few. The manager's signals
+/// come before the answers to calls, which the library hands over in the order they were received:
+/// so what was said of a unit before it was read is heard before it.
 async fn next(
-    input: &mut Receiver<Vec<u8>>, is_closed: bool, events: &mut Receiver<Event>, owners: &mut MessageStream, signals: &mut MessageStream,
-    until: Option<Instant>,
+    input: &mut Receiver<Vec<u8>>, is_closed: bool, signals: &mut (impl Stream<Item = zbus::Result<Message>> + Unpin),
+    owners: &mut (impl Stream<Item = zbus::Result<Message>> + Unpin), manager: &str, events: &mut Receiver<Event>, until: Option<Instant>,
 ) -> Option<Event> {
     let line = async {
         match is_closed {
             true => future::pending().await,
             false => Event::Input(input.recv().await),
-        }
-    };
-    let event = async {
-        match events.recv().await {
-            Some(event) => event,
-            None => future::pending().await,
-        }
-    };
-    let owner = async {
-        match owners.next().await {
-            Some(Ok(_)) => Event::ManagerGone,
-            // An error is the connection's last word.
-            Some(Err(_)) | None => Event::BusEnded,
         }
     };
     let signal = async {
@@ -278,81 +293,164 @@ async fn next(
             }
         }
     };
-    let event = future::or(future::or(line, event), future::or(owner, signal));
+    let owner = async {
+        loop {
+            match owners.next().await {
+                // It had the name before this was read.
+                Some(Ok(change)) if new_owner(&change).as_deref() == Some(manager) => {}
+                Some(Ok(_)) => break Event::ManagerGone,
+                // An error is the connection's last word.
+                Some(Err(_)) | None => break Event::BusEnded,
+            }
+        }
+    };
+    let event = async {
+        match events.recv().await {
+            Some(event) => event,
+            None => future::pending().await,
+        }
+    };
+    let event = future::or(future::or(line, signal), future::or(owner, event));
     match until {
         Some(until) => tokio::time::timeout_at(until, event).await.ok(),
         None => Some(event.await),
     }
 }
 
-/// Asks to be told, and only then reads what there is: nothing falls between the two.
-fn spawn_list(conn: &Connection, manager: &str, tx: &Sender<Event>, list: u32) {
-    let (conn, manager, tx) = (conn.clone(), manager.to_string(), tx.clone());
-    tokio::spawn(async move {
-        let paths = bus::step("list the units", async {
-            conn.call_method(Some(manager.as_str()), ROOT, Some(MANAGER), "Subscribe", &()).await?;
-            let patterns = ["app-*.service", "app-*.scope"].as_slice();
-            let none: &[&str] = &[];
-            let reply = conn.call_method(Some(manager.as_str()), ROOT, Some(MANAGER), "ListUnitsByPatterns", &(none, patterns)).await?;
-            type Row = (String, String, String, String, String, String, OwnedObjectPath, u32, String, OwnedObjectPath);
-            Ok(reply.body().deserialize::<Vec<Row>>()?.into_iter().map(|row| row.6.to_string()).take(MAX_UNITS).collect::<Vec<_>>())
-        });
-        let paths = match paths.await {
-            Ok(paths) => paths,
-            Err(failure) => return drop(tx.send(Event::Listed(list, Err(failure))).await),
-        };
-        for path in paths {
-            let read = async {
-                match conn.call_method(Some(manager.as_str()), path.as_str(), Some(PROPERTIES), "GetAll", &(UNIT,)).await {
-                    Err(zbus::Error::MethodError(..)) => Ok(None),
-                    reply => reply.map(Some),
-                }
-            };
-            let reply = match bus::step("read the units", read).await {
-                Ok(reply) => reply,
-                Err(failure) => return drop(tx.send(Event::Listed(list, Err(failure))).await),
-            };
-            // One that has gone since is on no list either.
-            if let Some(reply) = reply && let Ok(unit) = reply.body().deserialize() {
-                let _ = tx.send(Event::Read { list, path, at: reply.recv_position(), unit }).await;
-            }
-        }
-        let _ = tx.send(Event::Listed(list, Ok(()))).await;
-    });
+/// Who has the manager's name from this change on.
+fn new_owner(change: &Message) -> Option<String> {
+    let (_, _, new): (String, String, String) = change.body().deserialize().ok()?;
+    Some(new)
 }
 
-#[derive(Clone, Copy)]
+/// Reads the list with this number after `pause`: what there is, once the manager tells what changes,
+/// so that nothing falls between the two.
+fn spawn_list(conn: &Connection, manager: &str, tx: &Sender<Event>, subscribed: &Arc<OnceCell<()>>, list: u32, pause: Duration) -> JoinHandle<()> {
+    let (conn, manager, tx, subscribed) = (conn.clone(), manager.to_string(), tx.clone(), Arc::clone(subscribed));
+    tokio::spawn(async move {
+        if !pause.is_zero() {
+            tokio::time::sleep(pause).await;
+        }
+        let read = read_list(&conn, &manager, &tx, &subscribed, list).await;
+        let _ = tx.send(Event::Listed(list, read)).await;
+    })
+}
+
+async fn read_list(conn: &Connection, manager: &str, tx: &Sender<Event>, subscribed: &OnceCell<()>, list: u32) -> Result<(), Failure> {
+    bus::step("be told what changes", subscribed.get_or_try_init(|| subscribe(conn, manager))).await?;
+    type Row = (String, String, String, String, String, String, OwnedObjectPath, u32, String, OwnedObjectPath);
+    let rows = bus::step("list the units", async {
+        let patterns = ["app-*.service", "app-*.scope"].as_slice();
+        let none: &[&str] = &[];
+        let reply = conn.call_method(Some(manager), ROOT, Some(MANAGER), "ListUnitsByPatterns", &(none, patterns)).await?;
+        reply.body().deserialize::<Vec<Row>>()
+    });
+    let rows = rows.await?.into_iter().filter(|row| app_of_path(&row.6).is_some());
+    // Those that are over come last: past the most, it is they that are not read.
+    let (mut paths, over): (Vec<Row>, Vec<Row>) = rows.partition(|row| !matches!(row.3.as_str(), "inactive" | "failed"));
+    paths.extend(over);
+    let mut paths: Vec<String> = paths.into_iter().map(|row| row.6.to_string()).collect();
+    let mut there = paths.split_off(paths.len().min(MAX_UNITS));
+    for path in paths {
+        let read = async {
+            match conn.call_method(Some(manager), path.as_str(), Some(PROPERTIES), "GetAll", &(UNIT,)).await {
+                Err(zbus::Error::MethodError(error, ..)) => Ok(Err(error)),
+                reply => reply.map(Ok),
+            }
+        };
+        match bus::step("read the units", read).await? {
+            Ok(reply) => match reply.body().deserialize() {
+                Ok(unit) => tx.send(Event::Read { list, path, at: reply.recv_position(), unit }).await.map_err(|_| bus::ended())?,
+                Err(_) => there.push(path),
+            },
+            // It has gone since, and is on no list either.
+            Err(error) if matches!(error.as_str(), "org.freedesktop.DBus.Error.UnknownObject" | "org.freedesktop.systemd1.NoSuchUnit") => {}
+            Err(_) => there.push(path),
+        }
+    }
+    tx.send(Event::There { list, paths: there }).await.map_err(|_| bus::ended())
+}
+
+/// Asks the manager to tell this connection what changes. It is asked once: it refuses the second time.
+async fn subscribe(conn: &Connection, manager: &str) -> zbus::Result<()> {
+    match conn.call_method(Some(manager), ROOT, Some(MANAGER), "Subscribe", &()).await {
+        // Its answer to the first came too late.
+        Err(zbus::Error::MethodError(error, ..)) if error.as_str() == "org.freedesktop.systemd1.AlreadySubscribed" => Ok(()),
+        reply => reply.map(drop),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Word {
     Stop,
     Kill,
 }
 
-/// Says one word about the start `start` to the manager, on the path it gives for that start: it is
-/// that start's alone, and never of a later one under the same name.
-fn spawn_word(conn: &Connection, manager: &str, tx: &Sender<Event>, start: String, word: Word) {
+/// A word about the start `start`, of the ending with this number.
+#[derive(Clone, Debug, PartialEq)]
+struct ToSay {
+    start: String,
+    ending: u32,
+    word: Word,
+}
+
+/// What the manager made of a word.
+#[derive(Debug, PartialEq)]
+enum Answer {
+    Taken,
+    /// It has no such start any more.
+    Over,
+    Refused(String),
+    /// None in time.
+    Late,
+    /// The bus says that nobody is there to answer, or it has gone itself.
+    Gone,
+}
+
+/// Says a word to the manager, on the path it gives for that start: it is that start's alone, and
+/// never of a later one under the same name.
+fn spawn_word(conn: &Connection, manager: &str, tx: &Sender<Event>, word: ToSay) {
     let (conn, manager, tx) = (conn.clone(), manager.to_string(), tx.clone());
     tokio::spawn(async move {
-        let said = async {
-            let id = bytes_of(&start).unwrap_or_default();
-            let reply = conn.call_method(Some(manager.as_str()), ROOT, Some(MANAGER), "GetUnitByInvocationID", &(id,)).await?;
-            let path: OwnedObjectPath = reply.body().deserialize()?;
-            match word {
-                Word::Stop => conn.call_method(Some(manager.as_str()), path.as_str(), Some(UNIT), "Stop", &("replace",)).await,
-                Word::Kill => conn.call_method(Some(manager.as_str()), path.as_str(), Some(UNIT), "Kill", &("all", 9i32)).await,
-            }
+        let answer = match tokio::time::timeout(CALL_LIMIT, say_word(&conn, &manager, &word)).await {
+            Ok(Ok(answer)) => answer,
+            Ok(Err(error)) => answer_of(error),
+            Err(_) => Answer::Late,
         };
-        let refusal = match tokio::time::timeout(CALL_LIMIT, said).await {
-            // With no answer, what follows by the clock is what there is to do.
-            Ok(Ok(_)) | Err(_) => None,
-            Ok(Err(zbus::Error::MethodError(name, words, _))) => {
-                // It is over, and the signal that says so is on its way.
-                let is_over = name.as_str().ends_with(".NoUnitForInvocationID") || name.as_str().ends_with(".NoSuchUnit");
-                (!is_over).then(|| words.unwrap_or_else(|| name.to_string()))
-            }
-            Ok(Err(e)) => Some(e.to_string()),
-        };
-        let _ = tx.send(Event::Asked(start, refusal)).await;
+        let _ = tx.send(Event::Told(word, answer)).await;
     });
+}
+
+async fn say_word(conn: &Connection, manager: &str, word: &ToSay) -> zbus::Result<Answer> {
+    let id = bytes_of(&word.start).unwrap_or_default();
+    let reply = conn.call_method(Some(manager), ROOT, Some(MANAGER), "GetUnitByInvocationID", &(id,)).await?;
+    let path: OwnedObjectPath = reply.body().deserialize()?;
+    match word.word {
+        Word::Stop => {
+            // It may be asked for before the list was read, and is then not known to be an app's.
+            let reply = conn.call_method(Some(manager), path.as_str(), Some(PROPERTIES), "Get", &(UNIT, "Id")).await?;
+            let name = match &*reply.body().deserialize::<OwnedValue>()? {
+                Value::Str(name) => name.to_string(),
+                _ => String::new(),
+            };
+            if app_of(&name).is_none() {
+                return Ok(Answer::Refused("it is no app's".into()));
+            }
+            conn.call_method(Some(manager), path.as_str(), Some(UNIT), "Stop", &("replace",)).await?;
+        }
+        Word::Kill => drop(conn.call_method(Some(manager), path.as_str(), Some(UNIT), "Kill", &("all", 9i32)).await?),
+    }
+    Ok(Answer::Taken)
+}
+
+fn answer_of(error: zbus::Error) -> Answer {
+    let zbus::Error::MethodError(name, words, _) = error else { return Answer::Gone };
+    match name.as_str() {
+        "org.freedesktop.systemd1.NoUnitForInvocationID" | "org.freedesktop.systemd1.NoSuchUnit" => Answer::Over,
+        // The bus's own words: the manager went, before the call or before its answer.
+        "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | "org.freedesktop.DBus.Error.NoReply" => Answer::Gone,
+        _ => Answer::Refused(words.unwrap_or_else(|| name.to_string())),
+    }
 }
 
 /// What the app has been told.
@@ -420,8 +518,8 @@ struct Unit {
 /// The manager's list of its units, wanted or being read.
 struct List {
     number: u32,
-    /// The units removed meanwhile, which it may still have.
-    gone: HashSet<String>,
+    /// The units removed meanwhile, which it may still have, and when that was said.
+    gone: HashMap<String, Sequence>,
     /// Those kept through a reload of the manager's, until something is heard of each or it is read.
     unsure: HashSet<String>,
 }
@@ -434,9 +532,12 @@ struct Model {
     ends: VecDeque<End>,
     /// None once it was read, and while the manager reloads.
     list: Option<List>,
-    /// How many were wanted so far.
+    /// How many were wanted so far, and whether one was read.
     lists: u32,
+    has_listed: bool,
     is_reloading: bool,
+    /// The starts that we are ending (`Endings`): how they end is nothing to tell.
+    ours: HashSet<String>,
 }
 
 impl Model {
@@ -457,7 +558,7 @@ impl Model {
             (MANAGER, "UnitRemoved") => {
                 let (_, path): (String, OwnedObjectPath) = signal.body().deserialize().ok()?;
                 app_of_path(&path)?;
-                self.removed(path.as_str());
+                self.removed(path.as_str(), signal.recv_position());
             }
             (MANAGER, "Reloading") => self.reloading(signal.body().deserialize().ok()?),
             _ => return None,
@@ -474,8 +575,13 @@ impl Model {
         self.list = None;
         if !is_reloading {
             self.lists += 1;
-            self.list = Some(List { number: self.lists, gone: HashSet::new(), unsure: self.units.keys().cloned().collect() });
+            self.list = Some(List { number: self.lists, gone: HashMap::new(), unsure: self.units.keys().cloned().collect() });
         }
+    }
+
+    /// Whether what is not here is over: the list was read, and nothing overtook it.
+    fn is_complete(&self) -> bool {
+        self.list.is_none() && !self.is_reloading
     }
 
     /// Whether the list with this number is the one being read.
@@ -486,6 +592,7 @@ impl Model {
     /// The list was read whole. What it did not have went during the reload; how was not said.
     fn listed(&mut self) {
         let Some(List { unsure, .. }) = self.list.take() else { return };
+        self.has_listed = true;
         self.units.retain(|path, _| !unsure.contains(path));
         self.runs.retain(|run| !unsure.contains(&run.path));
     }
@@ -498,20 +605,32 @@ impl Model {
     }
 
     /// The unit has gone. A run that is still kept has gone with it, and how it ended was not said.
-    fn removed(&mut self, path: &str) {
+    fn removed(&mut self, path: &str, at: Sequence) {
         if self.is_reloading {
             return;
         }
         self.units.remove(path);
         self.runs.retain(|run| run.path != path);
         if let Some(list) = &mut self.list {
-            list.gone.insert(path.to_string());
+            list.gone.insert(path.to_string(), at);
         }
     }
 
+    /// The manager says that it has no such start any more.
+    fn over(&mut self, start: &str) {
+        let Some(at) = self.runs.iter().position(|run| run.start == start) else { return };
+        let run = self.runs.remove(at);
+        if let Some(unit) = self.units.get_mut(&run.path) {
+            unit.ended = Some(run.start);
+        }
+    }
+
+    /// What is kept of a unit. Past the most, one that does not run gives way.
     fn unit(&mut self, path: &str, at: Sequence) -> Option<&mut Unit> {
         if !self.units.contains_key(path) && self.units.len() >= MAX_UNITS {
-            return None;
+            let runs: HashSet<&str> = self.runs.iter().map(|run| run.path.as_str()).collect();
+            let idle = self.units.keys().find(|path| !runs.contains(path.as_str()))?.clone();
+            self.units.remove(&idle);
         }
         let new = || Unit { at, result: String::new(), code: 0, status: 0, ended: None };
         Some(self.units.entry(path.to_string()).or_insert_with(new))
@@ -541,8 +660,9 @@ impl Model {
     fn read(&mut self, path: &str, at: Sequence, properties: &Properties) {
         let Some(app) = app_of_path(path) else { return };
         self.seen(path);
-        let is_gone = self.list.as_ref().is_some_and(|list| list.gone.contains(path));
-        if is_gone || self.units.get(path).is_some_and(|unit| unit.at > at) {
+        let is_gone = self.list.as_ref().and_then(|list| list.gone.get(path)).is_some_and(|gone| *gone >= at);
+        let is_old = self.units.get(path).is_some_and(|unit| unit.at > at);
+        if is_gone || is_old || !properties.contains_key("ActiveState") {
             return;
         }
         let Some(unit) = self.unit(path, at) else { return };
@@ -584,6 +704,10 @@ impl Model {
             None => return,
         };
         unit.ended = Some(start.clone());
+        // Before the first list was read, one that was no run may have failed long ago.
+        if (at.is_none() && !self.has_listed) || self.ours.contains(&start) {
+            return;
+        }
         if let Some((is_fault, status)) = how(&unit.result, unit.code, unit.status).filter(|_| !is_asked && path.ends_with("_2eservice")) {
             self.ends.push_back(End { app, start, is_fault, status });
             if self.ends.len() > MAX_ENDS {
@@ -615,7 +739,7 @@ fn how(result: &str, code: i32, status: i32) -> Option<(bool, i32)> {
         // The manager's own word for a signal that is a normal end.
         "success" if code != EXITED => None,
         // A program that ran another says how that one ended so: a sandbox's, a shell's.
-        "exit-code" if status > 128 && FAULTS.contains(&(status - 128)) => Some((true, status)),
+        "exit-code" if status > 128 && FAULTS.contains(&(status - 128)) => Some((true, status - 128)),
         "exit-code" if status > 128 && ASKED.contains(&(status - 128)) => None,
         // The others (a limit of the manager's own, a program that is not there) end no better.
         _ => Some((false, status)),
@@ -705,63 +829,104 @@ fn unescaped(text: &str, mark: &str) -> Option<String> {
 
 /// A start that is being ended.
 struct Ending {
+    number: u32,
     /// The writes that asked for it.
     writes: Vec<u64>,
-    due: Instant,
-    is_killed: bool,
+    /// The word said last, and how often.
+    word: Word,
+    tries: u32,
+    /// When the next step is due: none until the manager has taken that word.
+    due: Option<Instant>,
+    /// It was seen among the runs: once it is there no more, it is over.
+    was_run: bool,
 }
 
 #[derive(Default)]
-struct Endings(HashMap<String, Ending>);
+struct Endings {
+    all: HashMap<String, Ending>,
+    /// How many there were so far.
+    count: u32,
+}
 
 impl Endings {
     fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.all.is_empty()
+    }
+
+    fn begin(&mut self, start: String, write: u64, model: &mut Model) -> ToSay {
+        self.count += 1;
+        let ending = Ending { number: self.count, writes: vec![write], word: Word::Stop, tries: 1, due: None, was_run: model.has(&start) };
+        self.all.insert(start.clone(), ending);
+        model.ours.insert(start.clone());
+        ToSay { start, ending: self.count, word: Word::Stop }
     }
 
     /// Those that are over are done.
-    fn settle(&mut self, model: &Model) {
-        self.0.retain(|start, ending| {
-            let is_there = model.has(start);
-            if !is_there {
+    fn settle(&mut self, model: &mut Model) {
+        self.all.retain(|start, ending| {
+            let is_run = model.has(start);
+            ending.was_run |= is_run;
+            let is_over = !is_run && (ending.was_run || model.is_complete());
+            if is_over {
                 ending.tell(&json!({ "result": "done" }));
             }
-            is_there
+            !is_over
         });
+        model.ours.retain(|start| self.all.contains_key(start));
     }
 
     /// The starts whose time to end has passed, to be killed now; one that was is given up.
-    fn due(&mut self, now: Instant) -> Vec<String> {
+    fn due(&mut self, now: Instant) -> Vec<ToSay> {
         let mut to_kill = Vec::new();
-        self.0.retain(|start, ending| {
-            if ending.due > now {
+        self.all.retain(|start, ending| {
+            if ending.due.is_none_or(|due| due > now) {
                 return true;
             }
-            if ending.is_killed {
+            if ending.word == Word::Kill {
                 ending.tell(&json!({ "result": "refused", "detail": "it does not end" }));
                 return false;
             }
-            (ending.is_killed, ending.due) = (true, now + TO_DIE);
-            to_kill.push(start.clone());
+            (ending.word, ending.tries, ending.due) = (Word::Kill, 1, None);
+            to_kill.push(ToSay { start: start.clone(), ending: ending.number, word: Word::Kill });
             true
         });
         to_kill
     }
 
     fn next(&self) -> Option<Instant> {
-        self.0.values().map(|ending| ending.due).min()
+        self.all.values().filter_map(|ending| ending.due).min()
     }
 
-    /// The manager's answer to a word about `start`: a refusal ends the wait, unless it is over.
-    fn answered(&mut self, start: &str, refusal: Option<String>, model: &Model) {
-        if let Some(words) = refusal.filter(|_| model.has(start)) && let Some(ending) = self.0.remove(start) {
-            let detail: String = words.chars().take(MAX_DETAIL).collect();
-            ending.tell(&json!({ "result": "refused", "detail": detail }));
-        }
+    /// The manager's answer to a word: the word to say next, if any. Nothing is killed that it was
+    /// not first told to stop: it would start such a unit again. One that it does not answer is said
+    /// again, for it may be slow, or read its files anew.
+    fn told(&mut self, word: ToSay, answer: Answer, model: &mut Model, now: Instant) -> Option<ToSay> {
+        // A late one is of an ending that is no more, or of the word before.
+        let ending = self.all.get_mut(&word.start).filter(|ending| ending.number == word.ending && ending.word == word.word)?;
+        let result = match answer {
+            Answer::Taken => {
+                ending.due = Some(now + if word.word == Word::Stop { TO_END } else { TO_DIE });
+                return None;
+            }
+            Answer::Late if ending.tries < MAX_TRIES => {
+                ending.tries += 1;
+                return Some(word);
+            }
+            Answer::Late => json!({ "result": "refused", "detail": "the service manager does not answer" }),
+            Answer::Refused(words) => json!({ "result": "refused", "detail": words.chars().take(MAX_DETAIL).collect::<String>() }),
+            Answer::Gone => json!({ "result": "unavailable" }),
+            Answer::Over => {
+                model.over(&word.start);
+                json!({ "result": "done" })
+            }
+        };
+        ending.tell(&result);
+        self.all.remove(&word.start);
+        None
     }
 
     fn give_up(&mut self) {
-        for (_, ending) in self.0.drain() {
+        for (_, ending) in self.all.drain() {
             ending.tell(&json!({ "result": "unavailable" }));
         }
     }
@@ -775,23 +940,26 @@ impl Ending {
     }
 }
 
-/// Ends the one start that a write names; `stop` asks the manager for it.
-fn write(line: &[u8], model: &Model, endings: &mut Endings, stop: impl FnOnce(String)) {
-    let (id, start) = match parse(line) {
-        Ok(write) => write,
-        Err((id, detail)) => return lines::send(&answer(id, json!({ "result": "invalid", "detail": detail }))),
-    };
-    if !model.has(&start) {
+/// Ends the one start that a write names: the word to say for it, if it is a first one.
+fn write(line: &[u8], model: &mut Model, endings: &mut Endings) -> Option<ToSay> {
+    let (id, result) = match parse(line) {
+        Err((id, detail)) => (id, json!({ "result": "invalid", "detail": detail })),
         // It was shown, so it was there: it is over.
-        lines::send(&answer(Some(id), json!({ "result": "done" })));
-    } else if let Some(ending) = endings.0.get_mut(&start) {
-        ending.writes.push(id);
-    } else if endings.0.len() >= MAX_WRITES {
-        lines::send(&answer(Some(id), json!({ "result": "refused", "detail": "too many at once" })));
-    } else {
-        endings.0.insert(start.clone(), Ending { writes: vec![id], due: Instant::now() + TO_END, is_killed: false });
-        stop(start);
-    }
+        Ok((id, start)) if !model.has(&start) && model.is_complete() => (Some(id), json!({ "result": "done" })),
+        Ok((id, start)) => {
+            let is_full = endings.all.len() >= MAX_WRITES;
+            match endings.all.get_mut(&start) {
+                Some(ending) if ending.writes.len() < MAX_WRITES => {
+                    ending.writes.push(id);
+                    return None;
+                }
+                None if !is_full => return Some(endings.begin(start, id, model)),
+                _ => (Some(id), json!({ "result": "refused", "detail": "too many at once" })),
+            }
+        }
+    };
+    lines::send(&answer(id, result));
+    None
 }
 
 fn parse(line: &[u8]) -> Result<(u64, String), (Option<u64>, &'static str)> {
@@ -802,10 +970,6 @@ fn parse(line: &[u8]) -> Result<(u64, String), (Option<u64>, &'static str)> {
     }
     let start = o["value"]["end"].as_str().filter(|start| bytes_of(start).is_some());
     Ok((id, start.ok_or((Some(id), "it names the start to end"))?.to_string()))
-}
-
-fn id_of(line: &[u8]) -> Option<u64> {
-    serde_json::from_slice::<Json>(line).ok()?["id"].as_u64()
 }
 
 fn answer(id: Option<u64>, mut result: Json) -> Json {
@@ -821,10 +985,16 @@ mod tests {
 
     /// The manager as the image's says things (systemd 261, each start and end recorded there): what
     /// is of a service first, and then what is of any unit.
-    #[derive(Default)]
     struct Manager {
         model: Model,
         count: u8,
+    }
+
+    impl Default for Manager {
+        /// Its list was read, and had nothing.
+        fn default() -> Manager {
+            Manager { model: Model { has_listed: true, ..Model::default() }, count: 0 }
+        }
     }
 
     const PHOTOS: &str = "app-org.example.Photos@1.service";
@@ -927,7 +1097,7 @@ mod tests {
         assert_eq!(end("oom-kill", 2, 9), Some((true, 9)));
         assert_eq!(end("watchdog", 3, 6), Some((true, 6)));
         assert_eq!(end("exit-code", 1, 3), Some((false, 3)));
-        assert_eq!(end("exit-code", 1, 139), Some((true, 139)), "a sandbox tells its program's fault so");
+        assert_eq!(end("exit-code", 1, 139), Some((true, 11)), "a sandbox tells its program's fault so");
         // Somebody's word, straight or through a sandbox.
         assert_eq!(end("signal", 2, 9), None);
         assert_eq!(end("exit-code", 1, 137), None);
@@ -984,17 +1154,28 @@ mod tests {
         late.model.read(&path(PHOTOS), place(), &unit("failed", "failed", 5, 0));
         late.says(PHOTOS, ("core-dump", 3, 11), ("failed", "failed", 5, 0));
         assert_eq!((late.runs(), late.ends()), (vec![], vec![]), "it was there before the helper");
+
+        // Something of it changes before it is read.
+        let mut early = Manager { model: Model::default(), count: 0 };
+        early.model.reloading(false);
+        early.says(PHOTOS, ("core-dump", 3, 11), ("failed", "failed", 5, 0));
+        early.model.listed();
+        early.says(PHOTOS, ("core-dump", 3, 11), ("failed", "failed", 5, 0));
+        assert_eq!((early.runs(), early.ends()), (vec![], vec![]));
     }
 
     #[test]
     fn the_list_is_news_of_runs_and_not_of_a_unit_that_went_meanwhile() {
         let mut m = Manager::default();
         m.model.reloading(false);
-        m.model.removed(&path("app-org.example.Gone@1.service"));
+        m.model.removed(&path("app-org.example.Gone@1.service"), place());
         m.model.read(&path("app-org.example.Gone@1.service"), place(), &unit("active", "running", 8, 0));
         m.model.read(&path(PHOTOS), place(), &unit("active", "running", 9, 0));
         assert_eq!(m.runs(), [(hex(9), "running")]);
-        m.model.removed(&path(PHOTOS));
+        // One that says nothing of its state stays as it was.
+        m.model.read(&path(PHOTOS), place(), &Properties::new());
+        assert_eq!(m.runs(), [(hex(9), "running")]);
+        m.model.removed(&path(PHOTOS), place());
         assert_eq!((m.runs(), m.ends()), (vec![], vec![]));
     }
 
@@ -1012,7 +1193,7 @@ mod tests {
         // A change that waited to be told is told first, and is one.
         m.says(PHOTOS, ("success", 0, 0), ("deactivating", "stop-sigterm", 1, 9));
         for name in [PHOTOS, NOTES, FILES] {
-            m.model.removed(&path(name));
+            m.model.removed(&path(name), place());
         }
         m.model.reloading(false);
         assert_eq!(m.runs(), [(hex(1), "ending"), all[1].clone(), all[2].clone()], "until the list says otherwise");
@@ -1029,7 +1210,7 @@ mod tests {
         m.says(NOTES, ("core-dump", 3, 11), ("failed", "failed", 2, 0));
         assert!(m.ends().is_empty());
         // Once it is done, what is removed has gone.
-        m.model.removed(&path(MUSIC));
+        m.model.removed(&path(MUSIC), place());
         assert_eq!(m.runs(), [(hex(1), "ending")]);
     }
 
@@ -1066,6 +1247,9 @@ mod tests {
         }
         assert_eq!((m.model.ends.len(), m.model.runs.len()), (MAX_ENDS, 0));
         assert_eq!(m.model.ends.back().unwrap().app, format!("org.example.N{}", MAX_UNITS - 1));
+        // One that has ended gives way to one that runs.
+        m.starts(PHOTOS);
+        assert_eq!((m.model.units.len(), m.model.runs.len()), (MAX_UNITS, 1));
     }
 
     #[test]
@@ -1098,28 +1282,146 @@ mod tests {
         assert_eq!(bytes_of(&hex(0xab)), Some(vec![0xab; 16]));
     }
 
+    fn asks(id: u64, start: u8) -> Vec<u8> {
+        json!({ "write": SOURCE, "id": id, "value": { "end": hex(start) } }).to_string().into_bytes()
+    }
+
+    fn word(start: u8, ending: u32, word: Word) -> ToSay {
+        ToSay { start: hex(start), ending, word }
+    }
+
     #[test]
     fn what_does_not_end_is_killed_and_then_given_up() {
         let mut m = Manager::default();
         m.starts(PHOTOS);
         let mut endings = Endings::default();
-        let mut stopped = Vec::new();
-        let line = json!({ "write": SOURCE, "id": 7, "value": { "end": hex(1) } }).to_string();
-        write(line.as_bytes(), &m.model, &mut endings, |start| stopped.push(start));
-        write(line.as_bytes(), &m.model, &mut endings, |start| stopped.push(start));
-        assert_eq!(stopped, [hex(1)], "asked once, however often it is pressed");
+        let stop = write(&asks(7, 1), &mut m.model, &mut endings).unwrap();
+        assert_eq!(stop, word(1, 1, Word::Stop));
+        assert_eq!(write(&asks(8, 1), &mut m.model, &mut endings), None, "asked once, however often it is pressed");
         let now = Instant::now();
-        assert_eq!(endings.due(now), Vec::<String>::new());
-        assert_eq!(endings.due(now + TO_END), [hex(1)]);
-        endings.settle(&m.model);
+        assert_eq!((endings.next(), endings.due(now + 5 * TO_END)), (None, vec![]), "nothing is killed that was not told to stop");
+        assert_eq!(endings.told(stop, Answer::Taken, &mut m.model, now), None);
+        assert!(endings.due(now).is_empty());
+        let kill = endings.due(now + TO_END);
+        assert_eq!(kill, [word(1, 1, Word::Kill)]);
+        endings.settle(&mut m.model);
         assert!(!endings.is_empty(), "killed, and not over yet");
-        assert_eq!(endings.due(now + TO_END + TO_DIE), Vec::<String>::new());
+        assert_eq!(endings.told(kill[0].clone(), Answer::Taken, &mut m.model, now + TO_END), None);
+        assert!(endings.due(now + TO_END + TO_DIE).is_empty());
         assert!(endings.is_empty());
 
-        // Over in time.
-        write(line.as_bytes(), &m.model, &mut endings, |_| {});
-        m.says(PHOTOS, ("success", 2, 15), ("inactive", "dead", 1, 0));
-        endings.settle(&m.model);
+        // Over in time, and no end to tell: it was our word, whatever else was seen of it.
+        write(&asks(9, 1), &mut m.model, &mut endings);
+        m.says(PHOTOS, ("exit-code", 1, 1), ("failed", "failed", 1, 0));
+        endings.settle(&mut m.model);
+        assert!(endings.is_empty() && m.model.ours.is_empty());
+        assert_eq!((m.runs(), m.ends()), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_word_that_is_not_answered_is_said_three_times() {
+        let mut m = Manager::default();
+        m.starts(PHOTOS);
+        let mut endings = Endings::default();
+        let now = Instant::now();
+        let stop = write(&asks(7, 1), &mut m.model, &mut endings).unwrap();
+        for _ in 0..2 {
+            assert_eq!(endings.told(stop.clone(), Answer::Late, &mut m.model, now), Some(stop.clone()));
+        }
+        assert_eq!(endings.told(stop.clone(), Answer::Late, &mut m.model, now), None);
         assert!(endings.is_empty());
+        // The next one is another, and what is still said of the first is nothing to it.
+        assert_eq!(write(&asks(8, 1), &mut m.model, &mut endings), Some(word(1, 2, Word::Stop)));
+        assert_eq!(endings.told(stop.clone(), Answer::Refused("late".into()), &mut m.model, now), None);
+        assert_eq!(endings.told(stop, Answer::Taken, &mut m.model, now), None);
+        assert_eq!((endings.all.len(), endings.next()), (1, None));
+        // Nor is a word of its own that is not the last.
+        endings.told(word(1, 2, Word::Stop), Answer::Taken, &mut m.model, now);
+        endings.due(now + TO_END);
+        endings.told(word(1, 2, Word::Stop), Answer::Refused("late".into()), &mut m.model, now);
+        assert_eq!(endings.all.len(), 1);
+    }
+
+    #[test]
+    fn the_manager_says_that_a_start_is_over() {
+        let mut m = Manager::default();
+        m.starts(PHOTOS);
+        let mut endings = Endings::default();
+        let stop = write(&asks(7, 1), &mut m.model, &mut endings).unwrap();
+        assert_eq!(endings.told(stop, Answer::Over, &mut m.model, Instant::now()), None);
+        assert!(endings.is_empty() && m.runs().is_empty());
+        endings.settle(&mut m.model);
+        m.says(PHOTOS, ("exit-code", 1, 1), ("failed", "failed", 1, 0));
+        assert!(m.ends().is_empty());
+    }
+
+    #[test]
+    fn a_start_is_ended_before_the_list_was_read() {
+        let mut m = Manager { model: Model::default(), count: 0 };
+        m.model.reloading(false);
+        let mut endings = Endings::default();
+        assert!(write(&asks(7, 1), &mut m.model, &mut endings).is_some() && write(&asks(8, 2), &mut m.model, &mut endings).is_some());
+        endings.settle(&mut m.model);
+        assert_eq!(endings.all.len(), 2, "nothing says that they are over");
+        // One is seen, and goes; the other is not on the list.
+        m.says(PHOTOS, ("success", 0, 0), ("active", "running", 1, 0));
+        endings.settle(&mut m.model);
+        m.says(PHOTOS, ("success", 1, 0), ("inactive", "dead", 1, 0));
+        endings.settle(&mut m.model);
+        assert!(endings.all.contains_key(&hex(2)) && endings.all.len() == 1);
+        m.model.listed();
+        endings.settle(&mut m.model);
+        assert!(endings.is_empty());
+    }
+
+    #[test]
+    fn what_waits_has_a_most() {
+        let mut m = Manager::default();
+        let mut endings = Endings::default();
+        m.starts(PHOTOS);
+        for id in 0..MAX_WRITES as u64 + 5 {
+            write(&asks(id, 1), &mut m.model, &mut endings);
+        }
+        assert_eq!(endings.all[&hex(1)].writes.len(), MAX_WRITES);
+        for start in 2..MAX_WRITES as u8 + 5 {
+            m.says(&format!("app-org.example.N{start}@1.service"), ("success", 0, 0), ("active", "running", start, 0));
+            write(&asks(1, start), &mut m.model, &mut endings);
+        }
+        assert_eq!(endings.all.len(), MAX_WRITES);
+    }
+
+    #[test]
+    fn the_managers_words_and_the_buss() {
+        let error = |name: &str| {
+            let message = Message::signal("/", "a.b", "C").unwrap().build(&()).unwrap();
+            let name = zbus::names::ErrorName::try_from(name).unwrap();
+            answer_of(zbus::Error::MethodError(name.into(), Some("words".into()), message))
+        };
+        assert_eq!(error("org.freedesktop.systemd1.NoUnitForInvocationID"), Answer::Over);
+        assert_eq!(error("org.freedesktop.DBus.Error.AccessDenied"), Answer::Refused("words".into()));
+        assert_eq!(error("org.freedesktop.DBus.Error.NoReply"), Answer::Gone);
+        assert_eq!(answer_of(zbus::Error::InvalidReply), Answer::Gone);
+    }
+
+    /// Two things at once: what the manager said is heard before the answer to a call, and that it
+    /// has its name is no news.
+    #[test]
+    fn what_was_said_comes_before_an_answer() {
+        let owner = |new: &str| Ok(Message::signal("/", BUS, "NameOwnerChanged").unwrap().build(&(NAME, "", new)).unwrap());
+        let said = Message::signal(ROOT, MANAGER, "Reloading").unwrap().build(&true).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let mut signals = futures_lite::stream::iter([Ok(said)]).chain(futures_lite::stream::pending());
+            let mut owners = futures_lite::stream::iter([owner(":1.5")]).chain(futures_lite::stream::pending());
+            let (_app, mut input) = channel(1);
+            let (tx, mut events) = channel(1);
+            tx.send(Event::Listed(1, Ok(()))).await.unwrap();
+            let first = next(&mut input, false, &mut signals, &mut owners, ":1.5", &mut events, None).await;
+            assert!(matches!(first, Some(Event::Signal(_))));
+            let second = next(&mut input, false, &mut signals, &mut owners, ":1.5", &mut events, None).await;
+            assert!(matches!(second, Some(Event::Listed(1, _))));
+            let mut owners = futures_lite::stream::iter([owner("")]).chain(futures_lite::stream::pending());
+            assert!(matches!(next(&mut input, false, &mut signals, &mut owners, ":1.5", &mut events, None).await, Some(Event::ManagerGone)));
+        });
     }
 }

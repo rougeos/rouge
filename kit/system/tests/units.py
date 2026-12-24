@@ -6,10 +6,12 @@ TARGET_DIR holds kit-system and kit-system-fake-units (cargo's release folder). 
 FAIL line a case, and exits non-zero on any FAIL. The cases: no manager, one that comes, what runs
 already and what failed before; a start, step by step; how it ended, by a fault, a status and a stop
 that was asked for; a change that another connection says in the manager's name; the manager reading
-its files anew, with an app that runs, that went meanwhile, that is being ended; the end of one
-start: at once, after a kill, never, refused, of one that is over, asked for before the list has
-come, and seen through once the app has gone; the manager going and coming back; a burst, told in
-few lines; and the helper at rest: no line and no wakeup of any of its threads in 10 seconds.
+its files anew, with an app that runs, that went meanwhile, that is being ended, that cannot be read;
+a list that fails; six hundred units that are over; the end of one start: at once, after a kill,
+never, refused, of one that is over, of one that only the manager knows to be over, asked for before
+the list has come, of a manager that is slow, that does not answer and that goes, and seen through
+once the app has gone, or once nobody reads any more; the manager going and coming back; a burst,
+told in few lines; and the helper at rest: no line and no wakeup of any of its threads in 10 seconds.
 """
 import json, os, select, shutil, signal, subprocess, sys, tempfile, time
 
@@ -184,6 +186,10 @@ try:
     manager.runs(PHOTOS, start(3))
     manager.is_now(PHOTOS, "failed", start(3), result="exit-code", code=1, status=3)
     report(helper.has([("Notes", "2", "running")], [("Photos", "3", "exited", 3)]), "a-status", str(helper.now()))
+    # Of a sandbox's program: the sandbox exits with 128 and the signal.
+    manager.runs(PHOTOS, start("c"))
+    manager.is_now(PHOTOS, "failed", start("c"), result="exit-code", code=1, status=139)
+    report(helper.has([("Notes", "2", "running")], [("Photos", "c", "fault", 11)]), "a-fault-in-a-sandbox", str(helper.now()))
     # Gone the moment it fails, as a unit made for one start does.
     manager.step({"removed": PHOTOS})
     manager.runs(PHOTOS, start(4))
@@ -252,6 +258,43 @@ try:
     report(not is_early and word == {"called": "Stop", "start": start("d"), "with": ["replace"]} and helper.answer(21, 2) == ("done", None),
            "reload.a-write-before-the-list", f"{word}, {helper.answers.get(21)}")
     helper.has([notes], [])
+    # One that the manager will not tell of is not one that has gone.
+    photos = ("Photos", "e", "running")
+    manager.runs(PHOTOS, start("e"))
+    helper.has([notes, photos], [])
+    manager.step({"refuses": "GetAll"})
+    manager.step({"reloads": []})
+    report(not helper.take(0.5) and helper.now() == ([notes, photos], []), "reload.one-that-cannot-be-read-stays", str(helper.now()))
+    manager.step({"refuses": None})
+    # Six hundred that are over, and come first on the list: what runs is told, and what starts then.
+    many = [f"app-org.example.N{i}@1.service" for i in range(600)]
+    manager.step({"reloads": [dict(unit=unit, active="failed", sub="failed", start=f"{i:032x}") for i, unit in enumerate(many)]})
+    time.sleep(0.5)
+    manager.runs("app-org.example.New@1.service", start("f"))
+    report(helper.has([notes, photos, ("New", "f", "running")], []), "what-runs-goes-before-what-is-over", str(helper.now()))
+    manager.step({"reloads": [{"removed": unit} for unit in many + ["app-org.example.New@1.service"]]})
+    helper.has([notes, photos], [])
+    # One removed while the list is read, and there again as it is read.
+    manager.step({"holds": "GetAll"})
+    manager.step({"reloads": []})
+    held = manager.word(2)
+    manager.step({"removed": PHOTOS})
+    went = helper.has([notes], [])
+    manager.step({"quietly": [dict(unit=PHOTOS, active="active", sub="running", start=start(8))]})
+    manager.step({"holds": False})
+    report(held == {"held": "GetAll"} and went and helper.has([notes, ("Photos", "8", "running")], []), "reload.the-newer-word-counts", str(helper.now()))
+    # A list that fails: what is being ended is, and the list is read again.
+    helper.end(22, start(8))
+    first = manager.word(2)
+    manager.step({"refuses": "ListUnitsByPatterns"})
+    manager.step({"reloads": []})
+    is_unknown = helper.until(lambda: helper.state["state"] == "unknown")
+    second_word = manager.word(4)
+    manager.is_now(PHOTOS, "failed", start(8), result="signal", code=2, status=9)
+    report(is_unknown and [first, second_word] == [{"called": "Stop", "start": start(8), "with": ["replace"]}, {"called": "Kill", "start": start(8), "with": ["all", 9]}]
+           and helper.answer(22, 2) == ("done", None), "list-fails.what-is-being-ended-is", f"{first}, {second_word}, {helper.answers.get(22)}")
+    manager.step({"refuses": None})
+    report(helper.has([notes], [], 10), "list-fails.it-is-read-again", str(helper.state))
     manager.called.clear()
 
     # The end of one start: it goes when asked.
@@ -267,6 +310,41 @@ try:
     report(helper.answer(3, 2) == ("done", None) and manager.word(0.3) is None, "end.one-that-is-over", str(helper.answers.get(3)))
     helper.tell({"write": "apps.runs", "id": 4, "value": {"end": "org.example.Notes"}})
     report(helper.answer(4, 2)[0] == "invalid", "end.names-a-start", str(helper.answers.get(4)))
+
+    # Its last state is all that is said of it: it was our word, and no end to tell.
+    manager.runs(PHOTOS, start(9))
+    helper.has([("Photos", "9", "running")], [])
+    helper.end(9, start(9))
+    word = manager.word(2)
+    manager.is_now(PHOTOS, "failed", start(9), result="exit-code", code=1, status=1)
+    report(word is not None and helper.answer(9, 2) == ("done", None) and helper.has([], []), "end.is-no-end-to-tell", str(helper.now()))
+    # A slow manager: nothing is killed that it was not told to stop 2 s before.
+    manager.runs(PHOTOS, start("b"))
+    helper.has([("Photos", "b", "running")], [])
+    manager.step({"holds": True})
+    helper.end(10, start("b"))
+    is_early = helper.until(lambda: 10 in helper.answers, 3)
+    manager.step({"holds": False})
+    first, at = manager.word(2), time.monotonic()
+    second_word, took = manager.word(4), time.monotonic() - at
+    report(not is_early and [first, second_word] == [{"called": "Stop", "start": start("b"), "with": ["replace"]}, {"called": "Kill", "start": start("b"), "with": ["all", 9]}]
+           and 1.9 < took < 3, "end.a-slow-manager-is-first-told-to-stop-it", f"{first}, {second_word} {took:.2f} s later")
+    manager.is_now(PHOTOS, "failed", start("b"), result="signal", code=2, status=9)
+    helper.answer(10, 2)
+    # One that does not answer: said three times, 2 s each.
+    manager.runs(PHOTOS, start("c"))
+    helper.has([("Photos", "c", "running")], [])
+    manager.step({"holds": True})
+    at = time.monotonic()
+    helper.end(11, start("c"))
+    result, took = helper.answer(11, 9), time.monotonic() - at
+    manager.step({"holds": False})
+    report(result == ("refused", "the service manager does not answer") and 5.5 < took < 7 and manager.word(0.5) is None
+           and helper.now() == ([("Photos", "c", "running")], []), "end.a-manager-that-does-not-answer", f"{result}, {took:.2f} s, {helper.now()}")
+    # Over, and nothing said it: the manager knows no such start.
+    manager.step({"quietly": [{"removed": PHOTOS}]})
+    helper.end(12, start("c"))
+    report(helper.answer(12, 1) == ("done", None) and helper.has([], []), "end.one-that-the-manager-says-is-over", f"{helper.answers.get(12)}, {helper.now()}")
 
     # It does not go when asked: killed after 2 s. Another start under the same name is not touched.
     manager.runs(NOTES, start(5))
@@ -326,6 +404,26 @@ try:
     except subprocess.TimeoutExpired:
         report(False, "end.and-then-the-helper-ends", "still there")
 
+    # Nobody reads any more, and a line failed before the word was written: it counts all the same.
+    manager.runs(PHOTOS, start("d"))
+    alone = Helper()
+    alone.until(lambda: alone.now() is not None and len(alone.now()[0]) == 2)
+    alone.proc.stdout.close()
+    manager.is_now(NOTES, "deactivating", start(4), "stop-sigterm", job=8)
+    time.sleep(0.5)
+    try:
+        alone.end(1, start("d"))
+        alone.proc.stdin.close()
+    except BrokenPipeError:
+        pass
+    word = manager.word(2)
+    manager.is_now(PHOTOS, "inactive", start("d"), "dead", code=2, status=15)
+    try:
+        ended = alone.proc.wait(3)
+    except subprocess.TimeoutExpired:
+        ended = None
+    report(word == {"called": "Stop", "start": start("d"), "with": ["replace"]} and ended == 0, "end.asked-for-with-nobody-reading", f"{word}, {ended}")
+
     # A burst: forty starts and ends, few lines, and the last state is right.
     manager.is_now(NOTES, "inactive", start(4), "dead", code=2, status=15)
     helper.has([], [])
@@ -347,6 +445,14 @@ try:
            "the-manager-comes-back", str(helper.now()))
     manager.is_now(PHOTOS, "failed", start(2), result="core-dump", code=3, status=6)
     report(helper.has([("Notes", "7", "running")], [("Photos", "2", "fault", 6)]), "and-is-followed-again", str(helper.now()))
+
+    # It goes with a word in its hands.
+    manager.called.clear()
+    manager.step({"holds": "GetUnitByInvocationID"})
+    helper.end(40, start(7))
+    held = manager.word(2)
+    manager.proc.kill()
+    report(held == {"held": "GetUnitByInvocationID"} and helper.answer(40, 2) == ("unavailable", None), "end.the-manager-goes", f"{held}, {helper.answers.get(40)}")
 
     # The bus goes: so does the helper, and the package starts another.
     os.kill(bus_pid, signal.SIGTERM)

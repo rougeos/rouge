@@ -5,24 +5,25 @@
 //! name and answers what `kit-system units` asks: `Subscribe`, `ListUnitsByPatterns`, a unit's
 //! properties, `GetUnitByInvocationID`, and a unit's `Stop` and `Kill`, by the path of a start. As
 //! the real one, it says a change only to those who subscribed: what is of a service first, and then
-//! what is of any unit.
+//! what is of any unit. It refuses who subscribes twice, and lists the units that are over first.
 //!
 //! Its standard input takes one line of JSON a step:
 //! - `{"unit":"app-org.example.A@1.service","active":"active","sub":"running","start":"<32 digits>","job":0,
 //!   "result":"success","code":0,"status":0}`: a unit is so now, and it says so;
 //! - `{"removed":"app-…"}`: the unit has gone, and it says so;
 //! - `{"forged":{…}}`: another connection than the manager's says a change, in the same words;
+//! - `{"quietly":[…]}`: the steps in it, a unit's or `removed`, come to be and nothing is said of them;
 //! - `{"reloads":[…]}`: it reads its files anew, and says so in the real one's order (from its source,
 //!   not recorded): `Reloading` with true, that each unit has gone, that each it has again is new, and
-//!   `Reloading` with false. The steps in it, a unit's or `removed`, come to be meanwhile, and nothing
-//!   is said of them;
+//!   `Reloading` with false. The steps in it come to be meanwhile, quietly;
 //! - `{"refuses":"Stop"}`: it refuses that call from now on; `{"refuses":null}` ends it;
-//! - `{"holds":true}`: it answers no call until `{"holds":false}`;
+//! - `{"holds":true}`: it answers no call until `{"holds":false}`; `{"holds":"GetAll"}`: not that
+//!   one, and it prints `{"held":"GetAll"}` for each;
 //! - `{"leaves":true}`: it gives up its name; `{"leaves":false}` takes it again.
 //!
 //! It prints `fake-units: ready` once it holds the name, `fake-units: set` after each step, and each
 //! word it is told about a start: `{"called":"Stop","start":"…","with":["replace"]}`.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 
 use futures_lite::{StreamExt, future};
@@ -46,7 +47,8 @@ type Row<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, &'a str, OwnedObjec
 struct Units {
     /// Each unit's last step, by its name.
     all: HashMap<String, Json>,
-    is_subscribed: bool,
+    /// The connections that asked to be told.
+    told: HashSet<String>,
     refuses: Option<String>,
 }
 
@@ -103,6 +105,15 @@ async fn say_changed(conn: &Connection, step: &Json) -> Result<(), Failure> {
 }
 
 impl Units {
+    fn quietly(&mut self, steps: &[Json]) {
+        for step in steps {
+            match step["removed"].as_str() {
+                Some(unit) => drop(self.all.remove(unit)),
+                None => drop(self.all.insert(text(step, "unit").to_string(), step.clone())),
+            }
+        }
+    }
+
     async fn step(&mut self, conn: &Connection, other: &Connection, step: Json) -> Result<(), Failure> {
         if let Some(refuses) = step.get("refuses") {
             self.refuses = refuses.as_str().map(str::to_string);
@@ -110,23 +121,20 @@ impl Units {
             say_changed(other, &step["forged"]).await?;
         } else if let Some(unit) = step["removed"].as_str() {
             self.all.remove(unit);
-            if self.is_subscribed {
+            if !self.told.is_empty() {
                 conn.emit_signal(None::<BusName>, ROOT, MANAGER, "UnitRemoved", &(unit, path_of(unit))).await?;
             }
+        } else if let Some(steps) = step["quietly"].as_array() {
+            self.quietly(steps);
         } else if let Some(meanwhile) = step["reloads"].as_array() {
-            if self.is_subscribed {
+            if !self.told.is_empty() {
                 conn.emit_signal(None::<BusName>, ROOT, MANAGER, "Reloading", &true).await?;
                 for unit in self.all.keys() {
                     conn.emit_signal(None::<BusName>, ROOT, MANAGER, "UnitRemoved", &(unit, path_of(unit))).await?;
                 }
             }
-            for step in meanwhile {
-                match step["removed"].as_str() {
-                    Some(unit) => drop(self.all.remove(unit)),
-                    None => drop(self.all.insert(text(step, "unit").to_string(), step.clone())),
-                }
-            }
-            if self.is_subscribed {
+            self.quietly(meanwhile);
+            if !self.told.is_empty() {
                 for unit in self.all.keys() {
                     conn.emit_signal(None::<BusName>, ROOT, MANAGER, "UnitNew", &(unit, path_of(unit))).await?;
                 }
@@ -135,11 +143,11 @@ impl Units {
         } else if step["leaves"] == json!(true) {
             conn.release_name(NAME).await?;
             // The next one has other subscribers.
-            self.is_subscribed = false;
+            self.told.clear();
         } else if step["leaves"] == json!(false) {
             conn.request_name(NAME).await?;
         } else {
-            if self.is_subscribed {
+            if !self.told.is_empty() {
                 say_changed(conn, &step).await?;
             }
             self.all.insert(text(&step, "unit").to_string(), step);
@@ -160,20 +168,32 @@ impl Units {
         let started = |start: &str| self.all.values().any(|step| text(step, "start") == start);
         match member {
             "Subscribe" => {
-                self.is_subscribed = true;
-                conn.reply(&header, &()).await?;
+                if self.told.insert(header.sender().map(|sender| sender.to_string()).unwrap_or_default()) {
+                    conn.reply(&header, &()).await?;
+                } else {
+                    let (name, words) = refusal("systemd1.AlreadySubscribed", "Client is already subscribed.");
+                    conn.reply_error(&header, name, &words).await?;
+                }
             }
             "ListUnitsByPatterns" => {
-                let rows: Vec<Row> = self.all.iter().map(|(unit, step)| {
+                let mut rows: Vec<Row> = self.all.iter().map(|(unit, step)| {
                     let none = OwnedObjectPath::try_from("/").expect("a path");
                     (unit.as_str(), "", "loaded", text(step, "active"), text(step, "sub"), "", path_of(unit), 0, "", none)
                 }).collect();
+                rows.sort_by_key(|row| !matches!(row.3, "inactive" | "failed"));
                 conn.reply(&header, &rows).await?;
             }
             "GetAll" => match self.all.iter().find(|(unit, _)| path_of(unit).as_str() == path) {
                 Some((_, step)) => conn.reply(&header, &of_a_unit(step)).await?,
                 None => {
                     let (name, words) = refusal("DBus.Error.UnknownObject", "no such unit");
+                    conn.reply_error(&header, name, &words).await?;
+                }
+            },
+            "Get" => match self.all.iter().find(|(_, step)| !text(step, "start").is_empty() && path_of_start(text(step, "start")).as_str() == path) {
+                Some((unit, _)) => conn.reply(&header, &Value::from(unit.as_str())).await?,
+                None => {
+                    let (name, words) = refusal("systemd1.NoUnitForInvocationID", "no unit with that invocation id known");
                     conn.reply_error(&header, name, &words).await?;
                 }
             },
@@ -232,28 +252,34 @@ fn main() -> Result<(), Failure> {
         conn.request_name(NAME).await?;
         say("fake-units: ready");
         let mut units = Units::default();
-        // The calls that came while it holds.
-        let mut held: Option<Vec<Message>> = None;
+        // The calls that came while it holds, and the one that it holds alone, if any.
+        let mut held: Option<(Vec<Message>, Option<String>)> = None;
         loop {
             let line = async { Err(rx.recv().await) };
             let call = async { Ok(calls.next().await) };
             match future::or(line, call).await {
                 Ok(Some(Ok(call))) if call.message_type() == MessageType::MethodCall => match &mut held {
-                    Some(held) => held.push(call),
-                    None => units.answer(&conn, &call).await?,
+                    Some((held, only)) if only.as_deref().is_none_or(|only| call.header().member().is_some_and(|m| m.as_str() == only)) => {
+                        if let Some(only) = only {
+                            say(&json!({ "held": only }).to_string());
+                        }
+                        held.push(call);
+                    }
+                    _ => units.answer(&conn, &call).await?,
                 },
                 Ok(Some(_)) => {}
                 Ok(None) | Err(None) => return Ok(()),
                 Err(Some(line)) => {
                     let step: Json = serde_json::from_str(&line)?;
-                    match step["holds"].as_bool() {
-                        Some(true) => held = Some(Vec::new()),
-                        Some(false) => {
-                            for call in held.take().unwrap_or_default() {
+                    match &step["holds"] {
+                        Json::Bool(true) => held = Some((Vec::new(), None)),
+                        Json::String(only) => held = Some((Vec::new(), Some(only.clone()))),
+                        Json::Bool(false) => {
+                            for call in held.take().unwrap_or_default().0 {
                                 units.answer(&conn, &call).await?;
                             }
                         }
-                        None => units.step(&conn, &other, step).await?,
+                        _ => units.step(&conn, &other, step).await?,
                     }
                     say("fake-units: set");
                 }
