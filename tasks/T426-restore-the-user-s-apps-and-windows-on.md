@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T04:30Z
+updated: 2026-12-24T05:05Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -110,3 +110,4 @@ Lean: 1
   - Shift from the kernel, and the line at the login service from the user manager, are tried at the start of step 3.
   - Order: T662 step 3 once the seventh tree is on main, then step 1 of this page.
 - 2026-12-24T04:30Z blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
+- 2026-12-24T05:05Z The page's earlier form is on main; the accepted one, 63ba445ed, comes with the next tree.

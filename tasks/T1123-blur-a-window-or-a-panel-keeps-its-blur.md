@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T03:55Z
+updated: 2026-12-24T05:05Z
 parent: T146
 ---
 
@@ -121,3 +121,4 @@ The software painter never had it. On our desktop the blur behind a window is th
   - What decides comes first and is printed as a result: the fade and the tilt on main and with the patch, on a card that is named. It stops at once when no card did the drawing.
   - Sent to the OS coordinator and to Kit's. The script was tried on stand-in programs only, and nothing was measured again.
 - 2026-12-24T03:55Z The reading on the test PC is on the OS coordinator's list for about 06:30Z tonight, after a memory reading (#9334). The whole output comes to me. Until then nothing here waits for my work.
+- 2026-12-24T05:05Z The notes and the proposed patch are on main in 77fd4899d; it joins the renderer's next pin.

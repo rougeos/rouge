@@ -1,12 +1,11 @@
 ---
 id: T1121
 title: Long lists for a screen reader: a row's true place, and the reader's step past the last row in view
-status: in-progress
+status: done
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:28Z
-blocked: Accepted. Closes when the joint tree kit/joint-g1 lands.
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -146,3 +145,8 @@ The plain arrow keys do go on past the edge: they move the selection, and the li
 - 2026-12-24T03:17Z blocked: Finished. Waits for the kit coordinator's reading of its renderer patches, and for the pin that carries them.
 - 2026-12-24T03:28Z Accepted by the kit coordinator (2026-12-24, #9296): in the joint tree kit/joint-g1, with its patches in the pin. The task closes when that tree lands.
 - 2026-12-24T03:28Z blocked: Accepted. Closes when the joint tree kit/joint-g1 lands.
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 047e05c9e; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS), the reader checks on macOS among them.

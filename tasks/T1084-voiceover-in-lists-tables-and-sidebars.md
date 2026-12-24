@@ -1,12 +1,11 @@
 ---
 id: T1084
 title: VoiceOver in lists, tables and sidebars: the arrows say the row, and the press takes it
-status: in-progress
+status: done
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:28Z
-blocked: Accepted. Closes when the joint tree kit/joint-g1 lands.
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -113,3 +112,8 @@ Heard on the macOS test VM on 2026-12-23, beside the Mac's own table, which says
 - 2026-12-24T01:37Z Nothing is left to do on this side: accepted by the kit coordinator, and waiting for the renderer's next pin, with which the branch lands.
 - 2026-12-24T03:17Z blocked: Finished and accepted. Waits for the renderer's next pin, with which it lands together with T1121.
 - 2026-12-24T03:28Z blocked: Accepted. Closes when the joint tree kit/joint-g1 lands.
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 047e05c9e; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS), the reader checks on macOS among them.

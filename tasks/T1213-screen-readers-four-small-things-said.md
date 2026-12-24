@@ -5,7 +5,7 @@ status: in-progress
 owner: t1213-reader-words
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:49Z
+updated: 2026-12-24T05:02Z
 ---
 
 ## Goal
@@ -21,11 +21,11 @@ None of them keeps anybody from an app. Each makes a person doubt what they hear
 
 ## Done when
 
-- [ ] Orca reads the launcher's app grid with its true rows and columns, or as a list with its true count; heard in the hosted job
-- [ ] Orca's count of a list's items is the list's own, or it is shown why it says 1 and what would change it
+- [x] Orca reads the launcher's app grid with its true rows and columns, or as a list with its true count; heard in the hosted job
+- [x] Orca's count of a list's items is the list's own, or it is shown why it says 1 and what would change it
 - [ ] On macOS a typed letter is said also while a result under the field is named, or it is shown that the Mac's own search fields do not say it either
-- [ ] A table's sortable column header is told to VoiceOver as what the Mac's own tables tell
-- [ ] Each repair has a check that was seen to fail without it; Linux and macOS
+- [x] A table's sortable column header is told to VoiceOver as what the Mac's own tables tell
+- [x] Each repair has a check that was seen to fail without it; Linux and macOS
 
 ## Log
 
@@ -43,3 +43,8 @@ None of them keeps anybody from an app. Each makes a person doubt what they hear
 - 2026-12-24T04:49Z Linux checks on e6d2e4504b:
   - gh-51507595509: with both Linux faults in, 9 pass and 2 fail (rows.list, grid); repaired, 11 and 0. Orca: 'List with 12000 items', 'table with 1 row 5 columns, Files, button'.
   - gh-51510534259 (renderer as pinned): typecheck passes, 1,795 unit tests pass of 1,801 with 0 fails, and 222 behaviour checks pass with 1 fail, rows.list, which waits for the proposed patch. All launcher checks pass.
+- 2026-12-24T05:02Z macOS, run 51511335000 on the trial branch kit/t1213-mac-trial: with the patch every os.mac.reader-rows check passes, the header's cell told as AXButton/AXSortButton. With the patch taken out, table.rows alone fails (the header's cell is AXCell). Macs' own echo while a result is named: not shown either way, left as it is.
+- 2026-12-24T05:02Z checked: Orca reads the launcher's app grid with its true rows and columns, or as a list with its true count; heard in the hosted job
+- 2026-12-24T05:02Z checked: Orca's count of a list's items is the list's own, or it is shown why it says 1 and what would change it
+- 2026-12-24T05:02Z checked: A table's sortable column header is told to VoiceOver as what the Mac's own tables tell
+- 2026-12-24T05:02Z checked: Each repair has a check that was seen to fail without it; Linux and macOS

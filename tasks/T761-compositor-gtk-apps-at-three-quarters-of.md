@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:53Z
+updated: 2026-12-24T05:05Z
 preview: page GTK apps at our size
 ---
 
@@ -204,3 +204,4 @@ Lean: 1
 - 2026-12-24T04:53Z reworded item 1 of 'Done when'; it was: One GTK 4 app at three quarters under our compositor: resizing, its menus' places, pointer, touch, text input and dragging it between scales, each with a check
 - 2026-12-24T04:53Z checked: One GTK 4 app at three quarters under our compositor: resizing, its menus' places and the pointer, each with a check. Touch, text input and dragging between scales are converted by the change that brings each of them to the compositor, as its page says: it has no touch screen, no input methods and one screen today
 - 2026-12-24T04:53Z checked: A report with a go or a no, and the next steps placed in the plan
+- 2026-12-24T05:05Z The compositor's part is on main in c865ccf89, behind a start option. The writer of the two GTK files comes with the next tree.

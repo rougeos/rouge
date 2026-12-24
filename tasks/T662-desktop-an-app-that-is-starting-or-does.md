@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:53Z
+updated: 2026-12-24T05:05Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -152,3 +152,5 @@ What exists: the launch knows when it was asked and when the first window came, 
   - kit/t662-hook at 200d5c850, which holds kit/t662-system (gh-51502371544): lock check, types, tests of five packages (372), and 397 checks of the system helper, none failed.
   - The job is marked failed: its last command was a search for failures that found none. Every check in it ended with 0.
   - Not run on these heads: Clippy (not in hosted jobs), the kit workflow, x86_64.
+- 2026-12-24T05:05Z Step 1 is on main in 9fdd0c8db; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). Steps 2 and 3 can merge main now and take their full run.
+- 2026-12-24T05:05Z The seventh tree is on main, with step 1 (9fdd0c8db) and the renderer's pin that has the ping hook and the token's app id. main is merged into kit/t662-apps now and settled there.

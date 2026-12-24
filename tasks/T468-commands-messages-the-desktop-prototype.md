@@ -5,7 +5,7 @@ status: in-progress
 owner: t468-commands
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T04:48Z
+updated: 2026-12-24T04:56Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ Until they move, a shortcut or a menu item in them is declared twice, and the me
 - 2026-12-24T04:33Z assigned: t468-commands
 - 2026-12-24T04:34Z started
 - 2026-12-24T04:48Z Committed and pushed kit/t468-commands: Messages, desktop menus and Tasks on commands; item() takes isDestructive (coordinator's yes). Three behaviour checks written. Next: a hosted job.
+- 2026-12-24T04:56Z The change at cb465e0be read whole by the coordinator: accepted once gh-51512251238 is green, its three checks seen to fail among it. No change asked.

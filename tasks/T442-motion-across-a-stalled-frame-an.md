@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T03:52Z
+updated: 2026-12-24T05:05Z
 blocked: Finished; waits for the coordinator's next renderer pin (i), in whose commit kit/t442-unseen-exit (d0f238e25) lands.
 ---
 
@@ -26,7 +26,7 @@ The first step is to find where the two clocks differ (our core or the renderer)
 - [x] It is named where an entering element's time and a leaving element's time are counted, and why they differ across a stalled frame.
 - [x] Both move by the same clock across a stall; a check with a stall made on purpose was seen to fail first.
 - [ ] The animated number's burst check judges its stalled repetitions again, with no known failure left.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -90,3 +90,5 @@ The first step is to find where the two clocks differ (our core or the renderer)
   - Not run with the patch: x86_64, macOS, pictures, the crates' own unit tests.
 - 2026-12-24T02:35Z The coordinator takes kit/t442-unseen-exit (d0f238e25) into the seventh joint tree. It lands in the same commit as the next renderer pin (i), and the README's three mentions change with it. Nothing is being worked on here; x86_64 and macOS are read in the tree's full run.
 - 2026-12-24T03:52Z blocked: Finished; waits for the coordinator's next renderer pin (i), in whose commit kit/t442-unseen-exit (d0f238e25) lands.
+- 2026-12-24T05:05Z checked: Checked by the coordinator and on main.
+- 2026-12-24T05:05Z On main in dddecefba; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).
