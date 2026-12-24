@@ -56,8 +56,7 @@ class Facts(dict):
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
                  tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
-                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=(), cpu=None,
-                 greeter=False):
+                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=(), cpu=None):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
@@ -76,10 +75,6 @@ class VM:
         # More QEMU arguments, appended last: for example a display device
         # and a QMP socket for screenshots (integrity test G1).
         self.extra_args = list(extra_args)
-        # The TEST image's sign-in screen (task T1306) is kept off unless a
-        # test is about it: the others want the text login and sessions of
-        # their own. A product image reads no credential from the firmware.
-        self.greeter = greeter
         # The CPU model; by default the host's, or QEMU's "max" when emulated.
         self.cpu = cpu
         self.buf = b""
@@ -140,8 +135,6 @@ class VM:
                      "-device", "virtconsole,chardev=con1"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
-        if not self.greeter:
-            args += ["-smbios", "type=11,value=io.systemd.credential:rouge.test.greeter-off=1"]
         args += self.extra_args
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)

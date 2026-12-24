@@ -45,12 +45,12 @@ card() {
   return 1
 }
 
-# No sign-in screen is wanted: root's own file; a developer's key was given to
-# this machine (os/docs/dev-image.md); or a test's virtual machine that wants
-# the console says so by a firmware credential (os/tools/vmtest.py).
-# 50-rouge-screen.conf names the same three.
-if [ -e /run/rouge-greeter.off ] || [ -e /run/rouge-dev/keys-given ] ||
-   [ -e /run/credentials/@system/rouge.test.greeter-off ]; then
+# The sign-in screen comes only where it is asked for, by the credential
+# rouge.test.greeter (os/docs/dev-image.md), until it can take a password. From
+# the firmware it is in @system, from a file on the ESP in @encrypted; only its
+# presence is read. 50-rouge-screen.conf asks the same.
+if [ ! -e /run/credentials/@system/rouge.test.greeter ] &&
+   [ ! -e /run/credentials/@encrypted/rouge.test.greeter ]; then
   text_login
   # At the start terminal 1 is in front already, and a later card changes nothing.
   [ -z "$name" ] || { may_come_forward && chvt 1; }

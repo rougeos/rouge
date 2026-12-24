@@ -1697,21 +1697,24 @@ def screendump(qsock, name):
 
 def t_greeter():
     """G20 (task T1306): the TEST image's sign-in screen and the base's half of
-    it, in a VM with a virtio display and no key: the greeter is what the start
-    shows, it comes back, a session's end and a sign-out bring it back, and its
+    it, in a VM with a virtio display that asks for it: the greeter is what the
+    start shows, it comes back, a session's end and a sign-out bring it back, and its
     helper signs in and undoes what does not come to a frame. The image's
     compositor has no sign-in words yet, so os/tests/greeter-guest.py plays it
     for the helper's checks. Then a VM with only the firmware's framebuffer."""
     title = "The sign-in screen: what the start shows, how it comes back, and its helper (TEST image)"
-    crit = ("With no developer key and no card driver beyond the firmware's, the sign-in screen is on terminal 1, "
-            "in a greeter's session of a user with no capability, with no text login; it comes back after ten kills "
-            "within 12 s each; a session that ends, one killed past its limit and a sign-out each leave it in front; "
+    crit = ("Where the credential rouge.test.greeter asks for it, the sign-in screen is on terminal 1, "
+            "in a greeter's session of a user with no capability, with no text login; it comes back after six kills "
+            "in a row within 12 s each; a session that ends, one killed past its limit and a sign-out each leave it in front; "
             "a sign-out waits 2 s more at most with the screen's unit hanging; its helper answers its compositor "
             "alone, signs in up to a shown frame, and leaves no folder, session or permission where it fails.")
     qsock = os.path.join(tempfile.mkdtemp(prefix="g20-"), "qmp.sock")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "greeter-guest.py")
     qmp = ["-qmp", f"unix:{qsock},server=on,wait=off"]
+    # The TEST image shows the sign-in screen only where it is asked for.
+    qmp += ["-smbios", "type=11,value=io.systemd.credential:rouge.test.greeter=1"]
     ev, checks = [], {}
+    t0 = time.time()
 
     def cover(name, limit):
         """Whether the screen is the sign-in screen's cover: one dark ground
@@ -1737,7 +1740,7 @@ def t_greeter():
         ev.append(f"--- {name}\n{out[-5000:]}")
 
     d = overlay("G20")
-    v = vm(d, "G20", greeter=True, extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"] + qmp)
+    v = vm(d, "G20", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"] + qmp)
     try:
         v.start()
         v.login(300)
@@ -1756,7 +1759,7 @@ def t_greeter():
         v.poweroff()
 
         # A computer whose card has no driver: the firmware's framebuffer.
-        v = vm(overlay("G20-fb"), "G20-fb", greeter=True, extra_args=["-vga", "none", "-device", "ramfb"] + qmp)
+        v = vm(overlay("G20-fb"), "G20-fb", extra_args=["-vga", "none", "-device", "ramfb"] + qmp)
         v.start()
         v.login(300)
         checks["firmware framebuffer only: the sign-in screen within the timer's time and 10 s"] = \
@@ -1771,6 +1774,7 @@ def t_greeter():
         checks["ran to its end"] = False
     finally:
         v.stop()
+    ev.insert(0, f"--- G20 took {time.time() - t0:.0f} s")
     record("G20", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 

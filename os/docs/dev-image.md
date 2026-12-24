@@ -37,7 +37,7 @@ Is a plain file on the ESP acceptable for a dev image? Yes. It is public keys on
 
 "Baked-in public keys", the alternative the owner named: a list of keys built into the image. Costs: anyone who wants in needs their own image build; the published lab image would carry the lab's access with it; and a key list would have to come from somewhere other than a tracked file (the repository is public, and a key's comment often names a person). Kept instead, for the lab's disk only: `lab.yml` writes the public keys in the `lab-signing` environment's variable `LAB_SSH_AUTHORIZED_KEYS` (type and key, comments dropped) to the ESP of the published lab disk. That variable does not exist yet; with none, the disk carries no key and `lab/ssh.sh install-key` puts one there once.
 
-A machine that was given a key shows no sign-in screen (spec 34 section 2.1): the text login of terminal 1 comes, as before.
+The sign-in screen (task T1306) is off: the text login comes as before. It is turned on by the credential `rouge.test.greeter`, for a real machine as a file of any content, `loader/credentials/rouge.test.greeter.cred` on the ESP, from the next start on (in a VM also through SMBIOS).
 
 ## The host key
 
