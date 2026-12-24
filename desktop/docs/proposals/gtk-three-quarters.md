@@ -38,6 +38,22 @@ The factor belongs to the app's connection, so all of its windows and menus have
 
 **GTK 4 and libadwaita: no softness is added.** At 1, 1.25, 1.5 and 2, the window and its open menu were compared with the same app on a screen of that smaller scale, where it draws by itself. Not one pixel differs (T).
 
+**The words in GTK 4's buttons had lost their top row, with our scale or without it.** The owner saw it in the pictures.
+
+- GTK 4 draws letters stretched to whole rows of pixels (hinting "slight", its own choice). It reckons a text's box from the letters unstretched, so at some sizes a whole row of theirs is outside the box (S, GTK 4.22.5: `gsk_get_glyph_string_extents` and `gtk_widget_update_pango_context`). Where GTK cuts to the box, the row is lost.
+- At a scale of 2, in pixels missing from the top of the B, which is 2.2 thick in GTK 4's own button and 3.3 in libadwaita's (M):
+
+| | Not scaled, before | Three quarters, before | Both, now |
+| --- | --- | --- | --- |
+| GTK 4, drawn with OpenGL | 1.01 | 1.01 | 0 |
+| GTK 4, drawn with Cairo | 0.76 | 1.25 | 0 |
+| libadwaita, drawn with OpenGL | 1.03 | 1.02 | 0 |
+| libadwaita, drawn with Cairo | 0 | 0.08 | 0 |
+
+- **Our settings service now asks GTK for letters as the font has them** (`font-rendering` "manual", `font-hinting` "none"), as our own apps draw them. `desktop/portal/test/letters.py` fails with the old values in 10 of 40 sizes and passes with the new in all.
+- Left: with Cairo, which GTK uses where there is no OpenGL, a third of a pixel at the top of the unscaled GTK 4 button at 1.25. It was whole there before.
+- GTK 3 reads the second value too. Its letters are no longer stretched either, and none was cut before or after. What browsers make of it was not measured.
+
 **GTK 3 is softer.** It knows whole scales only. It draws at 1 or at 2, and the compositor shrinks the picture.
 
 How steep the edges of its text are (1 is a step within one pixel; "How it was measured"):
