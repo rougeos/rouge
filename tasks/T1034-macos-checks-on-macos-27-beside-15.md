@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:21Z
+updated: 2026-12-23T23:28Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ After that, the script of T653 (a font's memory) can become a check there.
   - Waits for the OS coordinator's reading of kit.yml, and for kit/joint-e0 on main: T991's new check is then shared with this job too.
 - 2026-12-23T21:49Z checked: Its log says which system it ran on, and a red line of it is seen in what `ci status` prints
 - 2026-12-23T22:21Z One reading for the OS coordinator, with T1080: kit.yml of kit/t1080-font-memory, 4c739d58a. Both land together after the fifth tree. The request is one message now, #7483 and #7921 with it.
+- 2026-12-23T23:28Z The OS coordinator has read the workflow files and said yes. Joined on today's main as kit/ci-three, e7891e37b, for the kit coordinator to land.

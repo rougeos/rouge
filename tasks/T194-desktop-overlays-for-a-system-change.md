@@ -5,7 +5,7 @@ status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T18:16Z
+updated: 2026-12-23T23:20Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -256,6 +256,9 @@ Lean: 2
 - 2026-12-22T18:16Z checked: The list of overlays and one design for all of them (where on the screen, the size, the material, how long it stays, how it updates while a key repeats; no entrance animation unless the owner asks),
 - 2026-12-22T18:16Z checked: The chosen design built as a shell piece with made-up values in the canvas's desktop prototype; it never takes the focus or a click; what it needs from the base system listed for the OS coordinator
 - 2026-12-22T18:16Z done
+- 2026-12-23T23:20Z A question for the bar's own round, from T606: what happens when the menus reach the middle of the bar, on a screen with no camera housing?
+  - The now playing item is centered and up to 380 pt wide, so a long menu list runs under it. In T606's entry, 16 menus end at 930 pt of 1480, past where the item starts.
+  - T606 hides the item in that case, for its round only (the coordinator, 2026-12-23). Nothing on T194 or T313 settles it.
 
 ## Result
 
