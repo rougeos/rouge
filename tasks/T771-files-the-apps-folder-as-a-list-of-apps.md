@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T09:13Z
+updated: 2026-12-24T11:36Z
 blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -132,3 +132,5 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-24T07:19Z T1300 found a retained Start or Cancel callback can still run if called directly after window close and before React cleanup. A queued reply did not cause this. Check the browser lifetime when connecting the table to Start. Leave submitted launches alone.
 - 2026-12-24T09:13Z T1350 checked seven installation readings. Only a complete, unambiguous account copy allowed the Files question. A missing row or partial listing cannot prove removal.
   - For installed app icons the table accepts the pictures map from the shared Kit reader. Keep catalog art separate.
+- 2026-12-24T11:30Z The arm64 test app in T1415 left the installed list on removal. That does not say which files it kept. T1418 follows a generated document through Update, Remove App Only and a new installation from the same source.
+- 2026-12-24T11:36Z T1418 confirmed the keep option with the real service on arm64. After same-source reinstall the test app read its six saved samples. The four cache and temporary samples were gone. List had no row during removal despite the retained files. Keep waiting for T770 to show that state.

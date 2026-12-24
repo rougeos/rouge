@@ -5,10 +5,10 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T11:08Z
+updated: 2026-12-24T11:34Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t1410-files-move-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
+preview: canvas kit/t1416-files-copy-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
 ---
 
 ## Goal
@@ -37,6 +37,9 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T11:08Z agent, iteration 4: In Copy and move — check destinations, two moves finished. One destination changed. Files couldn’t confirm the other, so it shows the requested Keep Both name.
   - Try Pop Out, Rejoin and Collapse while the other two transfers show their speeds. These are examples. No files change.
   - Is it clear which moves need checking and where to look? Should new transfers start in the shared window or the compact strip?
+- 2026-12-24T11:34Z agent, iteration 5: Open Copy and move — check destinations. The photo finished copying, but Files couldn’t verify its destination folder. The two moves below it also need checking.
+  - Pop out the 41 MB/s move. The shared window should show 123.5 MB/s for the remaining copy. Collapse it and the strip shows 164.5 MB/s for both. Show All brings them back together.
+  - These are simulated transfers. No files change. Is it clear what finished and which destinations to check?
 
 ## Done when
 
@@ -102,3 +105,5 @@ Compare a compact summary, a window with all transfers and a separate window for
   - Two subscriptions saw the same question. The trial preserved competing files, ignored stale choices and counted all 37 bytes. This is a private comparison for the future folder producer.
 - 2026-12-24T11:08Z preview: canvas kit/t1410-files-move-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
 - 2026-12-24T11:08Z Reviewed T1410 at 9277538c4 and registered a fourth example alongside the three existing entries. The two live sample rates add to 164.5 MB/s. The two finished moves remain visible without a retry action.
+- 2026-12-24T11:34Z preview: canvas kit/t1416-files-copy-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
+- 2026-12-24T11:34Z T1416 at 43c5f2343 keeps all four entries. I reviewed the transfer warnings and speed totals in both appearances. The branch’s matching native module took 238 seconds to prepare. The progress control from T804 remains local to this preview.

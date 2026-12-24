@@ -16,6 +16,7 @@ Start with the parts that other apps need to work. A risk of losing a document t
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
    - T1417 prepares a read-only Preview package for an image trial without generating its entry point or choosing how concurrent documents open.
+   - T1419 checks that package with the real image decoders in a disposable arm64 guest.
 5. **Build the next shared facilities.** Try independent Settings rows (T398, Q208) and settle the [shared data design](19-adapters.md) before a second app needs the same library or account. Keep the [app list](17-first-party-apps.md) as the source of platform commitments.
 
 ## Starting points from T387
@@ -38,6 +39,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Copy and move.** Show measured speeds in collapsed, grouped and separate views (T797, T1153). Keep unfinished work reachable after the last browser closes (T856, Kit T820). Review interrupted copies (T881), folder publication (T1163), stopping partway (T1170) and the original after moving across disks (T1297).
   - T1410 shows a completed move whose destination has changed or could not be confirmed. Preserve the speed of the other transfers.
   - T1416 shows a completed copy alongside those moves and keeps the active transfer rates visible in every view.
+  - T1420 follows those warnings through the queue when the last browser closes or a transfer moves to its own window.
 - **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and settle opening size (T685). Verify the installed viewer grant (T844), runtime (T1017) and PDF delivery (T701).
 
 ## Shared checks

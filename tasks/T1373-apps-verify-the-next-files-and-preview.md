@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:59Z
+updated: 2026-12-24T11:32Z
 blocked: Both builds passed. Awaiting the Kit landing of 1bd7fb761 and comparison with main.
 parent: T118
 ---
@@ -46,3 +46,4 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
 - 2026-12-24T10:59Z The Kit workflow 51562471688 finished successfully on 1bd7fb761. Read both unit logs and both Files window logs. Each architecture passed 808 app tests, including all 72 additions from these two builds, with only the two no-helper examples skipped. Each passed the same 65 window checks.
   - All three competing first-folder requests per target showed the correct listing, with none empty or from the previous folder. Desktop 51562476324 passed as well. The main checkout does not yet contain the five code changes.
 - 2026-12-24T10:59Z blocked: Both builds passed. Awaiting the Kit landing of 1bd7fb761 and comparison with main.
+- 2026-12-24T11:32Z I compared all five original patches with the copies in the shared branch. All matched and there were no subsequent Apps changes through 1bd7fb761. The ten independent changes in T1388 are already running against it.

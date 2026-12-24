@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:42Z
-blocked: Sent to Kit for a joint run. Awaiting Linux arm64, x86_64 and landing.
+updated: 2026-12-24T11:32Z
+blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
 parent: T1365
 ---
 
@@ -32,3 +32,5 @@ Keep each answer tied to the installation it described. Invalidate a conflicting
 - 2026-12-24T09:42Z Reproduced the five original failures and the unchanged-set control. Reviewed and signed e89cbfb8e on be8139882. All 46 targeted tests passed here and on Linux arm64. All 23 Store cases matched byte for byte, including the refused data deletion.
   - Request order protects the later choice. It cannot establish what is still installed. The preflight and OS comparisons stay in place.
 - 2026-12-24T09:42Z blocked: Sent to Kit for a joint run. Awaiting Linux arm64, x86_64 and landing.
+- 2026-12-24T11:32Z Matched the reviewed changes to 63d4df3ed in T1373. The Apps code was unchanged through 1bd7fb761. Both targets passed 808 app tests and the same 65 Files window checks in run 51562471688.
+- 2026-12-24T11:32Z blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.

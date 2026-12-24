@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:25Z
-blocked: Awaiting the next Kit build after be8139882 and comparison on main. Local Linux arm64 checks passed. Hosted checks on both Linux targets remain.
+updated: 2026-12-24T11:32Z
+blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
 parent: T1339
 ---
 
@@ -19,7 +19,7 @@ A completed move must stay final. Check the item that arrived before reporting s
 ## Done when
 
 - [x] Check the actual item under the exact name Kit returns. Offer Undo only for a confirmed match. Keep a missing, different or unreadable destination distinct from an unchanged refusal. Keep the browser listing fresh and close handles on every path.
-- [ ] Exercise the overlap from T1353, different and missing items, failed reads, raw byte names, occupied names and an ordinary Undo. Run affected checks and review the integration on Linux arm64 and x86_64 before closing.
+- [x] Exercise the overlap from T1353, different and missing items, failed reads, raw byte names, occupied names and an ordinary Undo. Run affected checks and review the integration on Linux arm64 and x86_64 before closing.
 
 ## Log
 
@@ -37,3 +37,6 @@ A completed move must stay final. Check the item that arrived before reporting s
   - Replacing the numbered entry just after the native move produced trashChanged. Both files survived. This deliberately controls the timing after the move.
 - 2026-12-24T09:25Z Signed the reviewed patch as 0b5f31d9c after the checks. Kit can take it on the next shared build after T1348.
 - 2026-12-24T09:25Z blocked: Awaiting the next Kit build after be8139882 and comparison on main. Local Linux arm64 checks passed. Hosted checks on both Linux targets remain.
+- 2026-12-24T11:32Z Matched the reviewed changes to 455c41821 in T1373. The Apps code was unchanged through 1bd7fb761. Both targets passed 808 app tests and the same 65 Files window checks in run 51562471688.
+- 2026-12-24T11:32Z checked: Exercise the overlap from T1353, different and missing items, failed reads, raw byte names, occupied names and an ordinary Undo. Run affected checks and review the integration on Linux arm64 and x86_64 before closing.
+- 2026-12-24T11:32Z blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
