@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:17Z
+updated: 2026-12-24T12:36Z
 blocked: Waiting on run 51579990825 for 9c03aea91. Inspect both Linux targets. Check once at 12:57 UTC if incomplete, 50 minutes plus ten.
 parent: T118
 ---
@@ -33,3 +33,4 @@ Use the reviewed Files, Store and Settings sources. Keep Preview, the disk reade
 - 2026-12-24T12:09Z I reapplied the original fourteen signed diffs to 5a73ac380 using a separate index. The complete result matches 9c03aea91 exactly. The second branch started about 30 minutes after T1388 and finished its arm64 build before the first x86_64 tests ended.
 - 2026-12-24T12:17Z I read the arm64 logs in 51579990825 on 9c03aea91. Job 159421896676 passed 849 applicable tests. All 113 additions ran once, with two helper-absence tests skipped. The changing-folder case used 1.6 percent of a core.
   - Job 159421896571 passed the same 65 Files checks, including three correct first draws. The x86_64 build started.
+- 2026-12-24T12:36Z The x86_64 unit job 159432580162 passed all 849 applicable Apps tests. Both expected skips and all 113 additional cases match arm64. Waiting for the remaining window checks.

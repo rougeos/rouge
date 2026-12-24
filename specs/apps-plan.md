@@ -17,6 +17,8 @@ Start with the parts that other apps need to work. A risk of losing a document t
    - T1415 covered a fresh arm64 guest. The accounts job covered x86_64. Check the Store window separately.
    - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.
    - T1430 compares Settings’ app storage report with the uninstall and reinstall observations, including incomplete inventories.
+   - T1443 checks the version the installed app reports before and after the old process exits during a Store update.
+   - T1445 follows an exit while the Store page stays open. Check which event lets Store read the installed versions again.
 3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
@@ -50,8 +52,11 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1433 measures the proposed 32 MiB thumbnail allowance as browsing switches between all three sizes.
   - T1437 checks the original before cached pixels reach a row. No user cache writes until the pending policy is settled.
   - T1439 measures outstanding pixel buffers when two windows keep scrolling while the thumbnail store is slow.
+  - T1442 checks that leaving a folder releases the original even when a thumbnail lookup has yet to answer.
 - **Navigate and edit.** Follow standard folders (T658), preserve sidebar width (T875), recover from a failed listing (T866) and check the installed assistive reader (T1105). Review creating and renaming folders (T634) and Open With (T644). T1207 covers a window whose position in Home cannot be saved.
 - **Manage apps.** Before moving an app to Trash, offer to keep or delete its data (T771). The current service keeps data. Require OS T770 and Kit T1331 before offering deletion. Check an interrupted recovery copy (T1155).
+  - T1444 checks what the removal question can rely on when the installed version changes while an older copy is open.
+  - T1446 separates support for removing data from a missing size. Keep both choices explicit when the service supports them.
 - **Copy and move.** Show measured speeds in collapsed, grouped and separate views (T797, T1153). Keep unfinished work reachable after the last browser closes (T856, Kit T820). Review interrupted copies (T881), folder publication (T1163), stopping partway (T1170) and the original after moving across disks (T1297).
   - T1410 shows a completed move whose destination has changed or could not be confirmed. Preserve the speed of the other transfers.
   - T1416 shows a completed copy alongside those moves and keeps the active transfer rates visible in every view.

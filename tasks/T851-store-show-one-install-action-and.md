@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T11:40Z
+updated: 2026-12-24T12:36Z
 blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 parent: T508
 ---
@@ -86,3 +86,4 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-24T09:54Z T1372 showed that a terminal job can correctly record a restart was needed when the newer inventory would no longer ask for it. T1375 refreshes the local reading on return to that page. For a page left open, keep the last checked value distinct from the job result and retain the local check.
 - 2026-12-24T11:40Z Both disposable accounts passed the T1349 controller trial on OS 0f501fc3e and Kit 076c9059f. On x86_64 the driver counted the Store trial among all 61 successful checks. On arm64 the app reported build 1 and three jobs completed with the last inventory empty.
 - 2026-12-24T11:40Z blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
+- 2026-12-24T12:36Z T1443 measured List after normal exit on two private arm64 guests. The first completed readings at 52 and 63 ms agreed that the old version was gone. The completed job continued to describe the update. T1445 checks the open page.
