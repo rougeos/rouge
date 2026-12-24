@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:50Z
+updated: 2026-12-24T05:52Z
 blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 parent: T496
 ---
@@ -46,3 +46,7 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 - 2026-12-24T05:40Z Kit T1257 is addressing the cost of each short save separately. Kit confirms that registration before each save can still protect the local Quit decision immediately.
 - 2026-12-24T05:50Z Reviewed T1259 at 0749df4fa. Wire a stable reporter above each Window to the process-wide tracker. Forward saving, retained and clear and return the decision before every write. A refused registration must leave any previously rejected draft intact.
   - No registration is active in the current app. Temporary notification failure, a non-final Close and forced exit are separate cases. T1248 checks mounting. T977 covers recovery.
+- 2026-12-24T05:51Z Kit T1257 keeps local Quit protection immediate. Asked Kit to distinguish sign-out: its proposed Linux warning starts after 250 ms of continuous work. The session closing allowance is at most 200 ms and can end earlier.
+  - A failed save can leave a draft well beyond the original write. Do not assume a sign-out warning or durable recovery in that interval.
+- 2026-12-24T05:52Z Kit has shortened the proposed delay to 100 ms plus the time the login service takes. Local Quit remains immediate. The guide will state the interval before sign-out can see an active draft.
+  - An end of session can still interrupt work before that warning or if reporting fails. Forced recovery remains with T977.

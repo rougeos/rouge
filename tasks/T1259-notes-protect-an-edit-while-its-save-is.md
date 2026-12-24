@@ -5,7 +5,7 @@ status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:50Z
+updated: 2026-12-24T05:51Z
 parent: T978
 ---
 
@@ -35,6 +35,7 @@ Keep the work private pending T496. Add no UI, persistence or new platform inter
 - 2026-12-24T05:50Z Replayed the original 15 cases, saw eight failures using the expanded checks on the old code, then passed all 20 with the revised controller and scoped types. Checked all 16 trial cases. Modeled Quit arrived at 11 ms during an 86 ms blocked write and the rejected edit survived until Retry.
   - The recording host saw 1,200 added requests for 600 successful writes. Handler medians ranged 25–31 µs before and 35–85 µs after in this replay. Signed 0749df4fa on the private Notes branch and checked the signature and patch digest. No push pending T496.
 - 2026-12-24T05:50Z done
+- 2026-12-24T05:51Z Review after the trial: the Linux session warning is separate from the local Quit decision. Sent the timing concern to Kit for T1257. T978 retains the integration constraint.
 
 ## Result
 
