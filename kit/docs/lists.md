@@ -450,17 +450,21 @@ beside it:
 - **The rare props are apart** (`Rare` in `crates/core/src/props.rs`): shell, overlay, drag, bindings, keys
   and so on, each on fewer than 1 element in 100 over our apps and the canvas. An element with none of
   them has one empty pointer. A row's named actions are there too.
-- **A patch reads again only the styles it names.** Most change a text or a flag.
+- **A patch reads again only the styles it names.** Most change a text or a flag. A change to 1,000 texts
+  is applied in 2.1 ms, 2.4 (x86_64) and 2.8 (arm64) before.
+
+A list's first frame, a scroll through 1,200 rows and a change to every row take what they did, or a
+little less.
 
 Private memory on hosted runners on 2026-12-23, before and after, medians of three runs of each app and
 six of the others:
 
 | | arm64 | x86_64 |
 | --- | --- | --- |
-| Files over 3,000 files, a few screens scrolled and back | 81.2 to 67.4 MB | 80.5 to 67.2 MB |
-| Tasks, the same | 148.9 to 143.4 MB | 115.1 to 111.5 MB |
-| A list of 1,200 rows, scrolled to its end | 138.2 to 112.8 MB | 105.1 to 80.0 MB |
-| A window of 3,000 plain elements | 136.3 to 130.3 MB | 103.4 to 97.1 MB |
+| Files over 3,000 files, a few screens scrolled and back | 82.5 to 67.8 MB | 80.7 to 67.6 MB |
+| Tasks, the same | 147.8 to 144.4 MB | 115.4 to 111.8 MB |
+| A list of 1,200 rows, scrolled to its end | 137.7 to 113.1 MB | 105.2 to 79.8 MB |
+| A window of 3,000 plain elements | 136.4 to 130.4 MB | 104.0 to 97.4 MB |
 
 A new prop goes in `Rare`, unless most elements have it or it is a flag: the core's test
 `an_element_stays_small` fails when an element grows. What is left beside it is the props as they were
