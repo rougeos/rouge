@@ -1518,7 +1518,12 @@ fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &S
             let read = read_process(fd.as_fd(), uid, own_uid(), STUCK.get_or_init(Stuck::in_turn));
             // Last, so that little time is left between this and the call.
             is_dying = process_is_dying(fd.as_fd());
-            read
+            if has_ended(fd.as_fd()) {
+                is_dying = false;
+                Read::Ended
+            } else {
+                read
+            }
         }
         Err(read) => read,
     });
