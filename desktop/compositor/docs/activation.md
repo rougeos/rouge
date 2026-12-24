@@ -220,9 +220,9 @@ Whoever got the press.
 
 ## Other toolkits
 
-**Measured** under our compositor with `test/toolkits/activation.py` (Fedora 44's packages, aarch64). Each was
-started for a key pressed in another app's window, then the same command again, with that other window in front
-and the keyboard in it. The token was given under both of its names.
+**Measured** under our compositor with `test/toolkits/activation.py` (Fedora 44's packages, aarch64, and the same on
+x86_64; T1296). Each was started for a key pressed in another app's window, then the same command again, with that
+other window in front and the keyboard in it. The token was given under both of its names.
 
 | Toolkit | Started with a token | A second start, handed to the open app |
 | --- | --- | --- |
@@ -242,6 +242,10 @@ and the keyboard in it. The token was given under both of its names.
 - **Under the new name alone, GTK 3 does not see the token** (T1296): its window opens behind, with the mark, as with
   none. The same holds for a second start and for a call on the bus.
 - With both names each uses the token once, as with one. Used again on another window it brought nothing forward.
+  Firefox's first window then asks for four more tokens of its own. They open nothing, as the press is used, and the
+  window has the keyboard already.
+- A program that does not know the older name leaves it, used, to what it starts. That does no harm: with one left to
+  them, GTK 3 and GTK 4 apps typed in a terminal opened in front, as without. (foot leaves neither name to its shell.)
 - Flatpak 1.18.6 passes both variables into a sandbox. Mousepad 0.7.1, on GTK 3, opened in front with both, and
   behind with the new one alone.
 - From the start to the window: 46 to 547 ms.
