@@ -5,7 +5,7 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:21Z
+updated: 2026-12-24T09:26Z
 blocked: Awaiting an image with T516 and a disposable test session. Both installed targets are open.
 parent: T1274
 ---
@@ -41,3 +41,4 @@ The check is for the disposable test account only. Never start a job, change a s
 - 2026-12-24T09:19Z The original comparison could reject briefly different values and count an additional reading during cleanup. The new version freezes the counts when it decides and starts the existing 120 ms interval over on a changed value. Identical heartbeats do not extend it.
   - I rebuilt the corrected comparison at 246585f2b with both app manifests. It matched the tested 334,725 byte bundle. Same one List, two Watches, call guard and deadline. Sent OS the revised checksum and delivery instructions.
 - 2026-12-24T09:21Z OS accepted the revised probe for the first disposable session in T1334. No live test had started.
+- 2026-12-24T09:26Z OS confirmed publication of the image at 2efe2b965, including the installer service. The read-only check in T1334 awaits the lab on that image.

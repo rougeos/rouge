@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:17Z
-blocked: Awaiting the Kit build that includes the reviewed changes and the main image test. Kit has the exact tree and arm64 measurements. Both hosted Linux results and main comparison remain.
+updated: 2026-12-24T09:23Z
+blocked: Awaiting both Linux results and the main comparison. Check by 10:15 UTC, based on the previous 44 min 47 s and ten extra minutes.
 parent: T118
 ---
 
@@ -30,3 +30,6 @@ Count the actual app checks on each architecture. Record individual job failures
   - The proposed tree at 0ed711584 has a desktop workflow. A Kit run with all the Apps changes still needs to follow.
 - 2026-12-24T09:17Z checked: Compare the proposed tree with the reviewed commits. Repeat the affected checks on the combined tree, including old selections, shared requests and grouped updates. Give Kit the exact set and any differences.
 - 2026-12-24T09:17Z blocked: Awaiting the Kit build that includes the reviewed changes and the main image test. Kit has the exact tree and arm64 measurements. Both hosted Linux results and main comparison remain.
+- 2026-12-24T09:23Z Kit started 51554349968 and desktop 51554354837 on kit/joint-j0 at be8139882 at 09:20 UTC. All Apps files and the lockfile match the combined check exactly.
+  - T1315 changed launchers. Files retains D-Bus activation and other apps leave it out. Kit has assigned the intermittent name failure to T1358.
+- 2026-12-24T09:23Z blocked: Awaiting both Linux results and the main comparison. Check by 10:15 UTC, based on the previous 44 min 47 s and ten extra minutes.
