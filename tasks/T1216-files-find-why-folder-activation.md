@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:13Z
+updated: 2026-12-24T04:16Z
+blocked: Awaiting the next shared Kit run on both Linux architectures and landing. Workflow 51506102329 predates this patch.
 parent: T1179
 ---
 
@@ -17,8 +18,8 @@ Use the shared Files sources with the explicit launch answer. Keep the shared bu
 
 ## Done when
 
-- [ ] Capture the order of listing and user action with generated folders and the actual handlers. Reproduce before applying a correction. Distinguish any limitations of the Mac test from Linux.
-- [ ] Fix the cause, check the failed order and repeat. Keep the current timeout, live watchers and all destination checks in ordinary use. Do not touch the visual design.
+- [x] Capture the order of listing and user action with generated folders and the actual handlers. Reproduce before applying a correction. Distinguish any limitations of the Mac test from Linux.
+- [x] Fix the cause, check the failed order and repeat. Keep the current timeout, live watchers and all destination checks in ordinary use. Do not touch the visual design.
 - [ ] Coordinator reviews the patch and verifies the applicable Linux checks before landing.
 
 ## Log
@@ -31,3 +32,12 @@ Use the shared Files sources with the explicit launch answer. Keep the shared bu
 - 2026-12-24T04:12Z Injecting the setup notification as each action committed stalled both original orders. The patch registers the normal watcher with a quiet callback in the one unchanged tree and restores it at teardown. No product or timeout changes.
   - Both forced orders passed twice each after the patch. The uninstrumented Mac navigation suite passed 28 with three Linux skips. Sent the patch for Linux review.
 - 2026-12-24T04:13Z The coordinator reproduced both forced timeouts on the original and passed the six forced visits on the first patch. All 528 applicable checks passed on arm64 Linux. The Mac navigation suite independently failed the second case of a held visit during a Save edit. Holding the patch for that case.
+- 2026-12-24T04:13Z The fourth repeat exposed a second test waiting for a held Work read before a Save edit or cancellation. The same injected event refused the source before that read. Both static tests now share the isolated callback. The watch still registers and closes normally.
+  - All six injected cases passed. Three final uninstrumented Mac navigation runs each passed 28 checks and skipped three Linux checks in 1.20–2.28 s. Two controls immediately after the static fixtures observed new folders through restored live watchers. The replay is in build/t1216/README.md.
+- 2026-12-24T04:13Z checked: Capture the order of listing and user action with generated folders and the actual handlers. Reproduce before applying a correction. Distinguish any limitations of the Mac test from Linux.
+- 2026-12-24T04:13Z checked: Fix the cause, check the failed order and repeat. Keep the current timeout, live watchers and all destination checks in ordinary use. Do not touch the visual design.
+- 2026-12-24T04:13Z blocked: Awaiting Apps review and Linux verification of the two isolated fixtures.
+- 2026-12-24T04:16Z unblocked
+- 2026-12-24T04:16Z Coordinator reproduced both timeouts. With the change, nine forced orders passed on the Mac. A live folder mutation after each fixture reached its watcher. The full navigation run passed 28 checks and skipped three Linux cases.
+  - Linux arm64 passed 528 Files checks. Only the case for an absent helper skipped because it was installed. Signed 1c040cbc1 after T1214 on kit/t1216-enter. Kit has the change for its next tree.
+- 2026-12-24T04:16Z blocked: Awaiting the next shared Kit run on both Linux architectures and landing. Workflow 51506102329 predates this patch.

@@ -67,6 +67,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1166 measures how soon Quick Look can open another file while Files counts a large folder. Check cancellation and how many directories stay open.
    - T1175 checks that Files stops before copying its own output. The destination or one of its children can move into the source after the first check. Include a child that Files has already finished and closed.
    - T1182 repeats that trial on disk with Kit’s T1164 operation. Check whether the open directory it returns can also prevent selecting a different folder after New Folder in T1177.
+   - T1219 fills the destination partway through a folder copy. Check what remains when Retry encounters a file that already arrived.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.
@@ -81,6 +82,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
    - In T1211 keep the browser and outstanding requests alive if Files cannot save a visit to a folder another app asked it to open.
    - T1215 checks local folder visits, selection and history while the window database is full or another writer holds it. Check what stays open and whether the next action works.
+   - In T1218 check that Search shows the text that filtered the list even after the database refused to clear a selection.
    - With Kit T1217 check the next Shift selection after a rejected folder change. A row that was never selected must not become the start of a range.
    - In T1214 have each queued Open name the browser that accepted the folder. Refuse a failed or cancelled visit explicitly so that a concurrent Save or transfer does not answer for it.
    - With Kit’s window proposal (T820), try closing the last browser while a file dialog and an individual transfer remain open (T1035). Keep every pending transfer visible and preserve its speed and any question about a name conflict.
