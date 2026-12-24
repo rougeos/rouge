@@ -39,6 +39,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     #[cfg(not(feature = "overlay-surfaces"))]
     let to_popup = false;
     if focused {
+        h.focus_moved(tx);
         h.window_in_use = true;
         if crate::shell::active() {
             crate::shell::note_used_surface(h.slot);

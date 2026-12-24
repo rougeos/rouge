@@ -71,6 +71,18 @@ Each entry says what changed, and one of:
   - With a service from before this, every list is `not-known`, and a no is `undefined`.
   - An id is in the list once: a second row of one is left out, and the log says so.
   - For tests: `unreadableImage` of `@rouge-kit/system/testing`.
+- **New. Undo, Redo, Cut, Copy, Paste and Select All in a menu work in the text field with the focus**
+  (T1094; [commands.md](commands.md), "The field with the focus"). `role("copy")` in the menu bar, in a
+  button's menu or in a context menu does what the key does there, and is enabled only when the field can
+  do it.
+  - Nothing to do for a menu made of the standard commands. An app that worked around it (a handler for
+    Copy or Paste that acts on its field) can drop that handler.
+  - The app's own Copy, of a list or a table, runs as before when no field has the focus.
+  - A press on what opens a menu no longer takes the focus from a text field, and the field has it again
+    once the menu has closed. So a menu's button that was pressed over a field does not have the focus
+    after its menu, as it did: a test that looked for it there looks for the field.
+  - Corrected in the page: the Copy key in a field with nothing selected does nothing. It never went on
+    to the window's Copy.
 
 ## 2026-12-23
 

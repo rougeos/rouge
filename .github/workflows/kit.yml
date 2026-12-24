@@ -279,6 +279,7 @@ jobs:
             kit/packages/components/test/back_forward.py|kit/packages/components/test/app/backForward.tsx|\
             kit/packages/components/test/control_tab_mac.py|kit/packages/components/test/mac_input.py|kit/packages/components/test/app/controlTab.tsx|\
             kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|kit/packages/components/test/app/chosenResult.tsx|\
+            kit/packages/components/test/edit_menu.py|kit/packages/components/test/app/editMenu.tsx|\
             kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -1140,7 +1141,8 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.control-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
-    - name: What VoiceOver needs from a list, a table and a sidebar (os.mac.reader-rows, T1084)
+    - &mac-reader-rows
+      name: What VoiceOver needs from a list, a table and a sidebar (os.mac.reader-rows, T1084)
       # T1084, T1121, T1122: the apps focusring.tsx, longLists.tsx and chosenResult.tsx of
       # kit/packages/components/test/app, with the native module and the workspace above, read through the
       # system's accessibility interface; its arrow keys are posted through the system. UNJUDGED (2): no press or key reached the window, or the system
@@ -1167,6 +1169,30 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.reader-rows: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - &mac-edit-menu
+      name: A menu's Copy, Paste and Undo reach the field with the focus (edit-menu.mac, T1094)
+      # The Linux part's own script and app, with the native module and the workspace above; its presses
+      # and keys are posted through the system. UNJUDGED (2): no press reached the window.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/edit-menu-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry editMenu.tsx --css app.css --out dist/editMenu.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL edit-menu.mac: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/edit_menu.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL edit-menu.mac: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=edit-menu.mac UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "edit-menu.mac: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
     - &mac-back-forward
       name: The mouse's back and forward buttons run Back and Forward (back-forward.mac, T548)
       # The Linux part's own script and app, with the native module and the workspace above; input is
@@ -1351,6 +1377,8 @@ jobs:
     - *mac-window-stays
     - *mac-several
     - *mac-control-tab
+    - *mac-reader-rows
+    - *mac-edit-menu
     - *mac-back-forward
     - *mac-first-size
     - *mac-scroll-into-view

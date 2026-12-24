@@ -833,6 +833,10 @@ Under a field, a result that an arrow key chooses is told as the focused element
 VoiceOver says was heard by hand on the macOS test VM. UNJUDGED where a press or a key did not reach the
 window, or the system does not let the check read other apps.
 
+`edit-menu.mac` (T1094; `packages/components/test/edit_menu.py`), the Linux part's own script and app,
+picks Copy, Paste, Undo and Select All from the menus we draw (`KIT_SYSTEM_MENUS=0`) with a text field
+focused. Its presses and keys are posted through the system: UNJUDGED where the session takes none.
+
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
