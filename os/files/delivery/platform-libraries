@@ -1,9 +1,10 @@
-# The shared libraries that Node and the framework's native module link and
-# that the stock Freedesktop Platform provides (os/elements/delivery/
-# framework.bst checks the list at build time; os/docs/app-delivery.md). A
-# name that is not here is either carried by the extension (libcares) or
-# stops the build: before adding it, look for it in the Platform of the
-# branch the extension is built for.
+# The shared libraries that Node, the framework's native module and the
+# picture helper's programs link and that the stock Freedesktop Platform
+# provides (os/elements/delivery/framework.bst checks the list at build time;
+# os/docs/app-delivery.md). A name that is not here is carried by the
+# extension (libcares), brought by one that is here, or stops the build:
+# before adding it, look for it in the Platform of the branch the extension
+# is built for.
 # The C and C++ runtime.
 libc.so.6
 libm.so.6
@@ -20,3 +21,8 @@ libnghttp2.so.14
 libicudata.so.78
 libicui18n.so.78
 libicuuc.so.78
+# The picture helper's decoders: JPEG, colors, and the picture library.
+libturbojpeg.so.0
+liblcms2.so.2
+libglib-2.0.so.0
+libglycin-2.so.0

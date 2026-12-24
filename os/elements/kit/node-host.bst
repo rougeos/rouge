@@ -53,10 +53,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
+  ref: b6fe0bf4eb3ba2e8456ca5e5f0b20c40c34b4742
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 0541929039523430fd7dc50a41848b195ce481f684510073e27c13f68d2faea0
+  ref: 4f89492170cc527677e988f440147f0ce172499c7201cfcf35ed845f38a9d349
 - kind: local
   path: files/kit
   directory: os-files
@@ -116,7 +116,9 @@ config:
       echo "processors=$(nproc)"; echo "jobs=%{kit-jobs}"
       echo "features=--no-default-features --features hunspell (rune-hunspell, T042)"
       echo "kit's release profile:"; while IFS= read -r l; do case "$l" in '[profile.release'*) p=1 ;; '') p= ;; esac; [ -n "${p:-}" ] && echo "$l"; done < Cargo.toml
-    } | tee ../kit-build-settings.txt
+    }
+    # What the compile took (T257) is printed in the log and never installed:
+    # its seconds and processors differ from one build to the next (T264).
     bash ../os-files/build-measured ../kit-build-memory.txt \
       cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell --jobs "%{kit-jobs}"
 
@@ -154,9 +156,6 @@ config:
     done < SHA256SUMS
     [ "$n" -eq 4 ] || { echo "autocorrect: $n lists in SHA256SUMS, 4 expected"; exit 1; }
     install -Dm644 NOTICE "%{install-root}%{licensedir}/data/autocorrect/NOTICE"
-  # How it was built and what it took (the measurement, T257).
-  - install -Dm644 kit-build-settings.txt "%{install-root}%{datadir}/rouge-kit/build/settings.txt"
-  - install -Dm644 kit-build-memory.txt "%{install-root}%{datadir}/rouge-kit/build/memory.txt"
   # Licences. Vendoring follows the lock file, which also holds crates this
   # build does not compile, so the check is on the crates COMPILED: cargo
   # tree for this build's package, features and platform. Each one's licence

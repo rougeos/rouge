@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:05Z
+updated: 2026-12-24T04:40Z
 blocked: Waiting for the end of 23 December on the local calendar. Refresh the draft before publishing.
 ---
 
@@ -28,3 +28,4 @@ Use the report format in reports/README.md and refresh the evidence at the end o
 - 2026-12-24T04:05Z checked: Cross-check the day’s main changes, decisions and bottlenecks with the board and the test results.
 - 2026-12-24T04:05Z Prepared a draft from the board and main. Checked all 36 outstanding questions in order and all 18 decision records. Refresh the questions, shared checks and installed status at the end of the local day.
 - 2026-12-24T04:05Z blocked: Waiting for the end of 23 December on the local calendar. Refresh the draft before publishing.
+- 2026-12-24T04:40Z Updated the draft with both first-frame comparisons, the stale row count in T1224, and the incomplete retry in T1225. No installed reader claim.

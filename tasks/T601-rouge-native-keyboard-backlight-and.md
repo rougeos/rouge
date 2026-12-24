@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T03:27Z
+updated: 2026-12-24T04:39Z
 ---
 
 ## Goal
@@ -150,3 +150,7 @@ Lean: 1
 - 2026-12-24T03:27Z OS coordinator: the push (7436dd7c9) is read and accepted: the service gate now lets a service that runs as the person install one start file for the compositor, and nothing wider. It lands when run 51500422127 is green.
   - Eight tests cannot run in the build; an image test (G17) covers what they show, as the next piece.
 - 2026-12-24T03:27Z Provenance of os/files/variants/apple/power/j313.json: every curve point, hysteresis, fade duration, and cutoff in j313.json is our own original ergonomic choice written from scratch for Rouge (none read from macOS or Apple files).
+- 2026-12-24T04:38Z Full run 51500422127 on 7436dd7c9: 183 pass, 6 recorded, 1 fail; the variant's image is green.
+  - The one red test is O29 (accounts, sign-in on a 1 TB partition): right after the sign-in the partition had 0.1 MiB less than its reserve. In eight other runs it had 0.3 to 1.2 MiB more. All its times are inside their limits, and nothing of this branch is in it.
+  - The test now allows 16 MiB (branch base/o29-margin, on top of this head) and runs alone with the accounts tests. When that is green, this lands on both runs.
+- 2026-12-24T04:39Z CI run 51500422127 passed 30/30 non-O29 jobs (variant-check apple: pass, service-check paths rouge-power: 172 files pass, service-check users: pass, lint x86_64/aarch64, integrity graphics/boot/memory/machine/tamper/product, updates). Sole failure was O29 round 1 short by 100 KiB on a 1 TB sparse grow (unrelated to rouge-power); os-coordinator (#9390) fixed O29 margin on base/o29-margin atop 7436dd7c9 (~40 min accounts run) and will merge mac/t601-rouge-power once green.

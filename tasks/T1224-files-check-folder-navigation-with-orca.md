@@ -5,7 +5,8 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:37Z
+updated: 2026-12-24T04:40Z
+blocked: Awaiting gh-51511071602. Check at 04:54 UTC if necessary.
 parent: T1105
 ---
 
@@ -37,3 +38,9 @@ Use only an isolated Linux session and current shared sources with T1112. Keep t
 - 2026-12-24T04:37Z gh-51510205509 failed on one wrong count. The public table reported Home with 3 rows, Study with 1 and Home with 3. Folder and file actions, the first Open and selection on Back all passed.
   - Orca formatted 20 lines in Files. Open alone was silent. When Marker.txt was selected it announced Study and Marker.txt but gave the old count of 3 rows. Back announced Home, 3 rows and Study. Speech Dispatcher was disconnected.
 - 2026-12-24T04:37Z Sent the raw comparison to Kit with T1226. Prepare a growing folder as a control, keeping automatic Open and deliberate selection separate.
+- 2026-12-24T04:40Z Prepared a single expanded hosted replay (SHA-256 38f9242970aca3924b93b43e4f6894b3366477732f249dd8694713c6eaff1f45). From Home after Back, Open Change, explicitly select its fifth file, then go Back once.
+  - Each phase distinguishes reader words, table identity, NRows, row setsize and posinset, and filtered signal counts. Missing row attributes show as unavailable.
+  - Offline controls caught the prior incorrect Study count and simulated errors in the growing folder. Only preparation and offline checks here. The coordinator handles the hosted run.
+- 2026-12-24T04:40Z Confirmed the earlier transcript trips the count check. Started gh-51511071602 on the same arm64 revision and modules to compare changing folders from three rows to one and then to five. Check by 04:54 UTC.
+  - This time record the table identity, each row’s position and set size if available, and counts of table, selection and child notifications. No raw event payloads.
+- 2026-12-24T04:40Z blocked: Awaiting gh-51511071602. Check at 04:54 UTC if necessary.

@@ -2386,6 +2386,12 @@ def t_session():
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
         ev.append(f"--- before the session: Wayland sockets, WAYLAND_DISPLAY in the manager: {before.split()}")
 
+        # Without the play set's two windows (kit/play.bst): the clients below
+        # are started by nobody's press, and beside a window that has the
+        # keyboard such a one opens under it (T511), its pixels covered. The
+        # same when the session's target starts again after a crash (G5).
+        v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
+              f"{mgr} systemctl --user daemon-reload", check=True)
         # No option: ours, which chooses its renderer itself (T301).
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=40)
         checks["session starts"] = rc == 0
@@ -3034,14 +3040,15 @@ echo "same_unit=$(same systemd/user/$unit $u/$unit)"
 echo "mode_desktop=$(stat -c '%a %U:%G' /usr/share/applications/$id.desktop 2>&1)"
 echo "mode_bus=$(stat -c '%a %U:%G' /usr/share/dbus-1/services/$id.service 2>&1)"
 echo "mode_unit=$(stat -c '%a %U:%G' $u/$unit 2>&1)"
-echo "mode_dropin=$(stat -c '%a %U:%G' $u/$unit.d/50-at-sign-in.conf 2>&1)"
+echo "dropins=$(ls $u/$unit.d 2>/dev/null | tr '\n' ' ')"
+echo "follows=$(grep -c -x -e After=graphical-session.target -e PartOf=graphical-session.target $u/$unit)"
 echo "wants=$(readlink $u/graphical-session.target.wants/$unit 2>&1)"
 echo "app=$(ls "$a" "$a/dist" 2>&1 | tr '\n' ' ')"
 echo "list=$(grep -v '^#' /usr/lib/rouge/system-apps.list 2>&1 | grep -v '^$' | tr '\n' ' ')"
 echo "mode_list=$(stat -c '%a %U:%G' /usr/lib/rouge/system-apps.list 2>&1)"
 v=$(desktop-file-validate /usr/share/applications/$id.desktop 2>&1); echo "validate=$? $(printf '%s' "$v" | tr '\n' ' ' | cut -c1-300)"
 echo "--- the generator's output"; cut -c1-200 /run/g7/service-files.log | head -5
-for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.service $u/$unit $u/$unit.d/50-at-sign-in.conf; do
+for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.service $u/$unit; do
   echo "--- $f"; cut -c1-200 "$f" 2>&1 | grep -v '^#'
 done
 """
@@ -3524,6 +3531,87 @@ print(json.dumps(out))
 """
 
 
+def launcher_steps(state, press, shot, app, name):
+    """G7's step on the launcher (T972), its keys pressed on the machine's own
+    keyboard. `state` reads os/tests/launcher-guest.py, `press` takes key
+    names in order, True down and False up, `shot` takes a picture's name.
+    `app`, found by typing `name`, runs with no window. Returns the checks,
+    the evidence, and the times from the key to the panel's first frame."""
+    checks, seen = {}, []
+
+    def until(ok, seconds=15):
+        end = time.time() + seconds
+        while True:
+            s = state()
+            with contextlib.suppress(KeyError, TypeError):
+                if ok(s):
+                    return s, True
+            if time.time() >= end:
+                return s, False
+            time.sleep(0.25)
+
+    def ids(s):
+        return sorted(w["id"] for w in s.get("windows") or [])
+
+    def keyboard(s):
+        return [w["id"] for w in s.get("windows") or [] if w["focused"]]
+
+    def times(s):
+        return (s.get("launcher") or {}).get("shown_us") or []
+
+    def strokes(*names):
+        press([(n, down) for n in names for down in (True, False)])
+
+    def the_key():
+        press([("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False)])
+
+    def is_kept(s):
+        """Off the screen, with a picture, and no press waits for it."""
+        now = s["launcher"]
+        return now["surface"] and now["ready"] and not now["open"] and not now["waits"]
+
+    def note(what, s):
+        seen.append(f"{what}: {json.dumps(s)}")
+
+    first, ok = until(is_kept, 60)
+    checks["the launcher's panel is kept ready, off the screen, before its key"] = ok
+    note("before the key", first)
+    if not ok:
+        # The key would go to a window, and the name after it.
+        return checks, seen, []
+    count = len(times(first))
+
+    the_key()
+    s, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + 1 and not keyboard(s))
+    checks["Command-Space opens the launcher: its picture on the screen, and no window has the keyboard"] = ok
+    note("Command-Space", s)
+    shot("G7-launcher")
+    strokes("esc")
+    s, ok = until(lambda s: is_kept(s) and keyboard(s) == keyboard(first))
+    checks["Escape closes it: the same windows, and the keyboard where it was"] = ok and ids(s) == ids(first)
+    note("Escape", s)
+
+    the_key()
+    s, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + 2)
+    strokes(*name)
+    time.sleep(1)
+    shot("G7-launcher-typed")
+    strokes("ret")
+    s, opened = until(lambda s: is_kept(s) and any(w["app_id"] == app and w["focused"] for w in s["windows"]), 60)
+    checks["a name typed and Return: that app's window opens with the keyboard, and the panel is gone"] = ok and opened
+    note(f"{name!r} typed and Return", s)
+
+    the_key()
+    s2, ok = until(lambda n: n["launcher"]["open"] and len(times(n)) == count + 3 and not keyboard(n))
+    the_key()
+    s2, closed = until(lambda n: is_kept(n) and keyboard(n) == keyboard(s))
+    checks["Command-Space again closes it, with nothing left over"] = ok and closed and ids(s2) == ids(s) and bool(keyboard(s))
+    note("Command-Space twice", s2)
+    if (s2.get("launcher") or {}).get("open"):
+        strokes("esc", "esc")
+    return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
+
+
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
     desktop's painter (kit/painter.bst) in a user's session with ours. The
@@ -3613,8 +3701,12 @@ def t_play():
             "QEMU's screendump of the scanout (G7-return.png) matches G7-opened.png in the same areas by the same measure, "
             "with under half of their pixels near black (the console's text screen is); and ours' journal has 'session "
             "taken back' and 'the first frame after the session's return is on the screen', and no 'page flip lost'. With the opener replaced by one that fails, `rouge-session start` "
-            "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed; stop "
-            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed. In that session "
+            "the launcher (T972): its panel is kept off the screen with a picture; Command-Space on the VM's keyboard puts it on the "
+            "screen (ours counts its first frame) with the keyboard in no window, and Escape takes it away; 'files' typed there "
+            "and Return opens a window of Files, which has the keyboard; Command-Space twice opens and closes it, with the same windows "
+            "and the keyboard in the same one; stop "
+            "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
@@ -3623,7 +3715,8 @@ def t_play():
              "service-files --installed /usr/lib/rouge/apps/files, run in that folder) exits 0 and writes exactly the "
              "three files, each byte for byte the installed /usr/share/applications/com.rougeos.Files.desktop, "
              "/usr/share/dbus-1/services/com.rougeos.Files.service and /usr/lib/systemd/user/app-com.rougeos.Files.service, "
-             "each root's and 644, as is the drop-in app-com.rougeos.Files.service.d/50-at-sign-in.conf; "
+             "each root's and 644; the unit itself says After= and PartOf= graphical-session.target (T574), with no "
+             "drop-in of the image's for it; "
              "graphical-session.target.wants/app-com.rougeos.Files.service links to ../app-com.rougeos.Files.service; "
              "/usr/lib/rouge/system-apps.list (root's, 644) names com.rougeos.Files and nothing else; "
              "desktop-file-validate accepts the desktop entry. After `rouge-session start`, within 60 s: "
@@ -3681,7 +3774,12 @@ def t_play():
              "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
-             "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. Recorded: the unit's journal, the installed files, the data folder")
+             "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. "
+             "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
+             "kept out for this step: the compositor killed four times within a minute, Files stops and is back each time, "
+             "by the session's target (its unit counts no restart of its own), and an Activate then opens its window; with "
+             "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same. "
+             "Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -3931,7 +4029,9 @@ def t_play():
                                                                  f"./dbus-1/services/{id8}.service",
                                                                  f"./systemd/user/{unit8}"])
             and all(fs.get(f"same_{k}") == "yes" for k in ("desktop", "bus", "unit"))
-            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit", "dropin")))
+            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit")))
+        checks8["the unit follows the session by its own lines, with no drop-in"] = (
+            fs.get("follows") == "2" and fs.get("dropins", "?").strip() == "")
         checks8["started at sign-in by the session's target"] = fs.get("wants") == f"../{unit8}"
         checks8["the list of system apps names Files alone"] = (
             fs.get("list", "").split() == [id8] and fs.get("mode_list") == "644 root:root")
@@ -4912,7 +5012,7 @@ def t_play():
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         ev.append(f"--- stop (rc {rc})\n{out}")
 
-        # G8: Files is stopped with the session (its drop-in's PartOf=).
+        # G8: Files is stopped with the session (its unit's PartOf=).
         end, f_end = time.time() + 15, {}
         while time.time() < end:
             _, o = v.run(f"echo state=$({mgr} systemctl --user show -P ActiveState {files_unit} 2>&1 | head -1); "
@@ -5232,6 +5332,61 @@ def t_play():
         five_c += [f"{k}: {five[k]}" for k in ("failed", "not put back", "seconds") if k in five]
         print("\n".join(five_c), flush=True)
         rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)
+
+        # The launcher (T972): a person's first press after signing in is
+        # likely its key. Here, in the second session, where Files can be
+        # started as at sign-in, with no window, and be the app that is typed
+        # for: the only app of ours with a desktop entry.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher-guest.py"), "/run/g7/launcher-guest.py")
+        v.run(f"{mgr} systemctl --user restart {files_unit}", timeout=60)
+        end = time.time() + 30
+        while time.time() < end and any(w.get("app_id") == "com.rougeos.Files" for w in windows()):
+            time.sleep(1)
+
+        def launcher_state():
+            _, t = v.run(f"{mgr} python3 -I /run/g7/launcher-guest.py 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"error": t.strip()[-300:]}
+        c, seen_l, ms = launcher_steps(
+            launcher_state, lambda keys: qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}] for k, down in keys]),
+            lambda n: screendump(qsock, n), "com.rougeos.Files", "files")
+        checks.update(c)
+        _, t = v.run("grep '^launcher' /usr/share/rouge/shell.d/shell.shell", timeout=30)
+        ev.append(f"--- the launcher; its piece's line: {t.strip()}\n" + "\n".join(seen_l)
+                  + f"\n--- from the key to the panel's first frame on the screen, ms (recorded, not judged; no graphics card here): {ms}")
+        print(f"launcher: ms from the key to its first frame (no graphics card): {ms}", flush=True)
+
+        # G8, the session's compositor killed four times (T1032, kit T574). Its
+        # unit's own limit, three starts in 60 s, would end the session at the
+        # fourth (G5), and each return would open the play set's windows
+        # again: both are kept out for this step. It stands by itself: it waits
+        # for the session to be in front with its compositor up, and leaves it
+        # so, whatever comes before it or after it.
+        t_fo = time.time()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "follows-session-guest.py"),
+                  "/run/g7/follows-session-guest.py")
+        v.run("d=/run/systemd/user; mkdir -p $d/rouge-compositor.service.d && "
+              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/rouge-compositor.service.d/90-g8-no-limit.conf && "
+              f"ln -sfn /dev/null $d/rouge-dev-apps.service && {mgr} systemctl --user daemon-reload", check=True)
+        _, o = v.run(f"{mgr} python3 -I /run/g7/follows-session-guest.py /run/g7/windows.py 2>&1 | tail -1", timeout=400)
+        try:
+            fo = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            fo = {"failed": o[-1500:]}
+        kills = fo.get("kills") or []
+        checks8["the session is in front with its compositor up, before those kills and after"] = (
+            fo.get("in front before") is True and fo.get("in front after") is True)
+        checks8["the compositor killed four times in a minute: Files stops and comes back with the session each time"] = (
+            len(kills) == 4 and all(k["followed"] for k in kills) and fo.get("took_s", 99) < 60)
+        checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
+        checks8["without the unit's two lines the same reading fails"] = (
+            len(fo.get("lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
+        v.run("d=/run/systemd/user; rm -rf $d/rouge-compositor.service.d $d/rouge-dev-apps.service; "
+              f"{mgr} systemctl --user daemon-reload")
+        ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
+                   f"{json.dumps(fo)}")
 
         def trace_ms(what):
             ms = [t.get("ms") for t in trace_c if t.get("what") == what]
@@ -6052,7 +6207,10 @@ def t_delivery():
                 "address, and no key file in the account, and Flathub as before; `flatpak install --user` of the TEST app "
                 "takes the app, the framework's extension and a stand-in platform from it, at the published commit; the "
                 "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
-                "the compositor. Recorded: a second start while the first runs"),
+                "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
+                "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
+                "JPEG and a PNG; started without that sandbox it refuses (T1017). Its command started "
+                "again while it is open ends with 0, and there is still one window of it (T661)"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
                 "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
                 "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "

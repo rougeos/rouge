@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T03:55Z
+updated: 2026-12-24T04:29Z
 ---
 
 ## Goal
@@ -119,3 +119,11 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-24T03:55Z The first install through the service works in the VM (arm64, main's image of run 51481821788 with this branch's service laid over it).
   - Installed in two halves by a job, seen step by step, and the app starts. One with a script of its maker's too.
   - The rest of the guest test is not green yet: five checks are being looked at.
+- 2026-12-24T04:17Z Stage B is written; the guest test holds in the VM (59 of 60, the last one wanted the example answers that it recorded), 63 unit tests hold.
+  - A real app of Flathub (Maps, 1.1 GB with its runtime) was installed in 103 s through the service, started and removed.
+  - The disk was free again after the removal, but for the source's catalogue.
+  - Now: what the largest downloads cost in memory, then the whole difference to the coordinator before the first push.
+- 2026-12-24T04:29Z The guest test holds in the VM on arm64: 60 of 60, 17 of them about the jobs.
+  - Found and repaired there: the cleaning took away what List knows of newer builds; and the first half was killed at its memory limit when an app needs a large file from its maker's own site (a graphics driver, 400 MB). Its limit is 2 GB now.
+  - Not checked yet: x86_64, the element's build, and the list of reserved names (T527 is not on main; a stand-in was used).
+  - The whole difference goes to the coordinator now. Nothing is pushed.
