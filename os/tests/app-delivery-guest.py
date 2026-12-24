@@ -216,8 +216,9 @@ for d in /usr/share/X11/xkb /usr/share/fontconfig; do [ ! -e $d ] || take $d; do
 mkdir -p $rt/bin && cp @SPAWN@ $rt/bin/flatpak-spawn
 "$ld" --list @SPAWN@ | grep -o '/usr[^ ]*' | while read -r l; do with "$l"; done
 with /usr/libexec/glycin-loaders/2+/glycin-image-rs
-# The MIME database's three files by which the framework tells a file's kind.
-for f in globs2 subclasses aliases; do take /usr/share/mime/$f; done
+# The MIME database's files by which the framework tells a file's kind, and the
+# picture library a picture's (magic, its first bytes).
+for f in globs2 subclasses aliases magic; do take /usr/share/mime/$f; done
 cp -aL /etc/fonts $rt/etc/fonts
 take "$ld"
 # As the stock Platform's: what Flatpak writes for the app's extensions.
