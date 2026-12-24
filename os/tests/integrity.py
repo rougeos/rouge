@@ -2304,7 +2304,11 @@ s = socket.socket(socket.AF_UNIX)
 s.settimeout(10)
 s.connect(glob.glob(sys.argv[1] + "/wayland-*.control")[0])
 s.sendall(json.dumps({"cmd": "lock_state"}).encode() + bytes([10]))
-print(json.loads(s.makefile().readline())["stage"])'"""
+a = s.makefile().readline().strip()
+try:
+    print(json.loads(a)["lock"]["stage"])
+except (ValueError, KeyError, TypeError):
+    print("an answer of another form:", a[:300])'"""
     size = (280, 176)
     colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
     bar_app = "/usr/lib/rouge/apps/shell"  # the desktop's one program, the menu bar its first part (T809)
