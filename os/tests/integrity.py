@@ -5788,6 +5788,7 @@ def t_leave_service():
         "unit-by-ann": "[1-9][0-9]*", "unit-stop": "[1-9][0-9]*", "unit-other": "[1-9][0-9]*",
         "signout-fails": r'0\.\d begun; [0-4]\.\d Failed {"reason":"signOutFailed"}',
         "silent": "4", "signout-fails-on": "6",
+        "signout-frozen": r'0\.\d begun; 2[56]\.\d Failed {"reason":"signOutFailed"}', "frozen-later": "open",
         "signout-hangs": r'0\.\d begun; 4[56]\.\d Failed {"reason":"notYet"}',
         "signout-later": "closed", "signin-again": "0", "signin-during": r"0 \d+ ms", "signout-finished": "2", "gone": "0", "last-word": r"rouge-leave: uid \d+: SignOut", "big": "whole",
         "service-is": "active 0 .*",
@@ -5798,14 +5799,16 @@ def t_leave_service():
         first, last = int(a.get("leave-stopped-ms") or -1), int(a.get("folders-closed-ms") or -1)
     except ValueError:
         first = last = -1
-    good = (up and a.get("taken") == "1" and re.search(r'"signed_out":\["(ann","bob|bob","ann)"\]', closed) is not None
+    # Taken twice before that start: the one taken back, and the last.
+    good = (up and a.get("taken") == "2" and re.search(r'"signed_out":\["(ann","bob|bob","ann)"\]', closed) is not None
             and '"data_may_be_lost":false' in closed and 0 < first <= 3000 and 0 < last <= 20000)
     record("LV2", "One call to sign out or restart, for the person at the screen alone, says when it did not work",
            "Ann is at the screen, Bob signed in behind her with a line that he is copying. rouge-leave answers NotAllowed "
            "to root, a system service, Bob (four connections of his that say nothing among them) and a sandboxed app of Ann's. To Ann it names Bob and his line, and a line of "
            "the system's; says at once that a masked restart is refused, within 7 s that the login service took one back, "
-           "within 5 s that the sign-out's unit failed (and six times more in a row), and after 45 s that a sign-out with an account service that "
-           "does not move has not happened yet (and it does, once the service moves). A person may not start that unit, "
+           "within 5 s that the sign-out's unit failed (and six times more in a row), and after 45 s that a sign-out that takes 50 s "
+           "has not happened yet (and it does). With an account service that stands still altogether it says after 25 s "
+           "that the sign-out failed, and it does not happen later either. A person may not start that unit, "
            "nor its own user stop it or start another. A sign-out ends her session and keeps 100 MB just written, and a "
            "sign-in that comes during it waits and succeeds. A restart although Bob is signed in stops rouge-leave "
            "within 3 s and closes both folders within 20 s, with nothing lost", not wrong and good,

@@ -70,7 +70,7 @@ calls)
         mkfifo -m 666 /run/lv2/ask-$u; for f in out done; do install -m 666 /dev/null /run/lv2/$f-$u; done
     done
     session bob 8; session ann 9
-    echo "sessions $(loginctl list-sessions --no-legend | awk '$4 == "seat0" {print $3}' | sort | tr '\n' ' ')"
+    echo "sessions $(loginctl list-sessions --no-legend | awk '$4 == "seat0" && $3 != "root" {print $3}' | sort | tr '\n' ' ')"
     as bob "systemd-inhibit --what=shutdown --mode=block --who=Files '--why=Copying 214 photos' sleep 9999 >/dev/null 2>&1 &"
     as ann "systemd-inhibit --what=shutdown --mode=block --who=Notes '--why=Not saved' sleep 9999 >/dev/null 2>&1 &"; sleep 1
     echo "root $($c Restart true)"
@@ -84,7 +84,7 @@ calls)
 #!/bin/bash
 printf '[Application]\nname=org.example.Fake\n' > /tmp/lv2-info
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
-exec systemd-run -q --user --scope --unit=app-flatpak-org.example.Fake-1 bwrap --tmpfs / --ro-bind /usr /usr --ro-bind /etc /etc \
+exec systemd-run -q --user --scope --unit=app-flatpak-org.example.Fake-1 setpriv --ambient-caps=-all --inh-caps=-all bwrap --tmpfs / --ro-bind /usr /usr --ro-bind /etc /etc \
     --ro-bind /run /run --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev \
     --ro-bind /tmp/lv2-info /.flatpak-info "$@"
 E2
@@ -108,12 +108,17 @@ E2
     # the next ones start all the same.
     echo "signout-fails-on $(for _ in 1 2 3 4 5 6; do as ann "$c SignOut"; done | grep -c signOutFailed)"
     undrop rouge-leave-signout@.service
-    # An account service that does not move: said after 45 s, and it still happens.
+    # An account service that stands still altogether: polkit asks it about
+    # groups, so the unit is not even started. Said, and it stays so.
     systemctl kill -s STOP --kill-whom=main rouge-accounts.service
+    echo "signout-frozen $(as ann "$c SignOut")"
+    systemctl kill -s CONT --kill-whom=main rouge-accounts.service; sleep 5
+    echo "frozen-later $(mountpoint -q /home/ann && echo open || echo closed)"
+    # A sign-out that takes long: said after 45 s, and it still happens.
+    drop rouge-leave-signout@.service 'ExecStartPre=/usr/bin/sleep 50'
     echo "signout-hangs $(as ann "$c SignOut")"
-    systemctl kill -s CONT --kill-whom=main rouge-accounts.service
     for _ in $(seq 150); do mountpoint -q /home/ann || break; sleep 0.2; done
-    echo "signout-later $(mountpoint -q /home/ann && echo open || echo closed)"
+    echo "signout-later $(mountpoint -q /home/ann && echo open || echo closed)"; undrop rouge-leave-signout@.service
     PASSWORD=$pw rouge-accounts signin ann >/dev/null; echo "signin-again $?"; session ann 9
     # A sign-out that works, and a sign-in that comes while it is under way.
     as ann "head -c 100M /dev/urandom > /home/ann/user/big; sha256sum /home/ann/user/big > /home/ann/user/big.sum" >/dev/null
@@ -122,7 +127,7 @@ E2
     # the folder open, and the sign-out then closes it.
     for _ in $(seq 200); do systemctl -q is-active lv2-ann || break; sleep 0.05; done
     PASSWORD=$pw rouge-accounts signin ann >/dev/null; echo "signin-during $? $(($(date +%s%3N) - t0)) ms"
-    # The one that hung, in the end, and this one.
+    # The one that took long, in the end, and this one.
     finished() { journalctl -b -o cat --no-pager -u rouge-leave-signout@ann.service | grep -c '^Finished '; }
     for _ in $(seq 50); do [ "$(finished)" = 2 ] && break; sleep 0.1; done; echo "signout-finished $(finished)"
     old() { loginctl list-sessions --no-legend | awk '$3 == "ann" && $4 == "seat0"' | wc -l; }

@@ -30,7 +30,7 @@ After "begun", when all goes well, nothing more comes: the caller ends with its 
 
 | `reason` | Meaning | When |
 | --- | --- | --- |
-| `signOutFailed` | The sign-out ended with an error. | At once |
+| `signOutFailed` | The sign-out ended with an error, or could not be started. | At once; after 25 s if the account service stands still altogether |
 | `stillSignedIn` | It ended well, and the caller is still there. | After 1 s |
 | `takenBack` | The login service took the restart back. | Within a second of it, about 5 s after "begun" |
 | `notYet` | It has not happened, and still may. | After 45 s for a sign-out, 10 s for a restart |
