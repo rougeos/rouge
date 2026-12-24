@@ -1,12 +1,11 @@
 ---
 id: T1233
 title: Store — Keep a deferred network lookup tied to the page that requested it
-status: in-progress
+status: done
 owner: Store inventory agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:56Z
-blocked: Waiting for both shared Linux runs and landing after T1222. The current run on 02425fd8d does not contain this change.
+updated: 2026-12-24T08:14Z
 parent: T508
 ---
 
@@ -37,3 +36,10 @@ Use the real controllers with generated service replies and no external catalog 
 - 2026-12-24T04:54Z blocked: Waiting for both shared Linux runs and landing after T1222. The current run on 02425fd8d does not contain this change.
 - 2026-12-24T04:55Z 36526bccb read and taken into the next tree.
 - 2026-12-24T04:56Z Kit accepted the correction in 3becc92a1. All Apps files on the next shared branch match 36526bccb, including the four preceding changes.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:14Z done
+
+## Result
+
+Changing pages retires an obsolete Store lookup. A deliberate retry on the current page still works.

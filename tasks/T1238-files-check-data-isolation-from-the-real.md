@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:51Z
+updated: 2026-12-24T08:15Z
 blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.
 parent: T891
 ---
@@ -58,3 +58,8 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T07:33Z blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.
 - 2026-12-24T07:35Z The installed test waits for activation to finish. On a separate test PC, the earlier desktop refused two launches when the caller exited immediately. Kit T1315 is following that launch path. The passing seven steps do not cover callers that exit early.
 - 2026-12-24T07:51Z The initial T1313 driver awaits a free virtual machine for its own first trial. At 07:51 UTC, 21 minutes after handoff was agreed, there is no matching run and tested driver pair from OS yet. In the meantime I checked the Store restart and the combined app controllers.
+- 2026-12-24T08:05Z At 08:05 UTC the new driver had been waiting 27 minutes for a VM. I asked OS once for the current constraint and the expected run. No guest started here.
+- 2026-12-24T08:06Z OS clarified that the VM was already free around 07:50. The new driver is in its own trial with run 51523003288. The 27 minutes between log entries included preparation and the start of the trial, so they cannot all be attributed to VM contention.
+- 2026-12-24T08:06Z The driver reached the test guest but its repository disk was incomplete. OS corrected the transfer and is retrying on 51523003288. I requested the next available VM slot after that trial.
+- 2026-12-24T08:15Z The first arm64 trial in OS T1313 found a short app disk copy before the comparison. OS corrected its copy step and is testing again. The verified image and repository from run 51523003288 can be reused for the independent Apps check.
+  - The retry has occupied the shared VM for over eight minutes. I requested the next slot and continued checking T1320, T1327, T1329 and T1330.

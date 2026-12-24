@@ -5,7 +5,7 @@ status: in-progress
 owner: t1287-player-start
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T07:10Z
+updated: 2026-12-24T08:19Z
 ---
 
 ## Goal
@@ -34,3 +34,8 @@ It may be the check, whose stand-in players use up the two processors. It may al
   - No read of a player ran into its 2 s bound.
   - Only 3 players speaking: 0 of 30 red, at most 0.35 s.
   - Repair: ask for the owners together.
+- 2026-12-24T07:50Z Read by the coordinator at 31aeca1d1: the cause (33 answers one after another, each behind the signals that wait) and the repair (asked for together, in the list's order) are right, and the limits stay as they were. It goes into the ninth build when the remaining jobs have been read.
+- 2026-12-24T08:04Z Repair pushed (owners asked for together) with a case that holds each owner answer back 0.2 s.
+  - gh-51533366536, 2 processors: old helper 86 of 100 starts ok, new 200 of 200. The new case is red with the old helper, 3 of 3 runs.
+  - One rest-0-wakeups red in 19 full runs has another cause: the long-running helper is still behind after the flood (gh-51540790213: a new player shown 8 s after 60 s of flood on 2 processors, 0.11 s on 4). The check now waits for the helper to be through it; final runs started.
+- 2026-12-24T08:19Z Merged into the ninth build (kit/joint-i0, 424c7cddf). It lands when the last four jobs and the build's runs are read.

@@ -1,11 +1,11 @@
 ---
 id: T1323
 title: Apps — Check existing launch and confirmation paths with the new Kit rules
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:55Z
+updated: 2026-12-24T07:57Z
 parent: T118
 ---
 
@@ -17,8 +17,8 @@ Start with Files, then check the other apps. Include relevant previews without c
 
 ## Done when
 
-- [ ] Check the current T949, T1198 and T1230 requirements against the shipped and pending handlers. Identify anything still missing with the smallest example, expected effect and the task that should own it.
-- [ ] Compare the launch files generated for the app manifests on main with the proposed Kit T1315 change. Report any app action, stale guidance or integration gap. Keep the installed launch proof with the system and desktop tasks.
+- [x] Check the current T949, T1198 and T1230 requirements against the shipped and pending handlers. Identify anything still missing with the smallest example, expected effect and the task that should own it.
+- [x] Compare the launch files generated for the app manifests on main with the proposed Kit T1315 change. Report any app action, stale guidance or integration gap. Keep the installed launch proof with the system and desktop tasks.
 
 ## Log
 
@@ -32,3 +32,14 @@ Start with Files, then check the other apps. Include relevant previews without c
 - 2026-12-24T07:55Z OS accepted T1325 for the first desktop pin with T1315. The image test will exercise both an immediately exiting caller and a direct bus request. No change needed for the eighth group.
 - 2026-12-24T07:55Z Main contains T1235 at 45ee72ce7 and T1266 at a59edc9e3. The eight reviewed files still match the original signed work. The live table accepts folders only. The separate desktop chooser calls mayConfirm before checking or pinning and keeps Cancel immediate. The delayed file command takes the original press before layout.
   - All 18 registrations and 387 sampled source paths still match T1269. Comparing 17 draft manifests gave 14 desktop entries with only the bus key changed and three without an ID. The Open With design is a Kit prototype.
+- 2026-12-24T07:56Z checked: Check the current T949, T1198 and T1230 requirements against the shipped and pending handlers. Identify anything still missing with the smallest example, expected effect and the task that should own it.
+- 2026-12-24T07:56Z checked: Compare the launch files generated for the app manifests on main with the proposed Kit T1315 change. Report any app action, stale guidance or integration gap. Keep the installed launch proof with the system and desktop tasks.
+- 2026-12-24T07:56Z Repeated the isolated comparison twice with identical output. See build/t1323/README.md and bash build/t1323/replay. The OS entry check and Files element need coordination before the proposed entry ships. The old launch description in the OS app guide and the checklist in Kit’s app lifetime proposal also need updating.
+  - T659 and T948 must bind each Window key, onShown and synchronous confirmation to the same chooser. Keep folder navigation and cancellation immediate. T644 and T650 should preserve the original Open press through a delay and use a fresh input for a later viewer choice.
+  - The ordinary quit allowance starts at the Kit call. It cannot send an action deferred until after quit. Actual launchers, portal routing, focus and hardware timing remain separate checks.
+- 2026-12-24T07:57Z My expanded comparison matched the recorded output for all 17 app drafts, both launch files and both groups of handlers. Sent Kit the stale checklist and CLI explanation. Confirming a chooser and opening a document still need real window integration.
+- 2026-12-24T07:57Z done
+
+## Result
+
+All five current app manifests and 18 preview registrations reviewed. Only the launcher key changed in generated entries. OS accepted both compatibility checks in T1325. Keep T1235 and T1266 when connecting the live windows. No app source change needed.

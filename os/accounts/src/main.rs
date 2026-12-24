@@ -46,6 +46,8 @@ mod subid;
 mod sys;
 #[cfg(not(feature = "homed"))]
 mod userdb;
+#[cfg(not(feature = "homed"))]
+mod volume;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
