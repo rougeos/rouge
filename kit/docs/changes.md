@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. `apps.running` counts every app's units** (T1371): one named with a launcher before the id
+  (`app-shell-ID-12.scope`) or with a random part that is no number was in no total.
+
 - **New. Apps' icons that are there the first time they are shown** (T972;
   [proposals/app-icons.md](proposals/app-icons.md), section 7). `readAppIconsAhead(icons, side)` in
   `@rouge-kit/components` has the icons of many apps read while no icon that is shown is waited for, up to the
