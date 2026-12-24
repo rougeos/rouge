@@ -102,10 +102,11 @@ def ask(w, verdict):
         w.app.inspect.idle(5)
         seen = read(name)
         children = seen["children"]
-        levels = [c for c in children if c["role"] in ("AXGroup", "AXScrollArea")]
+        header = seen.get("header")  # its role and its first column's name, which is the group's too
+        levels = [c for c in children if c["role"] in ("AXGroup", "AXScrollArea") and [c["role"], c["name"]] != header]
         rows = [c for c in children if c["name"] in ROWS]
         icons = [c for c in rows if c.get("first", [""])[0] == "AXImage"]
-        is_counted = kind == "list" or (seen["rows"] == ROWS and seen.get("header") == (["AXGroup", "Name"] if kind == "table" else None))
+        is_counted = kind == "list" or (seen["rows"] == ROWS and header == (["AXGroup", "Name"] if kind == "table" else None))
         verdict(f"{kind}.rows", seen["role"] == role and [c["name"] for c in rows] == ROWS and is_counted and not levels and not icons and seen.get("columns") == columns, seen)
 
         # The press above selected a row in the middle, so there is one above it.
