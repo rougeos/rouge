@@ -4,6 +4,10 @@
 import ctypes, json, os, subprocess, sys, threading, time
 
 libc = ctypes.CDLL(None, use_errno=True)
+libc.mmap.restype = ctypes.c_void_p
+libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+libc.mincore.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p]
+libc.munmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
 libc.sync_file_range.argtypes = [ctypes.c_int, ctypes.c_int64, ctypes.c_int64, ctypes.c_uint]
 KIND, FOLDER, LOOP, DISK, IMAGE = sys.argv[1:6]
 MIB = 1 << 20
@@ -31,8 +35,16 @@ def on_disk():
 
 
 def resident():
-    r = subprocess.run(["fincore", "-b", "-n", "-o", "RES", IMAGE], capture_output=True, text=True)
-    return int(r.stdout.split()[0])
+    """Bytes of the image that are in the outer cache (mincore)."""
+    with open(IMAGE, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        # A private mapping, never read or written: only asked about.
+        at = libc.mmap(None, size, 1, 2, f.fileno(), 0)
+        assert at != ctypes.c_void_p(-1).value, "mmap"
+        vec = (ctypes.c_ubyte * ((size + 4095) // 4096))()
+        assert not libc.mincore(at, size, vec), "mincore"
+        libc.munmap(at, size)
+    return (len(vec) - bytes(vec).count(0)) * 4096
 
 
 def dirty():
