@@ -3830,8 +3830,8 @@ def seen_through(renderer, ctl, sh, a, probe):
         assert r == f"configured {width} {H}", r
 
     def material(name, x=0):
-        sh(f"material layer:{name} rects {x} 0 {W - x} {H} 0")
-        sh(f"material layer:{name} commit")
+        r = sh(f"material layer:{name} rects {x} 0 {W - x} {H} 0"), sh(f"material layer:{name} commit")
+        assert r == ("ok", "ok"), r
 
     def glass(name, layer="overlay", x=0):
         sheet(name, layer, "80ffffff")
@@ -3839,7 +3839,9 @@ def seen_through(renderer, ctl, sh, a, probe):
 
     def gone(*names):
         for n in names:
-            sh(f"layer-destroy {n}")
+            # (Its material object first: the probe keeps them by the name.)
+            r = sh(f"material layer:{n} destroy"), sh(f"layer-destroy {n}")
+            assert r == ("ok", "ok"), r
 
     def told(what, every):
         time.sleep(0.3)
@@ -3856,6 +3858,8 @@ def seen_through(renderer, ctl, sh, a, probe):
         return pixel(png_rgba(said(ask(ctl, {"cmd": "picture"}, timeout=30))["png"])[2], x, y)
 
     said(ask(ctl, {"cmd": "test_draw_time", "ms": 0}))
+    # (The pointer starts in the middle, where the pictures are read.)
+    said(ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1}))
     windows = lambda: said(ask(ctl, {"cmd": "windows"}))["windows"]
     assert wait_for(lambda: len(windows()) == 1, 5), windows()
     w, = windows()
