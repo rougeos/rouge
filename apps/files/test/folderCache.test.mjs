@@ -132,6 +132,39 @@ test("a reader waiting through a retry receives the same error", async t => {
   assert.equal(waiting.mock.callCount(), 1);
 });
 
+test("a fresh visit after a folder returns rechecks an earlier missing result", async t => {
+  const { root, cache } = await fixture(t);
+  const missing = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const directory = cache.directory.bind(cache);
+  t.mock.method(cache, "directory", async path => {
+    try {
+      return await directory(path);
+    } catch (error) {
+      missing.resolve(error.code);
+      await release.promise;
+      throw error;
+    }
+  });
+  // A read during the gap between rename and recreation finishes late.
+  const earlier = cache.preload("a");
+  const pin = new AbortController();
+  try {
+    assert.equal(await missing.promise, "ENOENT");
+    const folder = join(root, "a");
+    await mkdir(folder);
+    await writeFile(join(folder, "new"), "");
+    const visit = cache.prepareRequest([folder], pin.signal);
+    release.resolve();
+    await earlier;
+    assert.equal(await visit, "a");
+    assert.equal(cache.get("a").entries[0].name, "new");
+  } finally {
+    release.resolve();
+    pin.abort();
+  }
+});
+
 function disableWatches(t) {
   t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
   syncBuiltinESMExports();
