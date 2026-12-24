@@ -405,9 +405,11 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         Some(InputAnswer { n: i.get("n")?.as_u64()?, received: f("received"), handled: f("handled"), committing: f("committing"), sent: f("sent") })
     });
-    let list = list.ok_or("no ops")?;
+    // Kept whole until all of it is read: freed op by op, the elements made here would lie scattered
+    // in the holes, and a window of 3,000 of them is then slower to draw.
+    let mut list = list.ok_or("no ops")?;
     let mut ops = Vec::with_capacity(list.len());
-    for SentOp { parts, records } in list {
+    for SentOp { parts, records } in &mut list {
         let a = &parts[..];
         let tag = a.first().and_then(Value::as_str).ok_or("op without tag")?;
         ops.push(match tag {
@@ -448,7 +450,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "rd" => {
-                let mut records = records.ok_or("rd: records must be an array")?;
+                let mut records = records.take().ok_or("rd: records must be an array")?;
                 let drawings = styles.expand_records(&mut records);
                 Op::Records { id: id_at(a, 1)?, start: u64_at(a, 2) as usize, delete: u64_at(a, 3) as usize, records, drawings }
             }
