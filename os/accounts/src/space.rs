@@ -4090,39 +4090,57 @@ mod root {
     }
 
     // The same as the person meets it: the 5 s pass waits for such a commit
-    // with the space lock held, and an account is made and signed in to.
+    // with the space lock held, and an account is made and signed in to. In
+    // most rounds btrfs hears every commit a pass beside them asks for, so
+    // they are repeated until it has missed one.
     #[test]
     #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
     fn a_creation_and_a_sign_in_beside_a_commit_that_was_not_heard() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
         let _t = Torn(setup("commit-signin", "6G"));
         let d = File::open(folder::IMAGES).unwrap();
         let (tx, rx) = std::sync::mpsc::channel::<()>();
-        let lost = std::thread::scope(|s| {
+        // The passes that had to ask again beside a creation or a sign-in.
+        let (at_work, lost) = (AtomicBool::new(false), AtomicUsize::new(0));
+        let rounds = std::thread::scope(|s| {
             // Ends when `tx` is dropped, by a failed assertion too.
-            let passes = s.spawn(move || {
-                let mut lost = 0;
+            let passes = s.spawn(|| {
+                let rx = rx;
                 while rx.recv_timeout(Duration::from_millis(100)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
                     busy_committing(&d);
+                    let began_beside = at_work.load(SeqCst);
                     // The space lock is held over all of it.
-                    lost += asked_again(rebalance).1;
+                    let again = asked_again(rebalance).1;
+                    if began_beside || at_work.load(SeqCst) {
+                        lost.fetch_add(again, SeqCst);
+                    }
                 }
-                lost
             });
             std::thread::sleep(Duration::from_secs(1));
-            let t0 = Instant::now();
-            let vk = create("ann", 1 << 30);
-            let made = t0.elapsed();
-            sign_in("ann", &vk).unwrap();
-            let all = t0.elapsed();
+            let (start, mut rounds) = (Instant::now(), 0);
+            while rounds < 10 && start.elapsed() < Duration::from_secs(60) && lost.load(SeqCst) == 0 {
+                let user = format!("ann{rounds}");
+                rounds += 1;
+                at_work.store(true, SeqCst);
+                let t0 = Instant::now();
+                let vk = create(&user, 1 << 30);
+                let made = t0.elapsed();
+                sign_in(&user, &vk).unwrap();
+                let all = t0.elapsed();
+                at_work.store(false, SeqCst);
+                eprintln!("round {rounds}: made in {made:?}, signed in after {all:?}");
+                // One commit that is not heard takes longer than this by itself.
+                assert!(all < Duration::from_secs(30), "round {rounds}: made in {made:?}, signed in after {all:?}");
+                plain(&sign_out(&user));
+                disk().remove(&user).unwrap();
+            }
             drop(tx);
-            let lost = passes.join().unwrap();
-            eprintln!("made in {made:?}, signed in after {all:?}; the passes beside it asked {lost} times again");
-            // One commit that is not heard takes longer than this by itself.
-            assert!(all < Duration::from_secs(30), "made in {made:?}, signed in after {all:?}");
-            lost
+            passes.join().unwrap();
+            rounds
         });
-        assert!(lost > 0, "no pass had to ask again: this test shows nothing");
-        plain(&sign_out("ann"));
+        let lost = lost.load(SeqCst);
+        eprintln!("{rounds} rounds; the passes beside them asked {lost} times again");
+        assert!(lost > 0, "no pass beside {rounds} creations and sign-ins had to ask again: this test shows nothing");
     }
 
     // D155, the new Part C in miniature: the partition full (data and
