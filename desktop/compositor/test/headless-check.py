@@ -1052,6 +1052,23 @@ def behind(renderer, target, work):
         wait_for(look, 2)
         return got[0]
 
+    def sockets():
+        d, n = f"/proc/{comp.pid}/fd", 0
+        for f in os.listdir(d):
+            try:
+                n += os.readlink(os.path.join(d, f)).startswith("socket:")
+            except FileNotFoundError:
+                pass  # closed since it was listed
+        return n
+
+    def settle():
+        """Waits, with nothing asked of the compositor, until it has closed
+        the connections of the requests above: closing them wakes it, and it
+        sends what it holds at every turn. (One more than at rest: its own
+        second handle on the client it waits to send to.)"""
+        if not wait_for(lambda: sockets() <= rest + 1, 5):
+            raise RuntimeError(f"{sockets()} sockets, {rest} at rest")
+
     def stop_it(pr):
         pr.p.send_signal(signal.SIGSTOP)
 
@@ -1072,6 +1089,8 @@ def behind(renderer, target, work):
         pb = (wa["x"] + 600, wb["y"] + 100)
         desk = (SIZE[0] - 3, SIZE[1] - 3)
         move(pa(100, 100))
+        time.sleep(1.5)
+        rest = sockets()
 
         was = until(a, lambda h: h["presses"] == 1)
         for k in range(3):
@@ -1085,6 +1104,7 @@ def behind(renderer, target, work):
         button(pa(321, 222))
         for _ in range(20):
             do("test_key", code=30)
+        settle()
         go_on(a)
         now = until(a, lambda h: h["presses"] == was["presses"] + 1 and h["keys"] == was["keys"] + 20)
         check(now["keys"] == was["keys"] + 20, f"{renderer}: the 20 keys after that press come with nothing else happening: {now['keys'] - was['keys']:.0f}")
@@ -1124,6 +1144,7 @@ def behind(renderer, target, work):
         stop_it(a)
         for _ in range(600):
             do("test_key", code=30)
+        settle()
         go_on(a)
         now = until(a, lambda h: h["keys"] >= was["keys"] + 600)
         check(now["keys"] == was["keys"] + 600, f"{renderer}: 600 keys typed while it did not read all come: {now['keys'] - was['keys']:.0f}")
@@ -1174,6 +1195,7 @@ def behind(renderer, target, work):
         # (Over b's own part: 800 wide, and a stands over its middle.)
         flood(pb, (pb[0] - 77, pb[1] + 33))
         button((pb[0] - 77, pb[1] + 33), "release")
+        settle()
         go_on(b)
         want = (pb[0] - 77 - wb["x"], pb[1] + 33 - wb["y"])
         now = until(b, lambda h: h["drops"] > was["drops"])
@@ -1194,15 +1216,9 @@ def behind(renderer, target, work):
         check(window(ctl, "behind.a") is not None and a("pointer").startswith("enter "),
               f"{renderer}: with four pointers, scrolled faster than it reads, it is not cut off")
 
-        def sockets():
-            d = f"/proc/{comp.pid}/fd"
-            return sum(os.readlink(os.path.join(d, f)).startswith("socket:") for f in os.listdir(d) if os.path.islink(os.path.join(d, f)))
-
         # One that never reads is still cut off.
         move(pa(100, 100))
         button(pa(100, 100))
-        time.sleep(0.5)
-        connected = sockets()
         stop_it(a)
         for _ in range(4000):
             do("test_key", code=30)
@@ -1210,8 +1226,8 @@ def behind(renderer, target, work):
         other.sync()
         other.close()
         check(wait_for(lambda: window(ctl, "behind.a") is None, 3), f"{renderer}: a client that never reads is cut off")
-        check(wait_for(lambda: sockets() == connected - 1, 3),
-              f"{renderer}: nothing of ours keeps its connection open: {sockets()} sockets, {connected} with it")
+        check(wait_for(lambda: sockets() == rest - 1, 5),
+              f"{renderer}: nothing of ours keeps its connection open: {sockets()} sockets, {rest} at rest with it")
     finally:
         for pr in (a, b):
             pr.p.send_signal(signal.SIGCONT)
