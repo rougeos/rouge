@@ -194,7 +194,7 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
         res = tokio::time::timeout(CLAIM_TIMEOUT, transport.has_ambient_light()) => match res {
             Ok(Ok(v)) => v,
             Ok(Err(_)) | Err(_) => {
-                if tx.send(SensorEvent::Present(false)).await.is_err() {
+                if tx.send(SensorEvent::Unavailable).await.is_err() {
                     return OwnerOutcome::Done;
                 }
                 return OwnerOutcome::WaitForReappear;
@@ -227,19 +227,19 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
                     }
                     Some(ProxySignal::PropertiesChanged { .. }) => {}
                     Some(ProxySignal::ServiceLost) => {
-                        if tx.send(SensorEvent::Present(false)).await.is_err() {
+                        if tx.send(SensorEvent::Unavailable).await.is_err() {
                             return OwnerOutcome::Done;
                         }
                         return OwnerOutcome::WaitForReappear;
                     }
                     Some(ProxySignal::ServiceAppeared) => {
-                        if tx.send(SensorEvent::Present(false)).await.is_err() {
+                        if tx.send(SensorEvent::Unavailable).await.is_err() {
                             return OwnerOutcome::Done;
                         }
                         return OwnerOutcome::Reappeared;
                     }
                     None => {
-                        let _ = tx.send(SensorEvent::Present(false)).await;
+                        let _ = tx.send(SensorEvent::Unavailable).await;
                         return OwnerOutcome::Done;
                     }
                 }
@@ -372,19 +372,19 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
                         }
                     }
                     Some(ProxySignal::ServiceLost) => {
-                        if tx.send(SensorEvent::Present(false)).await.is_err() {
+                        if tx.send(SensorEvent::Unavailable).await.is_err() {
                             return OwnerOutcome::Done;
                         }
                         return OwnerOutcome::WaitForReappear;
                     }
                     Some(ProxySignal::ServiceAppeared) => {
-                        if tx.send(SensorEvent::Present(false)).await.is_err() {
+                        if tx.send(SensorEvent::Unavailable).await.is_err() {
                             return OwnerOutcome::Done;
                         }
                         return OwnerOutcome::Reappeared;
                     }
                     None => {
-                        let _ = tx.send(SensorEvent::Present(false)).await;
+                        let _ = tx.send(SensorEvent::Unavailable).await;
                         return OwnerOutcome::Done;
                     }
                 }
@@ -634,7 +634,7 @@ pub fn spawn_sensor_task(
                 run_sensor_with_transport(transport, auto_claim_rx, tx, shutdown_rx).await
             }
             Err(_) => {
-                let _ = tx.send(SensorEvent::Present(false)).await;
+                let _ = tx.send(SensorEvent::Unavailable).await;
             }
         }
     });

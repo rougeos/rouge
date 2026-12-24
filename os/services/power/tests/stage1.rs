@@ -2535,11 +2535,11 @@ async fn point_17_duplicate_name_owner_changed_is_noop_and_restart_reclaims() {
     );
     assert_eq!(claims1.load(Ordering::SeqCst), 1);
 
-    // Kill owner1 -> emits Present(false), stays alive.
+    // Kill owner1 -> emits Unavailable, stays alive.
     drop(owner1);
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), live_rx.recv()).await.unwrap(),
-        Some(SensorEvent::Present(false))
+        Some(SensorEvent::Unavailable)
     );
 
     // New owner2 appears -> probes HasAmbientLight, re-claims ONCE, and streams readings!
@@ -2688,7 +2688,23 @@ async fn auto_brightness_false_reads_has_ambient_light_without_claiming_and_trac
     );
     assert_eq!(stats.has_als_calls.load(Ordering::SeqCst), 1);
 
-    // (c) Sensor disappears via HasAmbientLight = false -> Some(false) & auto_capable == false!
+    // (c) ServiceLost (SensorProxy restart) MUST keep auto_brightness_capable == Some(true)
+    //     so an open Settings page never flickers during a daemon restart, while
+    //     sensor_state stays Unavailable!
+    sig_tx.send(ProxySignal::ServiceLost).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    assert_eq!(
+        state_rx.borrow().auto_brightness_capable,
+        Some(true),
+        "ServiceLost after HasAmbientLight == true must hold auto_brightness_capable == Some(true)"
+    );
+    assert!(state_rx.borrow().display.auto_capable);
+    assert_eq!(state_rx.borrow().display.sensor_state, SensorState::Unavailable);
+    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 0);
+
+    // (d) ServiceAppeared + explicit HasAmbientLight = false -> auto_brightness_capable == Some(false)!
+    sig_tx.send(ProxySignal::ServiceAppeared).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(40)).await;
     sig_tx
         .send(ProxySignal::PropertiesChanged {
             has_ambient_light: Some(false),
@@ -2711,44 +2727,43 @@ async fn auto_brightness_false_reads_has_ambient_light_without_claiming_and_trac
     assert!(!state_rx.borrow().keyboard.auto_capable);
     assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 0);
 
-    // Sensor reappears via HasAmbientLight = true, then drops via ServiceLost -> tracks both!
-    sig_tx
-        .send(ProxySignal::PropertiesChanged {
-            has_ambient_light: Some(true),
-            unit: None,
-            level: None,
-        })
-        .await
-        .unwrap();
-    tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            if state_rx.borrow_and_update().auto_brightness_capable == Some(true) {
-                break;
-            }
-            state_rx.changed().await.unwrap();
-        }
-    })
-    .await
-    .unwrap();
-    sig_tx.send(ProxySignal::ServiceLost).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            if state_rx.borrow_and_update().auto_brightness_capable == Some(false) {
-                break;
-            }
-            state_rx.changed().await.unwrap();
-        }
-    })
-    .await
-    .expect("auto_brightness_capable must become Some(false) on ServiceLost");
-    assert!(!state_rx.borrow().display.auto_capable);
-    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 0);
+    // (e) Starting with sensor absent (initial probe Unavailable) -> auto_brightness_capable == Some(false)!
+    let mut absent_eng = j313_engine(true, false);
+    assert_eq!(absent_eng.snapshot().auto_brightness_capable, None);
+    let _ = absent_eng.on_als_unavailable(100);
+    assert_eq!(absent_eng.snapshot().auto_brightness_capable, Some(false));
+    assert!(!absent_eng.snapshot().display.auto_capable);
 
     let _ = stop_tx.send(());
     let _ = shut_tx.send(true);
     let _ = loop_task.await;
     let _ = sensor_task.await;
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn varlink_idl_file_matches_service_interface() {
+    let idl_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("com.rougeos.Power.varlink");
+    let idl = fs::read_to_string(&idl_path).expect("com.rougeos.Power.varlink must exist");
+    for required in [
+        "interface com.rougeos.Power",
+        "method GetState(",
+        "method SetBrightness(",
+        "method StepBrightness(",
+        "method SetPreferences(",
+        "method Subscribe(",
+        "auto_brightness_capable: ?bool",
+        "error NotAllowed ()",
+        "error BadRequest ()",
+        "error InvalidParameter ()",
+        "error TooManySubscribers ()",
+        "error Failed ()",
+    ] {
+        assert!(
+            idl.contains(required),
+            "com.rougeos.Power.varlink missing required entry: {required}"
+        );
+    }
 }
 
 // =========================================================================

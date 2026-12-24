@@ -908,7 +908,14 @@ impl PowerEngine {
     pub fn on_als_present(&mut self, present: bool, now_ms: u64) -> Vec<BrightnessWrite> {
         self.sensor_present = Some(present);
         if !present {
-            return self.on_als_unavailable(now_ms);
+            self.awaiting_initial_als = false;
+            self.sensor_state = SensorState::Unavailable;
+            self.smoothed_mlux = None;
+            self.kbd_bright_suppressed = false;
+            self.disp.clear_als_tracking();
+            self.kbd.clear_als_tracking();
+            self.apply_als_fallback(now_ms);
+            return self.flush_writes(now_ms);
         }
         Vec::new()
     }
@@ -942,10 +949,15 @@ impl PowerEngine {
         self.flush_writes(now_ms)
     }
 
-    /// No ambient light sensor present (`HasAmbientLight == false` or proxy lost).
+    /// Ambient light sensor service unavailable (absent at startup or lost
+    /// during restart). Keeps any previously known `sensor_present` answer so
+    /// an open Settings page does not flicker across a `SensorProxy` restart;
+    /// if `SensorProxy` never answered at startup, records `Some(false)`.
     pub fn on_als_unavailable(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
         self.awaiting_initial_als = false;
-        self.sensor_present = Some(false);
+        if self.sensor_present.is_none() {
+            self.sensor_present = Some(false);
+        }
         self.sensor_state = SensorState::Unavailable;
         self.smoothed_mlux = None;
         self.kbd_bright_suppressed = false;
