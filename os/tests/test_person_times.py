@@ -24,6 +24,8 @@ KERNEL = "[    0.000000] Linux version 7.4.0 (rouge@buildbox) (gcc (GCC) 16.2.0)
 CPU = "[    0.123000] smpboot: CPU0: AMD EPYC 7763 64-Core Processor (family: 0x19, model: 0x1, stepping: 0x1)\r\n"
 LOGIN = "rouge login: root (automatic login)\r\n"
 PRODUCT_LOGIN = "rouge login: "
+AREA = "[    6.258819] machine-area[597]: rouge-machine-area: first boot: creating the machine area (128M, LUKS2, btrfs)\r\n"
+ACCOUNT = "[   12.025104] rouge-dev[798]: rouge-dev: test account dev made\r\n"
 DOWN = "[   22.110824] reboot: Restarting system\r\n"
 OFF = "[   14.502901] reboot: Power down\r\n"
 
@@ -134,6 +136,50 @@ class Console(Fresh):
         self.assertIn("1 the check is made to hang", "\n".join(lines))
 
 
+class FirstStarts(Fresh):
+    def started(self, *made, after=20, m=None, at=0):
+        """A boot that says `made` and reaches its login `after` s past the
+        kernel's first line."""
+        m = m or self.machine()
+        self.say(m, at + 1, FIRMWARE)
+        self.say(m, at + 9, KERNEL, CPU)
+        self.say(m, at + 9, *made)
+        self.say(m, at + 9 + after, LOGIN)
+        return m
+
+    def test_the_start_that_makes_the_area_and_the_account_is_a_first_start(self):
+        self.started(AREA, ACCOUNT)
+        self.assertEqual(self.times()[1], (P.FIRST_START, 20))
+        bad, lines, _ = P.judge()
+        self.assertEqual(bad, [])
+        self.assertIn(P.FIRST_START, "\n".join(lines))
+
+    def test_the_same_time_in_any_other_start_is_red(self):
+        for made in ((), (AREA,), (ACCOUNT,)):
+            with self.subTest(made=made):
+                self.drop()
+                self.started(*made)
+                self.assertEqual(self.times()[1], (P.OUR_START, 20))
+                self.assertIn("start, from the kernel's first line of X: 20.0 s, over its limit of 15 s", P.judge()[0][0])
+
+    def test_the_next_boot_of_the_same_machine_is_not_a_first_start(self):
+        m = self.started(AREA, ACCOUNT)
+        m.ordered("restart", 40)
+        self.say(m, 41, DOWN)
+        self.started(m=m, at=41)
+        self.assertEqual([op for op, _ in self.times()].count(P.FIRST_START), 1)
+        self.assertIn((P.OUR_START, 20), self.times())
+
+    def test_an_account_made_after_the_login_does_not_make_a_first_start(self):
+        m = self.started(AREA)
+        self.say(m, 60, ACCOUNT)
+        self.assertEqual(self.times()[1][0], P.OUR_START)
+
+    def test_a_first_start_has_a_limit_too(self):
+        self.started(AREA, ACCOUNT, after=29)
+        self.assertIn("first start", " ".join(P.judge()[0]))
+
+
 class Hangs(Fresh):
     def test_a_shut_down_that_hangs(self):
         m = self.booted()
@@ -211,7 +257,7 @@ class Judged(Fresh):
             with self.subTest(kind):
                 self.assertTrue(why)
                 if limit > 10:
-                    self.assertIn(kind, (P.START, P.OUR_START, P.RESTART))
+                    self.assertIn(kind, (P.START, P.OUR_START, P.FIRST_START, P.RESTART))
                 self.drop()
                 m = self.machine()
                 m.add(kind, limit - 0.1)

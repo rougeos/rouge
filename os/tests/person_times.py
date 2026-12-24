@@ -30,6 +30,9 @@ import request_times
 # without its reason.
 START = "start"
 OUR_START = "start, from the kernel's first line"
+# A disk's first start, the one that makes the test account too: work a person
+# has once, or never. The machine says it is one (MADE below), no test does.
+FIRST_START = "first start, from the kernel's first line"
 RESTART = "restart"
 SHUTDOWN = "shut-down"
 SIGNIN = "sign-in to the desktop"
@@ -37,6 +40,7 @@ SIGNOUT = "sign-out of the desktop"
 LIMITS = {
     (START, ""): (30, "power on to the login, 18.5 s in 8 boots; 6 to 9 s of it is the test machine's firmware"),
     (OUR_START, ""): (15, "about 9.7 s; above 10 s because a first start makes the machine area, on a slow runner"),
+    (FIRST_START, ""): (28, "15.8 s in the middle and 18.4 s at the slowest of 9; one and a half times that, as the others"),
     (RESTART, ""): (35, "26 s with a program that ignores the order; above 10 s as a shut-down and a start"),
     (SHUTDOWN, ""): (10, "6.6 s in 96; 3 took more than 3 s"),
     (SIGNIN, ""): (10, "not measured before this file"),
@@ -52,6 +56,11 @@ FIRMWARE = re.compile(r"BdsDxe: loading Boot")
 KERNEL = re.compile(r"Linux version \d")
 PROMPT = re.compile(r"\S login: ")
 SHELL = re.compile(r"\(automatic login\)|login: root")
+# What a first start says it made, both before its login prompt: the machine
+# area with its keys and folders, and the test account. A start that says only
+# the first is judged as any other.
+MADE = (re.compile(r"rouge-machine-area: first boot: creating the machine area"),
+        re.compile(r"rouge-dev: test account \S+ made"))
 DOWN = re.compile(r"reboot: (Power down|Restarting system)")
 CPU = re.compile(r"smpboot: CPU0: (.+?) \(family")
 # An order given to the shell by a test, on a line of its own; or, for one
@@ -77,6 +86,7 @@ class Machine:
         """A new boot. Only the first one has a moment of power on."""
         self.boots += 1
         self.power_on, self.kernel = power_on, None
+        self.made = set()
         self.prompt = self.shell = False
         self.cut, self.why_slow = None, None
         if power_on is not None:
@@ -114,6 +124,8 @@ class Machine:
             self.begin()  # a reset, with no word of it before
         if self.kernel is None and not self.prompt and KERNEL.search(line):
             self.kernel = now
+        if not self.prompt:
+            self.made.update(m for m in MADE if m.search(line))
         if not self.prompt and PROMPT.search(line):
             self.prompt = True
             self.logged_in(now)
@@ -128,7 +140,8 @@ class Machine:
         if self.power_on is not None:
             self.add(START, now - self.power_on, self.why_slow)
         if self.kernel is not None:
-            self.add(OUR_START, now - self.kernel, self.why_slow)
+            first = len(self.made) == len(MADE)
+            self.add(FIRST_START if first else OUR_START, now - self.kernel, self.why_slow)
         if self.order and self.order["kind"] == "restart":
             self.add(RESTART, now - self.order["t"])
             self.order = None
@@ -178,7 +191,7 @@ def slow(v, why):
     m = v.person
     m.why_slow = why
     for r in RECORDS:
-        if r["user"] == m.name and r["boot"] == m.boots and r["op"] in (START, OUR_START):
+        if r["user"] == m.name and r["boot"] == m.boots and r["op"] in (START, OUR_START, FIRST_START):
             r["out"] = why
 
 
