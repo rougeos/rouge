@@ -31,12 +31,12 @@ use std::{cell::RefCell, time::Duration};
 
 use smithay::{
     backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
-    desktop::{Window, WindowSurfaceType},
+    desktop::{PopupManager, Window, WindowSurfaceType},
     reexports::{
         wayland_protocols::xdg::{decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode, shell::server::xdg_toplevel},
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Logical, Point, Rectangle, Transform},
+    utils::{Logical, Point, Rectangle, Size, Transform},
     wayland::{
         compositor::with_states,
         shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData},
@@ -113,10 +113,24 @@ pub struct Outline {
 }
 
 /// What is under a point among the windows, front to back.
+#[derive(PartialEq, Debug)]
 pub enum WinHit {
     Surface(WlSurface, Point<f64, Logical>),
     Frame(Window, Part),
     Nothing,
+}
+
+/// What `Comp::lookup_check` found: the points asked, those with something of
+/// a window, the windows passed over as not near (one for each point), and
+/// where that changed the answer.
+#[derive(Default)]
+pub struct LookupCheck {
+    pub points: usize,
+    pub hits: usize,
+    pub passed: usize,
+    pub wrong: Vec<String>,
+    /// The windows whose kept place is not the list's (placed.rs).
+    pub misplaced: Vec<String>,
 }
 
 /// A press on a frame's button, held: the window, the button, and the
@@ -347,11 +361,20 @@ impl Comp {
     /// does not answer: its content and popups are no client's, and its frame
     /// comes before them. Its drag region stays the compositor's, as a bar is.
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
+        self.window_hit_among(pos, |w, loc, g| self.is_near(w, loc, g, pos))
+    }
+
+    /// The same, asking only the windows `is_asked` lets through (given its
+    /// place and its geometry's origin).
+    fn window_hit_among(&self, pos: Point<f64, Logical>, is_asked: impl Fn(&Window, Point<i32, Logical>, Point<i32, Logical>) -> bool) -> WinHit {
         for w in self.space.elements().rev() {
             let Some(loc) = self.space.element_location(w) else { continue };
             // Where the client's surface is: the true geometry origin, in
             // f64 (the clamp in shape::geometry is for our own sums only).
             let g = w.geometry().loc;
+            if !is_asked(w, loc, g) {
+                continue;
+            }
             // (A fullscreen window's smaller buffer is centered: mode.rs.)
             let off = self.mode_offset(w);
             let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 + off.x as f64, loc.y as f64 - g.y as f64 + off.y as f64));
@@ -398,6 +421,64 @@ impl Comp {
             }
         }
         WinHit::Nothing
+    }
+
+    /// Whether anything of a window may be at `pos`, by its boxes alone: a
+    /// motion asks nothing more of the windows far from the pointer (T1039;
+    /// docs/proposals/pointer-lookup.md). It may say yes of a point where the
+    /// window has nothing, never no of one where it has something: what a
+    /// window gets hit by is inside one of these.
+    fn is_near(&self, w: &Window, loc: Point<i32, Logical>, geometry: Point<i32, Logical>, pos: Point<f64, Logical>) -> bool {
+        // Its backdrop and its place on the output are its mode's.
+        if crate::mode::mode_of(w) != crate::mode::Mode::Normal {
+            return true;
+        }
+        // In f64: a client chooses these, and their sums may pass an i32.
+        let has = |x: i64, y: i64, size: Size<i32, Logical>, around: f64| {
+            let (x, y) = (pos.x - (loc.x as i64 + x) as f64, pos.y - (loc.y as i64 + y) as f64);
+            x >= -around && y >= -around && x <= size.w as f64 + around && y <= size.h as f64 + around
+        };
+        // Its surfaces, where they are drawn.
+        let surfaces = w.bbox();
+        let from = |surface: i32, geometry: i32| surface as i64 - geometry as i64;
+        if has(from(surfaces.loc.x, geometry.x), from(surfaces.loc.y, geometry.y), surfaces.size, 0.0) {
+            return true;
+        }
+        // Its frame, with room for a bar whether it has one or not, and the
+        // grips around it (its buttons are inside).
+        let content = crate::shape::geometry(w).size;
+        if has(0, -(BAR as i64), (content.w, content.h.saturating_add(BAR)).into(), self.grips.out) {
+            return true;
+        }
+        // Its popups may be anywhere.
+        w.toplevel().is_some_and(|t| PopupManager::popups_for_surface(t.wl_surface()).next().is_some())
+    }
+
+    /// For the check (`test_lookup`): what is under each point of a grid over
+    /// the output, `step` points apart, found as a motion finds it and with
+    /// every window asked.
+    pub fn lookup_check(&self, step: usize) -> LookupCheck {
+        let mut check = LookupCheck { misplaced: self.space.misplaced(self.unmapped.iter()), ..Default::default() };
+        let passed = std::cell::Cell::new(0);
+        let size = self.output_rect().size;
+        for y in (0..size.h).step_by(step) {
+            for x in (0..size.w).step_by(step) {
+                let pos = Point::from((x as f64 + 0.5, y as f64 + 0.5));
+                let found = self.window_hit_among(pos, |w, loc, g| {
+                    let near = self.is_near(w, loc, g, pos);
+                    passed.set(passed.get() + usize::from(!near));
+                    near
+                });
+                let all = self.window_hit_among(pos, |_, _, _| true);
+                check.points += 1;
+                check.hits += usize::from(all != WinHit::Nothing);
+                if found != all {
+                    check.wrong.push(format!("at {x}, {y}: {found:?}, and {all:?} with every window asked"));
+                }
+            }
+        }
+        check.passed = passed.get();
+        check
     }
 
     /// A press on a frame: the compositor's alone, the client sees none.

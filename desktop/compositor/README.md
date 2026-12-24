@@ -1100,7 +1100,8 @@ shares no build with the renderer.
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
-  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) answer only on
+  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) and
+  `test_lookup` (what is under the pointer, found the quick way and the long one, over the whole output) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
   token for a press made there, so that a check's window opens in front) answers on every headless one.
 
@@ -2424,6 +2425,11 @@ and each way it ends, what was begun before it, the keyboard, the place (with bo
 with one), and orders that nobody means. [The page](docs/proposals/foreign-dialogs.md) lists them.
 `--only dialogs_cost` measures them with 1,000 windows; it is not in the usual run. What real toolkits'
 dialogs do is `test/toolkits/dialogs.py` ([docs/toolkits.md](docs/toolkits.md)).
+
+Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
+passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over
+the whole output, the answer is compared with that of every window asked, and each kept place with the
+library's list, after each way a window's place, size or parts change. It draws nothing, so one renderer does.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

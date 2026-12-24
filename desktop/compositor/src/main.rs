@@ -28,6 +28,7 @@ mod mode;
 mod grabs;
 mod painter;
 mod pieces;
+mod placed;
 mod recognize;
 mod render;
 mod sandbox;
