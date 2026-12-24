@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:43Z
+updated: 2026-12-24T03:47Z
 blocked: Waiting for Apps review and the independent Linux checks. The saved row remains if SQLite refused its deletion.
 parent: T856
 ---
@@ -38,3 +38,5 @@ Keep the window lifecycle independent of that last write. A real sign-out still 
 - 2026-12-24T03:42Z blocked: Waiting for Apps review and the independent Linux checks. The saved row remains if SQLite refused its deletion.
 - 2026-12-24T03:43Z Coordinator reproduced the locked Close on both paths. The original render error also disappeared behind a failed cleanup. All three cases now pass on macOS. The Save draft and transfer stayed live.
   - The full Linux run has waited over 170 seconds for one of three shared slots. It has a seven minute limit including the tests. Using that one run for both reviews.
+- 2026-12-24T03:47Z The full local Linux run reached its 420 second limit before acquiring a slot. Three virtual machine tasks held the three shared slots for over five minutes together.
+  - Combined the Files and expanded image and menu checks in a single bounded retry under the shared lock. No change to machine limits.

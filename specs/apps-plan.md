@@ -119,6 +119,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T950 check that a failed query after a saved change cannot make a pending rename override a newer selection. Use Kit T514 and verify that other readers still hear about the change.
    - In T1205 keep Close and the next launch working when Files cannot remove a browser’s saved state. Existing transfers and dialogs still belong to the session.
    - In T1206 check whether a person can open Home to free space if the first window cannot be saved. Compare a new window with a restored one and try again after space becomes available.
+   - T1207 asks what to offer if Files can read a folder but cannot save a new window. T1208 tries a temporary window in isolation and checks that stored windows and running transfers stay independent.
    - T891 opens the window database in the app’s own data folder (D513). Keep the existing state for the shipped ID and check a separate installation under a trial ID (Kit T883).
    - T903 follows a selection from the Linux Files entry point into that database. Measure the cost of checking item identity through Kit T794, including large selections. Keep ordinary launches fresh until the desktop supplies a window key (T423, T426).
    - In T1113 review how Kit’s proposed restart and Force Quit behavior (T426, T662) interacts with Files window keys, the background process and unfinished work.
