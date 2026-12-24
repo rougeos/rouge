@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T13:34Z
+updated: 2026-12-24T13:38Z
 blocked: Run 51592918330 on kit/t1462-apps at 2c5582502 requested both Linux architectures together. Check by 13:57 UTC. Compare the Apps tree after T1446.
 parent: T797
 ---
@@ -33,3 +33,6 @@ T1461 reproduced a rate of 99 B/s after at least 1,000 bytes arrived in a two-se
 - 2026-12-24T13:16Z blocked: Local tests, review patch and offline replay are ready. Awaiting the coordinator’s combined checks on Linux arm64 and x86_64 before landing.
 - 2026-12-24T13:17Z blocked: Run 51592918330 on kit/t1462-apps at 2c5582502 requested both Linux architectures together. Check by 13:57 UTC. Compare the Apps tree after T1446.
 - 2026-12-24T13:34Z The arm64 unit job 159464910109 on run 51592918330 passed all 867 applicable app checks, including the meter regression. T1471 measured a separate gap in what reaches the meter. T1474 asks Kit to investigate it.
+- 2026-12-24T13:38Z Run 51592918330 passed on 2c5582502. I read the two unit and two Files window logs.
+  - ARM jobs 159464910109 and 159464910294 and x86 jobs 159465094929 and 159465095125 each passed 867 app tests with two expected skips. All 131 additions passed, including the speed regression. All 65 Files cases agreed across architectures.
+  - The remaining dependency is T1446, the preceding change.

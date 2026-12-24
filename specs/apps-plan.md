@@ -26,6 +26,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - In T1447 the short arm64 copies completed before a rate could be measured. Use T914’s slow-volume samples for comparison.
    - T1461 reproduced an understated rate after a stall. T1462 checks whether retaining the first count after the stall corrects all three views.
    - In T1471 two copies averaged 9.787 MiB/s together. Every 100 ms reading showed zero or no estimate. Kit T1474 tracks the 19.78 s gap between reports.
+   - T1478 checks whether stopping one of two copies leaves both originals and reports the correct result for each destination.
    - T1451 found no private Trash on the current account layout. Retry Put Back and the name conflict after OS T783 switches new accounts.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
@@ -55,6 +56,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1469 traces the selected app through a search, removal and exit.
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). The recovery-copy policy is open (T977).
   - T1476 compares manual Retry with the T1289 final save after a second editor changes the same note.
+  - T1477 checks the original text before retrying a rejected draft, even if a replacement reused its ID and revision.
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
   - T1467 kept a saved setup draft separate from newer Settings choices. Read the defaults again on return and ignore replies from an earlier visit.
 
@@ -62,6 +64,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 - **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Where and when to remember a view remain open (T637, T786). Use the shared thumbnail source (T524, Kit T642). T939 covers retention.
   - T1466 confirmed the current size and date when one of two readers returns. T1403 covers the separate trial of sorting every row.
+  - T1479 measures how much work it takes to catch up after a burst of edits during a shared full reading.
   - T1424 follows the selected row, its details and pending actions when a second browser replaces the current folder.
   - T1427 keeps Open on the displayed folder until a replacement listing arrives.
   - T1428 asks whether a live refresh should follow the same selection rule as reopening a window.
