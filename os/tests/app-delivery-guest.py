@@ -637,7 +637,12 @@ def beside(user, step):
     each other opens or closes one window, then os/tests/app-data-apart.py
     reads what each app keeps. While an app's window is the only one of Files,
     the marker in the person's folder is renamed and named back: its window
-    showed the name if its picture changes."""
+    showed the name if its picture changes.
+
+    Nobody presses anything to open these windows, so one opens in front only
+    while no window has the keyboard, and else under the one that has it. The
+    session's first windows are closed for that; then the image's is in front,
+    and the trial's under it until the image's is closed."""
     u = User(user)
     home, report = f"{u.home}/user", f"/run/user/{pwd.getpwnam(user).pw_uid}/dl5.json"
 
@@ -685,7 +690,7 @@ def beside(user, step):
         """One window, and where its close button is: the framework's place
         for it (kit/packages/components/src/windowFrame.tsx, lightStart)."""
         if not wait(lambda: len(places(app) or []) == 1):
-            note(f"{app} opened no window", u.direct("journalctl", "--user", "-o", "cat", "--no-pager", "-n", "40")[1])
+            note(f"{app} opened no window", u("journalctl --user -o cat --no-pager -n 200 | grep -v -e '^run-p' -e 'Started .systemd-run' | tail -n 25")[1])
             return False
         place = places(app)
         if place:
@@ -693,7 +698,11 @@ def beside(user, step):
         return bool(place)
 
     def open_image():
-        return u(f"gio launch /usr/share/applications/{FILES}.desktop")
+        """The call that its desktop entry stands for (DBusActivatable), by a
+        caller that stays for the answer: `gio launch` ends as it has sent it,
+        and the framework refuses a caller whose process it cannot read."""
+        rc, out = u(f"busctl --user --timeout=25 call {FILES} /{FILES.replace('.', '/')} org.freedesktop.Application Activate 'a{{sv}}' 0")
+        note(f"the launch of the image's (rc {rc})", out)
 
     def open_trial():
         return u.background(f"app-delivery-{step}", f"exec flatpak run --user {TRIAL}")
@@ -723,6 +732,8 @@ def beside(user, step):
         _, out = u(f"flatpak run --user --command=sh {TRIAL} -c 'read -r l < {home}/{MARKER}; echo \"read=$l\"; echo \"data=$XDG_DATA_HOME\"' 2>&1")
         note("the person's folder and the data folder, from the trial's sandbox", out)
         checks["the trial reaches the person's folder"] = "read=generated" in out.splitlines()
+        u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
+        checks["no window is left that could cover theirs"] = wait(lambda: u.windows() == [], 20)
         checks["neither has a window or a saved one"] = places(FILES) == places(TRIAL) == [] and reads()
         return
     app = TRIAL if step.endswith("trial") else FILES
@@ -736,14 +747,17 @@ def beside(user, step):
         checks[f"{who} window closes at its button"] = wait(lambda: places(app) == [], 20)
     else:
         (open_trial if app == TRIAL else open_image)()
-        checks[f"{who} window opens" + (" again" if step.startswith("reopen") else "")] = is_open(app)
+        opens = f"{who} window opens" + (" again" if step.startswith("reopen") else "")
+        checks[opens] = is_open(app)
+        if not checks[opens]:
+            return
     checks[f"{step}: only {who} own data has changed, by that window"] = reads()
     # The one app whose window is alone now.
     alone = {"image": FILES, "close-image": TRIAL}.get(step)
     if alone:
         checks[f"{'the trial' if alone == TRIAL else 'the image'}'s window shows the person's folder"] = is_open(alone) and shows_the_marker(alone)
     if step == "reopen-image":
-        note("windows", u.windows("x", "y", "width", "height"))
+        note("windows", u.windows("x", "y", "width", "height", "focused"))
         u(f"flatpak kill {TRIAL}; rm -f {home}/{MARKER} {report}")
 
 
