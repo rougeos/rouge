@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. `apps.runs` and `forceQuit` in `@rouge-kit/system`** (T662;
+  [README](../packages/system/README.md#appsruns-and-forcequit)), for the desktop and the Task Manager:
+  - `apps.runs` is each start of an app that is not over, and each that ended by itself: by a fault, or with a
+    status.
+  - `forceQuit(start)` ends one start, and never a later one of the same app. What had not been saved is lost,
+    so it is for the person's own word alone.
+  - `noService` in a Flatpak and on a Mac. No other app needs either.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.
@@ -101,14 +108,6 @@ Each entry says what changed, and one of:
   - `kit/tests/tools/ci wait` ends at the first red job and says what still runs. `ci wait --rest` reads the others.
 
 ## 2026-12-23
-
-- **New. `apps.runs` and `forceQuit` in `@rouge-kit/system`** (T662;
-  [README](../packages/system/README.md#appsruns-and-forcequit)), for the desktop and the Task Manager:
-  - `apps.runs` is each start of an app that is not over, and each that ended by itself: by a fault, or with a
-    status.
-  - `forceQuit(start)` ends one start, and never a later one of the same app. What had not been saved is lost,
-    so it is for the person's own word alone.
-  - `noService` in a Flatpak and on a Mac. No other app needs either.
 
 - **Note. An app whose code is stuck is found so by our desktop too** (T662; [threads.md](threads.md), "The
   compositor's ping"). Until now the desktop saw every app of ours as well for as long as its window drew.

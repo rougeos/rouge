@@ -407,7 +407,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A virtual row inside boxes of its own keeps its place, and macOS goes by it (`virtual-row-places-in-slots.patch`, `83eae7fa`, in the pin from `44833b14`) | `os.mac.reader-rows`, in lists and tables of 12,000 rows | T1121 |
 | VoiceOver says a row with nothing inside by its name alone (`voiceover-bare-rows.patch`, `01210810`, in the pin from `44833b14`) | `os.mac.reader-rows`; heard with VoiceOver | T1121 |
 | What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, `79ce3dba`, in the pin from `44833b14`) | behaviour `unseen-exit`: `.stood-still` fails without it; `.clear` and `.inside` fail when it lets too much stay; `.early` has a second rule under it, in the scene, and fails only without both | T442 |
-| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`, in the pin from `44833b14`) | behaviour `launch-token`, which looks for the name once kit gives it (T662, step 3) | T662 |
+| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`, in the pin from `44833b14`) | behaviour `launch-token` (`launch-token.app-opening`). Without the patch kit does not build (`launches.rs`) | T662 |
 | A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`), which fails without it; heard with Orca | T1122 |
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca | T1122 |
 
@@ -2385,19 +2385,6 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `06c272d1` (in `44833b14`, tag `pin-2026-12-24i`), on `5e470ddd`.
 
-### Linux: a launch from an overlay names the app (T662)
-
-- **What**: `proposed/overlay-token-app-id.patch`, on `5a8a5e42`. `OverlayHandle::activation_token_for(app_id, reply)`
-  asks for a token as `activation_token` does, and tells the compositor which app it is for
-  (`xdg_activation_token_v1.set_app_id`).
-- **Why**: the desktop shows an app as opening from the press on. The compositor knows of the press by the token, and
-  of the app only if the token names it.
-- **With it, in kit**: `backend-rune`'s `launches.rs` names the app of `startApp`, `openFileWith` and `openSettings`.
-  It compiles only with the patch, so it lands with the pin that has it.
-- **Not covered**: a token asked for by an ordinary window, for which the renderer has no call that names the press.
-- **Tests**: none in the renderer. `packages/apps/test/openFile.test.mjs`, and behaviour `launch-token`.
-- **Upstream**: a candidate.
-
 ### Linux: an application's name for assistive clients (T981)
 
 - **What**: `linux-app-name.patch` (the fork's commit `df9f0069`). `rune_a11y::linux::set_app_name(name)`
@@ -2695,8 +2682,8 @@ size.
   (`xdg_activation_token_v1.set_app_id`).
 - **Why**: the desktop shows an app as opening from the press on. The compositor knows of the press by the token, and
   of the app only if the token names it.
-- **With it, in kit**: `backend-rune`'s `launches.rs` will name the app of `startApp`, `openFileWith` and
-  `openSettings` (T662, step 3). Until that lands nothing of ours calls it.
+- **With it, in kit**: `backend-rune`'s `launches.rs` names the app of `startApp`, `openFileWith` and `openSettings`
+  (T662, step 3).
 - **Not covered**: a token asked for by an ordinary window, for which the renderer has no call that names the press.
 - **Tests**: none in the renderer. `packages/apps/test/openFile.test.mjs`, and behaviour `launch-token`.
 - **Upstream**: a candidate.
