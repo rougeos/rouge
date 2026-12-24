@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:05Z
+updated: 2026-12-24T05:23Z
 preview: page GTK apps at our size
 ---
 
@@ -205,3 +205,7 @@ Lean: 1
 - 2026-12-24T04:53Z checked: One GTK 4 app at three quarters under our compositor: resizing, its menus' places and the pointer, each with a check. Touch, text input and dragging between scales are converted by the change that brings each of them to the compositor, as its page says: it has no touch screen, no input methods and one screen today
 - 2026-12-24T04:53Z checked: A report with a go or a no, and the next steps placed in the plan
 - 2026-12-24T05:05Z The compositor's part is on main in c865ccf89, behind a start option. The writer of the two GTK files comes with the next tree.
+- 2026-12-24T05:23Z The portal's font name, measured in real sandboxes (hosted job gh-51514729584, arm64): proposal is to keep "Inter Variable"
+  - "Rouge System" is a fontconfig rule, which Flatpak does not pass on: GTK 4, GTK 3 and Qt draw it as a name that does not exist, Latin in DejaVu Sans
+  - a list of our three names gives our Thai and Korean in GTK 4, GTK 3 and Qt, but Firefox takes it as an unknown name and loses Inter
+  - Qt takes no font from the portal: KCalc is the same picture under all three names

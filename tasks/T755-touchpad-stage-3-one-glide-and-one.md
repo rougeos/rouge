@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:57Z
+updated: 2026-12-24T05:27Z
 blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
 ---
 
@@ -102,3 +102,14 @@ The engine takes its input from one small type, so that our own reading of the t
 - 2026-12-23T19:48Z blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
 - 2026-12-24T04:57Z The coordinator asks why KCalc counts as unknown, so that its finger scrolling is not divided: one app, or all of KDE's.
   - One hosted job reads what eleven Qt apps from Flathub have open, and how far a finger moves their content. It answers a question for T251 too.
+- 2026-12-24T05:23Z KDE's apps read as "unknown": it is a kind, not KCalc alone (hosted job gh-51514729584, arm64)
+  - KDE's Breeze style links Qt Quick itself, so a plain widgets app has both libraries open: KCalc, Kate, Okular, Gwenview; Dolphin has QuickWidgets too
+  - QML apps (Filelight, KClock, Elisa) have libQt6QuickControls2.so as well; the widgets apps do not
+  - proposed rule, no code yet: widgets and quick without QuickControls2 and without QuickWidgets count as Qt Widgets; the rest stays unknown
+  - not measured: how far a finger moves these apps. The job ran without the compositor's test input, so no scroll reached any app; a second job is asked for
+- 2026-12-24T05:23Z The coordinator accepts the reading and asks for the number: one more hosted job
+  - the finger's distance in Kate or Okular, Dolphin, one QML app and one plain widgets app beside them
+  - the rule for KDE's widgets apps is written on kit/t755-breeze, and Kate or Okular measured again with it; dropped if the number says otherwise
+- 2026-12-24T05:27Z The rule is written on kit/t755-breeze, not committed yet; the job that measures it runs (gh-51517779805, arm64)
+  - eight real apps, from pictures, with today's program and with the rule built in
+  - beside them a small Qt probe that says its own scroll position, in Qt's plain style and in KDE's, so that the picture method has something to be checked against
