@@ -78,13 +78,23 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
     useLayoutEffect(() => { log.push({ snapshot: reading.snapshot, cancel, updateAll }); });
     return null;
   }
+  let firstLayout;
+  function Child({ owner, press }) {
+    useLayoutEffect(() => press(owner));
+    return null;
+  }
   function Probe({ selection, log = views }) {
     if (isOwner) {
       const store = useStoreInventory(useController === useStoreUpdates ? undefined : selection, call, call);
       const owner = useController(store, jobs, call);
       // An ignored late reply can cause a discarded render. Only committed
       // actions reach a view.
-      useLayoutEffect(() => { log.push({ store, ...owner }); });
+      useLayoutEffect(() => {
+        log.push({ store, ...owner });
+        firstLayout?.parent(store, owner);
+        firstLayout = undefined;
+      });
+      if (firstLayout) return createElement(Child, { owner, press: firstLayout.child });
       return selection && readers.map((log, key) => createElement(Reader, { key, log, cancel: owner.cancel, updateAll: owner.updateAll }));
     } else views.push(useController(selection, call, call));
     return null;
@@ -105,7 +115,8 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
         second && createElement(Probe, { key: 1, selection: second, log: peer }),
       ]));
     },
-    async select(selection) {
+    async select(selection, layout) {
+      firstLayout = layout;
       const first = views.length;
       await act(() => root.update(createElement(Probe, { key: 0, selection })));
       return views[first];
@@ -1261,15 +1272,17 @@ test("another window removes the app while List is pending, including a return t
   await pending.answer({ ...available, apps: [{ ...nextBuild, in_image: false }] });
   assert.equal(s.current.store.page, undefined);
   assert.equal(s.current.remove, undefined);
-  const late = s.calls.at(-2);
+  // The intermediate inventory did not start another Access. The original
+  // report can still arrive after both inventory reads retired it.
+  const late = s.calls[2];
   assert.equal(late.method, "Access");
   assert.ok(late.signal.aborted);
   await s.calls.at(-1).answer(available);
-  await late.answer({ ...nextBuild, access: empty });
+  await late.answer({ ...updatable, access: empty });
   assert.equal(s.current.store.page.installed, undefined);
   assert.equal(s.current.store.page.access, undefined);
   assert.equal(s.current.remove, undefined);
-  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List", "Access", "List"]);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List", "List"]);
 });
 
 test("a completion on another page keeps this offer and adds no Look on return", async t => {
@@ -1292,7 +1305,7 @@ test("a completion on another page keeps this offer and adds no Look on return",
     await s.calls.at(-1).answer({ ...available, apps: [nextBuild, other] });
     assert.equal(s.current.store.page.installed.commit, nextBuild.commit);
     assert.equal(s.current.store.page.isLookDeferred, true);
-    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "Look", "Access", "List", "Access"]);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "List", "Access"]);
     await s.unmount();
   }
 });
@@ -1328,7 +1341,7 @@ test("a first retained completion needs one check, even when that local check fa
   assert.equal(s.current.store.page, undefined);
   assert.equal(s.current.update, undefined);
   assert.equal(s.current.remove, undefined);
-  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List"]);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
 });
 
 test("a new setting retires old Install and Cancel presses before the next render", async t => {
@@ -1416,6 +1429,170 @@ test("Update and Remove exclude one another even when Look has the installed com
     assert.equal(s.current.remove, undefined);
     await s.unmount();
   }
+});
+
+for (const restart of [true, false, undefined]) {
+  test(`a staged visit checks only a known pending restart (${restart})`, async t => {
+    const row = { ...nextBuild, restart };
+    const s = await installedPage(t, { ...available, apps: [row] }, { id });
+    const first = s.current;
+    const count = s.calls.length;
+    await s.select({ id });
+    assert.equal(s.calls.length, count);
+    await s.select(undefined);
+    const returning = await s.select({ id });
+    if (restart === true) {
+      assert.equal(s.current.store.isLoading, true);
+      assert.equal(s.current.store.page, undefined);
+      await act(() => { first.remove(); returning.remove?.(); });
+      assert.deepEqual(s.calls.slice(count).map(c => c.method), ["List"]);
+      await s.calls.at(-1).answer({ ...available, apps: [{ ...row, open: [{ commit: "next", count: 1 }], restart: false }] });
+      assert.equal(s.current.store.page.installed.needsRestart.value, false);
+      assert.equal(s.current.store.page.installed.openBuilds.value[0].commit.value, "next");
+      assert.deepEqual(s.calls.slice(count).map(c => c.method), ["List", "Access"]);
+    } else {
+      assert.deepEqual(s.calls.slice(count).map(c => c.method), ["Access"]);
+    }
+  });
+}
+
+test("a staged visit cannot act in the first parent or child layout", async t => {
+  const s = await installedPage(t, { ...available, apps: [nextBuild] }, { id });
+  const initial = s.current;
+  assert.equal(typeof initial.remove, "function");
+  await s.select(undefined);
+  const n = s.calls.length;
+  const order = [];
+  let first;
+  await s.select({ id }, {
+    child(owner) {
+      order.push("child");
+      initial.remove();
+      owner.remove?.();
+    },
+    parent(store, owner) {
+      order.push("parent");
+      first = { loading: store.isLoading, page: !!store.page, remove: !!owner.remove };
+      owner.remove?.();
+    },
+  });
+  assert.deepEqual(order, ["child", "parent"]);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  assert.deepEqual(first, { loading: true, page: false, remove: false });
+  await s.calls.at(-1).answer({ ...available, apps: [nextBuild] });
+  assert.equal(typeof s.current.remove, "function");
+});
+
+test("a staged visit waits before the intended offer and does not loop while an old copy remains", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.select(page);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await s.calls.at(-1).answer(list);
+  assert.equal(s.current.store.page.installed.needsRestart.value, true);
+  await s.select({ id, offer: { ...offer } });
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Look", "Access"]);
+  await act(s.current.store.reload);
+  await s.calls.at(-1).answer(list);
+  assert.deepEqual(s.calls.slice(n + 3).map(c => c.method), ["List", "Look", "Access"]);
+});
+
+test("a staged visit with a failed List stays stale until a deliberate retry", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.select(page);
+  await s.calls.at(-1).finish(offline);
+  assert.equal(s.current.store.isStale, true);
+  assert.equal(s.current.store.page, undefined);
+  assert.equal(s.current.remove, undefined);
+  await s.select(page);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await act(s.current.store.reload);
+  await s.calls.at(-1).answer(list);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "List", "Look", "Access"]);
+});
+
+test("a staged visit dropped while checking cannot request the previous offer", async t => {
+  const other = { ...updatable, id: "other" };
+  const list = { ...available, apps: [nextBuild, other] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.select(page);
+  const pending = s.calls.at(-1);
+  assert.equal(pending.method, "List");
+  await s.select({ id: other.id });
+  await pending.answer(list);
+  assert.equal(s.current.store.page.installed.id, other.id);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Access"]);
+  assert.equal(s.calls.at(-1).parameters.id, other.id);
+});
+
+test("a fast staged visit replaces the previous read and ignores its late answer", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.select(page);
+  const first = s.calls.at(-1);
+  await s.select(undefined);
+  await s.select(page);
+  const second = s.calls.at(-1);
+  assert.ok(first.signal.aborted);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "List"]);
+  await second.answer({ ...available, apps: [{ ...nextBuild, restart: false, running: false, open: [] }] });
+  await first.answer(list);
+  assert.equal(s.current.store.page.installed.needsRestart.value, false);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "List", "Look", "Access"]);
+});
+
+test("a staged visit and an off-page completion share one local check with no Look", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.calls[1].progress(snapshot(updated));
+  await s.select(page);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await s.calls.at(-1).answer(list);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Access"]);
+});
+
+test("a staged visit that starts with an explicit Reload takes one List", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  await s.select(undefined);
+  const n = s.calls.length;
+  await act(async () => {
+    s.current.store.reload();
+    await s.select(page);
+  });
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await s.calls.at(-1).answer({ ...available, apps: [{ ...nextBuild, restart: undefined }] });
+  assert.equal(s.current.store.page.installed.needsRestart.kind, "missing");
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Look", "Access"]);
+});
+
+test("a staged visit after an acknowledged Update finished off-page reads only local details", async t => {
+  const s = await installedPage(t, currentList, page);
+  await s.calls[2].answer({ ...listing, can: "AlreadyInstalled" });
+  await act(s.current.update);
+  await s.calls.at(-1).answer({ job: updating.job });
+  await s.select(undefined);
+  await s.calls[1].progress(snapshot({ ...updating, step: "done", changed: true, restart: true }));
+  const n = s.calls.length;
+  await s.select(page);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await s.calls.at(-1).answer({ ...available, apps: [{ ...nextBuild, restart: false, running: false, open: [] }] });
+  assert.equal(s.current.job.needsRestart, true);
+  assert.equal(s.current.store.page.installed.needsRestart.value, false);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Access"]);
 });
 
 test("Update uses the refreshed List for the next launch and running copies, even with an older job retained", async t => {
