@@ -5,7 +5,7 @@ import { AppIcon, Column, Icon, Row } from "@rouge-kit/components";
 import { appWindow } from "@rouge-kit/icons";
 import { Tr, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { ICON_SIZE } from "./useIconsAhead.ts";
+import { ICON_SIZE } from "./iconSize.ts";
 import type { LauncherApp } from "./useLauncherApps.ts";
 
 //

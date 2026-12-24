@@ -4,7 +4,7 @@ import type { FC } from "react";
 import { AppIcon, Icon, Pressable } from "@rouge-kit/components";
 import { appWindow } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { ICON_SIZE } from "./useIconsAhead.ts";
+import { ICON_SIZE } from "./iconSize.ts";
 import type { LauncherApp } from "./useLauncherApps.ts";
 
 //

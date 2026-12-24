@@ -69,6 +69,10 @@ percentile and the most, in ms:
   the refresh. The refresh that shows the panel comes 1 to 16 ms after that answer, 8 at the median. So it is
   on the screen in about 10 ms, 22 at the most: worked out from the two, not measured.
 
+- **A single late time here can be the bar's clock,** which changes at each minute's start: a letter typed 50 ms
+  before that has its last change after 104 to 108 ms instead of 57 (M, gh-51538178710: hosted). The script took
+  that frame for the letter's. It now types none so near to a minute's start.
+
 Not measured yet: the same with the icons read ahead.
 
 So it is C. The owner asked for "speed speed speed" (D174), and A cannot give one frame: the key goes
@@ -178,7 +182,10 @@ The program is never ended then either.
 - The panel's picture, the list, and the names prepared for searching.
 - The icons, decoded at one size, the grid's 48 points, which the results draw smaller: no difference to
   see beside one decoded for them, at scale 1 and 2. 37 KB each at scale 2, so 1.5 MB for 40 apps, and
-  16 MB at the most: with more than some 450 apps, those of the last pages are read as they are shown.
+  16 MB at the most: with more than some 450 apps at scale 2, the last by name are read as they are shown.
+  With 500, 44 were not read ahead, and the first letter that found eight of them had its last icon after
+  454 ms, once, against 133 at the median (M, gh-51540827245: hosted, with a stand-in for the picture helper
+  that is slower than it).
   - They are read while nobody sees the panel, from a second after it is made, and only while no icon that is
     shown is left to read. Each once: then nothing runs, until an app comes or changes. At another scale all
     of them are read anew, and the pictures of the scale before go.

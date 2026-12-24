@@ -8,14 +8,12 @@ import { useEffect } from "react";
 import { readAppIconsAhead } from "@rouge-kit/components";
 import { controller, useDisplayScale } from "@rouge-kit/react";
 import { watchLauncher } from "@rouge-kit/shell-feed";
+import { ICON_SIZE } from "./iconSize.ts";
 import type { LauncherApp } from "./useLauncherApps.ts";
 
 //
 // Constants.
 //
-
-/** An app's icon in the grid, in points. */
-export const ICON_SIZE = 48;
 
 /** The first reading waits this long, in milliseconds: until the panel is drawn and could be shown, which
  *  nothing tells the program. That takes the most where the graphics driver has nothing kept (T1046). */
