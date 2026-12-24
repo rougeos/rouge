@@ -851,7 +851,9 @@ impl Comp {
             with(w, |m| m.saved = None);
             return;
         };
-        let r = self.on_usable(w, Rectangle::new(loc, crate::shape::geometry(w).size));
+        let size = crate::shape::geometry(w).size;
+        crate::scale::home_left(w, size);
+        let r = self.on_usable(w, Rectangle::new(loc, size));
         with(w, |m| m.saved = Some(r));
     }
 

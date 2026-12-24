@@ -301,6 +301,9 @@ enum Request {
     /// something keeps the screen on; `keepers`, the surfaces that ask and are
     /// counted; `stops`, the apps the person stopped (awake.rs).
     TestIdle,
+    /// The places kept, the sessions in use and their windows, and whether a
+    /// write is due (sessions.rs).
+    TestPlaces,
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
     TestUnits { entries: std::path::PathBuf, group: Option<String> },
@@ -1058,6 +1061,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestPing { .. }
             | Request::TestKeysHeld { .. }
             | Request::TestIdle
+            | Request::TestPlaces
             | Request::TestUnits { .. }
             | Request::TestTokens
             | Request::TestHandles
@@ -1107,6 +1111,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let (wakes, asked, awake) = state.idle.report();
             let (keepers, stops) = state.awake.report();
             json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "stops": stops})
+        }
+        Request::TestPlaces => {
+            let mut v = state.sessions.report();
+            v["ok"] = json!(true);
+            v
         }
         Request::TestUnits { entries, group } => {
             state.awake.places = crate::awake::Places { entries, group };

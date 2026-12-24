@@ -257,7 +257,7 @@ fn first_time_told(surface: &WlSurface) -> bool {
 }
 
 /// The app a program is, for all that is here: its sandbox's id, or its unit's.
-fn id_of(client: &ClientState) -> Option<&str> {
+pub fn id_of(client: &ClientState) -> Option<&str> {
     match (&client.app, &client.app_by_unit) {
         (Some(app), _) => app.id.as_deref().filter(|id| is_app_id(id)),
         (None, by_unit) => by_unit.as_deref(),

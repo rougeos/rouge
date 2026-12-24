@@ -152,13 +152,29 @@ fn followed(now: Size<i32, Logical>, asked: Size<i32, Logical>, was: Size<i32, L
 /// A window's home at a change: the one it has while it follows it (or
 /// while the size asked is not drawn yet), else where and how large
 /// it is now, in the usable area before the change.
-fn home_of(w: &Window, now: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Home {
+pub(crate) fn home_of(w: &Window, now: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Home {
     let fresh = Home::at(now, area);
     let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return fresh };
     let d = d.borrow();
     match d.home {
         Some(h) if d.asked().is_some() || followed(now.size, h.asked, h.was) => h,
         _ => fresh,
+    }
+}
+
+/// The home of a window that is maximized or fullscreen: where it goes back to.
+pub(crate) fn home_in_mode(w: &Window, area: Rectangle<i32, Logical>) -> Option<Home> {
+    with_home(w, |h| *h).flatten().or_else(|| crate::mode::saved_of(w).map(|r| Home::at(r, area)))
+}
+
+/// A window of size `now` leaves `Normal`: a home that it does not follow any
+/// more is not where it goes back to.
+pub(crate) fn home_left(w: &Window, now: Size<i32, Logical>) {
+    if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+        let mut d = d.borrow_mut();
+        if d.asked().is_none() && d.home.is_some_and(|h| !followed(now, h.asked, h.was)) {
+            d.home = None;
+        }
     }
 }
 
@@ -176,7 +192,7 @@ fn whole_inside(at: Point<i32, Logical>, size: Size<i32, Logical>, bar: i32, are
 /// nothing else is asked, or it is already asked: the pending size until a
 /// configure carrying it is acknowledged, then the client's choice again
 /// (state.rs, `fit_acked`). A crop left by a restore no longer stands.
-fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
+pub(crate) fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
     let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
     let mut d = d.borrow_mut();
     let asked = d.asked();
@@ -740,14 +756,16 @@ impl Comp {
     /// fitted size at the area's top left (one configure). One the person
     /// moved stays where they put it; one still inside is not touched, unless
     /// it is a modal dialog of a window that took another place or size: that
-    /// goes over its middle again (dialogs.rs), after it.
+    /// goes over its middle again (dialogs.rs), after it. One that stands where
+    /// it was kept (sessions.rs) is placed again from there.
     pub(crate) fn refit_to_usable(&mut self, before: Rectangle<i32, Logical>) {
         let u = self.usable_rect();
         // (A window is under its dialogs, so its turn comes before theirs.)
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         let mut changed: Vec<Window> = windows.iter().filter(|w| crate::mode::mode_of(w) == crate::mode::Mode::Maximized).cloned().collect();
         for w in windows {
-            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal || !crate::state::untouched(&w) {
+            let is_returned = crate::state::is_returned(&w);
+            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal || !(is_returned || crate::state::untouched(&w)) {
                 continue;
             }
             let Some(loc) = self.space.element_location(&w) else { continue };
@@ -755,13 +773,16 @@ impl Comp {
             let bar = Comp::bar_of(&w);
             let frame = Rectangle::new((loc.x, loc.y.saturating_sub(bar)).into(), (now.w, now.h.saturating_add(bar)).into());
             let follows = crate::dialogs::is_modal(&w) && crate::dialogs::parent_of(&w).is_some_and(|p| changed.contains(&p));
-            if !follows && u.contains_rect(frame) {
+            if !follows && !is_returned && u.contains_rect(frame) {
                 continue;
             }
             let home = home_of(&w, Rectangle::new(loc, now), before);
             let size = self.fit_size(&w, home.rect.size).unwrap_or(home.rect.size);
-            let want = self.place_home(&w, home.rect.size);
+            let want = if is_returned { self.keep_proportion(&w, &home, size) } else { self.place_home(&w, home.rect.size) };
             let at = self.mode_reach_sized(&w, want, size);
+            if is_returned && at == loc && size == now {
+                continue;
+            }
             tracing::info!(
                 "window {} placed again in the usable area: {},{} {}x{} to {},{} {}x{}",
                 crate::state::win_id(&w),
@@ -800,6 +821,41 @@ impl Comp {
         with_home(w, |slot| *slot = Some(Home { asked: size, was: size, ..h }));
         self.tell_room(w, size);
         Some(Rectangle::new(at, size))
+    }
+
+    /// A window comes back that was kept as `rect` in the room `area`
+    /// (sessions.rs): that is its home. The size it is offered: that one in the
+    /// bounds that its client set, fitted to the area as it is now.
+    pub(crate) fn returns_home(&self, w: &Window, rect: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Size<i32, Logical> {
+        let (min, max) = (Comp::smallest_of(w), Comp::largest_of(w));
+        let within = |v: i32, min: i32, max: i32| if max > 0 { v.min(max) } else { v }.max(min).max(1);
+        let own: Size<i32, Logical> = (within(rect.size.w, min.w, max.w), within(rect.size.h, min.h, max.h)).into();
+        let size = self.fit_size(w, own).unwrap_or(own);
+        if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+            let mut d = d.borrow_mut();
+            d.touched = true;
+            d.home = Some(Home { rect, area, asked: size, was: size });
+        }
+        size
+    }
+
+    /// Where such a window goes with the size that its client drew; None for
+    /// any other. If that is a size of its client's own, it is at home there.
+    pub(crate) fn place_returned(&self, w: &Window) -> Option<Point<i32, Logical>> {
+        if !crate::state::is_returned(w) || crate::dialogs::parent_of(w).is_some() {
+            return None;
+        }
+        let home = with_home(w, |h| *h).flatten()?;
+        let now = crate::shape::geometry(w).size;
+        let size = self.fit_size(w, now).unwrap_or(now);
+        let at = self.mode_reach_sized(w, self.keep_proportion(w, &home, size), size);
+        if !followed(now, home.asked, home.was)
+            && let Some(d) = w.user_data().get::<RefCell<WinData>>()
+        {
+            let mut d = d.borrow_mut();
+            (d.home, d.session.is_returned) = (None, false);
+        }
+        Some(at)
     }
 
     /// A moved window's place when the usable area's size in points

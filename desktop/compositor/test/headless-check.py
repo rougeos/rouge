@@ -2630,6 +2630,345 @@ def cascade(renderer, target, work):
         stop(comp, log)
 
 
+def windows_return(renderer, target, work):
+    """T423: an app names its windows (xdg-session-management), and one that is
+    opened again by its name is where it was, also after the compositor's end
+    (sessions.rs, places.rs, record.rs). Which unit a program is in is said by
+    the check."""
+    rt = os.path.join(work, renderer + "-windows-return")
+    kept, entries = os.path.join(rt, "state"), os.path.join(rt, "entries")
+    for d in (rt, kept, entries):
+        os.mkdir(d, 0o700)
+    FILM, TERM = "org.example.Film", "org.example.Term"
+    for app in (FILM, TERM):
+        open(os.path.join(entries, app + ".desktop"), "w").close()
+    record = os.path.join(kept, "windows.json")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(os.path.join(rt, "bar.sock"))
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    now, probes, n = {}, [], [0]
+
+    def says(ok, what):
+        check(ok, f"{renderer}: {what} (T423)")
+
+    def begin(*args, folder=kept):
+        """A compositor, with what the last one left on the disk."""
+        n[0] += 1
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100"}
+        now["name"] = f"wayland-return-{n[0]}"
+        now["comp"], now["ctl"], now["env"], now["log"] = start(renderer, target, rt, now["name"], dict(env, STATE_DIRECTORY=folder), ("--no-shell-folders", *args))
+
+    def end(kill=False):
+        if kill:
+            now["comp"].kill()
+            now["comp"].wait()
+            now["log"].close()
+        else:
+            stop(now["comp"], now["log"])
+        for p in probes:
+            p.close()
+        probes.clear()
+
+    def app(who=FILM):
+        """A program in the unit of `who`; None: in no app's."""
+        group = who and f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{who}-{len(probes)}.scope"
+        ask(now["ctl"], {"cmd": "test_units", "entries": entries, "group": group})
+        p = Probe(target, now["env"])
+        p("s told")
+        probes.append(p)
+        return p
+
+    def places():
+        return ask(now["ctl"], {"cmd": "test_places"})
+
+    def settled():
+        return bool(wait_for(lambda: not places()["due"], 5))
+
+    def at(w):
+        for x in ask(now["ctl"], {"cmd": "windows"})["windows"]:
+            if x["title"] == f"title of {w}" and x["mapped"]:
+                return x["x"], x["y"], x["width"], x["height"]
+
+    def drag(w, dx, dy):
+        x, y, _, _ = at(w)
+        ask(now["ctl"], {"cmd": "test_drag", "x": x + 100, "y": y - 10, "to_x": x + 100 + dx, "to_y": y - 10 + dy})
+
+    NONE, OPEN = "0x0 max=false full=false", "300 200 3355aa in=one server name="
+    try:
+        # One run of the compositor: a window is moved, closed and opened again.
+        begin()
+        p = app()
+        got = p("s get one - 1").split()
+        ID = got[-1]
+        says(got[0] == "created" and re.fullmatch(r"[A-Za-z0-9]{32}", ID), f"a new session has an id that nobody can guess: {got[0]} and {len(ID)} letters")
+        r = p("s open a " + OPEN + "doc")
+        first = at("a")
+        says(r == NONE, f"a name that is new is not restored, and its window chooses its size: {r}")
+        drag("a", -170, 90)
+        p("s size a 340 220")
+        was = at("a")
+        says(was == (first[0] - 170, first[1] + 90, 340, 220), f"it was at {first}; moved and drawn larger it is at {was}")
+        p("s close a")
+        r = p("s open a " + OPEN + "doc")
+        says(r == "340x220 max=false full=false window-restored" and at("a") == was, f"closed and opened again by its name it is told its size, and is where it was: {r}, {at('a')}")
+        r = p("s open b " + OPEN + "other")
+        says(r == NONE and at("b") != was, f"a window of another name is a new one: {r}, {at('b')}")
+        p("s close b")
+        p("s hide a")
+        p("s close a")
+        p("s open a " + OPEN + "doc")
+        says(at("a") == was, f"hidden first and then closed, it comes back there too: {at('a')}")
+        says(settled() and os.stat(record).st_mode & 0o777 == 0o600 and sorted(os.listdir(kept)) == ["windows.json"], f"one file is kept, for the person's eyes only: {os.listdir(kept)}")
+        text = open(record).read()
+        says("title of" not in text and "CompositorProbe" not in text and {k["app"] for k in json.loads(text)["places"]} == {FILM}, "no title is in it, nor what the window says that it is: its app is its unit's")
+        file = os.stat(record)
+        for _ in range(5):
+            p("s size a 340 220")
+            time.sleep(0.05)
+        time.sleep(0.3)
+        after = os.stat(record)
+        says(not places()["due"] and (file.st_ino, file.st_mtime_ns) == (after.st_ino, after.st_mtime_ns), "a window that draws and does not change writes nothing")
+
+        # The compositor ends, by a request and by a fault, with the window open.
+        drag("a", 11, 7)
+        was = at("a")
+        end()
+        begin()
+        p = app()
+        r = p(f"s get one {ID} 3"), p("s open a " + OPEN + "doc")
+        says(r == ("restored", "340x220 max=false full=false window-restored") and at("a") == was, f"after the compositor's end, with the last move of just before it: {r}, {at('a')}, was {was}")
+        drag("a", 20, -30)
+        was = at("a")
+        time.sleep(0.05)
+        settled()
+        time.sleep(0.2)
+        end(kill=True)
+        begin()
+        p = app()
+        p(f"s get one {ID} 2")
+        p("s open a " + OPEN + "doc")
+        says(at("a") == was, f"after it was killed, once it had written: {at('a')}, was {was}")
+
+        # Whose a session is.
+        for who in (TERM, None):
+            o = app(who)
+            r = o(f"s get one {ID} 1").split()
+            told = o("s open x " + OPEN + "doc")
+            says(r[0] == "created" and r[1] != ID and told == NONE, f"{who or 'a program in no unit of an app'} that asks for it gets a new one, and finds nothing: {r[0]}, {told}")
+            o("s close x")
+        r = app()("s get one " + "x" * 32 + " 1").split()
+        says(r[0] == "created" and r[1] != "x" * 32, f"so does the app itself with an id that nobody knows: {r[0]}")
+        o = app()
+        r = o(f"s get one {ID} 1"), p("s told"), at("a"), o("s open a2 " + OPEN + "doc"), at("a2")
+        says(r == ("restored", "replaced", was, "340x220 max=false full=false window-restored", was), f"another connection of the app takes it over: the first is told, its window stays, and its place is had: {r}")
+        r = p("s open late " + OPEN + "new"), p("s rename a new"), p("s remove one doc"), p("s end one")
+        o("s close a2")
+        says(r == (NONE, "", "", "") and o("s open a2 " + OPEN + "doc").endswith("window-restored"), f"what the first still asks for changes nothing: {r}")
+
+        # Sizes of the window's own, and its bounds.
+        p.close()
+        o("s close a2")
+        o("s open a " + OPEN + "doc own")
+        small = at("a")
+        o("s close a")
+        r = o("s open a " + OPEN + "doc")
+        says(small[2:] == (300, 200) and r.startswith("300x200 ") and at("a") == small, f"a size that it takes itself is its size from then on: {small}, then {r}, {at('a')}")
+        o("s close a")
+        r = o("s open a " + OPEN + "doc max=250x500 min=20x210")
+        says(r.startswith("250x210 "), f"it is offered no size that it does not take: {r}")
+        o("s close a")
+
+        # Its modes, and where it goes back to.
+        o("s open m " + OPEN + "mode")
+        drag("m", -120, -60)
+        was = at("m")
+        for mode, back, told in (("max", "unmax", "max=true full=false"), ("full", "unfull", "max=false full=true")):
+            o(f"s mode m {mode}")
+            wide = at("m")
+            o("s close m")
+            r = o("s open m " + OPEN + "mode")
+            there = at("m")
+            o(f"s mode m {back}")
+            says(r == f"{wide[2]}x{wide[3]} {told} window-restored" and there == wide and at("m") == was, f"left {mode}, it comes back so, and goes back to its place: {r}, {there}, then {at('m')}, was {was}")
+        o("s mode m max")
+        o("s mode m full")
+        o("s close m")
+        r = o("s open m " + OPEN + "mode"), o("s mode m unfull"), at("m")[:2] == wide[:2], o("s mode m unmax"), at("m")
+        says("full=true" in r[0] and r[-1] == was, f"full screen from maximized: {r}")
+        o("s size m 260 180")
+        own = at("m")
+        o("s mode m max")
+        o("s mode m unmax")
+        says(at("m") == own, f"drawn at another size since it came back, it goes back to that one: {at('m')}, was {own}")
+        o("s close m")
+
+        # A dialog has no place of its own.
+        o("s open a " + OPEN + "doc")
+        o("s open d 200 100 aa5533 in=one name=dialog over=a")
+        o("s close d")
+        r = o("s open d 200 100 aa5533 in=one name=dialog")
+        says(r == NONE, f"a dialog's place is not kept: {r}")
+        o("s open e 210 110 aa5533 in=one name=mode over=a")
+        a, e = at("a"), at("e")
+        middle = (a[0] + a[2] / 2, e[0] + e[2] / 2)
+        says(e[2:] == (210, 110) and abs(middle[0] - middle[1]) <= 1, f"nor does one take a place: it is over its window: {e}, over {a}")
+
+        # Names.
+        long = "x" * 129
+        r = o("s open l " + OPEN + long), o("s close l"), o("s open l " + OPEN + long), o("s close l")
+        says(r == (NONE, "", NONE, ""), f"a name that is too long is no error, and nothing is kept: {r}")
+        r = o("s open l " + OPEN + long[1:]), o("s close l"), o("s open l " + OPEN + long[1:]), o("s close l")
+        says(r[0] == NONE and r[2].endswith("window-restored"), f"one of 128 bytes is kept: {r}")
+        o("s open r " + OPEN + "before")
+        drag("r", 90, 60)
+        was = at("r")
+        o("s rename r after")
+        o("s close r")
+        r = o("s open r " + OPEN + "before"), o("s close r"), o("s open r " + OPEN + "after"), at("r")
+        says(r[0] == NONE and r[3] == was, f"renamed, its place goes with it: {r}, was {was}")
+        o("s remove one after")
+        r = at("r"), o("s close r"), o("s open r " + OPEN + "after")
+        says(r[0] == was and r[2] == NONE, f"removed while it is open, it stays and is not known the next time: {r}")
+        o("s close r")
+
+        # What the protocol forbids ends the connection.
+        MANAGER, SESSION = "error xdg_session_manager_v1 ", "error xdg_session_v1 "
+        OTHER = {}
+
+        def fresh():
+            q = app()
+            OTHER["id"] = q("s get one - 1").split()[-1]
+            q("s open w " + OPEN + "w")
+            return q
+        for what, line, want in (
+            ("the same session twice on a connection", lambda: f"s get two {OTHER['id']} 1", MANAGER + "1"),
+            ("a reason that there is not", lambda: "s get two - 9", MANAGER + "3"),
+            ("a name that an open window has", lambda: "s open v " + OPEN + "w", SESSION + "1"),
+            ("the same to be added", lambda: "s open v " + OPEN + "w add", SESSION + "1"),
+            ("a window restored after its first commit", lambda: "s open v " + OPEN + "v late", SESSION + "2"),
+            ("a window named twice", lambda: "s open v " + OPEN + "v twice", SESSION + "4"),
+        ):
+            q = fresh()
+            r = q(line())
+            says(r == want, f"{what}: {r}")
+        q = fresh()
+        q("s close w")
+        r = q("s open v " + OPEN + "w add")
+        says(r == SESSION + "1", f"a name that is known is not added, also when its window is closed: {r}")
+        q = fresh()
+        r = q("s open v " + OPEN + "v late add"), q("s rename v w")
+        says(r == (NONE, SESSION + "1"), f"a window is added late without an error, and cannot take another's name: {r}")
+
+        # The shares.
+        q = app(TERM)
+        q("s get one - 1")
+        for k in range(70):
+            q(f"s open w {OPEN}w{k}")
+            q("s close w")
+        its = lambda: [k for k in places()["places"] if k["app"] == TERM]
+        names = [k["name"] for k in its()]
+        says(sorted(names) == sorted(f"w{k}" for k in range(6, 70)), f"of 70 windows of an app the last 64 are kept: {len(names)}, from {names[:1]}")
+        film = [k for k in places()["places"] if k["app"] == FILM]
+        for k in range(20):
+            q(f"s get s{k} - 1")
+            q(f"s open w {OPEN.replace('in=one', f'in=s{k}')}w")
+            q("s close w")
+            if k >= 10:
+                q(f"s end s{k}")
+        says(len({k["session"] for k in its()}) <= 16 and film == [k for k in places()["places"] if k["app"] == FILM], f"an app has 16 sessions at the most, and loses only its own: {len({k['session'] for k in its()})}")
+        r = q("s drop s0")
+        says(r == "" and q("s open w " + OPEN + "again") != "(probe gone)", f"a session that is removed: {r}")
+
+        # Killed with its window open, an app finds it where it was.
+        o("s close a")
+        o("s open a " + OPEN + "doc")
+        drag("a", 40, 25)
+        was = at("a")
+        o.p.kill()
+        wait_for(lambda: at("a") is None, 5)
+        p = app()
+        r = p(f"s get one {ID} 2"), p("s open a " + OPEN + "doc"), at("a")
+        says(r[2] == was, f"an app that was killed: {r}, was {was}")
+        p("s close a")
+
+        # A smaller screen, and then the first one again.
+        p("s open g 700 450 3355aa in=one server name=large")
+        drag("g", 40, 30)
+        was = at("g")
+        end()
+        begin("--size", "500x400")
+        p = app()
+        p(f"s get one {ID} 1")
+        r = p("s open g 700 450 3355aa in=one server name=large")
+        x, y, w, h = at("g")
+        says(x >= 0 and y >= 0 and x + w <= 500 and y + h <= 400 and r.startswith(f"{w}x{h} "), f"on a smaller screen it is fitted, whole: {r}, {at('g')}")
+        p("s close g")
+        end()
+
+        # On the first one again; and a piece that takes its room after the window has come.
+        begin("--shell", f"{probe} --connect {os.path.join(rt, 'bar.sock')}")
+        bar = ShellProbe(listener)
+        p = app()
+        p(f"s get one {ID} 1")
+        p("s open g 700 450 3355aa in=one server name=large")
+        says(at("g") == was, f"on the first screen again it is where it was: {at('g')}, was {was}")
+        p("s open t 300 200 3355aa in=one server name=top")
+        drag("t", -20, -500)
+        bar("layer bar top 0 40 202020 anchor=tlr zone=40")
+        low = at("t")
+        p("s open u " + OPEN + "under")
+        drag("u", -100, -500)
+        under = at("u")
+        end()
+        bar.close()
+        begin("--shell", f"{probe} --connect {os.path.join(rt, 'bar.sock')}")
+        bar = ShellProbe(listener)
+        p = app()
+        p(f"s get one {ID} 1")
+        p("s open u " + OPEN + "under")
+        early = at("u")
+        bar("layer bar top 0 40 202020 anchor=tlr zone=40")
+        wait_for(lambda: at("u") == under, 3)
+        says(at("u") == under, f"opened before the bar was there, it is where it was once the bar is: {early}, then {at('u')}, was {under}; one that the person had put higher: {low}")
+        drag("u", 30, 100)
+        moved = at("u")
+        bar("layer-destroy bar")
+        time.sleep(0.2)
+        says(at("u") == moved, f"moved since, it stays when the room changes: {at('u')}, was {moved}")
+        end()
+        bar.close()
+
+        # A record that cannot be read.
+        whole = open(record).read()
+        for what, text in (("half a file", whole[: len(whole) // 2]), ("a newer version", whole.replace('"version":1', '"version":7'))):
+            with open(record, "w") as f:
+                f.write(text)
+            begin()
+            p = app()
+            r = p(f"s get one {ID} 1").split()[0]
+            aside = open(record + ".unread").read()
+            says(r == "created" and aside == text, f"{what}: nothing is known, and it is put aside as it was: {r}")
+            end()
+            os.remove(record + ".unread")
+            with open(record, "w") as f:
+                f.write(whole)
+        begin(folder="not/one:folder")
+        p = app()
+        ID = p("s get one - 1").split()[-1]
+        p("s open a " + OPEN + "doc")
+        drag("a", 40, 25)
+        was = at("a")
+        p("s close a")
+        r = p("s open a " + OPEN + "doc"), at("a"), places()["on_disk"]
+        says(r[1:] == (was, False), f"with no folder, places are kept while the compositor runs: {r}")
+    finally:
+        for p in probes:
+            p.close()
+        stop(now["comp"], now["log"])
+        listener.close()
+
+
 def session_ready(renderer, target, work):
     """T351: under systemd (NOTIFY_SOCKET), READY=1 is sent once every shell
     process is in (its first layer surface's first state committed, so its
@@ -20713,7 +21052,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
