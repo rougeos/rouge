@@ -15,6 +15,7 @@ the middle of the panel, the stripes must be as faint as they are at rest.
 - `blur-layers.within`: a fading group in a fading group (a quarter in all).
 - `blur-layers.over`: a fading panel over another fading panel, which it blurs as it stands.
 - `blur-layers.tilt`, `blur-layers.stretch`: the stripes in the middle of the panel.
+Each but the first in light and in dark (`.light`, `.dark`).
 Linux, in the headless session (tests/lib/session.sh).
   python3 blur_layers.py"""
 import os, sys
@@ -66,20 +67,24 @@ def main():
     try:
         a.wait_first_frame(60)
         a.wait_sockets()
-        a.inspect.idle(5)
-        picture = os.path.join(SHOTS, "page.png")
-        screenshot(a, picture)
+        looks = {}
+        for look in ("light", "dark"):
+            a.inspect.call("appearance", dark=look == "dark")
+            a.inspect.idle(5)
+            picture = os.path.join(SHOTS, f"{look}.png")
+            screenshot(a, picture)
+            looks[look] = cells(a, Image.open(picture).convert("RGB"))
         on = (a.inspect.call("window").get("drawnOn") or {}).get("on")
-        found = cells(a, Image.open(picture).convert("RGB"))
     finally:
         a.stop()
     check("blur-layers.painter", on in ("gpu", "gpu-software"), {"drawn on": on})
-    for name, share in (("fade", 0.5), ("within", 0.25), ("over", 0.5)):
-        seen = between(found[f"{name}-without"], found[f"{name}-rest"], found[f"{name}-held"], share)
-        check(f"blur-layers.{name}", seen["pixels off"] == 0, seen)
-    for name in ("tilt", "stretch"):
-        seen = {k: stripes(found[f"{name}-{k}"]) for k in ("without", "rest", "held")}
-        check(f"blur-layers.{name}", seen["without"] > 60 and seen["held"] <= seen["rest"] + NEAR, seen)
+    for look, found in looks.items():
+        for name, share in (("fade", 0.5), ("within", 0.25), ("over", 0.5)):
+            seen = between(found[f"{name}-without"], found[f"{name}-rest"], found[f"{name}-held"], share)
+            check(f"blur-layers.{name}.{look}", seen["pixels off"] == 0, seen)
+        for name in ("tilt", "stretch"):
+            seen = {k: stripes(found[f"{name}-{k}"]) for k in ("without", "rest", "held")}
+            check(f"blur-layers.{name}.{look}", seen["without"] > 60 and seen["held"] <= seen["rest"] + NEAR, seen)
     sys.exit(len(failures))
 
 

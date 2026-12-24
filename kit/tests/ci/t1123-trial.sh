@@ -20,7 +20,7 @@ if [ "$1" = patched ]; then
 fi
 ls -la target/addon/kit_node_host.node
 [ -x target/release/vinput ] || CI=true cargo build --release -q -p vinput 2>&1 | tail -5
-timeout 600 packages/components/test/behaviour.sh --only blur-layers 2>&1 | tail -25
+timeout 600 packages/components/test/behaviour.sh --only blur-layers 2>&1 | grep -v "Permission denied" | tail -30
 cp -r tests/results/blur-layers "$out/" 2>/dev/null
 export RUNE_CPU_FIRST=off
 code=0

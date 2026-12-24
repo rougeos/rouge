@@ -47,8 +47,6 @@ const Cell = tiwi.view`
 `;
 
 const Stripe = tiwi.view`
-  absolute
-  left-0
   w-full
   h-[2px]
   bg-black
@@ -67,11 +65,16 @@ const Panel = tiwi.view`
   h-[60px]
   rounded-[12px]
   bg-white/30
+  dark:bg-black/30
   backdrop-blur-[8px]
-  ${{ low: `
-    left-[20px]
-    top-[14px]
-  ` }}
+
+  ${{
+    vivid: "backdrop-saturate-200",
+    low: `
+      left-[20px]
+      top-[14px]
+    `,
+  }}
 `;
 
 const Box = tiwi.view`
@@ -91,7 +94,7 @@ const Picture: FC<{ readonly name: string; readonly children?: ReactNode }> = pr
   const { name, children } = props;
   return (
     <Cell testID={`bl-${name}`}>
-      {STRIPES.map(i => <Stripe key={i} style={{ top: i * 5 }} />)}
+      {STRIPES.map(i => <Stripe key={i} style={{ abs: [0, i * 5] }} />)}
       {children}
     </Cell>
   );
@@ -102,8 +105,8 @@ const App: FC = () => {
     <Page>
       <Line>
         <Picture name="fade-without" />
-        <Picture name="fade-rest"><Group><Panel><Group><Box /></Group></Panel></Group></Picture>
-        <Picture name="fade-held"><Group style={FADED}><Panel><Group><Box /></Group></Panel></Group></Picture>
+        <Picture name="fade-rest"><Group><Panel $vivid /><Box /></Group></Picture>
+        <Picture name="fade-held"><Group style={FADED}><Panel $vivid /><Box /></Group></Picture>
       </Line>
       <Line>
         <Picture name="within-without" />

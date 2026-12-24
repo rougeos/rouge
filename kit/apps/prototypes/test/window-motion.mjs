@@ -196,7 +196,9 @@ try {
       const shot = await c.shot("#wa-desktop", { pad: 0, scale: 1, out: join(out, "held-tilt-12.png") });
       const d = drawnEdges(silhouette(shot.path, 1));
       const e = edges(scrubPose({ ...g, open }, "open", GEOMETRY, 0), GEOMETRY, g.perspective);
-      const want = { bottom: WIN.y + WIN.h + e.bottom.y, narrower: e.top.w - e.bottom.w };
+      // The widths are read 12 points in from either edge (drawnEdges), clear of the corners.
+      const height = WIN.h + e.bottom.y - e.top.y;
+      const want = { bottom: WIN.y + WIN.h + e.bottom.y, narrower: (e.top.w - e.bottom.w) * (1 - 24 / height) };
       checkOrGap("tilt-drawn", !!d && Math.abs(d.bottom - want.bottom) <= 2.5 && Math.abs((d.topW - d.bottomW) - want.narrower) <= 4,
         `drawn bottom ${d?.bottom.toFixed(1)}, bottom narrower than top by ${d ? (d.topW - d.bottomW).toFixed(1) : "?"}; motion.ts bottom ${want.bottom.toFixed(1)}, narrower by ${want.narrower.toFixed(1)} (points)`);
     }
