@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
 from compositor import wait_for  # noqa: E402
-from launches import call_as, env, in_chroot, owner_pid  # noqa: E402
+from launches import as_bus_proxy, call_as, env, owner_pid  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "showFiles.mjs")
 ASKER = os.path.join(HERE, "show_asker.mjs")
@@ -181,10 +181,9 @@ def not_running(world, one, gone):
         f.write("".join(f"export {k}='{v}'\n" for k, v in files.variables.items()))
         f.write(f"unset KIT_NEW_INSTANCE\ncd '{files.dir}'\necho start >> '{starts}'\n")
         f.write(f"'{NODE}' '{CLI}' start --bundle '{BUNDLE}' --windowless --from-bus 2>>'{files.err}'\n")
-    os.chmod(script, 0o755)
     service = os.path.join(services, ID + ".service")
     with open(service, "w") as f:
-        f.write(f"[D-BUS Service]\nName={ID}\nExec={script}\n")
+        f.write(f"[D-BUS Service]\nName={ID}\nExec=/bin/sh {script}\n")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
     try:
@@ -244,14 +243,8 @@ def main():
 
         heard = len(files.events("request"))
         out = world.ask(out_of_home)
-        sandbox = os.path.join(world.root, "sandbox")
-        os.makedirs(sandbox)
-        open(os.path.join(sandbox, ".flatpak-info"), "w").close()
-        # Nothing of its body is read: four empty arrays of bytes and an empty table.
-        boxed = call_as(in_chroot(sandbox), "Show", "ayayayaya{sv}", b"\0" * 24, to=(ID, PATH, INTERFACE))
-        check("show-in-files.refused", out == refused("notInHome") and "notAllowed" in boxed.get("said", "")
-              and len(files.events("request")) == heard and files.events("place") == [] and files.forwards() == [],
-              {"out": out, "sandbox": boxed, "requests": files.events("request")[heard:]})
+        check("show-in-files.not-in-home", out == refused("notInHome") and len(files.events("request")) == heard
+              and files.events("place") == [] and files.forwards() == [], {"out": out, "requests": files.events("request")[heard:]})
 
         answers, places = [], []
         for measured in (one, other, at_home, edited):
@@ -281,6 +274,15 @@ def main():
         first = world.heard(first)
         check("show-in-files.busy", bool(is_held) and "'refused', 'busy'" in second and first == SHOWN and len(files.events("request")) == 1,
               {"first": first, "second": second, "requests": files.events("request")})
+        files.stop()
+
+        uid = os.getuid()
+        files = Files(world, "sandbox", extra={"KIT_TEST_OWN_USERNS": f"{uid:>10} {uid:>10} {1:>10}\n"}).start()
+        apps.append(files)
+        # Nothing of its body is read: four empty arrays of bytes and an empty table.
+        boxed = call_as(as_bus_proxy, "Show", "ayayayaya{sv}", b"\0" * 24, to=(ID, PATH, INTERFACE))
+        check("show-in-files.sandboxed", "notAllowed" in boxed.get("said", "") and files.events() == [] and files.forwards() == [],
+              {"sandbox": boxed, "events": files.events()})
         files.stop()
 
         for mode, expected in (("unproven", unconfirmed("noProof")), ("throw", unconfirmed("noAnswer"))):

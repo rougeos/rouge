@@ -1827,28 +1827,28 @@ struct Times {
 }
 
 /// Why [`reach_owner`] has nothing to give back.
-enum NotReached {
+enum Unreached {
     /// The request was given up.
-    NotHanded,
+    GivenUp,
     /// It could not be reached, and was not asked to start, or says it will not.
-    NotStarted(String),
+    Failed(String),
     /// It was asked to start, and nothing says that it did not.
-    NotSeen(String),
+    Unseen(String),
 }
 
 /// The app `id`, started if it does not run: by its unit when it is the image's, else by the bus.
 /// `send` is given the process that then holds the name, checked as [`forward`] checks it, whether it
 /// was asked to start, and what is left of `times.all`; it says None when the call is known not to
 /// have reached the app, which was ending.
-fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut send: impl FnMut(&Connection, &str, bool, Duration) -> Option<T>) -> Result<T, NotReached> {
-    use NotReached::{NotHanded, NotSeen, NotStarted};
+fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut send: impl FnMut(&Connection, &str, bool, Duration) -> Option<T>) -> Result<T, Unreached> {
+    use Unreached::{Failed, GivenUp, Unseen};
     let conn = match BusAt::for_request(handing).connect(SETUP_WITHIN) {
         Ok(c) => c,
-        Err(e) => return Err(NotStarted(format!("no session bus ({})", launch::printable(&e.to_string())))),
+        Err(e) => return Err(Failed(format!("no session bus ({})", launch::printable(&e.to_string())))),
     };
     let unit = if is_image { shipped_unit(id) } else { None };
     if is_image && unit.is_none() {
-        return Err(NotStarted("its entry is the system's, which has no unit for it".into()));
+        return Err(Failed("its entry is the system's, which has no unit for it".into()));
     }
     let mut deadline = Instant::now() + times.name;
     // Of an app too whose processes each end as they are asked, however long each takes to say so.
@@ -1877,24 +1877,24 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
             }
             Err(NoOwner::Gone) => {}
             Err(NoOwner::Dying) => is_dying = true,
-            Err(why) => return Err(NotStarted(why.line(id, unit.as_deref()))),
+            Err(why) => return Err(Failed(why.line(id, unit.as_deref()))),
         }
         // Nobody holds the name, or its holder is ending. Asked again as in `through_unit`:
         // a start asked for while the app was ending did nothing, and one that ends before it
         // has its name is not asked for in a row.
         if handing.is_given_up() {
-            return Err(NotHanded);
+            return Err(GivenUp);
         }
         if Instant::now() >= deadline {
             let within = times.name.as_secs();
             let why = if is_dying { format!("the process that holds its name can be sent nothing, and has not let the name go after {within} s") } else { format!("it did not take its name within {within} s") };
-            return Err(if asked.is_some() { NotSeen(why) } else { NotStarted(why) });
+            return Err(if asked.is_some() { Unseen(why) } else { Failed(why) });
         }
         // As in `through_unit`: a run that ended after it was asked for, never seen to start.
         if let (Some(unit), Some((_, _, since))) = (&unit, asked)
             && unit_run(&conn, unit, Instant::now() + UNIT_READ_WITHIN).is_some_and(|run| run.failed_to_start_since(since))
         {
-            return Err(NotStarted("it ended while it was starting".into()));
+            return Err(Failed("it ended while it was starting".into()));
         }
         // Not while its last process is still there: that start would do nothing, and the next one come
         // later.
@@ -1902,13 +1902,13 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
             let (times, since) = asked.map_or_else(|| (0, monotonic_us()), |(times, _, since)| (times, since));
             // Here and not only above: the manager was asked since.
             if !handing.may_start() {
-                return Err(NotHanded);
+                return Err(GivenUp);
             }
             if let Err(e) = start(deadline)
                 && asked.is_none()
             {
                 let why = launch::printable(&e.to_string());
-                return Err(if launch::after_call(call_error(&e).as_deref()) == AfterCall::Unknown { NotSeen(why) } else { NotStarted(why) });
+                return Err(if launch::after_call(call_error(&e).as_deref()) == AfterCall::Unknown { Unseen(why) } else { Failed(why) });
             }
             asked = Some((times + 1, Instant::now(), since));
         }
@@ -1953,9 +1953,9 @@ impl Deliver for Apps {
         });
         match reached {
             Ok(reply) => reply,
-            Err(NotReached::NotHanded) => Handed::NotHanded,
-            Err(NotReached::NotStarted(why)) => not_started(&why),
-            Err(NotReached::NotSeen(why)) => not_seen(&why),
+            Err(Unreached::GivenUp) => Handed::NotHanded,
+            Err(Unreached::Failed(why)) => not_started(&why),
+            Err(Unreached::Unseen(why)) => not_seen(&why),
         }
     }
 
@@ -1971,8 +1971,8 @@ impl Deliver for Apps {
         let times = Times { name: left.saturating_sub(show_requests::START_WITHIN + show_requests::ANSWER_WITHIN), all: left };
         match reach_owner(id, is_image, handing, times, |conn, owner, _, _| show::ask(conn, owner, &path, item, &platform_data, until, handing)) {
             Ok(answer) => answer,
-            Err(NotReached::NotHanded) => Shown::NoAnswer,
-            Err(NotReached::NotStarted(why) | NotReached::NotSeen(why)) => not_shown(&why),
+            Err(Unreached::GivenUp) => Shown::NoAnswer,
+            Err(Unreached::Failed(why) | Unreached::Unseen(why)) => not_shown(&why),
         }
     }
 
