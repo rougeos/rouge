@@ -21,7 +21,9 @@ interface State {
   readonly isAside?: boolean;
   /** Corners that are quarter circles, which the compositor does not draw. */
   readonly isCircular?: boolean;
-  /** The display the panel names; none: the main one. */
+  /** The plate is in a surface of the display's size, `whole`, and not in one of its own size, `panel`. */
+  readonly isWhole?: boolean;
+  /** The display that surface names; none: the main one. */
   readonly display?: string;
 }
 
@@ -43,6 +45,13 @@ const Start = tiwi.view`
 const End = tiwi.view`
   grow
   bg-[#0000ff]
+`;
+
+const Whole = tiwi.view`
+  items-center
+  w-full
+  h-full
+  pt-[20px]
 `;
 
 const Room = tiwi.view`
@@ -98,7 +107,13 @@ const App: FC = () => {
     const timer = setInterval(() => setState(readState), 50);
     return () => clearInterval(timer);
   }, []);
-  const { isShown, hasShadow = false, isAside = false, isCircular = false, display } = state;
+  const { isShown, hasShadow = false, isAside = false, isCircular = false, isWhole = false, display } = state;
+  const plate = (
+    <Room>
+      <Gap $wide={isAside} />
+      <Plate isWindowMaterial $shadowed={hasShadow} $corners={isCircular ? "circular" : "continuous"} testID="plate" />
+    </Room>
+  );
 
   return (
     <>
@@ -108,12 +123,14 @@ const App: FC = () => {
           <End />
         </Background>
       </ShellSurface>
-      {isShown && (
-        <ShellSurface name="panel" level="aboveAll" edge="top" align="center" offset={20} display={display}>
-          <Room>
-            <Gap $wide={isAside} />
-            <Plate isWindowMaterial $shadowed={hasShadow} $corners={isCircular ? "circular" : "continuous"} testID="plate" />
-          </Room>
+      {isShown && !isWhole && (
+        <ShellSurface name="panel" level="aboveAll" edge="top" align="center" offset={20}>
+          {plate}
+        </ShellSurface>
+      )}
+      {isShown && isWhole && (
+        <ShellSurface name="whole" level="aboveAll" display={display}>
+          <Whole>{plate}</Whole>
         </ShellSurface>
       )}
     </>

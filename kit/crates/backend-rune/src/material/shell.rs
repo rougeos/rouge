@@ -8,9 +8,9 @@
 //! - There is no ground of ours under it to leave out, and no opaque region: a shell surface is
 //!   transparent wherever its elements paint nothing, and the renderer declares none of it opaque.
 //! - The surfaces of a program share one connection, with one reading thread. Each is told by the
-//!   renderer's number of it (`OverlayHandle::wayland_surface`): a surface that was closed and
-//!   shown again is another one, maybe at the same address, and to tell anything of one that is
-//!   gone would end the connection.
+//!   renderer's number of it (`OverlayHandle::wayland_surface`): one that goes to another display is
+//!   shown by another surface, maybe at the same address, and one of the display's size has nothing
+//!   built between the two. To tell anything of a surface that is gone would end the connection.
 //!
 //! A frame may be built before its surface is there. It has the opaque form, and once it is drawn
 //! the view runs again ([`frame_drawn`]).
