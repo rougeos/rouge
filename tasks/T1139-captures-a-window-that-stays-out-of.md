@@ -1,11 +1,13 @@
 ---
 id: T1139
 title: Captures: a window that stays out of recordings, screenshots and kept pictures
-status: queued
+status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T00:44Z
+updated: 2026-12-24T01:38Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T426
 ---
 
@@ -29,8 +31,57 @@ So another maker's app cannot tell us today that a window is private. Our own ap
 
 What is wanted: one word, "not in captures", heeded by recordings, screen sharing, screenshots and the pictures kept for a restart, and the ways a window gets it.
 
+## Choice
+
+After a restart, each window comes back behind a grayed picture of how it last looked, until its app is ready (your choice on T426). Which windows of other makers' apps should get such a picture?
+
+Why it is a question: other makers' apps have no way to tell the desktop that a window is private. We tried Firefox and Chromium. With a page open, Chromium's private window looks to the desktop exactly like an ordinary one. Firefox says it only in its title, late, and in the person's language. Neither browser brings a private window back, so its picture would stand there for a window that never returns.
+
+With the third choice, most windows look as they did. A browser is a gray frame with its icon until it is back, so a private page never leaves a picture on the disk.
+
+For screenshots, recordings and shared screens, the page behind this proposes the following, unless you say otherwise.
+
+Our own apps can mark a window as hidden, and a password field is always covered. You can hide any window yourself from its menu or the dock, and also show one that its app hides.
+
+In a capture, a hidden window is a flat shape with a sign that it is hidden on purpose. Leaving it out would show what lies behind it. If you take a screenshot of that one window yourself, you get it as it is.
+
+There is a public proposal that would let browsers say it themselves. It is not agreed yet; when it is, we take it up and their ordinary windows get their picture too.
+
+1. All of them. Everything looks as it did, but a private window can leave a picture on the disk
+2. None. Nothing private is kept, but most of the desktop comes back as gray frames
+3. All but browsers and password managers, which come back as a gray frame
+
+Lean: 3
+
 ## Done when
 
-- [ ] Measured on our compositor: what a private window of Firefox and of Chromium says of itself (app id, title, any other word) against an ordinary one, from its first frame, in a second language too; and whether each comes back when the browser is started again
-- [ ] A page of at most two screens: who can set the mark (our apps, other makers' apps, the person), what a capture shows in the window's place, what the person's own screenshot does, and how the public proposal would fit once it is agreed
+- [x] Measured on our compositor: what a private window of Firefox and of Chromium says of itself (app id, title, any other word) against an ordinary one, from its first frame, in a second language too; and whether each comes back when the browser is started again
+- [x] A page of at most two screens: who can set the mark (our apps, other makers' apps, the person), what a capture shows in the window's place, what the person's own screenshot does, and how the public proposal would fit once it is agreed
 - [ ] The owner has chosen, and T426's page and T065 say the same
+
+## Log
+
+- 2026-12-24T01:14Z started
+- 2026-12-24T01:14Z Measured on our compositor, in the Linux machine: Firefox 162 and Chromium 159, an ordinary and a private window of each, in English and in German.
+  - The app id is the same for both kinds of window: firefox, and chromium-browser. Neither browser sends any other word.
+  - Firefox says it in the title only, and late:
+  - Its first title is "Mozilla Firefox", as for an ordinary window, and the first picture comes with it.
+  - Then the title becomes "Mozilla Firefox Private Browsing", and with a page "A page — Mozilla Firefox Private Browsing". In German it is "Mozilla Firefox Privater Modus".
+  - Chromium does not say it once a page is open:
+  - An empty private window is titled "New Incognito Tab - Chromium", in German "Neuer Inkognitotab - Chromium".
+  - With a page it is "A page - Chromium", exactly as in an ordinary window. Nothing then tells the two apart.
+  - So a rule by title would need a list of words for each language for Firefox, would miss the first picture, and would miss nearly every private window of Chromium.
+  - Neither brings a private window back. After an ordinary quit, only the ordinary window returned, with its page. After the browser was killed, Firefox again brought back the ordinary one, and Chromium opened a new empty window.
+  - Not looked at: an icon. Chromium can send one where the desktop takes them; ours does not offer that word yet, and nobody has seen whether a private window's would differ.
+- 2026-12-24T01:14Z checked: Measured on our compositor: what a private window of Firefox and of Chromium says of itself (app id, title, any other word) against an ordinary one, from its first frame, in a second language too; and whether each comes back when the browser is started again
+- 2026-12-24T01:14Z One word more exactly: Firefox was quit from the keyboard. Chromium did not take the quit keys in the trial, so it was ended by the signal a program gets at a logout, and started again.
+- 2026-12-24T01:30Z The page for items 2 and 3 is written, for the kit coordinator to read: `kit/docs/proposals/hidden-from-captures.md`, on `kit/t1139-captures` at f28abb557. Only text; nothing is built.
+  - One mark for a window, kept by the compositor. Our apps set it, a password field of ours sets it for itself, the person sets it on any window, and other makers' apps can once the public protocol is agreed.
+  - A capture shows a flat shape in the window's place. Left out, the window would uncover what lies behind it.
+  - The person's own screenshot of one window that they pick shows the window as it is.
+  - For the pictures kept for a restart (T426), the page gives three answers and recommends the third: a picture, but the gray frame alone for browsers and password managers.
+  - The public proposal (ext-surface-capture-control) was read in its own text: open since October 2025, not merged. Its region to leave out fits our mark; it does not say what is shown instead.
+  - Next: the owner's question, once the coordinator has read the page. Then T426's page and T065 are brought into line.
+- 2026-12-24T01:31Z checked: A page of at most two screens: who can set the mark (our apps, other makers' apps, the person), what a capture shows in the window's place, what the person's own screenshot does, and how the public proposal would fit once it is agreed
+- 2026-12-24T01:38Z asked: After a restart, each window comes back behind a grayed picture of how it last looked, until its app is ready (your choice on T426). Which windows of other makers' apps should get such a picture? Why it is a question: other makers' apps have no way to tell the desktop that a window is private. We tried Firefox and Chromium. With a page open, Chromium's private window looks to the desktop exactly like an ordinary one. Firefox says it only in its title, late, and in the person's language. Neither browser brings a private window back, so its picture would stand there for a window that never returns. With the third choice, most windows look as they did. A browser is a gray frame with its icon until it is back, so a private page never leaves a picture on the disk. For screenshots, recordings and shared screens, the page behind this proposes the following, unless you say otherwise. Our own apps can mark a window as hidden, and a password field is always covered. You can hide any window yourself from its menu or the dock, and also show one that its app hides. In a capture, a hidden window is a flat shape with a sign that it is hidden on purpose. Leaving it out would show what lies behind it. If you take a screenshot of that one window yourself, you get it as it is. There is a public proposal that would let browsers say it themselves. It is not agreed yet; when it is, we take it up and their ordinary windows get their picture too. (1: All of them. Everything looks as it did, but a private window can leave a picture on the disk; 2: None. Nothing private is kept, but most of the desktop comes back as gray frames; 3: All but browsers and password managers, which come back as a gray frame)
+- 2026-12-24T01:38Z The page is accepted by the coordinator and the question is with the owner: which windows of other makers' apps get a picture for a restart. Nothing is built before the answer.

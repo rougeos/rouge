@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:28Z
+updated: 2026-12-24T01:08Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ It lands after the tree that carries T653's repair. The kit coordinator asked fo
 - 2026-12-23T23:28Z The OS coordinator said yes to the workflow files of T918, T990, T1034 and T1080. The three branches are joined on today's main: kit/ci-three, e7891e37b.
   - Both macOS jobs on the merged state (51459814691): macOS 15 122 PASS, no FAIL; macOS 27 122 PASS and 2 FAIL, first-size.first.document and .big: the first frame shows the loading state.
   - Starts were 3 to 8 times slower there than in the two runs before the merge. Whether that is the runner or the fifth tree is being measured: both states in turn on the same runners.
+- 2026-12-24T01:08Z Waits for the sixth tree (kit/ci-three, e7891e37b, is in it): its first run on `main` is read for this task then. Not on `main` at 01:08Z.

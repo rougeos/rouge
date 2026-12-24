@@ -5,9 +5,10 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T01:16Z
+updated: 2026-12-24T01:25Z
+waiting: the owner
 parent: T118
-preview: canvas kit/t506-app: Running apps
+preview: canvas kit/t506-actions: Running apps
 ---
 
 ## Goal
@@ -26,6 +27,9 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Does the spacing feel right now?
 - 2026-12-24T01:16Z owner: Does the text as it stands here really bring anything? If not, remove it. Also, let's add buttons to terminate.
 - 2026-12-24T01:16Z agent, state: The footer repeats the sample instructions. I’ll remove it and try Quit and Force Quit for the selected app. These will act only on the sample apps. I’ll keep the CPU explanation with the column if it needs one.
+- 2026-12-24T01:23Z agent, iteration 3: I removed the footer and put Quit and Force Quit next to Search. Select Splice Room and try Quit. Then select another app and try Force Quit. The warning names the app and defaults to Cancel.
+  - Only the twelve sample apps in this preview can disappear. No real apps are read or stopped.
+  - Does the placement work for you, and is the difference between the two actions clear?
 
 ## Done when
 
@@ -92,3 +96,12 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-23T14:15Z The two notes are now one centered localized status line with room to wrap if a translation needs it. Compared the same generated table before and after at 640 × 460 and 480 × 280, in light and dark. The English line fits at both sizes.
   - Signed local 317c56f10 on kit/t506-app after Apps review. Only taskManager.tsx changed. Scoped types and a fresh offscreen draw from the registered checkout passed. The existing loader stays untouched. No window or workflow.
 - 2026-12-24T01:16Z Owner, 2026-12-24 at 01:16 UTC. “Does the text as it stands here really bring anything? If not, remove it. Also, let’s add buttons to terminate.”
+- 2026-12-24T01:18Z Starting a separate generated design for the two actions at the regular and minimum widths. The live reader and existing preview stay unchanged.
+- 2026-12-24T01:20Z Both appearances drew with Quit and Force Quit beside search. Without a selection the actions are disabled. The fake removes a row by object identity. The live reader exposes no action.
+  - The first combined draw of six copied presets timed out during entry loading. Checking the narrow layout and confirmation separately.
+- 2026-12-24T01:22Z The title and search initially clipped at 480 × 280. A shorter Search placeholder and a flexible field now leave room for the title, count, Quit and Force Quit at both widths. Search keeps the accessible name Search apps. The buttons name the selected sample app.
+  - The open dialog draws through Kit Preview in the copied presets, leaving the snapshot controls reachable. The interactive sample uses the standard destructive dialog with Cancel as default. It names the app and warns about unsaved work.
+  - Drew the unchanged entry point and eight copied presets in both appearances at 1× and 2× using the matched module. The 480 × 280 search example shows Splice and the clear control. Drawings in the actions worktree under build/t506/draw. No live reading, service, input, workflow or changes to the registered preview.
+- 2026-12-24T01:23Z Reviewed the two actions and the narrower toolbar in both appearances, including search at 2× and the warning in a copied preset. Signed local 834adea5f. Only the twelve sample rows in Running apps have an action. The live reader is unchanged. T1148 covers the separate question of multiple running copies.
+- 2026-12-24T01:23Z preview: canvas kit/t506-actions: Running apps
+- 2026-12-24T01:25Z Kit T1151 tracks desktop participation. The sample has only ordinary responsive apps with a window, so Force Quit asks for confirmation as proposed in T662. There is no simulated hang or windowless launch. Those follow the desktop decision.

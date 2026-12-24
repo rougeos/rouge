@@ -44,7 +44,18 @@ T659 starts with attaching a picture. Check the dialog above the caller with Fil
 
 **Open in [Q529](open-questions.md) (T1082).** An app can save in its own sandbox without ever asking Files. OS reproduced the hosted trial (T935) on the arm64 test image in T1071. In gedit 51.1’s own dialog, saving to the default Home appeared successful. After two normal exits and a forced stop, only the names remained in Recent. A document saved under `user/Documents` through the same dialog survived.
 
-Should Files offer a way to recover these documents after the app closes, or should saving to a temporary home fail visibly? Preserving private files would also affect how Settings reports storage and what removing the app can erase (T771).
+KWrite and LibreOffice also lost documents saved in their temporary Home on normal exit. OS tried two alternatives with a stand-in for the sandbox launcher on the arm64 image. Neither gave an app more access to the person’s Home.
+
+| Trial | Documents in gedit, KWrite and LibreOffice | App compatibility |
+| --- | --- | --- |
+| Keep a private Home on disk | All three documents survived. | All six apps started. GIMP retained its settings. |
+| Refuse writes at the top of the temporary Home | All three apps reported the failed save and kept the text open. | GIMP could not start. |
+
+After a brief first launch, the private Home held 313 KB of GIMP settings. The other five apps left only empty folders once test documents were excluded. These figures measure file contents. Directory overhead and growth over time remain unknown.
+
+The LibreOffice test used a launch workaround (T1138). With gedit, removing the app and retaining its data kept the document through reinstall. Erasing the data deleted it.
+
+The choice remains open. A persistent private Home can contain both documents and files the app intended to discard. Files cannot label every file reliably. In that design, Files would warn that erasing app data can delete documents and let people inspect and copy files out first (T771). Settings would count the folder once in the app’s storage, including when the data remains after removal (T802).
 
 Kit handles routing and the parent window (T340, T625, T664). OS wires the service into the image (T341). In Files (T659), measure time to the first usable listing, memory and cancellation while another window is busy. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
 
@@ -135,6 +146,22 @@ T726 and T727 cover a move on one volume without replacing an existing file. T84
 
 Cross-volume source removal remains open.
 
+### Choosing a destination
+
+In the T1168 trial, a new folder took the place of the one chosen for Copy To or Move To. By the time Files opened it, even a fresh listing described the replacement. Using just the name sent both files to the wrong folder.
+
+The T1173 trial keeps the chosen folder’s identity inside Files. Before adding the group to the queue, Files compares that identity with the open destination. If the chooser refreshes first, the old confirmation no longer applies. If the change arrives late, the comparison still stops the group. Canceling before this point leaves the queue untouched. Afterward the queue owns the jobs. The desktop dialog reply stays the same.
+
+### Copying folders
+
+In T1175, Files finished copying a subfolder and closed it. Moving that output into an unread branch of the source caused Files to copy its contents again. Checking only the folders still open missed it. The trial kept the identity of every folder it created until the walk ended, and checked each source folder before listing it. With 97 output folders it held at most five directory handles.
+
+Moving a finished subfolder into a branch already read left a gap at the destination. Checking the names and identities of the expected children again before leaving their parent caught that change. Another move can still happen after the check. The trial used generated trees, real file copies and simulated folder creation results. Kit T1164 covers creation.
+
+**Open in Q532 (T1163).** A folder could appear under its requested name as soon as copying starts, or keep an explicitly unfinished name until all its contents arrive. The latter requires a final rename that can encounter a new conflict. Either name is visible under D90. The current queue accepts regular files for copying. T1160 found that the folder needs its own progress across those files, including empty folders and files that can share storage without writing all their bytes.
+
+**Open in Q533 (T1170).** If a person presses Stop, some files may already have arrived. Another app may have added files to the same folder. Moving the whole folder to Trash would include those additions. Should Files leave the folder in place, offer a separate action to move it to Trash, or ask each time? Recovery after a crash is a separate question in T881.
+
 ## Restoring a selection
 
 **Decided in [D517](../decisions/D517-restoring-files-selection.md) (T739).** Highlight only the same item at the saved location. Check each selection independently. Keep the saved window recoverable when the folder is unavailable. When it is available, clear a highlight if the item is missing, replaced or uncertain.
@@ -170,6 +197,8 @@ The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar ent
 Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
 
 **Open in Q530 (T1115).** Apps and OS propose limiting the setting to the administrator’s own account. Check that the person still has that role and that the app is closed before allowing changes. The scope and duration of the option are under review.
+
+**Open in Q531 (T1155).** A person might start copying a document out of saved app data, then remove the app and its data or reinstall it. Should the copy finish from the original open file, or should the system stop it before the document appears? In T1154 the last progress report could arrive after the copy already had its name. Stopping the copy reliably would require coordination between the file operation and the app service.
 
 The owner also suggested keeping removed apps visible when the person chose to keep their data. Try dimming these rows below the installed apps, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
 

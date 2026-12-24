@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:15Z
-blocked: Awaiting a complete shared Kit run on both targets after the arm64 component checks timed out. The ten Files tasks remain open.
+updated: 2026-12-24T01:54Z
+blocked: Awaiting the two Linux results on 584242e90 in 51486420154 with the revised memory check.
 parent: T856
 ---
 
@@ -54,3 +54,10 @@ This prepares the existing nonvisual session for T856. Keep transfer commands, t
 - 2026-12-24T01:02Z blocked: Awaiting a complete shared Kit run on both targets after the arm64 component checks timed out. The ten Files tasks remain open.
 - 2026-12-24T01:14Z Kit traced the timeout in 51473038232 to a panel that stayed open. The next check waited for it until the job timed out. Kit fixed the panel and started full run 51480052907. A job split would not address this failure.
 - 2026-12-24T01:15Z Confirmed that 76c5a69d4 includes 7da40353c with no further Files changes. At 01:15 UTC, run 51480052907 had passed both compositor jobs and the arm64 debug check. The arm64 build and Mac checks were running. Linux x86_64 is scheduled after arm64. Review by 01:55 UTC.
+- 2026-12-24T01:30Z At 01:30 UTC the first arm64 behaviour group failed in run 51480052907. The decoded-pixels.small.gone check still saw one picture, 3,200 bytes, with 8.2 MiB left. The second group and other checks were running. The Linux x86_64 checks cannot start after this failure. Sent the result to Kit.
+- 2026-12-24T01:33Z At 01:32 UTC the fourth arm64 group passed. The first failed. At the tested revision the allowance for private memory left after the 2,000 small pictures is 8 MiB. The measurement was 8.2 MiB. One picture can be the starting count, so this result alone does not establish a leaked picture.
+- 2026-12-24T01:38Z Kit measured 2.2 and 8.2 MiB on this tree, compared with 0.2 to 0.8 MiB on earlier runs. Kit is comparing 25 samples on each revision with allocator counts before landing. The source of the extra memory remains open.
+- 2026-12-24T01:44Z At 01:44 UTC all arm64 groups in run 51480052907 had results. Only the first group failed in the component memory check. Unit pictures, conformance, macOS, both compositors and groups two to four passed. The x86_64 Kit suite was skipped. Keep the ten tasks open pending the Kit follow-up.
+- 2026-12-24T01:54Z Kit compared 30 samples on each revision. Both used 0.33 to 0.44 MiB. The process reading could jump by a whole 2 MiB page retained by a memory pool.
+  - The corrected check measures memory in use against 1 MiB. The shared build is running again at 584242e90 in 51486420154.
+- 2026-12-24T01:54Z blocked: Awaiting the two Linux results on 584242e90 in 51486420154 with the revised memory check.

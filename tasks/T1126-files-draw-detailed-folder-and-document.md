@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:17Z
+updated: 2026-12-24T01:19Z
+blocked: The revised artwork is in T775 iteration 4. Waiting for design feedback before checking real file types.
 parent: T775
 ---
 
@@ -59,3 +60,7 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 - 2026-12-24T01:14Z blocked: Waiting for feedback on the revised drawings in T775 iteration 4.
 - 2026-12-24T01:15Z unblocked: Three sample documents still show a generic page. Use the sheet for the two CSV examples and the image for Garden plot.svg in the trial only.
 - 2026-12-24T01:17Z Adjusting three sample glyphs in the separate Folder Views trial. No change to Kit artwork or file detection.
+- 2026-12-24T01:18Z Set the two CSV examples to sheet and Garden plot.svg to image in the Folder Views sample alone. The six Kit overlays and paths for the drawings are byte-identical.
+  - All six presets drew in both appearances at 1× and 2× on the matching host. The Home grid crops the row with the SVG and the CSV examples lie below it. Drawings in the art worktree under build/t1126/r4-kinds/draw. No registration change.
+- 2026-12-24T01:19Z Reviewed both CSV entries in a descending List and the SVG entry in an ascending List from the same sample. Signed 68dc1861e locally. Only the three sample assignments changed.
+- 2026-12-24T01:19Z blocked: The revised artwork is in T775 iteration 4. Waiting for design feedback before checking real file types.
