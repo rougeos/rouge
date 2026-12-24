@@ -385,10 +385,12 @@ def watches(desk):
     check("a connection whose end the bus does not tell holds nothing, and the log says so once", gone and desk.log().count(said) == 1, (desk.compositor.apps(), desk.log()[-300:]))
     check("the bus is not asked again for nothing", len(desk.between.kept) == 2, desk.between.kept)
     desk.between.keep = None
+    # With what ended still to be closed: the next request is one more of a connection that is known.
+    check("the app asks for something else meanwhile: that is held", desk.ask(app.path()) and desk.settled(FILM), desk.compositor.apps())
     desk.close(second)
     check("the app closes it and asks again: the bus is asked again too", desk.ask(second) and desk.settled(FILM), desk.compositor.apps())
     app.end(desk)
-    check("and tells of its end now", desk.are(), desk.compositor.apps())
+    check("and it tells of the app's end now", desk.are(), desk.compositor.apps())
 
 
 def ends(desk):
