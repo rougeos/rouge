@@ -1679,7 +1679,7 @@ that fades or moves", below, is its successor, written anew (T1123).
 - **Not changed**: a window drawn on the CPU, whose own path presents nothing for a frame that changed
   nothing. A window that moves draws at each refresh with the patch and without it.
 - **Tests**: none in the renderer. In the framework: behaviour `presented` (`presented.gpu.window.asked`
-  and `.chain`, and the same of `strip`, fail without the patch; `.meanwhile` holds that a change made meanwhile
+  and `.chain` fail without the patch; `.meanwhile` holds that a change made meanwhile
   is drawn). Thirty changes, each made as the word comes that the one before is on the screen, on a hosted
   runner with a software driver: 60 frames and 33.4 ms between two without it, 30 and 16.7 ms with it.
 - **Upstream**: a candidate, a plain slip.
