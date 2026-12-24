@@ -4254,7 +4254,7 @@ def session_ready(renderer, target, work):
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     BOUND, ZONE = 2.0, 32
 
-    def case(name, shells, body):
+    def case(name, shells, body, pieces=None):
         ns = os.path.join(rt, name + ".notify")
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         note.bind(ns)
@@ -4262,6 +4262,13 @@ def session_ready(renderer, target, work):
                    XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
         args = ["--no-shell-folders"]
+        if pieces:
+            folder = os.path.join(rt, name + ".shell.d")
+            os.mkdir(folder)
+            for piece, text in pieces.items():
+                with open(os.path.join(folder, piece + ".shell"), "w") as f:
+                    f.write(text)
+            args = ["--shell-folders", folder]
         reserving = False
         for s in shells:
             if s == "--shell-reserving":
@@ -4531,6 +4538,67 @@ def session_ready(renderer, target, work):
         check(got is not None and got < BOUND - 0.5, f"{renderer}: a shell process left stopped does not hold READY=1 to the bound: at {got} s (T351 e)")
 
     case("ready-stopped", ["sh -c 'exit 69'"], stopped)
+
+    # (i) A piece whose file says it shows nothing is not waited for, and the
+    # word is its own: READY=1 waits for the other piece and comes with it, not
+    # at the bound (T1505).
+    def piece(sock, more=""):
+        return f"command = {os.path.abspath(probe)} --connect {os.path.join(rt, sock)}\n{more}"
+
+    def listen(sock):
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(os.path.join(rt, sock))
+        listener.listen(1)
+        return listener
+
+    def quiet_beside(ready, lines, ctl, cenv, t0, name):
+        quiet = shown = None
+        try:
+            quiet, shown = ShellProbe(quiet_l), ShellProbe(shown_l)
+            early = ready(0.3)
+            check(early is None, f"{renderer}: no READY=1 while the piece that shows something has not, beside one that shows nothing: READY at {early} s (T1505 i)")
+            r = shown(f"layer strip bottom 0 {ZONE} cc0000 anchor=blr exclusive={ZONE}")
+            got = early if early is not None else ready(BOUND + 1)
+            said = wait_for(lambda: lines("READY=1 sent"), 2)
+            check(got is not None and said and "every shell process is in" in said[-1],
+                  f"{renderer}: then READY=1 comes because every piece waited for is in, not at the bound ({r}): at {got} s, {said} (T1505 i)")
+            check(not lines("not waited for"), f"{renderer}: nobody is said to be not waited for: {lines('not waited for')} (T1505 i)")
+        finally:
+            for s in (quiet, shown):
+                if s:
+                    s.close()
+            quiet_l.close()
+            shown_l.close()
+
+    quiet_l, shown_l = listen("i-quiet.sock"), listen("i-shown.sock")
+    case("ready-quiet", [], quiet_beside, {"quiet": piece("i-quiet.sock", "shows = no\n"), "shown": piece("i-shown.sock")})
+
+    # (j) At the bound, only the piece that was waited for is named.
+    def quiet_late(ready, lines, ctl, cenv, t0, name):
+        try:
+            got = ready(BOUND + 1)
+            warned = wait_for(lambda: lines("WARN", "not waited for"), 2)
+            check(got is not None and warned and "`shown`" in warned[0] and "`quiet`" not in warned[0],
+                  f"{renderer}: at the bound, the warning names the piece that was waited for and not the one that shows nothing: READY at {got} s, {warned} (T1505 j)")
+        finally:
+            quiet_l.close()
+            shown_l.close()
+
+    quiet_l, shown_l = listen("j-quiet.sock"), listen("j-shown.sock")
+    case("ready-quiet-late", [], quiet_late, {"quiet": piece("j-quiet.sock", "shows = no\n"), "shown": piece("j-shown.sock")})
+
+    # (k) Only pieces that show nothing: READY=1 at once, as with no piece.
+    def quiet_only(ready, lines, ctl, cenv, t0, name):
+        try:
+            got = ready(BOUND + 1)
+            said = wait_for(lambda: lines("READY=1 sent"), 2)
+            check(got is not None and said and "no shell process to wait for" in said[-1],
+                  f"{renderer}: with only a piece that shows nothing READY=1 comes at once: at {got} s, {said} (T1505 k)")
+        finally:
+            quiet_l.close()
+
+    quiet_l = listen("k-quiet.sock")
+    case("ready-quiet-only", [], quiet_only, {"quiet": piece("k-quiet.sock", "shows = no\n")})
 
 
 def pieces(renderer, target, work):
