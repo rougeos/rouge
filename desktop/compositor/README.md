@@ -67,14 +67,19 @@ shares no build with the renderer.
     | --- | --- | --- |
     | `libgtk-4.so*` | GTK 4 | 2.5 |
     | `libgtk-3.so*` | GTK 3 | the window's height to the power 2/3, over 10; from 3.4 to 7.9 |
-    | `libQt6Widgets.so*` | Qt Widgets | 6 (a list, which moves by whole rows, then goes 15% less far) |
-    | `libQt6Quick.so*` | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
+    | `libQt6Widgets.so*`, with or without `libQt6Quick.so*` | Qt Widgets | 6 (a list, which moves by whole rows, then goes 15% less far) |
+    | `libQt6Quick.so*` without Widgets | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
     | `libxul.so` | Firefox | 4 |
     | `chrome_100_percent.pak` | Chromium, Electron | 12 |
-    | both Qt libraries, `libcef.so` (our own web views), or none of these | unknown | 1: nothing is changed |
+    | both Qt libraries and `libQt6QuickControls2.so*` or `libQt6QuickWidgets.so*`; `libcef.so` (our own web views); or none of these | unknown | 1: nothing is changed |
 
     - The mark is the file's name, never its folder or the app's name. A browser that also maps GTK
       is the browser.
+    - KDE's style for widgets, Breeze, asks for Quick's library, so KDE's apps of widgets map both.
+      Quick's controls tell a program written in QML from them. Some of these apps move their content
+      by a multiple of their own: with the 6, Kate goes 0.7 of the distance, Okular and Gwenview twice
+      it (4, 12 and 13 times without). Dolphin and a QML app of KDE's stay unknown and go 8 and 6 times
+      as far ([docs/toolkits.md](docs/toolkits.md), "KDE's apps").
     - GTK 3 does not count beside `libdecor*` or `libSDL*`: libdecor maps it to draw a title bar for a
       program that draws its own content (SDL's do). That program is unknown.
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
@@ -2325,8 +2330,9 @@ gets anything of it; of two touchpads the latest wins. `glides` has a pinch endi
 Then one scroll distance in every app (T755, `toolkits`), with probes that map a file named as a
 toolkit's (`PROBE_MAPS`), each in a folder no system has: each is known as that toolkit, 60 points
 of a finger move its content by 60 once multiplied by its factor, as do 20 made of steps of a tenth
-of a point, down and across; a wheel's click and a continuous source are untouched; the mixed and
-the unmarked ones are unknown, and sent what they were before. Then with each read held for a second
+of a point, down and across; a wheel's click and a continuous source are untouched; widgets beside
+Quick's library alone are Qt Widgets; the mixed and the unmarked ones are unknown, and sent what they
+were before. Then with each read held for a second
 (`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`, test input only): the window waits its 100 ms and no longer,
 the control socket answers meanwhile, the client stays unknown once the answer is in, and 40 such
 clients at once all get their window.

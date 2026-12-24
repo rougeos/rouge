@@ -103,6 +103,10 @@ struct Marks {
     gtk3: bool,
     widgets: bool,
     quick: bool,
+    /// Quick's own controls, which a program written in QML draws with.
+    controls: bool,
+    /// Quick's content inside a window of widgets.
+    quick_widgets: bool,
     firefox: bool,
     chromium: bool,
     embedded: bool,
@@ -121,6 +125,8 @@ impl Marks {
             n if n.starts_with("libgtk-3.so") => self.gtk3 = true,
             n if n.starts_with("libQt6Widgets.so") => self.widgets = true,
             n if n.starts_with("libQt6Quick.so") => self.quick = true,
+            n if n.starts_with("libQt6QuickControls2.so") => self.controls = true,
+            n if n.starts_with("libQt6QuickWidgets.so") => self.quick_widgets = true,
             n if n.starts_with("libxul.so") => self.firefox = true,
             n if n.starts_with("chrome_100_percent.pak") => self.chromium = true,
             n if n.starts_with("libcef.so") => self.embedded = true,
@@ -147,8 +153,12 @@ impl Marks {
         match (self.widgets, self.quick) {
             // Which of the two draws what is under the pointer cannot be
             // told, and a wrong division makes a page six times too slow.
-            (true, true) => return Toolkit::Unknown,
-            (true, false) => return Toolkit::QtWidgets,
+            (true, true) if self.controls || self.quick_widgets => return Toolkit::Unknown,
+            // Quick's library alone beside widgets is KDE's style for them
+            // (Breeze), which asks for it: every app of widgets that wears
+            // it maps both. The programs in QML that were looked at map
+            // Quick's controls too (docs/toolkits.md, "KDE's apps").
+            (true, _) => return Toolkit::QtWidgets,
             (false, true) => return Toolkit::QtQuick,
             (false, false) => {}
         }
@@ -339,9 +349,31 @@ mod tests {
         assert_eq!(of_list(&list(&["/usr/lib64/libgtk-3.so.0", "/usr/lib64/libQt6Widgets.so.6"])), Toolkit::QtWidgets);
     }
 
+    /// What KDE's apps had open at their first window (Flathub, KDE's runtime
+    /// 6.11, 2026-12-23): the files that tell them apart, by their names.
+    #[test]
+    fn kde_s_style_does_not_hide_that_an_app_is_of_widgets() {
+        const WIDGETS: &str = "/usr/lib/libQt6Widgets.so.6.11.3";
+        const QUICK: &str = "/usr/lib/libQt6Quick.so.6.11.3";
+        const QML: &str = "/usr/lib/libQt6Qml.so.6.11.3";
+        const BREEZE: &str = "/usr/lib/plugins/styles/breeze6.so";
+        const CONTROLS: &str = "/usr/lib/libQt6QuickControls2.so.6.11.3";
+        const QUICK_WIDGETS: &str = "/usr/lib/libQt6QuickWidgets.so.6.11.3";
+        for (apps, files, toolkit) in [
+            ("KCalc, Kate, Okular, Gwenview", &[WIDGETS, QUICK, QML, BREEZE][..], Toolkit::QtWidgets),
+            ("Ark, qBittorrent", &[WIDGETS], Toolkit::QtWidgets),
+            ("Dolphin", &[WIDGETS, QUICK, QML, BREEZE, QUICK_WIDGETS], Toolkit::Unknown),
+            ("KClock", &[WIDGETS, QUICK, QML, BREEZE, CONTROLS], Toolkit::Unknown),
+            ("Filelight, Elisa", &[WIDGETS, QUICK, QML, CONTROLS], Toolkit::Unknown),
+        ] {
+            assert_eq!(of_list(&list(files)), toolkit, "{apps}");
+            let backwards: Vec<_> = files.iter().rev().copied().collect();
+            assert_eq!(of_list(&list(&backwards)), toolkit, "{apps}, in another order");
+        }
+    }
+
     #[test]
     fn what_cannot_be_told_is_unknown() {
-        assert_eq!(of_list(&list(&["/usr/lib64/libQt6Widgets.so.6", "/usr/lib64/libQt6Quick.so.6"])), Toolkit::Unknown);
         assert_eq!(of_list(&list(&["/app/chrome_100_percent.pak", "/app/libcef.so"])), Toolkit::Unknown);
         assert_eq!(of_list("ffff8000-ffff9000 rw-p 00000000 00:00 0                          [stack]\n"), Toolkit::Unknown);
         assert_eq!(of_list(""), Toolkit::Unknown);
