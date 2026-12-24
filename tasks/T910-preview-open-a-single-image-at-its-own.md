@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:12Z
+updated: 2026-12-24T02:50Z
 blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing. T1120 covers the zoom interaction separately.
 parent: T643
 ---
@@ -127,3 +127,4 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-24T00:06Z blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing. T1120 covers the zoom interaction separately.
 - 2026-12-24T00:06Z Apps verified the signed two-file change, compared the two sources with the hosted run and sent c5cc982f3 to Kit. Keep this first-image window separate from the motion design in T1120.
 - 2026-12-24T00:12Z Kit included the approved opening change as 1e84cfb22 in its seventh integration tree. The Mac passed types and 25 plain tests with two skips. Both Linux results are pending.
+- 2026-12-24T02:50Z Verified that 1e84cfb22 in kit/joint-g0 carries the reviewed c5cc982f3 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
