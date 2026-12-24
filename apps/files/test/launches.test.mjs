@@ -52,7 +52,7 @@ await build({
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
-          import { useContext, useLayoutEffect } from "react";
+          import { useContext, useLayoutEffect, useRef } from "react";
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
@@ -65,7 +65,9 @@ await build({
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
           export const log = message => host.log?.(message);
-          export const Window = ({ children, initialSize, onResizeEnd, onClose }) => {
+          export const Window = ({ id, children, initialSize, onResizeEnd, onClose }) => {
+            host.window = useRef(undefined);
+            host.browserId = id;
             host.initialSize = initialSize;
             host.resize = onResizeEnd;
             host.close = onClose;
@@ -233,11 +235,15 @@ test("a windowless restore gives the first visible window its saved size", async
 for (const windowless of [false, true]) {
   test(`an external folder instead of activation creates an independent size, windowless ${windowless}`, async t => {
     const { windows, key, saved, user, shown } = await sizeSession(t, { restore: true, windowless });
+    let answer;
     await act(async () => {
-      host.launch({ kind: "open", paths: [join(user, "Work")] });
+      answer = host.launch({ kind: "open", paths: [join(user, "Work")] });
       await shown;
     });
     const fresh = windows.keys()[1];
+    assert.notEqual(fresh, key);
+    assert.equal(await answer, fresh);
+    assert.equal(host.browserId, fresh);
     assert.equal(windows.get(fresh).path, "Work");
     assert.equal(host.initialSize, undefined);
     assert.equal(windows.size(fresh), undefined);
@@ -245,6 +251,90 @@ for (const windowless of [false, true]) {
     host.resize(released);
     assert.deepEqual(windows.size(fresh), released);
     assert.deepEqual(windows.size(key), saved);
+  });
+}
+
+test("the cold Open answer names the saved browser through a repeat visit, refusal and restart",
+  { timeout: 5000 }, async t => {
+    const { windows, key, user, shown } = await sizeSession(t);
+    const initial = host.window;
+    assert.equal(host.browserId, undefined);
+    const open = name => host.launch({ kind: "open", paths: [join(user, name)] });
+    let answer;
+    await act(async () => { answer = open("Work"); await shown; });
+    const fresh = windows.keys().find(id => id !== key);
+    assert.ok(fresh);
+    assert.equal(await answer, fresh);
+    assert.equal(host.browserId, fresh);
+    assert.equal(host.window, initial);
+    assert.equal(await open("Work"), fresh);
+    assert.equal(await open("missing"), false);
+    assert.equal(windows.get(fresh).path, "Work");
+
+    await act(() => host.render(null));
+    host.finish("ended");
+    const db = await openFilesDb();
+    await act(() => startFiles(user, db, fresh));
+    assert.equal(host.browserId, undefined);
+    const restored = host.window;
+    const ready = Promise.withResolvers();
+    const render = host.render;
+    host.render = element => { render(element); ready.resolve(); };
+    await act(async () => { host.launch(activate); await ready.promise; });
+    const restarted = new FilesWindows(db);
+    assert.equal(restarted.get(fresh).path, "Work");
+    assert.equal(host.browserId, fresh);
+    assert.equal(host.window, restored);
+    assert.equal(await open("Work"), fresh);
+    assert.equal(restarted.keys().length, 2);
+  });
+
+for (const stop of ["close", "navigate", "ended"]) {
+  test("Open answers refuse both the held and queued request on " + stop, { timeout: 5000 }, async t => {
+    const { session, user, windows, key } = await sizeSession(t, { restore: true });
+    let navigation;
+    host.onNavigation = current => { navigation = current; };
+    t.after(() => { delete host.onNavigation; });
+    await act(() => session.open(key));
+    const first = host.browserId;
+    const checked = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const prepare = session.cache.prepareRequest.bind(session.cache);
+    const read = t.mock.method(session.cache, "prepareRequest", async (paths, signal) => {
+      const result = await prepare(paths, signal);
+      checked.resolve();
+      await release.promise;
+      return result;
+    }, { times: 1 });
+    const open = name => host.launch({ kind: "open", paths: [join(user, name)] });
+    await mkdir(join(user, "Other"));
+    const answers = [];
+    const held = open("Work");
+    const queued = open("");
+    for (const reply of [held, queued]) void reply.then(value => answers.push(value));
+    await checked.promise;
+    assert.deepEqual(answers, []);
+    await act(() => {
+      if (stop === "close") host.close();
+      else if (stop === "navigate") navigation.go("Other");
+      else host.finish("ended");
+    });
+    assert.deepEqual(await Promise.all([held, queued]), [false, false]);
+    assert.equal(read.mock.calls[0].arguments[1].aborted, true);
+    if (stop === "close") {
+      const shown = Promise.withResolvers();
+      const render = host.render;
+      host.render = element => { render(element); shown.resolve(); };
+      let next;
+      await act(async () => { next = open("Work"); await shown.promise; });
+      assert.equal(await next, host.browserId);
+      assert.notEqual(host.browserId, first);
+      assert.deepEqual(windows.keys(), [host.browserId]);
+    }
+    await act(async () => { release.resolve(); await read.mock.calls[0].result; });
+    if (stop !== "ended") {
+      assert.deepEqual(windows.keys().map(id => windows.get(id).path), [stop === "close" ? "Work" : "Other"]);
+    }
   });
 }
 
@@ -893,15 +983,19 @@ for (const sync of [false, true]) {
         }
         return prepare(paths, signal);
       });
+      const browser = host.browserId;
+      let refused;
+      let accepted;
       const saved = () => peer.raw.all("SELECT * FROM open_windows");
       peer.raw.exec("BEGIN IMMEDIATE");
       const row = saved();
       try {
         await act(async () => {
-          host.launch({ kind: "open", paths: [join(user, "Work")] });
-          host.launch({ kind: "open", paths: [join(user, "Later")] });
+          refused = host.launch({ kind: "open", paths: [join(user, "Work")] });
+          accepted = host.launch({ kind: "open", paths: [join(user, "Later")] });
           await shown.promise;
         });
+        assert.equal(await refused, false);
         assert.deepEqual(logs, ["[Files] Unable to save a folder visit"]);
         assert.deepEqual(saved(), row);
         assert.deepEqual(windows.get(key), before);
@@ -921,6 +1015,7 @@ for (const sync of [false, true]) {
       assert.equal(reads.mock.calls[1].arguments[1].aborted, false);
       shown = Promise.withResolvers();
       await act(async () => { later.resolve(); await shown.promise; });
+      assert.equal(await accepted, browser);
       assert.equal(windows.get(key).path, "Later");
       assert.equal(reads.mock.callCount(), 2);
       assert.equal(reads.mock.calls[1].arguments[1].aborted, true);

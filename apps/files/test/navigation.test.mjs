@@ -340,8 +340,10 @@ test("resizing and hiding the sidebar do not cancel a pending desktop visit", as
 test("a desktop request records one visit and loses to a newer local choice before commit", async t => {
   const { home, tree, session } = await fixture(t);
   await act(() => host.browser.update({ selected: ["Photos"] }));
-  await act(() => host.launch({ kind: "open", paths: [join(home, "Photos")] }));
+  let answer;
+  await act(() => { answer = host.launch({ kind: "open", paths: [join(home, "Photos")] }); });
   await until(() => host.browser.state.path === "Photos");
+  assert.equal(typeof await answer, "string");
   await act(() => host.browser.step(-1));
   assert.equal(host.browser.canGoBack, false);
   assert.deepEqual(host.browser.state.selected, ["Photos"]);
@@ -564,8 +566,10 @@ test("Linux desktop visits keep a byte folder distinct from both lookalikes", {
   ]) {
     await mkdir(folder);
     await mkdir(Buffer.concat([Buffer.from(folder), Buffer.from("/" + marker)]));
-    await act(() => host.launch({ kind: "open", paths: [folder] }));
+    let answer;
+    await act(() => { answer = host.launch({ kind: "open", paths: [folder] }); });
     await until(() => host.browser.state.path === path && host.browser.snapshot);
+    assert.equal(typeof await answer, "string");
     assert.deepEqual(host.browser.snapshot.entries.map(entry => entry.name), [marker]);
   }
   await act(() => host.browser.step(-1));
