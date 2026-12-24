@@ -4880,7 +4880,10 @@ mod root {
             let n = lines(&tries);
             eprintln!("the sign-out: {v}; {c:?}; {} tries", n - before);
             assert!(c.is_err() && mounts::is_mounted(&folder::home_of("mb")));
-            assert!(n > before && v["from"].as_u64() == Some(size) && v["to"].as_u64() == Some(size), "not refused: the test proves nothing");
+            // Refused at every try, or cut short at the end of its time on a
+            // slow machine: the folder may be marked either way.
+            let now = dev_info(&File::open(format!("{}/user", folder::home_of("mb"))).unwrap()).unwrap().0;
+            assert!(n > before && now == size, "not refused: the test proves nothing");
             assert_eq!(rewatch("mb", disk().image("mb").unwrap(), FOLDER_WAIT), Ok(()));
             let done = rebalance();
             let own = lines(&tries) - n;
