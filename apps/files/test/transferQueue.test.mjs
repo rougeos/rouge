@@ -622,6 +622,56 @@ test("a folder copy keeps earlier writes while waiting on a conflict on the firs
   }
 });
 
+test("Stop keeps only committed folder writes and leaves another copy running", async () => {
+  const { queue, calls, start, row, work, advance } = withHost();
+  const id = start("Projects");
+  const other = start("report");
+  const [walk, copy] = calls;
+  walk.progress(0);
+  copy.progress(0);
+  advance(1_000);
+  walk.progress(180);
+  copy.progress(30);
+  queue.cancel(row(id));
+  assert.equal(walk.signal.aborted, true);
+  assert.equal(copy.signal.aborted, false);
+  assert.equal(work.at(-1).summary, "Copying 2 items");
+  await walk.finish({ kind: "canceled", committedBytes: 100 });
+  walk.progress(220);
+  assert.deepEqual(row(id).result, { kind: "canceled" });
+  assert.equal(row(id).completedBytes, 100);
+  assert.equal(row(id).bytesPerSecond, undefined);
+  assert.equal(queue.snapshot().bytesPerSecond, 30);
+  assert.equal(work.at(-1).summary, "Copying 1 item");
+  await copy.finish(copied(50));
+  assert.equal(row(other).completedBytes, 50);
+  assert.equal(work.at(-1), undefined);
+});
+
+test("Stop on Quit keeps the latest committed folder writes when Retry replies with a conflict", async () => {
+  const { queue, calls, start, row, work, question, quits } = withHost();
+  const id = start("Projects");
+  await calls[0].finish({ kind: "failed", committedBytes: 40 });
+  const failed = row(id);
+  queue.retry(failed);
+  const retry = calls[1];
+  queue.cancel(failed);
+  assert.equal(retry.signal.aborted, false);
+  work.at(-1).onQuitRequest();
+  queue.answerQuit(question(), "stop");
+  assert.equal(retry.signal.aborted, true);
+  assert.equal(quits(), 0);
+  // Another file arrived before the conflict, without a progress poll.
+  await retry.finish({ kind: "exists", committedBytes: 100 });
+  queue.retry(failed);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(row(id).result, { kind: "canceled" });
+  assert.equal(row(id).conflict, undefined);
+  assert.equal(row(id).completedBytes, 100);
+  assert.equal(work.at(-1), undefined);
+  assert.equal(quits(), 1);
+});
+
 test("a folder copy can fail verification after the last write without a progress callback", async () => {
   const { queue, calls, start, row, work, advance } = withHost();
   const id = start("Projects");
