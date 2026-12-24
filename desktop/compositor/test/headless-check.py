@@ -14612,7 +14612,7 @@ def dialogs(renderer, target, work):
                 f.write(f"command = {probe} --connect {sock}\norder = 10\n")
             self.comp, self.ctl, self.asked, self.log = start(
                 renderer, target, rt, self.name,
-                {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_LOG": "trace"},
+                {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_OPENING_MS": "1500", "ROUGE_COMPOSITOR_LOG": "trace"},
                 ("--shell-folders", folder) + (("--scale", str(scale)) if scale != 1 else ()))
             self.plain = {k: v for k, v in self.asked.items() if k != "PROBE_CONTROL"}
             self.probes = []
@@ -15626,12 +15626,17 @@ def dialogs(renderer, target, work):
         t, at = token(k.strip), k.keyboard()
         k.strip("layer-destroy launcher")
         comes("Return in a launcher", t, (at, k.keyboard()))
-        k.click((400, 10))
-        r = k.strip("popup-of strip 380 60 40 22aa22 grab last")
-        k.click((400, 48))
-        t = token(k.strip)
-        k.strip("popup-destroy")
-        comes("a press in a menu of the bar", t, (r, k.keyboard()))
+
+        def from_menu():
+            """An app is started in a menu of the bar: the token, and who has the keyboard after the menu."""
+            k.click((400, 10))
+            r = k.strip("popup-of strip 380 60 40 22aa22 grab last")
+            k.click((400, 48))
+            t = token(k.strip)
+            k.strip("popup-destroy")
+            return t, (r, k.keyboard())
+        # (Nobody, while the app opens: T455.)
+        comes("a press in a menu of the bar", *from_menu())
         from_bar(c, "splash")
         at = k.keyboard()
         c("d close splash")
@@ -15641,8 +15646,13 @@ def dialogs(renderer, target, work):
         t, at = token(a), k.keyboard()
         a("d close other")
         comes("a press in another window of the asking app", t, (at, k.keyboard()), a)
-        want = dict(zip(got, [((None, "ask"), "late", "late"), (("ok done 0", "ask"), "late", "late"), (("splash", "ask"), "late", "late"), (("other", "ask"), "late", "late")]))
-        expect(got == want and len(got) == 4, f"what the person pressed since the dialog came brings its window forward, although the dialog was given the keyboard back meanwhile: {got}")
+        want = dict(zip(got, [((None, "ask"), "late", "late"), (("ok done 0", None), "late", "late"), (("splash", "ask"), "late", "late"), (("other", "ask"), "late", "late")]))
+        expect(got == want and len(got) == 4, f"what the person pressed since the dialog came brings its window forward, also where the dialog was given the keyboard back meanwhile: {got}")
+        was = k.keyboard(), k.order()
+        at = from_menu()[1][1]
+        wait_for(lambda: k.keyboard() is not None, 4)
+        now = k.keyboard(), k.order()
+        expect(was[0] == "ask" and at is None and now == was, f"an app is started in a menu of the bar, and no window comes: the dialog has the keyboard back, and nothing is raised: {was}, {at}, {now}")
         k.gone(c)
         f("d close ask")
 
@@ -15678,6 +15688,23 @@ def dialogs(renderer, target, work):
         f("d unimport j")
         a("d close q")
         f("d close ask")
+
+        # A dialog that is not modal is over its window, which has the keyboard.
+        a("d open loose 160 100 33aaaa over=main")
+        got = {}
+        for what in ("a launcher", "a menu of the bar"):
+            k.click(k.corner(ia))
+            at = k.keyboard()
+            if what == "a launcher":
+                k.strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+                k.strip("layer-destroy launcher")
+            else:
+                k.click((400, 10))
+                k.strip("popup-of strip 380 60 40 22aa22 grab last")
+                k.strip("popup-destroy")
+            got[what] = (at, k.keyboard(), k.order())
+        a("d close loose")
+        expect(list(got.values()) == [(ia, ia, [ib, ia, "loose"])] * 2, f"a window has the keyboard under its own dialog that is not modal, and has it back after a launcher and after a menu of the bar: {got}")
 
         # The dialog between goes, and the handle after it.
         f(opens)
@@ -17565,6 +17592,7 @@ def opening_edges(renderer, target, work):
     - A modal dialog that opens over the window behind (T664) does not take the
       keyboard. It has it in that window's place once it is given back, and
       nothing is raised. That ends no press: a slower app still comes forward.
+      Nor does a dialog end one that takes the keyboard, as nobody had it.
     - The panel comes back for the app started at that opening, with its new
       picture or once that one's time is over, and not for another process.
     - Nobody had it: nobody gets it back from the launcher or a prompt (T1059)."""
@@ -17815,6 +17843,21 @@ def opening_edges(renderer, target, work):
         e(f"activate {t}")
         is_("the app's window comes after that, with nothing pressed since: it has it", state(), ([ie], [ie]))
         close(e)
+        f("d close theirs")
+
+        # Nobody had it, and another window takes it meanwhile.
+        for what, more in (("a window", ""), ("a dialog of another app's window", "modal via=i")):
+            click(bare)
+            had, t = state(), starts()
+            f(f"d open theirs 120 80 aa22aa {more}")
+            theirs = next(w["id"] for w in windows() if w["title"] == "theirs")
+            during = state()
+            e, ie = opened(rgb="aaaa22")
+            e(f"activate {t}")
+            is_(f"nobody had the keyboard as the app was started: {what} opens and has it, and the app's window still comes forward", (had, during, state()), (nobody, ([theirs], [theirs]), ([ie], [ie])))
+            close(e)
+            f("d close theirs")
+        click(on_b)
         close(f)
         is_("both gone: the window has it (set-up)", state(), ([ib], [ib]))
 

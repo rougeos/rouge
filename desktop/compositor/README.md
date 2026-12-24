@@ -1483,8 +1483,8 @@ What a client can and cannot do today:
 - **A bar's menu** (T879; `bar_menus`): a popup out of a layer surface that never takes the keyboard.
   While it is open the active window stays active, and the shell's feed says nothing new. However
   the menu ends (its app closes it, a press outside, a change of scale, the surface or its process
-  gone), the keyboard goes back in that turn to the window on top, never to the bar
-  (`keyboard_after_menu`). If no window was active as it opened, none becomes so. The press that
+  gone), the keyboard goes back in that turn to the window that had it, also under a dialog of its own,
+  never to the bar (`keyboard_after_menu`). If no window was active as it opened, none becomes so. The press that
   opened one title's menu opens the next title's too, though the keyboard was the window's between
   the two: a bar's presses are kept over that, which only the shell's clients can use.
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
