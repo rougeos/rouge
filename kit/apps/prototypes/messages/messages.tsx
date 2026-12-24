@@ -200,7 +200,7 @@ const SidePane = tiwi.view`
     layout: {
       divided: `
         bg-surface-2
-        border-r
+        border-e
         border-line-0
       `,
       unified: "",
