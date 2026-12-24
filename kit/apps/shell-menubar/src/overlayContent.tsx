@@ -9,16 +9,16 @@
 //
 // The icons are filled (the owner, 2026-12-22: "Let's try using filled icons for the
 // speaker/brightness/keyboard/mic/screen."): the icon set's filled twin where it has one (the
-// speaker with two waves); for the others, until the set has their twins, a stand-in in two
+// speaker, by its level); for Caps Lock, until the set has their twins, a stand-in in two
 // layers, the inside under the set's outline, so that the outline's edge is the filled shape's
 // (kit/design/icons/lucide-filled). Caps Lock on is the arrow with its dash, filled; off is the
 // outlined arrow, so that the two read apart.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
-import { arrowBigUp, arrowBigUpDash, volume1, volume2, volumeX, type FilledIcon, type Icon as IconData } from "@rouge-kit/icons";
+import { arrowBigUp, arrowBigUpDash, volumeLevel, type FilledIcon, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, Row } from "@rouge-kit/components";
-import { VOLUME_STEPS, type SystemChange } from "./overlay.ts";
+import type { SystemChange } from "./overlay.ts";
 
 //
 // Types.
@@ -36,12 +36,7 @@ interface Glyph {
 // Constants.
 //
 
-const SPEAKER_BODY = "M11 4.702a0.705 0.705 0 0 0 -1.203 -0.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0 -1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 0.997 0.413l3.383 3.384A0.705 0.705 0 0 0 11 19.298z";
-
 const GLYPHS = {
-  volumeX: { fill: SPEAKER_BODY, outline: volumeX },
-  volume1: { fill: SPEAKER_BODY, outline: volume1 },
-  volume2: { twin: volume2 },
   capsOn: {
     fill: "M14 16a1 1 0 0 0 1 -1v-2a1 1 0 0 1 1 -1h3.293a0.707 0.707 0 0 0 0.5 -1.207l-6.939 -6.939a1.207 1.207 0 0 0 -1.708 0l-6.94 6.94a0.707 0.707 0 0 0 0.5 1.206H8a1 1 0 0 1 1 1v2a1 1 0 0 0 1 1z",
     outline: arrowBigUpDash,
@@ -53,9 +48,6 @@ const GLYPHS = {
  *  icon, 18 of it, 12 between and 18 at the end (T344's: a level of 170 in the pill's 232). */
 const ICON = 18;
 const AROUND = 14 + 18 + 12 + 18;
-
-/** The steps up to which the speaker shows one wave (the prototype's). */
-const ONE_WAVE_STEPS = 6;
 
 //
 // Props.
@@ -144,8 +136,7 @@ export const OverlayContent: FC<OverlayContentProps> = props => {
   let label: Text;
   if (change.kind === "volume") {
     const percent = Math.round(level * 100);
-    const steps = Math.round(level * VOLUME_STEPS);
-    glyph = change.isMuted || steps === 0 ? GLYPHS.volumeX : steps <= ONE_WAVE_STEPS ? GLYPHS.volume1 : GLYPHS.volume2;
+    glyph = { twin: volumeLevel(level, change.isMuted) };
     label = change.isMuted ? t`Volume, muted` : t`Volume, ${percent}%`;
   } else {
     glyph = change.isOn ? GLYPHS.capsOn : GLYPHS.capsOff;
