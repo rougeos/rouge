@@ -1,8 +1,9 @@
 // What a further window costs, and what it does to the frames of the first (T820;
 // docs/proposals/several-windows.md, section 4). The app measures itself: it opens a window, then a second
 // and a third, prints a table and quits. In each step the first window draws a frame, waits until that is on
-// the screen and draws the next, for SECONDS. The others are at rest, or turn a wheel, which the renderer
-// draws in every frame of theirs with nothing from the app.
+// the screen and draws the next, for SECONDS. It is larger than the others, so that none covers it: a covered
+// window draws no frame. The others are at rest, or turn a wheel, which the renderer draws in every frame of
+// theirs with nothing from the app.
 //
 //   tests/bench/several_windows.sh        in the session it is started in, or headless without one
 //
@@ -21,7 +22,10 @@ import { tiwi } from "@rouge-kit/style";
 
 const SECONDS = Number(process.env.SEVERAL_SECONDS ?? 5);
 const SETTLE_MS = 1000;
-const MB = 1024 * 1024;
+/** A frame that is later than this is none: the window is covered, or the screen is off. */
+const TOO_LATE_MS = 2000;
+const SIZE = { width: 600, height: 440 };
+const LARGER = { width: 900, height: 640 };
 const LINES = Array.from({ length: 24 }, (_, n) => `Line ${n + 1} of what a window shows, as long as a line is`);
 /** The windows of each step, and those of them that turn a wheel. */
 const STEPS = [
@@ -84,7 +88,7 @@ const Ear: FC<{ readonly id: string }> = props => {
 const One: FC<OneProps> = props => {
   const { id, frame, isTurning } = props;
   return (
-    <Window id={id} title={`Window ${id}`} initialSize={{ width: 600, height: 440 }} onClose={quit}>
+    <Window id={id} title={`Window ${id}`} initialSize={id === "a" ? LARGER : SIZE} onClose={quit}>
       <Ear id={id} />
       <Page>
         <Line>{`${id}, frame ${frame}`}</Line>
@@ -112,7 +116,7 @@ const App: FC = () => {
 // The measuring.
 //
 
-const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
+const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
 /** What the program alone holds, in MB. */
 function memory(): number {
@@ -152,7 +156,12 @@ async function framesOfTheFirst(): Promise<number[]> {
   while (Date.now() < end) {
     const shown = notifyOnNextCommit();
     app.tick();
-    const { ms } = await shown;
+    const presented = await Promise.race([shown, pause(TOO_LATE_MS)]);
+    if (!presented) {
+      console.log("The first window shows no frame: is it covered, or the screen off?");
+      return quit(), [];
+    }
+    const { ms } = presented;
     if (last !== undefined) between.push(ms - last);
     last = ms;
   }

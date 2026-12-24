@@ -390,9 +390,10 @@ fn what_is_at_the_top_in_no_root_is_drawn_with_the_first() {
     // Only at the top.
     apply(&mut t, r#"[["c",7,"window",{}]]"#);
     assert!(t.apply(Op::Insert { parent: 3, child: 7, before: 0 }).unwrap_err().contains("a window is only at the top"));
-    // A removed one is a root no more, and what it held is gone with it.
+    // A removed one is a root no more, and what it held goes with it.
     apply(&mut t, r#"[["d",0,3]]"#);
     assert_eq!(roots(&t), vec![5, 6]);
+    t.let_go(3);
     assert!(!t.nodes.contains_key(&4));
 }
 

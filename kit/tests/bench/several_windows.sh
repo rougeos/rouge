@@ -34,7 +34,7 @@ mkdir -p tests/run/several-windows
 build "$kit/tests/run/several-windows"
 if [ -z "${WAYLAND_DISPLAY:-}" ]; then
   eval "$(tests/lib/session.sh start 1 pixman)"
-  trap 'tests/lib/session.sh stop' EXIT
+  trap 'cd "$kit" && tests/lib/session.sh stop' EXIT
 fi
 cd tests/run/several-windows
 KIT_ADDON=${KIT_ADDON:-$kit/target/addon/kit_node_host.node} timeout 120 node "$kit/packages/cli/node/cli.mjs" start --bundle app.mjs
