@@ -78,7 +78,8 @@ export const useTrashSelection = controller(function useTrashSelection(
           undo = result.undo;
           answer = { kind: "trashed" };
         } else {
-          if (result.kind === "restored" || result.kind === "trashChanged" || result.kind === "trashUnverified") {
+          if (result.kind === "restored" || result.kind === "restoreChanged" || result.kind === "restoreUnverified"
+            || result.kind === "trashChanged" || result.kind === "trashUnverified") {
             undo = undefined;
           }
           answer = result;

@@ -338,6 +338,97 @@ test("the arrival check uses the returned byte name on the Trash files directory
   assert.equal(check.handle.fd, -1);
 });
 
+for (const [arrival, kind] of [
+  ["different", "restoreChanged"], ["missing", "restoreChanged"],
+  ["failed", "restoreUnverified"], ["rejected", "restoreUnverified"], ["moved parent", "restoreUnverified"],
+]) {
+  test(`a committed Put Back consumes Undo even without a confirmed arrival (${arrival})`, async t => {
+    const home = await fixture(t);
+    const app = await browser(t, home);
+    const io = home.trash.fs;
+    const saved = join(home.volume, files, target.key);
+    io.moveToTrash = async () => {
+      await rename(home.note, saved);
+      return { kind: "trashed", name: Buffer.from(target.key) };
+    };
+    await act(() => app.current.move());
+    assert.equal(app.current.canUndo, true);
+    const checks = [];
+    let destination;
+    io.putBack = t.mock.fn(async (_, key, to) => {
+      assert.deepEqual(key, Buffer.from(target.key));
+      destination = to.directory;
+      await rename(saved, home.note);
+      if (arrival === "missing") await rename(home.note, home.note + "-saved");
+      if (arrival === "different") {
+        // Replace it as the refresh publishes. Checking only before the
+        // refresh would still confirm the original at the old name.
+        const stop = home.cache.subscribe("Work", () => {
+          stop();
+          fs.renameSync(home.note, home.note + "-saved");
+          fs.writeFileSync(home.note, "replacement", { flag: "wx" });
+        });
+      }
+      io.identifyEntries = async (handle, names) => {
+        checks.push({ handle, names });
+        if (arrival === "rejected") throw new Error("no reply");
+        if (arrival === "moved parent") {
+          await rename(join(home.root, "Work"), join(home.root, "Away"));
+          await mkdir(join(home.root, "Work"));
+          await writeFile(join(home.root, "Work/peer"), "other");
+        }
+        const entry = arrival === "failed" ? { kind: "failed", code: "EACCES" }
+          : arrival === "missing" ? { kind: "missing" }
+          : identified(fs.existsSync(home.note + "-saved") ? Buffer.of(3) : item);
+        return { directory: identified(parent), entries: [entry] };
+      };
+      return { kind: "restored", isRecordLeft: true };
+    });
+    const undo = app.current.undo;
+    await act(() => undo());
+    assert.deepEqual(app.current.answer, { kind, isRecordLeft: true });
+    assert.equal(app.current.canUndo, false);
+    await act(() => undo());
+    await act(() => app.current.undo());
+    assert.equal(io.putBack.mock.callCount(), 1);
+    assert.equal(destination.fd, -1);
+    assert.equal(checks[0].handle, destination);
+    assert.deepEqual(checks.map(check => check.names), [[Buffer.from(target.name)]]);
+    const names = home.cache.get("Work").entries.map(row => row.name).sort();
+    assert.deepEqual(names, (await readdir(join(home.root, "Work"))).sort());
+    const original = arrival === "moved parent" ? join(home.root, "Away/note")
+      : arrival === "different" || arrival === "missing" ? home.note + "-saved" : home.note;
+    assert.equal(await readFile(original, "utf8"), "new");
+    if (arrival === "different") assert.equal(await readFile(home.note, "utf8"), "replacement");
+  });
+}
+
+test("a late Put Back checks the original byte name on its borrowed handle after close", async t => {
+  const { cache, trash } = await fixture(t);
+  const started = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  const checks = [];
+  trash.fs.readTrashRecord = async () => ({ ...record, path: Buffer.concat([Buffer.from("Work/"), Buffer.of(0xfe)]) });
+  trash.fs.putBack = async (_, key, to) => {
+    assert.deepEqual(key, Buffer.of(0xfd));
+    assert.deepEqual(to.name, Buffer.of(0xfe));
+    started.resolve(to.directory);
+    trash.fs.identifyEntries = async (handle, names) => {
+      checks.push({ handle, names });
+      return { directory: identified(parent), entries: [identified(item)] };
+    };
+    return reply.promise;
+  };
+  const pending = cache.putBack(trash, { ...target, key: "\0fd", name: "\0fe" });
+  const destination = await started.promise;
+  cache.close();
+  reply.resolve({ kind: "restored", isRecordLeft: false });
+  assert.deepEqual(await pending, { kind: "restored", isRecordLeft: false });
+  assert.deepEqual(checks.map(check => check.names), [[Buffer.of(0xfe)]]);
+  assert.equal(checks[0].handle, destination);
+  assert.equal(destination.fd, -1);
+});
+
 test("an absent private mount has no fallback", async t => {
   const cache = new FolderCache(build);
   const attempts = [];

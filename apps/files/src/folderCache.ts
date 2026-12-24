@@ -718,6 +718,7 @@ export class FolderCache {
   // the Trash inherit the original destination of an older one.
   async putBack(trash: HomeTrash, target: TrashItem, isCurrent?: () => boolean): Promise<
     PutBackResult | { kind: "otherParent" | "noRecord" }
+    | { kind: "restoreChanged" | "restoreUnverified"; isRecordLeft: boolean }
   > {
     if (this.closed) throw staleEntry();
     const { key, path, name, item, parent } = target;
@@ -742,11 +743,22 @@ export class FolderCache {
         return { kind: "otherParent" };
       }
       if (this.closed || isCurrent?.() === false) throw staleEntry();
-      const result = await trash.fs.putBack(
-        trash.directory, entryBytes(key), { directory: destination, name: entryBytes(name) }, { item },
-      );
-      if (result.kind === "restored") await this.refreshEdit(path, name, path, name);
-      return result;
+      const to = { directory: destination, name: entryBytes(name) };
+      const result = await trash.fs.putBack(trash.directory, entryBytes(key), to, { item });
+      if (result.kind !== "restored") return result;
+
+      // Undo is spent. The pin still names the original folder even if it
+      // moved, so a matching item there alone cannot confirm the Home path.
+      await this.refreshEdit(path, name, path, name).catch(() => {});
+      const status = await movedItem(to, item, trash.fs.identifyEntries);
+      const here = await this.currentStamp(path, destination).catch(() => undefined);
+      if (here && status === "confirmed") return result;
+      if (!here || status === "changed") {
+        // The listing can have changed again during the final observation.
+        await this.refreshEdit(path, name, path, name).catch(() => {});
+      }
+      const kind = here && status === "changed" ? "restoreChanged" : "restoreUnverified";
+      return { kind, isRecordLeft: result.isRecordLeft };
     } finally {
       await destination.close().catch(() => {});
     }
