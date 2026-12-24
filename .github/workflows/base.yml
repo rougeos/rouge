@@ -181,6 +181,21 @@ jobs:
         VARIANT_ONLY: ${{ inputs.variant-only }}
       run: python3 -I os/tools/ci-plan plan
 
+  # What can be read from the repository's files of the services' rules, said
+  # in the first minutes and not after the image build (os/tools/service-check
+  # sources, task T1347). It needs no job and no job needs it: the check of
+  # what the elements installed, in the image job, is the one that counts.
+  lint-sources:
+    name: lint (sources)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Self-test of the services checker
+      run: python3 -I os/tools/service-check-test
+    - name: The services' units and users, as the repository holds them
+      run: python3 -I os/tools/service-check sources
+
   # One job per architecture, so that the x86_64 tests start as soon as the
   # x86_64 image is built; a failed aarch64 image still fails the run. The
   # steps are written once (the anchor image-steps) and shared by both.

@@ -29,7 +29,7 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
 - [x] An account is made, signed in to, signed out of and wiped, and its password changed, under each hard condition: right after another commit, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start
 - [x] A delay put in on purpose makes the tests fail, once for each kind of request
 - [x] Each run's report shows the slowest and the middle time of each kind beside those of main's last run
-- [ ] The service itself writes a line to the journal when a request passes its limit, with the step that took the time
+- [x] The service itself writes a line to the journal when a request passes its limit, with the step that took the time
 - [x] Where the 5 s of an ordinary creation go is measured, with what would shorten it
 - [x] The other waits of a person that the image's tests already time (start, sign-in to desktop, sign-out, shut-down) are listed with the limit each has or lacks
 
@@ -126,3 +126,5 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
   - GB7: the wipe gives nothing back and takes 0.15 s; the second mount is gone with it. GB6: the machine was off 4.4 s after the order, now judged (limit 10 s).
   - signout-all: 3.1 s at the slowest, 4.6 s on main's run 51525138749.
   - Ready for the coordinator; the item about the journal is left for the landing.
+- 2026-12-24T09:34Z checked: The service itself writes a line to the journal when a request passes its limit, with the step that took the time
+- 2026-12-24T09:34Z The full run 51547028745 is read: 232 pass, 6 recorded, none fails. Merged to main. In CT7 the journal names the slow wipe and its longest step (ending the programs, 5.3 s).
