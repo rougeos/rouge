@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T02:55Z
+updated: 2026-12-24T03:14Z
 ---
 
 ## Goal
@@ -108,3 +108,11 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-24T02:55Z The first half of the apps service is on main (4c9045705), after run 51485988783: 165 pass, 6 recorded, none failed.
   - Cleaned up: the merged worktree and its local branch, the test VM's disk (13 GB) and old build folders.
   - Now stage B, installing, updating and removing, on a new branch base/apps-install, by the two pages the coordinator read. Unit tests and the VM first; the coordinator reads the difference before the first push.
+- 2026-12-24T03:14Z Stage B's code is written on a local branch, nothing pushed. Its unit tests pass (60, on arm64): install, update, update all, remove, cancel and a cut, against a signed source on the machine itself.
+  - Not there yet: the units, the element, the guest test and the docs. Not tried yet: the VM.
+  - Two sentences of the agreed page were wrong, and the tests showed it:
+  - A build that came whole for an update stays after a cancel, and the next update uses it. Only a new app's download goes.
+  - Flatpak removes few of the unused runtimes by itself. The service now removes those that no app needs, after each job.
+  - The coordinator has the list of names and meanings that differ from the page.
+- 2026-12-24T03:14Z Coordinator: stage B's code is written and its own tests pass; 14 names and meanings that differ from the page are agreed. Added: a pulled build that nobody puts in place is let go within a day, and the small helper that speaks to the session's bus does one of three fixed errands and ends.
+  - Next: units, element, image test, documents, then the whole difference is read before the first push, by the coordinator and by both outside readers.

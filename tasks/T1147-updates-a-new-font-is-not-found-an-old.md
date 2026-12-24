@@ -5,7 +5,7 @@ status: in-progress
 owner: t576-default-apps
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:59Z
+updated: 2026-12-24T03:01Z
 parent: T373
 ---
 
@@ -73,3 +73,12 @@ With an empty cache folder both fonts are found at once. A fresh account never s
 - 2026-12-24T02:59Z Read by the coordinator: run 51487610730, 165 checks pass, 6 recorded, none failed. F1 holds with an old list for a person, for an app and for an app with only its own lists. Lands on main now.
   - That two builds of the image are the same was shown on a small tree with the real tools, not yet on the whole image: the daily check (T264) says it for main's image.
   - Left: a look at a GTK window and a real Flatpak app on the x86_64 test machine after its update.
+- 2026-12-24T03:00Z Run 51487610730 (8fcdccd3b, T1147 and T1169 together): full, green, 51 minutes.
+  - F1: dates 'content'; person, app and app with only its own caches: 716 faces found, 0 hidden, 0 gone. A first call wrote no cache. One cache version's name, 12.
+  - Lint: green on both architectures; every image reads cache-version=12.
+  - The run has no repeat build. Compared instead with main's run of the same base (51481821788, 745cde586), product image, x86_64: 85 of 94 layers are byte for byte the same, and in the other 9 only font folders and font caches differ.
+  - What this update downloads for it, once: 9 layers, 309 MB, about 98 MB compressed (measured with zstd -3, before sealing). They are the 8 layers with fonts and the one with the caches.
+  - Later updates fetch none of them for this, unless fonts change. A whole font folder added or removed changes the date of /usr/share/fonts, and those 8 layers again.
+- 2026-12-24T03:01Z Landed on main as e9cd1cf26, with T1169. Cleaned up: worktree, local branch, images and scratch in the build machine, and the scratch folders of both tasks. No log file was kept, as neither task names one; the figures are in the logs.
+  - os/docs/fonts.md did not yet say what an update downloads. That is one commit on base/font-dates, c818ee147, documentation only and without a run, for the coordinator to take before the branch is deleted.
+  - Left in place: T1138's VM disk and its guest scripts, for T1176.

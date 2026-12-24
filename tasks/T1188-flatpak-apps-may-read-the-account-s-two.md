@@ -5,7 +5,7 @@ status: in-progress
 owner: t1176-app-view
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:46Z
+updated: 2026-12-24T03:13Z
 parent: T761
 ---
 
@@ -31,3 +31,8 @@ It goes in one build with T1176, which changes the same part of Flatpak.
 - 2026-12-24T02:40Z started
 - 2026-12-24T02:40Z Started on base/app-view with T1176: patches 0008 (the two style files) and 0009 (the font list). Reading first.
 - 2026-12-24T02:46Z Patches 0008 and 0009 written; apply without fuzz on main's set and after base/reserved-ids' 0007. Element, ceiling, docs and image test F19 written. Building Flatpak for aarch64.
+- 2026-12-24T03:07Z Committed on base/app-view, not pushed. Tried on an aarch64 image with the patched Flatpak laid over it: F19's and F13's verdicts all true; unit, bus and portal starts read both files.
+  - Point 3: user units, compositor, portals and the bus have the session's XDG_CONFIG_HOME; no repair needed.
+  - One matter for the coordinator in build/t1188/private.md.
+- 2026-12-24T03:13Z Coordinator's repair made (a link in the account's settings is not followed; F19 has two more verdicts). Pushed base/app-view at 41c40bf85, run 51498333371.
+- 2026-12-24T03:13Z Coordinator: the repair is read and accepted (a link in the place of a style file or its folder is not followed, at either place where the file is mounted). Full run 51498333371 on 41c40bf85 is the proof; it lands when F3, F5, F13 to F15, F19 and F20 are green.

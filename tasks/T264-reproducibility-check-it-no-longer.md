@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T02:54Z
+updated: 2026-12-24T03:14Z
 ---
 
 ## Goal
@@ -87,3 +87,4 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - The daily run is read by the coordinator with the day's report. A red run holds nothing up, so nobody else would see it.
   - Left: the first green run on main with Node and the module in it. It needs the desktop's next pin (T1110), so it is started by hand once that is on main.
   - How a release compares what it signs is written as open in the boot integrity spec.
+- 2026-12-24T03:14Z The agent's worktree, local branch and scratch files are removed; the logs of the runs named here are kept. The remote branch and its caches are the coordinator's.

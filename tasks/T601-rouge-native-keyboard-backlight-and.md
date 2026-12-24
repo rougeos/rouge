@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T02:20Z
+updated: 2026-12-24T03:09Z
 ---
 
 ## Goal
@@ -141,3 +141,8 @@ Lean: 1
 - 2026-12-24T02:20Z The last form (57f0b88e0) is read whole by the coordinator and accepted, with two small additions first.
   - Switching automatic brightness off and on again must try the sensor again, and a reading that arrives just after switching off is dropped.
   - Then it lands with the Mac's next image.
+- 2026-12-24T03:09Z Completed rouge-power packaging on local branch mac/t601-rouge-power (HEAD aae4a54d6, rebased cleanly onto main, 0 bytes changed in os/services/power/src/ or tests/ vs accepted 09769a601):
+  - f9edb5b38: os/tools/service-check + service-check-test + os/docs/service.md allowing person services to install a regular compositor shell piece (usr/share/rouge/shell.d/{name}.shell, command under /usr/libexec/{name}/ + optional order 0..999 only); 177/177 user and 176/176 root self-tests pass.
+  - 7bf4ac4b7: os/elements/services/power/power.bst (cargo-vendor tracked, offline bst build + 38/38 sandbox tests pass, 172 files pass service-check paths rouge-power), allowed-paths, users (person), oci/test/stack.bst, product-absent, own-elements, LICENSE, rouge-power.shell.
+  - aae4a54d6: os/files/variants/apple/power/j313.json wired into variants/apple/config.bst and allowed-paths.
+  - Holding push until mac/t600-t603-audio-avd (run 51490883944) merges onto main so we rebase once and dispatch one clean warm base.yml + variant=apple run.
