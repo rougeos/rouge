@@ -7,6 +7,9 @@
 # with shell_memory_report.mjs beside it. It writes shell-memory-LABEL.json and shell-memory-LABEL.txt
 # in the current folder, and prints the second.
 #
+# Not at the first start after an update: a graphics driver that has to compile our shaders keeps
+# what it used for that until the process ends (T809). Start the session once more and read that one.
+#
 #   -l LABEL   what the files are named after and headed with: the image's version, which the image itself
 #              does not tell a program (default: the date and time)
 #   -o DIR     where they go

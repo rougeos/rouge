@@ -232,10 +232,37 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
    them the compositor's wait; after its thread's end, 460 ms. No window moved (2026-12-23).
 2. **A second part**, once T808 lands: the first that is ready among the notifications (T203) and
    the overlays. It shows whether adding a part is one line.
-3. **The memory** before and after on the test PC, by the base system's coordinator. With only the
-   bar no saving is expected; the saving comes with each further part.
+3. **The memory** before and after on the test PC, by the base system's coordinator. Done
+   (2026-12-24): 340 MB for the desktop against 422, with the same three apps open. It is below,
+   under "The memory, measured".
 4. **The thread that does not answer** ends the program.
 5. **`reserves` for several surfaces**, with the dock.
+
+## The memory, measured
+
+On the test PC, which has an Nvidia card, by the base system's coordinator. In MB, shared memory
+divided among the programs that share it, with the same three apps open. Before is the image with
+the desktop at `96c357391`; after, at `829a6291c`.
+
+| | Before | After |
+| --- | --- | --- |
+| The menu bar and the background, two programs | 214 | none |
+| The desktop's program, with the bar as its only part | none | 114 |
+| The development strip, still a program of its own | 106 | 112 |
+| The compositor, which draws the wallpaper since T810 | 66 | 75 |
+| The painter | 32 | 35 |
+| **The desktop**, with about 4 of small helpers | **422** | **340** |
+
+- **What the figures do not show.** The desktop had run for 6.6 hours before, and for ten minutes
+  after. A reading of the new one after some hours is still to come.
+- **Where the saving is from.** The background program is gone (T810), and with it one more copy of
+  Node, of V8 and of the card's driver. Each part that comes next should save such a copy.
+- **Never read the desktop's memory at the first start after an update.** When Nvidia's driver has
+  to compile our shaders, it keeps what it used for that until the process ends: a compositor with
+  no screen takes 101 MB then, and 47 when the driver finds them in its cache. The first start of
+  the new image read 450 for the desktop, and the next one 340.
+- **Nothing is built against that** (ruled). The driver keeps its cache over updates, so it happens
+  when the driver or our shaders change, and ends with that session.
 
 ## To be ruled on
 
