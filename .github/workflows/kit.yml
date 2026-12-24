@@ -38,7 +38,7 @@ jobs:
     name: macos (arm64)
     if: endsWith(github.ref, '-mac-trial')
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -104,7 +104,7 @@ jobs:
     needs: macos
     if: ${{ !cancelled() && endsWith(github.ref, '-mac-trial') }}
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:

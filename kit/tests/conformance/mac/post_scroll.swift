@@ -101,4 +101,5 @@ for e in events {
 let until = uptime() + watch
 while uptime() < until { look(); usleep(10_000) }
 let after = top(at: at)
-print("{\"posted\": \(posted.count), \"first\": \(posted.first ?? 0), \"last\": \(posted.last ?? 0), \"top\": [\"\(before)\", \"\(after)\"], \"foreign\": [\(foreign.map { "\"\($0)\"" }.joined(separator: ", "))]}")
+let gaps = zip(posted, posted.dropFirst()).prefix(8).map { (($1 - $0) * 10000).rounded() / 10 }
+print("{\"gaps\": \(gaps), \"posted\": \(posted.count), \"first\": \(posted.first ?? 0), \"last\": \(posted.last ?? 0), \"top\": [\"\(before)\", \"\(after)\"], \"foreign\": [\(foreign.map { "\"\($0)\"" }.joined(separator: ", "))]}")
