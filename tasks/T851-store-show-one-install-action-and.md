@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:20Z
+updated: 2026-12-24T06:24Z
 blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
@@ -68,3 +68,4 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-24T06:16Z T1271 shares one Store controller for Install, Cancel and Remove. Removal carries the complete installation set without any option to erase data. T1273 continues with a single app update.
   - After an unanswered request the Store rereads local evidence. A fresh cancellation is possible if Kit confirms nothing reached the service. Actual app data retention still needs a signed installation check.
 - 2026-12-24T06:20Z T1274 replayed the read-only path against six OS examples. A new answer replaced all five old jobs. A Busy or unsupported Watch looks unknown through the Store. Keep a failure separate from an empty job list in the design.
+- 2026-12-24T06:24Z T1273 now requests one update across the complete account installation set. A previous completion can still say a restart is needed while the current inventory says otherwise. Use the current inventory for running builds. T1279 will bring the confirmed automatic update setting to the same reader.

@@ -110,6 +110,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1064 found that a failed transfer lost its place on screen after the last browser closed. In T1066 distinguish unfinished work from a result someone can dismiss. A move whose destination could not be confirmed must never be repeated automatically.
    - T917 connects the process shutdown handler to the transfer queue. Closing a browser keeps jobs alive. Ending the session stops new work and preserves any transfer already committed.
    - T1190 measures session shutdown with a real copy, waiting jobs and file dialogs open. Kit gives its closing callback 200 ms. The system gives a program five seconds to stop (T878).
+   - T1280 checks when the desktop can see a second copy after the first finishes. Compare the time to appear in the sign-out list with the time Files can respond to Quit.
    - In T1192 measure what keeps Files busy when 100,000 transfers enter the queue. Try letting the session respond during preparation. Only a complete, still valid group can start.
    - T1196 lets Files stop preparing a large copy or move before it starts. Check the initial selection in steps, retain the original destination and keep partial groups out of the transfer windows.
    - In T1201 measure why the progress view still delayed one shutdown to 229 ms. Compare the cost of reading and grouping the same transfers in one window and several.
