@@ -5931,6 +5931,14 @@ def t_update_from_old():
              "rouge-accounts signout u3 >/dev/null 2>&1; "
              "journalctl -b -o cat --no-pager -u rouge-machine-area.service | grep 'rouge-machine-area:' | tail -6")
 
+    # Recorded, not judged: memory at rest, a minute after the login, with the
+    # page cache dropped, on main's image and on this one in the same machine.
+    at_rest = ("sleep 60; sync; echo 3 > /proc/sys/vm/drop_caches; for i in 1 2 3; do sleep 5; "
+               "echo \"rest $(grep -E '^(MemAvailable|AnonPages|Slab|AnonHugePages):' /proc/meminfo | awk '{print $1,$2}' | tr '\\n' ' ')\"; done; "
+               "for c in systemd-networkd NetworkManager wpa_supplicant systemd-resolved systemd-timesyncd systemd-hostnamed; do "
+               "for p in $(pidof $c); do echo \"service $c $(grep -E '^(Pss|Pss_Anon|AnonHugePages):' /proc/$p/smaps_rollup | awk '{print $1,$2}' | tr '\\n' ' ')\"; done; done; "
+               "echo \"image $(du -sxm /usr 2>/dev/null | cut -f1) MB in /usr\"")
+
     def judged(out, image_b=True):
         return (("image B" in out) == image_b and re.search(rf"^slots {re.escape(slots_after)}$", out, re.M)
                 is not None and "area open" in out and "marker u3" in out and "before closed" in out
@@ -5980,6 +5988,8 @@ def t_update_from_old():
             good = judged(out)
             ok &= good
             ev.append(f"-- this run's image, start {n} ({'ok' if good else 'NOT OK'}):\n{out}")
+            if n == 2:
+                ev.append(f"-- at rest, this run's image:\n{v.run(at_rest, timeout=200)[1]}")
         # Back to main's image, as an update that fails goes back.
         _, rb = v.run("{ bootc rollback > /run/rollback.log 2>&1; echo rc=$?; }; tail -3 /run/rollback.log",
                       timeout=600)
@@ -5990,6 +6000,7 @@ def t_update_from_old():
             good = judged(out, image_b=False)
             ok &= good
             ev.append(f"-- main's image again ({'ok' if good else 'NOT OK'}):\n{out}")
+            ev.append(f"-- at rest, main's image:\n{v.run(at_rest, timeout=200)[1]}")
         else:
             ok = False
         v.poweroff()
