@@ -5,7 +5,7 @@ status: in-progress
 owner: t1305-check
 area: os
 created: 2026-12-24
-updated: 2026-12-24T19:57Z
+updated: 2026-12-24T20:29Z
 parent: T1276
 ---
 
@@ -64,3 +64,6 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, sections 5 and 6.
   - Full base run 51646315908 and accounts-root run 51646315903 are under way.
   - Planted faults all caught.
 - 2026-12-24T19:57Z For the next build of the account service (T803's): the room for a password check counts free compressed swap that nothing could fill, on a computer whose memory is mostly held by devices. It takes the same bound as the memory guard: no more than the memory that can be moved there (found in the reading of T1308). It holds up nothing here.
+- 2026-12-24T20:29Z accounts-root run green.
+  - base run still under way: it builds the kernel from source (65 min on aarch64).
+  - x86_64 image still in its build step at 20:30Z; coordinator told, waiting.

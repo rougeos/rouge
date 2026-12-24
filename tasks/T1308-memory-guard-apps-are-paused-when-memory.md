@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T20:05Z
+updated: 2026-12-24T21:06Z
 parent: T114
 ---
 
@@ -73,3 +73,5 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-24T20:05Z The round of repairs is written (fa83ad16e, not pushed yet), read in full by the OS coordinator and accepted. 42 unit tests are green; those of the main repairs were each seen red without their repair.
   - The test on the image has not run with them yet. The push waits for the first run's result, and for main to have saved the new kernel.
   - After that: the second outside reading (T1487), then Kit's dialog (T1485).
+- 2026-12-24T21:05Z Run 51646749465: MG1 is red. The guard as shipped passes its half; the files that switch pausing on are missing in the image, so the second half did not run. With its agent, together with the repairs from the first reading.
+- 2026-12-24T21:06Z Pausing files were not in the image (the element used find): fixed, fails the build when one is missing, MG1 checks the folders. Pushed 0e9323a8b with the repairs, main merged; waiting for run 51666874218.
