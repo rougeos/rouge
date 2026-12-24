@@ -642,13 +642,19 @@ def beside(user, step):
     home, report = f"{u.home}/user", f"/run/user/{pwd.getpwnam(user).pw_uid}/dl5.json"
 
     def places(app):
-        return [w[1:] for w in u.windows("x", "y", "width", "height") or [] if w[0] == app]
+        """Where its windows are; None when the windows could not be read."""
+        seen = u.windows("x", "y", "width", "height")
+        return None if seen is None else [w[1:] for w in seen if w[0] == app]
 
     def wait(ready, seconds=60):
+        """Whether `ready` held in that time. It is not asked again once it
+        held: the reader takes each step once."""
         end = time.time() + seconds
-        while not ready() and time.time() < end:
+        while not ready():
+            if time.time() >= end:
+                return False
             time.sleep(0.5)
-        return ready()
+        return True
 
     def picture(rect):
         """The window's picture once it has come to rest."""
@@ -678,12 +684,13 @@ def beside(user, step):
     def is_open(app):
         """One window, and where its close button is: the framework's place
         for it (kit/packages/components/src/windowFrame.tsx, lightStart)."""
-        if not wait(lambda: len(places(app)) == 1):
+        if not wait(lambda: len(places(app) or []) == 1):
             note(f"{app} opened no window", u.direct("journalctl", "--user", "-o", "cat", "--no-pager", "-n", "40")[1])
             return False
-        x, y, _, _ = places(app)[0]
-        more["close"] = [x + 24, y + 24]
-        return True
+        place = places(app)
+        if place:
+            more["close"] = [place[0][0] + 24, place[0][1] + 24]
+        return bool(place)
 
     def open_image():
         return u(f"gio launch /usr/share/applications/{FILES}.desktop")
@@ -716,14 +723,15 @@ def beside(user, step):
         _, out = u(f"flatpak run --user --command=sh {TRIAL} -c 'read -r l < {home}/{MARKER}; echo \"read=$l\"; echo \"data=$XDG_DATA_HOME\"' 2>&1")
         note("the person's folder and the data folder, from the trial's sandbox", out)
         checks["the trial reaches the person's folder"] = "read=generated" in out.splitlines()
-        checks["neither has a window or a saved one"] = not places(FILES) and not places(TRIAL) and reads()
+        checks["neither has a window or a saved one"] = places(FILES) == places(TRIAL) == [] and reads()
         return
     app = TRIAL if step.endswith("trial") else FILES
     who = "the trial's" if app == TRIAL else "the image's"
     if step == "reopen-trial":
         u(f"flatpak kill {TRIAL}; systemctl --user restart app-{FILES}.service")
         checks["both were ended, and neither opens a window by itself"] = (
-            u.direct("systemctl", "--user", "is-active", f"app-{FILES}.service")[0] == 0 and not wait(lambda: places(FILES) or places(TRIAL), 5))
+            u.direct("systemctl", "--user", "is-active", f"app-{FILES}.service")[0] == 0
+            and not wait(lambda: places(FILES) or places(TRIAL), 5) and places(FILES) == places(TRIAL) == [])
     if step.startswith("close"):
         checks[f"{who} window closes at its button"] = wait(lambda: places(app) == [], 20)
     else:
@@ -732,9 +740,8 @@ def beside(user, step):
     checks[f"{step}: only {who} own data has changed, by that window"] = reads()
     # The one app whose window is alone now.
     alone = {"image": FILES, "close-image": TRIAL}.get(step)
-    if alone and len(places(alone)) == 1:
-        checks[f"{'the trial' if alone == TRIAL else 'the image'}'s window shows the person's folder"] = shows_the_marker(alone)
-        is_open(alone)
+    if alone:
+        checks[f"{'the trial' if alone == TRIAL else 'the image'}'s window shows the person's folder"] = is_open(alone) and shows_the_marker(alone)
     if step == "reopen-image":
         note("windows", u.windows("x", "y", "width", "height"))
         u(f"flatpak kill {TRIAL}; rm -f {home}/{MARKER} {report}")
