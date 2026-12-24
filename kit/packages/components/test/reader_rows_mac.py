@@ -19,6 +19,10 @@ For the list, the table and the sidebar of test/app/longLists.tsx, 12,000 rows, 
   sidebar's has no icon here. With `--whole`, every row of the list, down and back, in some minutes:
   `list.whole`.
 
+For test/app/chosenResult.tsx, a field with its results under it, as the launcher is made (T1122):
+- `.chosen`: an arrow key that chooses the next result says that the result has the focus, which is what
+  VoiceOver follows, while the field keeps the app's.
+
     KIT_ADDON=… python3 packages/components/test/reader_rows_mac.py   # after building the bundles
 
 Exit status: 1 with a failure, 2 when a check could not be judged, else 0."""
@@ -31,7 +35,8 @@ from mac_input import Stopped, main  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "focusring.mjs")
 LONG_BUNDLE = os.path.join(HERE, "app", "dist", "longLists.mjs")
 ROWS = ["Alpha", "Bravo", "Charlie", "Delta"]
-UP = 126
+CHOSEN_BUNDLE = os.path.join(HERE, "app", "dist", "chosenResult.mjs")
+UP, DOWN = 126, 125
 TOLD = "AXSelectedRowsChanged"
 # The element's id and name, its role and how many columns it names.
 KINDS = {
@@ -137,7 +142,22 @@ def ask(w, verdict):
         verdict(f"{kind}.press", got == [other], {"pressed": other, "answer": answer, "selected": got})
 
 
+def ask_chosen(w, verdict):
+    w.press("field")
+    watch = subprocess.Popen(command(w, "focus", "Results", 3), stdout=subprocess.PIPE, text=True)
+    ready = watch.stdout.readline().strip()
+    w.post("key", DOWN)
+    told = watch.communicate(timeout=20)[0].splitlines()
+
+    def focused(n):
+        return ([n.get("id")] if "focused" in n.get("states", []) else []) + [i for c in n.get("children", []) for i in focused(c)]
+
+    has = focused(w.app.inspect.call("tree"))
+    verdict("chosen", ready == "watching" and told[-1:] == ["Bravo"] and has == ["field"], {"told": told, "focused": has, "watch": ready})
+
+
 if __name__ == "__main__":
     main("os.mac.reader-rows", NAMES, BUNDLE, "760x460", ask)
-    # The status of both: the verdicts are counted together.
+    main("os.mac.reader-rows", ["chosen"], CHOSEN_BUNDLE, "700x400", ask_chosen)
+    # The status of all three: the verdicts are counted together.
     sys.exit(main("os.mac.reader-rows", [f"{kind}.long" for kind in LONG] + ["list.whole"] * WHOLE, LONG_BUNDLE, "700x600", ask_long))

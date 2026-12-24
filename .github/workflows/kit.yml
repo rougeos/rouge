@@ -277,7 +277,7 @@ jobs:
             kit/packages/components/test/description.py|kit/packages/components/test/app/description.tsx|kit/packages/components/test/macax.swift|\
             kit/packages/components/test/back_forward.py|kit/packages/components/test/app/backForward.tsx|\
             kit/packages/components/test/control_tab_mac.py|kit/packages/components/test/mac_input.py|kit/packages/components/test/app/controlTab.tsx|\
-            kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|\
+            kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|kit/packages/components/test/app/chosenResult.tsx|\
             kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -1064,14 +1064,14 @@ jobs:
         { echo; echo "os.mac.control-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
     - name: What VoiceOver needs from a list, a table and a sidebar (os.mac.reader-rows, T1084)
-      # T1084, T1121: the apps focusring.tsx and longLists.tsx of kit/packages/components/test/app, with
-      # the native module and the workspace above, read through the system's accessibility interface;
-      # its arrow keys are posted through the system. UNJUDGED (2): no press or key reached the window, or the system
+      # T1084, T1121, T1122: the apps focusring.tsx, longLists.tsx and chosenResult.tsx of
+      # kit/packages/components/test/app, with the native module and the workspace above, read through the
+      # system's accessibility interface; its arrow keys are posted through the system. UNJUDGED (2): no press or key reached the window, or the system
       # does not let the check read other apps.
       if: ${{ !cancelled() }}
       run: |
         t=$(date +%s); code=0; log="$KIT_CI_LOGS/reader-rows-mac.log"
-        for app in focusring longLists; do
+        for app in focusring longLists chosenResult; do
           (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry $app.tsx --css app.css --out dist/$app.mjs) >>"$log" 2>&1 || code=$?
         done
         if [ "$code" != 0 ]; then
