@@ -519,17 +519,17 @@ fn a_window_says_how_it_opens_and_what_a_person_may_do_with_it() {
     let mut t = Tree::default();
     apply(
         &mut t,
-        r#"[["c",1,"window",{"window":{"loading":true,"closable":false,"minimizable":false,"first_size":[640,480],
+        r#"[["c",1,"window",{"window":{"loading":true,"closable":false,"minimizable":false,"restorable":false,"first_size":[640,480],
             "content_size":{"width":300,"height":200,"is_proportional":true},"min_size":[200,100]}}],["a",0,1,0],
             ["c",2,"window",{"window":{"title":"Documents","content_size":{"width":300,"height":200},"min_size":null}}],["a",0,2,0]]"#,
     );
     let first = t.window_props(1).unwrap();
-    assert!(first.loading && !first.closable && !first.minimizable);
+    assert!(first.loading && !first.closable && !first.minimizable && !first.restorable);
     assert_eq!((first.first_size, first.min_size), (Some((640.0, 480.0)), Some((200.0, 100.0))));
     assert_eq!(first.content_size.map(|c| (c.width, c.height, c.is_proportional)), Some((300.0, 200.0, true)));
-    // Left out: the person may close and minimize it, and it has no size of its own.
+    // Left out: the person may close and minimize it, the desktop knows it again, and it has no size of its own.
     let second = t.window_props(2).unwrap();
-    assert!(!second.loading && second.closable && second.minimizable);
+    assert!(!second.loading && second.closable && second.minimizable && second.restorable);
     assert_eq!((second.first_size, second.min_size, second.content_size.map(|c| c.is_proportional)), (None, None, Some(false)));
     assert_eq!(second.title.as_deref(), Some("Documents"));
     assert!(t.take_warnings().is_empty());

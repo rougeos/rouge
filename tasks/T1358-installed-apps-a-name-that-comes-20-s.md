@@ -1,11 +1,11 @@
 ---
 id: T1358
 title: Installed apps: a name that comes 20 s late while a folder is written to without end
-status: in-progress
+status: done
 owner: t1358-names-late
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T10:04Z
+updated: 2026-12-24T18:41Z
 parent: T1022
 ---
 
@@ -26,10 +26,10 @@ What to find out: whether the name was really that late, or never came and 20 s 
 
 ## Done when
 
-- [ ] What delays the name is found and shown by a measurement, not by a guess
-- [ ] If the reader is at fault it is repaired; if the check is, its bound is argued
-- [ ] The check passes 100 times in a row on both processors, beside the other helper checks
-- [ ] Without the repair the same rounds are red
+- [x] What delays the name is found and shown by a measurement, not by a guess
+- [x] If the reader is at fault it is repaired; if the check is, its bound is argued
+- [x] The check passes 100 times in a row on both processors, beside the other helper checks
+- [x] Without the repair the same rounds are red
 
 ## Log
 
@@ -43,3 +43,15 @@ What to find out: whether the name was really that late, or never came and 20 s 
   - The check then waits for another line with that name. None comes, as nothing changed: 0 lines in 120 s, every folder thread asleep in poll.
   - So the name was neither lost nor late. The helper is right.
   - Waiting for the coordinator's word before changing the check.
+- 2026-12-24T10:30Z Cause: the check's. The helper had already told the last name before the writer was stopped, and the check waited for a second line with it. Repair on kit/t1358-names-late-check (30e3a75f8): the names already told count; else the same 20 s.
+  - Runs 51562011862 (arm64) and 51562038460 (x86_64): without_end 100 of 100 on each with the other helper checks looping beside; run.sh 421 pass, 0 fail on each. The fault rounds are running again (51566057711; the first try had a broken trial script).
+- 2026-12-24T18:02Z Fault rounds, run 51566057711 (arm64), 10 each: the old check with the last name told before the stop 0 pass 10 fail; the new check 10 pass 0 fail; the new check against a helper that drops its last reading 0 pass 10 fail. Head 30e3a75f8, ready to land.
+- 2026-12-24T18:02Z checked: What delays the name is found and shown by a measurement, not by a guess
+- 2026-12-24T18:02Z checked: If the reader is at fault it is repaired; if the check is, its bound is argued
+- 2026-12-24T18:02Z checked: The check passes 100 times in a row on both processors, beside the other helper checks
+- 2026-12-24T18:02Z checked: Without the repair the same rounds are red
+- 2026-12-24T18:41Z done
+
+## Result
+
+On main in 2152eddce: the check was at fault, not the reader: it asked for a name that had been told a moment before; kit run 51640389189 on arm64 and macOS, desktop run 51640394019 on both processor types, and desktop run 51643588724 on the tree that landed, read job by job (the kit run's x86_64 jobs were still running then).

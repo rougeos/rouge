@@ -158,6 +158,18 @@ user.slice
 
 ### 2.2 When memory runs out (D173, O3; ties to T085 and T086)
 
+**Settled by a trial on 2026-12-24 (T1308).** A 4 GiB virtual machine, with programs made for it, not real apps. Where the proposal below says otherwise, this holds.
+
+- **A system service, `rouge-memory`**, not one service a person: memory is one for the whole machine, also with two people signed in.
+- **It looks at room**, not at free memory: what is available, plus what the free part of zram beyond a tenth would still give at zram's own ratio. Beside idle apps available memory was 44 to 180 MiB and the machine was well; available memory alone says nothing.
+- **It pauses** when room is under 1 GiB, or when everything stood still for more than a quarter of 20 s and room is under 2 GiB. The numbers for 8, 16 and 32 GB are still to be measured.
+- **It pauses each app's own unit,** the file first and then through the person's manager; never a slice, because the manager then no longer answers. An app that starts meanwhile is paused too. Then the paused apps' memory is moved to zram until there is room for the dialog.
+- **Agents and environments** are paused and listed with the apps (D197).
+- **A password is still checked:** in 0.9 to 1.2 s after a pause. The account service refuses a check only when room is under 576 MiB (T1305).
+- **Another person's apps** are one line with a size in the dialog, and cannot be ended from it. A locked screen offers nothing to end.
+- **systemd-oomd stays as it is** until pausing is switched on, and then becomes the step before the kernel's own.
+- **In stages:** first the service only writes down when it would pause. It pauses once the desktop has the dialog and a compositor that does not lose a paused app (T1485).
+
 The owner's answer: "We pause apps and open a dialog to ask the user what to kill, like on macOS." So in the normal path no part of the system chooses an app and ends it by itself: apps are paused and the user chooses. Proposed order:
 
 1. **zram absorbs** (T085: a zram device, `zswap` off, swappiness chosen from measurement). Disk swap behind it later (T086, D165). systemd-oomd's own manual: swap is "highly recommended"; without it "the system can livelock sooner" (CHECKED man page fetched 2026-12-17).

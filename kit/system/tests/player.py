@@ -14,7 +14,9 @@ does not answer (a write and a read, each bounded, from its first or later), one
 it is read, text of any length and with control characters, a flood of changes held to ten lines a
 second, the cap (a player's place taken when it goes), 32
 players on a bus slow to say whose their names are, one player's change among 31 that speak
-without end, a start among three at full speed, one that says 20 MB, and the helper at rest: no line
+without end, a start among three at full speed, one that says 20 MB, a start among 31 at full speed, which the helper stops listening to, the rule it keeps
+on the bus for each player and none for one that has gone, one that says too much and then falls quiet,
+and the helper at rest: no line
 and no wakeup of any of its threads in 10 seconds, a player playing.
 The track's length and position: read with the track, moving while it plays (and nothing said
 while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
@@ -87,6 +89,13 @@ def anonymous(pid):
         return next(int(l.split()[1]) for l in f if l.startswith("RssAnon:"))
 
 
+def processor(pid):
+    """The processor time it has had, all its threads, in seconds."""
+    with open(f"/proc/{pid}/stat") as f:
+        fields = f.read().rsplit(")", 1)[1].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
 def threads_of(pid):
     """Each thread's name and its voluntary and other switches, by thread id."""
     out = {}
@@ -115,9 +124,10 @@ SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.sl
 env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, KIT_FAKE_UNITS=units, MALLOC_ARENA_MAX="2")
 
 
-def between(path, word, act):
+def between(path, word, act, sent=None):
     """The bus at `path`, by way of this process: `act` is told each time a helper sends `word`, with
-    how many times that makes, and holds everything until it returns. True ends the connection."""
+    how many times that makes, and holds everything until it returns. True ends the connection. All
+    that a helper sends is added to `sent`."""
     taker = socket.socket(socket.AF_UNIX)
     taker.bind(path)
     taker.listen(16)
@@ -138,6 +148,8 @@ def between(path, word, act):
                         data, fds, _, _ = socket.recv_fds(end, 65536, 16)
                     except ConnectionResetError:
                         data, fds = b"", []
+                    if end is its and sent is not None:
+                        sent.append(data)
                     if end is its and word in data:
                         times += 1
                         is_over = act(times) is True
@@ -745,6 +757,86 @@ try:
     beta.tell({"status": "Paused"})
     until_value(out, lambda v: v["appId"] == "org.example.beta" and v["state"] == "paused", 60.0)
     out.drain(1.0)
+
+    # 31 players change without a pause, on a bus of their own. A helper that listened to all of them
+    # would have most of a processor's work; this one stops listening to each, so that it has little to
+    # do and a player that starts is soon shown.
+    path = os.path.join(state, "crowd")
+    crowd = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1", f"--address=unix:path={path}"],
+                           capture_output=True, text=True, check=True)
+    others.append(int(crowd.stdout.split()[1]))
+    other, other_out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+    other_out.json(); other_out.json()
+    loud = [Fake(f"loud{i:02}", bus=path, status="Paused") for i in range(31)]
+    for f in loud:
+        f.begin({"flood": 100_000_000, "isPaced": False})
+    time.sleep(3)
+    used = processor(other.pid)
+    time.sleep(5)
+    used = processor(other.pid) - used
+    other_out.drain(0)
+    t = time.monotonic()
+    newcomer = Fake("newcomer", bus=path, status="Playing", title="Newcomer")
+    v, _ = until_value(other_out, lambda v: v["title"] == "Newcomer", 30.0)
+    took = time.monotonic() - t
+    are_loud = [f for f in loud if f.proc.poll() is None and not has_flooded(f, 0.01)]
+    report(v is not None and took <= 2.0 and len(are_loud) == 31, "one-that-starts-among-31-at-full-speed", f"in {took:.2f} s, {len(are_loud)} of 31 speaking still")
+    # Listening to them it has 2.9 s of these 5 on two processors; not listening, about a tenth.
+    report(used <= 1.0, "and-they-are-not-listened-to", f"{used:.2f} s of the processor in 5 s")
+    for f in loud + [newcomer]:
+        f.proc.kill()
+        f.proc.wait()
+    close(other)
+
+    # A helper's rules on the bus, counted in what it sends: one for the names, and one for each player
+    # it follows.
+    path, sent = os.path.join(state, "counted"), []
+    between(path, b"\0", lambda n: None, sent)
+
+    def rules():
+        said = b"".join(sent)
+        return said.count(b"AddMatch"), said.count(b"RemoveMatch")
+
+    def rules_are(added, removed):
+        end = time.monotonic() + 3
+        while rules() != (added, removed) and time.monotonic() < end:
+            time.sleep(0.05)
+        return rules() == (added, removed)
+    other, other_out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+    other_out.json(); other_out.json()
+    # The names', and beta's.
+    report(rules_are(2, 0), "a-rule-for-each-player", f"{rules()} added and removed")
+    steady = Fake("steady", status="Playing", title="Steady", sayReads=True)
+    until_value(other_out, lambda v: v["title"] == "Steady")
+    for i in range(50):
+        time.sleep(0.1)
+        steady.tell({"title": f"steady {i}"})
+    v, _ = until_value(other_out, lambda v: v["title"] == "steady 49")
+    report(v is not None and rules_are(3, 0), "ten-changes-a-second-are-listened-to", f"{rules()} added and removed")
+    for i in range(3):
+        visitor = Fake("visitor", status="Playing", title=f"Visit {i}")
+        until_value(other_out, lambda v: v["title"] == f"Visit {i}")
+        visitor.quit()
+    steady.tell({"leave": True})
+    report(rules_are(7, 4), "one-that-comes-and-goes-leaves-no-rule", f"{rules()} added and removed")
+    # It says more than a person sees, and falls quiet: not listened to, its last change shown all the
+    # same, and then listened to as before, with nothing read by the clock.
+    other_out.drain()
+    steady.tell({"status": "Playing"})
+    steady.tell({"flood": 3000, "isPaced": False}, said="fake-player: flooded")
+    v, _ = until_value(other_out, lambda v: v["title"] == "flood 2999", 3.0)
+    report(v is not None and rules()[1] == 5, "one-that-says-too-much-is-muted", f"{json.dumps(v and v['title'])}, {rules()} added and removed")
+    followed = rules_are(8, 5)
+    steady.called(1.0); steady.reads = 0
+    steady.called(1.5)
+    reads = steady.reads
+    steady.tell({"title": "After"})
+    v, _ = until_value(other_out, lambda v: v["title"] == "After", 1.0)
+    report(followed and reads == 0 and v is not None, "and-once-quiet-is-listened-to-again",
+           f"{rules()} added and removed, {reads} reads in 1.5 s, then {json.dumps(v and v['title'])}")
+    steady.quit()
+    close(other)
+    out.drain()
 
     # At rest: two players, one of them playing a track; nothing changing. No line, and no wakeup
     # of any of the helper's threads.
