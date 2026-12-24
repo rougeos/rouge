@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T20:01Z
+updated: 2026-12-24T21:16Z
 ---
 
 ## Goal
@@ -64,3 +64,5 @@ Already measured and waiting for it:
   - New for the list: the firmware updater is started every hour, all day, to look for a newer catalogue, and reaches 235 MB for a moment each time. Once a day would do.
 - 2026-12-24T19:52Z The stretch in the middle of the start in which everything waits is explained as far as a running machine can show it: other kernel modules may not finish loading while the graphics driver wakes the card. The kernel has a switch for it, and with it the wait is gone in the trial. A task of its own now, with a record of a real start as its first step.
 - 2026-12-24T20:01Z Memory in huge pages (always or only where a program asks): it can be switched while the system runs, so it needs no build. To be read on the test PC in turns, at least six rounds, with the painter's own bench and one small script for the image's Node (T905's agent worked out how). The Mac is read apart, its huge page is 32 MB.
+- 2026-12-24T21:16Z The test PC on main's image of 133b1f72b, with the new kernel: a start takes 16.1 to 16.3 s, as before (16.1). No unit failed.
+  - Huge memory pages, tried live in alternation, four rounds each: with `madvise` in place of `always` the session with three apps holds about 15 MB less (383 against 397 MB), and two small programs take the same time. Too little to change it for; a browser or a large build was not measured.

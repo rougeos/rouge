@@ -677,6 +677,20 @@ Today only root reaches the service, so "a user wipes only their own account unl
 - **Second: the caller's cgroup.** A caller whose cgroup is an app sandbox's (Flatpak's `app-flatpak-*`, our container apps' scopes) or an agent's is refused on the user socket, in case the first line ever leaks. Only the system's own settings app, outside any sandbox, may ask.
 - **The PAM helper** stays on the root socket. Callers are limited per UID, as for userdb (section 9).
 
+**Decided on 2026-12-24 by the OS coordinator, and built for the lock screen: the password check (task T1305).** It is separate from the user socket above, which is not built.
+
+- **The socket** is `/run/rouge/accounts-check`. It is open to every program, and beside the service's folder, which stays root's alone.
+- **Who is answered:** only the process that leads a login session opened by the PAM service `rouge-signin`, and only about that session's account. The service finds it from the descriptor that the kernel gives for the connecting process, and asks the login service for the session, which must be `active` or `online`: one that is closing is refused. One connection a session, four an account. Everyone else is closed before anything is read. A connection ends when the session's leader does.
+- **The compositor connects when the session starts and keeps the connection, so it knows before it locks that the check exists.**
+- **The request** is one line, `{"op":"check","length":N}`, then the N bytes of the password, 1 to 1024. The next request goes on the same connection.
+- **The answers** are one line each: `right`; `wrong`, with the seconds until the next try; `early`, with the seconds left; `busy`; `unavailable`, with a reason: `memory`, `image`, `repair`, `account`, `error` or `request`. The waits of wrong passwords are not built (task T1307), so `early` is not given and the seconds are 0.
+- **It changes nothing.** The full check of section 18.1 on the image opened to be read. No recovery of an unfinished change, no record rewritten, nothing mapped or mounted.
+- **Turns:** it takes the account's lock and then its turn, as a sign-in does, for 10 s at most together. So a sign-out that comes meanwhile moves it to the front and waits for no more than it. A check whose caller has gone is given up where it still waits. The threads that serve these connections have a fixed bound.
+- **Memory:** a password is not checked, and the answer says so, where room is under 576 MiB or the service's own control group allows less than that; the recovery key, which needs little, is still checked. Room is `MemAvailable` and, where all swap is zram, what its free part beyond a tenth would free at zram's own ratio (between 1 and 3; 2 until 64 MiB are stored), and no program is ended, reclaimed from or frozen for a check.
+- **Times:** an admitted connection may be silent for as long as it likes. A request that has begun arrives whole within 10 s.
+- **One form for every password,** made by the service at creation, sign-in, change, repair and this check: every other space becomes the plain space, then NFC (RFC 8265, OpaqueString; no character is refused). A new password is not empty and at most 256 bytes in that form, so that every way of typing it fits the request's 1024.
+- **The password in memory:** one locked block, left out of core dumps and empty in a child process, zeroed after each request. The one exception is the normalizer's own working space (`unicode-normalization`), used only for text that is not in NFC already.
+
 ## 19. The reviews of 2026-12-15
 
 Two reviews of this branch, a crash-consistency review and a security review, found defects that were fixed with a test that failed before each fix (unit tests, the root-only folder tests, or guest tests O13 to O19). The finding-by-finding account, with runs, is in the report to the coordinator; this section keeps what the spec must say.

@@ -5,7 +5,7 @@ status: done
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:29Z
+updated: 2026-12-24T20:08Z
 ---
 
 ## Goal
@@ -60,6 +60,10 @@ After that, the script of T653 (a font's memory) can become a check there.
 - 2026-12-24T02:55Z checked: A second macOS job runs the checks on macOS 27 with the module the macOS 15 job built, on main and with `ci macos`, not on every branch run; it decides no run at first
 - 2026-12-24T02:55Z checked: Its time and its share of the five macOS places are measured and written in kit/docs/ci.md
 - 2026-12-24T03:29Z done
+- 2026-12-24T20:08Z Kit coordinator: a check that fails now and then on macOS 27 only: edit-menu.mac.no-field, in runs 51525934625 and 51654897992, out of about twenty.
+  - It is the first check after the window opens. The Edit menu is opened with nothing focused and closed with Escape; what opened it should then have the focus, and nothing has. Every later check of the same run passes, and macOS's other job never failed it.
+  - Not known yet: whether the window was not the active one at that moment (the test's start), or whether the focus is lost (a fault). To tell them apart, the check has to print whether the window was active.
+  - It decides no run, as nothing on that macOS does. It is to be looked at before that job does decide one.
 
 ## Result
 
