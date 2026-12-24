@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:43Z
+updated: 2026-12-24T05:50Z
 blocked: Waiting for the Settings design in T372 and actual automatic update operations in the OS service and Kit. Both installed targets remain unchecked.
 parent: T498
 ---
@@ -40,3 +40,5 @@ Use sample data to design the pending and unavailable states. Keep a missing rea
 - 2026-12-24T05:40Z Replayed T1255 against generated values. Use the saved setting returned by SetUpdates. After an uncertain result start a new Watch and use its initial reading. Never repeat a write on reconnect.
   - Two readers shared one stream. Removing three separate reads preserved the number of subscriptions and writes. OS confirmed the 30 second allowance for SetUpdates. Kit T1254 has the request.
 - 2026-12-24T05:43Z Kit T1254 now supplies Watch and SetUpdates in 58dc1475c. T1260 prepares the independent controller with these methods. The design and installed checks remain here.
+- 2026-12-24T05:50Z T1260 uses the public Kit methods at 58dc1475c. Two Settings readers shared the one Watch and saw no extra render on job progress. With an uncertain result there was one write and one new stream. All 41 Settings tests passed with a generated service.
+  - Supply one appUpdates(appsService) at the Settings root. Keep generated or unavailable values in previews. Kit has the integration notes for T372.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:44Z
+updated: 2026-12-24T05:49Z
 blocked: Waiting for Kit T1254 and the shared check on both Linux targets before landing.
 parent: T771
 ---
@@ -35,3 +35,4 @@ Keep the preview unchanged. Preserve T1239 and all existing checks on system app
 - 2026-12-24T05:44Z Replayed Files types, 12 removal checks and four Kit examples using 58dc1475c. Both repeated app rows and repeated identifiers now yield no proof. Reviewed and signed c9332cfbf, comparing the exact two Files files with the tested patch.
   - Use only on a tree with Kit T1254 including 58dc1475c. The receiving service is simulated. Both Linux runs and landing remain.
 - 2026-12-24T05:44Z blocked: Waiting for Kit T1254 and the shared check on both Linux targets before landing.
+- 2026-12-24T05:49Z Kit accepted the dependency at 58dc1475c and will take c9332cfbf with it once OS T516 lands. T1263 checks the handoff from the desktop app list to the question.

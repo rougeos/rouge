@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:40Z
+updated: 2026-12-24T05:50Z
 blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 parent: T496
 ---
@@ -44,3 +44,5 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
   - The trial guarded the write first, at two extra host requests per saved edit. Check native costs before adopting that approach. Kit’s Linux work line can start a thread on each transition from idle.
 - 2026-12-24T05:37Z With the native module in T1253, each of 96 spaced edits started a work thread outside the sandbox. The sandbox marker started none. Do not defer protection until after a failed edit to avoid this. Keep the shutdown decision synchronous and check the Linux reporting cost separately.
 - 2026-12-24T05:40Z Kit T1257 is addressing the cost of each short save separately. Kit confirms that registration before each save can still protect the local Quit decision immediately.
+- 2026-12-24T05:50Z Reviewed T1259 at 0749df4fa. Wire a stable reporter above each Window to the process-wide tracker. Forward saving, retained and clear and return the decision before every write. A refused registration must leave any previously rejected draft intact.
+  - No registration is active in the current app. Temporary notification failure, a non-final Close and forced exit are separate cases. T1248 checks mounting. T977 covers recovery.
