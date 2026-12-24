@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:53Z
-blocked: Signed eef687add. Waiting for local Linux results, both hosted Linux checks and landing with Kit.
+updated: 2026-12-24T03:54Z
+blocked: Kit has the reviewed patch at b6afbbad6. Waiting for both hosted Linux checks and landing.
 parent: T856
 ---
 
@@ -44,3 +44,6 @@ Keep the window lifecycle independent of that last write. A real sign-out still 
 - 2026-12-24T03:53Z Signed and verified eef687add on kit/t1205-close after comparing the exact patch with the macOS replay. It merges cleanly with 3e752bd08. Asked Kit to include it in the next available joint build while the local Linux run waits.
   - When SQLite refuses deletion the old row remains on disk. Only an explicit matching key can reopen it. A fresh Activate opens a new window after writes resume.
 - 2026-12-24T03:53Z blocked: Signed eef687add. Waiting for local Linux results, both hosted Linux checks and landing with Kit.
+- 2026-12-24T03:54Z The shared arm64 run started after 366 seconds and passed 521 Files checks in 19 seconds. One absent-helper case was skipped because the helper was present. Scoped types, structure and all three locked database regressions passed.
+  - Kit accepted the patch as b6afbbad6. Compared every Apps file with the reviewed merge. Both hosted results and landing are still required.
+- 2026-12-24T03:54Z blocked: Kit has the reviewed patch at b6afbbad6. Waiting for both hosted Linux checks and landing.

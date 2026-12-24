@@ -5,7 +5,7 @@ status: done
 owner: Apps review agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:45Z
+updated: 2026-12-24T03:54Z
 parent: T854
 ---
 
@@ -35,6 +35,7 @@ Trace how long an earlier picture can remain visible when a request changes, end
 - 2026-12-24T03:45Z checked: Give a concrete path for each change needed and any request to Kit. Check the relevant controller behavior with generated inputs when possible. Do not change the visual designs.
 - 2026-12-24T03:45Z blocked: Waiting for Apps coordinator review and closure.
 - 2026-12-24T03:45Z done
+- 2026-12-24T03:54Z The expanded replay also passed all 22 on Linux arm64 in the shared T1205 run. The dismissed reader released six of six pictures and closed eight of eight file handles.
 
 ## Result
 

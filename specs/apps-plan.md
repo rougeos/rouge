@@ -68,6 +68,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1182 repeats that trial on disk with Kit’s T1164 operation. Check whether the open directory it returns can also prevent selecting a different folder after New Folder in T1177.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
+   - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.
    - T1173 connects the local folder choice to the queue. Check the open destination against the folder chosen in its parent before accepting any jobs. T1168 showed that using a path alone delivered both files to a replacement folder.
    - T1170 asks what to do with files that already arrived when a person stops a folder copy (Q533). The destination may also contain files from another app.
    - In T1024 try Keep Both with two views and a change in the destination folder. A name in the confirmation may already be taken by the time someone answers. Keep existing files intact and check what happens to a second answer.
@@ -76,6 +77,9 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - For same-volume moves (T932), check all selected files before the first rename changes either folder. Reuse the copy queue and report each move independently.
    - In T953 four views of 1,000 short transfers spent 506 ms rebuilding the list over the batch. In T955 reuse unchanged rows. Keep speed readings current and actions available as soon as the queue changes.
    - T799 keeps transfers in Files. In T856 restore a dedicated window for collapsed work when the last browser closes and offer to finish or stop safely on explicit Quit. T881 asks what Files should retain for reporting an interruption after a crash. Never replay a transfer automatically.
+   - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
+   - In T1211 keep the browser and outstanding requests alive if Files cannot save a visit to a folder another app asked it to open.
+   - In T1214 have each queued Open name the browser that accepted the folder. Refuse a failed or cancelled visit explicitly so that a concurrent Save or transfer does not answer for it.
    - With Kit’s window proposal (T820), try closing the last browser while a file dialog and an individual transfer remain open (T1035). Keep every pending transfer visible and preserve its speed and any question about a name conflict.
    - T1035 found that the first copy can enter the queue after the last browser closes. In T1038 keep the session listening for unfinished work even when the queue is empty. A job already visible in its own window stays there.
    - A delayed shutdown notice let real copies and moves start after a controlled host accepted Quit (T1053). In T1056 wait for Kit T1055 to accept the first announcement of work before dispatch. A canceled Quit must allow new transfers.
