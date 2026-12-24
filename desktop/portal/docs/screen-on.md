@@ -49,6 +49,8 @@ The design page of T1119, read by the coordinator on 2026-12-24 and built as wri
 
 **A request that never closes** has no limit of time: a film has none either. It is held by the rows above: the app has to run, be seen and be in the menu bar's list.
 
+**A request's path** is `…/request/1_42/t`: the app's connection (`:1.42`) and a word the app chose. Where the front end still has that path it adds a word of its own, `…/1_42/t/9f3a…`. Firefox always chooses the same word, so each of its requests after the first comes that way (tried, 1.22.1).
+
 **A `Close` that comes before its request** is possible with the image's front end (read, 1.22.1). The service remembers such a path for 5 seconds, 64 of them at most, and the request is over as it comes.
 
 ## 3. What an app can learn
@@ -133,6 +135,8 @@ Beyond the limits and the ends above:
 10. A sandboxed client does not see the private protocol.
 11. The compositor goes and comes back: it is told again of what is still asked. One that hangs is told how things are once it reads.
 12. The real Firefox and Chromium in Flatpak, by hand, before it lands.
+    - Done on 2026-12-24, arm64, with the front end 1.22.1, this service and this compositor without a screen: a video plays, pauses and plays again; the window is covered and seen again; the person stops the app and allows it again; the page's own request; the app is killed.
+    - The first time Firefox failed from its second request on, since the service refused a path with the front end's added word. The check has that case now.
 
 ## 10. Open, for the owner
 

@@ -434,7 +434,7 @@ def compositor_comes(desk):
     check("it has one: that one is told", desk.are(FILM) and other.connected == before, (desk.compositor.apps(), other.connected))
 
 
-INFO = "[Application]\nname={app}\nruntime=runtime/org.example.Platform/x/1\n\n[Instance]\ninstance-id=1\n"
+INFO = "[Application]\nname={app}\nruntime=runtime/org.example.Platform/x/1\n\n[Instance]\ninstance-id={instance}\n"
 INSIDE = """
 import json, sys
 from gi.repository import Gio, GLib
@@ -460,16 +460,21 @@ for line in sys.stdin:
 def through(desk):
     """An app in a sandbox, and the real front end."""
     (desk.work / "inside.py").write_text(INSIDE)
-    def app(id):
-        info = desk.work / f"info-{id}"
-        info.write_text(INFO.format(app=id))
-        # What the front end reads of an app in a Flatpak sandbox: this file at the top of its files.
-        return subprocess.Popen(["bwrap", "--dev-bind", "/", "/", "--tmpfs", "/mnt", "--ro-bind", str(info), "/.flatpak-info", sys.executable, str(desk.work / "inside.py"), desk.bus.address],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(desk.bus.log, "a"), text=True, bufsize=1)
+    # A root of its own, for only there may the file below be made, with all of this one's folders in it.
+    root = [word for path in sorted(Path("/").iterdir()) for word in (["--symlink", os.readlink(path), str(path)] if path.is_symlink() else ["--dev-bind", str(path), str(path)] if path.is_dir() else [])]
+    def app(id, instance):
+        # What the front end reads of an app in a Flatpak sandbox: this file at the top of its files, and what
+        # bubblewrap itself says of it.
+        info, said = desk.work / f"info-{id}", desk.work / "run/.flatpak" / str(instance) / "bwrapinfo.json"
+        info.write_text(INFO.format(app=id, instance=instance))
+        said.parent.mkdir(parents=True)
+        said = open(said, "w")
+        return subprocess.Popen(["bwrap", "--die-with-parent", *root, "--info-fd", str(said.fileno()), "--ro-bind", str(info), "/.flatpak-info", sys.executable, str(desk.work / "inside.py"), desk.bus.address],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(desk.bus.log, "a"), text=True, bufsize=1, pass_fds=[said.fileno()])
     def say(process, line):
         process.stdin.write(line + "\n")
         return process.stdout.readline().strip()
-    film, talk = app(FILM), app(TALK)
+    film, talk = app(FILM, 1), app(TALK, 2)
     try:
         seen = say(film, f"ask {IDLE} a")
         check("an app in a sandbox asks the portal, and the compositor is told its id", desk.are(FILM), (seen, desk.compositor.apps()))
