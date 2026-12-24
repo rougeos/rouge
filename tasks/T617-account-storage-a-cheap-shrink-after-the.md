@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T04:39Z
+updated: 2026-12-24T04:57Z
 ---
 
 ## Goal
@@ -365,3 +365,9 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-24T04:39Z The final lab script run whole in its 10 GiB form, with a program that copies the mounts beside it: as designed, nothing left
   - aged: the cut 0.03 s and 0.2 MiB written; main's form after it 9.8 s and 4,252 MiB for 64 MiB more
   - emptied: 6 moves in 6.8 s, 10.2 GiB held before, 2.0 GiB after
+- 2026-12-24T04:57Z Part GB read for the first time (run 51506429826): GB1, GB2, GB3 pass, GB4 and GB5 red by a fault of the test
+  - GB1: alone on the machine, the cut takes 0.02 s, the sign-out 0.12 s; GB2: with a second account 11.1 GiB held before, 1.3 GiB after, 4 moves, 2.6 s
+  - GB4: the host keeps the record of the files and takes it only at a command's end; the power cut ended the command that wrote them, so the files were compared with the round before. It could only fail, and has shown nothing about the files yet
+  - the scrub after each of the three cuts found no error, and the kernel reported none
+  - repaired in 9c161068c: the folder is filled and recorded by a command of its own before the cut; the measured times are in the two rows that had none
+  - main merged with the desktop's new pin, pushed as f4e1df6dd; base 51513410559 and accounts-root 51513410426 are going

@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T04:38Z
+updated: 2026-12-24T04:59Z
 parent: T723
 ---
 
@@ -45,3 +45,9 @@ Keep payloads and their original locations inaccessible through an app’s gener
   - A change of place, before anything uses it: the person's volume is mounted a second time at /home/.volume/<uid>, not at /run/rouge/volume/<uid>. A service that is told to keep out of /home would have reached the files through the old place.
   - Six small repairs go with it. Then one run of the account tests, and the full run.
 - 2026-12-24T04:38Z After the readings: second mount moved to /home/.volume/<uid>, the top's owner and mode checked, a foreign mount there left alone, flush through the second mount, test checks tightened; the workflow of root tests now takes every ignored test. Unit and root tests pass in rouge-base. Now: TR and F21 again in a VM, then one push.
+- 2026-12-24T04:49Z The decision record (D415) and the spec text for the first landing are written, ready to go in with it: two layouts, the second mount, what happens when it cannot be made.
+- 2026-12-24T04:59Z Pushed base/home-trash. Runs: base 51513597772 ([accounts]), accounts-root 51513403057 (started by hand on the branch). The branch adds its own name to base.yml; that commit is not for main.
+- 2026-12-24T04:59Z The repairs after both outside readings are read and accepted. The second mount is at /home/.volume/<uid>; a mount that is not this folder's own is never taken for its Trash; a volume whose top others could enter gets none.
+  - In a VM a service that may not see /home sees nothing of it, whether started before or after the sign-in, and does not hold the folder at the sign-out.
+  - Open: one of the root tests was refused a mount several times at the sign-in after a forced close. Its cause is looked for before anything lands.
+  - The full run comes after T617, which changes the same places.

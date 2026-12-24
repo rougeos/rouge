@@ -1,12 +1,11 @@
 ---
 id: T1185
 title: Launcher: after a change of scale the hidden panel stops drawing until it is opened
-status: in-progress
+status: done
 owner: t1185-launcher-scale
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:20Z
-blocked: waits for the seventh tree's landing
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -26,7 +25,7 @@ The check launcher.right-at-another-scale passes over the fault: the color it ta
 - [x] The compositor answers every size the launcher's surface asks for with a configure, also when the size it may have did not change; a check of the compositor fails without it
 - [x] launcher.right-at-another-scale judges the panel's opaque color after the change of scale, and is seen to fail without the repair
 - [x] The blur turned on or off while the panel is hidden, after such a change of scale, is heard without opening it first; a check
-- [ ] Checked by the coordinator and on main
+- [x] Checked by the coordinator and on main
 
 ## Log
 
@@ -46,3 +45,9 @@ The check launcher.right-at-another-scale passes over the fault: the color it ta
 - 2026-12-24T03:00Z checked: Checked by the coordinator and on main
 - 2026-12-24T03:00Z unchecked: Checked by the coordinator and on main
 - 2026-12-24T04:20Z blocked: waits for the seventh tree's landing
+- 2026-12-24T05:05Z checked: Checked by the coordinator and on main
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in c51ae4260: the launcher's surface is answered for every size it asks for, so the hidden panel draws again after a change of scale; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

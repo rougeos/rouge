@@ -5,7 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:27Z
+updated: 2026-12-24T04:53Z
+blocked: finished; accepted, in the eighth joint tree, waits for its landing
 ---
 
 ## Goal
@@ -18,9 +19,9 @@ After T566, on what it leaves.
 
 ## Done when
 
-- [ ] The count before and after, for Tasks, Files and one canvas entry, and private memory measured on both architectures
-- [ ] Commit and frame times by turns: none slower beyond its noise
-- [ ] A change on one element never shows on another with the same classes: a check, seen to fail first
+- [x] The count before and after, for Tasks, Files and one canvas entry, and private memory measured on both architectures
+- [x] Commit and frame times by turns: none slower beyond its noise
+- [x] A change on one element never shows on another with the same classes: a check, seen to fail first
 
 ## Log
 
@@ -58,3 +59,19 @@ After T566, on what it leaves.
 - 2026-12-24T04:27Z The behaviour checks: no failure in the parts that ran, 20 on arm64 (1,249 checks, gh-51502370332) and 19 on x86_64 (961, gh-51502405505).
   - Both jobs stopped at their limit of 45 minutes before the rest: too many parts in one job. The rest runs now (gh-51509130909, gh-51509147629).
   - Not judged for want of the compositor: material, lifetime.ours. They come with the full run.
+- 2026-12-24T04:46Z checked: Commit and frame times by turns: none slower beyond its noise
+- 2026-12-24T04:46Z checked: A change on one element never shows on another with the same classes: a check, seen to fail first
+- 2026-12-24T04:46Z checked: The count before and after, for Tasks, Files and one canvas entry, and private memory measured on both architectures
+- 2026-12-24T04:46Z The private memory is settled, ten runs a side, the old module measured twice (gh-51508282392 arm64, gh-51508312908 x86_64).
+  - Files, just opened: 54.7 MB after, 55.1 and 55.4 before (arm64); 53.4 after, 53.6 and 53.4 before (x86_64). Not more, and not less that can be seen: the 1.5 MB of the first measure was noise.
+  - Tasks: 102.1 for 102.9 MB (x86_64); 104.0 for 104.3 and 104.9 (arm64), within the noise.
+  - So for these two apps the gain is small. It shows in windows of many elements: 8 MB less for 3,000.
+  - The behaviour checks: all 30 parts have run on arm64, 1,335 checks and no failure (gh-51502370332, gh-51509130909). The last parts of x86_64 still run (gh-51509147629).
+  - The documents are in: 3bb975dc4 of kit/t1100-landing.
+- 2026-12-24T04:47Z The last parts pass on x86_64 (gh-51509147629): all 30 parts on both architectures, 1,335 checks each, no failure.
+  - Not judged for want of the compositor: material, shape, see-through-start, lifetime.ours, patches.layer-only, active.ours.
+  - Ready for the coordinator's reading: 3bb975dc4 of kit/t1100-landing. Conformance and the rest come with the tree's full run.
+- 2026-12-24T04:52Z Read whole by the coordinator at 3bb975dc4 and accepted; it is in the next tree. The limit of 280 bytes an element stands.
+  - The x86_64 job gh-51509147629 reads as failed on GitHub although every part in it passed: its script ends with a search that found no failed line, and that search's own answer became the job's.
+  - The page's third change is not taken up: about 0.5 MB in Tasks by the count, and this one showed how little of that reaches an app's private memory.
+- 2026-12-24T04:53Z blocked: finished; accepted, in the eighth joint tree, waits for its landing

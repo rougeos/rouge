@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:44Z
+updated: 2026-12-24T05:05Z
 waiting: the owner
 preview: canvas kit/t619-sound-twins: Menu bar: the speakers, today and proposed
 ---
@@ -50,3 +50,4 @@ Also: the bar's clock is plain text. Once the notification column opens from it 
 - 2026-12-24T00:44Z preview: canvas kit/t619-sound-twins: Menu bar: the speakers, today and proposed
 - 2026-12-24T00:44Z Posted to the owner as iteration 1: the speakers, today and proposed, with the recommendation to take the proposed ones.
   - The first part and skip-back's repair go into the coordinator's next tree; the speakers only after the owner's word.
+- 2026-12-24T05:05Z The battery glyph and the clock as a control are on main in 2351a60d4. The speakers wait for the owner's look.

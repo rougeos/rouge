@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T04:37Z
+updated: 2026-12-24T05:16Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
@@ -91,3 +91,7 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T03:37Z A short copy can run out of space before the first speed sample. T1203 measured 1 MiB written and then discarded. Keep the destination error visible without showing a completed byte count or a speed for that failed operation. Only Retry starts a new attempt.
 - 2026-12-24T04:37Z T1225 verified that retrying one failed file can leave the next file untouched. Keep the folder unfinished until traversal ends and every child succeeds.
   - Preserve the queue’s attempt check and reset failed samples before reducing the count. Keep an unknown rate blank and show zero only for a measured stall.
+- 2026-12-24T05:03Z Replayed nine T1236 cases with the actual queue, Linux file operations and a trial folder walk. A full destination and one Retry produced exactly the same four files and 4,227,089 bytes as a clean copy. Releasing space alone did nothing.
+  - The child queue cleared its work signal before every file had arrived. T1237 keeps the folder active through final checks. Naming and stopping remain T1163 and T1170.
+- 2026-12-24T05:16Z T1242 replay held one job through the last directory check. After a full disk it retained 32,780 bytes and only copied the remaining files on explicit Retry. The paced copy reached 3.73 MB/s.
+  - A conflict reported the sizes of the nested file under its parent folder’s name. T1244 checks that Keep Both would apply to the exact child before enabling folder transfers.

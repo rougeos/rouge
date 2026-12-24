@@ -71,6 +71,10 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1182 repeats that trial on disk with Kit’s T1164 operation. Check whether the open directory it returns can also prevent selecting a different folder after New Folder in T1177.
    - T1219 fills the destination partway through a folder copy. Check what remains when Retry encounters a file that already arrived.
    - T1225 checks what speed and progress to show after retrying a failed file when the copy has yet to reach the next file in the folder.
+   - In T1236 resume the folder walk after Retry. Check that the next file actually arrives before the meter finishes. Keep a changed destination intact.
+   - T1237 keeps a single transfer active between files and until the folder passes its last check. T1236 found that the queue could otherwise tell the desktop it was safe to quit too early.
+   - T1242 uses one queue entry for the T1236 folder walk. Check that a real full disk leaves a visible error and a later Retry accounts for the remaining files before reporting success.
+   - In T1244 keep the conflict name, sizes and Keep Both action together on the same child file. T1242 showed a child's sizes under the name of the whole folder.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.
@@ -84,6 +88,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T799 keeps transfers in Files. In T856 restore a dedicated window for collapsed work when the last browser closes and offer to finish or stop safely on explicit Quit. T881 asks what Files should retain for reporting an interruption after a crash. Never replay a transfer automatically.
    - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
    - T1227 measures how long a second folder waits behind a large one before Files names a window. Kit waits up to half a second for each answer.
+   - T1231 compares the Linux launch times with the Mac, where closing watches on large folders delayed the next request.
    - In T1211 keep the browser and outstanding requests alive if Files cannot save a visit to a folder another app asked it to open.
    - T1215 checks local folder visits, selection and history while the window database is full or another writer holds it. Check what stays open and whether the next action works.
    - In T1218 check that Search shows the text that filtered the list even after the database refused to clear a selection.
@@ -107,6 +112,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - **Standard folders (T658, Kit T660 and T689, [D407](../decisions/D407-the-standard-folders-of-a-person.md)).** Follow the account’s configured Documents, Downloads and Projects. Translate the display labels. In T716 share the live destinations and preload hints with Open and Save. Leave folders in existing accounts intact (OS T493).
    - **Open and Save dialogs (T659, Kit T664, [D508](../decisions/D508-files-quick-look-and-dialogs.md)).** The owner chose to ship both dialogs and Quick Look with Files (T651). [Run the dialogs in Files](../decisions/D509-file-dialogs-in-the-files-process.md) and measure responsiveness under load (T666). [Route requests through the shared desktop portal service](../decisions/D521-file-dialog-portal.md) so a caller receives an error if Files stops responding (T692). Coordinate with Kit (T340, T625) and OS (T341). Keep the current Quick Look round in T650.
    - In the first desktop trial (T935, T936), support Open for one or several documents and Save for a single name. Keep folder selection in the internal trial until the owner settles folder access. Saving several names waits too.
+   - T1235 binds each desktop chooser to its own first frame. Check the current gesture before Open, Save or Replace with Kit T949. Keep Cancel and Escape available immediately.
    - T948 tracks whether the person has each dialog on screen and guards confirmation after showing it or returning focus. While Files checks a slow choice, keep Cancel available and tell the portal that the person still has the dialog. Check the full Save destination in T659 and the window events with Kit T949.
    - In T954 use the suggestions tried in T952 to start Open and Save in a folder inside Home. Keep the whole destination available for the dialog. Preserve edits when a hint arrives late and check conflicts even among files hidden by a filter.
    - In T940 check the file types an app requests. Ask Kit for a way to match names in batches (T942). Keep the current folder and Save name when the person changes filters. A filter helps narrow the list and grants no access.
@@ -137,9 +143,11 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1206 check whether a person can open Home to free space if the first window cannot be saved. Compare a new window with a restored one and try again after space becomes available.
    - T1207 asks what to offer if Files can read a folder but cannot save a new window. T1208 tries a temporary window in isolation and checks that stored windows and running transfers stay independent.
    - T891 opens the window database in the app’s own data folder (D513). Keep the existing state for the shipped ID and check a separate installation under a trial ID (Kit T883).
+   - T1238 checks those two launches through the system launcher and then from the installed packages. Both should open the same Home while keeping their windows separate.
    - T903 follows a selection from the Linux Files entry point into that database. Measure the cost of checking item identity through Kit T794, including large selections. Keep ordinary launches fresh until the desktop supplies a window key (T423, T426).
    - In T1113 review how Kit’s proposed restart and Force Quit behavior (T426, T662) interacts with Files window keys, the background process and unfinished work.
    - T1229 checks when Files names the initial window. Kit’s revised restore proposal reads its identity from the first frame. T1214 can supply it on a later frame.
+   - In T1232 bring two named browsers back in one render with generated folders. Keep their selection and size independent and leave unrequested rows alone. Coordinate the launch change with Kit T426 step 2.
    - Keep thumbnails across sign-outs in the app’s cache, excluded from history and backups (T682, D513). Use memory alone for real images until OS T756 and Kit T757 establish the excluded location. T759 verified that the window database can reopen without a usable cache. In T758, reusing 60 generated thumbnails helped at 5 ms of simulated decoding per image and cost time at zero delay. Ask Kit for checked pixels from one decode (T768) and measure real images before choosing the format or budget.
    - T934 measured first and repeat visits with the image helper. A large grid thumbnail used 36 times the pixels of a list thumbnail. In T938 measure what survives a return to the list after scrolling in the grid, then take the budget and sharing options to the owner.
    - Resolve thumbnail retention in T939 before enabling disk writes. Keep checking the original on every reuse, even if the thumbnail outlives it.
@@ -155,6 +163,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1154 checks what happens if the app is reinstalled during a copy from its saved data. Find when a change can still stop a copy without touching a file that is already visible.
    - T1155 asks whether removing or reinstalling an app should interrupt a recovery copy that has already started (Q531). Coordinate any change to the copy operation with Kit and OS.
    - In T1060 check which installation a removal would affect when two versions share saved data. Compare what the desktop shows with what the app service can verify before offering either choice.
+   - In T1239 check both removal choices when the system app list becomes incomplete after confirmation. Keep the decision tied to a known account installation through delivery (Kit T1159, OS T770).
    - T965 found that the shared desktop list (Kit T869) can show system apps before the others arrive. Use it for starting an app in T968 (Kit T773). Keep the selected app through name changes. Check the current installation separately before offering removal.
    - **Move between folders (T727, Kit T726).** Move one entry within Home without overwriting. Refresh the source and destination even if a watcher has yet to report the change.
    - **Trash and restore (T721).** Keep discarded files and their original locations private from sandboxed apps with general Home access (T723, D516). Start with Home. OS T783 follows up the T724 trial. T819 connects Files to Kit’s reversible move (T784) so Undo and Put Back refer to the exact discarded item.
@@ -224,6 +233,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1220 prepares the list of grants to show for an offered or installed app. Omit only the two default style grants from that list. An app’s explicit request for the same file stays visible.
   - In T913, read the installed apps and their sources together. Keep the selected source through a refresh and request access details only for the open app page. Make it clear when a service failure leaves only an older answer.
   - T928 follows a catalog refresh that the person requests. Keep progress with its source, then check the local inventory again. A disconnected Store cannot tell whether the server stopped.
+  - In T1233 check whether pressing a Reload action left over from an earlier page can fetch details for a different app. A catalog refresh should end with local reads until the person chooses another page or requests the details again.
   - T931 checks installed apps and access on the development image. Exercise the Store controller with local reads only and compare it with the answers from OS T807.
   - T1156 found that omitting unreadable system apps could make an uncertain update look available. OS T1158 and Kit T1159 cover incomplete readings. OS T1142 covers the lab check.
   - T1162 follows an incomplete list through the Store. Keep known account apps and matching access details. Check that an app missing from the answer stays unconfirmed and that the Store offers no uncertain update or installation.
@@ -258,11 +268,13 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T805 the owner chose one Other People total for ordinary accounts and individual totals for administrators ([D526](../decisions/D526-storage-by-account.md)). Check both replies with OS T803.
   - In T1129 check incomplete readings of Other People. Keep an unknown amount distinct from zero, and keep the previous administrator’s detail out of an ordinary account’s answer.
   - In T1097 follow the same app through removal, retained data and reinstall. Compare a late program list with current storage readings before labeling data as retained.
+  - T1243 checks Large Files against sparse files, hard links, clones and snapshots on disk. Find what Settings can say about shared space without promising how much a deletion would free.
   - In T1040 a folder name from Storage opened the wrong folder. Ask OS T803 for the exact entry and Kit T1041 for the result from Files. T1042 tries selecting the measured file when a search would hide it. Check Back and restore, and keep the existing window intact on refusal (D504).
 - Settings (T498) connects battery and power status to the layout Kit is designing in T372. T793 covers a subscription race when the pane reopens. T852 adds the automatic app updates setting from the OS service. It includes the Store itself.
   - With Kit T1137, show one Automatic brightness switch for display and keyboard where the power service offers it (T601). The service remembers each person’s manual keyboard level. Turning off automatic adjustment leaves the brightness keys and idle dimming working.
 - Onboarding (T497) derives the next question from saved answers and explicit skips. Show the entire first run, starting with Welcome and accessibility. Try the lock screen’s Sand background in gold. Hand off from the system to personal setup at first sign-in (T864, D528). Coordinate computer settings with OS T863.
   - Try restarting the personal setup in T964. Derive what remains after a partial answer, a deliberate skip, going back or a settings change. Use generated accounts and leave the first sign-in boundary open.
+  - In T1245 compare the sample picture viewer choice with per-type defaults in Settings. Check what can be offered when a viewer opens only some pictures or setup is interrupted.
 
 Use Mail and Calendar to exercise one account across two apps. Follow with Messages and Photos. The browser, local video, passwords, screen capture and the developer terminal depend on their platform capabilities. Revisit their order as those become available. This is a proposal for the owner, and the board numbers do not set priorities.
 

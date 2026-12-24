@@ -1,12 +1,11 @@
 ---
 id: T1140
 title: Checks: a new field in the window's report is told in a minute, not at the end of a run
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:19Z
-blocked: Work finished and accepted. Waits for the joint tree's run and its landing by the coordinator; the run is also the first to have the new test in the workflow's unit job.
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -48,3 +47,8 @@ The check is in `kit/apps/tasks/test/behaviour.py`.
 - 2026-12-24T01:40Z checked: The Tasks app's check judges what the title bar's request changes in that report, and still fails when the request changes anything else
 - 2026-12-24T02:39Z Accepted by the coordinator and in the joint tree (d2bd2d65c), unchanged; its four checks pass there.
 - 2026-12-24T04:19Z blocked: Work finished and accepted. Waits for the joint tree's run and its landing by the coordinator; the run is also the first to have the new test in the workflow's unit job.
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 8458659a6.

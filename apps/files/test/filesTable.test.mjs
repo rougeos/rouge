@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
@@ -17,6 +18,9 @@ const bundle = join(dir, "table.mjs");
 await build({
   stdin: {
     contents: `export { FilesTable } from "./src/filesTable.tsx";
+      export { startFiles } from "./src/startFiles.tsx";
+      export { FilesWindows } from "./src/windowState.ts";
+      export { LiveDb } from "@rouge-kit/live-query";
       export { FILES_KEYMAP, Open } from "./src/commands.ts";
       export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
       export { Table } from "@rouge-kit/components";`,
@@ -32,10 +36,11 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   plugins: [styleCompilerEsbuild()],
 });
-const { FilesTable, FILES_KEYMAP, Open, CommandRegistry, CommandWindow, Table } = await import(pathToFileURL(bundle).href);
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const { FilesTable, FILES_KEYMAP, Open, CommandRegistry, CommandWindow, Table, startFiles, FilesWindows, LiveDb } =
+  await import(pathToFileURL(bundle).href);
 
 test("Browse Home offers Open on directory rows and only for one selected folder", async t => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const registry = new CommandRegistry({ keymap: FILES_KEYMAP, platform: "other" });
   const shortcut = key => registry.key({ key, cmd: true, ctrl: true, alt: false, shift: false });
   const opened = [];
@@ -45,7 +50,10 @@ test("Browse Home offers Open on directory rows and only for one selected folder
   const rows = [folder, file, { name: "Alias", kind: "symlink" }, { name: "pipe", kind: "other" }];
   let tree;
   await act(() => { tree = create(null); });
-  t.after(() => act(() => tree.unmount()));
+  t.after(async () => {
+    await act(() => tree.unmount());
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
   const show = async (selection, entries = rows) => {
     await act(() => tree.update(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
@@ -81,4 +89,47 @@ test("Browse Home offers Open on directory rows and only for one selected folder
   assert.equal(shortcut("a"), false);
   assert.equal(shortcut("o"), false);
   assert.deepEqual(opened, ["Work", "Work"]);
+});
+
+test("one row action opens an unselected folder and Back restores the folder selection", async t => {
+  const home = await mkdtemp(join(dir, "home-"));
+  await mkdir(join(home, "Study"));
+  await writeFile(join(home, "Readme.txt"), "");
+  await writeFile(join(home, "Study/Marker.txt"), "");
+  // Keep the browser, Table's row template and Kit's event dispatch together.
+  const ops = [];
+  let send;
+  const previous = globalThis.__kitHost;
+  globalThis.__kitHost = {
+    connect(listener) { send = event => listener(JSON.stringify(event)); },
+    apply(batch) { ops.push(...JSON.parse(batch).ops); },
+    request() { return "null"; },
+    dropBytes() {},
+  };
+  t.after(() => {
+    send?.({ t: "closing", reason: "quit" });
+    globalThis.__kitHost = previous;
+  });
+  const db = await LiveDb.open(":memory:");
+  const windows = new FilesWindows(db);
+  const session = await startFiles(home, db);
+  await session.open();
+  const [key] = windows.keys();
+  const row = name => ops.findLast(op => op[0] === "rd" && op[4].some(item => item.key === name));
+  const until = async ready => {
+    for (let i = 0; !ready() && i < 200; i++) await delay(10);
+    assert.ok(ready());
+  };
+  await until(() => row("Readme.txt"));
+  const id = row("Readme.txt")[1];
+  send({ t: "row", id, key: "Readme.txt", action: 0 });
+  await until(() => row("Readme.txt")[4].some(item => item.key === "Readme.txt" && item.isSelected));
+  // Table's named Open follows the press and selects before opening.
+  send({ t: "row", id, key: "Study", action: 1 });
+  assert.equal(windows.get(key).path, "Study");
+  await until(() => row("Marker.txt"));
+  const back = ops.find(op => op[0] === "c" && op[3].id === "files-toolbar-back");
+  send({ t: "press", id: back[1] });
+  assert.equal(windows.get(key).path, "");
+  assert.deepEqual(windows.get(key).selected, ["Study"]);
 });

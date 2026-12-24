@@ -1,11 +1,11 @@
 ---
 id: T1199
 title: Image tests: a file system check beside a commit is not read as damage
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:34Z
+updated: 2026-12-24T04:54Z
 parent: T262
 ---
 
@@ -19,9 +19,9 @@ The test tells that case from a real fault, and keeps all that was said.
 
 ## Done when
 
-- [ ] The harmless case passes only with the kernel's line that proves it, and a second check that is clean
-- [ ] Any other finding still fails, with the whole evidence
-- [ ] R3 is green in a run on main
+- [x] The harmless case passes only with the kernel's line that proves it, and a second check that is clean
+- [x] Any other finding still fails, with the whole evidence
+- [x] R3 is green in a run on main
 
 ## Log
 
@@ -33,3 +33,9 @@ The test tells that case from a real fault, and keeps all that was said.
   - Which of the two it was in the failed run is not known.
 - 2026-12-24T03:24Z OS coordinator: on main (349b9c37b). It is judged by main's next full run.
 - 2026-12-24T03:34Z OS coordinator: the same test passed on the second attempt of run 51489536684, with nothing changed, as a harmless race would. What scrub had found was not kept in the first attempt; from now on it is.
+- 2026-12-24T04:54Z checked: The harmless case passes only with the kernel's line that proves it, and a second check that is clean
+- 2026-12-24T04:54Z checked: Any other finding still fails, with the whole evidence
+- 2026-12-24T04:54Z checked: R3 is green in a run on main
+- 2026-12-24T04:54Z R3 is green in main's full run 51500090889: the update stages after the power cut, the folder's file is whole and the scrub finds nothing. Closed.
+  - If scrub ever finds the harmless case again, its whole report is now in the evidence.
+- 2026-12-24T04:54Z done

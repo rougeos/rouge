@@ -1,12 +1,11 @@
 ---
 id: T1086
 title: Memory: an app at rest gives its empty JavaScript memory back
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:20Z
-blocked: waits for the seventh tree's landing
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -19,9 +18,9 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
 
 ## Done when
 
-- [ ] What our programs hold while they are left alone is measured over minutes on both architectures, and says whether a collection of ours at rest is worth having
+- [x] What our programs hold while they are left alone is measured over minutes on both architectures, and says whether a collection of ours at rest is worth having
 - [x] How long the rest is comes from a trial: the figures for two or three lengths are on the page, with what the next change of screen costs
-- [ ] What an idle Tasks does by itself is less: it looks at every file once a minute, with the saving in processor time and memory measured on both architectures
+- [x] What an idle Tasks does by itself is less: it looks at every file once a minute, with the saving in processor time and memory measured on both architectures
 - [x] The memory of Tasks, Files and the desktop's program before and after, on both architectures
 
 ## Log
@@ -162,3 +161,10 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
 - 2026-12-24T03:40Z reworded item 3 of 'Done when'; it was: It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
 - 2026-12-24T03:40Z Taken by the coordinator into the seventh tree (98fa85581, the spec's line in 373ed10af). The coordinator rewords items 1 and 3 to what was found and closes the task when the tree lands. No work is under way here; the rule's three branches stay as trials.
 - 2026-12-24T04:20Z blocked: waits for the seventh tree's landing
+- 2026-12-24T05:05Z checked: What our programs hold while they are left alone is measured over minutes on both architectures, and says whether a collection of ours at rest is worth having
+- 2026-12-24T05:05Z checked: What an idle Tasks does by itself is less: it looks at every file once a minute, with the saving in processor time and memory measured on both architectures
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 9de383658: an app left alone gives its memory back without help of ours, so no rule was added. What the Tasks app did by itself was the cost: it looks at every file once a minute now, less than half the processor time and about a third less memory at rest; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

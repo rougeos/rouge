@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:15Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -21,11 +21,11 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
 ## Done when
 
 - [x] An app renders any number of <Window>, each with its key, title, size and close; closing one leaves the others, and the last one ends the app as today
-- [ ] Every event, overlay, focus, spell check and drag belongs to its own window; a change in one does not redraw another (measured)
+- [x] Every event, overlay, focus, spell check and drag belongs to its own window; a change in one does not redraw another (measured)
 - [x] A command acts on the focused window; a window of the same app can be asked for by its key instead of being opened twice
 - [x] What moving a view into a window of its own keeps and loses is written for app authors, with an example whose state lives above both windows
 - [x] The memory and the time of a second and a third window are measured on Linux
-- [ ] Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
+- [x] Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
 
 ## Log
 
@@ -197,3 +197,13 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
 - 2026-12-24T04:15Z The first run of the two new checks, spelling and a drag that stay with their own window (gh-51504861601, arm64): it compiles, and all but one line pass.
   - On our compositor the first slip is not corrected, in every run. I take it for the check typing eight letters before the lists of corrections are loaded, which the framework says it leaves alone; not proven yet, so the next run measures the loading.
   - Of the three faults put in, two are seen. The third showed that a window closed by the person kept a few bytes for each text field; repaired (59b505fa9), and the next run puts the fault in again.
+- 2026-12-24T04:32Z The two new checks pass on arm64 (gh-51507521081): each of their lines seven or eight times under sway and seven or eight times under our compositor.
+  - The slip that was not corrected was the check's doing. The lists load within 30 ms of the first click; typed at once after that, it is corrected in every run. The check now types as a person does.
+  - Every one of the seven lines has failed with a fault put in. The one that was not seen before is seen now that a closed window forgets its text fields.
+  - The backend crate's 61 tests pass. The same two checks run on x86_64 next.
+- 2026-12-24T04:43Z The two new checks pass on x86_64 too (gh-51509884044): each line seven times under sway and seven times under our compositor, and the whole part several-windows is green there.
+  - With that, every event, menu, focus, marked word, correction and drag is seen to stay with its own window on Linux. macOS is left to the joint tree's run.
+- 2026-12-24T04:43Z checked: Every event, overlay, focus, spell check and drag belongs to its own window; a change in one does not redraw another (measured)
+- 2026-12-24T04:43Z The last own checks (spelling and a drag stay with their own window, on both processors), the repair of what a closed window left, and a launch never answered unasked with a window that belongs to another: read by the coordinator and in the next tree. Left: that tree's macOS run and the test PC's reading.
+- 2026-12-24T05:05Z checked: Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
+- 2026-12-24T05:05Z On main in 2c4119415, b17703059, 2608f5a04 and db58d87fb; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). Left: the two checks of a window's own parts, on macOS as well, come with the next tree; the bench on the test PC.

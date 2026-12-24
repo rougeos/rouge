@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T04:29Z
+updated: 2026-12-24T05:10Z
 ---
 
 ## Goal
@@ -127,3 +127,23 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Found and repaired there: the cleaning took away what List knows of newer builds; and the first half was killed at its memory limit when an app needs a large file from its maker's own site (a graphics driver, 400 MB). Its limit is 2 GB now.
   - Not checked yet: x86_64, the element's build, and the list of reserved names (T527 is not on main; a stand-in was used).
   - The whole difference goes to the coordinator now. Nothing is pushed.
+- 2026-12-24T04:43Z The second half (install, update, remove, cancel, updates by itself) is read whole by the coordinator and accepted for its first push, with three small points: no swap beside the memory limits, turning updates off also ends the service's own waiting jobs, and a round that cannot be written down is not begun again every ten minutes.
+  - It lands in one piece, after a full run and both outside readings.
+- 2026-12-24T04:46Z The coordinator read stage B and accepted it for its first push, with three points. They are in, each with a test that fails without it.
+  - Turning updates off now cancels the service's own jobs; a round that cannot be written down is not made again every ten minutes; no unit goes on into swap.
+  - Pushed once to base/apps-install (233bd69e4): the full run is 51511562864.
+  - The last VM run ended after the push, not before: 58 of 60. The two are comparisons with example answers that main changed today (T1188); the VM's image is older than that. The run has the new image.
+- 2026-12-24T04:52Z The three repairs before the first push are read and accepted (swap, turning updates off, one round a day also on a full disk). The full run is under way: 51511562864.
+  - One more narrowing goes in after it: the half that downloads may write only the parts of the repository that hold what it brings, no longer the sources' settings and keys. So a server that takes it over cannot turn the check of signatures off for later.
+  - Not taken: a second check of each build's signature by the half that installs. Wrong contents under a right name would pass it.
+  - Both outside readings are started, on the text with the narrowing.
+- 2026-12-24T04:56Z The first half can no longer change the sources' keys and settings: it writes only where a download goes. A local commit, not pushed.
+  - The first way of writing it would have refused the first install in a new account; found in the VM and repaired before the commit.
+  - Seen in the VM: a new account's first download is an install through the service, then an update, both from Flathub.
+- 2026-12-24T04:59Z The first outside reading is in: 19 points on correctness; it declined the part on security. The coordinator checked each against the code.
+  - Taken: ten or so small ones, and one that a person would notice: a person's install could wait behind the service's own large download.
+  - Not taken: refusing a job that cannot be written down, since a removal must work on a full disk; and four that need two rare faults at once.
+  - The second reading is under way. The agent gets one list after it.
+- 2026-12-24T05:10Z Both outside readings are in, each point checked by the coordinator against the code. One list of sixteen went to the agent: seven on the order and the end of jobs, eight on the two halves, one on the first half's unit.
+  - The largest for a person: an install that they ask for waited behind the service's own download. It goes first now.
+  - After the repairs: one push, one full run.

@@ -171,8 +171,8 @@ fn let_answer_in(_wait: &AtomicU64, _since: u64) {
 // being delivered in order, means it has handled all of them. Events that have waited past the
 // limit draw the window busy until the app answers. An app that is idle gets no pings.
 
-/// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing` and
-/// `displayscale`, which nobody waits on).
+/// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing`,
+/// `displayscale`, `windowshown` and `windowfocus`, which nobody waits on).
 static SENT: AtomicU64 = AtomicU64::new(0);
 /// The count of the last event an input made (`input_made`), and the batches the app had
 /// submitted when it answered it: what a held input waits for.
@@ -192,7 +192,17 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 /// An event was handed to the app's sink.
 pub fn sent(e: &kit_core::protocol::Event) -> bool {
     use kit_core::protocol::Event;
-    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. } | Event::DisplayScale { .. }) {
+    if matches!(
+        e,
+        Event::Ping { .. }
+            | Event::Presented { .. }
+            | Event::Error { .. }
+            | Event::Closed
+            | Event::Closing { .. }
+            | Event::DisplayScale { .. }
+            | Event::WindowShown { .. }
+            | Event::WindowFocus { .. }
+    ) {
         return false;
     }
     let n = expect_answer();
@@ -202,9 +212,9 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
     true
 }
 
-/// The app has one more thing to answer, an event or a ping alone (a close its window refused,
-/// closing.rs: were nothing to answer, an app that is stuck would never be found so, and its window
-/// would refuse for good). The count it answers.
+/// The app has one more thing to answer, an event or a ping alone: the compositor's (ping.rs), and a
+/// close its window refused (closing.rs: were nothing to answer, an app that is stuck would never be
+/// found so, and its window would refuse for good). The count it answers.
 pub fn expect_answer() -> u64 {
     let n = SENT.fetch_add(1, Ordering::AcqRel) + 1;
     ANSWERED_ALL.store(false, Ordering::Release);
@@ -230,6 +240,8 @@ pub fn has_reached(count: u64) -> bool {
 /// The app answered the ping numbered `seq`: it has handled every event sent before it. Those still
 /// waiting are timed from now: an app that answers is slow, not stuck.
 pub fn pong(seq: u64) {
+    #[cfg(target_os = "linux")]
+    crate::ping::code_turned();
     let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
     input_answered(ANSWERED.load(Ordering::Acquire));
     let was_shown = {
@@ -263,7 +275,7 @@ pub fn pong(seq: u64) {
 ///
 /// Nothing is drawn for it. Where the one before had ended, what the window holds is that one's: the
 /// busy layer stays over it until the new one's first batch, which draws the window. Its buttons are
-/// as they were told (window.rs, `connected`).
+/// as they were told, until it says otherwise (windows.rs, `heed`).
 pub fn connected() {
     let was_gone = {
         // One step for the watchdog, as [`pong`]'s.
@@ -275,6 +287,8 @@ pub fn connected() {
     if LETS_GO.swap(false, Ordering::AcqRel) || was_gone {
         crate::window::holds_or_lets_go();
     }
+    #[cfg(target_os = "linux")]
+    crate::ping::code_turned();
 }
 
 // ------------------------------------------------------------------ an answer outstanding
@@ -287,8 +301,10 @@ pub fn connected() {
 static SUBMITTED: AtomicU64 = AtomicU64::new(0);
 static APPLIED: AtomicU64 = AtomicU64::new(0);
 
-/// A batch from the app was handed to the interface thread.
+/// A batch from the app was handed to the interface thread (on the app's own).
 pub fn batch_submitted() {
+    #[cfg(target_os = "linux")]
+    crate::ping::code_turned();
     SUBMITTED.fetch_add(1, Ordering::AcqRel);
 }
 
@@ -527,7 +543,7 @@ pub fn app_gone(why: &str) {
     if CLOSING.load(Ordering::Acquire) || GONE.swap(true, Ordering::AcqRel) {
         return;
     }
-    crate::unfinished::set(None);
+    crate::unfinished::set(None, None);
     let gone = json!({"event": "app-gone", "why": why, "at": now_ms()});
     if crate::first_content::is_unseen() {
         eprintln!("{gone}");
@@ -591,7 +607,7 @@ pub(crate) fn window_gone() {
 /// again. The work the app said it had under way goes with it, and the line says so.
 fn end_failed(error: &str) -> ! {
     let cut = if crate::unfinished::is_under_way() { ", and the work it had under way was cut short" } else { "" };
-    crate::unfinished::set(None);
+    crate::unfinished::set(None, None);
     // The launches still waiting for the app's code (T714).
     #[cfg(target_os = "linux")]
     crate::bus::app_loaded(false);
@@ -625,7 +641,17 @@ fn set_shown() -> bool {
 /// only in a window at rest; no check has made it do so here (T858).
 fn redraw() {
     if let Some(h) = crate::HANDLE.get() {
-        h.update_if(|_, tx| {
+        h.update_each(|_, tx| {
+            draw_anyway(tx);
+            true
+        });
+    }
+}
+
+/// The same of what the app's own state does not draw ([`answered`], which it is told).
+pub fn redraw_others() {
+    for d in crate::drawers::others() {
+        d.update_if(|_, tx| {
             draw_anyway(tx);
             true
         });

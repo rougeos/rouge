@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fstatSync, statSync } from "node:fs";
+import { fstatSync, statSync, writeFileSync } from "node:fs";
 import { link, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -495,6 +495,18 @@ function startSelection(cache, operation, source, entries, target, signal) {
     : cache.startMoves(selection, target, signal);
 }
 
+function identifySelection(host, path) {
+  const identify = host.identifyEntries;
+  host.itemAt = name => Buffer.from(String(statSync(path(name)).ino));
+  host.identifyEntries = (fd, bytes, lengths) => {
+    if (!bytes.length) return identify(fd);
+    let offset = 0;
+    const items = Array.from(lengths, length => host.itemAt(bytes.subarray(offset, offset += length)));
+    const ids = [Buffer.from(String(fstatSync(fd).ino)), ...items];
+    return { kinds: ids.map(() => 0), values: ids.map(id => id.length), identities: Buffer.concat(ids) };
+  };
+}
+
 async function transferSelection(t, operation) {
   const { home, from, to, host, calls } = await controlled(t);
   const path = name => Buffer.concat([Buffer.from(from + "/"), name]);
@@ -507,19 +519,69 @@ async function transferSelection(t, operation) {
   const { source, target } = await displayed(cache, request.name);
   const { byName } = folderRows(source.listing, "ascending", "");
   const entries = ["\0ff", "\\xFF", request.name, "last"].map(name => byName.get(name));
-  const identify = host.identifyEntries;
-  host.itemAt = name => Buffer.from(String(statSync(path(name)).ino));
-  host.identifyEntries = (fd, bytes, lengths) => {
-    if (!bytes.length) return identify(fd);
-    let offset = 0;
-    const items = Array.from(lengths, length => host.itemAt(bytes.subarray(offset, offset += length)));
-    const ids = [Buffer.from(String(fstatSync(fd).ino)), ...items];
-    return { kinds: ids.map(() => 0), values: ids.map(id => id.length), identities: Buffer.concat(ids) };
-  };
+  identifySelection(host, path);
   const lifetime = new AbortController();
   const start = (selected = entries) => startSelection(cache, operation, source, selected, target, lifetime.signal);
   return { start, entries, byName, host, calls, from, to, lifetime, cache, source, target, queue: cache.transfers };
 }
+
+test("large batches check every original row and parent before publishing an ordered selection", linux, async t => {
+  const { home, from, host, calls, binding } = await controlled(t);
+  for (let i = 0; i < 4200; i++) writeFileSync(join(from, String(i)), "");
+  identifySelection(host, name => Buffer.concat([Buffer.from(from + "/"), name]));
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
+  await Promise.all([cache.preload(request.source), cache.preload(request.destination)]);
+  const source = { path: request.source, listing: cache.get(request.source) };
+  const target = { path: request.destination, listing: cache.get(request.destination),
+    chosenIdentity: Buffer.from(binding.destinationParent) };
+  const entries = source.listing.entries.slice().reverse();
+  const queue = cache.transfers;
+  const sizes = [];
+  queue.subscribe(() => sizes.push(queue.snapshot().transfers.length));
+  const start = (rows, signal = new AbortController().signal) =>
+    startSelection(cache, "copy", source, rows, target, signal);
+
+  // A cold lookup must yield before touching the entries at the end.
+  const outside = [...entries.slice(0, -1), { ...entries.at(-1) }];
+  const lifetime = new AbortController();
+  const pending = start(outside, lifetime.signal);
+  lifetime.abort();
+  assert.deepEqual(await pending, canceled);
+  assert.deepEqual(await start(outside), { kind: "staleListing" });
+  folderRows(source.listing, "ascending", "");
+  assert.deepEqual(await start(outside), { kind: "staleListing" });
+
+  const identify = host.identifyEntries;
+  let batches = 0;
+  let replace = true;
+  host.identifyEntries = (fd, bytes, lengths) => {
+    const answer = identify(fd, bytes, lengths);
+    if (bytes.length && ++batches === 2 && replace) answer.identities[0] ^= 1;
+    return answer;
+  };
+  assert.deepEqual(await start(entries), { kind: "staleListing" });
+  assert.deepEqual(sizes, []);
+  assert.deepEqual(calls, []);
+
+  batches = 0;
+  replace = false;
+  const selected = entries.slice();
+  const ready = start(selected);
+  selected.reverse();
+  target.chosenIdentity.fill(0);
+  const result = await ready;
+  assert.ok(batches > 1);
+  const rows = queue.snapshot().transfers;
+  assert.deepEqual(result, { kind: "queued", ids: rows.map(job => job.id) });
+  assert.deepEqual(rows.map(job => job.name), entries.map(entry => entry.name));
+  assert.ok(sizes.length > 0 && sizes.every(size => size === entries.length));
+  await until(() => calls.length === 2);
+  queue.end();
+  calls.forEach(call => call.finish(canceled));
+  await until(() => queue.snapshot().transfers.every(job => job.result));
+  assert.equal(calls.length, 2);
+});
 
 test("a delayed selection admits every job before a fast copy changes the listing", linux, async t => {
   const { start, entries, host, calls, to, queue, lifetime } = await transferSelection(t, "copy");
@@ -565,6 +627,21 @@ test("a delayed selection admits every job before a fast copy changes the listin
 });
 
 for (const operation of ["copy", "move"]) {
+  test("a fresh listing of a replacement destination cannot admit a chosen " + operation, linux, async t => {
+    const { cache, source, entries, to, target, lifetime, calls, queue } = await transferSelection(t, operation);
+    const chosenIdentity = Buffer.from(String(statSync(to).ino));
+    await rename(to, to + "-old");
+    await mkdir(to);
+    await cache.prepareForOpen(target.path);
+    const replacement = { path: target.path, listing: cache.get(target.path), chosenIdentity };
+    assert.ok(replacement.listing && !replacement.listing.error);
+    assert.notEqual(String(statSync(to).ino), chosenIdentity.toString());
+    assert.deepEqual(await startSelection(cache, operation, source, entries, replacement, lifetime.signal),
+      { kind: "staleListing" });
+    assert.deepEqual(queue.snapshot().transfers, []);
+    assert.deepEqual(calls, []);
+  });
+
   test("an empty, repeated, invalid or unlisted row never submits part of a " + operation, linux, async t => {
     const { start, entries, host, queue, byName } = await transferSelection(t, operation);
     host.identifyEntries = assert.fail;

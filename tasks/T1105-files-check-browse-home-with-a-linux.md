@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T04:37Z
+updated: 2026-12-24T04:48Z
 blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
 parent: T118
 ---
@@ -44,3 +44,5 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
   - Keep the earlier AT-SPI checks and installed-image requirements separate. No changes to the preview or the owner’s session.
 - 2026-12-24T04:26Z blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
 - 2026-12-24T04:37Z T1224 ran Orca with text output only. It identified the rows and restored selection on Back, but it announced three rows in a one-file folder. T1226 tracks the count with Kit. No physical device was exercised.
+- 2026-12-24T04:48Z T1224 reproduced stale counts in real Orca on arm64 in gh-51511646459 with 02425fd8d. The public row counts were 3 → 1 → 3 → 5 → 3. The reader kept saying 3 even when it correctly named the fifth file.
+  - Kit T1226 has both traces. The installed image and device checks remain open.

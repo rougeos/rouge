@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:48Z
+updated: 2026-12-24T05:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -155,3 +155,4 @@ A firmware update being written always holds a restart, whatever you choose here
   - Checked after the merge: the service builds, its 21 tests pass, and LV2's script gives every line as wanted in a container with a stand-in for the account service.
   - Not run on an image since the merge: that is the full run, after the owner's answer.
   - At the service's landing, base.yml's branch line goes back to main alone.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.

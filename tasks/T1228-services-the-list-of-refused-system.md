@@ -1,11 +1,11 @@
 ---
 id: T1228
 title: Services: the list of refused system calls, gone through again
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:39Z
+updated: 2026-12-24T05:03Z
 ---
 
 ## Goal
@@ -20,3 +20,12 @@ The check in the build (os/tools/service-check) already asks each unit for a set
 - [ ] Every unit of ours passes it, in the generic image and in the Apple variant
 - [ ] The page for services (os/docs/service.md) and the example units have it, so a new service starts with it
 - [ ] The image tests of each service that changed are green in a full run
+
+## Log
+
+- 2026-12-24T04:42Z started
+- 2026-12-24T04:42Z Started on the same branch. Note: service-check does not check system-call filters today; the check is new.
+- 2026-12-24T04:50Z Check written (service-check, 8 new cases, self-test passes) and the units changed. Next: see that no program of theirs makes these calls, on a running image.
+- 2026-12-24T05:01Z Committed (not pushed). No unit of this branch made one of these calls in a trace on a VM. Waiting for the coordinator's reading.
+- 2026-12-24T05:03Z Read by the coordinator and accepted. Three things before the push: a test that runs an update through its own unit, since none does; a trial on the unit of the song's picture (T882), which has no filter on purpose; and the note of whose units are left out.
+  - At their merges T276, T863 and T878 get the same line in their units.

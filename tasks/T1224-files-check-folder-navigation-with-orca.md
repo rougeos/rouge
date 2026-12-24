@@ -1,12 +1,11 @@
 ---
 id: T1224
 title: Files — Check folder navigation with Orca and the corrected table row count
-status: in-progress
+status: done
 owner: Apps delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:40Z
-blocked: Awaiting gh-51511071602. Check at 04:54 UTC if necessary.
+updated: 2026-12-24T04:48Z
 parent: T1105
 ---
 
@@ -19,7 +18,7 @@ Use only an isolated Linux session and current shared sources with T1112. Keep t
 ## Done when
 
 - [x] Prepare a bounded replay using the existing T1105 Files trial and Kit’s hosted reader work. Identify the source revisions and distinguish the actual reader output from AT-SPI state.
-- [ ] Check actual row names, count, selection and action after entering a folder and going Back. Report differences to Kit. Keep any unavailable image, braille or device checks explicit.
+- [x] Check actual row names, count, selection and action after entering a folder and going Back. Report differences to Kit. Keep any unavailable image, braille or device checks explicit.
 
 ## Log
 
@@ -44,3 +43,19 @@ Use only an isolated Linux session and current shared sources with T1112. Keep t
 - 2026-12-24T04:40Z Confirmed the earlier transcript trips the count check. Started gh-51511071602 on the same arm64 revision and modules to compare changing folders from three rows to one and then to five. Check by 04:54 UTC.
   - This time record the table identity, each row’s position and set size if available, and counts of table, selection and child notifications. No raw event payloads.
 - 2026-12-24T04:40Z blocked: Awaiting gh-51511071602. Check at 04:54 UTC if necessary.
+- 2026-12-24T04:44Z unblocked
+- 2026-12-24T04:44Z The expanded command exited 124 at 111 seconds, consistent with the 110-second package download limit. The reader and Files never ran.
+  - Retried the same trial in gh-51511646459 with stage markers and a 210-second download limit. The reader checks are unchanged. Check by 05:00 UTC if still outstanding.
+- 2026-12-24T04:44Z blocked: Awaiting the growth comparison in gh-51511646459. Kit T1226 is investigating the original result.
+- 2026-12-24T04:48Z unblocked
+- 2026-12-24T04:48Z Read the 33 Files speech lines from gh-51511646459. The same table exposed 3, 1, 3, 5, 3 rows through AT-SPI and each row’s set size agreed. Orca gave 3 every time.
+  - Study opened silently. Selecting Marker.txt named Study and Marker.txt. Change opened with the wrong count before selection and its fifth item spoke as Echo.txt. Both Back actions selected and spoke the right folder.
+  - Shared the observations, including the descendant child changes and table notifications, with Kit for T1226.
+- 2026-12-24T04:48Z checked: Check actual row names, count, selection and action after entering a folder and going Back. Report differences to Kit. Keep any unavailable image, braille or device checks explicit.
+- 2026-12-24T04:48Z done
+
+## Result
+
+Orca reported the original three rows after opening both a smaller and a larger folder. The first Open action, spoken names after selection, and both returns to Home worked. The reader check failed on counts and Kit is tracking the fix in T1226.
+
+The comparison used real Orca text output and the public accessibility tree on hosted arm64. It did not test audio, braille, physical devices or the installed image.

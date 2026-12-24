@@ -1,12 +1,11 @@
 ---
 id: T1200
 title: Files — Move to Trash through the private view of the Home volume
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:21Z
-blocked: In the seventh Kit build at 28c58da0e. Waiting for both Linux results and landing. Installed accounts remain with T783.
+updated: 2026-12-24T05:06Z
 parent: T723
 ---
 
@@ -20,7 +19,7 @@ Check what remains on disk across the account migration. Adapt the existing File
 
 - [x] Trace saved identities across the app sources and report any migration needs to OS. Keep the layout and D516 consequences in sync with T783.
 - [x] Move and restore through one mount. Refuse an absent or mismatched volume without creating a substitute. Keep every ordinary Home name usable. Exercise conflict, replacement, cache refresh, byte names and a fresh Put Back using generated folders.
-- [ ] Review the change, its types and both Linux results before landing. Distinguish the fixture from the installed account checks in T783.
+- [x] Review the change, its types and both Linux results before landing. Distinguish the fixture from the installed account checks in T783.
 
 ## Log
 
@@ -50,3 +49,13 @@ Check what remains on disk across the account migration. Adapt the existing File
 - 2026-12-24T03:40Z blocked: In the seventh Kit build at 28c58da0e. Waiting for both Linux results and landing. Installed accounts remain with T783.
 - 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
 - 2026-12-24T04:21Z OS moved the second mount before deployment. T1222 updates the path and checks both directories. No accounts have switched to this layout. The current workflow exercises the earlier path.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 30c7a6d8a on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Review the change, its types and both Linux results before landing. Distinguish the fixture from the installed account checks in T783.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Trash and Put Back use the private Home volume and refuse a missing or mismatched mount. The original parent must still match before automatic restoration. The user’s own trash folder stays available.
+
+This covered the initial mount layout. T1222 follows the updated mount and OS T783 covers the installed account.

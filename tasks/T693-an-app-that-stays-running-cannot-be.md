@@ -1,12 +1,11 @@
 ---
 id: T693
 title: An app that stays running cannot be opened for two minutes after three starts in a minute
-status: in-progress
+status: done
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:15Z
-blocked: ten starts and quits of Files in a row on an image that holds it (the base system's side, at its next pin)
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -19,10 +18,10 @@ A person gets there by quitting and opening Files four times in a minute, or aft
 
 ## Done when
 
-- [ ] Ten starts of Files in a row after clean stops all open a window, with no wait
-- [ ] A click right after a crash is answered, also after many crashes
-- [ ] An app that crashes at every start is started again more and more slowly, never in a tight loop
-- [ ] bus.rs (QUIET_FOR), opens.md, app-lifetime.md and the unit writer's test say what holds now
+- [x] Ten starts of Files in a row after clean stops all open a window, with no wait
+- [x] A click right after a crash is answered, also after many crashes
+- [x] An app that crashes at every start is started again more and more slowly, never in a tight loop
+- [x] bus.rs (QUIET_FOR), opens.md, app-lifetime.md and the unit writer's test say what holds now
 
 ## Log
 
@@ -67,3 +66,12 @@ A person gets there by quitting and opening Files four times in a minute, or aft
   - With the look at the dying process taken out, that one test fails, and no other.
   - The process that has ended and is not reaped yet is no longer called dying: the check that found it passes.
   - Ready to land; it needs no renderer pin.
+- 2026-12-24T05:05Z checked: Ten starts of Files in a row after clean stops all open a window, with no wait
+- 2026-12-24T05:05Z checked: A click right after a crash is answered, also after many crashes
+- 2026-12-24T05:05Z checked: An app that crashes at every start is started again more and more slowly, never in a tight loop
+- 2026-12-24T05:05Z checked: bus.rs (QUIET_FOR), opens.md, app-lifetime.md and the unit writer's test say what holds now
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in b872116c4: a press right after a crash is answered by the next process, once; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). The base system's readings on the lab PC are on T693's log.

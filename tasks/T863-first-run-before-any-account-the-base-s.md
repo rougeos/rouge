@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:09Z
+updated: 2026-12-24T05:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -114,3 +114,4 @@ The building starts the same way for both answers.
   - With the real units in a container: bad files replaced, a killed run leaves no list, a folder that never holds still is looked at again every 5 s.
   - Not run on an image yet: that is the full run, after the owner's answer.
 - 2026-12-24T00:09Z The coordinator read the repairs from both outside readings (08e632e1e, on the work branch, not pushed) and accepts them: a power cut during a recovery cannot lose the last good answer, a newer answer always wins, and a fault with one answer leaves the others in use. The full run on the image waits for the owner's answer to this task's question.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T04:03Z
+updated: 2026-12-24T05:17Z
 blocked: Waiting for owner feedback on the full setup design. T864 separately covers the first sign-in boundary.
 waiting: the owner
 parent: T118
@@ -88,3 +88,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-24T00:47Z T864 settles the split at first sign-in. The machine setup and Personal setup entries in this design already show the two stages. Feedback on the design is still open.
 - 2026-12-24T04:03Z OS T1135 landed in 0a80d8021. The account service interface is unchanged. Hosted creation took under 3.7 seconds for half of new accounts and at most 4.6 seconds across 66 attempts. Two concurrent changes can take about 10 seconds each.
   - Keep the progress state tied to the actual reply. These measurements are for the service alone. Lab timing is pending.
+- 2026-12-24T05:17Z D528 settles the handoff at sign-in. The Personal setup sample offers one picture viewer or Ask each time, while Settings saves one installed app per type. T1245 is checking what can be applied and resumed safely. No preference is changed by the sample.

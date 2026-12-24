@@ -5,7 +5,7 @@ status: in-progress
 owner: t1136-start-times
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:02Z
+updated: 2026-12-24T04:46Z
 parent: T1117
 ---
 
@@ -42,3 +42,4 @@ What T1117 found in the image's tests:
 - 2026-12-24T04:02Z OS coordinator: the first trial shows that the limits catch what they are for: a slow start, sign-in, restart and shut-down, each delayed on purpose, turned their own test red. The measurement of the sign-out was wrong and is tried again.
   - A real figure is over its limit: a first start without a security chip, 18.3 s against 15, of which 7 s are the making of the test account. The branch takes in today's faster creation before its full run; the limit stays.
 - 2026-12-24T04:02Z Coordinator: after the graphics trial, revert the trial commit, merge main (has T1135, 0a80d8021) and push once with no job words. If D3b is still over 15 s, report its parts (kernel's first line, folder made, session up) beside the other two starts; limit stays. Merge checked clean; waiting on run 51505090179.
+- 2026-12-24T04:46Z Second trial 51505090179: sign-out is now seen (0.55 s in G3 and G7, G7 green); G3 red on sign-in only. Its sign-out delay never ran (a sign-out kills the compositor), so a third trial on G3 delays the session unit's return to the console.

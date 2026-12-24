@@ -1,12 +1,11 @@
 ---
 id: T1173
 title: Files — Check the original destination before queuing a copy or move
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:11Z
-blocked: Awaiting the shared Kit checks on both Linux targets and landing. Visible commands and real windows remain with T797 and T856.
+updated: 2026-12-24T05:06Z
 parent: T797
 ---
 
@@ -20,7 +19,7 @@ Keep the desktop dialog answer unchanged. The browser stays read-only until the 
 
 - [x] A confirmed destination starts one group for the exact source entries. Changing the destination during confirmation, after confirmation or before queue admission never starts work in a replacement folder. Cover a missing identity and byte names.
 - [x] Canceling a request or retiring the source before admission starts no job. Repeated confirmation cannot duplicate the group. Already queued operations outlive the view. Check both copy and move with focused controller and filesystem coverage.
-- [ ] Review the patch, confirm Linux results on both targets and land the change. Keep the visible commands and window verification with the design tasks.
+- [x] Review the patch, confirm Linux results on both targets and land the change. Keep the visible commands and window verification with the design tasks.
 
 ## Log
 
@@ -58,3 +57,13 @@ Keep the desktop dialog answer unchanged. The browser stays read-only until the 
   - T1212 will control the order of the watcher read and the new directory. The failure at the listing check does not show that a move went to the wrong folder.
 - 2026-12-24T04:03Z T1212 reproduced ENOENT during replacement for both copy and move. The revised cache passed all 100 hosted arm64 cases in 51505390914. The check that rejects a different destination remains intact.
 - 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 4b0f87b86 on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Review the patch, confirm Linux results on both targets and land the change. Keep the visible commands and window verification with the design tasks.
+- 2026-12-24T05:06Z done
+
+## Result
+
+A local folder choice now reaches the queue with the original destination identity. Replacing the destination before confirmation, ending the source visit or canceling before admission starts no jobs.
+
+T797 and T856 cover the visible commands and windows.
