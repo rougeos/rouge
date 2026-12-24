@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T01:50Z
+updated: 2026-12-24T02:15Z
 parent: T807
 ---
 
@@ -38,3 +38,4 @@ The image's tests passed all the same. So the second half of this task is a test
 - 2026-12-24T01:50Z Pushed 690c52fa4 (base/apps-service-answers): the rename, InterfaceNotFound, T1142, T1158 and F12's step. The full run is 51485988783.
   - In a VM (aarch64, image of run 51387649102 with this program over the image's) 43 checks of F14 were reached and all held but the two about a source that does not answer: that VM has a network. Before the repair the first List fails in the same VM. F12's step passed there too, in 1 to 2 s.
   - A finding of that trial: the image's settings for every app are in /var/lib/flatpak, so the test takes away only what Flatpak puts there, and tries a missing folder apart.
+- 2026-12-24T02:15Z The full run 51485988783 is at its tests since 02:12Z: both images are built, and lint on aarch64 is green. F14, F12, F3 and F15 are in the job accounts O, read first when the run ends.

@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T02:07Z
+updated: 2026-12-24T02:14Z
 ---
 
 ## Goal
@@ -98,3 +98,6 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - Three builds (Flatpak's settings, the delivery repository, the App Store's service) use grep, gzip or sed without naming them. They had them only through polkit, which Flatpak's element no longer needs.
   - The image itself lacks nothing: compared by BuildStream's graph before and after.
   - Each of the three now names what it uses. Two are being built locally before the next push; the third needs the whole framework and is checked by its graph.
+- 2026-12-24T02:14Z The three builds name their tools. Built locally with BuildStream (aarch64): Flatpak, its settings, and the App Store's service, whose 37 tests pass; the built Flatpak has no file of the helper.
+  - Not built locally: the delivery repository (it needs the whole framework); its graph has the tool again.
+  - Main merged (T1107). Pushed as 4dfeb8131, full run 51489536684.

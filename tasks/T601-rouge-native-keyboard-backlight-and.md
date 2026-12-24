@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T02:08Z
+updated: 2026-12-24T02:20Z
 ---
 
 ## Goal
@@ -133,3 +133,11 @@ Lean: 1
   - Verified in rouge-base: 33/33 tests PASS, 0 clippy warnings (--all-targets -- -D warnings), 1.9 MiB stripped release binary linking only libc/libm/libgcc_s, zero new crates.
   - Handed 16b72fbda0a7 to os-coordinator for final diff review and final pass.
 - 2026-12-24T02:08Z Added #9088/#9110 follow-up commits on mac/t601-rouge-power (cf6095c0e, unpushed, 36/36 tests PASS, 0 clippy warnings): read-only HasAmbientLight probe without claiming when auto_brightness is off, top-level auto_brightness_capable (?bool, preserved across SensorProxy restarts), 100->50->100 in-flight write race fix for display and keyboard, and os/services/power/com.rougeos.Power.varlink with drift test.
+- 2026-12-24T02:11Z Both last outside readings of the brightness service (16b72fbda) are judged by the coordinator. One last change, then it lands on the coordinator's own reading.
+  - Two faults lose a setting: one changed while a brightness level is being saved was never answered or saved, and a stop at the wrong moment wrote the old one back. Both go away with a simpler way of saving.
+  - Seven more points about what a person would see, among them: automatic brightness switched off keeps the light where it is, and switched on again it waits for a new reading.
+  - Not taken: eight points, with the reasons.
+- 2026-12-24T02:19Z Completed final round on mac/t601-rouge-power (57f0b88e0, unpushed, net -52 lines in src/*.rs): simplified unified single-slot StateSaver, full auto-off/logind/sensor/profile/startup-lock polish, 44/44 tests PASS, 0 clippy warnings, 1.9 MiB release binary linking only libc/libm/libgcc_s. Handed to os-coordinator for final diff review.
+- 2026-12-24T02:20Z The last form (57f0b88e0) is read whole by the coordinator and accepted, with two small additions first.
+  - Switching automatic brightness off and on again must try the sensor again, and a reading that arrives just after switching off is dropped.
+  - Then it lands with the Mac's next image.

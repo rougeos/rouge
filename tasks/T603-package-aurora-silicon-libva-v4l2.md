@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T02:04Z
+updated: 2026-12-24T02:23Z
 ---
 
 ## Goal
@@ -71,3 +71,8 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
   - Broken-stream suite (timeout 15 s each): 35% truncated mid-frame (rc=1), bit-flipped/corrupt (rc=1), valid IVF header + random garbage (rc=1), 0-byte (rc=1), and truncated header (rc=1) all refused cleanly with zero hangs and zero kernel/AVD/IOMMU warnings in dmesg.
   - Recovery decode immediately after all 5 broken streams produced byte-identical 10,368,000 bytes (same sha256).
   - Next: bundle build-only arm-none-eabi cross-GCC + avd-fw.bst into our next variant push once os-coordinator approves the exact variant-check line.
+- 2026-12-24T02:11Z Staged T603 Stage 1 packaging on local unpushed branch mac/t603-avd-fw-stage1 (9a8532853):
+  - Added usr/lib/firmware/{name}/*.bin to os/tools/variant-check EXACT, updated os/docs/hardware-variant.md, and verified 23/23 tests PASS in os/tests/test_variant_check.py (including wildcard refusal, outside-folder refusal, and generic-overlap refusal).
+  - Added build-only variants/apple/arm-none-eabi-gcc.bst (binutils 2.45 + C-only GCC 16.2.0 matching fdsdk 26.08 GMP/MPFR/MPC, cached in VARIANT_TOOLS_KEY / own-elements vtools) and variants/apple/avd-fw.bst (MIT 47902511aa2f, host queue-test, all 8 literal paths in allowed-paths).
+  - Held locally to bundle into the next variant push.
+- 2026-12-24T02:23Z Bundled T603 Stage 1 (d967175e8) onto mac/t600-t603-audio-avd and dispatched full base.yml run 51490883944 with variant=apple.
