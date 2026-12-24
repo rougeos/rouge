@@ -20,6 +20,8 @@ T1180 checks existing windows and design previews against the new Kit window rul
 
 T1204 reviews the existing screens and previews against Kit’s changes to displaying large pictures and routing Edit commands to the field with focus.
 
+T1246 moves the Files and Settings checks to Kit’s shared test helpers (T1037). Check that neither app needs to load the component test suite.
+
 In T1134 keep looking for an unreadable folder while letting the window rest between changes. T1086 found that repeating the same error every two seconds kept Files from releasing idle memory.
 
 With Kit in T1132, check the published Apps decisions against the index. Keep refinements such as the limits on who sees account totals linked in both directions.
@@ -256,6 +258,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1104 measured a stable merge as catalogs arrive. In T1106 sort only the new listings and merge them in the current read. Preserve search order and the selected listing, including ties.
 - Task Manager (T506) starts with running apps and their resource use. [Ship with the desktop](../decisions/D523-task-manager-delivery.md) (T787). In T880 read this account’s app usage through Kit T788. Join it to the names from T613 by desktop ID. Keep unknown readings distinct from zero across restarts. In the image (T853), compare a known app with its session counters and verify its row disappears on exit. Review actions separately.
   - Prepare the comparison in T961. Sample each app over the same interval as the session counters. Compare two units of one app and distinguish a restart from an idle interval.
+  - T1249 checks whether a second app appearing during the first interval can narrow the time of a CPU reading. Test the comparison without changing the reader or assuming every poll reaches the window.
   - In T506 remove the sample footer. Try Quit and Force Quit on a selected sample app, with a warning before discarding work. Keep the live reader read-only until the desktop action and its scope are settled.
   - T1148 asks which copies a person can quit when several are counted in one row (Q503). Kit T1151 tracks how Task Manager can use the desktop’s Quit and Force Quit actions (T662). Leave any copy started after the selection alone.
 - Notes (T496) starts with editing in a local library, synchronous updates and reopening after restart. Kit T791 covers a resizable editor and caret restoration. T923 measures the time from a keystroke to a consistent list and editor as the library grows.
@@ -263,6 +266,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T969 found that a second reader changing the selection could prevent Retry from saving an edit. In T970 keep the latest draft available as a copy. One recovery must produce only one copy, even if an old action fires again.
   - T974 found a rejected edit can be lost if Close arrives before React renders. Register unfinished work at the failed write in T978. Keep the editor open through the decision and reveal only the draft count to the session.
   - T1202 checks that Notes can retry the latest edit after the library runs out of space. T617 can make space available again while the editor is still open.
+  - In T1248 close just one Notes window after a failed edit. Check whether the draft survives if Close arrives before the next render while another window remains open.
   - A forced end can still lose the rejected text. T977 asks whether Notes should try a separate private recovery file after a failed write (Q526).
 - Settings storage (T802) shows what uses space by app, file and user, with OS accounting in T803. T813 calculates the account breakdown and ranks apps and files. T831 checks which categories have complete readings and distinguishes an account installation from the copy in the system image. Keep shared runtimes and unmatched usage separate. Coordinate the Storage pane with Kit T372.
   - In T805 the owner chose one Other People total for ordinary accounts and individual totals for administrators ([D526](../decisions/D526-storage-by-account.md)). Check both replies with OS T803.

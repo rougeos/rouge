@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:32Z
+updated: 2026-12-24T05:28Z
 blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 parent: T496
 ---
@@ -38,3 +38,5 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
   - T496 must use one stable reporter, keep a dirty editor mounted, handle a missed registration and separately protect Close for a window that is not the last. The app and preview still have no active gate. Forced exit remains outside this protection.
 - 2026-12-23T18:59Z blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 - 2026-12-24T03:32Z T1202 checked a real capacity failure. The reporter received only the count on all nine failed updates. The latest edits survived, a stale Retry did nothing and one current Retry per draft saved it. Keep one stable reporter on the live window and preserve the editor while recovery is possible.
+- 2026-12-24T05:28Z I reproduced T1248 in 26 cases. A registered draft can still be lost when a non-final Window unmounts its own editor. Keep the editor above the Window and remember the rejected token before notifying Kit.
+  - Replace only the affected Window on Close and report the same token again. This retried one failed notification. A pending or accepted terminal Quit and a forced end need separate treatment.
