@@ -52,7 +52,7 @@ The factor belongs to the app's connection, so all of its windows and menus have
 
 - **Our settings service now asks GTK for letters as the font has them** (`font-rendering` "manual", `font-hinting` "none"), as our own apps draw them. `desktop/portal/test/letters.py` fails with the old values in 10 of 40 sizes and passes with the new in all.
 - Left: with Cairo, which GTK uses where there is no OpenGL, a third of a pixel at the top of the unscaled GTK 4 button at 1.25. It was whole there before.
-- GTK 3 reads the second value too. Its letters are no longer stretched either, and none was cut before or after. 
+- GTK 3 reads the second value too. Its letters are no longer stretched either, and none was cut before or after.
 - Browsers, measured with the store's Firefox 162 and Chromium 159 at 1, 1.25 and 2 (M): Chromium's page text is the same to the pixel. Firefox's letters, in pages and in its own interface, have top and bottom edges 6 to 11 % less steep: plain when enlarged, faint at true size. The coordinator accepted it on 2026-12-24, since our own apps draw text that way. The portal is not told which app asks, so GTK 4 cannot have other values than Firefox.
 
 **GTK 3 is softer.** It knows whole scales only. It draws at 1 or at 2, and the compositor shrinks the picture.
