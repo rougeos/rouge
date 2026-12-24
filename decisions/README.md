@@ -145,6 +145,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D192](D192-sound-tuned-per-hardware.md) | Sound is to be tuned for each hardware model, with signal processing that gets more out of its speakers | decided | 2026-12-21 |
 | [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | refined | 2026-12-21 |
 | [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
+| [D300](D300-power-brightness-defaults.md) | Automatic brightness and keyboard backlight defaults | decided | 2026-12-24 |
 | [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
 
 ### Users, files and state
