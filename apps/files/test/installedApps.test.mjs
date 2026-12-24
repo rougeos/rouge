@@ -393,6 +393,34 @@ test("a stale selection before render still retires the previous question and pe
   assert.deepEqual(sends, []);
 });
 
+for (const action of ["selection", "deselection"]) {
+  test(`an old ${action} after render preserves the new question and pending List`, async t => {
+    const { removal, sends, reads, answer } = inventory();
+    const b = await browser(t, removal);
+    await b.list(alpha, beta);
+    const old = b.current;
+    await b.list(beta);
+    const request = b.current.select(b.current.rows.value[0]);
+    const installed = account({ ...record, id: beta[0] });
+    const question = await answer(request, installed);
+    const pending = request();
+    const read = reads.at(-1);
+
+    assert.equal(old.select(action === "selection" ? old.rows.value[0] : undefined), undefined);
+    assert.equal(question.isOpen, true);
+    assert.equal(read.signal.aborted, false);
+    read.resolve(installed);
+    assert.equal(await pending, undefined);
+    assert.equal(question.isOpen, true);
+
+    b.current.select(undefined);
+    assert.equal(await question.confirm("keep"), "closed");
+    assert.equal(await request(), undefined);
+    assert.equal(reads.length, 2);
+    assert.deepEqual(sends, []);
+  });
+}
+
 test("a removal closes other windows' questions and retires reads until reconciliation", async t => {
   const receipt = Promise.withResolvers();
   const done = Promise.withResolvers();
