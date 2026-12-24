@@ -125,7 +125,7 @@ At the front of the account's work since 2026-12-23 (owner: "34s to create an ac
 The lock screen and the sign-in screen (T1276, Kit's; the design is agreed since 2026-12-24). The base's half comes in this order, each piece read by both outside harnesses:
 
 1. The turn for a password check (T1178, above): on `main`.
-2. One request that only checks a password, for the lock screen (T1305). With it a password with an accent works however it was typed, and a check looks for its 512 MB of memory before it starts.
+2. One request that only checks a password, for the lock screen (T1305): on `main` since 2026-12-24 ([spec 26](26-account-service.md) section 18.4). Only the program that leads the person's session is answered, about that person alone, and nothing is opened or changed. A password with an accent works however it was typed, and where there is no room for the 512 MB of a check the answer says so and no program is ended.
 3. The sign-in screen's user, unit and helper, and the handover between two sessions without a text console (T1306), after the desktop's trial of a compositor that gets ready behind another one. First the session's system unit runs the compositor itself, in the login session that PAM opens, and starts it again after a crash (T1317); today a script leads the session and the person's own service manager runs the compositor. The form held in a trial on the test PC on 2026-12-24, so no program of ours stands between the two. The compositor is then the session's leader, and the account service can answer it and nobody else.
 4. Counts of wrong passwords and the waits after them (T1307): the numbers are the owner's, and it is there before a real person uses the screen.
 

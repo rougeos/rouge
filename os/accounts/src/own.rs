@@ -8,7 +8,9 @@
 //! Before any request for a user, that user's unfinished change (intent) is
 //! finished or undone; at start-up every one is, before the socket opens.
 
+use crate::check::{self, Answer};
 use crate::folder::{self, Disk};
+use crate::form::{self, Formed};
 use crate::mounts;
 use crate::procs;
 use crate::slow;
@@ -255,9 +257,94 @@ fn maybe_full(e: String) -> String {
 
 // --- requests -------------------------------------------------------------------
 
+/// A password of the request, in its one form (form.rs).
+fn password(req: &Value, key: &str) -> Result<Formed, String> {
+    Ok(Formed::new(need(req, key)?))
+}
+
+/// The same for one that is being set: short enough that every way of typing
+/// it is one a check takes. (An empty one is refused as no password at all.)
+fn new_password(req: &Value, key: &str) -> Result<Formed, String> {
+    let formed = password(req, key)?;
+    if formed.bytes().len() > form::NEW_MAX {
+        return Err(format!("a password is at most {} bytes", form::NEW_MAX));
+    }
+    Ok(formed)
+}
+
+/// The longest a check waits for the account's lock and then its turn.
+const CHECK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The password check of the lock screen (check.rs): the account's lock and
+/// its turn, as a sign-in takes them, so that a sign-out that comes meanwhile
+/// moves it to the front; no recovery and no refresh, since it writes nothing.
+fn check_password(name: &str, caller: &UnixStream, secret: &[u8]) -> Answer {
+    let t0 = Instant::now();
+    let started = util::now_ns();
+    util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": "check", "user": name}).to_string());
+    // This thread serves check after check: the steps of each start at none.
+    slow::taken();
+    turns::checking(caller, t0 + CHECK_WAIT);
+    let ul = user_lock(name);
+    let r = match slow::timed(USERS_LOCK, || lock_by(&ul, t0 + CHECK_WAIT, caller)) {
+        Some(_u) => HOOK.at("check", name, 1).and_then(|()| steps::check(&ctx(), name, secret)),
+        None => Err(turns::BUSY.to_string()),
+    };
+    let answer = answer_of(&r);
+    let (took, steps_taken, limit) = (t0.elapsed(), slow::taken(), slow::limit("check", false));
+    let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": "check",
+                         "user": name, "ok": answer == Answer::Right, "seconds": took.as_secs_f64(), "limit": limit,
+                         "steps": slow::logged(&steps_taken)});
+    if let Err(e) = &r {
+        log["error"] = json!(e);
+        // A wrong password is an answer, not a fault.
+        if !matches!(answer, Answer::Wrong(_)) {
+            eprintln!("\"check\" {name:?}: {e}");
+        }
+    }
+    slow::report("check", name, took, &steps_taken, limit);
+    util::log_line("ops.log", &log.to_string());
+    answer
+}
+
+/// `m`, waited for until `end`, and not once the caller has gone.
+fn lock_by<'a>(m: &'a Mutex<()>, end: Instant, caller: &UnixStream) -> Option<std::sync::MutexGuard<'a, ()>> {
+    loop {
+        if turns::hung_up(caller.as_raw_fd()) {
+            return None;
+        }
+        match m.try_lock() {
+            Ok(g) => return Some(g),
+            Err(std::sync::TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) if Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(10)),
+            Err(std::sync::TryLockError::WouldBlock) => return None,
+        }
+    }
+}
+
+fn answer_of(r: &Res<()>) -> Answer {
+    let Err(e) = r else { return Answer::Right };
+    let is = |kind: &str| e.starts_with(kind);
+    if is(steps::BAD_PASSWORD) {
+        Answer::Wrong(0)
+    } else if is("Busy") {
+        Answer::Busy
+    } else if *e == turns::NO_MEMORY {
+        Answer::Unavailable("memory")
+    } else if is(steps::IMAGE_MISMATCH) || is(steps::NOT_LUKS) || is(steps::NOT_AN_IMAGE) {
+        Answer::Unavailable("image")
+    } else if is(steps::NEEDS_REPAIR) {
+        Answer::Unavailable("repair")
+    } else if e.ends_with(": no such account") {
+        Answer::Unavailable("account")
+    } else {
+        Answer::Unavailable("error")
+    }
+}
+
 fn op_create(req: &Value) -> R {
     let name = user_of(req)?;
-    let pw = need(req, "password")?;
+    let pw = new_password(req, "password")?;
     let _a = slow::lock("waiting for the administrators' lock", admin_lock());
     let (sys_names, sys_ids) = crate::record::system_names_and_ids();
     if sys_names.iter().any(|n| n == name) {
@@ -321,7 +408,7 @@ fn op_create(req: &Value) -> R {
             real_name: s(req, "real_name").unwrap_or(name),
             admin: req.get("admin").and_then(Value::as_bool).unwrap_or(false),
             size,
-            password: pw.as_bytes(),
+            password: pw.bytes(),
         }))?;
         let mut v = json!({"user": name, "uid": uid, "root": made.root, "size": size, "seconds": t0.elapsed().as_secs_f64()});
         // Moved, not copied: the answer is zeroed once sent.
@@ -332,7 +419,7 @@ fn op_create(req: &Value) -> R {
 
 fn op_signin(req: &Value) -> R {
     let name = user_of(req)?;
-    let pw = need(req, "password")?;
+    let pw = password(req, "password")?;
     with_user_as(name, true, || {
         let t0 = Instant::now();
         let rec = record(name)?;
@@ -341,7 +428,7 @@ fn op_signin(req: &Value) -> R {
             // Already open: the full check (spec 26 section 18.1) on the
             // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
-            drop(steps::authenticate(&rec, &*keys, pw.as_bytes())?);
+            drop(steps::authenticate(&rec, &*keys, pw.bytes())?);
             folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
             // Left open and unwatched (a sign-out that failed after its
             // shrink): every block allocated and watched again, or
@@ -357,7 +444,7 @@ fn op_signin(req: &Value) -> R {
         // its share of the free space (spec 26 section 6.5).
         let dev = svc().disk.device(name)?;
         let slot = {
-            let (slot, vk) = steps::authenticate(&rec, &dev, pw.as_bytes())?;
+            let (slot, vk) = steps::authenticate(&rec, &dev, pw.bytes())?;
             dev.activate_with_key(&folder::new_dm_name(name)?, &vk).map_err(maybe_full)?;
             slot
         };
@@ -699,11 +786,11 @@ fn op_signout_all(_req: &Value) -> R {
 
 fn op_passwd(req: &Value) -> R {
     let name = user_of(req)?;
-    let old = need(req, "password")?;
-    let new = need(req, "new_password")?;
+    let old = password(req, "password")?;
+    let new = new_password(req, "new_password")?;
     with_user(name, || {
         let t0 = Instant::now();
-        steps::passwd(&ctx(), name, old.as_bytes(), new.as_bytes())?;
+        steps::passwd(&ctx(), name, old.bytes(), new.bytes())?;
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
     })
 }
@@ -712,11 +799,11 @@ fn op_passwd(req: &Value) -> R {
 /// section 6.1). Root only, like every operation but sign-in.
 fn op_repair(req: &Value) -> R {
     let name = user_of(req)?;
-    let rk = need(req, "recovery_key")?;
-    let new = need(req, "new_password")?;
+    let rk = password(req, "recovery_key")?;
+    let new = new_password(req, "new_password")?;
     with_user_as(name, true, || {
         let t0 = Instant::now();
-        steps::repair(&ctx(), name, rk.as_bytes(), new.as_bytes())?;
+        steps::repair(&ctx(), name, rk.bytes(), new.bytes())?;
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
     })
 }
@@ -1194,6 +1281,11 @@ pub fn run() {
     let listener = UnixListener::bind(SOCKET).expect("bind socket");
     std::fs::set_permissions(SOCKET, std::fs::Permissions::from_mode(0o600)).expect("socket mode");
     eprintln!("listening on {SOCKET}");
+    let account = |uid| svc().snap.read().unwrap_or_else(|e| e.into_inner()).iter().find(|r| r.uid == uid).map(|r| r.user_name.clone());
+    if let Err(e) = check::start(account, check_password) {
+        // Sign-in and the rest go on without it.
+        eprintln!("password check: {e}");
+    }
     for stream in listener.incoming() {
         match stream {
             Ok(s) => {
@@ -1226,6 +1318,62 @@ mod tests {
         ] {
             assert_eq!(moved(&shrink), want, "{shrink}");
         }
+    }
+
+    #[test]
+    fn a_check_answers_with_a_word_for_each_outcome() {
+        use Answer::*;
+        for (error, want) in [
+            (format!("{}: no key slot of ann accepts it", steps::BAD_PASSWORD), Wrong(0)),
+            (turns::BUSY.to_string(), Busy),
+            (turns::NO_MEMORY.to_string(), Unavailable("memory")),
+            (steps::IMAGE_MISMATCH.to_string(), Unavailable("image")),
+            (format!("{}: crypt_load", steps::NOT_LUKS), Unavailable("image")),
+            (format!("{}: ann.home is a link", steps::NOT_AN_IMAGE), Unavailable("image")),
+            (steps::NEEDS_REPAIR.to_string(), Unavailable("repair")),
+            ("ann: no such account".to_string(), Unavailable("account")),
+            ("open ann.home: Input/output error".to_string(), Unavailable("error")),
+        ] {
+            assert_eq!(answer_of(&Err(error.clone())), want, "{error}");
+        }
+        assert_eq!(answer_of(&Ok(())), Right);
+    }
+
+    #[test]
+    fn a_password_is_taken_in_its_one_form_and_a_new_one_is_short_and_not_empty() {
+        // The limit is on the form: a longer spelling of 256 bytes is taken.
+        let req = json!({"password": "cafe\u{301}\u{a0}1", "over": "x".repeat(form::NEW_MAX + 1),
+                         "long": "\u{3000}".repeat(form::NEW_MAX), "empty": ""});
+        assert_eq!(password(&req, "password").unwrap().bytes(), "caf\u{e9} 1".as_bytes());
+        assert_eq!(new_password(&req, "password").unwrap().bytes(), "caf\u{e9} 1".as_bytes());
+        assert!(new_password(&req, "over").is_err());
+        assert_eq!(new_password(&req, "long").unwrap().bytes().len(), form::NEW_MAX);
+        assert!(new_password(&req, "empty").is_err());
+        // One that exists is checked whatever its length.
+        assert!(password(&req, "over").is_ok());
+        assert!(password(&req, "absent").is_err());
+    }
+
+    #[test]
+    fn a_check_does_not_wait_for_an_account_past_its_end_or_its_caller() {
+        let m = Mutex::new(());
+        let held = m.lock().unwrap();
+        let (caller, far) = UnixStream::pair().unwrap();
+        let t = Instant::now();
+        assert!(lock_by(&m, t + Duration::from_millis(100), &caller).is_none());
+        assert!(t.elapsed() >= Duration::from_millis(100));
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(200));
+                far.shutdown(std::net::Shutdown::Both).unwrap();
+            });
+            let t = Instant::now();
+            assert!(lock_by(&m, t + Duration::from_secs(30), &caller).is_none());
+            assert!(t.elapsed() >= Duration::from_millis(100) && t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+        });
+        drop(held);
+        let (caller, _far) = UnixStream::pair().unwrap();
+        assert!(lock_by(&m, Instant::now(), &caller).is_some());
     }
 
     #[test]

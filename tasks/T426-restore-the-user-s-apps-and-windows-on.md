@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T19:50Z
+updated: 2026-12-24T21:13Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -230,3 +230,10 @@ Lean: 1
 - 2026-12-24T19:49Z Kit coordinator: a check of step 1 on main (windows_return) can fail by chance: it looks at the record while its last write is still under way. Seen once, on arm64, in run 51653505813; the compositor does what it should. Repaired with step 3, which can say when a write is over.
 - 2026-12-24T19:50Z Step 3 came back from its first review (kit coordinator and one outside reader): seven points before it lands, eight small ones. None needs a new design. In work.
   - The `desktop` run 51653003854 was red for one thing: the check's own table of what each program is offered does not have the new global. Everything else passed on both types.
+- 2026-12-24T20:12Z Step 3's first review is answered in the code (on the trial branch): all seven points, the eight small ones and the three later ones, each with a check or a unit test.
+  - It builds, 376 unit tests pass and clippy is clean. The new cases of the check are running, and so is the measurement of what the bus library costs.
+  - The library now comes as the portal has it: 45 crates are new to the compositor, and none is new to the image.
+- 2026-12-24T21:13Z Step 3: the review's repairs are on the branch as readable commits, with main merged in; the whole desktop check runs now.
+  - Before it, on hosted runners: 376 unit tests, 79 cases of the step five times over, and 741 cases of the 14 steps beside it.
+  - 86 faults were put in, one at a time, and 85 are caught. The one that is not makes no difference that anybody could see.
+  - Main's new rule for an app that shows no token (T1396) met ours in the merge: a window whose app the person has just opened from the shell comes forward, though it is one that comes back. That has its own case.

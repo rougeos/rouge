@@ -1,11 +1,11 @@
 ---
 id: T1491
 title: Checks: a full run of the base in under 40 minutes
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T19:12Z
+updated: 2026-12-24T20:53Z
 parent: T1342
 ---
 
@@ -29,3 +29,9 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
   - So main and the four branches that had taken main over each build it again, and each run gets about an hour longer.
   - What to do from now on, at no cost: a change of the kernel lands alone, and no branch takes main over before main's image job has saved it.
   - To look at in this task: whether main can take over the kernel that the branch's green run built, without trusting anything that a stranger could have put there.
+- 2026-12-24T20:49Z started
+- 2026-12-24T20:49Z On base/checks-short, full run 51664624215 started.
+  - Accounts in ten jobs, integrity in eleven groups, updates in seven parts; the same tests, four update results more are wanted (R1 to R4).
+  - Longer than 15 minutes alone, left whole: Part P's power cuts (13 min of tests), the Flatpak tests (11), rouge-install I1 to I3 (10).
+  - x86_64 caches: the import copied some 20 GB of objects (2 to 5 minutes); now hard-linked. The restore of the 5.8 GB freedesktop-sdk entry stays.
+- 2026-12-24T20:53Z The change up to 123804c08 is read in full by the OS coordinator and accepted; what is left is the run's proof. It lands after T1305, whose new test part then gets its row in the table.
