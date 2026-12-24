@@ -9,6 +9,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 1. **Make Open and Save work across apps.** Files already browses Home. Connect its chooser (T659) to the system route (T935) after design review. Check links (T943), confirmation while a window is appearing (T948) and Quick Look for the selection (T650). Test with a second installed app. T929 asks how to handle a file changed before access arrives. T1082 covers documents at risk when an app saves to a temporary Home through its own dialog.
    - Keep the draft if another window moves its folder. Follow a newly created folder only if its identity still matches (T1412, T1414).
    - T1431 and T1432 check the whole selection against the current folder. T1434 covers a save after dispatch.
+   - T1458 follows a group of two documents through the installed viewer choice and checks delivery in order.
    - T1440 checks overlapping Open and Save requests on a private test bus before any window is shown.
    - In T1423 the installed browser on x86_64 refused a mixed request without changing folders. The first frame took 201 ms at the median. The log did not record its contents.
    - T1438 separates the renderer label from the first correct folder listing. Measure when the intended entries actually appear.
@@ -38,11 +39,12 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Open questions cover saving the index (T892), screenshot hosts (T893), the catalog reader (T1003) and Update All during an automatic update (T1338).
 - **Settings (T498).** Connect battery, power and updates to the T372 layout. Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
   - The update preference survived two fresh Settings readers on arm64 (T1450). Check x86_64 and the visible control after design approval.
-  - T1454 checks a default viewer after a new Settings process starts. Use generated app entries and compare with the Files reader without launching the viewer.
+  - T1454 confirmed the saved viewer in Files and Settings across three processes on arm64. Clearing the choice remains untested.
   - For Storage (T802, T1129), use the account report from OS T803 through Kit T1379. Show what is available now and what apps, files and users take up. Keep incomplete figures visible. Count shared app data once and require evidence that a named app owns it (T1404). T1115 asks what an administrator can see.
   - T1398 covers one folder. The nested Large Files trial (T1407) is on hold. Check exact identities before Show in Files and wait for the actual result (Kit T1041).
 - **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Decide what Quit affects for multiple launches (T1148).
   - T1449 verified the CPU and memory readings on arm64. Check x86_64 and the installed window. A silent poll can separate two visible updates.
+  - T1459 checks whether Task Manager can still identify an open app after Files removes its installed entry.
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). The recovery-copy policy is open (T977).
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
 
@@ -62,7 +64,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1444 checks what the removal question can rely on when the installed version changes while an older copy is open.
   - T1446 separates support for removing data from a missing size. Keep both choices explicit when the service supports them.
   - T1452 follows an installed test app from its Files row to its first start. Compare the accepted request with evidence from the app.
-  - T1456 checks Remove App Only while a generated app is open. Verify its process and saved document independently from the installed app list.
+  - In T1456 Remove App Only removed the installed entry. The app stayed open and both it and a later reinstall read the saved document.
 - **Copy and move.** Show measured speeds in collapsed, grouped and separate views (T797, T1153). Keep unfinished work reachable after the last browser closes (T856, Kit T820). Review interrupted copies (T881), folder publication (T1163), stopping partway (T1170) and the original after moving across disks (T1297).
   - T1410 shows a completed move whose destination has changed or could not be confirmed. Preserve the speed of the other transfers.
   - T1416 shows a completed copy alongside those moves and keeps the active transfer rates visible in every view.
@@ -80,6 +82,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - T1429 measures what completed Apps trials have left on disk and which temporary copies can go.
   - T1455 recovered 875 MiB. Keep the sealed disk and the evidence. Retire a test copy only after verification.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
+  - T1457 checks the branch and entries behind each current Open Preview link after the latest design replies.
 
 ## Later work
 
