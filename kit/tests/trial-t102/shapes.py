@@ -9,7 +9,7 @@ bundle, look, out, shots = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4
 os.makedirs(out, exist_ok=True)
 P = "ql-panel"
 a = App(bundle=bundle, cwd=os.path.join(KIT, "packages", "components", "test", "app"), size="980x560",
-        env={"QL_LOOK": look, "KIT_WATCH_DRAWN": f"{P},{P}-picture,{P}-name,{P}-size,{P}-loading,{P}-failure"})
+        env={"QL_LOOK": look, "KIT_WATCH_DRAWN": f"{P},{P}-picture,{P}-name,{P}-size,{P}-loading,{P}-failure,{P}-detail"})
 key = lambda k: subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "key", k], check=True, timeout=10)
 r = lambda n: "-" if n is None else "x".join(f"{v:.0f}" for v in n["rect"][2:]) + "@" + ",".join(f"{v:.0f}" for v in n["rect"][:2]) + f" o{n['opacity']:.2f}"
 def frames(name, act, settle):
@@ -29,7 +29,9 @@ def frames(name, act, settle):
     last, first = None, None
     for f in run.get("drawn") or []:
         n = f["nodes"]; first = first or f["at"]
-        line = f"panel {r(n.get(P))} | picture {r(n.get(P + '-picture'))}" + (" | loading" if P + "-loading" in n else "") + (" | failure" if P + "-failure" in n else "")
+        c = n.get(P); d = n.get(P + "-detail")
+        mid = f" center {c['rect'][0] + c['rect'][2] / 2:.1f},{c['rect'][1] + c['rect'][3] / 2:.1f}" + (f" label's end {c['rect'][0] + c['rect'][2] - d['rect'][0] - d['rect'][2]:.1f} from the edge" if d else "") if c else ""
+        line = f"panel {r(n.get(P))} | picture {r(n.get(P + '-picture'))}" + (" | loading" if P + "-loading" in n else "") + (" | failure" if P + "-failure" in n else "") + mid
         if line != last: print(f"{f['at'] - first:7.0f} ms {line}")
         last = line
 try:
@@ -37,13 +39,17 @@ try:
     print([n for n in ("ql-list", P, P + "-picture") if find(a.tree(), n)])
     settle = 4 if shots else 0.8
     frames("1-wide-to-tall", lambda: key("Down"), settle)
+    if shots:
+        frames("2-tall-to-square", lambda: key("Down"), settle)
     if not shots:
         frames("2-to-square", lambda: key("Down"), settle)
         frames("3-to-very-tall", lambda: key("Down"), settle)
         frames("4-to-very-wide", lambda: key("Down"), settle)
         frames("5-to-small", lambda: key("Down"), settle)
         frames("6-back-two-quickly", lambda: (key("Up"), key("Up")), settle)
-        frames("7-taken-over", lambda: (key("Down"), time.sleep(0.7), key("Down")), settle + 0.8)
+        frames("7-to-damaged", lambda: [key("Down") for _ in range(3)], settle)
+        a.action("ql-delay-0", "press"); time.sleep(0.5)
+        frames("7b-taken-over", lambda: (key("Up"), key("Up"), time.sleep(0.1), key("Up")), settle)
         frames("8-close", lambda: key("space"), settle)
         frames("9-open", lambda: key("space"), settle)
 finally:
