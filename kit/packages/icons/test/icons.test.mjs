@@ -212,3 +212,10 @@ test("the battery is drawn to its level", async () => {
   assert.notEqual(batteryLevel(46, true).f, batteryLevel(46, false).f);
   assert.notEqual(batteryLevel(82, false, 2).f, at82.f, "the stroke is the caller's");
 });
+
+test("the speaker follows the volume", async () => {
+  const { volumeLevel } = await import("../src/volumeLevel.ts");
+  const names = (levels, isMuted) => levels.map((l) => volumeLevel(l, isMuted).name);
+  assert.deepEqual(names([0, 0.03, 1 / 16, 6 / 16, 7 / 16, 1], false), ["volume-x", "volume-x", "volume-1", "volume-1", "volume-2", "volume-2"]);
+  assert.deepEqual(names([0, 0.5, 1], true), ["volume-x", "volume-x", "volume-x"]);
+});

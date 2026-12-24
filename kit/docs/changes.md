@@ -34,6 +34,10 @@ Each entry says what changed, and one of:
   - It is only filled, so it needs no `isFilled`. Name the level in the icon's `label`.
   - An app that kept its own copy of the bar's battery should use this one.
 
+- **New. The speaker for a volume: `volumeLevel(level, isMuted)`** of `@rouge-kit/icons` (T619), the level
+  from 0 to 1: crossed out when muted or silent, one wave, two waves, as the desktop's overlay shows it.
+  `volume1` and `volumeX` have filled twins now, so all three can be drawn with `isFilled`.
+
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of
