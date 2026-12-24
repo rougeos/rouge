@@ -1,17 +1,16 @@
-# A signed-in user's graphical session (spec 34; task T208). The instance is
-# the user's name: `systemctl start rouge-session@NAME.service`, after the
-# account service has opened the user's folder (rouge-accounts signin).
+# TEST IMAGE ONLY (spec 34; tasks T208, T1317): a signed-in user's graphical
+# session. The instance is the user's name: `systemctl start
+# rouge-session@NAME.service`, after the account service has opened the
+# user's folder (rouge-accounts signin).
 #
-# This unit is the session's leader. PAM (our rouge-signin service: its
+# This unit runs the compositor itself. PAM (our rouge-signin service: its
 # account and session stacks; the password was already checked at sign-in)
-# opens a logind session for the user on seat0, on virtual terminal 8, of
-# type wayland and class user. The leader, running as the user in that
-# session, gives the session's variables to the user's systemd manager and
-# starts the user unit rouge-compositor.service, which runs as the user in
-# session.slice and takes the screen and the input devices from logind
-# (libseat, logind backend, finding the session by XDG_SESSION_ID). The
-# session ends when this unit stops, when the compositor ends, or at
-# sign-out (the account service ends every program of the user).
+# opens a logind session for the user on seat0, virtual terminal 8, type
+# wayland, class user, and the compositor is that session's leader, running
+# as the user in its scope. The system manager is its supervisor: ready,
+# restarts, the start limit and the stop are this unit's lines, which a
+# person's programs cannot change. Nothing of the person's own service
+# manager reaches the compositor's environment.
 #
 # Virtual terminal 8: above logind's automatic gettys (1 to 6) and the
 # graphics test tool's 7 (rouge-test-graphics).
@@ -22,24 +21,67 @@ Conflicts=getty@tty8.service
 After=getty@tty8.service
 # The user's folder must be open: the account service mounts it at sign-in.
 AssertPathIsMountPoint=/home/%i
+# Terminal 1 comes forward when the session has ended, for good or ill, and
+# never between two restarts (RestartMode=direct below).
+OnSuccess=rouge-session-front.service
+OnFailure=rouge-session-front.service
+# Three starts within a minute, the first included; the fourth is refused.
+# A start that hangs is killed after 15 s (below), so three of them take
+# about 50 s and reach the limit too.
+StartLimitBurst=3
+StartLimitIntervalSec=60
 
 [Service]
-Type=simple
 User=%i
 PAMName=rouge-signin
+# The session's terminal, which pam_systemd is told (seat0, terminal 8). It
+# is not the compositor's standard input, so that no hang-up of the terminal
+# reaches it; and no TTYReset=, TTYVHangup= or TTYVTDisallocate=: systemd
+# applies them before every command of the unit, ExecStartPost= included.
 TTYPath=/dev/tty8
-TTYReset=yes
-TTYVHangup=yes
-TTYVTDisallocate=yes
-StandardInput=tty-force
+StandardInput=null
 StandardOutput=journal
 StandardError=journal
-# Read by pam_systemd when it opens the logind session.
+# Read the compositor's log with `journalctl -t rouge-compositor _UID=...`:
+# its processes are in the session's scope, so -u this unit does not hold
+# their lines.
+SyslogIdentifier=rouge-compositor
+# Read by pam_systemd when it opens the logind session. The cursor theme for
+# the desktop's parts, which are the compositor's children (the same values
+# as rouge/compositor.bst gives the person's service manager).
 Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge
+Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
+# Chosen later than apps when memory runs out, as a unit of the person's
+# manager is (200).
+OOMScoreAdjust=200
+
+Type=notify
+NotifyAccess=main
+# The permission to open at a sign-in (T1306 writes it): root's file, read
+# once. The compositor is given it at a start when the file is there, and
+# session-up and session-down remove it, so no restart gets it.
+OpenFile=/run/rouge-session/%i.permit:permit:graceful
 # The screen shows the session's terminal, so logind makes the session the
 # active one (root, before PAM; chvt from kbd).
 ExecStartPre=+/usr/bin/chvt 8
-ExecStart=/usr/libexec/rouge-test/session/leader
-# Back to the first console once the session has ended.
-ExecStopPost=+-/usr/bin/chvt 1
-TimeoutStopSec=20
+ExecStart=/usr/libexec/rouge-compositor --control --cursor-theme /usr/share/icons/rouge
+# Root, both (+: without it each line opens a PAM session of its own). After
+# every READY=1: the manager's variables, the scope's weight, the marker that
+# brings graphical-session.target up. After every end of the compositor: the
+# target down, the dead sockets removed.
+ExecStartPost=+/usr/libexec/rouge-test/session/session-up %i
+ExecStopPost=+-/usr/libexec/rouge-test/session/session-down %i
+Restart=on-failure
+RestartSec=1
+RestartMode=direct
+# 69: the compositor found no seat. Starting again cannot help.
+RestartPreventExitStatus=69
+# A start that hangs is killed at once, without TimeoutStopSec= on top, so
+# that three of them fit in StartLimitIntervalSec=. Ready takes well under a
+# second on the test PC.
+TimeoutStartSec=15
+TimeoutStartFailureMode=kill
+# For the compositor at a stop, and for each command of session-down, which
+# waits for the desktop's helpers to stop (5 s each at most). A sign-out
+# does not wait this long for a compositor that hangs (rouge-accounts).
+TimeoutStopSec=10

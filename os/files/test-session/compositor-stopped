@@ -1,6 +1,6 @@
 #!/bin/sh
-# ExecStopPost of rouge-compositor.service (spec 34 section 3; T237), as the
-# user, after every stop of the compositor, restarts included. A compositor
+# Run by session-down as the user, after every end of the compositor,
+# restarts included (spec 34 section 3; T237). A compositor
 # removes its own socket on a clean exit; one that was killed cannot, so
 # this removes the socket that the manager's WAYLAND_DISPLAY names, and its
 # lock, unless the lock is held by a live process (a compositor still

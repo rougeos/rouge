@@ -1,0 +1,30 @@
+#!/bin/sh
+# TEST IMAGE ONLY (spec 34; task T1317): ExecStartPost= of
+# rouge-session@USER.service, as root, after every READY=1 of the compositor,
+# restarts included.
+set -u
+user=$1
+uid=$(id -u "$user") && gid=$(id -g "$user") || exit 1
+# The login session PAM opened for this start: a new one at every start.
+sid=$(sed -n 's#^0::.*/session-\([0-9a-z]*\)\.scope$#\1#p' "/proc/${MAINPID:?}/cgroup")
+[ -n "$sid" ] || { echo "session-up: the compositor is in no session's scope"; exit 1; }
+# Given to this start, or to none.
+rm -f "/run/rouge-session/$user.permit"
+
+# The compositor is in the session's scope, which stands beside the person's
+# whole service manager (user@UID.service, weight 100). 1000 is the weight
+# session.slice has against apps (memory/session.slice.conf), so under full
+# load the compositor keeps the ten to one it had as a service in that slice.
+systemctl set-property --runtime "session-$sid.scope" CPUWeight=1000 ||
+  echo "session-up: the weight of session-$sid.scope is not set"
+
+# The person's service manager, as the person: not --machine, which opens a
+# PAM session of its own for every call.
+as_user() {
+  setpriv --reuid="$uid" --regid="$gid" --init-groups -- \
+    env -i PATH=/usr/bin XDG_RUNTIME_DIR="/run/user/$uid" timeout 10 "$@"
+}
+as_user systemctl --user set-environment "XDG_SESSION_ID=$sid" XDG_SEAT=seat0 XDG_VTNR=8 \
+  XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge || exit 1
+# graphical-session.target refuses a start by name: the marker brings it up.
+as_user systemctl --user start rouge-graphical.target

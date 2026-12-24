@@ -1,0 +1,20 @@
+#!/bin/sh
+# TEST IMAGE ONLY (spec 34; tasks T237, T1317): ExecStopPost= of
+# rouge-session@USER.service, as root, after every end of the compositor,
+# restarts included, and after a start that failed.
+set -u
+user=$1
+uid=$(id -u "$user") && gid=$(id -g "$user") || exit 1
+rm -f "/run/rouge-session/$user.permit"
+as_user() {
+  setpriv --reuid="$uid" --regid="$gid" --init-groups -- \
+    env -i PATH=/usr/bin XDG_RUNTIME_DIR="/run/user/$uid" timeout 8 "$@"
+}
+# The manager may be gone (a shutdown): nothing to do then.
+[ -S "/run/user/$uid/systemd/private" ] || exit 0
+# Down, and waited for, before a restart: what hangs off it (PartOf=) stops.
+as_user systemctl --user stop graphical-session.target
+# The socket a killed compositor left, and WAYLAND_DISPLAY.
+as_user /usr/libexec/rouge-test/session/compositor-stopped
+as_user systemctl --user unset-environment XDG_SESSION_ID XDG_SEAT XDG_VTNR \
+  XDG_SESSION_TYPE XDG_SESSION_CLASS XDG_SESSION_DESKTOP XDG_CURRENT_DESKTOP

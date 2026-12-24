@@ -2220,22 +2220,23 @@ def t_memory():
 def comp_show(mgr, user, args):
     """systemctl show of the unit that runs the compositor in USER's session,
     with ARGS; `mgr` runs a command as that user."""
-    return f"{mgr} systemctl --user show {args} rouge-compositor.service"
+    return f"systemctl show {args} rouge-session@{user}.service"
 
 
 def comp_log(uid):
     """The command that reads the compositor's journal lines, this boot."""
-    return f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT=rouge-compositor.service"
+    # Its processes are in the login session's scope: read by the name the
+    # unit gives its log.
+    return f"journalctl -b -t rouge-compositor _UID={uid}"
 
 
 def t_session():
     """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
     the TEST image, in a VM with a virtio display (software rendering). A
     user is made and signs in through the account service; `rouge-session
-    start` opens the user's logind session (rouge-session@USER.service,
-    PAM service rouge-signin) and starts the user unit
-    rouge-compositor.service, which runs ours (rouge/compositor.bst) as the
-    user by default (T301; anvil only with --compositor anvil, G6). Our test client
+    start` starts rouge-session@USER.service, which opens the user's logind
+    session (PAM service rouge-signin) and runs ours (rouge/compositor.bst)
+    in it as the user by default (T301; anvil only with --compositor anvil, G6). Our test client
     and a Flatpak app (made here, with the Wayland socket and nothing else)
     draw on it, started through the user's own service manager with nothing
     opened or set by hand. The menu bar, a piece of the shell installed by
@@ -2248,15 +2249,16 @@ def t_session():
     import random
     title = ("A signed-in user's graphical session: the compositor runs as the user in its logind session; "
              "a client and a Flatpak app draw in it; stop and sign-out end it")
-    crit = ("After `rouge-accounts signin`, `rouge-session start USER`, with no option, succeeds; the user's "
-            "rouge-compositor.service runs ours (/usr/libexec/rouge-compositor, NotifyAccess=main, no "
-            "EnvironmentFile) through one drop-in under the user's runtime folder, nothing of it under "
-            "/run/systemd/user, with OOMPolicy=continue, and no anvil runs; ours says in its journal that it chose pixman itself (the "
+    crit = ("After `rouge-accounts signin`, `rouge-session start USER`, with no option, succeeds; "
+            "rouge-session@USER.service runs ours (/usr/libexec/rouge-compositor, NotifyAccess=main, no "
+            "EnvironmentFile, no drop-in of the tool), no unit of that compositor is in the person's manager, and no "
+            "anvil runs; ours says in its journal that it chose pixman itself (the "
             "virtio card's EGL device is a software one) and the tool chose no rendering for it; logind shows the user's "
             "display session on seat0, virtual terminal 8 (the one on screen), type wayland, class user, active, "
-            "opened by the PAM service rouge-signin, its leader in the session's scope; ours runs with the user's "
-            "ID (and not as root), in user@UID.service/session.slice/rouge-compositor.service, with "
-            "XDG_SESSION_ID naming that session, holding the screen's DRM device and at least one input device "
+            "opened by the PAM service rouge-signin; ours is the session's leader and the unit's main process, in the "
+            "session's scope (CPUWeight 1000, OOMPolicy continue), runs with the user's ID (and not as root) and an "
+            "OOM score adjustment of 200, its standard input no terminal, with "
+            "XDG_SESSION_ID naming that session (the manager's too), holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. The menu bar's piece (/usr/share/rouge/shell.d/"
             "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
@@ -2275,19 +2277,22 @@ def t_session():
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
             "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
-            "leaves the compositor's unit inactive with result success and no Wayland socket or lock in the runtime "
-            "folder, no menu bar process and nothing in the compositor's cgroup; "
+            "leaves the session's unit inactive with result success and no Wayland socket or lock in the runtime "
+            "folder, no menu bar process and nothing in any session's cgroup of the user; "
             "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
             "running, `rouge-accounts signout` alone exits 0 and leaves no process of the user, no session and the "
-            "folder unmounted")
+            "folder unmounted, the session's unit not started again; and so it does, in under 15 s, when the "
+            "compositor of a third session is stopped by SIGSTOP (T1317)")
     title5 = "The compositor's crash: restarted in the same session up to the start limit, then the session ends"
-    crit5 = ("Ours killed (SIGKILL) is started again by rouge-compositor.service (NRestarts 1) in the same logind "
-             "session, which stays active, holding the DRM device and an input device again, with the same leader "
-             "and the session unit still active; graphical-session.target is active again and a unit PartOf= and "
+    crit5 = ("Ours killed (SIGKILL) is started again by rouge-session@USER.service (NRestarts 1) in a new logind "
+             "session, which is the person's display session and active, ours its leader, XDG_SESSION_ID naming it "
+             "(in the manager too), holding the DRM device and an input device again; a service of the person that "
+             "is not part of the session's target runs on (same process); the unit that brings terminal 1 forward "
+             "does not run; graphical-session.target is active again and a unit PartOf= and "
              "WantedBy= it was stopped and started (new process, 'Stopped' in the journal); our client draws again "
              "(its colour on 90 to 101 % of its window, 10 frames or more). (d) Sampled in the VM across the kill, "
              "graphical-session.target is never active while the compositor is activating, failed or inactive "
-             "(only while it is ready, or deactivating before its ExecStopPost), and is seen down while it "
+             "(only while it is ready, running its ExecStartPost, or deactivating before its ExecStopPost), and is seen down while it "
              "restarts. (e) After the restart the runtime folder holds one Wayland socket and its lock, the one the "
              "manager's WAYLAND_DISPLAY names (the dead one removed or taken back). (g) A client connected at the "
              "kill (running for 60 s) has exited by the time the compositor is ready again: nothing is promised "
@@ -2296,11 +2301,14 @@ def t_session():
              "third death within "
              "a minute (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
              "display session for the user, the screen on virtual terminal 1, no Wayland socket, no menu bar process "
-             "and nothing in the compositor's cgroup, and sign-out exits 0 "
+             "and nothing in any session's cgroup of the user, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
-             "exist): `rouge-session start` fails, "
-             "the compositor ran once, 5 s later its unit is inactive (or failed) with no restart, the leader exited "
-             "non-zero, no display session is left, the screen is on virtual terminal 1, and sign-out exits 0")
+             "exist): `rouge-session start` fails, the compositor ran three times, the unit is then failed, no display "
+             "session is left, the screen is on virtual terminal 1, and sign-out exits 0. (i) A restart that leaves "
+             "the person with no login session for 13 s keeps the person's service manager (same process) and the "
+             "service of (a). (j) The permission file written before the session's start is held open by the "
+             "compositor and gone from the disk; the compositor started after the kill holds none; a start that "
+             "failed before ready leaves none (T1317)")
     user = "s1"
     pw = f"s1-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -2335,11 +2343,17 @@ def t_session():
             f"sid=$(loginctl show-user {uid} -p Display --value 2>/dev/null); echo sid=$sid; "
             f"[ -n \"$sid\" ] && loginctl show-session \"$sid\" -p Active -p State; "
             f"echo leader=$([ -n \"$sid\" ] && loginctl show-session \"$sid\" -p Leader --value); "
+            f"echo manager_session=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_SESSION_ID=//p'); "
+            f"echo manager_pid=$(systemctl show -P MainPID user@{uid}.service); "
+            f"echo canary=$({mgr} systemctl --user show -P MainPID g5-canary.service 2>/dev/null); "
+            f"echo front_runs=$(journalctl -b -u rouge-session-front.service -o cat --no-pager | grep -c '^Finished'); "
+            f"echo permit_file=$([ -e /run/rouge-session/{user}.permit ] && echo yes || echo no); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
             f"pid=$(pgrep -u {uid} -f '^{ours}' | head -1); echo comp_pid=$pid; "
             f"echo comp_session=$([ -n \"$pid\" ] && tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo comp_drm=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
             f"echo comp_input=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
+            f"echo comp_permit=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c '\\.permit'); "
             f"echo clients=$(pgrep -u {uid} -f '^/usr/libexec/rouge-test/graphics/rouge-gfx-client shm' | wc -l); "
             f"echo compositor=$({comp_show(mgr, user, '-P ActiveState -P SubState')} 2>/dev/null | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo restarts=$({comp_show(mgr, user, '-P NRestarts')} 2>/dev/null); "
@@ -2353,8 +2367,7 @@ def t_session():
             # ours, so in its unit's cgroup; how many, and whose child.
             f"barp=$(pgrep -u {uid} -f '{bar_cmd}'); echo bar=$(echo $barp | wc -w); echo bar_pids=$(echo $barp); "
             f"echo bar_parents=$(for p in $barp; do awk '/^PPid:/ {{print $2}}' /proc/$p/status; done | tr '\\n' ' '); "
-            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
-            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)",
+            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/session-*.scope/cgroup.procs 2>/dev/null | wc -l)",
             maybe=("Active", "State"))  # there is a session to show
         return f
 
@@ -2422,6 +2435,10 @@ def t_session():
         # same when the session's target starts again after a crash (G5).
         v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
               f"{mgr} systemctl --user daemon-reload", check=True)
+        # A permission to open (G5 (j)): root's, as the sign-in screen's helper
+        # will write it (T1306).
+        v.run(f"mkdir -p /run/rouge-session && chmod 755 /run/rouge-session && "
+              f"(umask 077; echo g5 > /run/rouge-session/{user}.permit)", check=True)
         # No option: ours, which chooses its renderer itself (T301).
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=40)
         checks["session starts"] = rc == 0
@@ -2431,14 +2448,11 @@ def t_session():
             f"echo notify=$({comp_show(mgr, user, '-P NotifyAccess')} 2>/dev/null); "
             f"echo envfiles=$({comp_show(mgr, user, '-P EnvironmentFiles')} 2>/dev/null | wc -w); "
             f"echo dropins=$({comp_show(mgr, user, '-P DropInPaths')} 2>/dev/null); "
-            f"echo oom=$({comp_show(mgr, user, '-P OOMPolicy')} 2>/dev/null); "
-            f"echo system_user_units=$(ls -A /run/systemd/user 2>/dev/null | tr '\\n' ' '); "
+            f"echo own_unit=$({mgr} systemctl --user list-unit-files --no-legend 'rouge-compositor*' 2>/dev/null | wc -l); "
             f"echo pixman=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'EGL device is a software one: drawing with pixman')")
-        checks["ours by default, through the leader's drop-in"] = (
+        checks["ours by default, run by the session's unit"] = (
             o.get("program") == ours and o.get("notify") == "main" and o.get("envfiles") == "0"
-            and o.get("dropins", "").count(f"/run/user/{uid}/") == 1 and o.get("dropins", "").count(".conf") == 1
-            and "rouge-compositor" not in o.get("system_user_units", ""))
-        checks["a part of the desktop killed for lack of memory does not end the unit (OOMPolicy)"] = o.get("oom") == "continue"
+            and "50-rouge-session" not in o.get("dropins", "") and o.get("own_unit") == "0")
         checks["ours chose software rendering itself"] = (
             int(o.get("pixman") or 0) >= 1 and "software rendering" not in out and "hardware rendering" not in out)
         ev.append(f"--- the unit and the renderer\n{o}")
@@ -2452,7 +2466,12 @@ def t_session():
             f"echo comp_cgroup=$(cut -d: -f3- /proc/$pid/cgroup); "
             f"echo comp_session=$(tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo comp_drm=$(ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
-            f"echo comp_input=$(ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); }}; "
+            f"echo comp_input=$(ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
+            f"echo comp_stdin=$(readlink /proc/$pid/fd/0); echo comp_oom=$(cat /proc/$pid/oom_score_adj); }}; "
+            f"echo main=$({comp_show(mgr, user, '-P MainPID')}); "
+            f"echo scope_oom=$(systemctl show -P OOMPolicy session-$sid.scope); "
+            f"echo scope_weight=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/session-$sid.scope/cpu.weight); "
+            f"echo manager_session=$({mgr} systemctl --user show-environment | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo comp_count=$(pgrep -f '^{ours}' | wc -l); echo root_comp=$(pgrep -u 0 -f '^{ours}' | wc -l); "
             f"echo anvil=$(pgrep -x anvil | wc -l); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); echo seatd=$(systemctl is-active seatd.service); "
@@ -2462,17 +2481,21 @@ def t_session():
             f"echo sockets=$(ls /run/user/{uid} | grep '^wayland-' | tr '\\n' ' ')",
             # These need a session to show, or a compositor that runs.
             maybe=("Name", "Service", "Type", "Class", "Seat", "TTY", "VTNr", "Remote", "Active", "State", "Leader",
-                   "comp_uids", "comp_cgroup", "comp_session", "comp_drm", "comp_input"))
+                   "comp_uids", "comp_cgroup", "comp_session", "comp_drm", "comp_input", "comp_stdin", "comp_oom"))
         sid = f.get("sid", "")
         checks["logind session"] = (bool(sid) and f.get("Name") == user and f.get("Service") == "rouge-signin"
                                     and f.get("Type") == "wayland" and f.get("Class") == "user"
                                     and f.get("Seat") == "seat0" and f.get("TTY") == "tty8" and f.get("VTNr") == "8"
                                     and f.get("Remote") == "no" and f.get("Active") == "yes" and f.get("vt") == "tty8"
+                                    and f.get("Leader") == f.get("comp_pid") == f.get("main") != ""
                                     and f.get("leader_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope")
         checks["ours as the user"] = (f.get("comp_uids") == f"{uid}/{uid}" and f.get("root_comp") == "0"
                                       and f.get("comp_count") == "1" and f.get("anvil") == "0" and
-                                      f.get("comp_cgroup") == f"/user.slice/user-{uid}.slice/user@{uid}.service/"
-                                                              "session.slice/rouge-compositor.service")
+                                      f.get("comp_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope")
+        checks["a part of the desktop killed for lack of memory does not end the session (OOMPolicy)"] = f.get("scope_oom") == "continue"
+        checks["the weight of the session's scope, the OOM score, no terminal as input"] = (
+            f.get("scope_weight") == "1000" and f.get("comp_oom") == "200" and f.get("comp_stdin") == "/dev/null"
+            and f.get("manager_session") == sid)
         checks["ours on the session's seat"] = (f.get("comp_session") == sid and int(f.get("comp_drm") or 0) >= 1
                                                 and int(f.get("comp_input") or 0) >= 1 and f.get("seatd") != "active")
         checks["session target and socket"] = (f.get("target") == "active" and f.get("compositor") == "active"
@@ -2581,7 +2604,8 @@ def t_session():
               "After=graphical-session.target\\n[Service]\\nExecStart=/bin/sleep infinity\\n[Install]\\n"
               "WantedBy=graphical-session.target\\n' > /run/systemd/user/g3-helper.service && "
               "ln -sf ../g3-helper.service /run/systemd/user/graphical-session.target.wants/g3-helper.service")
-        v.run(f"{mgr} systemctl --user daemon-reload; {mgr} systemctl --user start g3-helper.service")
+        v.run(f"{mgr} systemctl --user daemon-reload; {mgr} systemctl --user start g3-helper.service; "
+              f"{mgr} systemd-run --user --quiet --unit=g5-canary sleep infinity")
         # A client connected at the kill, meant to run for 60 s (g).
         v.run(f"( {U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
               f"--size {size[0]}x{size[1]} --seconds 60 > /run/g3/held.log 2>&1 & )")
@@ -2631,19 +2655,25 @@ def t_session():
         _, tj = v.run("journalctl -b USER_UNIT=graphical-session.target -o short-monotonic --no-pager | cut -c1-160 | tail -6; "
                       "journalctl -b USER_UNIT=g3-helper.service -o short-monotonic --no-pager | cut -c1-160 | tail -6",
                       timeout=60)
-        rchecks["(a) same session, restarted, seat taken again"] = (
-            bool(r1.get("sid")) and r2.get("sid") == r1.get("sid") and r2.get("Active") == "yes"
-            and r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("comp_session") == r1.get("sid")
+        rchecks["(a) a new session, restarted, seat taken again"] = (
+            bool(r1.get("sid")) and r2.get("sid") not in ("", r1.get("sid")) and r2.get("Active") == "yes"
+            and r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("comp_session") == r2.get("sid")
+            and r2.get("manager_session") == r2.get("sid")
             and int(r2.get("comp_drm") or 0) >= 1 and int(r2.get("comp_input") or 0) >= 1
-            and r2.get("leader") == r1.get("leader") != "" and r2.get("unit") == "active"
-            and r2.get("compositor") == "active running" and r2.get("restarts") == "1")
+            and r2.get("leader") == r2.get("comp_pid") and r2.get("unit") == "active"
+            and r2.get("compositor") == "active running" and r2.get("restarts") == "1"
+            and r1.get("canary") not in ("", "0") and r2.get("canary") == r1.get("canary")
+            and r2.get("front_runs") == r1.get("front_runs"))
+        rchecks["(j) the permission held by the first start alone, and gone"] = (
+            r1.get("comp_permit") == "1" and r2.get("comp_permit") == "0" and r1.get("permit_file") == "no")
         rchecks["(b) target down and up, PartOf unit restarted"] = (
             r1.get("helper") == "active" and r2.get("helper") == "active" and r2.get("target") == "active"
             and r2.get("helper_pid") not in ("", "0", r1.get("helper_pid")) and "Stopped" in tj)
         time.sleep(max(0.0, killed + 9 - time.time()))  # the sampler (8 s) has ended
         _, samples = v.run("cat /run/g3/samples", timeout=60)
         rows = re.findall(r"^(\S+) comp=\[(.*?) ?\] target=(\S*)$", samples, re.M)
-        early = [r for r in rows if r[2] == "active" and not (r[1] == "active running" or r[1].startswith("deactivating"))]
+        early = [r for r in rows if r[2] == "active" and not (
+            r[1] in ("active running", "activating start-post") or r[1].startswith("deactivating"))]
         down = [r for r in rows if r[1].startswith("activating") and r[2] != "active"]
         rchecks["(d) target down from the compositor's stop until it is ready again"] = (
             len(rows) >= 20 and not early and bool(down))
@@ -2668,6 +2698,28 @@ def t_session():
         draw("restarted", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
                           f"--size {size[0]}x{size[1]} --seconds 8", rchecks, ev5)
 
+        # G5 (i): a restart that takes long (here: a stop command of 13 s)
+        # leaves the person with no login session for longer than logind's
+        # default 10 s; the person's manager stays.
+        slow = "/run/systemd/system/rouge-session@.service.d"
+        v.run(f"mkdir -p {slow} && printf '[Service]\\nTimeoutStopSec=30\\nExecStopPost=+/usr/bin/sleep 13\\n' "
+              f"> {slow}/90-g5-slow.conf && systemctl daemon-reload", check=True)
+        before = snap()
+        if before.get("comp_pid"):
+            v.run(f"kill -KILL {before['comp_pid']}")
+        after, end = before, time.time() + 60
+        while time.time() < end:
+            time.sleep(2)
+            after = snap()
+            if after.get("comp_pid") not in ("", before.get("comp_pid")) and after.get("compositor") == "active running":
+                break
+        rchecks["(i) a restart with a 13 s gap keeps the person's manager"] = (
+            after.get("compositor") == "active running" and after.get("comp_pid") != before.get("comp_pid")
+            and before.get("manager_pid") not in ("", "0") and after.get("manager_pid") == before.get("manager_pid")
+            and after.get("canary") == before.get("canary"))
+        ev5.append(f"--- a restart with a gap of 13 s\n{before}\n{after}")
+        v.run(f"rm -r {slow} && systemctl daemon-reload", check=True)
+
         # T352: the display scale read and switched at run time through the
         # session tool (a development aid of the TEST image, over our
         # compositor's control socket, as the user): 1.5, the shrink way,
@@ -2687,8 +2739,8 @@ def t_session():
         rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
         time.sleep(1)
         rc2, out2, g = facts(
-            f"for i in $(seq 20); do [ -z \"$(loginctl show-user {uid} -p Display --value 2>/dev/null)\" ] && break; "
-            f"sleep 0.5; done; echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
+            f"for i in $(seq 20); do [ -z \"$(loginctl show-user {uid} -p Display --value 2>/dev/null)\" ] && "
+            f"[ $(cat /sys/class/tty/tty0/active) = tty1 ] && break; sleep 0.5; done; echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
             f"echo session_state=$(loginctl show-session '{sid}' -p State --value 2>&1 | head -1); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); echo comp=$(pgrep -f '^{ours}' | wc -l); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); "
@@ -2697,8 +2749,7 @@ def t_session():
             f"echo runtime=$([ -d /run/user/{uid} ] && echo yes); "
             f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep -c '^wayland-'); "
             f"echo bar=$(pgrep -u {uid} -f '{bar_cmd}' | wc -l); "
-            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
-            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
+            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/session-*.scope/cgroup.procs 2>/dev/null | wc -l)")
         checks["stop ends the session"] = (rc == 0 and g.get("display") == "" and g.get("unit") != "active"
                                           and g.get("comp") == "0" and g.get("vt") == "tty1"
                                           and g.get("manager_wayland") == "0")
@@ -2720,7 +2771,7 @@ def t_session():
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=3)
         ev5.append(f"--- session for the start limit (rc {rc})\n{out}")
         deaths, t0, last = 0, time.time(), snap()
-        while deaths < 5 and last.get("unit") == "active":
+        while deaths < 5 and last.get("unit") == "active" and last.get("compositor") == "active running":
             prev = last.get("comp_pid")
             if not prev:
                 break
@@ -2730,11 +2781,11 @@ def t_session():
             while time.time() < end:
                 time.sleep(2)
                 last = snap()
-                if last.get("unit") != "active" or (last.get("comp_pid") not in ("", prev)
-                                                    and last.get("compositor") == "active running"):
+                if last.get("compositor", "").startswith(("failed", "inactive")) or (
+                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running"):
                     break
         took = round(time.time() - t0)
-        time.sleep(3)  # the leader notices within a second; then chvt 1
+        time.sleep(3)  # the front unit and the scope's end
         last = snap()
         _, lj = v.run(f"journalctl -b -u rouge-session@{user}.service -o cat --no-pager | tail -4 | cut -c1-200")
         rc, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
@@ -2756,21 +2807,22 @@ def t_session():
               f"'echo \"g3: ours with a DRM device that does not exist\"' "
               f"'exec /run/g3/rouge-compositor --drm-device /dev/dri/card-g3-none \"$@\"' > /run/g3/fail && "
               f"chmod 755 /run/g3/fail /run/g3/rouge-compositor && mount --bind /run/g3/fail {ours}", check=True)
+        v.run(f"(umask 077; echo g5 > /run/rouge-session/{user}.permit)", check=True)
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=6)
-        time.sleep(5)  # RestartSec=1: a restart in a dead session would have run by now
+        time.sleep(5)  # RestartSec=1: a fourth start would have run by now
         _, out2, a = facts(
             f"echo compositor=$({comp_show(mgr, user, '-P ActiveState -P SubState -P NRestarts')} 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo runs=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'g3: ours with a DRM device'); "
-            f"echo leader_status=$(systemctl show -P ExecMainStatus rouge-session@{user}.service); "
+            f"echo permit_file=$([ -e /run/rouge-session/{user}.permit ] && echo yes || echo no); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
             f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); "
             f"journalctl -b -u rouge-session@{user}.service -o cat --no-pager | tail -3 | cut -c1-200")
         v.run(f"umount {ours}")
         rc2, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
-        rchecks["(f) a failure before ready on the first start ends the session once"] = (
-            rc != 0 and a.get("compositor") in ("inactive dead 0", "failed failed 0") and a.get("runs") == "1"
-            and a.get("leader_status") not in ("", "0") and a.get("unit") != "active" and a.get("display") == ""
+        rchecks["(f) a failure before ready ends the session after three starts"] = (
+            rc != 0 and a.get("compositor", "").startswith("failed failed") and a.get("runs") == "3"
+            and a.get("unit") != "active" and a.get("display") == "" and a.get("permit_file") == "no"
             and a.get("vt") == "tty1" and rc2 == 0)
         ev5.append(f"--- first start fails before ready (rouge-session start rc {rc})\n{out}\n{out2}\n"
                    f"--- sign-out (rc {rc2})\n{so}")
@@ -2791,6 +2843,22 @@ def t_session():
                                                     and h.get("procs") == "0" and h.get("display") == ""
                                                     and h.get("unit") != "active")
         ev.append(f"--- sign-out with the session running\n{out2}")
+        # And with a compositor that does not answer: the unit is stopped
+        # before the first program is ended, so it is not started again.
+        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
+        rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=3)
+        rc2, out2, h = facts(
+            f"kill -STOP $(pgrep -u {uid} -f '^{ours}' | head -1); echo stopped=$?; t=$(date +%s%N); "
+            f"rouge-accounts signout {user} > /run/g3/so 2>&1; echo rc=$?; echo ms=$(( ($(date +%s%N)-t)/1000000 )); "
+            f"tail -c 600 /run/g3/so; echo; sleep 3; mountpoint -q /home/{user}; echo mounted=$?; "
+            f"echo procs=$(pgrep -u {uid} | wc -l); echo restarts=$(systemctl show -P NRestarts rouge-session@{user}.service); "
+            f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
+            f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null)", timeout=120)
+        checks["sign-out with a stopped compositor leaves nothing"] = (
+            rc == 0 and h.get("stopped") == "0" and h.get("rc") == "0" and int(h.get("ms") or 99999) < 15000
+            and h.get("mounted") != "0" and h.get("procs") == "0" and h.get("display") == ""
+            and h.get("restarts") == "0" and h.get("unit") != "active")
+        ev.append(f"--- sign-out with the compositor stopped (start rc {rc})\n{out2}")
         _, j = v.run(f"journalctl -b -u 'rouge-session@*' --no-pager -o short-monotonic | cut -c1-220 | tail -30", timeout=60)
         ev.append(f"--- the session units' journal\n{j}")
         v.poweroff()
@@ -2807,14 +2875,14 @@ def t_session():
             v.stop()
     ok = verdict(checks, lost)
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
-    ok5 = verdict(rchecks, lost and len(rchecks) < 9) if lost else all(rchecks.values()) and len(rchecks) == 9
+    ok5 = verdict(rchecks, lost and len(rchecks) < 11) if lost else all(rchecks.values()) and len(rchecks) == 11
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
     session, chosen for one session with `rouge-session start USER
-    --compositor anvil`, now that ours is the default (G3). The leader then
-    writes no drop-in and rouge-compositor.service runs as installed (the
-    TEST wrapper, NotifyAccess=all, anvil's options from rouge-session).
+    --compositor anvil`, now that ours is the default (G3). The tool then
+    writes a drop-in of rouge-session@USER.service that runs the TEST wrapper
+    with anvil's options.
     Shown: the tool chooses anvil's rendering itself, anvil runs as the user
     on the session's seat, a client draws, a kill is a restart, a stop ends
     it inactive (success); the next start without the option is ours again;
@@ -2823,16 +2891,15 @@ def t_session_anvil():
     title = "The TEST compositor (anvil) in a user's session, chosen for one session (rouge-session --compositor anvil)"
     crit = ("`rouge-session start USER --software` (ours, the default) is refused and starts nothing. "
             "`rouge-session start USER --compositor anvil` succeeds and says it chose software rendering itself (a "
-            "virtio card without virgl); the user's rouge-compositor.service runs the TEST wrapper "
-            "(/usr/libexec/rouge-test/session/compositor, NotifyAccess=all) with no drop-in of ours, keeps "
-            "Upholds=graphical-session.target and both ExecStopPost lines; the choice file is root's, mode 644, "
-            "saying compositor=anvil; anvil runs with the user's ID in session.slice, with XDG_SESSION_ID naming the "
+            "virtio card without virgl); rouge-session@USER.service runs the TEST wrapper "
+            "(/usr/libexec/rouge-test/session/compositor) through the tool's drop-in, root's, mode 644; anvil runs with "
+            "the user's ID in the session's scope, with XDG_SESSION_ID naming the "
             "session, holding the screen's DRM device and an input device, and ours does not run; "
             "graphical-session.target is active and the manager holds WAYLAND_DISPLAY. Our client draws "
             "90 to 101 % of its 280x176 window in its colour, 10 frames or more. anvil killed is restarted "
-            "(NRestarts 1) in the same session and the target is active again. `rouge-session stop` leaves the unit "
-            "inactive (success), no Wayland socket, no choice file, no anvil. Started again without the option, "
-            "ours runs through the leader's drop-in and anvil does not; then stop and sign-out exit 0")
+            "(NRestarts 1) in a new session and the target is active again. `rouge-session stop` leaves the unit "
+            "inactive (success), no Wayland socket, no drop-in, no anvil. Started again without the option, "
+            "ours runs with no drop-in and anvil does not; then stop and sign-out exit 0")
     u = "s1"
     pw = f"{u}-{random.getrandbits(32):08x}"
     size = (280, 176)
@@ -2853,21 +2920,15 @@ def t_session_anvil():
         return (int(m.group(1)) if m else -1), out
 
     def state():
-        """The user's compositor unit, its process and what is around it."""
-        dropin = f"/run/user/{uid}/systemd/user/rouge-compositor.service.d/50-rouge-session.conf"
+        """The session's unit, the compositor and what is around them."""
+        dropin = f"/run/systemd/system/rouge-session@{u}.service.d/50-rouge-session.conf"
         _, out = v.run(
             f"echo sid=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
             f"echo unit=$(systemctl is-active rouge-session@{u}.service); "
             f"echo compositor=$({comp_show(mgr, u, '-P ActiveState -P Result')} 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo restarts=$({comp_show(mgr, u, '-P NRestarts')} 2>/dev/null); "
             f"echo program=$({comp_show(mgr, u, '-P ExecStart')} 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
-            f"echo notify=$({comp_show(mgr, u, '-P NotifyAccess')} 2>/dev/null); "
-            f"echo upholds=$({comp_show(mgr, u, '-P Upholds')} 2>/dev/null); "
-            f"echo stoppost=$({comp_show(mgr, u, '-P ExecStopPost')} 2>/dev/null | grep -c -e compositor-stopped -e 'stop graphical-session.target'); "
-            f"echo dropins=$({comp_show(mgr, u, '-P DropInPaths')} 2>/dev/null); "
-            f"echo dropin=$([ -e {dropin} ] && echo yes || echo no); "
-            f"echo choice=$(stat -c %U:%a /run/rouge-session/{u} 2>/dev/null || echo none); "
-            f"echo choice_comp=$(sed -n 's/^compositor=//p' /run/rouge-session/{u} 2>/dev/null); "
+            f"echo dropin=$(stat -c %U:%a {dropin} 2>/dev/null || echo none); "
             f"echo target=$({mgr} systemctl --user is-active graphical-session.target 2>/dev/null); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p'); "
             f"echo ours_count=$(pgrep -f '^{ours}' | wc -l); echo anvil=$(pgrep -u {uid} -x anvil | wc -l); "
@@ -2906,7 +2967,7 @@ def t_session_anvil():
         rc, out = rcrun(f"rouge-session start {u} --software", timeout=60, lines=3)
         f = state()
         checks["--software refused with ours (the default), nothing started"] = (
-            rc != 0 and f.get("unit") != "active" and f.get("choice") == "none")
+            rc != 0 and f.get("unit") != "active" and f.get("dropin") == "none")
         ev.append(f"--- --software without --compositor anvil (rc {rc})\n{out}")
 
         # The play set's windows open late and anvil places each at random:
@@ -2921,14 +2982,10 @@ def t_session_anvil():
         sid = f.get("sid")
         checks["session starts with anvil"] = rc == 0 and f.get("compositor") == "active success" and bool(sid)
         checks["software rendering chosen by the tool"] = "software rendering: the screen's card" in out
-        checks["the unit as installed: the TEST wrapper, no drop-in, contract lines kept"] = (
-            f.get("program") == wrapper and f.get("notify") == "all" and f.get("dropin") == "no"
-            and "50-rouge-session" not in f.get("dropins", "")
-            and "graphical-session.target" in f.get("upholds", "") and f.get("stoppost") == "2")
-        checks["the choice is root's and says anvil"] = f.get("choice") == "root:644" and f.get("choice_comp") == "anvil"
+        checks["the tool's drop-in runs the TEST wrapper"] = f.get("program") == wrapper and f.get("dropin") == "root:644"
         checks["anvil as the user on the session's seat, not ours"] = (
             f.get("anvil_uids") == f"{uid}/{uid}" and f.get("anvil") == "1" and f.get("ours_count") == "0"
-            and f.get("anvil_cgroup") == f"/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/rouge-compositor.service"
+            and f.get("anvil_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope"
             and f.get("anvil_session") == sid and int(f.get("anvil_drm") or 0) >= 1 and int(f.get("anvil_input") or 0) >= 1
             and f.get("target") == "active" and bool(f.get("manager_wayland")))
         ev.append(f"--- rouge-session start {u} --compositor anvil (rc {rc})\n{out}\n{f}")
@@ -2978,17 +3035,17 @@ def t_session_anvil():
                 g = state()
                 if g.get("anvil_pid") not in ("", pid) and g.get("compositor") == "active success" and g.get("target") == "active":
                     break
-        checks["anvil killed is restarted in the same session"] = (
-            bool(pid) and g.get("restarts") == "1" and g.get("anvil_pid") not in ("", pid) and g.get("sid") == sid
+        checks["anvil killed is restarted, in a new session"] = (
+            bool(pid) and g.get("restarts") == "1" and g.get("anvil_pid") not in ("", pid) and g.get("sid") not in ("", sid)
             and g.get("unit") == "active" and g.get("target") == "active" and g.get("program") == wrapper)
         ev.append(f"--- after a kill of anvil (pid {pid})\n{g}")
 
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         time.sleep(1)
         g = state()
-        checks["stop: inactive (success), no socket, no choice, no anvil"] = (
+        checks["stop: inactive (success), no socket, no drop-in, no anvil"] = (
             rc == 0 and g.get("compositor") == "inactive success" and g.get("sockets") == "0"
-            and g.get("dropin") == "no" and g.get("choice") == "none" and g.get("anvil") == "0"
+            and g.get("dropin") == "none" and g.get("anvil") == "0"
             and g.get("sid") == "" and g.get("vt") == "tty1")
         ev.append(f"--- rouge-session stop (rc {rc})\n{out}\n{g}")
 
@@ -2997,8 +3054,7 @@ def t_session_anvil():
         g = state()
         checks["then without the option: ours again"] = (
             rc == 0 and g.get("compositor") == "active success" and g.get("program") == ours
-            and g.get("ours_count") == "1" and g.get("anvil") == "0" and g.get("dropin") == "yes"
-            and g.get("choice_comp") == "rouge")
+            and g.get("ours_count") == "1" and g.get("anvil") == "0" and g.get("dropin") == "none")
         ev.append(f"--- a start without the option (rc {rc})\n{out}\n{g}")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
@@ -5448,9 +5504,9 @@ def t_play():
         t_fo = time.time()
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "follows-session-guest.py"),
                   "/run/g7/follows-session-guest.py")
-        v.run("d=/run/systemd/user; mkdir -p $d/rouge-compositor.service.d && "
-              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/rouge-compositor.service.d/90-g8-no-limit.conf && "
-              f"ln -sfn /dev/null $d/rouge-dev-apps.service && {mgr} systemctl --user daemon-reload", check=True)
+        v.run("d=/run/systemd/system/rouge-session@.service.d; mkdir -p $d && "
+              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/90-g8-no-limit.conf && systemctl daemon-reload && "
+              f"ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && {mgr} systemctl --user daemon-reload", check=True)
         _, o = v.run(f"{mgr} python3 -I /run/g7/follows-session-guest.py /run/g7/windows.py 2>&1 | tail -1", timeout=400)
         try:
             fo = json.loads(o.strip().splitlines()[-1])
@@ -5464,8 +5520,8 @@ def t_play():
         checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
         checks8["without the unit's two lines the same reading fails"] = (
             len(fo.get("lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
-        v.run("d=/run/systemd/user; rm -rf $d/rouge-compositor.service.d $d/rouge-dev-apps.service; "
-              f"{mgr} systemctl --user daemon-reload")
+        v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
+              f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
         ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
                    f"{json.dumps(fo)}")
 

@@ -26,7 +26,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
-#[cfg(feature = "test-hook")]
 use std::time::Duration;
 use std::time::Instant;
 
@@ -436,6 +435,33 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
     None
 }
 
+/// All a sign-out waits for the session's unit before it kills its main
+/// process (task T1317): less than the five seconds' grace programs have
+/// (`procs::end_programs`) would add to it.
+const SESSION_STOP_WAIT: Duration = Duration::from_secs(5);
+
+/// Stop the unit that runs the person's compositor before the first program
+/// is ended: a compositor that the ending has to kill would be started again
+/// by the unit, in a new login session. `systemctl stop` returns when the
+/// unit has stopped, its stop commands included. A compositor that does not
+/// end is killed, so that the sign-out takes no longer than it did when every
+/// program was killed after the grace. A unit that is not there is not an
+/// error, and the sign-out goes on whatever comes.
+fn stop_session(name: &str) {
+    let unit = format!("rouge-session@{name}.service");
+    let stop = || util::run("systemctl", &["stop", &unit], &[], SESSION_STOP_WAIT);
+    match stop() {
+        // 5: there is no such unit (an image without a session).
+        Ok(o) if o.code == 0 || o.code == 5 => return,
+        Ok(o) => eprintln!("{name}: the session's unit did not stop: {}", o.text()),
+        Err(e) => eprintln!("{name}: the session's unit did not stop: {e}"),
+    }
+    let _ = util::run("systemctl", &["kill", "--signal=SIGKILL", "--kill-whom=main", &unit], &[], SESSION_STOP_WAIT);
+    if let Err(e) = stop() {
+        eprintln!("{name}: the session's unit did not stop: {e}");
+    }
+}
+
 fn signout_locked(name: &str) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
@@ -453,6 +479,7 @@ fn signout_locked(name: &str) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
+    stop_session(name);
     let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
     let ended = t0.elapsed().as_secs_f64();
     // Space and close, in the order of `space::sign_out` (spec 26 sections
