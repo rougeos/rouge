@@ -240,12 +240,12 @@ class Several:
     def window(self, id):
         return self.windows().get(f"Window {id}")
 
-    def events(self, kind, **want):
+    def events(self, event, /, **want):
         try:
             all_ = [json.loads(l) for l in open(self.out).read().splitlines() if l.endswith("}")]
         except OSError:
             return []
-        return [e for e in all_ if e["event"] == kind and all(e.get(k) == v for k, v in want.items())]
+        return [e for e in all_ if e["event"] == event and all(e.get(k) == v for k, v in want.items())]
 
     def closed(self):
         return [e["id"] for e in self.events("window-closed")]
