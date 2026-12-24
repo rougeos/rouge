@@ -1,8 +1,8 @@
 # Several windows in one app (T820)
 
-**State: partly built** (T820). Steps 1 and 2a of section 8 are built; the rest of step 2 is being
-built. How an app uses several windows is in [app-structure.md](../app-structure.md), "Several
-windows"; this page is the design and its reasons.
+**State: built on Linux** (T820): steps 1 and 2 of section 8. The macOS part is written and has not run
+yet, and the test PC has not been read. How an app uses several windows is in
+[app-structure.md](../app-structure.md), "Several windows"; this page is the design and its reasons.
 
 Accepted by the kit coordinator on 2026-12-23. Before it an app drew one window; a second `<Window>`
 was not drawn, and the app's log said so. Files needs several: New Window, transfers in a window of
