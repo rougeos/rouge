@@ -971,7 +971,8 @@ type Launch =
   - **A running app** gets it too, when the person takes up the offer to open what they had. Keep the windows
     that are open.
 
-  An app with one window has nothing to write: its list is empty, and it shows its window as at any start.
+  An app with one window that it renders from its start has nothing to write: its list is empty. One that
+  renders its window only for a launch renders it for `restore` too, as no `activate` may follow.
 
   An app that keeps a row for each window renders none before its first launch, as `restore` says which ones:
 

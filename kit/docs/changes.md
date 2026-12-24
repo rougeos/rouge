@@ -35,7 +35,7 @@ Each entry says what changed, and one of:
     render no `<Window>` before the first launch. An `id` holds from a window's first render, so a window shown at
     the start and then given a row's `id` is a new one to the desktop. Files does this now.
   - **Act, if a handler of `onLaunch` takes everything that is not `open` for `activate`:** name `restore`.
-  - An app with one window changes nothing.
+  - An app with one window that renders it from its start changes nothing.
   - To use it: build the native module again.
 
 - **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
