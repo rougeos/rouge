@@ -35,7 +35,7 @@ const IGNORED: usize = 1;
 const MARGIN: Duration = Duration::from_millis(2);
 const MARGIN_STEP: Duration = Duration::from_millis(1);
 /// Passes measured before the first that waits.
-const MEASURED_FIRST: u32 = 8;
+const MEASURED_FIRST: usize = 8;
 /// A pass waits by whole parts of a refresh, this many to one.
 const PARTS: u32 = 8;
 const EARLY_FIRST: Duration = Duration::from_secs(1);
