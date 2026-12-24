@@ -29,10 +29,54 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. The desktop's own programs find the person's Flatpak apps** (T1284). `startApp`, `openFile`, the list of
+  apps for a file and saving a default app answered `appMissing`, or left the app out, in a program that the
+  compositor starts (the launcher, the menu bar): it has no `XDG_DATA_DIRS`. They now find Flatpak's folders without
+  it, by the rule that `apps.names` has. An app started by the session had them already; nothing to change.
 - **Note. A selection a `List` or `Table` refuses leaves no trace** (T1217). With `selected` given, an
   `onSelectionChange` that throws leaves the selection, its cursor and its anchor as they were: the next
   Shift-press or Shift-arrow no longer takes in the refused row. The error goes on as before, so the Open of
   the same double press does not run. Nothing to change; an app needs no way around it.
+- **Note.** A grid that an app builds itself (`role="grid"`, `role="row"`) puts each item in a box of
+  `role="gridcell"`: a screen reader counts the columns by the cells, and says "0 columns" without them
+  (the launcher's grid of apps, T1213).
+- **New. A command's menu item can be destructive** (T468; [commands.md](commands.md), "Controls and
+  menus"). `item(Delete, { isDestructive: true })` is drawn in the danger color, as a `Menu` entry with
+  `isDestructive` is.
+
+- **New. Open something after a check, without taking the keyboard from what came since** (T1198;
+  [packages/apps/README.md](../packages/apps/README.md)). `const press = takePress()` in the press's handler,
+  then `openFile(path, { press })` when the check is done; also `openFileWith`, `openFiles`, `startApp` and
+  `openSettings`. Calls made at once stay as they are.
+
+- **New. An app started from a window comes to the front** (T1191). `startApp`, `openFile`, `openFileWith`,
+  `openFiles`, `openSettings` and `launchEnvironment()` now work for a press or key in an ordinary window as they do
+  in a piece of the shell, and the desktop shows a new app as opening. Call them first thing in the handler. On
+  macOS nothing changes.
+
+- **New. An app may quit right after it asks for another** (T1230). `startApp`, `openFile` and the rest, followed by
+  `quit()` or the last window's close, now go out: the window goes at once, and the process ends once they have
+  been answered, 3 s at most. Before, they could be lost. Wait for the answer only to know it. An end by a signal
+  (sign-out, restart, an update) does not wait.
+
+- **New. `apps.runs` and `forceQuit` in `@rouge-kit/system`** (T662;
+  [README](../packages/system/README.md#appsruns-and-forcequit)), for the desktop and the Task Manager:
+  - `apps.runs` is each start of an app that is not over, and each that ended by itself: by a fault, or with a
+    status.
+  - `forceQuit(start)` ends one start, and never a later one of the same app. What had not been saved is lost,
+    so it is for the person's own word alone.
+  - `noService` in a Flatpak and on a Mac. No other app needs either.
+
+- **New. Borders and corners take start and end** (T154). `border-s` and `border-e` (with widths,
+  as `border-e-2`), `rounded-s`, `rounded-e`, `rounded-ss`, `rounded-se`, `rounded-es` and `rounded-ee`
+  are accepted in TSX and in Rust; they were errors. As `ps-` and `pe-`, they are the left and right
+  classes under another name, and a right-to-left element draws them on the other side.
+  - Use them where the edge means start or end, such as the divider at the end of a pane. Keep
+    `border-l` and `rounded-r` only where a side of the screen is meant.
+  - A color for one side is still an error, at either end as at left and right.
+- **Note. Work under way can be said around each save** (T1257;
+  [app-structure.md](app-structure.md#work-under-way)). Work is on the login service's list only from its
+  100th ms, so a short save never reaches the service, and a series of them uses one thread. A Quit asks as before.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.
@@ -118,6 +162,12 @@ Each entry says what changed, and one of:
   held the old one. It now shows the app's value again, as when a handler keeps the value: the caret at the
   end of the text. The error is logged as before, and an uncontrolled field keeps the text. Nothing to
   change; an app needs no way around it.
+- **Note. Something frosted stays blurred while it fades, tilts or stretches** (T1123). A panel with a
+  `backdrop-*` class, inside anything below full opacity or in a move, showed what is behind it sharp for
+  as long as the move took. Now it shows it blurred, as at rest.
+  - Only where a graphics card draws the window. Drawn in software it is as before.
+  - Nothing to change. Taking the frosted panels out of a large part that grows or shrinks is still right:
+    with one in it, the whole is drawn again at every size.
 
 ## 2026-12-23
 

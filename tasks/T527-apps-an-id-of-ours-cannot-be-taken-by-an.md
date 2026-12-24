@@ -5,7 +5,8 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T03:34Z
+updated: 2026-12-24T05:14Z
+blocked: It waits for the coordinator: the last point of its review is not settled. The branch is green and rests until then.
 ---
 
 ## Goal
@@ -113,3 +114,4 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - Main merges into the branch without a conflict (tried, not pushed); T1142 has landed, so this branch takes its test changes at that merge.
 - 2026-12-24T03:34Z OS coordinator: run 51489536684 is green on its second attempt, every group. It does not land yet: one point of its review is open and stays with the coordinator.
   - Once it is settled: main merged in, one push, one full run, since the test changes of T1142 and this branch have not run together.
+- 2026-12-24T05:14Z blocked: It waits for the coordinator: the last point of its review is not settled. The branch is green and rests until then.

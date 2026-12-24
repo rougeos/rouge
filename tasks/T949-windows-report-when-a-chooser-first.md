@@ -1,11 +1,11 @@
 ---
 id: T949
 title: Windows — Report when a chooser first appears and how it gains focus
-status: in-progress
+status: done
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:36Z
+updated: 2026-12-24T07:44Z
 parent: T664
 ---
 
@@ -17,8 +17,8 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
 
 ## Done when
 
-- [ ] Confirm the public signal for first presentation of a specific window, focus with or without a pointer press and a key already held. Identify any missing operation with Apps.
-- [ ] Use two windows and a delayed dialog. No event from the other window can start its clock. Verify keyboard, pointer and accessible confirmation under T935. Tell Apps how to wire it.
+- [x] Confirm the public signal for first presentation of a specific window, focus with or without a pointer press and a key already held. Identify any missing operation with Apps.
+- [x] Use two windows and a delayed dialog. No event from the other window can start its clock. Verify keyboard, pointer and accessible confirmation under T935. Tell Apps how to wire it.
 
 ## Log
 
@@ -89,3 +89,28 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
   - So such a click stays held to the keyboard's half second, by the agreed rule: what is unclear keeps it. It costs the person a second press, and never confirms by itself. A click as long as a hand's is not touched by it.
   - The check pressed and let go within a millisecond. It presses for 80 ms now. A fifth job (gh-51510429254) runs it four times, and three times with the fault.
   - The parts that passed in the third job were 23, not 25.
+- 2026-12-24T04:54Z checked: Confirm the public signal for first presentation of a specific window, focus with or without a pointer press and a key already held. Identify any missing operation with Apps.
+- 2026-12-24T04:54Z checked: Use two windows and a delayed dialog. No event from the other window can start its clock. Verify keyboard, pointer and accessible confirmation under T935. Tell Apps how to wire it.
+- 2026-12-24T04:54Z Ready to be read: kit/t949-confirm-guard at 646e5bff3.
+  - The fifth job (gh-51510429254, 3bf912991): the check passes four times of four, and fails three times of three with a first click not held to the pointer.
+  - Apps has been told how to wire it.
+  - Not checked: macOS (its two checks are written and have never run), x86_64 and the whole suite. They need a full run, which is the coordinator's to start.
+- 2026-12-24T04:55Z Read whole by the coordinator at 646e5bff3 and accepted; merged into the next tree, whose run gives macOS, x86_64 and the whole suite their first look at it.
+  - Agreed: no exception by a time bound (a first click is held to the pointer's half second instead), the quick click that is refused once, and the verdict made in the backend and carried on the event as early.
+  - Left open on purpose: a Dialog that opens inside a window in use is not covered. That is a question of its own, asked again when an app needs it.
+- 2026-12-24T06:49Z The macOS check of a press that comes too early is repaired: 497d51221 on kit/t949-mac-check, cut from the eighth tree. Its trial on macOS runs now (kit/t949-mac-trial), three times as it is and once with the rule taken out.
+  - In the tree's first run (51525934625) the check ended with a traceback: it looked for the question by the size 480 by 320, and a window that gives no minimum is at least 400 points high. That is read from the code; the trial shows whether it is the whole cause.
+  - Whether a key was early is now judged by when it began, as the rule does, and not by when the app came to it.
+  - A line that cannot run is now a FAIL or an UNJUDGED of its own, and the lines after it still run.
+- 2026-12-24T07:06Z The macOS half has its first judged runs, and passes: 497d51221 on kit/t949-mac-check, run 51530000443 (macOS 15, arm64).
+  - Three times of three, all of the check's lines pass, the key that came early and the first click on a window behind among them. The early key began 65 to 92 ms after the window was there.
+  - With the half second taken out of the rule, both of those lines fail.
+  - The wrong size was the whole cause of the traceback.
+  - A Linux run of the same question window follows, as its size in the test app is now the one it has.
+- 2026-12-24T07:06Z The check on macOS repaired and in the next tree (7ecf14c7d). It looked for the question by a size that the window never had. Read in the trial 51530000443: three rounds of all eight lines pass, and with the half second taken out of the framework the two lines on it fail and the last one still runs.
+- 2026-12-24T07:11Z The Linux run of the changed test app is green too: may-confirm 21 of 21, twice (gh-51532716307, arm64). The repair is in the next tree (7ecf14c7d). Not tried: macOS 27.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 390e3c941 and 93cf98fbf: a dialog confirms nothing by a press that was meant for something else; kit run 51534947132 and desktop run 51534951840, read job by job, macOS among them.

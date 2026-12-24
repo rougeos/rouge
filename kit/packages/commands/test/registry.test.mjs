@@ -531,3 +531,10 @@ test("in a window without Back, the back button does nothing and is no error", (
   assert.equal(r.navigate("back"), false);
   assert.deepEqual(errors, []);
 });
+
+test("a destructive item says so in the drawn menu and in the publication, and no other item does", () => {
+  const tree = [item(NewFile), item(Rename, { isDestructive: true })];
+  const r = new CommandRegistry({ keymap: KEYMAP, platform: "mac", menus: [{ title: "File", items: tree }] });
+  assert.deepEqual(r.resolveMenu(tree).map((i) => i.isDestructive), [undefined, true]);
+  assert.deepEqual(r.snapshot().menus[0].items.map((i) => i.isDestructive), [undefined, true]);
+});

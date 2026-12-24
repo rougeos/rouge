@@ -311,6 +311,10 @@ effect, so that a component that goes away takes its handler with it:
   termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
   a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
   retires the window from the open set, a quit or a restart keeps it.
+- **What the app has asked of another goes out first.** A `startApp`, `openFile` or other request
+  of `@rouge-kit/apps` that opens or starts an app, still under way, is waited for, with the window
+  gone: **3 s** from the event at most, the handlers' time within it, and one line in the log if it
+  was not enough. A quit with none under way takes no longer. `"ended"` waits for none.
 - **The event is the process's, not a window's.** An app has one window per process today. When
   it has several, closing one of them while others stay open gives nothing from this: that is the
   window's own close, for the window's component to handle. An app that runs without a window
@@ -428,6 +432,12 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
 - **`summary` is the line the desktop reads before the session ends** (Linux). While it is set, the
   framework keeps it in the login service's list, for the question the desktop is to ask before a
   sign-out, a restart or a shutdown. The app does nothing for it.
+  - The line is asked for once the work has lasted 100 ms without a break, so a save that takes a few
+    ms costs the login service nothing. Work in its first 100 ms is therefore not on the list: a
+    sign-out chosen in that moment does not ask. A Quit of the app is decided at once all the same, so
+    set it around each save.
+  - Work that stays set, such as a draft whose save failed or a long copy, is on the list from then on
+    until it is cleared.
   - A new summary reaches the list within a second, so a count may change as often as it likes.
   - The line goes with the work, and with the app if it ends or crashes. It holds nothing up by itself.
   - A sandboxed app has no line yet; its quit is asked about all the same.
@@ -1035,8 +1045,9 @@ type Launch =
   window it brings forward or opens within ten seconds; the app never sees it, in its environment
   either. A launch without a good one does not bring an open window forward: the window asks for
   attention instead.
-- **A piece of the shell that starts a program** passes `await launchEnvironment()` on in the
-  program's environment, asked first thing in the press's handler.
+- **A window or a piece of the shell that starts a program** passes `await launchEnvironment()` on
+  in the program's environment, asked first thing in the press's handler. `startApp`, `openFile`,
+  `openFileWith`, `openFiles` and `openSettings` (@rouge-kit/apps) do this themselves.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
   second start starts a second process.
 - **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app

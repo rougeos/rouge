@@ -1,6 +1,6 @@
 # An app that is opening, does not answer, or quit by a fault (T662)
 
-**Status: a design, accepted by the kit coordinator on 2026-12-23. Its first step is built** ("How it is
+**Status: a design, accepted by the kit coordinator on 2026-12-23. Its first two steps are built** ("How it is
 built", below), and nothing else. Three questions at the end are the owner's. The owner, that day: "You're right that we need a mechanism to show an app that hangs in the dock."
 
 How claims are marked: **(R)** read in our code or the renderer's; **(S)** read in a public
@@ -27,12 +27,13 @@ specification or manual; **(A)** assumed, not tried.
 | Taking long to open | after 10 s, while a window was made and has not shown, or the unit is still starting | the compositor; the user manager | "Photos is taking long to open" | Force Quit |
 | Not answering | from 3 s without an answer until the next answer | the compositor's ping | "Photos is not answering" | Force Quit |
 | Quit unexpectedly | from a fault until the app is started again, or the mark is dismissed | the user manager | "Photos quit unexpectedly" | Open, Dismiss |
+| Could not open | from the end of a start that never showed a window, until the app is started again, or the mark is dismissed | the user manager; the compositor | "Photos could not open" | Open, Dismiss |
 
 - These are the states of T780's prototype, under the names it already uses. Its `late` moves from 3 to
   10 s (below, "Times").
 - An app that has a window is never "opening": a second window that takes long changes nothing on its
   icon.
-- An icon that shows any of the four stays in the dock until the state ends, kept there or not.
+- An icon that shows any of the five stays in the dock until the state ends, kept there or not.
 
 ## Who tells, and how it reaches the desktop
 
@@ -42,10 +43,16 @@ The launch asks the compositor for a token at the person's press. The token may 
 being started, and the protocol has this for "a visual hint about what application is being started"
 **(S)**. We do not fill it in today **(R)**.
 
-- `startApp`, `openFile` and their kin give the app's id with the token. That covers the dock, Files
-  opening a photo, and a launch that reaches a running app with no window.
-- The compositor then has an **open launch** of that app. It ends when a window of the app shows, or a
-  window takes the token.
+- `startApp`, `openFileWith` and `openSettings` give the app's id with the token (step 3). That covers the dock,
+  the launcher, and a launch that reaches a running app with no window.
+- A launch from an ordinary window (Files opening a photo) names the app too, `openFile` included: the press is
+  taken at the call, and the token asked for once the file is read.
+- **Not yet:** `openFile` from a surface of the shell names no app.
+- The compositor then has an **open launch** of that app. It ends when a window of the app shows, or one
+  that took the token.
+- A second press gives it its time anew. If the app's programs came and all went, it ends 1 s later, unless one
+  comes again. Some programs look at the display once, with a short connection or a helper of its own, before they
+  really start; ended at once, their icon would stop just as they do.
 - A launch with no press has no token, so nothing is shown as opening. The app's dot still appears.
 
 ### 2. The ping reaches the app's code
@@ -66,9 +73,9 @@ and answers it once the app's code has taken an event sent after it.
 - The renderer hands the ping over through a hook, one commit on our fork.
 
 **The compositor asks at three more moments**, all of them the person's: a launch of an app that runs,
-a press on its icon or its menu, and once a second while a list of apps to force quit is open. It never
-asks on a timer otherwise, so an idle machine is not woken. An app that hangs unseen is found when
-someone wants something of it.
+a press on its icon or its menu, and once a second while a list of apps to force quit is open. The last
+two are the desktop's to say, on its feed. The compositor has no timer of its own, so an idle machine is not
+woken. An app that hangs unseen is found when someone wants something of it.
 
 **Two layers, one shown.** Our window darkens itself at 1 s; the compositor would add its own at 3 s.
 The window says in our private protocol (`rouge_window_shape_v1`), with the frame that has the layer,
@@ -91,10 +98,17 @@ and how it ended **(S)**.
 
 | It ended by | Said |
 | --- | --- |
-| a signal other than a normal stop, a crash, the memory killer | quit unexpectedly |
-| a status that is not 0, with no window shown in that start | quit unexpectedly |
-| a status that is not 0, after it had a window | nothing: many programs end so when all is well |
-| status 0, SIGTERM, a stop that was asked for, the session's end | nothing |
+| a signal other than a normal stop, a crash, the memory killer, after it had a window | quit unexpectedly |
+| any of these, or a status, 0 too, with no window shown in a start that a launch asked for | could not open |
+| a status after it had a window | nothing: many programs end with one that is not 0 when all is well |
+| SIGTERM, a stop that was asked for, the session's end | nothing |
+
+- **"Could not open" needs a launch:** a program that the session starts by itself may do its work and go, with no
+  window and no word.
+- **Nothing is said while another copy of the app runs:** a second start that hands over to the open app ends with
+  status 0 and no window.
+- Some apps from Flathub go at once and say nothing of why (tried on the image: six of them). Without this the
+  person would press again and again.
 
 A kept app with no window that crashes is started again by its unit, and nothing is said: the person had
 nothing of it on the screen.
@@ -105,13 +119,19 @@ The desktop's one program (D236) joins the two sources, by app id, in one hook t
 bar and the Force Quit list all read. The rule for apps with no window (D173, spec 32 section 3.1) needs
 the same table later.
 
-- **From the compositor,** on the shell's feed, for a piece that asks for it: each app with its windows,
-  whether it answers, and since when a launch is open. The id is the one of the unit the client runs in,
-  as "Keeping the screen on" does it, and never the one the window claims.
+- **From the compositor,** on the shell's feed, for a piece whose file says `apps = yes`: each app with its
+  windows, whether it answers, and since when a launch is open. The id is the one of the unit the client
+  runs in, as "Keeping the screen on" does it, and never the one the window claims. What is in no app's unit
+  is in a list of its own. The lines are in the
+  [compositor's README](../../../desktop/compositor/README.md) ("How each app is").
+- **A launch that starts nothing** is not the compositor's to know: it does not see units. The hook leaves out an
+  open launch whose app has no unit 2 s after it began.
 - **Both the list and the word that ends a process are for the shell's own pieces only.** No app is offered
   them.
-- **From the user manager,** as a value of `@rouge-kit/system` beside `apps.running`: the units that
-  start, and those that end by a fault.
+- **From the user manager,** as a value of `@rouge-kit/system`, `apps.runs`
+  ([README](../../packages/system/README.md#appsruns-and-forcequit)): each start of an app that is not over, and
+  each that ended by itself, by a fault or with a status. The hook says what it means, since only it knows both
+  whether a launch asked for the start and whether a window came.
 
 ## Times
 
@@ -131,7 +151,10 @@ An app that does not take up the question before a quit (T858) is this state too
 - After that, one turn of its code in 3 s is enough.
 - A mark goes with the next answer, and nothing was done to the app meanwhile.
 - **When the machine is what is slow:** if the compositor's own timer fires more than 0.5 s late, it
-  asks again instead of marking.
+  gives the app the 3 s once more instead of marking, and no third time.
+- **One that has just started** is not asked while it has no window: for 10 s from its first connection, and for
+  10 s from when it made a window that waits to be shown, or as long as the launch goes on that it waits for. Without
+  this, an app that opens slowly with nobody having asked for it would be called stuck before it was there.
 - **When the desktop paused the app** (out of memory, D197), it is not judged. The memory guard has to
   tell the compositor before it pauses. It is not built, so this is for its design.
 - Sleep does not count: the timers stand still **(A)**.
@@ -152,14 +175,15 @@ other, and nothing is ended for it.
 
 ## Particular cases
 
-- **A start that ends before a window.** With a fault: "quit unexpectedly" at once. With status 0:
-  "opening" just goes, since a second start that hands over to the open app ends so.
+- **A start that ends before a window.** "Could not open" at once, whatever it ended with. If another copy of
+  the app runs, "opening" just goes: a second start that hands over to the open app ends so.
 - **A launch that starts nothing.** The caller is told already (`startFailed`). If no unit has appeared
   2 s after the token, the open launch is dropped.
 - **Two windows, one process.** One state: both windows are marked, since they share the code. The icon
   shows it once.
-- **An app with several processes.** It is marked if one of them does not answer. Only that one's
-  windows are darkened.
+- **An app with several processes.** It is marked if one of them that has a window does not answer. Only that
+  one's windows are darkened. What else runs in its unit says nothing of it: a program stopped in a terminal is
+  not the terminal.
 - **A kept app with no window** (Files), its code stuck. The launch asks it and it does not answer: "not
   answering" after 3 s. Today nothing is shown.
 - **Files does not answer another app's file dialog** (T935). The portal's service finds that out by
@@ -171,7 +195,7 @@ other, and nothing is ended for it.
 
 ### An app of another maker
 
-The same four states, from the same sources:
+The same five states, from the same sources:
 
 - **Opening** works for any app we start, whether or not it uses the token: its window ends it.
 - **Taking long to open** needs a window that was made and not shown. Few make one early, so most go from
@@ -194,8 +218,9 @@ The same four states, from the same sources:
 
 How a unit is ended:
 
-1. The desktop asks the user manager to stop it. An app of ours whose code still turns has its
-   `onClosing`; one whose code is stuck ends 0.2 s later **(R)**.
+1. The desktop asks the user manager to stop it, by the id of that one start: another start of the same app is
+   never ended for it. An app of ours whose code still turns has its `onClosing`; one whose code is stuck ends
+   0.2 s later **(R)**.
 2. After 2 s, whatever is left in the unit is killed. The unit's own limit is 5 s, and the manager's
    default for others 90 s, which is long for someone who has just pressed Force Quit.
 3. Nothing starts it again: the manager does not restart what it was asked to stop **(S)**. Killing
@@ -231,11 +256,12 @@ Each step has its checks, and each check is seen to fail once.
 
 1. **The framework, built** (kit; one commit on the fork; a small half in the compositor): the ping waits for the
    app's code, and the window says that it shows its own layer. Checked: stuck, loading, slow but turning, code
-   ended, two windows. Not checked: an app with no window, which no compositor asks before step 2.
-2. **The compositor:** the app a token names, the three more moments to ask, its own lateness, the list on
-   the feed, and the end of a single process on a piece's word. Read by both outside readers before it
-   lands.
-3. **`@rouge-kit/system`:** how units start and end, and `forceQuit(id)`.
+   ended, two windows.
+2. **The compositor, built:** the app a token names, the three more moments to ask, its own lateness, the
+   list on the feed, and the end of a single process on a piece's word. Read by both outside readers before
+   it lands.
+3. **`@rouge-kit/system`:** how units start and end, and `forceQuit(start)`, one function by the id of a start,
+   for the Task Manager too. And the app's id in the token of a launch, which needs a line in the renderer.
 4. **The desktop's program:** the hook that joins them, and the bar's two places. From here an app of ours
    that hangs before its window can be seen and ended, which is what the task asks for.
 5. **The dock** reads the same hook (T780).

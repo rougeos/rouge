@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:24Z
+updated: 2026-12-24T07:27Z
 parent: T498
 ---
 
@@ -59,3 +59,12 @@ Start with what the current platform can measure. Never expose another accountâ€
   - Measured in part: the figure, marked partial: at least this much, and it may be 0.
   - Measured whole: the figure alone; 0 is then really nothing.
   - An administrator's answer has a line for each account with its own state, and the sum is partial as soon as one line is. If the list of accounts cannot be read there are no lines and no sum.
+- 2026-12-24T05:20Z From the apps coordinator's measurement on Btrfs (T1243): the names of three files add up to 32 MiB, the distinct files to 24, the data on the disk to 16, because parts are shared. Taking away one name of a file with two freed nothing; so did a file that history still holds. Taken into the design:
+  - A row's size is what the file holds, and never a promise of what its removal frees.
+  - The total of files is a figure of its own, each file counted once, marked partial where it was not read whole; it is not the sum of the rows.
+  - What the files hold and what they take on the disk are two figures.
+  - Each row has an id of its own. Whether two rows are one file is said beside it, so that a file with two names is shown twice and counted once.
+- 2026-12-24T06:10Z From Apps' trial on made data (T1270, #9519), for the design: a file counted once and a disk that several kinds share are two different figures. The files' total passed Settings' own checks at 24 MiB and 8 KiB where the disk held 16 MiB and 8 KiB.
+  - So the answer says of each figure whether it is known to be apart from the account's other kinds, or may overlap them. Only the first sort goes into the account's bar.
+  - A new reading replaces all earlier details when the account or its rights change, also when the totals are the same.
+- 2026-12-24T07:27Z From Apps (T1303), measured: a detail list of 100,000 rows is 13 MB, the totals with three rows are 906 bytes. Asked of the service: a bound in bytes and not only in rows; whether there are more rows is said apart from whether the reading is whole; totals do not depend on the rows; a stable order with an identity for each row; a new start when the listing, the account or the right to see it changes.

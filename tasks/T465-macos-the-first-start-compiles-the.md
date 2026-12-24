@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T02:04Z
+updated: 2026-12-24T05:05Z
 blocked: queued behind T385 (the renderer's next move to upstream), the coordinator's decision
 ---
 
@@ -19,7 +19,7 @@ Find what regenerating them takes without running the renderer's own tests (whic
 
 - [x] Measured: a cold and a warm start on macOS with stale and with fresh libraries, same machine, alternated.
 - [x] A way to regenerate them that does not compile or run the renderer's test suite, written into the fork's steps; or the reason there is none, and what the cold start costs a person (once per update, or more often).
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -76,3 +76,5 @@ Find what regenerating them takes without running the renderer's own tests (whic
   - One check, os.mac.present, took 118 s against 79 there. By turns, eight times (51486172687), it takes 76 to 92 s with Node 22 and 76 to 95 s with 26: not Node.
   - This task then waits for T385 only.
 - 2026-12-24T02:04Z The OS coordinator has read 4f636862c and has no objection. Told both coordinators that the macOS jobs download Node in every run, where the container does so only when its image is made.
+- 2026-12-24T05:05Z checked: Checked by the coordinator and on main.
+- 2026-12-24T05:05Z The check of a first start and the Node we ship on the macOS jobs are on main in 8a88c71bd and a861e74b5. The new libraries come with the renderer's move (T385).

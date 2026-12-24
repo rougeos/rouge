@@ -15,6 +15,8 @@ mount.
 Beside this file, would-get.json holds the examples of os/tests/flatpak-would-get
 as the service answers them: {"all.at-install": {"gets": …, "refused": …}, …},
 and answers.json the whole answers of os/tests/apps-service-answers, by name.
+appsService.ts and serviceCall.ts are the desktop's reader of the service
+(kit/packages/system/src).
 
 Its last line is JSON: {"checks": {name: bool}, "evidence": text}.
 """
@@ -343,6 +345,24 @@ def at_the_seat(user):
          (said, session, os.listdir(MACHINE)))
 
 
+def by_the_reader(user):
+    """What the desktop's own reader makes of List: {id: (place, in the
+    image)}, or what it said instead."""
+    folder = f"{WORK}/reader"
+    here = os.path.dirname(os.path.abspath(__file__))
+    fg.sh(f"install -Dm644 -t {folder} {here}/appsService.ts {here}/serviceCall.ts")
+    with open(f"{folder}/list.mjs", "w") as f:
+        f.write("""import { appsService } from "./appsService.ts";
+import { callService } from "./serviceCall.ts";
+console.log(JSON.stringify(await callService(appsService.list, {})));
+""")
+    _, out = fg.as_user(user, f"node {folder}/list.mjs")
+    try:
+        return {a["id"]: (a["place"], a["isInImage"]) for a in json.loads(out.splitlines()[-1])["value"]["apps"]}
+    except (ValueError, KeyError, IndexError):
+        return out
+
+
 def places(s, test):
     """The apps beside the account's. The image's are read where T515 will put
     them: no image has any yet, so one is stood in for. The whole computer's
@@ -376,6 +396,8 @@ def places(s, test):
     mounted = fg.sh(f"mount --bind {share} {fg.CEIL_SHARE} && ls {IMAGE}")
     filled = seen()
     note("the image's own apps are said to be the image's", filled == ({**account[0], OTHER: ("image", True)}, "known", "com.rougeos.Apps.InImage", "image"), (put, mounted, filled))
+    read = by_the_reader(s.user)
+    note("the desktop's reader lists them so too", read == filled[0], read)
     fg.sh(f"rm -r {share}/core/repo/*")
     broken, log = seen("image-not-known"), s.logged("the image's apps are left out")
     note("image apps that cannot be read cost the account's no answer, and what depends on them is not known",
@@ -570,8 +592,6 @@ def run(user):
          and look[0].get("download", 0) > 0 and [b["id"] for b in look[0].get("brings", [])] == ["org.rouge.Test.Platform"]
          and "permissions" in look[0] and "version" not in look[0] and look[0].get("version_missing") == "no-catalogue", look)
     note("an unknown app is UnknownApp", s.one("Look", {"id": "org.rouge.Nothing", **test}, keep="look-unknown-app")[1] == "com.rougeos.Apps.UnknownApp", "")
-    # Until Kit's package at the image's pin asks by the new name (T534).
-    note("it answers its first name too, with the errors under it", s.one("io.rouge.Apps.Look", {"id": "org.rouge.Nothing", **test})[1] == "io.rouge.Apps.UnknownApp", "")
     note("a source the image does not name is UnknownSource", s.one("Look", {"id": APP, "source": "elsewhere"})[1] == "com.rougeos.Apps.UnknownSource", "")
 
     # Translations: a runtime with its languages apart, as Flathub's are.

@@ -72,7 +72,7 @@ jobs:
     - name: Harness rules
       # The harness's own rules for reading replies and counting
       # interruptions (spec 26 section 12), checked before any machine runs.
-      run: cd os/tests && python3 -m unittest test_harness test_request_times
+      run: cd os/tests && python3 -m unittest test_harness test_request_times test_person_times
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -139,10 +139,11 @@ jobs:
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
           # spec 03); after a build F4, AD and SV are in short-1, short-2
           # and short-3 and CT in a job of its own, by hand (mode full) here.
-          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT,AD,HC); else args=(--parts O,FP); fi ;;
+          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT,GB,AD,HC); else args=(--parts O,FP); fi ;;
           # The shortest job also has HC, the requests at the moments when
-          # they are most likely to be slow (task T1117).
-          CT) args=(--parts CT,HC) ;;
+          # they are most likely to be slow (task T1117), and GB, what a
+          # sign-out gives back (task T617).
+          CT) args=(--parts CT,HC,GB) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \
@@ -220,7 +221,7 @@ jobs:
         [ "${{ inputs.mode }}" = full ] && want="A B-power B-restart B-frontend C D E F P-power-1 P-power-2 P-power-3 P-kill-1 P-kill-2"
         # Only some parts asked for: those (CDE reports as C, D and E).
         if [ -n '${{ inputs.parts }}' ]; then
-          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//; s/\bCT\b//; s/\bHC\b//')
+          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//; s/\bCT\b//; s/\bHC\b//; s/\bGB\b//')
         fi
         missing=""
         for p in $want; do grep -q "^$p " out/stress-results.txt || missing="$missing $p"; done
@@ -238,6 +239,13 @@ jobs:
         done
         if [ -n "$ct_ran" ]; then
           for t in CT1 CT2 CT3 CT4 CT5 CT6 CT7 CT8 CT9 HC1 HC2 HC3 HC4 HC5 HC6; do
+            grep -q "^$t " out/all-results.txt || missing="$missing $t"
+          done
+        fi
+        # GB writes no stress line either: it ran with CT, or was asked for.
+        case ",$(echo '${{ inputs.parts }}' | tr -d '[]" ')," in *,GB,*) ct_ran=1 ;; esac
+        if [ -n "$ct_ran" ]; then
+          for t in GB1 GB2 GB3 GB4 GB5; do
             grep -q "^$t " out/all-results.txt || missing="$missing $t"
           done
         fi

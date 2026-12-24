@@ -1,11 +1,11 @@
 ---
 id: T1135
 title: Accounts: a new account takes about half the time, a password change a little less than before
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:59Z
+updated: 2026-12-24T06:47Z
 parent: T1117
 ---
 
@@ -26,7 +26,7 @@ The way: the numbers are written down once, in place of being measured at every 
 ## Done when
 
 - [x] The numbers of a password's key derivation are fixed in the code, with the reason for them and what they cost on the lab PC and on hosted runners
-- [ ] On the lab PC a new account takes under 3 s and a password change under 4 s; on a hosted runner, whose processors are slower, under 5 s and 6 s; of two at once there, both under 15 s
+- [x] On the lab PC a new account takes under 3 s and a password change under 4 s; on a hosted runner, whose processors are slower, under 5 s and 6 s; of two at once there, both under 15 s
 - [x] A folder made before opens as before, and gets the new numbers at its next password change
 - [x] The limits of T1117 for two at once come down: a creation from 20 s to 10 s, a password change from 20 s to 15 s; a sign-in gets one of its own, 8 s
 - [x] Both outside readings are done and judged, and the accounts tests are green
@@ -124,3 +124,11 @@ The way: the numbers are written down once, in place of being measured at every 
   - On hosted runners half of the new accounts take under 3.7 s, the slowest of 66 took 4.6 s beside heavy writing. A password change takes about 5 s.
   - The tests' limits went down with it: a new account 7 s (was 10), a password change 8 s (was 10), so that a doubling fails.
   - Left: the times on the lab PC, which I take after its next update.
+- 2026-12-24T06:11Z On main's own run 51511315071: a new account in 3.42 s in the middle and 4.50 s at most, of 66. Left: the times on the lab PC.
+- 2026-12-24T06:47Z On the lab PC, with someone signed in, three accounts one after another: a new account 2.28 s each time, a password change 3.09, a sign-in 1.12, a sign-out 0.25. The targets were 3 and 4 s.
+- 2026-12-24T06:47Z checked: On the lab PC a new account takes under 3 s and a password change under 4 s; on a hosted runner, whose processors are slower, under 5 s and 6 s; of two at once there, both under 15 s
+- 2026-12-24T06:47Z done
+
+## Result
+
+On main since 04:00Z. A new account takes 2.3 s on the lab PC (3.4 s on the test machines, where it took 5.9), a password change 3.1 s.

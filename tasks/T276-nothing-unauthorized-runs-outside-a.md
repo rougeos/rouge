@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T04:45Z
+updated: 2026-12-24T05:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -86,3 +86,4 @@ Lean: 1
   - At a start it takes 70 to 130 ms.
   - Not tried yet: x86_64, Nvidia's libraries, the stop at a real shut-down. The first and the last come with the full run, Nvidia with the test machine.
   - It waits for the owner's answer on the licence of the one rule file. Nothing is pushed before.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.

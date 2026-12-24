@@ -4,6 +4,7 @@
 
 mod activation;
 mod app_scale;
+mod apps;
 mod awake;
 mod backend;
 mod clients;
@@ -356,7 +357,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
                 tracing::warn!("dispatching clients: {e}");
             }
-            state.awake_left();
+            state.clients_left();
             Ok(PostAction::Continue)
         })
         .map_err(|e| e.to_string())?;
@@ -403,6 +404,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         state.test_fault = std::env::var("ROUGE_COMPOSITOR_TEST_FAULT").ok();
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PING_MS").ok().and_then(|v| v.parse().ok()) {
             state.ping_delay = std::time::Duration::from_millis(ms);
+        }
+        // How long an app may be opening before it takes long (apps.rs, LATE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LATE_MS").ok().and_then(|v| v.parse().ok()) {
+            state.apps.late = std::time::Duration::from_millis(ms);
         }
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TOOLKIT_MS").ok().and_then(|v| v.parse().ok()) {
             state.toolkits.slow = std::time::Duration::from_millis(ms);

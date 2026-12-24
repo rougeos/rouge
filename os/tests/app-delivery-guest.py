@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DL1 to DL4 (tasks T245, T701), the part that runs inside the machine, as root: an
+"""DL1 to DL5 (tasks T245, T701, T1240), the part that runs inside the machine, as root: an
 app of ours, on the framework as a shared Flatpak extension, from a signed
 source whose key is in the image only (os/docs/app-delivery.md).
 
@@ -8,10 +8,13 @@ source whose key is in the image only (os/docs/app-delivery.md).
     app-delivery-guest.py update USER            DL2; closes it
     app-delivery-guest.py repair USER            DL3
     app-delivery-guest.py folder USER            DL4
+    app-delivery-guest.py beside USER STEP       DL5, once for each step of
+                                                 os/tests/app-data-apart.py
 
 REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
 os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
-"evidence": text}. Nothing is written to the image: the folder of trusted keys
+"evidence": text}, and from `beside` also "close": where the close button of
+the app's window is, which is pressed from outside. Nothing is written to the image: the folder of trusted keys
 and the folder of our sources, both empty in it, are stood in for with bind
 mounts. The two keys are made here and end with the machine. The disk
 is mounted at /run/apprepo, writable, and what is written to it is thrown away.
@@ -40,7 +43,7 @@ UNIT = "rouge-flatpak-remotes.service"
 SCRIPT = "/usr/libexec/rouge/flatpak-remotes"
 SPAWN = "/run/apprepo/platform/usr/bin/flatpak-spawn"  # the stock Platform's (repo.bst)
 STATE, SERVED = f"{WORK}/state", f"{WORK}/served"
-checks, evidence = {}, []
+checks, evidence, more = {}, [], {}
 
 
 def sh(cmd, timeout=600, check=False):
@@ -326,6 +329,41 @@ def pictures(u):
     u(f"rm -f {own}/dl1.*")
 
 
+def interface(u):
+    """The step of the framework's interface that each app of ours needs, and
+    those that the framework serves (T1183), read as an installer does before
+    any download: from the source's list of contents. An app that declares the
+    framework and does not say was packaged before the word existed; none may
+    be in a source of ours when the service starts to refuse such a one."""
+    framework = json.load(open(f"{WORK}/framework.json"))
+
+    def said(ref):
+        """The metadata, by group."""
+        rc, out = u(f"flatpak remote-info --user --show-metadata {NAME} {ref}")
+        groups, group = {}, {}
+        for line in out.splitlines() if rc == 0 else []:
+            if line.startswith("["):
+                group = groups.setdefault(line.strip("[]"), {})
+            elif "=" in line:
+                k, _, v = line.partition("=")
+                group[k] = v
+        return groups
+    serves = said(framework["ref"]).get("Rouge Framework", {}).get("serves", "")
+    note("the framework serves, as its source says", serves)
+    m = re.fullmatch(r"(\d+)\.(\d+)-\1\.(\d+)", serves)
+    _, refs = u(f"flatpak remote-ls --user --app --columns=ref {NAME}")
+    needs = {}
+    for ref in refs.split():
+        ref = ref if ref.startswith("app/") else f"app/{ref}"
+        groups = said(ref)
+        if f"Extension {framework['extension']}" in groups:
+            needs[ref.split("/")[1]] = groups.get("Rouge Framework", {}).get("needs", "")
+    note("its apps need", needs)
+    checks["the source says which steps the framework serves"] = m is not None
+    checks["and that each app on it needs one of them"] = m is not None and APP in needs and all(
+        (n := re.fullmatch(r"(\d+)\.(\d+)", v)) and n[1] == m[1] and int(m[2]) <= int(n[2]) <= int(m[3]) for v in needs.values())
+
+
 def install(user):
     u = User(user)
     note("the unit's result at sign-in", u.settle())
@@ -335,6 +373,7 @@ def install(user):
     f = u.source("flathub")
     note("Flathub, beside it", f)
     checks["Flathub is there as before, with its own key"] = f.get("gpg-verify") == "true" and f["key_file"]
+    interface(u)
     t = time.time()
     rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {APP}", timeout=600)
     note(f"install (rc {rc}, {time.time() - t:.0f} s)", out)
@@ -575,6 +614,153 @@ def folder(user):
     u(f"flatpak kill {APP}; rm -rf {d}")
 
 
+FILES, TRIAL = "com.rougeos.Files", "org.example.FilesTrial"
+MARKER, OTHER_NAME = "SharedHomeMarker.txt", "SharedHomeRenamed.txt"
+# As the user: what the compositor's control socket answers to a request, and
+# the sha256 of the picture that follows it, if one does.
+ASK = """import hashlib, json, os, socket, sys
+rt = os.environ["XDG_RUNTIME_DIR"]
+n = sorted(x for x in os.listdir(rt) if x.startswith("wayland-") and x.endswith(".control"))[0]
+s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(os.path.join(rt, n))
+s.sendall(sys.argv[1].encode() + b"\\n")
+f = s.makefile("rb")
+r = json.loads(f.readline())
+if r.get("bytes"):
+    r["sha256"] = hashlib.sha256(f.read(r["bytes"])).hexdigest()
+print(json.dumps(r))
+"""
+
+
+def beside(user, step):
+    """Files under a trial's id beside the image's Files (T1238): one step.
+    `baseline` installs the trial from a repository that only this test has;
+    each other opens or closes one window, then os/tests/app-data-apart.py
+    reads what each app keeps. While an app's window is the only one of Files,
+    the marker in the person's folder is renamed and named back: its window
+    showed the name if its picture changes.
+
+    Nobody presses anything to open these windows, so one opens in front only
+    while no window has the keyboard, and else under the one that has it. The
+    session's first windows are closed for that; then the image's is in front,
+    and the trial's under it until the image's is closed."""
+    u = User(user)
+    home, report = f"{u.home}/user", f"/run/user/{pwd.getpwnam(user).pw_uid}/dl5.json"
+
+    def places(app):
+        """Where its windows are; None when the windows could not be read."""
+        seen = u.windows("x", "y", "width", "height")
+        return None if seen is None else [w[1:] for w in seen if w[0] == app]
+
+    def wait(ready, seconds=60):
+        """Whether `ready` held in that time. It is not asked again once it
+        held: the reader takes each step once."""
+        end = time.time() + seconds
+        while not ready():
+            if time.time() >= end:
+                return False
+            time.sleep(0.5)
+        return True
+
+    def picture(rect):
+        """The window's picture once it has come to rest."""
+        last = None
+        for _ in range(20):
+            _, out = u.direct("python3", "-c", ASK, json.dumps({"cmd": "picture", "rect": rect}))
+            try:
+                now = json.loads(out.splitlines()[-1]).get("sha256")
+            except (ValueError, IndexError):
+                now = None
+            if now and now == last:
+                return now
+            last = now
+            time.sleep(0.7)
+        note("no picture at rest", out)
+        return None
+
+    def shows_the_marker(app):
+        rect = places(app)[0]
+        at_first = picture(rect)
+        u(f"mv {home}/{MARKER} {home}/{OTHER_NAME}")
+        changed = wait(lambda: picture(rect) not in (None, at_first), 15)
+        u(f"mv {home}/{OTHER_NAME} {home}/{MARKER}")
+        note(f"{app}, the marker named back: the picture is the first again (recorded)", wait(lambda: picture(rect) == at_first, 15))
+        return at_first is not None and changed
+
+    def is_open(app):
+        """One window, and where its close button is: the framework's place
+        for it (kit/packages/components/src/windowFrame.tsx, lightStart)."""
+        if not wait(lambda: len(places(app) or []) == 1):
+            note(f"{app} opened no window", u("journalctl --user -o cat --no-pager -n 200 | grep -v -e '^run-p' -e 'Started .systemd-run' | tail -n 25")[1])
+            return False
+        place = places(app)
+        if place:
+            more["close"] = [place[0][0] + 24, place[0][1] + 24]
+        return bool(place)
+
+    def open_image():
+        """The call that its desktop entry stands for (DBusActivatable), by a
+        caller that stays for the answer: `gio launch` ends as it has sent it,
+        and the framework refuses a caller whose process it cannot read."""
+        rc, out = u(f"busctl --user --timeout=25 call {FILES} /{FILES.replace('.', '/')} org.freedesktop.Application Activate 'a{{sv}}' 0")
+        note(f"the launch of the image's (rc {rc})", out)
+
+    def open_trial():
+        return u.background(f"app-delivery-{step}", f"exec flatpak run --user {TRIAL}")
+
+    def reads():
+        """The reader's word for this step, once what the window left is saved
+        (its size, too, a moment after it opened: the next step's reading
+        would take that for the other app's doing)."""
+        time.sleep(3)
+        said = []
+
+        def holds():
+            rc, out = u(f"python3 -I /run/apprepo/app-data-apart.py {step} {report}")
+            said[:] = [out]
+            return rc == 0
+        ok = wait(holds, 20)
+        note(f"the reader, at {step}", said[0])
+        return ok
+
+    if step == "baseline":
+        u(f"flatpak kill {APP}; printf generated > {home}/{MARKER}")
+        note("published for this test, signed with both keys", publish("/run/apprepo/tests", "a", "b"))
+        interface(u)
+        rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {TRIAL}", timeout=600)
+        checks["the trial is installed beside the image's Files"] = rc == 0 and os.path.isdir("/usr/lib/rouge/apps/files")
+        note("installed", out + "\n" + u("flatpak list --user --columns=ref,active")[1])
+        _, out = u(f"flatpak run --user --command=sh {TRIAL} -c 'read -r l < {home}/{MARKER}; echo \"read=$l\"; echo \"data=$XDG_DATA_HOME\"' 2>&1")
+        note("the person's folder and the data folder, from the trial's sandbox", out)
+        checks["the trial reaches the person's folder"] = "read=generated" in out.splitlines()
+        u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
+        checks["no window is left that could cover theirs"] = wait(lambda: u.windows() == [], 20)
+        checks["neither has a window or a saved one"] = places(FILES) == places(TRIAL) == [] and reads()
+        return
+    app = TRIAL if step.endswith("trial") else FILES
+    who = "the trial's" if app == TRIAL else "the image's"
+    if step == "reopen-trial":
+        u(f"flatpak kill {TRIAL}; systemctl --user restart app-{FILES}.service")
+        checks["both were ended, and neither opens a window by itself"] = (
+            u.direct("systemctl", "--user", "is-active", f"app-{FILES}.service")[0] == 0
+            and not wait(lambda: places(FILES) or places(TRIAL), 5) and places(FILES) == places(TRIAL) == [])
+    if step.startswith("close"):
+        checks[f"{who} window closes at its button"] = wait(lambda: places(app) == [], 20)
+    else:
+        (open_trial if app == TRIAL else open_image)()
+        opens = f"{who} window opens" + (" again" if step.startswith("reopen") else "")
+        checks[opens] = is_open(app)
+        if not checks[opens]:
+            return
+    checks[f"{step}: only {who} own data has changed, by that window"] = reads()
+    # The one app whose window is alone now.
+    alone = {"image": FILES, "close-image": TRIAL}.get(step)
+    if alone:
+        checks[f"{'the trial' if alone == TRIAL else 'the image'}'s window shows the person's folder"] = is_open(alone) and shows_the_marker(alone)
+    if step == "reopen-image":
+        note("windows", u.windows("x", "y", "width", "height", "focused"))
+        u(f"flatpak kill {TRIAL}; rm -f {home}/{MARKER} {report}")
+
+
 def processes():
     """The command line of every process, as a list of its words."""
     for p in os.listdir("/proc"):
@@ -595,9 +781,9 @@ def document(words):
 if __name__ == "__main__":
     t0 = time.time()
     try:
-        {"setup": setup, "install": install, "update": update, "repair": repair, "folder": folder}[sys.argv[1]](*sys.argv[2:])
+        {"setup": setup, "install": install, "update": update, "repair": repair, "folder": folder, "beside": beside}[sys.argv[1]](*sys.argv[2:])
     except Exception as e:  # noqa: BLE001
         checks[f"{sys.argv[1]} ran to its end"] = False
         note("stopped", f"{type(e).__name__}: {e}")
     evidence.append(f"({sys.argv[1]}: {time.time() - t0:.0f} s)")
-    print(json.dumps({"checks": checks, "evidence": "\n".join(evidence)}))
+    print(json.dumps({"checks": checks, "evidence": "\n".join(evidence), **more}))
