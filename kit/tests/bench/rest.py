@@ -29,7 +29,7 @@ import argparse, collections, json, os, re, statistics, subprocess, sys, tempfil
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "lib")]
 import kitapp  # noqa: E402
-from kitapp import App, RESULTS, pointer, window_rect  # noqa: E402
+from kitapp import App, RESULTS, centre, pointer, window_rect  # noqa: E402
 from memory import APPS, REPO, smaps, start  # noqa: E402
 
 FOLDER = APPS["tasks"][0]
@@ -130,11 +130,15 @@ class Alone:
         time.sleep(1)
 
     def use(self):
+        # With the pointer: the backend knows a person by the input at a window, which an inspect request is
+        # not, and a table's row takes no other press.
         ids = USES.get(self.name, [])
-        for id, following in zip(ids, [*ids[1:], None]):
-            self.app.inspect.act(id)
-            time.sleep(0.05 if id == following else BETWEEN_S)
-        # The backend knows a person by the input at a window, which an inspect request is not.
+        for id, before in zip(ids, [None, *ids]):
+            if id != before:
+                time.sleep(BETWEEN_S)
+                pointer("move", *map(round, centre(self.app, id)))
+            pointer("click")
+        time.sleep(BETWEEN_S)
         if at := window_rect(self.app.p.pid):
             for step in (0, 10):
                 pointer("move", at["x"] + at["width"] // 2 + step, at["y"] + at["height"] // 2)
