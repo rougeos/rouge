@@ -1655,21 +1655,28 @@ struct Programs {
 #[derive(Clone, Copy)]
 struct Step {
     program: ffi::types::GLuint,
-    from: ffi::types::GLint,
+    size: ffi::types::GLint,
+    matrix: ffi::types::GLint,
+    tex_matrix: ffi::types::GLint,
     off: ffi::types::GLint,
     sat: ffi::types::GLint,
 }
 
-/// The quad a step draws, as a strip, and `from`, the part of the source it shows: its corner
-/// and size in the source's texture coordinates.
+/// The quad a step draws, as a strip. `VERTEX` places it over the whole target (`size` pixels,
+/// `matrix` to clip space) and `tex_matrix` takes a pixel there to the source's texture
+/// coordinates: in pixels first, as the library's own drawing does, so that the rounding, and
+/// with it the picture, is the same to the pixel.
 const QUAD: [f32; 8] = [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0];
 const VERTEX: &str = r#"#version 100
 attribute vec2 vert;
-uniform vec4 from;
+uniform vec2 size;
+uniform mat3 matrix;
+uniform mat3 tex_matrix;
 varying vec2 v_coords;
 void main() {
-    v_coords = from.xy + vert * from.zw;
-    gl_Position = vec4(vert * 2.0 - 1.0, 0.0, 1.0);
+    vec3 px = vec3(vert * size, 1.0);
+    v_coords = (tex_matrix * px).xy;
+    gl_Position = vec4(matrix * px, 1.0);
 }
 "#;
 
@@ -1701,7 +1708,7 @@ fn step(gl: &ffi::Gles2, body: &str) -> Result<Step, String> {
         gl.Uniform1i(at(c"tex"), 0);
         gl.Uniform1f(at(c"alpha"), 1.0);
         gl.UseProgram(0);
-        Ok(Step { program, from: at(c"from"), off: at(c"off"), sat: at(c"sat") })
+        Ok(Step { program, size: at(c"size"), matrix: at(c"matrix"), tex_matrix: at(c"tex_matrix"), off: at(c"off"), sat: at(c"sat") })
     }
 }
 
@@ -1974,16 +1981,20 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                 }
                 gl.Viewport(0, 0, d.dst.size().w, d.dst.size().h);
                 gl.UseProgram(d.step.program);
-                // The part shown, in the texture's coordinates, rounded as the library's own
-                // drawing rounds it: the picture is the same to the pixel.
+                let (w, h) = (d.dst.size().w as f32, d.dst.size().h as f32);
+                // Columns: pixels to clip space, and pixels to the part of the source shown.
+                let matrix = [2.0 / w, 0.0, 0.0, 0.0, 2.0 / h, 0.0, -1.0, -1.0, 1.0];
                 let tex = d.src.size();
-                let part = |loc: f64, size: f64, tex: i32, dst: i32| {
+                let axis = |loc: f64, size: f64, tex: i32, dst: i32| {
                     let one = (1.0 / f64::from(tex)) as f32;
-                    (one * loc as f32, one * (size / f64::from(dst)) as f32 * dst as f32)
+                    (one * (size / f64::from(dst)) as f32, one * loc as f32)
                 };
-                let (x, w) = part(d.from.loc.x, d.from.size.w, tex.w, d.dst.size().w);
-                let (y, h) = part(d.from.loc.y, d.from.size.h, tex.h, d.dst.size().h);
-                gl.Uniform4f(d.step.from, x, y, w, h);
+                let (sx, x) = axis(d.from.loc.x, d.from.size.w, tex.w, d.dst.size().w);
+                let (sy, y) = axis(d.from.loc.y, d.from.size.h, tex.h, d.dst.size().h);
+                let tex_matrix = [sx, 0.0, 0.0, 0.0, sy, 0.0, x, y, 1.0];
+                gl.Uniform2f(d.step.size, w, h);
+                gl.UniformMatrix3fv(d.step.matrix, 1, ffi::FALSE, matrix.as_ptr());
+                gl.UniformMatrix3fv(d.step.tex_matrix, 1, ffi::FALSE, tex_matrix.as_ptr());
                 gl.Uniform2f(d.step.off, d.off[0], d.off[1]);
                 gl.Uniform1f(d.step.sat, SATURATION);
                 gl.BindTexture(ffi::TEXTURE_2D, d.src.tex_id());
