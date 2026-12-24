@@ -4024,6 +4024,8 @@ def windows_come_back(renderer, target, work):
         begin()
         end(kill=True)
         begin(write=400)
+        # (The mark of the start itself has gone.)
+        wait_for(lambda: not marks()[0], 5)
         say("open")
         r = comes(([FILM], [])), marks()
         film = starts(FILM)
