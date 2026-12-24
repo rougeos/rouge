@@ -1,0 +1,36 @@
+[Unit]
+Description=A new boot bundle on the EFI partition before the update's last step
+Documentation=file:///usr/libexec/rouge/esp-pieces
+# Active from start-up to shutdown: its stop is the write (the contract is the
+# header of the program, task T261).
+# Stop order is the reverse of start order: ordered after bootc's finalize,
+# this unit stops first, so the staged image's bundle is on the partition
+# before its boot entry is. After the machine area, where the record is, so
+# that it is still mounted at the stop.
+After=local-fs.target boot.mount rouge-machine-area.service bootc-finalize-staged.service
+# Another deployment's tree is mounted from /sysroot at shutdown.
+RequiresMountsFor=/sysroot
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStop=/usr/libexec/rouge/esp-pieces shutdown
+TimeoutStopSec=2min
+StandardOutput=journal+console
+StandardError=journal+console
+# Root, with no more taken from it than this: the program mounts the EFI
+# partition and another deployment's tree and writes /run/composefs
+# (os/docs/service.md, "The system unit").
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

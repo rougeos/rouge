@@ -157,47 +157,57 @@ The TEST/dev image proves the hook with integrity test MS2: a test keeper put at
 
 ## Boot pieces on the EFI partition
 
-Some machine families run a chain of their own before our systemd-boot, and that chain reads files at fixed paths on the EFI partition: on Apple Silicon, `/m1n1/boot.bin`, which carries the device trees of the kernel. You declare such files in your image; our tool, `/usr/libexec/rouge/esp-pieces` (its source, `os/files/bootc/rouge-esp-pieces`, starts with its contract), copies them and keeps them in step with the image that starts. Nothing of yours is run to do it, at any moment: your manifest and your pieces are data, checked before anything is written.
+Some machine families run a chain of their own before our systemd-boot: a loader, the device trees and U-Boot in one file, **the bundle**, read from the EFI partition. A **selector** of yours at a fixed place, which updates never touch, starts one of the bundles of a folder. You declare the bundle and the folder in your image; our tool, `/usr/libexec/rouge/esp-pieces` (its source, `os/files/bootc/rouge-esp-pieces`, starts with its contract), brings a newer bundle there at an update, has it tried once, and confirms it or gives it up. Nothing of yours is run to do it: your manifest and your bundle are data, checked before anything is written.
 
-**The manifest**, `/usr/lib/rouge/variants/<name>/esp/manifest.toml`, beside the pieces' files:
+**Listing the element.** The tool and its two units are the element `rouge/esp-pieces.bst`, in no generic image. A variant that declares a bundle lists it in its `depends`.
+
+**The manifest**, `/usr/lib/rouge/variants/<name>/esp/manifest.toml`, beside the bundle's file:
 
 ```toml
 format = 1
 
 [[piece]]
-path = "m1n1/boot.bin"          # where on the EFI partition
-class = "image"                 # built with the image, kept in step with it
-file = "boot.bin"               # in esp/, beside this manifest
+class = "bundle"                 # at most one
+folder = "m1n1"                  # on the EFI partition: yours to name
+file = "bundle.bin"              # in esp/, beside this manifest
 size = 14680064
 sha256 = "<64 lowercase hex digits>"
 
 [[piece]]
-path = "vendorfw/firmware.cpio" # the machine's own
-class = "machine"
+class = "machine"                # the machine's own: never written
+path = "vendorfw/firmware.cpio"
 ```
 
-**The two classes.** An `image` piece is built with the image, deterministically, and changes with it: our tool writes it. A `machine` piece belongs to the machine (made by your installer from that machine's own firmware, for example): our tool never writes, moves or removes it, and only logs whether it is there.
+**The rules**, checked by `os/tools/variant-check` (paths), by sealing (`seal-image` runs `esp-pieces check`; the bundle's hash goes into the seal summary as an `esp_piece=` line), and again by the tool on the machine:
 
-**The rules**, checked by `os/tools/variant-check` (paths), by sealing (`seal-image` runs `esp-pieces check`; each piece's hash goes into the seal summary as `esp_piece=` lines), and again by the tool on the machine before each write:
+- At most 16 pieces, one `bundle` among them; the manifest at most 64 KiB; the bundle at most **32 MiB**.
+- A `folder` is relative, 1 to 3 parts of `[A-Za-z0-9._-]` (no part starting with a dot), never under `EFI/BOOT`, `EFI/systemd`, `EFI/Linux` or `loader` (compared without case, as FAT does). A `machine` piece's `path` has 2 to 4 such parts.
+- A `file` is under `esp/`, with no link anywhere on the way; its size and sha256 must be the manifest's. Unknown keys are refused.
 
-- At most 16 pieces; the manifest at most 64 KiB; the `image` pieces at most **32 MiB together**.
-- A path on the partition is relative, 2 to 4 parts of `[A-Za-z0-9._-]` (no part starting with a dot), never ending in `.new`, never under `EFI/BOOT`, `EFI/systemd`, `EFI/Linux` or `loader` (compared without case, as FAT does). One piece per folder: a piece lives in a folder of its own.
-- A `file` is under `esp/`, with no link anywhere on the way; its size and sha256 must be the manifest's.
-- Unknown keys are refused, and a `machine` piece has only `path` and `class`.
+### The interface between the selector and us
 
-**When the pieces are written.** The pieces on the partition are those of the image that starts next, or, between a write and the restart, of a newer one:
+These are rules between your selector and our tool.
 
-- At shutdown, before bootc's own last step of an update: if an update is staged, its pieces are written first; if that write fails, the update is held back for this restart (bootc's "download only" state), and the machine starts its current image again, on its current pieces. With nothing staged, the pieces of the entry that will start are written (this covers `bootc rollback`).
-- At start: if the running image is the one that will start next and the partition does not hold its pieces, they are written. This puts the right pieces back after a power cut or after the machine went back to the previous image by itself.
-- A piece whose hash is already on the partition is not written again.
+- **Files.** In the folder: `boot-<seq>-<first 16 hex digits of the content's SHA-256>.bin`, one for each bundle, and an empty `pending-<seq>` for one being tried. `<seq>` is decimal, 1 to 2^32-1, without leading zeros. Files are only created and deleted, never rewritten or renamed. We touch no other name in the folder.
+- **The choice.** The selector goes through the valid names from the highest `<seq>` down and starts the first that passes both: (a) it has no pending marker while the machine's error count is 1 or more, and (b) its content fits its name.
+- **What it tells us**, in the device tree's `/chosen`: `rouge,stage2-seq`, one big-endian 32-bit cell with the number of the bundle it started; `rouge,stage2-skipped`, a row of big-endian 32-bit cells, one for each number skipped by rule (a), highest first, the property missing or empty when none was. A bundle whose content does not fit its name (a torn write) is not listed, so it never counts as a failed try.
+- **The error count** is back at 0 after a good start of the bundle it fell back to, so a bundle written again is really tried.
 
-**Your promise: the pieces of image N start the kernel of image N-1.** There is a moment, after the write at shutdown and before the update's last step, when a power cut leaves the new pieces in front of the old image; and when a new image fails and the machine goes back, it goes back on the new pieces until the start check puts the old ones back. So your device trees and loader must start the previous kernel too: changes to device trees that only add, and a start of kernel N-1 with piece N on real hardware before you publish. If you break the promise, a machine can stop before any of our code runs, where nothing of ours can bring it back; a person at the machine must then start it another way. Nothing in this design can catch that; your check before publishing is the only one.
+Without `rouge,stage2-seq` the tool writes and deletes nothing.
 
-**The first-entry rule.** The piece must be the first entry of its folder on the partition, and nothing else may be in that folder. On FAT, a replacement is not atomic; with the piece first in its folder and the partition written synchronously, a power cut during a write leaves the old or the new piece whole (cut trials, T261), and a check of the partition at start does not cut it short. So your installer makes the folder, and the piece first in it; if the folder is missing or empty, our tool makes the folder, then the piece. If something else comes first, the tool writes nothing and says so.
+### What happens
 
-**Room on the partition.** The tool checks the free space before it writes and, if it is short, says what may be removed. Count, for a partition of your machines: two UKIs (ours are about 110 MB each on aarch64), a third while an update is staged, your `image` pieces twice (the piece and its `.new` during a write), your `machine` pieces, systemd-boot, and the room for one more UKI that a power cut while an update is staged can leave behind. On a 500 MiB partition with a 14 MiB piece and 40 MiB of machine firmware that is about 395 MiB before that last UKI: too tight. Ours is 1 GiB.
+- **An update.** At shutdown, before bootc's own last step, the staged image's bundle is written as a new, pending one. If that fails (no room, for one), the update is held back for this restart and the machine starts its current image again; `rouge-update status` says why. A bundle already on the partition, or given up, is not written again, and the update goes on.
+- **A good start** is systemd's `boot-complete.target`, with `multi-user.target` reached: then the bundle that started is confirmed (its marker deleted). What must hold for a start to be good puts itself before that target. Today nothing does, so nothing of the screen, the sign-in or any device is checked: **a bundle that leaves the display dead is confirmed.**
+- **A failed try.** A skipped bundle is written once more under a new number. Skipped again, it is given up: deleted, never written again, said in the journal and in `rouge-update status`. A power cut during a first try counts as a try.
+- **A rollback** of the image writes nothing at shutdown: the old image first starts on the newer bundle. Once it runs, the newer bundle is deleted so that the selector takes the old one again (or the old image's is written as a new, pending one, if it is gone).
+- **The bundle before** stays on the partition until a newer one than the confirmed one is written.
+- **Room.** While a bundle is tried again the partition holds three. Before anything is deleted or written, the tool reckons whether the new one fits beside what stays, with 2 MiB to spare; if not, nothing is changed. Count, for a partition of your machines: two UKIs (ours are about 110 MB each on aarch64), a third while an update is staged, three bundles, your `machine` pieces, your selector, systemd-boot, and one more UKI that a power cut while an update is staged can leave behind. On a 500 MiB partition that is too tight. Ours is 1 GiB.
+- **Without the machine area** (where the tool's record of tries is), bundles are written and confirmed, and a skipped one is left as it is. A factory reset forgets what was given up: two more tries.
 
-**Not covered.** Files that a check of the partition recovers (`FSCK*.REC`) and a UKI that a power cut leaves behind are not cleaned by this tool. A deleted entry before the piece in its folder cannot be seen by the first-entry check. Pieces outside the signed UKI are not covered by Secure Boot or measured by our chain: what starts them is your loader's business. Writing the pieces at installation, and the first use on a Mac, are not built yet.
+**Your promise: the bundle of image N starts the kernel of image N-1.** The new bundle is written before the update's last step, and after a rollback the old image starts once on the newer bundle. So changes to device trees only add, and a start of kernel N-1 with bundle N on real hardware comes before you publish. If you break the promise, a machine can stop before any of our code runs.
+
+**Not covered.** `FSCK*.REC` files and a UKI that a power cut leaves behind are not cleaned by this tool. Bundles outside the signed UKI are not covered by Secure Boot or measured by our chain: what starts them is your selector's business. A machine whose running image declares no bundle gets the new one at its first start of an image that does. Writing the selector and the first bundle at installation is not built.
 
 ## The check: `os/tools/variant-check`
 
@@ -276,5 +286,5 @@ Not in CI: starting it. The hosted arm64 runners have no KVM, and a start of our
 - Builds on push, and the variant in every run on `main`.
 - Publishing a variant image (no image is published to a registry yet).
 - A replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
-- Boot pieces at installation (`machine` pieces, and the first write of the `image` pieces by the installer): the seam above covers updates, rollbacks and starts.
+- Boot pieces at installation (the selector, `machine` pieces and the first bundle): the seam above covers updates, rollbacks and starts.
 - The Nvidia image in this form (it is still `oci/nvidia/`, an image element of its own, which works because Nvidia adds and replaces nothing).

@@ -18,8 +18,9 @@
 #      person can take, a later version published, and the updater's own
 #      rollback noticed; then (B7, stage B) versions in order: an older
 #      version is never taken, a later one is;
-#   E  a hardware variant's boot pieces on the EFI partition (T261,
-#      os/tests/esp-pieces.py): the write protocol under power cuts.
+#   E  a hardware variant's boot bundle on the EFI partition (T261,
+#      os/tests/esp-pieces.py): tried, confirmed or given up through updates
+#      and rollbacks, then its writing under power cuts.
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 #
@@ -149,7 +150,9 @@ jobs:
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test two\n' | tee out/variant-two.txt
           variants=(a ours two)
         elif [ "$PART" = E ]; then
-          variants=(a)
+          python3 os/tests/esp-pieces.py images /var/tmp/oci/a /var/tmp/oci | tee out/variant-esp.txt
+          rm -rf /var/tmp/oci/a
+          variants=(pa pb pc)
         else
           # Images that do not boot (F tests). hang: the new image's init
           # never returns, so the machine never answers (needs the power cut);
@@ -181,7 +184,9 @@ jobs:
           echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         }
         k="$RUNNER_TEMP/keys"
-        seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a "$([ "$PART" = MS ] && echo 1.20000101.1)"
+        if [ "$PART" != E ]; then
+          seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a "$([ "$PART" = MS ] && echo 1.20000101.1)"
+        fi
         if [ "$PART" = MS ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours 1.20000101.2
           seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel 1.20000101.3
@@ -192,7 +197,8 @@ jobs:
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
         elif [ "$PART" = E ]; then
-          :
+          for t in pa pb pc; do seal localhost/rouge-test:unsigned-$t localhost/rouge-test:$t "$k" $t; done
+          grep -h esp_piece out/seal-p*/seal-summary.txt
         else
           seal localhost/rouge-test:unsigned-hang localhost/rouge-test:hang "$k" hang
           seal localhost/rouge-test:unsigned-noroot localhost/rouge-test:noroot "$k" noroot
@@ -207,12 +213,13 @@ jobs:
         # signed in (F, R) goes through rouge-update's room; bootc alone was
         # refused here (run 50485232792, and R1 checks it still is). The
         # file is sparse.
-        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:a out/a.raw 16G 1G > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
+        first=a; [ "$PART" = E ] && first=pa
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:$first out/a.raw 16G 1G > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
         sudo chown "$(id -u)" out/a.raw
         # skopeo compresses the layers with gzip on the way into the layout,
         # as it does when pushing to a registry.
         sudo mkdir -p /var/tmp/registry
-        for t in a ours kernel hang noroot two; do
+        for t in a ours kernel hang noroot two pa pb pc; do
           sudo podman image exists localhost/rouge-test:$t || continue
           sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
         done
@@ -259,7 +266,7 @@ jobs:
       run: |
         if [ "$PART" = E ]; then
           sudo env PATH="$PATH" python3 os/tests/esp-pieces.py --disk out/a.raw --keys "$RUNNER_TEMP/keys" \
-            --out out/results --cuts 5 2>&1 | tee out/esp-pieces.log && rc=0 || rc=$?
+            --layout /var/tmp/registry --out out/results --cuts 5 2>&1 | tee out/esp-pieces.log && rc=0 || rc=$?
           cat out/results/results.md >> "$GITHUB_STEP_SUMMARY" || true
           exit "$rc"
         fi
@@ -341,14 +348,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7 C-cuts"
+        want="S-ABCA S-ABCA-same-manifest S-ABA I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7 E-bundle C-cuts"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-*) p=F;; M-*|S-*|R*) p=MS;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*) p=E;; *) p=;; esac
+            case "$t" in F-*) p=F;; M-*|S-*|R*) p=MS;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked

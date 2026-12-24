@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Unit tests of os/files/bootc/rouge-esp-pieces (task T261): the manifest's
 rules, the paths a piece may take, the reading of a variant's files as data
-that may be wrong, the choice of the entry that starts next, and the write
-protocol's steps on an ordinary folder (the power cuts are tested in a VM:
-os/tests/esp-pieces.py).
+that may be wrong, the choice of the entry that starts next, and the bundles'
+folder on an ordinary folder: what is written, confirmed, tried again and
+given up, and a cut before every step that changes it (real power cuts, on
+FAT, are tested in a VM: os/tests/esp-pieces.py).
 
     python3 -I os/tests/test_esp_pieces.py
 """
+import contextlib
 import hashlib
 import importlib.machinery
 import importlib.util
+import io
+import json
 import os
 import tempfile
 import unittest
@@ -23,8 +27,15 @@ _loader.exec_module(E)
 V1, V2, V3 = "a" * 128, "b" * 128, "c" * 128
 
 
-def image_piece(path="m1n1/boot.bin", file="boot.bin", data=b"piece"):
-    return {"path": path, "class": "image", "file": file, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+def bundle_piece(folder="m1n1", file="bundle.bin", data=b"piece"):
+    return {"class": "bundle", "folder": folder, "file": file, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def h16(data):
+    return hashlib.sha256(data).hexdigest()[:16]
+
+
+MACHINE = {"path": "vendorfw/firmware.cpio", "class": "machine"}
 
 
 class Paths(unittest.TestCase):
@@ -34,7 +45,7 @@ class Paths(unittest.TestCase):
 
     def test_bad(self):
         for p in ("boot.bin", "/m1n1/boot.bin", "m1n1//boot.bin", "m1n1/../boot.bin", "m1n1/.hidden", "../x/y",
-                  "a/b/c/d/e", "m1n1/boot.bin.new", "m1n1/BOOT.BIN.NEW", "EFI/BOOT/BOOTAA64.EFI", "efi/boot/x",
+                  "a/b/c/d/e", "EFI/BOOT/BOOTAA64.EFI", "efi/boot/x",
                   "EFI/systemd/x", "EFI/Linux/bootc/x.efi", "efi/linux/x", "loader/entries/x.conf", "LOADER/x",
                   "m1n1/boot bin", "m1n1/bööt", "m1n1/", "", "m1n1\\x/y", None, 5, "a/" + "b" * 65):
             self.assertNotEqual(E.esp_path_errors(p), [], repr(p))
@@ -46,43 +57,39 @@ class Paths(unittest.TestCase):
             self.assertNotEqual(E.tree_path_errors(p), [], p)
 
 
+    def test_folders(self):
+        for p in ("m1n1", "a/b/c", "EFI/vendor"):
+            self.assertEqual(E.folder_errors(p), [], p)
+        for p in ("", "/m1n1", "m1n1/", "a/b/c/d", "../x", ".x", "EFI/BOOT", "efi/linux/x", "loader", "Loader/x", None):
+            self.assertNotEqual(E.folder_errors(p), [], repr(p))
+
+
 class Manifest(unittest.TestCase):
     def good(self, *pieces):
-        return {"format": 1, "piece": list(pieces) or [image_piece()]}
+        return {"format": 1, "piece": list(pieces) or [bundle_piece()]}
 
     def test_good(self):
         self.assertEqual(E.manifest_errors(self.good()), [])
-        self.assertEqual(E.manifest_errors(self.good(image_piece(), {"path": "vendorfw/firmware.cpio", "class": "machine"})), [])
+        self.assertEqual(E.manifest_errors(self.good(bundle_piece(), MACHINE)), [])
 
     def test_format_and_keys(self):
-        self.assertTrue(E.manifest_errors({"format": 2, "piece": [image_piece()]}))
-        self.assertTrue(E.manifest_errors({"piece": [image_piece()]}))
-        self.assertTrue(E.manifest_errors({"format": 1, "piece": [image_piece()], "run": "sh"}))
+        self.assertTrue(E.manifest_errors({"format": 2, "piece": [bundle_piece()]}))
+        self.assertTrue(E.manifest_errors({"piece": [bundle_piece()]}))
+        self.assertTrue(E.manifest_errors({"format": 1, "piece": [bundle_piece()], "run": "sh"}))
         self.assertTrue(E.manifest_errors({"format": 1, "piece": []}))
-        self.assertTrue(E.manifest_errors({"format": 1, "piece": [image_piece(path=f"d{i}/x") for i in range(17)]}))
-        p = image_piece()
-        p["exec"] = "x"
-        self.assertTrue(E.manifest_errors(self.good(p)))
-        self.assertTrue(E.manifest_errors(self.good({"path": "vendorfw/x", "class": "machine", "file": "x"})))
-        self.assertTrue(E.manifest_errors(self.good({"path": "vendorfw/x", "class": "other"})))
+        self.assertTrue(E.manifest_errors({"format": 1, "piece": [MACHINE] * 17}))
+        self.assertTrue(E.manifest_errors(self.good(dict(bundle_piece(), exec="x"))))
+        self.assertTrue(E.manifest_errors(self.good(dict(MACHINE, file="x"))))
+        for cls in ("image", "other"):
+            self.assertTrue(E.manifest_errors(self.good(dict(MACHINE, **{"class": cls}))), cls)
+        self.assertTrue(E.manifest_errors(self.good(bundle_piece(), bundle_piece("m1n2"))))
+        self.assertTrue(E.manifest_errors(self.good(bundle_piece("loader"))))
 
-    def test_sizes(self):
-        p = image_piece()
-        for bad in (0, -1, E.IMAGE_BYTES_MAX + 1, True, "5"):
-            q = dict(p, size=bad)
-            self.assertTrue(E.manifest_errors(self.good(q)), bad)
-        big = [dict(image_piece(path=f"d{i}/x"), size=E.IMAGE_BYTES_MAX // 2 + 1) for i in range(2)]
-        self.assertTrue(any("together" in e for e in E.manifest_errors(self.good(*big))))
-
-    def test_hash(self):
+    def test_sizes_and_hash(self):
+        for bad in (0, -1, E.BUNDLE_MAX + 1, True, "5"):
+            self.assertTrue(E.manifest_errors(self.good(dict(bundle_piece(), size=bad))), bad)
         for bad in ("A" * 64, "a" * 63, "g" * 64, 5):
-            self.assertTrue(E.manifest_errors(self.good(dict(image_piece(), sha256=bad))))
-
-    def test_one_piece_per_folder(self):
-        self.assertTrue(E.manifest_errors(self.good(image_piece("m1n1/a"), image_piece("m1n1/b"))))
-        self.assertTrue(E.manifest_errors(self.good(image_piece("m1n1/a"), image_piece("M1N1/b"))))
-        self.assertTrue(E.manifest_errors(self.good(image_piece("m1n1/a"), image_piece("m1n1/sub/b"))))
-        self.assertEqual(E.manifest_errors(self.good(image_piece("m1n1/a"), image_piece("m1n2/b"))), [])
+            self.assertTrue(E.manifest_errors(self.good(dict(bundle_piece(), sha256=bad))), bad)
 
 
 class Load(unittest.TestCase):
@@ -95,8 +102,8 @@ class Load(unittest.TestCase):
             with open(os.path.join(d, n), "wb") as f:
                 f.write(data)
 
-    def manifest(self, data=b"piece", path="m1n1/boot.bin", file="boot.bin"):
-        return (f'format = 1\n[[piece]]\npath = "{path}"\nclass = "image"\nfile = "{file}"\n'
+    def manifest(self, data=b"piece", file="boot.bin"):
+        return (f'format = 1\n[[piece]]\nclass = "bundle"\nfolder = "m1n1"\nfile = "{file}"\n'
                 f'size = {len(data)}\nsha256 = "{hashlib.sha256(data).hexdigest()}"\n'
                 '[[piece]]\npath = "vendorfw/firmware.cpio"\nclass = "machine"\n')
 
@@ -111,7 +118,7 @@ class Load(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             self.esp(t, self.manifest(), {"boot.bin": b"piece"})
             got = self.load(t)
-            self.assertEqual([(p["class"], d) for p, d in got], [("image", b"piece"), ("machine", None)])
+            self.assertEqual([(p["class"], d) for p, d in got], [("bundle", b"piece"), ("machine", None)])
 
     def test_wrong_content(self):
         for files in ({"boot.bin": b"piecf"}, {"boot.bin": b"piece!"}, {"boot.bin": b"piec"}, {}):
@@ -209,77 +216,415 @@ class NextEntry(unittest.TestCase):
             E.choose_next({"a.conf": (V1, "k"), "b.conf": (V2, "k")}, "", None, None)
 
 
-class Put(unittest.TestCase):
-    """The protocol's steps on an ordinary folder (no FAT, no power cut)."""
+class Cut(BaseException):
+    pass
 
-    def put(self, mnt, data, path="m1n1/boot.bin"):
-        E.put(mnt, path, data, hashlib.sha256(data).hexdigest())
 
-    def read(self, p):
-        with open(p, "rb") as f:
-            return f.read()
+class Folder(unittest.TestCase):
+    """The bundles' folder, on an ordinary folder."""
 
-    def test_new_folder_and_replace(self):
-        with tempfile.TemporaryDirectory() as t:
-            self.put(t, b"A" * 1000)
-            self.assertEqual(self.read(t + "/m1n1/boot.bin"), b"A" * 1000)
-            self.assertEqual(os.listdir(t + "/m1n1"), ["boot.bin"])
-            self.put(t, b"B" * 10)
-            self.assertEqual(self.read(t + "/m1n1/boot.bin"), b"B" * 10)
-            self.assertEqual(os.listdir(t + "/m1n1"), ["boot.bin"])
+    A, B, C = b"A" * 5000, b"B" * 6000, b"C" * 7000
 
-    def test_leftover_new_removed(self):
-        with tempfile.TemporaryDirectory() as t:
-            self.put(t, b"A")
-            with open(t + "/m1n1/boot.bin.new", "wb") as f:
-                f.write(b"torn")
-            self.put(t, b"B")
-            self.assertEqual(sorted(os.listdir(t + "/m1n1")), ["boot.bin"])
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name + "/m1n1"
+        os.mkdir(self.dir)
+        self.dfd = os.open(self.dir, os.O_RDONLY | os.O_DIRECTORY)
+        self.saved = {n: getattr(E, n) for n in ("AREA", "RECORD_DIR", "free_bytes", "say")}
+        E.AREA, E.RECORD_DIR = "/", self.tmp.name + "/record"
+        E.say = lambda msg, level=6: None
+        with open(self.dir + "/selector.bin", "wb") as f:
+            f.write(b"not ours")
 
-    def test_not_first_is_refused(self):
-        with tempfile.TemporaryDirectory() as t:
-            os.makedirs(t + "/m1n1")
-            with open(t + "/m1n1/other", "wb") as f:
+    def tearDown(self):
+        for n, v in self.saved.items():
+            setattr(E, n, v)
+        os.close(self.dfd)
+        self.tmp.cleanup()
+
+    def record(self):
+        return E.Record()
+
+    def ours(self):
+        """{seq: (content, pending)}"""
+        bundles, markers = E.scan(self.dfd)
+        out = {}
+        for n, (name, _, good, _) in bundles.items():
+            with open(f"{self.dir}/{name}", "rb") as f:
+                data = f.read()
+            out[n] = (data if good else None, n in markers)
+        return out
+
+    def install(self):
+        """A, confirmed, as number 1."""
+        seq = E.write(self.dfd, self.A, self.record(), set())
+        E.confirm(self.dfd, self.record(), seq)
+
+    def select(self, errors=0):
+        """The selector, as agreed: (the bundle it starts, those it skipped
+        for their marker, highest first)."""
+        bundles, markers = E.scan(self.dfd)
+        skipped = []
+        for n in sorted(bundles, reverse=True):
+            if not bundles[n][2]:
+                continue  # a torn file: not started, and not listed
+            if n in markers and errors:
+                skipped.append(n)
+                continue
+            return n, skipped
+        return None, skipped
+
+    def start(self, data, errors=0):
+        """A start of the system: the selector, then what `start` does."""
+        started, skipped = self.select(errors)
+        r = self.record()
+        E.tidy(self.dfd, r, started)
+        E.confirm(self.dfd, r, started)
+        E.skips(self.dfd, r, data, started, skipped)
+        E.make_newest(self.dfd, data, r, started)
+        return started
+
+    def test_write_confirm_and_names(self):
+        self.install()
+        self.assertEqual(os.listdir(self.dir).count("selector.bin"), 1)
+        self.assertEqual(sorted(os.listdir(self.dir)), [f"boot-1-{h16(self.A)}.bin", "selector.bin"])
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.assertEqual(sorted(os.listdir(self.dir)),
+                         [f"boot-1-{h16(self.A)}.bin", f"boot-2-{h16(self.B)}.bin", "pending-2", "selector.bin"])
+        self.assertEqual(self.record().data["last_seq"], 2)
+
+    def test_tried_and_confirmed_then_the_older_one_stays(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.assertEqual(self.start(self.B), 2)
+        self.assertEqual(self.ours(), {1: (self.A, False), 2: (self.B, False)})
+        # A stays until a newer one than B is written.
+        E.make_newest(self.dfd, self.C, self.record(), 2)
+        self.assertEqual(self.ours(), {2: (self.B, False), 3: (self.C, True)})
+
+    def test_skipped_once_retried_then_given_up(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.assertEqual(self.start(self.B, errors=1), 1)
+        self.assertEqual(self.ours(), {1: (self.A, False), 3: (self.B, True)})
+        self.assertEqual(self.start(self.B, errors=1), 1)
+        self.assertEqual(self.ours(), {1: (self.A, False)})
+        self.assertEqual(self.record().data["bundles"][h16(self.B)], {"skipped": [2, 3], "given_up": True})
+        # Never written again, by a start or a later staged image.
+        self.start(self.B)
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.assertEqual(self.ours(), {1: (self.A, False)})
+
+    def test_skipped_once_then_starts(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.start(self.B, errors=1)
+        self.assertEqual(self.start(self.B), 3)
+        self.assertEqual(self.ours(), {1: (self.A, False), 3: (self.B, False)})
+        self.assertNotIn(h16(self.B), self.record().data["bundles"])
+
+    def test_a_torn_file_is_not_a_try(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        with open(f"{self.dir}/boot-2-{h16(self.B)}.bin", "r+b") as f:
+            f.truncate(10)
+        self.assertEqual(self.select(errors=1), (1, []))
+        self.start(self.B, errors=1)
+        self.assertEqual(self.ours(), {1: (self.A, False), 3: (self.B, True)})
+        self.assertNotIn(h16(self.B), self.record().data["bundles"])
+
+    def test_without_the_machine_area(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        E.AREA = self.tmp.name  # not a mount point
+        for _ in range(3):
+            self.assertEqual(self.start(self.B, errors=1), 1)
+        self.assertEqual(self.ours(), {1: (self.A, False), 2: (self.B, True)})
+
+    def test_rollback(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.start(self.B)
+        # The old image first starts on the newer bundle, then takes it back.
+        self.assertEqual(self.start(self.A), 2)
+        self.assertEqual(self.ours(), {1: (self.A, False)})
+
+    def test_rollback_when_the_old_one_is_gone(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.start(self.B)
+        E.delete(self.dfd, 1)
+        self.start(self.A)
+        self.assertEqual(self.ours(), {2: (self.B, False), 3: (self.A, True)})
+
+    def test_room(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.start(self.B)
+        E.free_bytes = lambda dfd: 0
+        before = sorted(os.listdir(self.dir))
+        # A (5000 bytes) would go, and its room is not enough with the margin.
+        with self.assertRaisesRegex(E.Refused, "not enough room"):
+            E.make_newest(self.dfd, self.C, self.record(), 2)
+        self.assertEqual(sorted(os.listdir(self.dir)), before)
+        E.free_bytes = lambda dfd: E.MARGIN + 1 << 20
+        E.make_newest(self.dfd, self.C, self.record(), 2)
+        self.assertEqual(self.ours(), {2: (self.B, False), 3: (self.C, True)})
+
+    def test_room_at_the_retry_counts_all_three(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        E.free_bytes = lambda dfd: 0
+        with self.assertRaises(E.Refused):
+            self.start(self.B, errors=1)
+        self.assertEqual(self.ours(), {1: (self.A, False), 2: (self.B, True)})
+
+    def test_what_is_not_ours_stays(self):
+        os.mkdir(self.dir + "/sub")
+        for n in ("boot-1-zz.bin", "pending-x", "BOOT.BIN"):
+            with open(f"{self.dir}/{n}", "wb") as f:
                 f.write(b"x")
-            with self.assertRaises(E.Refused):
-                self.put(t, b"A")
-            self.assertEqual(os.listdir(t + "/m1n1"), ["other"])
+        self.install()
+        self.start(self.B)
+        for n in ("sub", "boot-1-zz.bin", "pending-x", "BOOT.BIN", "selector.bin"):
+            self.assertIn(n, os.listdir(self.dir))
 
-    def test_rule(self):
-        self.assertTrue(E.first_entry_rule([], "boot.bin"))
-        self.assertTrue(E.first_entry_rule(["boot.bin", "x"], "boot.bin"))
-        self.assertFalse(E.first_entry_rule(["x", "boot.bin"], "boot.bin"))
-        self.assertFalse(E.first_entry_rule(["x"], "boot.bin"))
+    def cut_at(self, step, action):
+        """ACTION with the machine dead from its STEP'th change of the disk:
+        True when it was reached."""
+        real = {n: getattr(os, n) for n in ("open", "write", "unlink", "rename")}
+        count = [0]
 
-    def test_link_on_the_partition_not_followed(self):
+        def changes():
+            count[0] += 1
+            if count[0] >= step:
+                raise Cut()
+
+        def opened(path, flags, *a, **k):
+            if flags & os.O_CREAT:
+                changes()
+            return real["open"](path, flags, *a, **k)
+
+        def written(fd, data):
+            if count[0] + 1 >= step:
+                real["write"](fd, data[:len(data) // 2])
+            changes()
+            return real["write"](fd, data)
+
+        def unlinked(*a, **k):
+            changes()
+            return real["unlink"](*a, **k)
+
+        def renamed(*a, **k):
+            changes()
+            return real["rename"](*a, **k)
+
+        os.open, os.write, os.unlink, os.rename = opened, written, unlinked, renamed
+        try:
+            action()
+            return False
+        except Cut:
+            return True
+        finally:
+            for n, f in real.items():
+                setattr(os, n, f)
+
+    def cuts(self, prepare, action, after):
+        """ACTION cut before each of its changes. At every cut the selector
+        has a whole bundle to start, no torn file stands unmarked, and what
+        follows ends as AFTER says."""
+        for step in range(1, 60):
+            self.tearDown()
+            self.setUp()
+            prepare()
+            if not self.cut_at(step, action):
+                self.assertGreater(step, 2)
+                return
+            self.assertIsNotNone(self.select(errors=1)[0], step)
+            self.assertNotIn((None, False), self.ours().values(), step)
+            after(step)
+        self.fail("the action never ended")
+
+    def test_cuts_in_a_write(self):
+        def prepare():
+            self.install()
+            E.make_newest(self.dfd, self.B, self.record(), 1)
+            self.start(self.B)
+
+        def after(step):
+            E.tidy(self.dfd, self.record(), 2)
+            E.make_newest(self.dfd, self.C, self.record(), 2)
+            got = self.ours()
+            self.assertEqual(sorted(c for c, _ in got.values()), [self.B, self.C], step)
+            self.assertEqual(self.start(self.C), max(got), step)
+
+        self.cuts(prepare, lambda: E.make_newest(self.dfd, self.C, self.record(), 2), after)
+
+    def test_cuts_in_a_retry_and_in_giving_up(self):
+        def prepare():
+            self.install()
+            E.make_newest(self.dfd, self.B, self.record(), 1)
+
+        def after(step):
+            for _ in range(3):
+                self.start(self.B, errors=1)
+            self.assertEqual(self.ours(), {1: (self.A, False)}, step)
+            self.assertTrue(self.record().data["bundles"][h16(self.B)]["given_up"], step)
+
+        self.cuts(prepare, lambda: self.start(self.B, errors=1), after)
+
+        def prepare_second():
+            prepare()
+            self.start(self.B, errors=1)
+
+        self.cuts(prepare_second, lambda: self.start(self.B, errors=1), after)
+
+    def test_cuts_in_a_confirm(self):
+        def prepare():
+            self.install()
+            E.make_newest(self.dfd, self.B, self.record(), 1)
+
+        def after(step):
+            self.start(self.B)
+            self.assertEqual(self.ours(), {1: (self.A, False), 2: (self.B, False)}, step)
+
+        prepare()
+        self.cut_at(1, lambda: E.confirm(self.dfd, self.record(), 2))
+        after(1)
+
+
+class Machine(unittest.TestCase):
+    """The commands' decisions, with the machine replaced by stand-ins."""
+
+    NAMES = ("booted", "bundle_of", "chosen", "next_entry", "bundle_folder", "make_newest", "tidy", "confirm",
+             "skips", "staged", "deployment_tree", "hold_back", "say", "Record")
+
+    def setUp(self):
+        self.saved = {n: getattr(E, n) for n in self.NAMES}
+        self.calls = []
+        test = self
+
+        class Record:
+            def problem(self, text):
+                test.calls.append(("problem", text))
+        E.Record = Record
+        E.say = lambda msg, level=6: None
+        E.hold_back = lambda v: self.calls.append(("hold", v))
+        E.next_entry = lambda: (V1, "first entry")
+        E.booted = lambda: V1
+        E.chosen = lambda n: [4] if n.endswith("seq") else []
+        self.declares = {"/": True, "/x": True}
+        E.bundle_of = lambda root: ("demo", bundle_piece(), b"piece", []) if self.declares[root] else None
+
+        @contextlib.contextmanager
+        def tree(v):
+            yield "/x"
+
+        @contextlib.contextmanager
+        def folder(f):
+            self.calls.append(("folder", f))
+            yield "/nowhere", -1
+        E.deployment_tree, E.bundle_folder = tree, folder
+        E.make_newest = lambda dfd, data, record, started: self.calls.append(("newest", started))
+        E.tidy = E.confirm = E.skips = lambda *a: None
+        E.staged = lambda: (V3, True)
+
+    def tearDown(self):
+        for n, f in self.saved.items():
+            setattr(E, n, f)
+
+    def kinds(self):
+        return [c[0] for c in self.calls]
+
+    def test_shutdown_writes_the_staged_images(self):
+        self.assertEqual(E.cmd_shutdown(), 0)
+        self.assertEqual(self.kinds(), ["folder", "newest", "problem"])
+
+    def test_shutdown_writes_nothing_otherwise(self):
+        for s in (None, (V3, False)):
+            E.staged = lambda s=s: s
+            self.assertEqual(E.cmd_shutdown(), 0)
+        self.declares["/x"] = False
+        E.staged = lambda: (V3, True)
+        self.assertEqual(E.cmd_shutdown(), 0)
+        self.declares["/x"], E.chosen = True, lambda n: []
+        self.assertEqual(E.cmd_shutdown(), 0)
+        self.assertEqual(self.calls, [])
+
+    def boom(self, *a):
+        raise E.Refused("not enough room")
+
+    def test_a_failure_holds_the_update_back(self):
+        E.make_newest = self.boom
+        self.assertEqual(E.cmd_shutdown(), 1)
+        self.assertIn(("hold", V3), self.calls)
+        self.assertIn("not enough room", self.calls[-1][1])
+
+    def test_a_failure_never_stops_an_update_elsewhere(self):
+        E.make_newest = self.boom
+        self.declares["/"] = False
+        self.assertEqual(E.cmd_shutdown(), 1)
+        self.assertNotIn("hold", self.kinds())
+
+    def test_start(self):
+        self.assertEqual(E.cmd_start(), 0)
+        self.assertEqual(self.kinds(), ["folder", "newest"])
+        self.calls.clear()
+        E.next_entry = lambda: (V2, "one shot")
+        self.assertEqual(E.cmd_start(), 0)
+        self.assertEqual(self.kinds(), ["folder"])
+        self.calls.clear()
+        E.chosen = lambda n: []
+        self.assertEqual(E.cmd_start(), 0)
+        self.assertEqual(self.calls, [])
+
+    def test_chosen(self):
+        E.chosen = self.saved["chosen"]
         with tempfile.TemporaryDirectory() as t:
-            os.makedirs(t + "/real")
-            os.symlink(t + "/real", t + "/m1n1")
-            with self.assertRaises(OSError):
-                self.put(t, b"A")
-            self.assertEqual(os.listdir(t + "/real"), [])
+            os.environ["ROUGE_ESP_PIECES_CHOSEN"] = t
+            try:
+                self.assertEqual(E.chosen("rouge,stage2-seq"), [])
+                with open(t + "/rouge,stage2-skipped", "wb") as f:
+                    f.write(b"")
+                self.assertEqual(E.chosen("rouge,stage2-skipped"), [])
+                with open(t + "/rouge,stage2-skipped", "wb") as f:
+                    f.write(b"\xff\xff\xff\xff\0\0\0\5")
+                self.assertEqual(E.chosen("rouge,stage2-skipped"), [2**32 - 1, 5])
+                with open(t + "/rouge,stage2-seq", "wb") as f:
+                    f.write(b"12\0")
+                with self.assertRaises(E.Refused):
+                    E.chosen("rouge,stage2-seq")
+            finally:
+                del os.environ["ROUGE_ESP_PIECES_CHOSEN"]
 
     def test_staged_file(self):
+        E.staged = self.saved["staged"]
+        E.hold_back = self.saved["hold_back"]
+        was, pending = E.STAGED, E.finalize_pending
         with tempfile.TemporaryDirectory() as t:
-            E.STAGED = t + "/staged-deployment"
-            self.assertIsNone(E.staged())
-            with open(E.STAGED, "w") as f:
-                f.write(f'{{"depl_id":"{V3}","finalization_locked":false}}')
-            self.assertEqual(E.staged(), (V3, True))
-            E.hold_back(V3)
-            self.assertEqual(E.staged(), (V3, False))
-            with open(E.STAGED, "w") as f:
-                f.write('{"depl_id":"x","finalization_locked":false}')
-            with self.assertRaises(E.Refused):
-                E.staged()
+            try:
+                E.STAGED, E.finalize_pending = t + "/staged-deployment", lambda: True
+                self.assertIsNone(E.staged())
+                with open(E.STAGED, "w") as f:
+                    f.write(f'{{"depl_id":"{V3}","finalization_locked":false}}')
+                self.assertEqual(E.staged(), (V3, True))
+                E.finalize_pending = lambda: False
+                self.assertEqual(E.staged(), (V3, False))
+                E.finalize_pending = lambda: True
+                E.hold_back(V3)
+                self.assertEqual(E.staged(), (V3, False))
+                with open(E.STAGED, "w") as f:
+                    f.write('{"depl_id":"x","finalization_locked":false}')
+                with self.assertRaises(E.Refused):
+                    E.staged()
+            finally:
+                E.STAGED, E.finalize_pending = was, pending
 
 
 class Check(unittest.TestCase):
     """`check ROOT`, as seal-image runs it: one line a piece."""
 
     def test_lines(self):
-        import contextlib
-        import io
         with tempfile.TemporaryDirectory() as t:
             Load().esp(t + "/usr/lib/rouge/variants/demo/esp", Load().manifest(), {"boot.bin": b"piece"})
             out = io.StringIO()
@@ -287,7 +632,7 @@ class Check(unittest.TestCase):
                 self.assertEqual(E.cmd_check(t), 0)
             h = hashlib.sha256(b"piece").hexdigest()
             self.assertEqual(out.getvalue().splitlines(),
-                             [f"esp_piece=m1n1/boot.bin image {h} 5 demo", "esp_piece=vendorfw/firmware.cpio machine"])
+                             [f"esp_piece=m1n1 bundle {h} 5 demo", "esp_piece=vendorfw/firmware.cpio machine"])
 
     def test_share_refused(self):
         with tempfile.TemporaryDirectory() as t:
@@ -297,12 +642,9 @@ class Check(unittest.TestCase):
 
 
 class VariantCheck(unittest.TestCase):
-    """os/tools/variant-check's rule 4, on owners maps made here."""
+    """os/tools/variant-check's rule 5, on owners maps made here."""
 
     def run_check(self, files):
-        import contextlib
-        import io
-        import json
         vc_loader = importlib.machinery.SourceFileLoader(
             "variant_check", os.path.join(os.path.dirname(TOOL), "..", "..", "tools", "variant-check"))
         vc = importlib.util.module_from_spec(importlib.util.spec_from_loader("variant_check", vc_loader))
@@ -323,7 +665,7 @@ class VariantCheck(unittest.TestCase):
                 rc = vc.main(["variant-check", "demo", t + "/g.json", t + "/v.json"])
             return rc, out.getvalue()
 
-    def test_rule_4(self):
+    def test_rule_5(self):
         lib = "usr/lib/rouge/variants/demo/esp/"
         self.assertEqual(self.run_check([lib + "manifest.toml", lib + "boot.bin"])[0], 0)
         rc, out = self.run_check([lib + "boot.bin"])

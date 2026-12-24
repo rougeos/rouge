@@ -1,0 +1,30 @@
+[Unit]
+Description=The boot bundle that started this system, confirmed
+Documentation=file:///usr/libexec/rouge/esp-pieces
+# A start is good at systemd's own point for it (task T261): what must hold
+# for that puts itself before boot-complete.target.
+Requires=boot-complete.target
+After=boot-complete.target multi-user.target rouge-esp-pieces.service
+# bootc remounts the partition without the sync flag this program sets.
+Before=bootc-fetch-apply-updates.service rouge-update.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/esp-pieces start
+TimeoutStartSec=2min
+StandardOutput=journal+console
+StandardError=journal+console
+# As rouge-esp-pieces.service.
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

@@ -1570,13 +1570,31 @@ def again_digest_ok(digest, names):
     return digest in names
 
 
+# What a hardware variant's boot bundle tool keeps (task T261): read only here.
+BOOT_RECORD = "/var/lib/rouge/area/services/rouge-esp-pieces/record.json"
 STATUS_FIELDS = ("schema", "follows", "running", "staged", "kept", "next_start", "set_aside", "can_go_back",
                  "can_install_again", "record", "record_error", "update_running", "history",
                  # Added by T265 stage B (fields are added, never renamed).
-                 "next_change", "after_restart", "also_set_aside")
+                 "next_change", "after_restart", "also_set_aside",
+                 # T261.
+                 "boot_bundle")
 
 
-def status_view(dep, queued, rec, err, follows, busy, registry=True):
+def boot_bundle(path=None):
+    """None on a machine with no boot bundle record, else the last problem
+    writing one and the bundles given up (os/files/bootc/rouge-esp-pieces).
+    Read only, bounded, and never a reason for `status` to fail."""
+    try:
+        with open(path or BOOT_RECORD, "rb") as f:
+            v = json_object(f.read(64 << 10), "the boot bundle record")
+        given_up = sorted(text(h, 16) for h, e in v["bundles"].items() if e["given_up"])
+        problem = v["problem"] and text(v["problem"], 300)
+    except (OSError, *SHAPE_ERRORS):
+        return None
+    return {"problem": problem, "given_up": given_up}
+
+
+def status_view(dep, queued, rec, err, follows, busy, registry=True, boot=None):
     """What `status --json` prints: an interface (Settings reads it). Every
     field is always present; see os/docs/install.md, "What `status --json`
     says". `busy`: another run holds the lock, so bootc's state and the
@@ -1624,6 +1642,7 @@ def status_view(dep, queued, rec, err, follows, busy, registry=True):
         "history": [] if rec is None else [{k: h[k] for k in (
             "digest", "image", "version", "since", "went_back_to", "how", "reason", "closed", "closed_by")}
             for h in rec["history"]],
+        "boot_bundle": boot,
         "next_change": nxt,
         "after_restart": {"running": version(after[0]), "kept": version(after[1])},
         "also_set_aside": [dict({f: x[f] for f in ("digest", "image", "version", "since", "went_back_to", "how", "reason")},
@@ -1684,6 +1703,12 @@ def status_text(v):
     for x in v["also_set_aside"]:
         lines.append(f"Also set aside:       {label(x)}, since {day(x['since'])}; {where(x)}; it is not installed again "
                      f"by itself (no version later than it has run since)")
+    boot = v["boot_bundle"]
+    if boot and boot["problem"]:
+        lines.append(f"Boot bundle:          {boot['problem']}")
+    if boot and boot["given_up"]:
+        lines.append("Boot bundle:          a newer one did not start twice and is not written again; "
+                     "this computer keeps the one before")
     if v["record_error"]:
         lines.append(f"The record of the versions set aside cannot be read: {v['record_error']}")
     if v["update_running"]:
@@ -1705,7 +1730,8 @@ def run_status(as_json, busy, records=None):
         transport, follows = followed(status)
     except Stop:
         transport, follows = None, None
-    v = status_view(dep, queued, rec, err, text(follows, 512), busy, registry=transport == "registry")
+    v = status_view(dep, queued, rec, err, text(follows, 512), busy, registry=transport == "registry",
+                    boot=boot_bundle())
     print(json.dumps(v, indent=1, sort_keys=True) if as_json else status_text(v), flush=True)
 
 
@@ -2579,6 +2605,20 @@ def self_test_t265(check, stops):
           lambda: u["record"] == "unreadable" and u["record_error"] == "half a file" and not u["can_install_again"])
     check("T265 status: next start", lambda: status_view(dep(B, k=A), True, rec(), None, None, False)["next_start"] == "kept")
     check("T265 status: the text names no updater command", lambda: "bootc" not in status_text(sv))
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "record.json")
+        check("T261 status: no boot bundle record: null", lambda: boot_bundle(path) is None and sv["boot_bundle"] is None)
+        with open(path, "w") as f:
+            json.dump({"problem": "the update was held back: no room", "bundles":
+                       {"a" * 16: {"skipped": [2, 3], "given_up": True}, "b" * 16: {"skipped": [4], "given_up": False}}}, f)
+        boot = boot_bundle(path)
+        check("T261 status: the problem and what was given up",
+              lambda: boot == {"problem": "the update was held back: no room", "given_up": ["a" * 16]})
+        said = status_text(status_view(dep(A), False, rec(), None, None, False, boot=boot))
+        check("T261 status: both in the text", lambda: "held back: no room" in said and "did not start twice" in said)
+        with open(path, "w") as f:
+            f.write('{"bundles": 3')
+        check("T261 status: a record that cannot be read never fails status", lambda: boot_bundle(path) is None)
     return 0
 
 def self_test_review(check, stops):
