@@ -85,8 +85,9 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   - `sandboxed`: an app in a sandbox asks for none.
   - `short` (T1257): work that ends at once never reaches the service, and a burst of SAVES[0] or a
     series of SAVES[1] starts one thread at most. The calls' times are in the line.
-  - `lasting`: work that lasts is asked for once, after ASKS_AFTER_S, with the last of its texts; the
-    line goes with the work and not with the thread's wait.
+  - `lasting`: work that stays set, its text changed after CHANGES_AFTER_MS, is asked for once, after
+    ASKS_AFTER_S, with the second text; the line stays, and goes with the work and not with the
+    thread's wait.
   - `rest`: the thread stays after the work and then ends; for REST_S after that, none.
   - `late`: the work ends while a new text's request is on its way: the old line goes before the
     answer, and the line that comes is let go.
@@ -950,8 +951,9 @@ def starts_on_sway(work):
 
 
 # work_line.rs: ASKS_AFTER, and STAYS_FOR, after which the thread ends.
-ASKS_AFTER_S = 0.25
+ASKS_AFTER_S = 0.1
 STAYS_FOR_S = 5.0
+CHANGES_AFTER_MS = 80
 REST_S = 10
 # The pieces of `short`: how many, and how far apart in ms.
 SAVES = ((1000, 0), (96, 20))
@@ -987,7 +989,7 @@ def saving_on_sway(work, login, started, a_line):
             threads, came = threads_started(), login.came
             took = line_call(s.sock, {"cmd": "saves", "count": count, "gap": gap}, 60)
             # Past the time a piece of work that had stayed would be asked for.
-            time.sleep(4 * ASKS_AFTER_S)
+            time.sleep(10 * ASKS_AFTER_S)
             figures[f"{count}@{gap}ms"] = {"threads": threads_started() - threads, "requests": login.came - came, "us": [took["median"], took["p95"]]}
             seen.append(is_alone and threads_started() - threads <= 1 and login.came == came)
         check("lifetime.sway.line.short", all(seen), figures)
@@ -995,16 +997,21 @@ def saving_on_sway(work, login, started, a_line):
         no_thread()
         came, before = login.came, len(login.calls)
         said_at = time.monotonic()
-        line_call(s.sock, {"cmd": "work", "summary": "Copying 214 photos", "then": "Copying 213 photos"})
+        changed = line_call(s.sock, {"cmd": "work", "summary": "Copying 214 photos", "then": "Copying 213 photos", "after": CHANGES_AFTER_MS})["ms"]
         taken = bool(wait_for(lambda: login.lines() == [a_line("Copying 213 photos")], 5, 0.005))
         there_after = time.monotonic() - said_at
         asked_after = login.calls[before]["at"] - said_at if len(login.calls) > before else None
+        # Past the time a second line would be asked for.
+        time.sleep(1.5)
+        stands, requests = login.lines() == [a_line("Copying 213 photos")], login.came - came
+        # A runner that held the text back until the first was on its way asks for both.
+        is_once = requests == 1 or (changed >= ASKS_AFTER_S * 1000 - 5 and requests == 2)
         done_at = time.monotonic()
         s.cmd("done")
         over = bool(wait_for(lambda: login.lines() == [], STAYS_FOR_S / 2, 0.002))
         gone_after = time.monotonic() - done_at
-        check("lifetime.sway.line.lasting", taken and over and login.came - came == 1 and (asked_after or 0) >= ASKS_AFTER_S,
-              {"requests": login.came - came, "asked_after_ms": asked_after and round(asked_after * 1000), "there_after_ms": round(there_after * 1000),
+        check("lifetime.sway.line.lasting", taken and stands and over and is_once and (asked_after or 0) >= ASKS_AFTER_S,
+              {"requests": requests, "changed_after_ms": changed, "asked_after_ms": asked_after and round(asked_after * 1000), "there_after_ms": round(there_after * 1000),
                "gone_after_ms": round(gone_after * 1000), "lines": login.lines()})
 
         stayed = bool(line_threads(s.pid))
@@ -1110,7 +1117,7 @@ def line_on_sway(work):
             said(s, "Copying 214 photos")
             s.cmd("askquit")
             asked = bool(wait_for(lambda: count(s, "quit-request") == 1, 5, 0.02))
-            time.sleep(4 * ASKS_AFTER_S)
+            time.sleep(10 * ASKS_AFTER_S)
             check("lifetime.sway.line.sandboxed", asked and len(login.calls) == before, {"asked": asked, "calls": len(login.calls) - before})
         finally:
             s.stop()

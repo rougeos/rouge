@@ -6,9 +6,11 @@
 //! of the kind `shutdown` and the mode `block-weak`, which holds nothing up by itself. It lasts as
 //! long as its descriptor is open, so it goes with the process, a crash included.
 //!
-//! - It is asked for only once the work has lasted 250 ms without a break ([`ASKS_AFTER`]). At the
-//!   end of a session an app has 200 ms to finish anyway (closing.rs), so shorter work, such as a
-//!   save, needs no line and never reaches the login service.
+//! - It is asked for only once the work has lasted 100 ms without a break ([`ASKS_AFTER`]), so that
+//!   a save, which takes a few ms, never reaches the login service. The cost: work in its first
+//!   100 ms is not on the list, and a sign-out chosen in that moment does not ask. (The 200 ms of
+//!   closing.rs do not cover it: they are for handlers that have not settled.) A quit of the app is
+//!   decided at once all the same (unfinished.rs).
 //! - It is asked for on a thread of its own: the login service may be slow, and the app draws
 //!   meanwhile. The thread stays [`STAYS_FOR`] after the work, so that a series of short pieces uses
 //!   one; then it ends, and at rest there is none.
@@ -25,7 +27,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-const ASKS_AFTER: Duration = Duration::from_millis(250);
+const ASKS_AFTER: Duration = Duration::from_millis(100);
 const AT_MOST_EVERY: Duration = Duration::from_secs(1);
 /// Longer than the pauses between the saves of a person who is typing. Longer than
 /// [`AT_MOST_EVERY`] too, so that a new thread cannot ask too soon after the last one.
