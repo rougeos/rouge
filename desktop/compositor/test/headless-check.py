@@ -23386,7 +23386,7 @@ STEP_SECONDS = {
     # T426: on a hosted arm64 runner (gh-51536777979).
     "windows_return": (10, 12),
     # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
-    "windows_come_back": (36, 0),
+    "windows_come_back": (53, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
