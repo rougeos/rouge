@@ -2111,8 +2111,8 @@ def app_states(renderer, target, work):
         p.close()
         probes.remove(p)
 
-    def win(id, boxed=False):
-        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == id and bool(w["sandbox"]) == boxed)
+    def win(id, boxed=False, title=None):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == id and bool(w["sandbox"]) == boxed and title in (None, w["title"]))
 
     def press_on(w):
         """A press where no window covers it."""
@@ -2338,8 +2338,8 @@ def app_states(renderer, target, work):
         ok, r = stays(lambda: app(SLIDES), None, 0.3)
         expect(ok, f"a token for no press names nobody: {r}")
         told = {}
-        for who, pr, id in (("a sandboxed app", talk, TERM), ("another app", film, FILM)):
-            press_on(win(id, pr is talk))
+        for who, pr, w in (("a sandboxed app", talk, win(TERM, True)), ("another app", film, win(FILM, title="probe"))):  # (the copy says that it is FILM too)
+            press_on(w)
             pressed = int(pr("pointer").split()[3]) > 0
             pr(f"token last {SLIDES}")
             time.sleep(0.1)
@@ -21056,8 +21056,8 @@ STEP_SECONDS = {
     "nobody_there": (17, 17),
     # T868: 12.3 s with each renderer on a hosted arm64 runner.
     "kept_awake": (13, 13),
-    # T662: 24.0 s with each renderer on a hosted arm64 runner (gh-51485313355).
-    "app_states": (24, 24),
+    # T662: 43.8 s with each renderer on a hosted arm64 runner (gh-51494600475); 20 s of it fixed waits.
+    "app_states": (44, 44),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
