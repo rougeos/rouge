@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:47Z
-blocked: Waiting for Apps review and the independent Linux checks. The saved row remains if SQLite refused its deletion.
+updated: 2026-12-24T03:53Z
+blocked: Signed eef687add. Waiting for local Linux results, both hosted Linux checks and landing with Kit.
 parent: T856
 ---
 
@@ -40,3 +40,7 @@ Keep the window lifecycle independent of that last write. A real sign-out still 
   - The full Linux run has waited over 170 seconds for one of three shared slots. It has a seven minute limit including the tests. Using that one run for both reviews.
 - 2026-12-24T03:47Z The full local Linux run reached its 420 second limit before acquiring a slot. Three virtual machine tasks held the three shared slots for over five minutes together.
   - Combined the Files and expanded image and menu checks in a single bounded retry under the shared lock. No change to machine limits.
+- 2026-12-24T03:50Z The combined Linux arm64 retry has waited over three minutes. No tests have started in this attempt. Continuing with the window handoff review in T1209.
+- 2026-12-24T03:53Z Signed and verified eef687add on kit/t1205-close after comparing the exact patch with the macOS replay. It merges cleanly with 3e752bd08. Asked Kit to include it in the next available joint build while the local Linux run waits.
+  - When SQLite refuses deletion the old row remains on disk. Only an explicit matching key can reopen it. A fresh Activate opens a new window after writes resume.
+- 2026-12-24T03:53Z blocked: Signed eef687add. Waiting for local Linux results, both hosted Linux checks and landing with Kit.

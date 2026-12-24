@@ -6,6 +6,8 @@ Check that the Apps inbox and board both stay covered when messages arrive close
 
 For apps we ship, use `com.rougeos` as the namespace and confirm it with the owner before the first release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). Files uses `com.rougeos.Files` for both its app ID and its private data directory (T495).
 
+T1210 covers the 23 December report. Check installed behavior separately from the approved designs and work awaiting the shared Linux builds.
+
 ## Order of work
 
 [Review the existing screens](apps-review-2026-12-23.md) alongside each app’s next change (T854). Compare current previews with the working source and owner feedback. T855 covers the Files browser, dialogs and Quick Look. Record findings in the original tasks. T866 brings distinguishable filenames and recovery from failed reads to the browser. Kit T860–T862 cover dialog overflow, shortened names and contrast. T871 keeps the table headers and keyboard focus during recovery.

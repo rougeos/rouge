@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:48Z
+updated: 2026-12-24T03:52Z
 parent: T1206
 ---
 
@@ -23,3 +23,6 @@ Compare access to Home and a named folder, closing and reopening, and the effect
 ## Log
 
 - 2026-12-24T03:48Z started
+- 2026-12-24T03:50Z The two refusal points are separate. FilesWindows starts a transaction before launch registration, and fresh window creation inserts after the requested folder is checked. I will keep one session and exercise a private LiveDb at the fresh-window boundary, with saved-key restores kept on disk.
+- 2026-12-24T03:51Z The unchanged 19-case baseline passed under the bounded macOS Apps lock. The scratch adapter uses Kit’s synchronous in-memory SQLite connection and the existing FilesWindows instance type. Opening it at the checked insert avoids adding an asynchronous handoff between folder validation and binding the window.
+- 2026-12-24T03:52Z The first trial reached both Home and Work under BUSY and FULL. All four Work cases passed. Copying into Home just before Save could leave the confirmation on an older listing. Four Home cases timed out waiting for an answer after that refusal. I am checking the refreshed listing and draft explicitly before a new confirmation.
