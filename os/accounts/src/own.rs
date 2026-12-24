@@ -361,6 +361,8 @@ fn op_signin(req: &Value) -> R {
         // allocation only (spec 26 section 10, "The locks"). Neither is held
         // while a failed sign-in closes the folder.
         let fl = space::folder_lock(name);
+        // From before it is given its space until it is watched.
+        let moving = space::Moving::begin();
         let r = (|| -> Res<(Option<String>, space::Plan, u64, std::sync::MutexGuard<'_, ()>)> {
             let held = space::try_lock_for(&fl, space::FOLDER_WAIT)
                 .ok_or_else(|| format!("Busy: the folder of {name} is still being resized; try again"))?;
@@ -396,6 +398,7 @@ fn op_signin(req: &Value) -> R {
                 return Err(e);
             }
         };
+        drop(moving);
         drop(held);
         let space_v = space::report()["open"][name].clone();
         let session = crate::session::at_signin(&home, rec.uid, rec.gid);
@@ -511,6 +514,7 @@ fn readopt_after(name: &str, e: String) -> String {
     if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) || folder::is_closing(name).unwrap_or(true) {
         return e;
     }
+    let _moving = space::Moving::begin();
     // Registered again as it was: no walk of the image, no allocation, no
     // sync, so the failure stays bounded (review 6, item 4). The caller
     // holds the user's lock.

@@ -599,6 +599,7 @@ impl Drop for Hold {
 /// files leave too little; `Busy` when a folder was busy (never waited
 /// for, or a shrink stopped or out of its time: R2), the take-back ran out of
 /// `ROOM_BUDGET` or of its passes while still giving (what it took stays taken); `Failed` on a storage error.
+/// Also Busy, never NoRoom, when a folder was on its way in or out (`Moving`).
 /// A shortage is remembered: an update waits for room (`room_is_wanted`).
 pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_json::Value> {
     let r = make_room(bytes, want);
@@ -621,7 +622,12 @@ fn make_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_j
     let deadline = Instant::now() + ROOM_BUDGET;
     let (psize, pfree) = partition().map_err(|e| err("Failed", format!("the partition cannot be read: {e}"), json!({})))?;
     let head = headroom(psize);
-    let open = listed(None);
+    // The list and the folders on their way, read at one moment.
+    let (open, moving) = {
+        let s = state();
+        (s.open.iter().map(|(u, (id, _))| (u.clone(), *id)).collect::<Vec<_>>(), s.on_their_way())
+    };
+    let on_the_way = || moved_since(moving, state().on_their_way());
     let names: Vec<String> = open.iter().map(|(u, _)| u.clone()).collect();
     let numbers = |pfree: u64, have: &[Have], give: u64| {
         json!({"needed": bytes, "wanted": want, "partition_free": pfree, "folders_can_give": give, "headroom": head, "open_count": open.len(),
@@ -642,8 +648,8 @@ fn make_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_j
     }).collect();
     let (possible, give) = room_possible(bytes, pfree, &hv, head);
     if !possible {
-        let (kind, why) = if busy0 {
-            ("Busy", "a folder is being resized or closed; try again".to_string())
+        let (kind, why) = if busy0 || on_the_way() {
+            ("Busy", "a folder is being resized, opened or closed; try again".to_string())
         } else {
             ("NoRoom", format!("{bytes} bytes must be free; the partition has {pfree} free, and the open folders can give back {give} while each keeps {head} free"))
         };
@@ -664,7 +670,7 @@ fn make_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_j
         Ok((_, f)) => f,
         Err(e) => return Err(err("Failed", format!("the partition cannot be read: {e}"), json!({"taken_back": p.taken}))),
     };
-    match room_verdict(now, bytes, p.busy || p.exhausted, p.failed, p.late) {
+    match room_verdict(now, bytes, p.busy || p.exhausted || on_the_way(), p.failed, p.late) {
         "ok" => {
             let kept = now.min(want);
             hold.set(kept);
@@ -1594,9 +1600,48 @@ struct State {
     /// something was still under way on them (true). Retried by the space
     /// manager's loop.
     rewatch: BTreeMap<String, bool>,
+    /// Folders being signed in or out now, and how often that number has
+    /// changed (`Moving`).
+    moving: (usize, u64),
 }
 
-static STATE: Mutex<State> = Mutex::new(State { open: BTreeMap::new(), levels: BTreeMap::new(), rewatch: BTreeMap::new() });
+static STATE: Mutex<State> =
+    Mutex::new(State { open: BTreeMap::new(), levels: BTreeMap::new(), rewatch: BTreeMap::new(), moving: (0, 0) });
+
+/// A folder on its way in or out: it holds space of the partition and is not
+/// in the watched list, so a room request neither counts it nor can take from
+/// it. While there is one, or when one came or went during the request, a
+/// shortage is Busy (ask again), never NoRoom (T617). Made before the folder
+/// leaves the list (a sign-out) or is given its space (a sign-in), and dropped
+/// once it is closed, or watched. A folder that is still to be watched again
+/// (`rewatch`) counts as one.
+pub struct Moving(());
+
+impl State {
+    fn on_their_way(&self) -> (usize, u64) {
+        (self.moving.0 + self.rewatch.len(), self.moving.1)
+    }
+}
+
+impl Moving {
+    pub fn begin() -> Moving {
+        let mut s = state();
+        s.moving = (s.moving.0 + 1, s.moving.1 + 1);
+        Moving(())
+    }
+}
+
+impl Drop for Moving {
+    fn drop(&mut self) {
+        let mut s = state();
+        s.moving = (s.moving.0.saturating_sub(1), s.moving.1 + 1);
+    }
+}
+
+/// Whether a folder was on its way at `before`, or has been since.
+fn moved_since(before: (usize, u64), now: (usize, u64)) -> bool {
+    before.0 > 0 || now != before
+}
 
 /// The space lock: every plan of the partition's free space, and every
 /// allocation from it, is made under it, so that no two plans race for the
@@ -2496,6 +2541,7 @@ fn check_rule(user: &str, image: &File, size: u64) -> Res<()> {
 /// Returns what step 4 did, and the close.
 pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> Res<()>) -> (serde_json::Value, Res<crate::folder::Closed>) {
     use serde_json::json;
+    let _moving = Moving::begin();
     let watched = forget(user);
     let t0 = Instant::now();
     let deadline = t0 + crate::folder::flush_ceiling();
@@ -3096,6 +3142,14 @@ mod tests {
         many[64..68].copy_from_slice(&u32::MAX.to_le_bytes());
         assert!(read(&many, 0).is_err());
         assert!(read(&two[..80], 0).is_err());
+    }
+
+    #[test]
+    fn a_folder_that_came_or_went_makes_a_shortage_busy() {
+        assert!(!moved_since((0, 4), (0, 4)));
+        assert!(moved_since((1, 5), (1, 5)));
+        assert!(moved_since((0, 4), (1, 5)));
+        assert!(moved_since((0, 4), (0, 6)));
     }
 
     #[test]
@@ -5670,6 +5724,35 @@ mod root {
         sign_out("qd");
     }
 
+    /// A room request that arrives while a folder is on its way out (off
+    /// the watched list, what it holds not given back yet) is Busy, to be
+    /// asked again; it is not told that there is no room.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_room_request_during_a_sign_out_is_busy_not_a_shortage() {
+        let base = setup("t617-race", "3G");
+        let _torn = Torn(base.clone());
+        let vk = create("qa", 3 << 30);
+        sign_in("qa", &vk).unwrap();
+        let ask = partition().unwrap().1 + (512 << 20);
+        let fl = folder_lock("qa");
+        let held = fl.lock().unwrap();
+        let out_ = std::thread::spawn(|| super::sign_out("qa", Duration::from_secs(10), || Ok(())));
+        let t0 = Instant::now();
+        while is_registered("qa") && t0.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let r = hold_room(ask, ask).map(|(_, v)| v);
+        drop(held);
+        let (v, c) = out_.join().unwrap();
+        plain(&c.unwrap());
+        eprintln!("during the sign-out: {r:?}; the sign-out: {v}");
+        let e = r.err().expect("room made by a folder that had given nothing yet");
+        assert!(e["error"].as_str().unwrap().starts_with("Busy"), "{e}");
+        // Asked again once it has ended, the room is there.
+        assert!(hold_room(ask, ask).is_ok());
+    }
+
     /// Another operation under way on the folder: a shrink that was never
     /// started is no refusal, and a growth that was never started clears no
     /// mark. The piece that growth had set aside is used later, with less than
@@ -5725,6 +5808,10 @@ mod root {
         adopt_later("mh");
         watch_pending(again);
         assert!(!is_registered("mh") && state().rewatch.contains_key("mh"));
+        // It holds space that nobody counts: no update is told "no room".
+        let ask = partition().unwrap().1 + (512 << 20);
+        let e = hold_room(ask, ask).err().expect("room made by a folder that is not watched");
+        assert!(e["error"].as_str().unwrap().starts_with("Busy"), "{e}");
         fake_op_at(None);
         watch_pending(again);
         assert!(state().rewatch.is_empty() && opened("mh").refusal().mark);
