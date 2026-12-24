@@ -448,6 +448,7 @@ pub fn watch(h: &Host, seq: u64) {
         if WATCH.contains(&n.key) {
             let mut raw = n.raw.clone();
             raw.remove("children");
+            raw.extend(n.sent_classes().map(|tw| ("tw".to_string(), tw.clone())));
             m.insert(n.key.clone(), Value::Object(raw));
         }
     }

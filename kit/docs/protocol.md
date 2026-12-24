@@ -207,7 +207,9 @@ definition travels in the same batch as the first element that uses it, ahead of
 update still reaches the screen in one pass.
 
 The core replaces each `tws` by the style it names while it decodes the batch: no element holds
-an id, so nothing already drawn depends on the table. An id names one content for the interface
+an id, so nothing already drawn depends on the table. Elements with the same style point to one copy
+of it, as sent and as read, which is never changed: an element whose style changes points to another
+(T1100). An id names one content for the interface
 that defined it: a style whose content changes (a theme saved, a hot update) gets a new id, and a
 definition always replaces what its id held. The table lives as long as the interface (for
 React, its JavaScript thread); a `tws` that names no defined style refuses the batch. Templates
