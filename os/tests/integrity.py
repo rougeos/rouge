@@ -2257,7 +2257,7 @@ def t_session():
             "display session on seat0, virtual terminal 8 (the one on screen), type wayland, class user, active, "
             "opened by the PAM service rouge-signin; ours is the session's leader and the unit's main process, in the "
             "session's scope (CPUWeight 1000, OOMPolicy continue), runs with the user's ID (and not as root) and an "
-            "OOM score adjustment of 200, its standard input no terminal, with "
+            "OOM score adjustment of 200, its standard input no terminal, no process of the scope holding a capability, with "
             "XDG_SESSION_ID naming that session (the manager's too), holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. The menu bar's piece (/usr/share/rouge/shell.d/"
@@ -2474,6 +2474,9 @@ def t_session():
             f"echo comp_drm=$(ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
             f"echo comp_input=$(ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
             f"echo comp_stdin=$(readlink /proc/$pid/fd/0); echo comp_oom=$(cat /proc/$pid/oom_score_adj); }}; "
+            # The compositor's and every process of its session's scope.
+            f"echo caps=$(for p in $(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/session-$sid.scope/cgroup.procs); do "
+            f"sed -n 's/^Cap\\(Prm\\|Eff\\|Amb\\):[[:space:]]*//p' /proc/$p/status; done | sort -u | tr '\\n' ' '); "
             f"echo main=$({comp_show(mgr, user, '-P MainPID')}); "
             f"echo scope_oom=$(systemctl show -P OOMPolicy session-$sid.scope); "
             f"echo scope_weight=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/session-$sid.scope/cpu.weight); "
@@ -2499,6 +2502,7 @@ def t_session():
                                       and f.get("comp_count") == "1" and f.get("anvil") == "0" and
                                       f.get("comp_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope")
         checks["a part of the desktop killed for lack of memory does not end the session (OOMPolicy)"] = f.get("scope_oom") == "continue"
+        checks["no capability in the session's scope"] = f.get("caps", "").split() == ["0000000000000000"]
         checks["the weight of the session's scope, the OOM score, no terminal as input"] = (
             f.get("scope_weight") == "1000" and f.get("comp_oom") == "200" and f.get("comp_stdin") == "/dev/null"
             and f.get("manager_session") == sid)

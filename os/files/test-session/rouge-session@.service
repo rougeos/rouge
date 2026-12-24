@@ -51,6 +51,11 @@ SyslogIdentifier=rouge-compositor
 # as rouge/compositor.bst gives the person's service manager).
 Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge
 Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
+# No capability for the compositor or what it starts. pam_systemd gives a PAM
+# session CAP_WAKE_ALARM, which nothing of the person's service manager has: an
+# app there may then not look at the desktop's part that asks it to open, and
+# refuses it.
+CapabilityBoundingSet=~CAP_WAKE_ALARM
 # Chosen later than apps when memory runs out, as a unit of the person's
 # manager is (200).
 OOMScoreAdjust=200
