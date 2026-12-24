@@ -471,7 +471,8 @@ its first step: a picture inside the player's message (`data:`), and a file of a
   doubt is "no": such a player may send a picture inside its message, no more.
 - **Which file:** in the app's own `/tmp`, in `data`, `cache` or `tmp` of `~/apps/<id>`, or in its
   runtime folder, found from the folder above that the app cannot replace, with no link followed at
-  any step. `tmp` is the app's `TMPDIR`.
+  any step. `tmp` is the app's `TMPDIR`. Every step is the account's own; the top of a home may be
+  root's, as on the system's image.
 - **The bytes** are copied into a sealed memory file, 10 MB at most, and that is all the decoder is
   given. The decoder is the base's picture helper (T675), with a sandbox of its own. Its answer
   counts only if it is whole and the decoder then ends as a success.
