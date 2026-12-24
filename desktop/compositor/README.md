@@ -1063,6 +1063,15 @@ shares no build with the renderer.
   says: task T382);
   otherwise the arrow is drawn. A picture from our cursor theme is drawn as our cursor of that
   kind (task T106, docs/cursors.md); the cursor debug mark shows which way each was taken.
+- **What is dragged** (T1393, `src/drag.rs`): the picture an app gives its drag
+  (`wl_data_device.start_drag`'s icon) is drawn under the pointer and over everything else, from the
+  drag's start to its end. Its top left is at the pointer, moved by the app's `wl_surface.offset`
+  at each commit from then on. It is at the screen's scale and the app's own factor, takes no input,
+  and is told it is shown as any surface is. It may have subsurfaces, within a cursor's two bounds
+  (32 surfaces, 1024 points from the pointer); past them none of it is drawn. Its size has no bound:
+  it is there only while the button is held. An app that destroys its data source has cancelled the
+  drag (what a toolkit does at Escape), and the pointer's grab is ended; the screen's lock ends it
+  too. Checked by `drag_picture`.
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
