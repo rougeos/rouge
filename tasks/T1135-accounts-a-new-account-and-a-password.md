@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:42Z
+updated: 2026-12-24T02:44Z
 parent: T1117
 ---
 
@@ -92,3 +92,4 @@ The way: the numbers are written down once, in place of being measured at every 
   - So on this runner a creation takes a bit more than half the time and a password change 13% less: it chose 5 or 6 passes for itself, and now does 12. All are under the limits of this task for a hosted runner.
   - The runs named before in this log (51489802524, 51489816902) were on Intel processors, so they are no pair for these.
   - In both runs after, a creation right after another commit is refused after 30 s ("Busy"). Their image has no T1107, whose repair is on main. It is checked again on an image with both.
+- 2026-12-24T02:44Z Correction to the entry before: the EPYC 9V74 is not the slowest hosted processor. The old code took longer on an EPYC 7763 (creations 5.2 to 7.0 s, password changes 5.1 to 6.3 s; runs 51482498095, 51483981993), and the new code has not been timed on one

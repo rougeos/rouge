@@ -1,0 +1,18 @@
+[
+  {
+    "parameters": {
+      "id": "org.rouge.Test.Ceil.GetsAll",
+      "source": "rouge-test",
+      "branch": "stable",
+      "name_missing": "not-listed",
+      "developer_missing": "not-listed",
+      "version_missing": "not-listed",
+      "commit": "3333333333333333333333333333333333333333333333333333333333333333",
+      "download": 174,
+      "disk": 512,
+      "brings": [],
+      "can": "AlreadyInstalled",
+      "permissions_missing": "rules-not-readable"
+    }
+  }
+]

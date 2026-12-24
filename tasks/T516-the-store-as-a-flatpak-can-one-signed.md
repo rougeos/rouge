@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T02:34Z
+updated: 2026-12-24T02:50Z
 ---
 
 ## Goal
@@ -99,3 +99,9 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Not tried: x86_64, where some makers' scripts are 32-bit programs, an image with T527, and a real power cut.
 - 2026-12-24T02:34Z The coordinator has read the trial and agrees: every install and update goes in two halves, with extra data or without.
   - Two additions before the code: the service itself tells the session bus about a new app's services, because the second half cannot; and the first half, the only one with a network, may write only where a download goes and not into installed apps.
+- 2026-12-24T02:44Z Two halves for every install and every update: agreed by the coordinator. Two additions tried in the VM and put into the page:
+  - The first half writes only in the repository's folder, in its lock file and in a temporary folder of its own. Installed apps and their menu entries are refused to it, and installs, an update and a fresh index went on.
+  - A new account's first app: the session's bus does not list the app's name until it is told to read its files again, so the service has to do that. Calling the name works before that too, so the test has to read the list.
+- 2026-12-24T02:50Z The removal that was refused at each download is found: it was Flatpak's own lock file, repo-lock.
+  - My trial held that file with another kind of lock than Flatpak uses, so Flatpak went on to remove it, and only our rule stopped that. A flatpak started from a terminal could have removed it between two parts of an install, and the download would have failed.
+  - Held with Flatpak's own kind of lock, nothing is refused any more, and an install and a removal from a terminal in the middle left it in place. Both pages say so, with a test for it.
