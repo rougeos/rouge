@@ -11,16 +11,22 @@ For each of `list`, `table` and `sidebar`, under `os.mac.reader-rows`:
   children in a list, of its rows in the other two.
 - `.press`: a press from a screen reader selects the row, in a table by its cell.
 
-    KIT_ADDON=… python3 packages/components/test/reader_rows_mac.py   # after building the bundle
+For the table and the sidebar of test/app/longLists.tsx, 12,000 rows and 60 (T1121):
+- `.long`: a client that goes by the index each row states, and asks each to scroll into view, comes to
+  every row in turn, on to the last and back, while no more than MOST_ROWS are told at once. The count
+  of rows is the true one, with the table's header.
+
+    KIT_ADDON=… python3 packages/components/test/reader_rows_mac.py   # after building the bundles
 
 Exit status: 1 with a failure, 2 when a check could not be judged, else 0."""
-import json, os, subprocess, sys, tempfile, time
+import functools, json, os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from mac_input import Stopped, main  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "focusring.mjs")
+LONG_BUNDLE = os.path.join(HERE, "app", "dist", "longLists.mjs")
 ROWS = ["Alpha", "Bravo", "Charlie", "Delta"]
 UP = 126
 # The element's id and name, its role, the notification and how many columns it names.
@@ -30,59 +36,92 @@ KINDS = {
     "sidebar": ("fs-accent", "Accent sidebar", "AXOutline", "AXSelectedRowsChanged", 1),
 }
 NAMES = [f"{kind}.{what}" for kind in KINDS for what in ("rows", "arrows", "press")]
+# For each long one: its rows, and the index of the first (a table's header has the one before).
+LONG = {"table": (12000, 1), "sidebar": (60, 0)}
+# The most rows that may be told at once: those in a view of 560 pt, and a few past each edge.
+MOST_ROWS = 40
+WORK = tempfile.TemporaryDirectory(prefix="rr-")
+
+
+@functools.cache
+def tool():
+    path = os.path.join(WORK.name, "macrows")
+    built = subprocess.run(["swiftc", "-O", "-o", path, os.path.join(HERE, "macrows.swift")], capture_output=True, text=True)
+    if built.returncode != 0:
+        raise RuntimeError(f"macrows.swift does not compile: {built.stderr[-3000:]}")
+    return path
+
+
+def command(w, what, name, *more):
+    return [tool(), str(w.app.p.pid), what, name, *map(str, more)]
+
+
+def reader(w, *args):
+    # The app builds its tree when it is first asked for, so the first answer may lack the element.
+    end = time.time() + 10
+    while True:
+        r = subprocess.run(command(w, *args), capture_output=True, text=True, timeout=60)
+        if r.returncode != 4 or time.time() > end:
+            break
+        time.sleep(0.2)
+    if r.returncode == 3:
+        raise Stopped("the system does not let this check read other apps", {})
+    if r.returncode != 0:
+        raise RuntimeError(f"macrows {args}: exit {r.returncode} {r.stdout[-300:]} {r.stderr[-300:]}")
+    return r.stdout.strip()
+
+
+def ask_long(w, verdict):
+    for kind, (rows, first) in LONG.items():
+        name = f"Long {kind}"
+        reader(w, "read", name)
+        far = min(rows, 60)
+
+        def walk(row, steps):
+            """From a row, so many further (or back): what was walked, and whether each was the next."""
+            got = json.loads(reader(w, "walk", name, first + row - 1, steps))
+            want = [f"Row {row + (i if steps > 0 else -i)}" for i in range(abs(steps) + 1)]
+            return got, got["names"] == want and got["most"] <= MOST_ROWS and got["count"] == rows + first
+
+        down = walk(1, far - 1)
+        w.app.inspect.call("scroll", id=f"{kind}-list", y=10_000_000)
+        w.app.inspect.idle(5)
+        end = walk(rows - 5, 5)
+        back = walk(rows, 1 - far)
+        verdict(f"{kind}.long", down[1] and end[1] and back[1], [
+            {"walked": len(g["names"]), "to": g["names"][-1:], "most": g["most"], "count": g["count"], "right": ok} for g, ok in (down, end, back)])
 
 
 def ask(w, verdict):
-    with tempfile.TemporaryDirectory(prefix="rr-") as work:
-        tool = os.path.join(work, "macrows")
-        built = subprocess.run(["swiftc", "-O", "-o", tool, os.path.join(HERE, "macrows.swift")], capture_output=True, text=True)
-        if built.returncode != 0:
-            raise RuntimeError(f"macrows.swift does not compile: {built.stderr[-3000:]}")
+    def read(name):
+        return json.loads(reader(w, "read", name))
 
-        def command(what, name, *more):
-            return [tool, str(w.app.p.pid), what, name, *map(str, more)]
+    for kind, (id, name, role, notification, columns) in KINDS.items():
+        w.press(id)
+        w.app.inspect.idle(5)
+        seen = read(name)
+        children = seen["children"]
+        levels = [c for c in children if c["role"] in ("AXGroup", "AXScrollArea")]
+        rows = [c for c in children if c["name"] in ROWS]
+        icons = [c for c in rows if c.get("first", [""])[0] == "AXImage"]
+        verdict(f"{kind}.rows", seen["role"] == role and [c["name"] for c in rows] == ROWS and not levels and not icons and seen.get("columns") == columns, seen)
 
-        def reader(*args):
-            # The app builds its tree when it is first asked for, so the first answer may lack the element.
-            end = time.time() + 10
-            while True:
-                r = subprocess.run(command(*args), capture_output=True, text=True, timeout=30)
-                if r.returncode != 4 or time.time() > end:
-                    break
-                time.sleep(0.2)
-            if r.returncode == 3:
-                raise Stopped("the system does not let this check read other apps", {})
-            if r.returncode != 0:
-                raise RuntimeError(f"macrows {args}: exit {r.returncode} {r.stdout[-300:]} {r.stderr[-300:]}")
-            return r.stdout.strip()
+        # The press above selected a row in the middle, so there is one above it.
+        above = ROWS[ROWS.index(seen["selected"][0]) - 1]
+        watch = subprocess.Popen(command(w, "watch", name, 3), stdout=subprocess.PIPE, text=True)
+        ready = watch.stdout.readline().strip()
+        w.post("key", UP)
+        told = watch.communicate(timeout=20)[0].split()
+        now = read(name)["selected"]
+        verdict(f"{kind}.arrows", ready == "watching" and now == [above] and notification in told, {"selected": now, "want": above, "told": told, "watch": ready})
 
-        def read(name):
-            return json.loads(reader("read", name))
-
-        for kind, (id, name, role, notification, columns) in KINDS.items():
-            w.press(id)
-            w.app.inspect.idle(5)
-            seen = read(name)
-            children = seen["children"]
-            levels = [c for c in children if c["role"] in ("AXGroup", "AXScrollArea")]
-            rows = [c for c in children if c["name"] in ROWS]
-            icons = [c for c in rows if c.get("first", [""])[0] == "AXImage"]
-            verdict(f"{kind}.rows", seen["role"] == role and [c["name"] for c in rows] == ROWS and not levels and not icons and seen.get("columns") == columns, seen)
-
-            # The press above selected a row in the middle, so there is one above it.
-            above = ROWS[ROWS.index(seen["selected"][0]) - 1]
-            watch = subprocess.Popen(command("watch", name, 3), stdout=subprocess.PIPE, text=True)
-            ready = watch.stdout.readline().strip()
-            w.post("key", UP)
-            told = watch.communicate(timeout=20)[0].split()
-            now = read(name)["selected"]
-            verdict(f"{kind}.arrows", ready == "watching" and now == [above] and notification in told, {"selected": now, "want": above, "told": told, "watch": ready})
-
-            other = next(r for r in ROWS if r not in now)
-            answer = reader("press", name, other)
-            got = w.until(lambda: read(name)["selected"], lambda selected: selected == [other])
-            verdict(f"{kind}.press", got == [other], {"pressed": other, "answer": answer, "selected": got})
+        other = next(r for r in ROWS if r not in now)
+        answer = reader(w, "press", name, other)
+        got = w.until(lambda: read(name)["selected"], lambda selected: selected == [other])
+        verdict(f"{kind}.press", got == [other], {"pressed": other, "answer": answer, "selected": got})
 
 
 if __name__ == "__main__":
-    sys.exit(main("os.mac.reader-rows", NAMES, BUNDLE, "760x460", ask))
+    main("os.mac.reader-rows", NAMES, BUNDLE, "760x460", ask)
+    # The status of both: the verdicts are counted together.
+    sys.exit(main("os.mac.reader-rows", [f"{kind}.long" for kind in LONG], LONG_BUNDLE, "700x600", ask_long))

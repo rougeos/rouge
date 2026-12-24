@@ -731,7 +731,9 @@ a key did not reach the window. About 15 s.
 
 Another, `os.mac.reader-rows` (T1084; `packages/components/test/reader_rows_mac.py`), reads a list, a table
 and a sidebar as a screen reader does (`macrows.swift`, compiled by the check): their rows are their own
-children, an arrow key tells what VoiceOver follows, and a reader's press selects a row. No screen reader
+children, an arrow key tells what VoiceOver follows, and a reader's press selects a row. In a table of
+12,000 rows and a long sidebar it goes from row to row by the index each states, as VoiceOver does, to the
+last and back, with only the rows near the view told (T1121). No screen reader
 runs: what VoiceOver says was heard by hand on the macOS test VM. UNJUDGED where a press or a key did not
 reach the window, or the system does not let the check read other apps.
 

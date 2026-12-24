@@ -7,6 +7,11 @@
 //   macrows PID press NAME ROW      presses the row, in a table by its first cell, where VoiceOver's
 //                                   cursor is; "pressed", or the answer
 //   macrows PID watch NAME SECONDS  "watching", then the name of each notification told of it
+//   macrows PID walk NAME INDEX STEPS  goes as VoiceOver's cursor does in a table and an outline: to
+//                                   the row that states INDEX, then to the next index (the one before,
+//                                   with STEPS below zero), each row asked to scroll into view. One JSON
+//                                   line: the rows' names, the most rows told at once, and the count of
+//                                   rows the element states. It ends early at an index no row states.
 // Exit status 3: the system does not let this process read other apps (the Accessibility
 // permission). It never asks for it. 4: there is no element of that name.
 import ApplicationServices
@@ -14,7 +19,7 @@ import Foundation
 
 let args = CommandLine.arguments
 guard args.count >= 4, let pid = Int32(args[1]) else {
-    print("usage: macrows PID read|press|watch NAME [ROW|SECONDS]")
+    print("usage: macrows PID read|press|watch|walk NAME [ROW|SECONDS|INDEX STEPS]")
     exit(2)
 }
 guard AXIsProcessTrusted() else { exit(3) }
@@ -66,6 +71,28 @@ case "watch":
     CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
     print("watching")
     CFRunLoopRunInMode(.defaultMode, args.count > 4 ? Double(args[4]) ?? 5 : 5, false)
+case "walk":
+    guard args.count > 5, var index = Int(args[4]), let steps = Int(args[5]) else { exit(2) }
+    var most = 0
+    var names: [String] = []
+    func row(_ wanted: Int) -> AXUIElement? {
+        for _ in 0..<50 {
+            let rows = elements(holder, kAXRowsAttribute) ?? []
+            most = max(most, rows.count)
+            if let found = rows.first(where: { read($0, "AXIndex") as? Int == wanted }) { return found }
+            usleep(20_000)
+        }
+        return nil
+    }
+    while let found = row(index) {
+        names.append(name(found))
+        let inside = elements(found, kAXChildrenAttribute)?.first ?? found
+        AXUIElementPerformAction(inside, "AXScrollToVisible" as CFString)
+        if names.count > abs(steps) { break }
+        index += steps < 0 ? -1 : 1
+    }
+    let walked: [String: Any] = ["names": names, "most": most, "count": read(holder, "AXRowCount") as? Int ?? -1]
+    print(String(data: try! JSONSerialization.data(withJSONObject: walked, options: [.sortedKeys]), encoding: .utf8)!)
 default:
     exit(2)
 }
