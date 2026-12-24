@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Calendar: a month on a white tile, today in red. -->
+  <!-- Calendar: a month on a white tile, gray clips, today in red. -->
   <defs>
     <linearGradient id="calendar-base" gradientUnits="userSpaceOnUse" x1="512" y1="96" x2="512" y2="928"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#F4F7FB"/><stop offset="1" stop-color="#E3E6EC"/></linearGradient>
     <radialGradient id="calendar-glow" gradientUnits="userSpaceOnUse" cx="512" cy="452" r="380"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
@@ -19,12 +19,12 @@
     <linearGradient id="calendar-p0-face" gradientUnits="userSpaceOnUse" x1="512" y1="276" x2="512" y2="404"><stop offset="0" stop-color="#F36358"/><stop offset="1" stop-color="#DE463F"/></linearGradient>
     <clipPath id="calendar-p0-clip"><path d="M250 340A64 64 0 0 1 314 276L710 276A64 64 0 0 1 774 340L774 404L250 404Z"/></clipPath>
     <mask id="calendar-p0-hl" maskUnits="userSpaceOnUse" x="96" y="96" width="832" height="832"><rect x="96" y="96" width="832" height="832" fill="#FFFFFF"/><path d="M250 340A64 64 0 0 1 314 276L710 276A64 64 0 0 1 774 340L774 404L250 404Z" transform="translate(0 4)" fill="#000000"/></mask>
-    <linearGradient id="calendar-p1-side" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="348"><stop offset="0" stop-color="#CFD1D5"/><stop offset="1" stop-color="#B7BBC0"/></linearGradient>
-    <linearGradient id="calendar-p1-face" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="336"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F3F3F4"/></linearGradient>
+    <linearGradient id="calendar-p1-side" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="348"><stop offset="0" stop-color="#969BA2"/><stop offset="1" stop-color="#878C93"/></linearGradient>
+    <linearGradient id="calendar-p1-face" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="336"><stop offset="0" stop-color="#C2C7CF"/><stop offset="1" stop-color="#B5BAC2"/></linearGradient>
     <clipPath id="calendar-p1-clip"><path d="M356 238A18 18 0 0 1 374 220L394 220A18 18 0 0 1 412 238L412 318A18 18 0 0 1 394 336L374 336A18 18 0 0 1 356 318Z"/></clipPath>
     <mask id="calendar-p1-hl" maskUnits="userSpaceOnUse" x="96" y="96" width="832" height="832"><rect x="96" y="96" width="832" height="832" fill="#FFFFFF"/><path d="M356 238A18 18 0 0 1 374 220L394 220A18 18 0 0 1 412 238L412 318A18 18 0 0 1 394 336L374 336A18 18 0 0 1 356 318Z" transform="translate(0 4)" fill="#000000"/></mask>
-    <linearGradient id="calendar-p2-side" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="348"><stop offset="0" stop-color="#CFD1D5"/><stop offset="1" stop-color="#B7BBC0"/></linearGradient>
-    <linearGradient id="calendar-p2-face" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="336"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F3F3F4"/></linearGradient>
+    <linearGradient id="calendar-p2-side" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="348"><stop offset="0" stop-color="#969BA2"/><stop offset="1" stop-color="#878C93"/></linearGradient>
+    <linearGradient id="calendar-p2-face" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="336"><stop offset="0" stop-color="#C2C7CF"/><stop offset="1" stop-color="#B5BAC2"/></linearGradient>
     <clipPath id="calendar-p2-clip"><path d="M612 238A18 18 0 0 1 630 220L650 220A18 18 0 0 1 668 238L668 318A18 18 0 0 1 650 336L630 336A18 18 0 0 1 612 318Z"/></clipPath>
     <mask id="calendar-p2-hl" maskUnits="userSpaceOnUse" x="96" y="96" width="832" height="832"><rect x="96" y="96" width="832" height="832" fill="#FFFFFF"/><path d="M612 238A18 18 0 0 1 630 220L650 220A18 18 0 0 1 668 238L668 318A18 18 0 0 1 650 336L630 336A18 18 0 0 1 612 318Z" transform="translate(0 4)" fill="#000000"/></mask>
     <linearGradient id="calendar-p3-side" gradientUnits="userSpaceOnUse" x1="512" y1="474" x2="512" y2="574"><stop offset="0" stop-color="#969BA2"/><stop offset="1" stop-color="#878C93"/></linearGradient>

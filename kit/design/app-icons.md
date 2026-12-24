@@ -43,11 +43,11 @@ The tiles of the set, as drawn:
 | Files | blue | `#529CFC` | `#377EF3` | `#2D54D3` | tile chosen; the symbol moved up since, in round 7's question |
 | Settings | silver | `#CCD2D8` | `#B3B9C1` | `#9399A1` | chosen |
 | Mail | orange | `#FFB54F` | `#F87F21` | `#EE6A1A` | chosen |
-| Browser | night sky | `#3860AC` | `#2C4195` | `#231E6C` | round 6: "Day and night" |
-| Calendar | white | `#FFFFFF` | `#F4F7FB` | `#E3E6EC` | round 6: "Recommended (medium)" |
-| Notes | white | the same | | | round 6: "Firm" |
+| Browser | night sky | `#3860AC` | `#2C4195` | `#231E6C` | round 6: "Day and night"; its white fringe removed in round 8, to be looked at |
+| Calendar | white | `#FFFFFF` | `#F4F7FB` | `#E3E6EC` | "Medium, as recommended"; its clips are gray since round 8, to be looked at |
+| Notes | white | the same | | | "Firm, as recommended" |
 | Music | white | the same | | | round 6: "Red" |
-| Photos | white | the same | | | open: the sky, in round 7's question |
+| Photos | white | the same | | | "Pale blue sky" |
 | Messages | green | `#81E281` | `#4BCC67` | `#07A75D` | round 6: "Centered" |
 | Videos | violet | `#B68EFE` | `#A66EE8` | `#8F45C0` | round 6: "Stack of clips" |
 | Store | indigo | `#828FFE` | `#7171EC` | `#6047C8` | round 6: "Flat" |
@@ -114,6 +114,9 @@ The owner judged the twelve icons drawn after the first four "too childish and n
     The contrast is read from the drawn pixels at 64 and 32, straight down through the details, the same way for both, and only inside the details: a sample that runs past the end of a short line into bare paper reads too low (round 5 reported 3.0 for lines that were at 6.6).
 12. **Looked up before it is recommended.** Before an icon is recommended, its shape is looked up against public marks: those of the same kind of app first, then developer tools and well-known brands. The review names the nearest one found and what differs, and says which marks could not be seen.
     The rule comes from round 6: a planet and its moon on an open orbit was recommended for the browser, and was almost shape for shape the logo of a known app framework. A look is not a trademark search, and is not called one.
+13. **No two colors on one edge.** A shape is never laid over another of a different color with the same outline: at an edge pixel both are half there, and the lower one shows through as a fringe, all the way round, the more the smaller the icon.
+    The browser's globe was a white ball with a night-blue ball exactly on it, and its highlight was white. At 32 to 64 px its edge pixels were up to 74 steps of 255 lighter than both the tile and the globe beside them; the owner saw "a little white fringe outline visible around the sphere" in the dock (2026-12-24).
+    So the lowest shape has the color of what is seen at its edge, and a highlight on a dark shape is a lighter tint of that shape's color, not white. To check: the icon drawn at 56 beside its large drawing averaged down to 56; they look the same.
 
 To check a new icon: render it at 64, 32 and 16 between Files and Mail, on light and dark. If it is the one that catches the eye, by weight, by size or by color inside the white, it breaks one of these.
 
@@ -167,3 +170,4 @@ By an outside drawing agent from self-contained briefs (this style, the tile's c
 - **2026-12-23, round 6 reviewed before it was shown:** the browser's recommended symbol was found to be close to another product's logo and was redrawn, with ringed planets left out for the same reason. Rule 12 was written from it.
 - **2026-12-23, round 6 answered:** the owner chose Calendar's medium grey, the firm Notes, the centered Messages, the red Music, the stack of clips for Videos, the flat asterisk for the Store, the globe from day to night for the Browser, and which four tiles are white. Of Photos: "we need a bit more contrast between background and sky. Maybe blue sky? Or we need a stronger shadow. Let's see options."
 - **2026-12-23, round 7 asked:** four treatments of Photos (a blue sky recommended), and whether the whole set goes in. The fourteen files were prepared under the app ids while that waits.
+- **2026-12-24, round 7 answered in part:** Photos has the pale blue sky; Calendar stays medium and Notes firm. Two remarks: the Calendar's white clips "are not every visible at smaller size. Could we add a little outline? Or make them slightly darker?", and the white fringe around the browser's globe. Round 8 makes the clips the gray of the days, and rebuilds the globe without the white under it (rule 13).

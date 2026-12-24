@@ -19,6 +19,7 @@ ELEMENTS = set("svg defs g path rect circle ellipse linearGradient radialGradien
                "feGaussianBlur feOffset feFlood feComposite feMerge feMergeNode".split())
 NOT_ALLOWED = {"style", "class", "stroke-dasharray", "fr", "mix-blend-mode", "href", "{http://www.w3.org/1999/xlink}href"}
 MAX_FILTERS = 4
+POINT = 2  # of 65,536 pixels: a globe's meridians, and their shadows, meet at its pole; a layer drawn twice meets on thousands
 SIZES = sorted({s * k for s in (16, 32, 64, 128) for k in (1, 2)})
 tag = lambda e: e.tag.split("}")[-1]
 
@@ -133,7 +134,7 @@ def overlaps(root):
     for c, p in layers:
         i = list(p).index(c); p.remove(c); rest = draw(text(root), s); p.insert(i, c)
         seen.append((role(c), {k // 4 for k in range(len(full)) if abs(full[k] - rest[k]) > 3}))
-    return [f"two layers of {a[0]} meet on {len(a[1] & b[1])} pixels" for i, a in enumerate(seen) for b in seen[i + 1:] if a[0] == b[0] and a[1] & b[1]]
+    return [f"two layers of {a[0]} meet on {len(a[1] & b[1])} pixels" for i, a in enumerate(seen) for b in seen[i + 1:] if a[0] == b[0] and len(a[1] & b[1]) > POINT]
 
 
 failed = 0

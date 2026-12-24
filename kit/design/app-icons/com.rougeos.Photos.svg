@@ -6,7 +6,7 @@
     <linearGradient id="photos-rim" gradientUnits="userSpaceOnUse" x1="512" y1="96" x2="512" y2="512"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
     <linearGradient id="photos-sheen" gradientUnits="userSpaceOnUse" x1="96" y1="96" x2="928" y2="928"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
     <linearGradient id="photos-side" gradientUnits="userSpaceOnUse" x1="512" y1="324" x2="512" y2="756"><stop offset="0" stop-color="#458DC3"/><stop offset="1" stop-color="#357AB1"/></linearGradient>
-    <linearGradient id="photos-face" gradientUnits="userSpaceOnUse" x1="512" y1="296" x2="512" y2="728"><stop offset="0" stop-color="#53B5F0"/><stop offset="1" stop-color="#BAE6FC"/></linearGradient>
+    <linearGradient id="photos-face" gradientUnits="userSpaceOnUse" x1="512" y1="296" x2="512" y2="728"><stop offset="0" stop-color="#A3D9FD"/><stop offset="1" stop-color="#DCF3FE"/></linearGradient>
     <filter id="photos-base-shadow" filterUnits="userSpaceOnUse" x="40" y="40" width="944" height="980"><feGaussianBlur stdDeviation="12"/><feOffset dx="0" dy="10"/></filter>
     <filter id="photos-shadow" filterUnits="userSpaceOnUse" x="96" y="96" width="832" height="856"><feGaussianBlur stdDeviation="20"/><feOffset dx="0" dy="22"/></filter>
     <filter id="photos-shade" filterUnits="userSpaceOnUse" x="96" y="96" width="832" height="832"><feOffset in="SourceAlpha" dx="0" dy="-10" result="raised"/><feComposite in="SourceGraphic" in2="raised" operator="out"/><feGaussianBlur stdDeviation="6"/></filter>
