@@ -2309,6 +2309,8 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
         // the next one is made.
         let r = commit(&o.dir).and_then(|_| dev_info(&o.dir)).and_then(|(size, _)| {
             let (_, free) = statfs(&o.dir)?;
+            // What the commit took is off the shrink's time.
+            let left = left.saturating_sub(t1.elapsed());
             shrink_open(user, &o, size.saturating_sub(free) + SIGNOUT_MARGIN, left, &|| false).map(|n| (size, n))
         });
         match r {
