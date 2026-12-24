@@ -40,7 +40,7 @@ use smithay::{
             backend::{ClientId, GlobalId},
         },
     },
-    utils::{IsAlive, Logical, Rectangle, Size},
+    utils::{Logical, Rectangle, Size},
     wayland::{Dispatch2, GlobalDispatch2, shell::xdg::ToplevelSurface},
 };
 
@@ -517,7 +517,7 @@ impl Dispatch2<XdgSessionV1, Comp> for Session {
 }
 
 fn toplevel_of(state: &Comp, toplevel: &XdgToplevel) -> Option<ToplevelSurface> {
-    state.xdg_shell_state.get_toplevel(toplevel).filter(IsAlive::alive)
+    state.xdg_shell_state.get_toplevel(toplevel).filter(ToplevelSurface::alive)
 }
 
 impl Dispatch2<XdgToplevelSessionV1, Comp> for Toplevel {

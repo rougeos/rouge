@@ -2715,10 +2715,6 @@ def windows_return(renderer, target, work):
         r = p("s open b " + OPEN + "other")
         says(r == NONE and at("b") != was, f"a window of another name is a new one: {r}, {at('b')}")
         p("s close b")
-        p("s hide a")
-        p("s close a")
-        p("s open a " + OPEN + "doc")
-        says(at("a") == was, f"hidden first and then closed, it comes back there too: {at('a')}")
         says(settled() and os.stat(record).st_mode & 0o777 == 0o600 and sorted(os.listdir(kept)) == ["windows.json"], f"one file is kept, for the person's eyes only: {os.listdir(kept)}")
         text = open(record).read()
         says("title of" not in text and "CompositorProbe" not in text and {k["app"] for k in json.loads(text)["places"]} == {FILM}, "no title is in it, nor what the window says that it is: its app is its unit's")
@@ -2880,19 +2876,10 @@ def windows_return(renderer, target, work):
         r = q("s drop s0")
         says(r == "" and q("s open w " + OPEN + "again") != "(probe gone)", f"a session that is removed: {r}")
 
-        # Killed with its window open, an app finds it where it was.
-        o("s close a")
-        o("s open a " + OPEN + "doc")
-        drag("a", 40, 25)
-        was = at("a")
-        o.p.kill()
-        wait_for(lambda: at("a") is None, 5)
-        p = app()
-        r = p(f"s get one {ID} 2"), p("s open a " + OPEN + "doc"), at("a")
-        says(r[2] == was, f"an app that was killed: {r}, was {was}")
-        p("s close a")
-
         # A smaller screen, and then the first one again.
+        o("s close a")
+        p = app()
+        p(f"s get one {ID} 2")
         p("s open g 700 450 3355aa in=one server name=large")
         drag("g", 40, 30)
         was = at("g")
@@ -2953,15 +2940,41 @@ def windows_return(renderer, target, work):
             os.remove(record + ".unread")
             with open(record, "w") as f:
                 f.write(whole)
+        # With no folder, and so nothing that looks at the windows now and then:
+        # a place is the one of the very end, however a window goes.
         begin(folder="not/one:folder")
         p = app()
         ID = p("s get one - 1").split()[-1]
         p("s open a " + OPEN + "doc")
-        drag("a", 40, 25)
-        was = at("a")
-        p("s close a")
-        r = p("s open a " + OPEN + "doc"), at("a"), places()["on_disk"]
-        says(r[1:] == (was, False), f"with no folder, places are kept while the compositor runs: {r}")
+
+        def there(how, goes, p=p):
+            """Moved, gone by `goes`, and opened again: by whom."""
+            drag("a", 17, 11)
+            was = at("a")
+            q = goes() or p
+            r = q("s open a " + OPEN + "doc"), at("a")
+            says(r[0].endswith("window-restored") and r[1] == was, f"moved and then {how}, it comes back there: {r}, was {was}")
+            return q
+
+        def killed():
+            p.p.kill()
+            wait_for(lambda: at("a") is None, 5)
+            q = app()
+            q(f"s get one {ID} 2")
+            return q
+
+        def taken_over():
+            q = app()
+            q(f"s get one {ID} 2")
+            r = p("s told")
+            p.close()
+            wait_for(lambda: at("a") is None, 5)
+            return q if r == "replaced" else p
+        there("closed", lambda: p("s close a") and None)
+        there("hidden and closed", lambda: (p("s hide a"), p("s close a")) and None)
+        p = there("taken over by another connection", taken_over)
+        p = there("its app killed", killed)
+        says(not places()["on_disk"] and places()["windows"] == 1 and sorted(os.listdir(kept)) == ["windows.json"], "with no folder nothing is written")
     finally:
         for p in probes:
             p.close()
