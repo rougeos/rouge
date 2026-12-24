@@ -151,10 +151,21 @@ thread_local! {
     static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
 }
 
+/// T1100's count, a trial that never lands: each batch as it arrives, one a line, a file a thread.
+fn keep_batch(kind: &str, batch: &str) {
+    use std::io::Write;
+    let Some(dir) = std::env::var_os("T1100_OUT") else { return };
+    let name = format!("{}-{:?}.batches", std::process::id(), std::thread::current().id()).replace(['(', ')'], "");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(std::path::Path::new(&dir).join(name)) {
+        let _ = writeln!(f, "{kind}{batch}");
+    }
+}
+
 /// JavaScript thread: one commit. Decoded here, applied before the next frame. Returns the
 /// number of ops.
 #[napi]
 pub fn apply(batch: String) -> Result<u32> {
+    keep_batch("A", &batch);
     let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(Error::from_reason)?;
     let n = b.ops.len() as u32;
     backend().submit(b).map_err(Error::from_reason)?;
@@ -258,6 +269,7 @@ pub struct RenderedPicture {
 /// Nothing of Node's own thread pool waits for it.
 #[napi(ts_return_type = "Promise<RenderedPicture>")]
 pub fn render_picture<'a>(env: &'a Env, spec: String, batch: String) -> Result<Object<'a>> {
+    keep_batch("P", &batch);
     let (deferred, promise) = env.create_deferred::<RenderedPicture, _>()?;
     // The batch first, always: the styles it shares are then known to the window's later batches
     // whatever becomes of the picture.
