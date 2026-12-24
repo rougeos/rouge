@@ -23,6 +23,7 @@ Start with the parts that other apps need to work. A risk of losing a document t
    - T1417 prepares a read-only Preview package for an image trial without generating its entry point or choosing how concurrent documents open.
    - In T1419 the package’s controller read both JPEG and PNG with the real system decoders on arm64. The window host was simulated.
    - T1422 targets the extension built with the image and compares the result with the earlier example package.
+   - T1436 builds the image trial using the viewer and Kit together at the image revision. The new placement option stays with T1367.
 5. **Build the next shared facilities.** Try independent Settings rows (T398, Q208) and settle the [shared data design](19-adapters.md) before a second app needs the same library or account. Keep the [app list](17-first-party-apps.md) as the source of platform commitments.
 
 ## Starting points from T387
