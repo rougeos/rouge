@@ -13,7 +13,7 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   removed while the panel is away is right at the next opening;
 - an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
   stays away, and says so at the next opening;
-- at another scale the panel is right in its first picture;
+- at another scale, where the screen is lower than it, the panel is right in its first picture;
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
@@ -191,13 +191,16 @@ def plate_edges(rows, scale=1.0):
 
 
 def blurred(d, on):
-    """The compositor's blur on or off, once the panel is drawn for it."""
+    """The compositor's blur on or off, once the panel is drawn for it. Whether it came to be, with the
+    panel not opened for it."""
     ask(d.ctl, {"cmd": "set_material", "on": on})
     told = lambda: ((d.app.call("window").get("material") or {}).get("launcher") or {}).get("drawn")
-    if not wait_for(lambda: told() is on, 10, 0.02):
+    heard = bool(wait_for(lambda: told() is on, 10, 0.02))
+    if not heard:
         print(f"MEASURE launcher: the panel was never told that the blur is {'on' if on else 'off'}", flush=True)
     d.is_ready()
     time.sleep(0.5)
+    return heard
 
 
 def first_pictures(d, scale=1.0):
@@ -260,6 +263,7 @@ def as_it_ships():
 
         # The key: the picture of the first frame, then letters at once.
         whole, has_material, seen = first_pictures(d)
+        opaque = seen["opaque"]
         check("launcher.whole-in-its-first-picture", whole, seen)
         check("launcher.its-material-in-its-first-picture", has_material and seen["from_the_later_one"] <= 12, seen)
         d.chord()
@@ -348,8 +352,13 @@ def as_it_ships():
         # Another scale, whole in its first picture. The keyboard's marks are the bar's and the window's.
         ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})
         time.sleep(1.5)
+        # The screen is now lower than the panel: the size it asks for is answered, or it draws nothing
+        # until it is opened (T1185). So it hears of the blur while it is away.
+        heard = [blurred(d, False), blurred(d, True)]
+        check("launcher.hears-the-blur-unopened-at-another-scale", all(heard), {"off_and_on": heard})
         whole, has_material, seen = first_pictures(d, 1.25)
-        check("launcher.right-at-another-scale", whole and has_material and seen["from_the_later_one"] <= 12, seen)
+        check("launcher.right-at-another-scale", whole and has_material and seen["from_the_later_one"] <= 12 and near(seen["opaque"], opaque, 2),
+              {**seen, "opaque_at_scale_1": opaque})
         ask(d.ctl, {"cmd": "set_scale", "scale": 1})
         time.sleep(1)
 
