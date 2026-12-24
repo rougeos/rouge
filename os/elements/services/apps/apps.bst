@@ -3,7 +3,8 @@
 # catalogue for it. It serves the person's own unsandboxed programs.
 #
 # Its tests make a signed source of their own and read it through Flatpak's
-# library, so the build has Flatpak's commands and gpg; it needs no network.
+# library, so the build has Flatpak's commands, gpg and the few tools their
+# scripts use; it needs no network.
 kind: manual
 
 sources:
@@ -20,6 +21,9 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
 - freedesktop-sdk.bst:components/gnupg.bst
+- freedesktop-sdk.bst:components/grep.bst
+- freedesktop-sdk.bst:components/gzip.bst
+- freedesktop-sdk.bst:components/sed.bst
 # The list of the ids kept for the image (T527): without it our Flatpak
 # installs nothing, and the tests install.
 - rouge/flatpak-config.bst

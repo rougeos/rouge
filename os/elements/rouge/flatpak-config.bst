@@ -41,6 +41,9 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+# What the checks below run.
+- freedesktop-sdk.bst:components/grep.bst
+- freedesktop-sdk.bst:components/sed.bst
 - filename: freedesktop-sdk.bst:vm/config/flathub.bst
   config:
     location: /flathub
