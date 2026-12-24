@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:49Z
+updated: 2026-12-23T16:58Z
 ---
 
 ## Goal
@@ -82,3 +82,21 @@ It holds up the desktop's pin in the image (T704): the bar there is a first fram
   - To be measured on the build machine: what decides which, over many turns, and with the allocator's own threshold set low and high.
   - A first form of the rule reads the bytes in use by the allocator's own count, which free room does not change. It is to be shown failing with a picture kept each turn, and with 4 MiB kept each turn that our own count does not see.
   - Tests only, on its own branch from main, kit/decoded-pixels-growth. The run is 20261223-134946-5d34, in the line.
+- 2026-12-23T14:25Z Ready for the joint pin: kit/t766-see-through-first-frame at 55b443e6c. The run of the patch with the fix as it is on main (20261223-133144-2ff0):
+  - one close per process, on the CPU painter: 0 of 72 processes died;
+  - eighteen parts under our compositor: 372 checks pass, none fails and none is unjudged;
+  - first frame of a small see-through app 40 ms, an opaque one 33 (medians of 7).
+  - Not covered: x86_64, a real graphics card, Files in the image. The two Done when items are read with the pin.
+  - The part see-through-start fails without the patch, so the branch lands with the pin and not before.
+- 2026-12-23T14:54Z On it again after the stop of 14:37Z. The fork's 432b3e09 holds this patch unchanged: on its parent it gives the same tree as the file at 55b443e6c. joint-pin-d passed behaviour 1 to 4 on arm64 with it.
+- 2026-12-23T14:59Z decoded-pixels.many.gone, which failed on two hosted runs with no leak: the rule is changed on kit/decoded-pixels-growth (da80b45a0).
+  - What decides it is whether the allocator keeps its free room (about 42 MiB) or gives it back after a turn. The old rule took the room's growth from one turn to the next for a leak.
+  - The new rule judges what the allocator has in use after each turn, 2 MiB at most. Measured: 0.11 MiB at most over 17 clean starts, 4 and 8 MiB with a picture kept each turn.
+  - The pushed form has not run yet; it is in job 20261223-145711-03cb.
+- 2026-12-23T15:18Z The two checks that failed on slow runners are corrected and tried: kit/first-content-slow-start, 813c57042, tests only.
+  - decoded-pixels judges what is in use after each turn. It passes twice, and fails on both leaks made on purpose, 4 MiB kept each turn.
+  - first-content judges the hold itself (150 ms) and the step to the first frame, by the app's own times. 36 pass as it is. It fails with nothing held, and with a hold of 600 ms.
+  - Why three hosted runs were slow is not proven. An empty shader cache and files read again from disk are ruled out. Shared cores come closest, but do not explain the processor time those runs used.
+  - Not shown: a whole run where the old check fails that way and the new one passes.
+- 2026-12-23T16:58Z On main with tonight's pin, 46d500b7d. Nothing is left to do here: it waits only for the coordinator to close it.
+- 2026-12-23T16:58Z Corrected: it does not wait only to be closed. Both items above are open. They need an image that holds tonight's pin: Files' first frame in the VM against 283 ms, then the same on a real graphics card.

@@ -1,0 +1,5 @@
+/* The Tailwind entry of the pools bench (tests/bench/pools/main.tsx): the theme of the library. */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
+@import "../../../design/theme.css" theme(inline);

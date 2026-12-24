@@ -5,7 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T13:54Z
+updated: 2026-12-23T20:13Z
+blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again
 ---
 
 ## Goal
@@ -241,3 +242,61 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - The table now leaves out every press after the app's window has lost the keyboard, and fails (3c0b397bf)
   - Checked with made-up times only: a whole run, a lost keyboard, a key astray, a missing picture. Its look at the compositor's windows has not run
   - The coordinator's plan: the panel joins the next joint run once 1223w is on main; main is merged here first
+- 2026-12-23T14:16Z The panel on the picture helper passes on Linux arm64 (ef6775d8d, run 20261223-131904-f9bb)
+  - Node tests of the panel and the helper's call: 62 of 62, three times; types clean; all window checks of Quick Look pass; every canvas snapshot was drawn with no failure
+  - The seven pictures of the panel were looked at in light and dark, at scale 1: right
+  - In these checks a stand-in gives the pictures; the real helper in a running app comes with the measure
+- 2026-12-23T14:51Z On it again for the night
+  - The trial of the measure failed before the app started: its packing ran esbuild through Node, and on Linux that file is a program. Not the space, not the panel
+  - Mended (e5bc632ac) and in the build machine's line again (20261223-145122-537f), 4th of 4
+  - The trial now also covers a window that loses the keyboard, with a stand-in for the compositor's answers, and a run with no keys
+- 2026-12-23T15:01Z The second trial packed the bundle well and stopped at its own photos: the container has no numpy. The app has not started yet
+  - The photos are now made with Pillow alone; third trial in the line (20261223-150055-1966)
+  - The watch on the keyboard was tried alone against a stand-in for the compositor's answers: it tells the loss at the right second
+- 2026-12-23T15:13Z Main is merged with the display's scale on it: 88b08fe2e, given to the coordinator for the next joint run
+  - Two conflicts, both additions side by side; 296 Node tests pass on the merged tree, types clean for the framework and Files
+  - The x86_64 module for the lab comes from the joint run 51351437019; it also holds T625's native code, not on main: the table says so
+  - The trial now runs at the merged head (20261223-151039-2174) and also gives the bundle's JavaScript
+- 2026-12-23T15:17Z Found by T650's agent in off-screen pictures: the panel shown again while the last one still leaves draws both for a moment
+  - The framework has nothing for it: a removed element is drawn until its exit ends, and the new one knows nothing of it (read, not run)
+  - On main there is no exit yet, so no fault today. It becomes a third real-window check, with its mend inside the panel, once the owner says the motion is right
+- 2026-12-23T15:24Z The fourth trial of the measure stopped in its packing after 47 s: my own new line failed where no native code differs. Mended (0f69ad8f5), tried with and without a difference
+  - The build machine has no room for the next one now (14 GB free, 15 needed): it is started as soon as there is
+  - The app has not started in any trial yet, so the measure is not proven and the lab has no bundle
+- 2026-12-23T15:45Z The trial of the measure now runs on a hosted x86_64 runner (gh-51372373044, at 9ddafbba9, main merged in)
+  - It builds the native module from this same code, so what it hands back is the very bundle for the lab, with no difference in the native code
+- 2026-12-23T15:54Z The trial of the measure passed on a hosted x86_64 runner (gh-51372373044, at 9ddafbba9)
+  - 82 showings with no miss; a window that loses the keyboard is told and its later presses left out; a run with no keys ends by itself
+  - Its figures say nothing of the bar: another decoder, no screen
+  - The bundle is handed to the OS side for tonight's run on the lab machine. The kernel keyboard, the real helper and a real screen are tried there first
+- 2026-12-23T15:59Z Seen in the joint run 51369992705: the test 'a file that opens, or is being read, once nothing shows it is closed' left a file open for good. Most likely a reading that begins just after its panel has gone. Its author has it.
+- 2026-12-23T15:59Z Measured on the lab PC by the OS coordinator, with main's image 1.20261223.3786, a real screen at 2560 x 1440 and scale 1; three runs, each to its end.
+  - A 24 MP photo: the panel after 14 ms (worst 21), its picture after 91 ms (worst 96), none of 40 presses over 100.
+  - A 12 MP photo: 65 ms when opened. When stepped to with the arrow, 98 ms (worst 113), 7 of 20 over 100.
+  - A progressive 24 MP photo is over: 241 ms at its first press.
+  - The slow steps begin at the same press in both runs of that pair, the sixth down the second photo's rows. The list may begin to scroll there; not checked.
+- 2026-12-23T16:07Z The joint run 51369992705 was red in one test of the panel (arm64): a file still held after the panel had gone
+  - Cause: the panel could ask for a reading whose showing had ended just before; the test's stand-in then waited for an end that had passed. The system's own call answers at once there, so no file stayed open for a person
+  - Mended in 0f8111ae3: no such reading is asked for; each order has its own test without timing, and the first fails every time on the old code
+  - 298 Node tests pass; 240 runs of the old and of the new under load are going (gh-51377361489)
+- 2026-12-23T16:08Z Measured on the lab PC, key press to screen, three runs, 246 showings (real screen, scale 1, the system's picture helper)
+  - To the panel: 13 to 15 ms at the median. To the picture: 91 ms for a 24 MP photo, 63 to 65 for a 12 MP one; none over 100 when opened
+  - Stepping down once the list has reached the window's bottom: 51 ms to the panel and up to 98 to the picture, 21 of 60 over 100. The list's scrolling is suspected, not proven
+  - A progressive 24 MP JPEG: about 240 ms, all of it over; the thumbnail stands meanwhile
+  - Not measured: a display at scale 2
+- 2026-12-23T16:14Z The slow steps are taken apart (hosted, gh-51377579048): it is the list's scrolling, not the photo nor the panel
+  - The same rows lose nothing where they fit the window; where they scroll, each step's frame is told as shown 22 ms later, the same each time
+  - The key arrives as fast, and the wait for rows has no part in it. Not known: whether the frame itself is late or only its report
+  - Handed to the performance work (t389) with the job's number
+- 2026-12-23T16:15Z The repair of the panel's tests holds under load (gh-51378286187, 24 at once on 4 processors)
+  - Old code: 230 of 240 runs failed, in the two tests that were mended. New code: 240 of 240 passed, 23 tests in each
+  - 0f8111ae3 is given to the coordinator for the landing
+- 2026-12-23T16:53Z The panel on the picture reader is on main (8c6c417e0), its code the same as on the branch. The motion waits for the owner's answer in T650
+- 2026-12-23T17:09Z Why a step in a scrolling list showed its picture later (21 of 60 over 100 ms at 12 megapixels): found by the performance work, T908
+  - The frame is really late, not only its report. Any motion in the window does it; here the key fell into the scroll bar's fade
+  - Nothing to change in Quick Look. The mend is in how keys are handed to the app, on that task's branch
+  - To do once it is on main: the arrow steps measured again
+- 2026-12-23T18:49Z blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again
+- 2026-12-23T20:13Z From the Apps side (T1010), arm64, for the waiting rule to come: a PDF page can be slow. A page of vectors is read in 17 ms at the median, one with a photo of 12 megapixels in 113 ms to the first byte alone, over 100 ms in 64 of 64 reads
+  - Files does not open a PDF in Quick Look today
+  - These are times of the reader, not from the key to the screen

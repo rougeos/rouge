@@ -1,11 +1,11 @@
 ---
 id: T698
 title: Checks: the scroll bar's time after a glide reads short on a slow machine
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:15Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -65,7 +65,20 @@ By reading: the check asks for a strip of the window and for the offset in turn.
   - A correction to the plan: the recording's list offsets leave out plain scroll areas, which this list is. The same recording notes each drawn frame's place of a named element, so the entry has an element around the long list's rows, bar-long-content, and the check reads that. Nothing changes in how it looks.
   - The proof runs on the build machine (20261223-131400-7be1): 10 verdicts each on all processors, on two and on one, the whole group, and builds whose hold is wrong by 0.3 s.
 - 2026-12-23T13:15Z Waiting for the build machine: the proof batch is queued, 11th in line (20261223-131400-7be1). The hosted x86_64 run comes after it, on the same commit if the batch is good.
+- 2026-12-23T14:12Z The proof batch on the build machine is good, on cb3a70293 (20261223-131400-7be1).
+  - Right hold (0.7 s): 30 of 30 PASS, 10 each on all processors, on two and on one. Wrong holds (0.4 s and 1.0 s): 30 of 30 FAIL. Nothing unjudged, every verdict on the first try.
+  - The two readings lie 0.08 to 0.13 s apart. With one picture's time the widest is 0.17 s, and the limit is 0.25 s. The runs that gave no verdict on hosted x86_64 were 0.24 to 0.29 s apart before.
+  - The whole scroll bar group passes, 29 of 29, on all processors and on two.
+  - Next: the one hosted x86_64 run, on the same commit.
+- 2026-12-23T14:50Z On it again after the restart. The hosted run 51352743000 is green on arm64; its x86_64 half was still running at 14:50Z.
+- 2026-12-23T15:07Z The hosted run is good on both architectures: 51352743000, on cb3a70293. Every arm64 and x86_64 job passed; macOS was not part of it (no Rust changed).
+  - holds-after-glide gave its verdict on the first try on both. x86_64: PASS, held 0.670 to 0.758 s. arm64: PASS, 0.679 to 0.763 s. Wanted: 0.7 s.
+  - That x86_64 runner was a slow one, 1.58 times slower than its reference by the run's own measure. The readings lay 0.09 s apart there, against 0.24 to 0.29 s in the runs that gave no verdict.
+  - Not covered by the run's pictures: the Scroll bar entry, which has a new element around the long list's rows. It is compared with and without it in T860's next batch.
+- 2026-12-23T16:32Z done
 
 ## Result
 
 On main as de75906e. The check now judges the scroll bar's time from both ends of what its readings can say. It passed on arm64; on the slower x86_64 runner of that run its readings lay too far apart, and it said so instead of guessing.
+
+The scroll bar's time after a glide is read right on a slow machine. On main.

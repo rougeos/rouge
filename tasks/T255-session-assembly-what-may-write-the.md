@@ -5,8 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T11:35Z
-blocked: Stage one is done and reported; stage two (the test that a sandboxed app with the widest grant cannot change what the next session runs) starts when the services brick (T213) has merged, since both change the same test and element
+updated: 2026-12-23T23:35Z
 ---
 
 ## Goal
@@ -67,3 +66,14 @@ Then a proposal
 - 2026-12-19T10:14Z checked: A list, tried on our image, of every place a user's session is assembled from and who can write each
 - 2026-12-19T11:35Z blocked: Stage one is done and reported;
   - stage two (the test that a sandboxed app with the widest grant cannot change what the next session runs) starts when the services brick (T213) has merged, since both change the same test and element
+- 2026-12-23T16:07Z Stage two: the test is written, F16 of the Flatpak tests, on base/image-app-folders (8bc7b002f, not pushed). It has not run on an image yet.
+  - One script writes a file in each place the session is built from. Run by the person, every write must succeed. Run by an app that asks for every folder (in its manifest, by the person's override, on the command line), every one must fail and leave no file.
+  - The places: a unit and a drop-in for the compositor's unit in the runtime folder, an autostart entry, a D-Bus service file in the data folder and in Flatpak's exports, a PipeWire configuration; and a unit, a drop-in and an environment.d file under config/xdg/config.
+  - The service manager and the bus are asked whether they know the person's files, so that a wrong path fails.
+  - Tried on a build machine with an earlier build of our Flatpak (patches up to the ceiling), the image's session variables and a home whose root is read-only: with the image's override and ceiling all passes. Without them the app writes 8 of the 9 places; with the override alone it is held when its manifest asks, and still writes when the person's override or the command line asks. So the hole that stage one found in the person's own overrides is closed by the ceiling, and the test shows it.
+  - Found: there is no place the person can write where the session reads environment.d files. The test writes one where it would be read if the service manager had XDG_CONFIG_HOME, and checks that ~/.config cannot be made.
+- 2026-12-23T16:08Z unblocked
+- 2026-12-23T16:08Z OS coordinator: the test is written (F16, 8bc7b002f, on the branch of T756's second half) and tried on the build machine. It runs on an image with that branch's next push, after the desktop's pin.
+  - An app that asks for every file permission there is, in its manifest, by the person's override or on the command line, writes to none of the nine places a session is put together from.
+  - With the image's own override alone, and no ceiling, eight of the nine were open. So the ceiling (D190) is what closes them, and the test says so if it ever stops doing that.
+- 2026-12-23T23:35Z F16 is in base run 51464638652 (base/image-app-folders at 61b12794c), its first on an image. The trial on the merge with main gave the same results as before

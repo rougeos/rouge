@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:10Z
+updated: 2026-12-23T21:35Z
+blocked: Waiting for owner feedback on iteration 4. The design uses generated apps. T836 handles the separate installation checks.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
 ---
@@ -36,6 +37,9 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T12:21Z agent, iteration 3: Select Notes and click Move to Trash or try ⌘⌫ while the Apps list has focus. Choose Remove App to keep its data and settings, or Remove App and Data to remove both. Cancel is the default. Try cancelling and reopening the question.
   - Calendar has no data to keep. Files and Settings still offer Reset. The sample uses generated apps. Nothing is uninstalled, and the shortcut hasn’t been tried live.
   - Is it clear what you’ll keep before you confirm?
+- 2026-12-23T14:50Z agent, iteration 4: Select Notes and choose Move to Trash. Keep data and settings is selected initially. Choose Delete data and settings to see the final button change. Cancel is the default.
+  - Try deleting Mail with its data. In this example the app is removed but 286 MB remains. Files keeps the row selected and asks again before a separate deletion. Radio shows an unknown size. Calendar has no saved data.
+  - These are examples only. Does the question make the outcome clear before you confirm?
 
 ## Done when
 
@@ -82,3 +86,24 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T13:22Z The owner’s 12:20 UTC instruction supersedes the earlier proposal in the goal to remove data with every app. Move to Trash asks which to remove. The preview defaults to Cancel. OS T770 and the installation check in T818 use the updated choice.
 - 2026-12-23T13:47Z T836 is building the confirmation logic separately from this preview. A reinstalled app cannot inherit the original choice and a missing data size cannot authorize deletion. T807 still owns the actual removal.
 - 2026-12-23T14:10Z OS confirmed D410. Removal in the App Store always keeps data. The explicit choice to remove an app and its data belongs in Files or Settings. The Files action still requires installation evidence at confirmation and at removal.
+- 2026-12-23T14:27Z Reviewed both choices and Cancel in T854. Lead with the difference between keeping and deleting data. Keep the selected installation, size and final button explicit. Model a successful uninstall followed by unsuccessful data deletion in the next example.
+- 2026-12-23T14:45Z Resuming the removal design from the existing review. T836 retains the checks for which installation was selected. This pass uses generated examples of the two data choices and a partial failure.
+- 2026-12-23T14:45Z Resuming the T854 design review in a separate sample. Inspecting how the question identifies the installation and how Files reports that removal succeeded but deletion failed. No live actions.
+- 2026-12-23T14:46Z The previous dialog repeated Remove App at the start of both choices. Its open question could follow a changed selection because it only remembered the type of action.
+  - The proposed sample will keep the question with one generated row. Mail will show removal succeeded and data deletion failed. The platform still requires the separate T836 evidence.
+- 2026-12-23T14:48Z The staged prompt names the app, publisher and account. The radio labels begin with Keep and Delete. The final button names the removal and Cancel stays the default. Radio has data with no size and offers both choices.
+  - Generated Mail shows the program removed and 286 MB of data still present. Its warning has no retry. The sample clears the selection before another prompt.
+  - Focused TypeScript passed. Sent the regular and compact drawings for Apps review. The registered worktree is unchanged.
+- 2026-12-23T14:50Z After review, Radio says Data size unknown. Calendar has no saved data. The revised Mail example keeps the uninstalled row selected to show where its data remains. Delete Data requires a fresh question. No retry or second uninstall.
+  - Offscreen drafts showed the Notes question disappearing when the selection moved to Mail or the same generated app was replaced. An unchanged selection kept the question. No removal ran.
+  - Signed b86304bbc locally on kit/t771-files-apps. Verified both prior overlays stayed separate and unchanged. Files TypeScript and whitespace checks passed. The Apps entry drew in both themes. Live keyboard, installation and platform behavior remain unverified.
+- 2026-12-23T14:50Z Posted iteration 4 on the existing Apps entry, signed locally at b86304bbc. Reviewed both choices, the unknown size, and the retained amount at 680 × 360. The question follows one selected installation in the sample. Real inventory and removal still require T817, T836 and T770.
+- 2026-12-23T14:50Z blocked: Waiting for owner feedback on iteration 4. The design uses generated apps. T836 handles the separate installation checks.
+- 2026-12-23T15:07Z The removal choice controller landed in 028faeb6b. Both Linux targets passed with a controlled recipient. The preview uses examples and cannot remove an installed app.
+- 2026-12-23T18:31Z The T965 rehearsal showed that deducing retained data from a missing desktop entry would mislabel two active installations while the account list loads. Kit emits the image entries first. Use the canonical list for launch and explicit service evidence for retained data and removal. Sent the finding to Kit and OS.
+- 2026-12-23T18:33Z T773 and T869 reached main at ccb7327f2. T968 connects installed rows and explicit launch requests independently of the pending layout review. Neither the launch list nor T817 can establish that an app was removed.
+- 2026-12-23T19:45Z The T997 review found the retained-data sample still requires T772. Give the row a short accessible name with its explanation as a description, following T544.
+- 2026-12-23T20:40Z The installed-list controller is on main. Both unit jobs passed its five checks. Before calling a real second launch verified, check Kit’s separate launches.copies.ran failure from x86_64 job 158915020575. T661 covers the packaged second start.
+- 2026-12-23T20:40Z Kit assigned the failed second-start check to its T486 agent. It suspects the check itself. Wait for the result before drawing a conclusion about actual packaged launches.
+- 2026-12-23T21:31Z Kit T661 reproduced the x86_64 launch log failure in 5 of 2,826 starts. Two writers could interleave parts of a line. In 1653443e9 the native writer sends the whole line together. This explains the unreadable trace. The installed launch still needs an independent check.
+- 2026-12-23T21:35Z T1060 reproduced the same confirmation and request for one account version and two versions sharing data. List and Access still describe the starting version. Asked OS in T770 how Remove and EraseData will check what remains at delivery. The current reader supplies no installation record, so Files cannot offer a real removal yet.

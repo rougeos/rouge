@@ -1,11 +1,11 @@
 ---
 id: T806
 title: Live queries — Detect committed changes while a second writer stays open
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:49Z
+updated: 2026-12-23T16:21Z
 parent: T497
 ---
 
@@ -40,3 +40,18 @@ T497 observed an external SQLite commit with data_version advancing from 2 to 3.
 - 2026-12-23T12:48Z checked: Agree how to recover missed events while a reader is subscribed. Keep idle cost bounded and stop monitoring after the last reader leaves.
 - 2026-12-23T12:48Z The coordinator agrees to item 2 as built: no regular check while all is well, five short checks in 4 s after each write to the log, nothing without a reader, and one check a second only when the system refuses the watch, said once in the app's log. The limit is accepted: a commit that becomes readable more than 4 s after its last write shows with the next one. Its run is the joint one 1223s, with macOS.
 - 2026-12-23T12:49Z Under load on Linux, live.test.mjs passed 100 of 100 too.
+- 2026-12-23T14:29Z Joint run 1223s (51336207434), which has this change, is green on arm64 and macOS. On x86_64 its unit tests, the part not checked before, pass too.
+  - One x86_64 line failed, decoded-pixels.many.gone. It is not from this change: that test's app uses no live query, and the board has it as a check that fails by chance, handled elsewhere.
+  - Not on main yet. The later joint runs carry it as well. Still not tried: an app with a window.
+- 2026-12-23T15:00Z done
+- 2026-12-23T16:17Z Its test with another process failed once on x86_64, in another task's run (51368569000): the first commit was not seen in 30 s. Looking at it.
+  - Likely the test and not the watch: the test's clock runs much faster than real time, so its checks can all be over before a slow disk has taken the commit. An app has 4 s.
+  - kit/t806-slow-commit (5381ef599) keeps the test's clock to real time. The hosted job gh-51379483627 runs both tests with the disk's sync made slower, to prove or refute this.
+- 2026-12-23T16:19Z The coordinator lands 5381ef599 once the hosted job shows main's test failing with the same words and the new one passing. No task of its own.
+- 2026-12-23T16:21Z Proved in the hosted job gh-51379483627 (x86_64). With each disk sync 100, 400 or 1000 ms slower, main's test fails each time with the same words as in the run, and the new one passes at all three.
+  - With the disk as it is, both pass, 25 times each under load: the failure did not come by itself. That a slow disk was the cause in that run is likely, not shown.
+  - 5381ef599 on kit/t806-slow-commit is ready to land: the test only.
+
+## Result
+
+On main as 09633d968. Run 51347768497, green on arm64, x86_64 and macOS, read by the coordinator; main equals the tested tree.

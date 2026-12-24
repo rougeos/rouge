@@ -1,5 +1,5 @@
-"""The menu bar (T430), started as it ships, from its own declaration (apps/shell-menubar), under the
-headless session's compositor (sway), with an ordinary window beside it (the shell part's test
+"""The menu bar (T430), started as it ships, in the desktop's one program (apps/shell, T809) and from
+its declaration, under the headless session's compositor (sway), with an ordinary window beside it (the shell part's test
 window, test/app/shell.tsx in the components' tests):
 
 - it is shown along the top of the display, as wide as the display and 28 high, drawn black,
@@ -26,49 +26,55 @@ window, test/app/shell.tsx in the components' tests):
 - it never takes the keyboard: with the window's field focused, keys typed go to the field, and
   still do after a press on the bar;
 - the focused app's name follows the compositor's feed (a socket pair handed as the compositor
-  hands it, ROUGE_SHELL_FEED): "Tasks" for our app's id, "org.example.Other" for another id,
-  shown as itself, and no name with no focus;
+  hands it, ROUGE_SHELL_FEED): "Tasks" for our app's id, "org.example.Other" for an id nothing
+  installed names, shown as itself, and no name with no focus. The names are read by the system
+  helper from a folder that stands for the image (KIT_SYSTEM_IMAGE), holding the declaration of
+  every app the image ships, as it is here, and one desktop entry of another app; an entry added
+  while a window of its app has the focus changes the id into the name (T613);
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
   of a bar in UTC, read in the same minute, say that minute in each zone, in the bar's words
   ("Thu Jan 15  4:40 PM");
 - the battery is the machine's: with a fake power-supply folder (`--power-supply`) holding a
   battery at 57% on battery power, it reads "Battery 57%"; with one holding only the mains and a
-  mouse's own battery (scope Device), there is none.
+  mouse's own battery (scope Device), there is none;
+- started with no display at all, it exits 69, which the compositor reads as "do not start me
+  again", and says why on one line and nothing else, five times of five (the image's Node test
+  reads the same, os/files/test-node; T810).
 
 The words are read from the inspect interface's tree, which holds a shell surface's content
 (docs/backend.md, "The inspect interface").
 
-The bar's bundle is apps/shell-menubar/dist/app.mjs, the sound helper the build job's (beside the
-native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of the bar with
+The program's bundle is apps/shell/dist/app.mjs, the system helper the build job's (beside the
+native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of it with
 another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
 headless session:
 
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, shutil, socket, sys, tempfile, threading, time
+import errno, fcntl, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
-from kitapp import App, centre, find, pointer  # noqa: E402
-from behaviour import check, failures, typed  # noqa: E402
+from kitapp import CLI, NODE, App, centre, find, pointer  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
-BAR = os.path.join(KIT, "apps", "shell-menubar")
+PROGRAM = os.path.join(KIT, "apps", "shell")
 # The apps the image ships with a window (os/elements/apps/files.bst, os/elements/kit/play.bst),
-# by their folder, and the name the bar shows for each (T613). Their ids are read from their
-# declarations, so that an id changed in an app and not in the bar's table fails here.
+# by their folder. The bar shows each by the name its declaration gives (T613).
 REPO = os.path.dirname(KIT)
 SHIPPED = [
-    (os.path.join(REPO, "apps", "files"), "Files"),
-    (os.path.join(KIT, "apps", "tasks"), "Tasks"),
-    (os.path.join(KIT, "apps", "demo"), "Demo"),
-    (os.path.join(KIT, "apps", "prototypes", "messages"), "Messages"),
+    os.path.join(REPO, "apps", "files"),
+    os.path.join(KIT, "apps", "tasks"),
+    os.path.join(KIT, "apps", "demo"),
+    os.path.join(KIT, "apps", "prototypes", "messages"),
 ]
-BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(BAR, "dist", "app.mjs")
+BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(PROGRAM, "dist", "app.mjs")
 HEIGHT = 28
 # The surface: the bar and, under it, the room for what grows out of its middle (src/overlay.ts).
 SURFACE = HEIGHT + 8 + 90
@@ -118,15 +124,35 @@ def power_supply(root, supplies):
     return root
 
 
-def start_bar(feed, zone, n, power, sound):
-    """The bar from its own folder, in `zone`, reading its battery from `power` and its sound from
-    the stand-in server whose state is `sound`, handed `feed` (one end of a socket pair, or None)
-    inheritable, as the compositor hands it."""
-    env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound}
+def image_folder(root):
+    """A folder laid out as the image's /usr, as far as an app's name goes: the shipped apps'
+    declarations and an entry of another app."""
+    for i, folder in enumerate(SHIPPED):
+        os.makedirs(os.path.join(root, "lib", "rouge", "apps", str(i)))
+        shutil.copy(os.path.join(folder, "package.json"), os.path.join(root, "lib", "rouge", "apps", str(i)))
+    entry(root, "org.example.Editor", "Editor")
+    return root
+
+
+def entry(root, app_id, name):
+    """Installs a desktop entry in `root`, as an installer does: written beside, then put in place."""
+    folder = os.path.join(root, "share", "applications")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, ".new"), "w") as f:
+        f.write(f"[Desktop Entry]\nType=Application\nName={name}\n")
+    os.rename(os.path.join(folder, ".new"), os.path.join(folder, app_id + ".desktop"))
+
+
+def start_bar(feed, zone, n, power, sound, image):
+    """The program from its own folder, in `zone`, reading its battery from `power`, its sound from the
+    stand-in server whose state is `sound` and the apps' names from `image`, handed `feed` (one end
+    of a socket pair, or None) inheritable, as the compositor hands it."""
+    env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
+           "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak")}
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)
-    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=BAR, pass_fds=(feed,) if feed is not None else (), env=env,
+    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=PROGRAM, pass_fds=(feed,) if feed is not None else (), env=env,
                args=("--power-supply", power))
 
 
@@ -200,7 +226,19 @@ def clock_words(now, offset):
                                      "AM" if t.tm_hour < 12 else "PM")
 
 
+def no_display_check():
+    env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "ROUGE_SHELL_FEED")}
+    starts = []
+    for _ in range(5):
+        p = subprocess.run([NODE, CLI, "start", "--app", PROGRAM, "--bundle", BUNDLE], env=env, capture_output=True, text=True, timeout=60)
+        starts.append([p.returncode, p.stdout, [l for l in p.stderr.splitlines() if l.strip()]])
+    check("menubar.no-display",
+          all(code == 69 and out == "" and len(said) == 1 and said[0].startswith("kit: no shell surface: ") for code, out, said in starts),
+          starts)
+
+
 def main():
+    no_display_check()
     w = window()
     power = tempfile.mkdtemp(prefix="menubar-power-")
     on_battery = power_supply(os.path.join(power, "on-battery"), {
@@ -212,9 +250,10 @@ def main():
         "hid-mouse-battery": {"type": "Battery", "scope": "Device", "present": "1", "capacity": "30", "status": "Discharging"},
     })
     sound, utc_sound = sound_state(), sound_state()
+    image = image_folder(tempfile.mkdtemp(prefix="menubar-image-"))
     ours, theirs = socket.socketpair()
     send(ours, {"feed": 1}, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
-    bar = start_bar(theirs.fileno(), ZONE, 11, on_battery, sound)
+    bar = start_bar(theirs.fileno(), ZONE, 11, on_battery, sound, image)
     theirs.close()
     utc = None
     try:
@@ -255,16 +294,26 @@ def main():
         check("menubar.name-follows-the-feed", first == "Tasks" and other == "org.example.Other" and none is None,
               {"com.rougeos.Tasks": first, "org.example.Other": other, "no focus": none})
 
-        # Every app the image ships is named, Files first: none of ours shows its id (T613).
+        # Every app the image ships shows the name it declares, Files first: none its id (T613).
         named = {}
-        for folder, name in SHIPPED:
+        for folder in SHIPPED:
             with open(os.path.join(folder, "package.json")) as f:
-                app_id = json.load(f)["kit"]["id"]
-            send(ours, {"focus": {"app_id": app_id, "title": name}})
-            named[app_id] = [name, label_once(bar, "menu-bar-app-name", name)]
+                declared = json.load(f)["kit"]
+            send(ours, {"focus": {"app_id": declared["id"], "title": ""}})
+            named[declared["id"]] = [declared["name"], label_once(bar, "menu-bar-app-name", declared["name"])]
+        check("menubar.names-our-apps", named["com.rougeos.Files"][0] == "Files" and all(want == got for want, got in named.values()),
+              {"wanted, shown": named})
+        # An app of another maker: by its desktop entry, there from the start or installed since.
+        send(ours, {"focus": {"app_id": "org.example.Editor", "title": ""}})
+        editor = label_once(bar, "menu-bar-app-name", "Editor")
+        send(ours, {"focus": {"app_id": "org.example.Later", "title": ""}})
+        before = label_once(bar, "menu-bar-app-name", "org.example.Later")
+        entry(image, "org.example.Later", "Installed Since")
+        after = label_once(bar, "menu-bar-app-name", "Installed Since")
+        check("menubar.names-installed-apps", (editor, before, after) == ("Editor", "org.example.Later", "Installed Since"),
+              {"an entry there": editor, "none yet": before, "installed since": after})
         send(ours, {"focus": None})
         label_once(bar, "menu-bar-app-name", None)
-        check("menubar.names-our-apps", all(want == got for want, got in named.values()), {"wanted, shown": named})
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})
@@ -355,7 +404,7 @@ def main():
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
         # how the tree gives the two spaces before the time is not what is checked.
-        utc = start_bar(None, "UTC", 12, no_battery, utc_sound)
+        utc = start_bar(None, "UTC", 12, no_battery, utc_sound, image)
         utc.wait_sockets(30)
         shown_surface(utc)
         time.sleep(1.0)
@@ -385,6 +434,7 @@ def main():
         shutil.rmtree(power, ignore_errors=True)
         shutil.rmtree(sound, ignore_errors=True)
         shutil.rmtree(utc_sound, ignore_errors=True)
+        shutil.rmtree(image, ignore_errors=True)
     return len(failures)
 
 

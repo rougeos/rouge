@@ -6,14 +6,20 @@
 # in the matrix and N the matrix's size, so that every step runs in exactly one job whatever the
 # matrix holds). Each job builds for itself (about a minute, no slower than fetching a shared
 # build); the unit tests, clippy and the theme's check run in the first, whose part is the
-# shortest. No x86_64 job yet. It saves nothing to the Actions cache. On a branch, a first job
+# shortest. The same four run on x86_64 on `main`, beside them, and on a branch only when a run
+# started by hand asks for them (T990: `kit/tests/tools/ci desktop`), so that no branch waits for
+# them. It saves nothing to the Actions cache. On a branch, a first job
 # (`plan`, a few seconds) ends the run when the branch changes nothing here against main (T375).
 #
 # A fifth job beside them, `touchpad` (T478), checks the touchpad library's own workspace
 # (desktop/touchpad/: unit tests, clippy) and replays its synthetic trace into the headless
 # compositor (the check's step `touchpad_replay`, run by name), so the four parts keep their time.
 # It needs the compositor and the probe too, so it builds both; it saves nothing to the cache
-# either. A branch that changes only desktop/touchpad/ runs it alone.
+# either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone.
+#
+# A sixth, `portal` (T340), builds and checks the portal backend (desktop/portal/: unit tests,
+# clippy, and its two checks on private buses with the distribution's own xdg-desktop-portal). It needs
+# nothing of the compositor's, and a branch that changes only desktop/portal/ runs it alone.
 #
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.
 name: desktop
@@ -24,9 +30,13 @@ on:
     paths:
       - desktop/compositor/**
       - '!desktop/compositor/**/*.md'
-      # The touchpad library and its tools (T478): the touchpad job only.
+      # The touchpad library and its tools (T478): the touchpad job only, but for its glide/,
+      # which is part of the compositor (T755).
       - desktop/touchpad/**
       - '!desktop/touchpad/**/*.md'
+      # The portal backend (T340): the portal job only.
+      - desktop/portal/**
+      - '!desktop/portal/**/*.md'
       # The cursor theme and what it is made from (T106, D218).
       - desktop/cursor-theme/**
       - kit/design/cursors/ours/**
@@ -36,6 +46,11 @@ on:
       - kit/packages/components/src/scale.ts
       - .github/workflows/desktop.yml
   workflow_dispatch:
+    inputs:
+      x86_64:
+        description: Run the compositor's four parts on x86_64 too (main always does, after a landing)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,6 +79,7 @@ jobs:
     outputs:
       run: ${{ steps.plan.outputs.run }}
       touchpad: ${{ steps.plan.outputs.touchpad }}
+      portal: ${{ steps.plan.outputs.portal }}
     steps:
     - id: plan
       env:
@@ -76,13 +92,16 @@ jobs:
           && n=$(head -1 <<<"$files") || n=error
         ours() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
-            desktop/compositor/*.md|desktop/touchpad/*.md) return 1 ;;
+            desktop/compositor/*.md|desktop/touchpad/*.md|desktop/portal/*.md) return 1 ;;
+            desktop/touchpad/glide/*) return 0 ;; # the compositor is built with it (T755)
             desktop/touchpad/*) return 2 ;;
-            desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts|.github/workflows/desktop.yml) return 0 ;;
+            desktop/portal/*) return 3 ;;
+            desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts) return 0 ;;
+            .github/workflows/desktop.yml) return 4 ;;
           esac
           return 1
         }
-        why= pad=
+        why= pad= portal=
         if [ "$EVENT" = workflow_dispatch ]; then why="started by hand"
         elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
         elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
@@ -91,11 +110,19 @@ jobs:
             [ -n "$f" ] || continue
             rc=0; ours "$f" || rc=$?  # the shell stops at a failing command (-e) otherwise
             case $rc in
-              0) why="the branch changes $f"; break ;;
+              0) [ -n "$why" ] || why="the branch changes $f" ;;
               2) [ -n "$pad" ] || pad="the branch changes $f" ;;
+              3) [ -n "$portal" ] || portal="the branch changes $f" ;;
+              4) why="the branch changes $f"; portal=$why ;;
             esac
           done < <(tail -n +2 <<<"$files")
         fi
+        # The portal job shares nothing with the others: it runs for its own folder, for this
+        # workflow, and whenever what changed is not known.
+        case "$why" in "the branch changes "*) ;; ?*) portal=$why ;; esac
+        if [ -n "$portal" ]; then
+          echo "portal=true" >> "$GITHUB_OUTPUT"; echo "portal job: yes ($portal)"
+        fi | tee -a "$GITHUB_STEP_SUMMARY"
         # The touchpad job runs whenever the compositor's do (it replays into the compositor), and
         # alone for a change to desktop/touchpad/ only.
         if [ -n "$why" ] || [ -n "$pad" ]; then
@@ -116,6 +143,8 @@ jobs:
     if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.run == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
+    env:
+      ARCH: arm64
     strategy:
       fail-fast: false
       matrix:
@@ -123,7 +152,7 @@ jobs:
     defaults:
       run:
         working-directory: desktop/compositor
-    steps:
+    steps: &compositor-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
@@ -135,8 +164,7 @@ jobs:
       run: node desktop/cursor-theme/theme.mjs --check
     - name: Install the development packages
       run: |
-        "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
-        sudo apt-get install -y -q --no-install-recommends \
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
           pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
           libxkbcommon-dev libpixman-1-dev libwayland-dev \
           libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
@@ -168,14 +196,88 @@ jobs:
         # The part is the job's place in the matrix: the job's name must say the same.
         [ "$PART" = "$((INDEX + 1))" ] || { echo "matrix.part $PART is not the job's place $((INDEX + 1))"; exit 1; }
         mkdir -p ../../build
-        python3 -I test/headless-check.py --renderer all --shard "$PART/$TOTAL" --target target/checked 2>&1 | tee ../../build/headless-check.log
+        python3 -I test/headless-check.py --renderer all --shard "$PART/$TOTAL" --target target/checked --pictures ../../build/desktop-pictures 2>&1 | tee ../../build/headless-check.log
         exit "${PIPESTATUS[0]}"
     - name: Keep the check's log
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: desktop-headless-check-arm64-part${{ matrix.part }}
-        path: build/headless-check.log
+        name: desktop-headless-check-${{ env.ARCH }}-part${{ matrix.part }}
+        path: |
+          build/headless-check.log
+          build/desktop-pictures
+        retention-days: 14
+        if-no-files-found: ignore
+
+  # The same four parts on x86_64 (T990): on main, and by hand.
+  compositor-x86_64:
+    name: compositor (x86_64, part ${{ matrix.part }})
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.x86_64) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ARCH: x86_64
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: desktop/compositor
+    steps: *compositor-steps
+
+  # The portal backend (T340; desktop/portal/README.md).
+  portal-arm64:
+    name: portal (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.portal == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop/portal
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install a bus, GLib's Python module, FUSE and the portal's front end
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
+        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 xdg-desktop-portal
+        dpkg-query -W xdg-desktop-portal dbus-daemon
+    - name: Install the toolchain (rust-toolchain.toml)
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup show active-toolchain || rustup toolchain install
+        rustc --version
+        cargo clippy --version
+    - name: Build
+      run: cargo build --locked --profile checked
+    - name: Unit tests
+      run: cargo test --locked --profile checked
+    - name: Clippy
+      run: cargo clippy --locked --release --all-targets -- -D warnings
+    - name: The check on a private bus, with the real front end
+      run: |
+        mkdir -p ../../build
+        python3 -I test/check.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-check.log
+        exit "${PIPESTATUS[0]}"
+    # Its steps run side by side: 2 min 15 s, as long as the longest, which leaves a dialog open.
+    - name: The check of the file dialogs, with a stand-in for Files (T935)
+      run: |
+        python3 -I test/dialogs.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-dialogs.log
+        exit "${PIPESTATUS[0]}"
+    - name: Keep the checks' logs
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: desktop-portal-check-arm64
+        path: build/portal-*.log
         retention-days: 14
         if-no-files-found: ignore
 
@@ -197,8 +299,7 @@ jobs:
     - name: Install the development packages
       # The compositor's (it is built here for the replay), which cover the recorder's libinput.
       run: |
-        "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
-        sudo apt-get install -y -q --no-install-recommends \
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
           pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
           libxkbcommon-dev libpixman-1-dev libwayland-dev \
           libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri

@@ -12,7 +12,8 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13 and F15, os/tests/flatpak-guest.py;
+F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -33,6 +34,7 @@ result is not a pass.
 """
 import argparse
 import base64
+import glob
 import json
 import os
 import random
@@ -1324,9 +1326,9 @@ SV_TITLES = {
     "SV2": ("Answers the callers it should", "each reply whole and exact: a user's process counts 'user' n then n+1, a "
             "second user counts 1 apart, root counts, Reset empties every counter (the user and the second user at 1 "
             "again)"),
-    "SV3": ("Refuses the callers it should", "a system unit as nobody, the user asking for root's call, and a process in a "
-            "Flatpak-named scope get NotAllowed, each with the service's own log line naming its class (system, user, "
-            "sandbox of that app); fails if SV2, the control, failed"),
+    "SV3": ("Refuses the callers it should", "a system unit with an account of its own and one as nobody, the user asking for root's call, and a caller with one "
+            "sign of an app and not the other (in a Flatpak-named scope but in no sandbox; in a sandbox but in no scope) get "
+            "NotAllowed, each with the service's own log line saying why; fails if SV2, the control, failed"),
     "SV4": ("A forged control group gains nothing", "a user's process that moved itself into session.slice and into a scope "
             "named after a system app (the move seen to succeed) is still 'user' and still refused root's call (logged "
             "twice); fails if SV2 failed"),
@@ -1334,7 +1336,7 @@ SV_TITLES = {
             "~/config/xdg/state/rouge-example and its secret and reply, 0700 and 0600, the user's; the reply whole, both "
             "MACs recomputed and equal; the folder's root unchanged; the unit has LimitCORE=0, no privileged or resource "
             "call allowed, no After= on the system socket"),
-    "SV6": ("A restart and a kill keep the state and the secret", "each command succeeds, each gives a new main PID, the "
+    "SV6": ("A restart and six kills in a row keep the state and the secret", "each command succeeds, the main PID is a new one after the restart and after the kills, the "
             "count goes on by one each time, the secret's SHA-256 is the same"),
     "SV7": ("Stopped, it leaves nothing", "stop succeeds; inactive; no control group, no credentials folder, no process of "
             "user 850; the socket's folder holds exactly the socket, which stays active and starts it again"),
@@ -1572,6 +1574,94 @@ def part_ct():
 
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
+APPSG = os.path.join(HERE, "apps-service-guest.py")
+APPS_CHECKS = 37  # so that one that is not reached fails
+
+
+def judge_would_get(lo):
+    """F13's verdicts, by name, from what flatpak-guest.py would_get() saw."""
+    def entries(text):
+        """Each permission asked or given, one an entry: (group, key, value),
+        and for a bus name or a folder its level too."""
+        out, group = {}, ""
+        for line in text.splitlines():
+            if line.startswith("["):
+                group = line.strip("[]")
+                continue
+            key, sep, value = line.partition("=")
+            if not sep or group in ("Application", "Environment") or key in ("persistent", "unset-environment", "hidden-devices"):
+                continue
+            if group.endswith("Bus Policy"):
+                level = ("none", "see", "talk", "own").index(value)
+                if level:
+                    out[(group, key)] = level
+                continue
+            for v in value.split(";"):
+                # Flatpak writes "all;if:all:has-wayland;" for "all" on that condition alone.
+                if not v or v.startswith("!") or f"if:{v}:" in value:
+                    continue
+                level = 1
+                if key == "filesystems":
+                    v, _, mode = v.partition(":")
+                    level = {"ro": 1, "": 2, "rw": 2, "create": 3}[mode]
+                out[(group, key, v)] = level
+        return out
+
+    def body(text):
+        text, _, rc = text.rpartition("@rc=")
+        return text if rc.strip() == "0" else None
+    answers = lo.get("answers") or {}
+    asked = {a: entries(t) for a, t in (answers.get("asked") or {}).items()}
+    states = {s: answers.get(s) or {} for s in ("image", "strict", "granted", "override")}
+    same, refused = [], []
+    for s, apps in states.items():
+        for app in asked:
+            got = apps.get(app) or {}
+            for o in ("permissions", "refused"):
+                b, f = body(got.get(f"before_{o}", "")), body(got.get(f"after_{o}", ""))
+                if b is None or b != f:
+                    same.append(f"{s} {app} {o}")
+            given = entries(body(got.get("before_permissions", "")) or "")
+            less = {k: v for k, v in asked[app].items() if given.get(k, 0) < v}
+            says = body(got.get("before_refused", ""))
+            if says is None or entries(says) != less:
+                refused.append(f"{s} {app}")
+
+    def got(state, app, option="permissions"):
+        return (states[state].get(app) or {}).get(f"before_{option}", "")
+    every, greedy = "org.rouge.Test.Ceil.Every", "org.rouge.Test.Greedy"
+    names = {"unknown_app": "org.rouge.Test.Nobody", "unknown_source": "look-nowhere", "source_down": "look-down",
+            "cached": "rouge-test"}
+    errors = lo.get("errors") or {}
+    # The examples the App Store's reader is written from, as files.
+    examples = []
+    for name, app in (("all", "GetsAll"), ("part", "GetsPart"), ("none", "GetsNone"), ("every", "GetsEvery")):
+        app = f"org.rouge.Test.Ceil.{app}"
+        real = {"asks": (answers.get("asked") or {}).get(app, "").partition("\n\n")[2],
+                "at-install.gets": body(got("strict", app)), "at-install.refused": body(got("strict", app, "refused"))}
+        if name == "part":
+            now = (states["granted"].get(app) or {})
+            real |= {"installed-with-grant.gets": body(now.get("after_permissions", "")),
+                     "installed-with-grant.refused": body(now.get("after_refused", ""))}
+        for kind, text in real.items():
+            with open(os.path.join(HERE, "flatpak-would-get", f"{name}.{kind}")) as f:
+                if text is None or f.read().strip() != text.strip():
+                    examples.append(f"{name}.{kind}")
+    return {
+        "the examples are what is printed": not examples or examples,
+        "not installed at first": len(asked) == 11 and not set(asked) & set(lo.get("installed_before") or asked),
+        "the answer before is the answer after": not same or same,
+        "refused is what was asked less what is given": not refused or refused,
+        "a grant and an override are in it": (
+            "devices=all" in got("granted", greedy) and "devices=dri;" in got("strict", greedy)
+            and "devices=all;" in got("strict", greedy, "refused") and "devices" not in got("granted", greedy, "refused")
+            and "network" in got("strict", every) and "network" not in got("override", every)
+            and "network" in got("override", every, "refused")),
+        "no answer is an error": len(names) == len(errors) and all(
+            re.match(r"rc=[1-9]\d*\n@\n", errors[k]["out"]) and w in errors[k]["out"] for k, w in names.items()),
+        "an installed app is answered too": (lo.get("installed") or [1])[0] == 0,
+        "nothing written outside the cache": lo.get("wrote") is False,
+    }
 
 
 def judge_folders(fo, h):
@@ -1608,6 +1698,86 @@ def judge_folders(fo, h):
                     and out("timer").strip() == "active",
         "sign-in": (fo.get("cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_cycle"))
                    and subvols(out("after_cycle_state")),
+    }
+
+
+def font_names(p):
+    """Each font setting an app is told: [the family, the file it leads to in
+    the sandbox, that file's family]."""
+    return {m[0]: list(m[1:]) for m in re.findall(r"^name=([\w-]+)\|(.*)\|(.*)\|(.*)$", (p.get("names") or {}).get("out", ""), re.M)}
+
+
+def judge_portal(p, after, person="u1"):
+    """F15's verdicts, by name, from what flatpak-guest.py portal() saw."""
+    AT_ONCE, STARTED = 1000, 5000  # ms: an answer, and one that starts the front end
+
+    def said(run, name="settings"):
+        return (p.get(run) or {}).get(name) or {} if isinstance(run, str) else (run or {}).get(name) or {}
+
+    def reads(run, scheme, blue=False, within=AT_ONCE):
+        s = said(run)
+        w = s.get("words", "")
+        accent = "'accent-color': <(0.0, 0.0, 1.0)>" in w
+        return (s.get("rc") == 0 and s["ms"] < within and f"'color-scheme': <uint32 {scheme}>" in w and accent == blue
+                and re.search(r"'font-name': <'Inter( Variable)? 9\.75'>", w) is not None and "'monospace-font-name': <'Fira Code 9'>" in w)
+
+    def not_there(run, name="file", words=("No such interface", "UnknownMethod", "UnknownInterface")):
+        s = said(run, name)
+        return s.get("rc", 0) != 0 and s["ms"] < AT_ONCE and any(w in s["words"] for w in words)
+
+    def no_backend(run):
+        """Its defaults or an error, soon, and never the service's values."""
+        s = said(run)
+        return "rc" in s and s["ms"] < STARTED and "color-scheme" not in s["words"]
+    hidden = ("ServiceUnknown", "AccessDenied")
+    early = p.get("early") or {}
+
+    def same_front(down, up):
+        """One front end asked with the target down and still there with it
+        up, offering what one started in the session does."""
+        d, u, fresh = (early.get(k) or {} for k in (down, up, "fresh"))
+        return (d.get("target") == "inactive" and u.get("target") == "active" and d.get("pid") == u.get("pid") not in (None, "", "0")
+                and u["pid"] != fresh.get("pid") and u.get("offers") == fresh.get("offers")
+                and any(o.startswith("org.freedesktop.portal.Settings ") for o in fresh.get("offers") or []))
+    signals = (p.get("change") or {}).get("signals") or []
+    names = font_names(p)
+    ui, mono = names.get("font-name", ["", ""]), names.get("monospace-font-name", ["", ""])
+    dm = p.get("damage") or {}
+    six = p.get("kill_six") or {}
+    kinds = ("broken", "one_megabyte", "link", "pipe", "missing")
+    return {
+        "folder": re.match(rf"{person} 700 directory$", p.get("folder", "")) is not None and p.get("removed") is True
+                  and after == f"{person} 700 directory",
+        "with the session": p.get("with_session") == ["active", "active"]
+                            and p.get("after_session") == ["inactive", "inactive", "inactive"],
+        "asked before the session": reads(early.get("asked"), 0, within=STARTED) and reads(early.get("asked_up"), 0)
+                                    and same_front("before", "up"),
+        "asked with the compositor down": reads(early.get("asked_down"), 0, within=STARTED) and reads(early.get("asked_again"), 0)
+                                          and same_front("down", "again"),
+        "defaults": reads("first", 0, within=STARTED),
+        "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
+                     for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf")),
+        # "Inter" is the name of no font here (the files' family is "Inter
+        # Variable"): recorded while the service says it, judged after.
+        "the interface font's name": ui[0] == "Inter" or (ui[0] == "Inter Variable" and "/rouge/InterVariable" in ui[1]),
+        "the code font's name": mono[0] == "Fira Code" and mono[1].endswith("/rouge/FiraCode-VF.ttf"),
+        "dark": reads("dark", 1, True),
+        "change": any(0 <= t < 1 and "color-scheme" in w and "uint32 2" in w for t, w in signals),
+        "damage, running": all(reads((dm.get(k) or {}).get("running"), *((0, False) if k == "missing" else (1, True)))
+                               and dm[k].get("same_process") is True for k in kinds),
+        "damage, at the start": all(reads((dm.get(k) or {}).get("started"), 0) for k in kinds),
+        "stopped": reads("stopped", 1, True),
+        "front end's limit": (p.get("front_memory") or [])[2:] == [str(512 << 20), "0"],
+        "front end ended": reads("front_killed", 1, True, STARTED) and len(set(p.get("front_pids") or []) - {"", "0"}) == 2,
+        "killed": reads("killed", 1, True) and len(set(p.get("killed_pids") or [])) == 2,
+        "killed six times": reads("killed_six", 1, True) and len(set(six.get("pids") or []) - {"0"}) == 6
+                            and 0 <= six.get("ms", -1) < 10000,
+        "masked": no_backend("masked"),
+        "front end's start, masked": no_backend("masked_front_start"),
+        "back": reads("back", 1, True, STARTED),
+        "file dialog": not_there("first") and not_there("masked_front_start"),
+        "backend's own name": not_there("first", "backend", hidden) and not_there("ceiling_flag", "backend", hidden)
+                              and (p.get("host") or [1])[0] == 0,
     }
 
 
@@ -1689,8 +1859,15 @@ def part_fp():
                and "org.rouge.Test.Greedy" in i.get("list", [1, ""])[1]
                and "/active/files" in i.get("deploy", "") and "config/flatpak/app/" in i.get("deploy", ""))
     root_ok = i.get("root_before") == ["apps", "config", "user"] and i.get("root_after") == ["apps", "config", "user"]
-    sys_ok = (i.get("system_installation") == ["/var/lib/flatpak/overrides d", "/var/lib/flatpak/overrides/global l "
-                                                "/usr/share/rouge/flatpak/overrides/global"]
+    # The overrides' folder, and in it only links to the image's files of the
+    # same name: the one for all apps, and those of our apps that need no
+    # folder (os/files/flatpak/no-folders.list, T701).
+    sys_have = i.get("system_installation") or []
+    sys_ok = ("/var/lib/flatpak/overrides d" in sys_have
+              and "/var/lib/flatpak/overrides/global l /usr/share/rouge/flatpak/overrides/global" in sys_have
+              and all(l == "/var/lib/flatpak/overrides d"
+                      or re.fullmatch(r"/var/lib/flatpak/overrides/([A-Za-z0-9._-]+) l /usr/share/rouge/flatpak/overrides/\1", l)
+                      for l in sys_have)
               and i.get("var_tmp_flatpak_cache") == [])
     lks = r.get("leaks", {})
     leak_ok = lk == [] and lks.get("inside_count", 0) > 0 and lks.get("inside_outside_home") == []
@@ -1705,7 +1882,7 @@ def part_fp():
            "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
            "directory, which is memory, and the system's own logs and state excepted; a directory in which an entry "
            "was only made and removed is listed, not judged), the system installation "
-           "holds only the link to the image's override and no /var/tmp/flatpak-cache-*; every path written since "
+           "holds only links to the image's overrides and no /var/tmp/flatpak-cache-*; every path written since "
            "the marker (install, runs, data) is inside the user's folder; the second user's own installation (in "
            "their own folder) holds and lists nothing, their remotes do not include the first user's, and they "
            "cannot read the first user's folder",
@@ -1937,6 +2114,46 @@ def part_fp():
            "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
 
+    # F15: the desktop's portal service (T341).
+    po = r.get("portal", {})
+    f15 = judge_portal(po, r.get("portal_folder", {}).get("after"))
+    def ms(run):
+        return ((po.get(run) or {}).get("settings") or {}).get("ms")
+    record("F15", "A sandboxed app reads the desktop's appearance through the portal, and waits for nothing",
+           "the service starts and stops with graphical-session.target. Asked before that target is up and before the manager "
+           "knows the desktop's name, and again while the compositor is down, the front end answers, and the same process "
+           "then serves the session with every portal, by name and version, that one started in it offers. Under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
+           "settings portal, and has the three font files; the code font's name leads to its file inside the sandbox, and the interface "
+           "font's too once the service says Inter Variable (recorded while it says Inter); with the person's file replaced, it is told within a second. "
+           "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
+           "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
+           "The front end runs under a memory limit of 512 MB with no swap; with it ended, the next question starts another "
+           "and is answered. With the service stopped, killed, or killed six times within ten seconds, the next question starts it again; with it masked an app gets an answer "
+           "without its values or an error, also when the front end itself has to start, within 5 s. The file dialog, "
+           "which nobody answers yet, is refused within a second. The app cannot reach the service's own name, also "
+           "when it asks for it, while the person's program can. ~/config/desktop is there at sign-in, the person's, "
+           "0700, and is made again at the next sign-in. Recorded: the front end's start with the service and with it "
+           "masked, and a question while the service is frozen",
+           all(f15.values()), ", ".join(f"{k} {v}" for k, v in f15.items())
+           + f"\nms, first question of an app: front end to start, service there {ms('front_start')}; service masked "
+           f"{ms('masked_front_start')}; front end running, service masked {ms('masked')}; service frozen {ms('frozen')}; "
+           f"a change told after {[s[0] for s in (po.get('change') or {}).get('signals') or []]} s; "
+           f"the told fonts' names lead to {font_names(po)}\n"
+           + json.dumps(po, indent=1)[:14000])
+
+    # F13: what an app would get, before it is installed (patch 0006).
+    lo = r.get("would_get", {})
+    f13 = judge_would_get(lo)
+    record("F13", "What an app would get here is known before it is installed, with what is refused",
+           "for eleven apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
+           "for byte, what flatpak info prints once they are: under the TEST image's ceiling, a strict one, the strict one "
+           "with a grant, and with the person's override. What is refused is what the metadata asks for less what is given. "
+           "An unknown app, an unknown source, a source that is down and a source not read yet (--cached) are each an "
+           "error that names it, with nothing on standard output; an app that is installed is answered. Nothing in the "
+           "account is written but the cache. The examples in os/tests/flatpak-would-get are what is printed",
+           all(v is True for v in f13.values()), ", ".join(f"{k}: {v}" for k, v in f13.items())
+           + f"; {lo.get('before_ms_each')} ms a question before, {lo.get('after_ms_each')} ms after\n" + json.dumps(lo, indent=1)[:9000])
+
     # F11: an app without a scope of its own does not start (patch 0004).
     sc = r.get("scope", {})
 
@@ -1955,14 +2172,16 @@ def part_fp():
               "granted": in_scope("granted", app, "granted=yes")}
     stops = {"hidden": no_start("hidden", app, "No systemd user session available"),
              "hidden_runtime": no_start("hidden_runtime", runtime, "No systemd user session available"),
-             "job_fails": no_start("job_fails", app, "asked for app-flatpak-")}
+             "job_fails": no_start("job_fails", app, "asked for app-flatpak-"),
+             "long": (sc.get("long_install") or [1])[0] == 0 and no_start("long", f"{app}.Ceil.Long" + "-" * 60, "")}
     portal = {k: v.get("seen") == v.get("asked") and v.get("outside") == [] for k, v in (sc.get("portal") or {}).items()}
     scope_ok = (all(starts.values()) and all(stops.values()) and len(portal) == 4 and all(portal.values())
                 and (sc.get("limit_off") or [1, ""])[1] == "max")
     record("F11", "An app that gets no scope of its own does not start",
            "with the user's service manager's private socket hidden, an app and a runtime started by itself do not "
            "start, and the line says why; nor does an app whose scope's job fails after the manager has answered (no "
-           "more control groups allowed below it: seen by the process's own control group). In a scope named after "
+           "more control groups allowed below it: seen by the process's own control group), nor an app whose id is so "
+           "long that no unit can have its scope's name. In a scope named after "
            "them, read from the control group: a normal start, a runtime by itself, a start with a grant file, and "
            "sub-sandboxes asked of the Flatpak portal with flags 1, 4 and 12, and twenty of them at once",
            scope_ok, f"start {starts}; do not start {stops}; portal {portal}\n" + json.dumps(sc, indent=1)[:9000])
@@ -2021,6 +2240,36 @@ def part_fp():
            "file and a good one, the good remote is added and the script exits non-zero; the unit is Type=exec and "
            "the session's default.target is reached before its first run ends (it waits on the network offline)",
            remotes_ok, f"remotes {remotes_ok}\n" + json.dumps(rs, indent=1)[:4000])
+
+    # F14: the App Store's service (T807), as the second user, who has none
+    # of the repository's apps.
+    b.push(APPSG, "/run/ag/apps-service-guest.py")
+    examples = {}
+    for path in glob.glob(os.path.join(HERE, "flatpak-would-get", "*.json")):
+        with open(path) as f:
+            examples[os.path.basename(path).removesuffix(".json")] = json.load(f)
+    b.push(None, "/run/ag/would-get.json", json.dumps(examples).encode())
+    rc, out = b.run("python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
+    try:
+        s = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/ag/apps.err", timeout=60)
+        s = {"checks": {}, "evidence": out[-3000:] + "\n" + err}
+    bad = [k for k, v in s["checks"].items() if not v]
+    record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
+           f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
+           "manager with no person's folder; the service runs hardened, sees Flatpak's folder and the list of open apps and nothing else of the person's, "
+           "and has the image's language; List, "
+           "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
+           "app, an unknown source, a source that does not answer and no network are each their own error, within "
+           "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "
+           "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
+           "os/tests/flatpak-would-get word for word; an app that asks for too much, and a computer whose rules cannot be read, are "
+           "each told as such; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
+           "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
+           "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
+           "installed, and the same look outside a sandbox finds each (os/docs/apps-service.md, T807)",
+           not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
     b.crashscan("0")
     b.poweroff()
 

@@ -11,6 +11,7 @@ import type { FolderEntry } from "./folderCache.ts";
 //
 
 const rowKey = (entry: FolderEntry) => entry.name;
+const isOpenable = (entry: FolderEntry) => entry.kind === "directory";
 
 const COLUMNS: readonly TableColumn<FolderEntry>[] = [
   {
@@ -70,7 +71,7 @@ export interface FilesTableProps {
 export const FilesTable: FC<FilesTableProps> = props => {
   const { path, title, rows, selected, sort, emptyText, testID, onSelect, onSort, onOpen } = props;
   const canOpen = (keys: readonly string[]) =>
-    keys.length === 1 && rows.some(row => row.name === keys[0] && row.kind === "directory");
+    keys.length === 1 && rows.some(row => row.name === keys[0] && isOpenable(row));
   useCommandHandler(Open, () => onOpen(selected[0]), { isEnabled: canOpen(selected) });
   useCommandHandler(SelectAll, () => onSelect(rows.map(rowKey)), { isEnabled: rows.length > 0 });
 
@@ -80,6 +81,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
       rows={rows}
       rowKey={rowKey}
       columns={COLUMNS}
+      isOpenable={isOpenable}
       selected={selected}
       sort={sort}
       rowHeight={26}

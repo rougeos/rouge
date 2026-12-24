@@ -237,11 +237,7 @@ class VM:
             raise Timeout(f"command did not finish: {cmd}")
         with self.lock:
             out = self.buf[m:].decode("utf-8", "replace")
-        out = OSC.sub("", out)
-        out = out[: out.find(tag)] if tag in out else out
-        out = out.replace("\r", "").strip("\n")
-        # The shell prints its prompt ("$ ") before the end marker.
-        out = re.sub(r"(?:\n|^)\$ ?$", "", out.rstrip(" ")).rstrip("\n")
+        out = answer(out, tag)
         rc = int(match.group(1))
         if check and rc != 0:
             raise RuntimeError(f"{cmd} failed ({rc}): {out}")
@@ -253,6 +249,18 @@ class VM:
         while time.time() < end and self.alive():
             time.sleep(0.5)
         self.stop()
+
+
+def answer(text, tag):
+    """What a command printed, from the console's text since it was sent."""
+    out = OSC.sub("", text)
+    out = out[: out.find(tag)] if tag in out else out
+    out = out.replace("\r", "").strip("\n")
+    # The prompt after the command before this one can come later than that
+    # command's end marker, and then stands in front of this answer.
+    out = re.sub(r"^\$ ", "", out)
+    # The shell prints its prompt ("$ ") before the end marker.
+    return re.sub(r"(?:\n|^)\$ ?$", "", out.rstrip(" ")).rstrip("\n")
 
 
 def firmware_x86(secure):

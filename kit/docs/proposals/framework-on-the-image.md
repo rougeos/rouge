@@ -1,7 +1,9 @@
 # Proposal: the framework on the image, as elements (T257)
 
-For the desktop's coordinator and the base system's coordinator. Nothing here is built yet. It
-follows `kit/docs/on-our-image.md` (T074), whose sections 1 and 3 hold the earlier measurements,
+**State: built** (T257), as `os/elements/kit/`.
+
+For the desktop's coordinator and the base system's coordinator. The background it takes as its example no longer draws the wallpaper, the
+compositor does (T810). It follows `kit/docs/on-our-image.md` (T074), whose sections 1 and 3 hold the earlier measurements,
 and it concerns the TEST and dev images only: the product images carry none of it, and the
 image's lint checks that.
 

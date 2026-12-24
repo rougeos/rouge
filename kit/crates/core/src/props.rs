@@ -41,6 +41,21 @@ pub enum TextUnit {
     Byte,
 }
 
+/// Two byte offsets of `text` (an editor's anchor and focus) as a range in UTF-16 code units, its
+/// ends in order: where a field's caret is, as the app counts and as [`InitialSelection`] takes it
+/// back.
+pub fn utf16_range(text: &str, a: usize, b: usize) -> (usize, usize) {
+    let (lo, hi) = (a.min(b), a.max(b));
+    let (mut start, mut end) = (0, 0);
+    for (at, c) in text.char_indices().take_while(|&(at, _)| at < hi) {
+        if at < lo {
+            start += c.len_utf16();
+        }
+        end += c.len_utf16();
+    }
+    (start, end)
+}
+
 impl<'de> Deserialize<'de> for InitialSelection {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         // As JavaScript's numbers: a negative end (`lastIndexOf` finding nothing) is 0, by the
@@ -228,14 +243,32 @@ pub struct Forced {
 /// A place in a list or scroll area to show: its start, its end, a template list's row by its
 /// record's key, centred unless it is already in view (`{"row": "<key>"}`), or the same row
 /// brought into view by the smallest move, none if it is already fully visible
-/// (`{"visible": "<key>"}`: the keyboard moving a selection). `"start"` and `"end"` on the wire.
-#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq, Eq)]
+/// (`{"visible": "<key>"}`: the keyboard moving a selection), or that row as the first in view
+/// (`{"top": {"key": "<key>", "inset": 8}}`: a section's header), or so many points from its start
+/// (`{"offset": 240}` or `{"offset": {"x": 0, "y": 240}}`, [`ScrollOffset`]: a document shown
+/// where the person left it). `inset` is how far below the
+/// list's edge the row's top lands, in points; without one it lands clear of the list's whole
+/// `scroll-fade` there. `"start"` and `"end"` on the wire.
+#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum ScrollPlace {
     Start,
     End,
     Row(String),
     Visible(String),
+    Offset(ScrollOffset),
+    Top { key: String, inset: Option<f32> },
+}
+
+/// How many points from its start a scroll area shows.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum ScrollOffset {
+    /// Along the way it scrolls: down, or sideways for one that scrolls sideways only. One that
+    /// scrolls both ways stays where it is sideways.
+    Along(f32),
+    /// Both ways, as the `scroll` event tells it. A way it does not scroll is left out.
+    Both { x: f32, y: f32 },
 }
 
 /// When an element is shown, against the row (the nearest `group`) around it: a control a row
@@ -248,6 +281,34 @@ pub enum ScrollPlace {
 pub enum Reveal {
     Hover,
     Rest,
+}
+
+/// What a window of the app is called, and what it belongs to (the `window` prop of a `window` node).
+#[derive(Deserialize, Clone, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct WindowName {
+    /// The app's own name for it, the same after a restart. None in an app with one window.
+    pub id: Option<String>,
+    /// What a person reads and hears it called: where the desktop lists windows, in the platform's
+    /// title bar, by a screen reader. None: the app's name.
+    pub title: Option<String>,
+    /// The handle of the window that this one belongs to, one of another program
+    /// (`wayland:...`), as it came. None: it belongs to none.
+    pub parent: Option<String>,
+    /// Whether it holds that window while it is open. Without one, nothing.
+    pub modal: bool,
+}
+
+/// Without the handle: whoever has it can hold that window, so it is in no log.
+impl std::fmt::Debug for WindowName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WindowName")
+            .field("id", &self.id)
+            .field("title", &self.title)
+            .field("has_parent", &self.parent.is_some())
+            .field("modal", &self.modal)
+            .finish()
+    }
 }
 
 /// How a trackpad gesture moves a scroll area that scrolls both ways.
@@ -282,6 +343,8 @@ pub struct Props {
     pub role: Option<Role>,
     /// The accessible name.
     pub label: Option<String>,
+    /// The accessible description: a longer text that assistive technology offers after the name.
+    pub description: Option<String>,
     pub checked: Option<bool>,
     /// Neither on nor off (a checkbox for some of a group); `checked` is then true for styles.
     pub mixed: bool,
@@ -299,9 +362,21 @@ pub struct Props {
     pub sort: Option<SortDirection>,
     /// Several of the options or rows inside may be selected at once (a list or a table).
     pub multiselectable: bool,
-    /// Where a list or scroll area shows from when it is built, applied before its first frame
-    /// is drawn (a thread opening at its end, a table showing the row the user came back to).
-    /// Read when the node is created; later, the `show` op moves it.
+    /// What assistive technology can do with the node beside pressing it, by name, in the order of
+    /// the interface's list ([`crate::protocol::Event::Action`] carries the place in it). Neither
+    /// the pointer nor a key reaches them. None while the node is disabled. An action that is not to
+    /// be had now has no name (`null`) and is not offered; it keeps its place.
+    #[serde(default)]
+    pub actions: Vec<Option<String>>,
+    /// A press selects the node and does nothing else (a list's row). It is then reported as
+    /// selected or not selected, and assistive technology is offered the press only while it is not:
+    /// the platforms ask to take a node out of the selection by pressing it.
+    #[serde(default)]
+    pub press_selects: bool,
+    /// Where a list, a scroll area or a multi-line input shows from when it is built, applied
+    /// before its first frame is drawn (a thread opening at its end, a table showing the row the
+    /// user came back to, a document where it was left). Read when the node is created; later, the
+    /// `show` op moves it.
     pub scroll_start: Option<ScrollPlace>,
     /// A template list that follows its end, as a conversation or a log does: it opens at its
     /// end (unless `scroll_start` says otherwise), and while it is at its end, records added
@@ -373,6 +448,8 @@ pub struct Props {
     /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
     /// of its own).
     pub handle_of: Option<crate::NodeId>,
+    /// Tell the client this node's laid-out size ([`crate::protocol::Event::Size`]).
+    pub follows_size: bool,
     /// A scroll area that scrolls horizontally; with `vertical` too, both ways.
     pub horizontal: bool,
     /// With `horizontal`, a scroll area that scrolls both ways (alone, vertical is the default).
@@ -396,6 +473,8 @@ pub struct Props {
     pub shape: Option<String>,
     /// A shell surface's place on the display ([`crate::shell::ShellSurface`]).
     pub shell: Option<crate::shell::ShellSurface>,
+    /// What a `window` node says of its window ([`WindowName`]).
+    pub window: Option<WindowName>,
     /// An image element's picture: where from, how it fits, where it sits ([`crate::image`]).
     pub image: Option<crate::image::Image>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;
@@ -428,6 +507,12 @@ pub struct Props {
     /// The kind of popup this element opens (`menu`, `listbox`, `dialog`), for assistive
     /// technology; with `expanded`, whether it is open.
     pub popup: Option<String>,
+    /// The key of the element inside that is the active one while this one has the focus (a menu's
+    /// highlighted row), for assistive technology: ARIA's `activedescendant`.
+    pub active_descendant: Option<String>,
+    /// Assistive technology is told that this element has the focus, wherever the keyboard's is: a
+    /// submenu's highlighted row, whose keys come through the menu it opened from.
+    pub reader_focus: bool,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
@@ -455,6 +540,10 @@ pub struct Props {
     /// behind a window (our compositor), it is asked to do so behind this element's rectangle,
     /// cut to the window's corners, and `translucent:` styles apply. Elsewhere it does nothing.
     pub is_window_material: bool,
+    /// This element is the window's content, inside its bar and insets: the size the window is to
+    /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the
+    /// inner counts; none marked: the whole window.
+    pub is_window_content: bool,
     /// The pointer's shape while it is over this element (or a descendant that names none) and
     /// while a press on it is held: a column's resize handle. Absent: what the role gives.
     pub cursor: Option<crate::surface::Cursor>,
@@ -482,15 +571,22 @@ pub struct RangeValue {
 }
 
 impl Props {
-    /// Decodes props; props that cannot be decoded become the defaults, with a message. Read
+    /// Decodes props, all of them or none ([`crate::unread`] keeps those that can be read). Read
     /// from the map in place: copying it first was a whole copy of every node's props per
     /// create and patch (T075).
     pub fn decode(raw: &serde_json::Map<String, serde_json::Value>) -> Result<Props, String> {
-        Props::deserialize(raw).map_err(|e| format!("bad props {e}: {}", serde_json::Value::Object(raw.clone())))
+        Props::deserialize(raw).map_err(|e| format!("bad props: {e}"))
     }
 
     pub fn listens(&self, bit: u32) -> bool {
         self.ev & bit != 0
+    }
+
+    /// Whether the element takes the keyboard's focus, where its props say so: what `focusable`
+    /// says, or yes for one that is pressed (the window controls and a field's clear button say
+    /// `focusable: false`). `None` leaves it to the element's kind ([`crate::tree::Node::takes_focus`]).
+    pub fn focusable(&self) -> Option<bool> {
+        self.focusable.or(self.listens(crate::protocol::listen::PRESS).then_some(true))
     }
 
     /// What a text input does with spelling: what it asked for, and never anything in a secure

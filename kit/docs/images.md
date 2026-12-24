@@ -149,9 +149,10 @@ if (made.kind === "decoded") {
   `onError`; a table's row its icon. A development build says so once on standard error.
 - **Drawn by the frame that is given them.** There is no loading state, so a picture that arrives
   replaces what stood there with no frame of neither.
-- **The size to ask for** is the size drawn: the box in points times the display's scale. A larger
-  picture is scaled down by the GPU from its full size with no smaller levels, which costs its whole
-  memory and is less even than a decode at the right size; a much larger one shimmers.
+- **The size to ask for** is the size drawn: the box in points times the display's scale
+  (`useDisplayScale()`), each side rounded up. A larger picture is scaled down by the GPU from its
+  full size with no smaller levels, which costs its whole memory and is less even than a decode at
+  the right size; a much larger one shimmers.
 - **A new picture is a new object.** The object is what an element and a table compare. Give the same
   one for the same picture (keep it, do not make it at each render) and nothing is sent; give another
   under the same row and that row alone is sent again, and the first one's pixels go with it.
@@ -171,6 +172,43 @@ While `decodedImage` runs, and until the app's array is collected, the array is 
 of 4 MiB made and dropped one after another, 800 MiB with no `release()`, never held more than
 48 MiB at once. The allocator may keep up to 64 MiB of free room after such a run, and uses it for the
 next.
+
+### A picture at the size it is shown
+
+An app that makes its picture (a page, a drawing) asks for it at the size of its box, and again when
+that changes. `useViewSize` gives the box in points. With `when: "settled"` a window whose edge is
+dragged asks once, when the drag rests; the picture held is stretched meanwhile.
+
+```tsx
+export const usePagePicture = controller(function usePagePicture(box: RefObject<HostNode | null>, page: number): DecodedImage | undefined {
+  const size = useViewSize(box, { when: "settled" });
+  const scale = useDisplayScale();
+  const [picture, setPicture] = useState<DecodedImage>();
+
+  // Whole pixels: a box that changes by less than one asks for nothing.
+  const width = size && Math.round(size.width * scale);
+  useEffect(() => {
+    if (width === undefined) return;
+    const request = new AbortController();
+    // The app's own; it answers `undefined` when it is cancelled.
+    void drawPage(page, width, request.signal).then(p => {
+      if (p) setPicture(p);
+    });
+    return () => request.abort();
+  }, [page, width]);
+
+  return picture;
+});
+```
+
+`width` is `undefined` in the first render, before there is a layout, so nothing is asked for at a
+size that is then replaced. An `Image` given a file or bytes does all of this by itself.
+
+For a window that opens on such a picture, give `<Window isLoading={!picture}>`. The window then waits
+for it, 150 ms at most, and the size and the scale are known meanwhile: a picture made in that time is
+in the first frame. With `initialContentSize` the size is the one the window opens at. When that is read
+from the file, mount the box in the render that gives it: one there before is told its size in the
+window as it was, and a picture is asked for that nobody sees.
 
 ## Formats
 
@@ -211,8 +249,8 @@ settle timer started (`docs/environment.md`).
 - `packages/react/test/decodedImage.test.mjs`: what an `image` prop, a record and a template carry of
   a decoded picture, refused and released ones.
 - `packages/components/test/decoded_pixels.py`, the part `decoded-pixels`: the fits, the array
-  written over, the release, what a page of 2000 by 3000 costs, and 200 pictures of 4 MiB dropped
-  with no release. `table_pictures.py`, the part `table-pictures`: pictures in a table's rows.
+  written over and given away, the release, what a page of 2000 by 3000 costs, and 200 pictures of
+  4 MiB dropped with no release. `table_pictures.py`, the part `table-pictures`: pictures in a table's rows.
 - `packages/components/test/images.py`, the behaviour part `images` (second shard), under sway:
   cover crops the sides, contain letterboxes, cover aligned left keeps the left end, a missing
   file draws the box alone and says why, each failure's kind (a missing file, a corrupt one,

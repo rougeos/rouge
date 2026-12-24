@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:10Z
+updated: 2026-12-23T23:14Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -20,6 +20,15 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T12:14Z agent, iteration 1: Search three entries generated from local project metadata. This preview is read-only, with no live catalog or installation.
   - Compare Sample’s permission requests with the system launch settings for Files. The OS will report actual access later.
   - your turn: Does this layout make each request clear, or what would you change?
+- 2026-12-23T14:14Z owner: This is WAY too simple. It's a store, there will be thousands of apps. Maybe if goal is to ship a v1 as soon as possible. But I think we can do better even for v1.
+- 2026-12-23T14:14Z agent, state: seen
+- 2026-12-23T14:14Z agent, state: I’ll redesign this around finding an app in a catalog of thousands. I’m working on discovery, category browsing, search results and a full app page, with permissions in context. I’ll use generated entries so you can try browsing and searching at that scale.
+- 2026-12-23T14:14Z owner: Also, even the most principles of design are not followed here. Please find skills if you need to, or get reviews from other agents, but this is not acceptable.
+- 2026-12-23T14:14Z agent, state: I’ll have a second agent review the actual screens before I post another iteration. We’ll check hierarchy, spacing, alignment and contrast, including how they hold up in a narrower window.
+- 2026-12-23T14:34Z agent, iteration 2: The Store now opens on Discover. Browse eight categories, themed collections or all 4,901 sample listings in alphabetical order.
+  - Try searching for audio, opening a result and going Back. Star Atlas shows the app page, screenshots, publisher, size and permission requests.
+  - Library and Updates show installed and staged versions. Install and Remove only change this sample. Some generated listings share artwork.
+  - A second reviewer checked the layout at both widths. Does this feel like a store you could browse, and where does it still fall short?
 
 ## Done when
 
@@ -128,3 +137,44 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - The TEST baseline remains even when every request is refused, including a separate session bus policy. Keep requests, effective access and refusals distinct. These examples do not predict future prompts or the production baseline. No parser, service schema or preview change.
 - 2026-12-23T14:10Z The owner’s T516 answer is recorded in D410. Put Install only on the app’s page. The service checks the signed Store before installation. The first launch still asks about permissions.
   - Store removal keeps data. Settings owns the switch for automatic updates, on by default. A staged update takes effect at the next start. Other sources and downloaded packages are deferred.
+- 2026-12-23T14:14Z Owner, 2026-12-23, on the first design
+  - “This is WAY too simple. It's a store, there will be thousands of apps. Maybe if goal is to ship a v1 as soon as possible. But I think we can do better even for v1.”
+  - Make a full browsing and discovery experience part of the first design. T851 supplies the action on the app page.
+- 2026-12-23T14:14Z Owner, 2026-12-23, on the design quality
+  - “Also, even the most principles of design are not followed here. Please find skills if you need to, or get reviews from other agents, but this is not acceptable.”
+  - The next iteration will get a second visual review at real window sizes.
+- 2026-12-23T14:15Z Starting a new discovery layout for a catalog with thousands of apps. Preserving the first draft separately, with no service or installation changes.
+- 2026-12-23T14:22Z First light and dark Discover drafts ready in scratch at 1024 × 724 and 640 × 360. Featured art, category navigation, app icons and illustrated collections use local vectors. Sent both sizes for critique before moving the preview.
+- 2026-12-23T14:28Z Reviewed ten revised drawings including 640 × 360. Discovery now shows labeled collections and an identifiable featured app. The search for audio returns 612 examples but repeats the same purpose and publisher pattern down the page. Vary them and give the empty and waiting states a purpose.
+- 2026-12-23T14:31Z The scratch catalog now has 4,901 listings and preserves the three local examples. Search by app, publisher, category or purpose. Compact Browse and All Apps lead to alternatives without a search term.
+  - In one offscreen draw, the audio query scrolled to Orchid Radio, opened its full permission details and returned to the same rows and query. The local fixture supplied the scroll and called the in-app selection and back handlers. No keyboard or live service check.
+- 2026-12-23T14:34Z Signed locally on kit/t508-app at 9f16f65c1. The original snapshot is preserved at 27119db70. The focused App catalog entry and preview loader are unchanged in name and location.
+  - The registered Store typechecked and drew 14 entries in both themes, including 640 × 360. All Apps sorts by display name. The 4,901-entry trial uses generated names, repeating illustrations by category and three original local examples. No service, keyboard verification, workflow or push.
+- 2026-12-23T14:34Z Iteration 2 is registered on the original App catalog entry, signed locally at 9f16f65c1. I checked the registered large and compact renders and the final search with 613 matches. The earlier trial had 612 before the examples changed. Generated products now omit unrelated descriptions.
+- 2026-12-23T15:15Z OS T782 landed in fef56bfad. Its generated examples distinguish the access an app would receive on installation, a refused request and the current rights of an installed app. A command error means no answer. The page will read the corresponding T807 Look through T817. No new prompt is implied.
+- 2026-12-23T15:16Z OS and Kit confirmed that Look will distinguish granted and refused access, retain unknown kinds and separate the installation offer from current access. Asked to check the source and version in the examples before implementing the page.
+- 2026-12-23T15:17Z Kit confirmed that Look already includes source and commit. Requested the same on Access for the installed copy and optional offered version text for the app page. Omit the version label if unknown. Compare commits even when two builds show the same version.
+- 2026-12-23T15:21Z OS and Kit agreed in T807 and T817 to distinguish an unreadable set of rules from a refusal. The service will also say whether the app requested a right already granted by the image. The Store can now separate those two cases.
+- 2026-12-23T15:40Z OS confirmed that a listing is selected for the computer’s architecture. Choose the source’s default branch if available, then stable, then the first branch by name. Look supplies the final branch. T807 and T817 will expose it. T889 showed why matching the name alone fails.
+- 2026-12-23T15:45Z Starting an isolated, offline branch selection trial from T889 with generated sources, architectures and delayed refreshes. The owner preview stays unchanged.
+- 2026-12-23T15:47Z T807 ranks matching architecture and ID by source default, stable, then Rust string order. Its metadata helper reads a branch without checking architecture. A mixed-architecture catalogue could therefore give the right offer the wrong description. Testing the split with generated examples.
+- 2026-12-23T15:48Z OS has clarified the matching rule. An app entry needs an exact Flatpak bundle app/ID/ARCH/BRANCH. The component ID cannot identify a build. The original T889 trial included some entries without bundles, including the unprocessed Preview package metadata. Repeating the trial with the exact rule.
+- 2026-12-23T15:48Z The metadata helper could select the description of a different app or architecture. OS agreed to require the complete Flatpak bundle including app ID, architecture and branch. The component ID alone cannot select the text or artwork. The local trial follows that rule.
+- 2026-12-23T15:50Z Six offline branch checks passed with the revised Kit reader. The matching bundle alone supplies the ID and architecture, then the default, stable and bytewise UTF-8 order choose the branch. Verified conflicting desktop IDs, two sources, duplicates, missing metadata and stale replies through a refresh at the same path and time.
+  - Of 5,407 generated components, 5,404 had matching bundles on x86_64. The other three include raw Preview metainfo. A generated bundle restored its search match. The available local Flathub audit contains summary and permission records, so it cannot establish coverage in a real AppStream file.
+  - Trial choice only: collapse identical duplicates and omit an ambiguous winning branch without promoting a different branch. No change to the application or review.
+- 2026-12-23T15:51Z OS confirmed the corrected helper now uses the full Flatpak bundle for the selected build. Its tests passed for mismatched app ID, different architecture, absent bundle and a Snap bundle. The scratch Store trial passed six offline cases. A real published catalog is still needed.
+- 2026-12-23T16:45Z For the Store access page, use the service’s Look and Access answers. An app can request access it does not need here. Keep the full list available and distinguish a refusal from a proven failure to run. T527 corrects a known error for names under the app’s own ID before these reports can be shown.
+- 2026-12-23T19:45Z The T997 review found Back is local to the button. When integrating the Store use the standard Back command only when there is history. Give the empty catalog a short accessible title and separate description.
+- 2026-12-23T20:30Z T1023 found both ID.png and ID.desktop.png in local metadata. Keep each declaration with its size and scale. An exact bundle match alone does not distinguish two branches claiming the same path. The controlled reader withheld contested icons and dropped late reads after a refresh.
+- 2026-12-23T20:31Z Asked OS on T807 and T669 to confirm active icon names and what is guaranteed when several branches declare one path. Local reads in T1023 relied on an unchanged active directory for one generation.
+- 2026-12-23T20:33Z OS T807 confirmed that the Store should read the declared cached filename at 64 or 128 pixels and scale one. Of 3,031 declarations per size on arm64, 3,030 files were present, including all 135 with the .desktop.png suffix. The x86_64 check covered metadata only.
+  - There is no build guarantee for a path shared by branches. Treat absent and contested files as unavailable for the offered build. T1023 used only a generated catalog for the read timings.
+- 2026-12-23T20:50Z In T1033 two readers finished 24 real PNG icons in a median 97 ms compared with 158 ms for one. The first icon took 7.5 ms compared with 6.5 ms. The first icon at the 95th percentile took 19.7 ms compared with 12.6 ms.
+  - This used the direct Linux arm64 reader and generated local sources. Measure the installed Store separately. The controller can already stop obsolete work and limit how many reads it starts.
+- 2026-12-23T20:50Z The working controller in T1033 was a trial. T1036 brings the scheduling and cancellation behavior into the Store. The installed reader and visible design remain separate.
+- 2026-12-23T21:40Z In T1063, replacing a catalog at the same path and timestamp put a new icon beside an old name. Replacing it back defeated checks on the path before and after the read. Keep the listing and artwork tied to one open catalog tree. Retire the old pair on refresh.
+  - The Linux arm64 trial held three folder handles per source. At 24 icons, two checks per icon added 48 metadata calls. Read access from the installed package remains unverified.
+- 2026-12-23T23:13Z T1099 verified a result can move when a second source with the same app ID arrives. At activation check the exact listing in current matches, then pass its ID and source. An open page uses the current page catalog with the branch and commit returned by Look.
+  - Dropping the source chose a different publisher in the trial. Retaining an old catalog also kept obsolete art and text after reader replacement.
+- 2026-12-23T23:14Z Correction to the T1099 note above. The trial proved a different source was chosen for the same app ID. The generated listings did not include a publisher.

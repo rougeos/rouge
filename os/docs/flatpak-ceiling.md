@@ -259,6 +259,43 @@ recording shares the PulseAudio socket with playback (PipeWire's rules,
 below), and a grant file is per app, not per person (a machine with
 several people needs one per person and app: open).
 
+## What an app would get, before it is installed
+
+    flatpak remote-info --show-permissions SOURCE ID
+
+prints what `flatpak info --show-permissions ID` prints once the app is
+installed: its metadata, the overrides (the image's, then the person's),
+the ceiling and the app's grant file, through the same function (patch
+`0006`, task T782). It reads the commit's metadata from the source, as
+`remote-info` always does, and local files. Nothing of the app is
+downloaded and nothing is written but Flatpak's own cache.
+
+- **What is refused.** `--show-refused`, on both commands, prints in the
+  same form what the app asks for and does not get, whether an override or
+  the ceiling takes it; no output means that nothing is refused. An entry
+  given in part is listed as it was asked: an app that asks for `all`
+  devices and gets `dri` has `devices=all;` there, and a folder asked for
+  writing and given read-only is listed. Environment variables and
+  persistent folders are no permissions and are not listed.
+- **For an app with no grant**, the answer is what it gets before the
+  person has answered anything. It is not the list of what they will be
+  asked, nor of what they may give then.
+- **When there is no answer** (an unknown app or source, a source that is
+  down, a commit whose metadata was not read, as with `--cached`), the
+  command fails with the reason and prints nothing on standard output. A
+  ceiling that cannot be read gives nothing, as at a start, with the line
+  above on standard error.
+- **An installed app** is answered for the source's newest commit: what its
+  update would get. Flatpak does not know the image's own apps.
+
+A program calls `flatpak_get_permissions_here()` in Flatpak's library,
+with the id from the app's ref and the metadata the library has already
+read (`flatpak_remote_ref_get_metadata`, or
+`flatpak_transaction_operation_get_metadata` at an install). Test F13 of
+`os/tests/accounts.py` compares the two answers for eleven apps, under four
+sets of rules; four of them, with their real answers, are the examples in
+`os/tests/flatpak-would-get/`.
+
 ## What the ceiling does not do
 
 These are other pieces of D184's work, not done by the ceiling:

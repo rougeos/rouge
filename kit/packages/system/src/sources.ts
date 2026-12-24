@@ -2,6 +2,7 @@
 // the helper's family that serves it and turns the helper's JSON into its type, or, where the
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
+import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
 /** What a source holds: not known yet (or the helper is away), no service to ask, or a value. */
@@ -18,8 +19,9 @@ export interface OwnSource<T> {
   readonly family: string;
   readonly name: string;
   /** Calls `onValue` with the value once it is read, never at once, and with each new one, until
-   *  the returned function is called. */
-  readonly observe: (onValue: (value: T) => void) => () => void;
+   *  the returned function is called; `onNoService` where what it reads is not there, until a next
+   *  `onValue`. */
+  readonly observe: (onValue: (value: T) => void, onNoService: () => void) => () => void;
 }
 
 export interface HelperSource<T> {
@@ -118,6 +120,62 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
 /** The sound family: the default output. */
 export const sound = { output } as const;
 
+/** The file of an app's icon, an SVG or a PNG by its name. It comes from an app, so it is opened with
+ *  `openRegularFile` and decoded with `readPicture`, never otherwise. */
+export interface AppIconFile {
+  /** The folder's absolute path. */
+  readonly folder: string;
+  readonly file: string;
+  /** Another text when the file is another: what a decoded icon is kept by, with the file. */
+  readonly stamp: string;
+}
+
+/** What is known of an app installed, beside its name and its icon. */
+export interface NamedApp {
+  /** Part of the system, whatever the person has installed under the same id. */
+  readonly isSystem: boolean;
+  /** Left out of a list of apps to start. It still has windows to name. */
+  readonly isUnlisted: boolean;
+}
+
+/** The apps installed: ours by their declarations, every other by its desktop entry. */
+export interface AppNames {
+  /** Each app once, by its own id. The two maps below have the other ids of its windows too. */
+  readonly apps: ReadonlyMap<string, NamedApp>;
+  /** Each app's name by its id, as a window gives it, in the session's language where the app has
+   *  one. At most 64 characters. A name is what an app says of itself, and a window's id is the
+   *  window's claim: to be shown, never trusted. */
+  readonly names: ReadonlyMap<string, string>;
+  /** Each app's icon by the same ids, of the apps that have one. */
+  readonly icons: ReadonlyMap<string, AppIconFile>;
+}
+
+function readAppNames(json: unknown): AppNames {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows: readonly unknown[] = Array.isArray(o.apps) ? o.apps : [];
+  const folders: readonly unknown[] = Array.isArray(o.iconFolders) ? o.iconFolders : [];
+  // Maps and not objects: an id may be any word, `constructor` too.
+  const installed = new Map<string, NamedApp>();
+  const names = new Map<string, string>();
+  const icons = new Map<string, AppIconFile>();
+  for (const row of rows) {
+    const [id, name, kind, at, file, stamp]: readonly unknown[] = Array.isArray(row) ? row : [];
+    if (typeof id !== "string" || typeof name !== "string") continue;
+    names.set(id, name);
+    // The helper's bits: an app's own id, an app of the image, one that is not listed.
+    if (typeof kind === "number" && (kind & 1) !== 0) {
+      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0 });
+    }
+    const folder = typeof at === "number" ? folders[at] : undefined;
+    if (typeof folder === "string" && typeof file === "string" && typeof stamp === "string") {
+      icons.set(id, { folder, file, stamp });
+    }
+  }
+  return { apps: installed, names, icons };
+}
+
+const names: HelperSource<AppNames> = { family: "apps", name: "apps.names", read: readAppNames };
+
 export type MediaPlayerState = "playing" | "paused" | "stopped";
 
 /** The media player shown: the last to start playing among those on the session bus. Its text is
@@ -132,8 +190,10 @@ export interface MediaPlayer {
   /** A number the helper gives the song: another when its title, its artist or the player's own id
    *  for it changes. `player.artwork` names its song by it. */
   readonly track: number | undefined;
-  /** The player's own name ("Music"). */
-  readonly name: string | undefined;
+  /** The id of the app behind the player, found from its process and never from what it says of
+   *  itself, which any program can say. Undefined for a program that is no app (one started in a
+   *  terminal), or where it is not certain: show its track, and no app. */
+  readonly appId: string | undefined;
   readonly title: string | undefined;
   /** The artists, joined with ", ". */
   readonly artist: string | undefined;
@@ -142,6 +202,8 @@ export interface MediaPlayer {
   readonly canPause: boolean;
   readonly canGoNext: boolean;
   readonly canGoPrevious: boolean;
+  /** Whether it can go to a place in its track (the `seek` write): never in a stream. */
+  readonly canSeek: boolean;
   /** The track's length in seconds; undefined for a stream, or where the player does not say
    *  (or says what cannot be: a length of 0 or less, or past a week). */
   readonly length: number | undefined;
@@ -170,11 +232,12 @@ export function mediaPositionAt(position: MediaPosition, length: number | undefi
 
 export type MediaPlayerAction = "play" | "pause" | "next" | "previous";
 
-/** A press on the player shown: what, and on which (its `player`). */
-export interface MediaPlayerWrite {
-  readonly action: MediaPlayerAction;
-  readonly player: number;
-}
+/** A press on the player shown: what, and on which (its `player`). `seek` goes to a place in its
+ *  track, in seconds from its start (past its end is its end), and names the song it was pressed on
+ *  (its `track`): one that has gone since is `superseded`, and nothing moves. */
+export type MediaPlayerWrite =
+  | { readonly action: MediaPlayerAction; readonly player: number }
+  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number };
 
 const PLAYER_STATES: readonly MediaPlayerState[] = ["playing", "paused", "stopped"];
 
@@ -194,7 +257,7 @@ function readMediaPlayer(json: unknown, at: number): MediaPlayer {
     isPresent,
     player: isPresent ? numberOf(o.player) : undefined,
     track: isPresent ? numberOf(o.track) : undefined,
-    name: text(o.name),
+    appId: text(o.appId),
     title: text(o.title),
     artist: text(o.artist),
     state: PLAYER_STATES.find((s) => s === o.state),
@@ -202,6 +265,7 @@ function readMediaPlayer(json: unknown, at: number): MediaPlayer {
     canPause: o.canPause === true,
     canGoNext: o.canGoNext === true,
     canGoPrevious: o.canGoPrevious === true,
+    canSeek: o.canSeek === true,
     length: length !== undefined && length > 0 ? length : undefined,
     position: readMediaPosition(o.position, at),
   };
@@ -211,7 +275,10 @@ const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
   family: "player",
   name: "player.current",
   read: readMediaPlayer,
-  write: (value) => ({ action: value.action, player: value.player }),
+  write: (value) =>
+    value.action === "seek"
+      ? { action: value.action, player: value.player, track: value.track, seconds: value.seconds }
+      : { action: value.action, player: value.player },
 };
 
 /** The picture of the song shown. It comes after the song: until its `track` is that of
@@ -257,3 +324,9 @@ const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders
 
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
+
+const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: observeRunningApps };
+
+/** The names and the icons of the apps installed, by a helper; and the apps that run in the person's session, with
+ *  what each uses, read in the app's own process. */
+export const apps = { names, running } as const;

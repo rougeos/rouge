@@ -30,6 +30,8 @@ for scale in 1 2; do
   limited 60 node packages/components/test/toolbar-size.mjs "$out/scale-$scale" "$scale"
   # Every shadow token, in light and dark, against the values before T142.
   limited 60 node packages/components/test/shadows-elevation.mjs "$out/scale-$scale" "$scale"
+  # A box that clips its content keeps its own shadow, in every arrangement (T1047).
+  limited 60 node packages/components/test/clipped-shadow.mjs "$out/scale-$scale" "$scale"
   # The window shadow against macOS's, measured (T155).
   limited 60 node packages/components/test/shadows-window-macos.mjs "$out/scale-$scale" "$scale"
   # Every gradient direction against a browser's drawing of the same CSS (T151).
@@ -39,6 +41,8 @@ for scale in 1 2; do
   limited 60 node packages/components/test/long-names.mjs "$out/scale-$scale" "$scale"
   # A table row's icon ink by tone and by selection (T521, T523).
   limited 60 node packages/components/test/table-icon-ink.mjs "$out/scale-$scale" "$scale"
+  # The field that edits a name in its row: the text stays, the field stays in its cell (T754).
+  limited 60 node packages/components/test/table-edit.mjs "$out/scale-$scale" "$scale"
   # The Wi-Fi icon's parts, lit and faint, through Icon and in a list's rows (T676).
   limited 60 node packages/components/test/wifi-icon.mjs "$out/scale-$scale" "$scale"
   # The code view's syntax colors (T148), at scale 2 only (the check's header says why).

@@ -1,11 +1,11 @@
 ---
 id: T622
 title: Windows: an app window with no title bar blends into the window behind at its top edge (light)
-status: in-progress
+status: done
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:01Z
+updated: 2026-12-23T16:32Z
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
 
@@ -62,12 +62,15 @@ A visual change: designed with the owner first.
   - The first version on main gives a dark window both lines, but the outside one is light's, black at 22%, so it will look fainter than in the preview.
   - The reason: the desktop draws that line, and today it is not told which windows are dark. Teaching it that is the next task, T812, and it brings dark's 90%.
   - Light windows get exactly what you chose. You do not need to answer.
+- 2026-12-23T16:18Z agent: The double line is on main now, on every app window, light and dark.
+  - Dark is right from the start: the desktop is told which windows are dark, so they get the 90% black outside and the faint white inside, as you saw in the preview. My earlier warning about a fainter dark line no longer applies.
+  - Nothing for you to do. It has only been checked on software renderers so far; I have asked for a look on the laptop.
 
 ## Done when
 
 - [x] A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
 - [x] The owner has chosen in the thread
-- [ ] Built where it belongs (every window, whoever draws its bar), checked on our compositor with a picture of the top edge at scale 1, 1.75 and 2, landed; the Mac coordinator told for a look on the laptop
+- [x] Built where it belongs (every window, whoever draws its bar), checked on our compositor with a picture of the top edge at scale 1, 1.75 and 2, landed; the Mac coordinator told for a look on the laptop
 
 ## Log
 
@@ -227,3 +230,21 @@ A visual change: designed with the owner first.
   - The pictures at 1, 1.5, 1.75 and 2 read the same as those the coordinator looked at.
   - Not verified: x86_64 with the two fixes, real hardware, live use.
 - 2026-12-23T14:01Z Both full runs are started by the coordinator on 0c2049d4f: the framework 51350372713 and the desktop 51350379182. I read them as they end.
+- 2026-12-23T14:11Z The desktop run on 0c2049d4f (51350379182): one failure, known and not of this change.
+  - popup_keyboard, on the software renderer: the event loop's warning "Received an event for non-existent source". The first desktop run had it on OpenGL, and the coordinator has seen it in other runs.
+  - Everything else passed: 194 unit tests, lint with the test code, and the four parts' other steps on both renderers.
+  - The framework run is still going.
+- 2026-12-23T14:12Z The desktop part is read and accepted by the coordinator: no second run. The one failing line was a fault of its own (T683), fixed on main since (ed812eda8).
+  - Left before landing: the framework run 51350372713, then the renderer pin; it lands joined with main.
+- 2026-12-23T14:17Z T812's desktop run (51351679783) is green in all four parts and holds this change whole (0c2049d4f), so the compositor part has a full green run as well.
+- 2026-12-23T14:51Z The framework run on the pushed head (0c2049d4f) is green: 51350372713
+  - it lands with the renderer pin; nothing more to do on the branch before that
+- 2026-12-23T14:52Z More exactly on that framework run: every required part is green; one x86_64 part failed on a check that is not ours
+  - decoded-pixels.many.gone, the memory left after pictures are closed (behaviour-1 on x86_64); nothing of a window's edge is in it
+- 2026-12-23T16:18Z On main as 5977a99ae (dark windows' own line and shadow with T812, 8a63d4ffe). The Mac coordinator is told, for a look on the laptop at 1.75; the frosted material's agent has the commit; the owner is told in the thread.
+- 2026-12-23T16:18Z checked: Built where it belongs (every window, whoever draws its bar), checked on our compositor with a picture of the top edge at scale 1, 1.75 and 2, landed; the Mac coordinator told for a look on the laptop
+- 2026-12-23T16:32Z done
+
+## Result
+
+A window's edge is a double line in both themes, as the owner chose. On main as 5977a99ae. T828 (a dark bar) and T832 (the shadow's strength) are with the owner.

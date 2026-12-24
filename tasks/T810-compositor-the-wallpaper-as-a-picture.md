@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:00Z
+updated: 2026-12-23T14:33Z
 ---
 
 ## Goal
@@ -75,3 +75,25 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
   - The four pictures of the desktop, looked at one by one: the wallpaper is right in all four, with nothing over it but the bar and the window's shadow. At scale 2 the window's corners are square. That is not the wallpaper's: the pictures were drawn by the software renderer, which cannot round a window whose buffer goes through a viewport, as our apps' does at 2 (written in the compositor's README). A machine with a GPU cuts them in a shader at any scale.
   - So the pictures are drawn with OpenGL ES from 7ba7cbb69 on, and the window's four corners are judged: tried on the pictures of this run, the rule passes scale 1 and refuses scale 2.
   - main is merged in (T764, T511). Runs on 7ba7cbb69: desktop 51350190792, kit 51350196614.
+- 2026-12-23T14:11Z Desktop run 51350190792 on 7ba7cbb69 (main merged in), read whole: green, 3,130 PASS, no FAIL, 205 unit tests and the lint; `wallpaper` passes with both renderers beside T764's and T511's steps.
+  - The square corners of the earlier pictures are T563's, which already ends them on the software renderer (3083b277c, not on main yet); no task made. T563 merges into this branch without a conflict as of now.
+  - Still to come: the kit run 51350196614 with the four pictures, and the six breaks on the build machine.
+- 2026-12-23T14:24Z Kit run 51350196614 on 7ba7cbb69, read whole: green on arm64, 4,008 PASS, no FAIL, the same four UNJUDGED (user namespaces).
+  - Its four pictures of the desktop, drawn with OpenGL ES, looked at one by one, light and dark at scale 1 and 2: the gradient whole behind everything, the bar over it, the window's four corners round, its shadow and its see-through edge taking the wallpaper's colors. They are in the run's artifact kit-logs-behaviour-2-ARM64, folder desktop-look.
+  - The branch's head is now 9a3ad4e01: main merged in again (T683's repair) and the check's allowance for that warning gone. Not run by itself, as the coordinator asked.
+  - Left before it lands: the six breaks seen to fail (next but one on the build machine), and the coordinator's look at the pictures.
+- 2026-12-23T14:31Z The six breaks were each seen to fail, on lines meant for them (build machine, on f68c6a7d0, 233 s). Unbroken, the step passes on both renderers and the five unit tests pass.
+  - The gradient going across only: 12 lines shown, the first on the display's gradient, others on its mean color.
+  - The mean color averaged without undoing the curve: the unit test the_mean_is_of_light. The step itself cannot see this one, the difference is within one level.
+  - A picture made at every frame: 9 lines, all on the count of pictures made.
+  - The first picture kept for a pass of another size: 2 lines, the shrink way and back.
+  - Drawn over everything instead of behind: 8 lines, on windows, full screen and a background layer.
+  - A wallpaper though none was asked for: 1 line.
+  - What lands is 9a3ad4e01, not the commit the breaks ran on. Between the two, wallpaper.rs is the same and render.rs differs only in the frame callbacks' timer (T683) and the unused machine's look (T764); no hosted run was made of 9a3ad4e01 itself, as agreed. Its last hosted runs are on 7ba7cbb69, green.
+- 2026-12-23T14:33Z Part 1 is on main as 9eb77bb10, and the tint's part that reads its color as 097c1d399 (T816), with the line that joins them.
+  - What is left here:
+  - The image's part: b49f9aa40 on kit/t810-image goes in with the pin that carries part 1. Until then the image still starts the background program over the same picture.
+  - Memory before and after on the test PC, once an image has both.
+  - Part 2, a chosen picture: it waits for a setting that chooses one; the coordinator places it with the Settings work (message 6423).
+- 2026-12-23T14:33Z Part 1 is on main as 9eb77bb1: a gradient drawn by the compositor, no program for it. The six breaks on purpose were each seen to fail (job 8e30). The pictures were looked at by the coordinator in light and dark at scale 2.
+  - Part 2, a picture the person chooses, waits for the setting that chooses it. The memory on the test PC is measured with the image that carries this pin.

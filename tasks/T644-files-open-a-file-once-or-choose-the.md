@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:33Z
+updated: 2026-12-23T23:02Z
 waiting: the owner
 parent: T572
-preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
+preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
 ---
 
 ## Goal
@@ -32,6 +32,10 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - In Only One Viewer, use Open With, check Always and choose Set Default and Open. Reopen the chooser to see Preview marked as your default.
   - In Can’t Read Preferences, double-click a picture and choose an app. Open Once is available, and Always explains why saving is disabled.
   - Is it clear when you can save a choice and when you can only open once?
+- 2026-12-23T22:23Z agent, iteration 4: Start with “Open With: to try”. Choose Books for Lease.pdf, tick Always, then double-click Preview. Only Books had your permission to become the default, so this opens in Preview once. Ask Again shows what the chooser remembers.
+  - The sample uses invented apps and files. It never opens a document or changes your preferences. Find Apps in Store would pass only the file type.
+  - In the comparison, do you prefer the list with icons (A) or the radio buttons (B)?
+  - Separately, should Other Apps let you try a file once in an app that doesn’t list that type? I’d allow that and reserve Always for apps that do.
 
 ## Done when
 
@@ -96,3 +100,25 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T09:10Z The six-entry Files design now also passes the focused typecheck against Kit 84a98052b. The separate source copy matches the registered Files source. The compiler read Kit’s actual apps and platform types, including ChoiceReason, DefaultFrom, appsForFile and openFileWith.
   - No source change was needed. This checked type compatibility only. No launches, preferences or native build.
 - 2026-12-23T11:33Z Applied the T674 panning fix to the active preview at 31e6cde12. The canvas sources match main and Files edits are unchanged. Typecheck passed with the existing T625 sample declarations. Without that mapping this older branch cannot find the proposed apps package. No gesture sent to the preview.
+- 2026-12-23T13:38Z Kit T625 will refuse handoff of a temporary file because the receiving app has its own temporary folder. Proposed localized explanation for that outcome, with no app named and no retry.
+  - “Copy this file out of the temporary folder before opening it in another app.”
+- 2026-12-23T14:24Z T854 and T855 reproduced clipping at 680 × 360. Six viewer choices partly hide both buttons. With nine the actions are gone. Kit T860 tracks the constraint. Keep the controls available while the choices scroll.
+- 2026-12-23T14:27Z Kit accepted the T860 case. Its proposal keeps the title and buttons visible and lets the description and choices scroll in a limited height. Verify focus tracking in the shared overlay.
+- 2026-12-23T19:45Z T997 found that accessible Open selects and invokes in one call. The draft checks the requested name against the previous selection. A newly selected document can miss its first Open.
+  - Bind the request to the invoked key and folder. Dispatch once when that selection matches, and discard it on navigation or another selection. Preserve T921 ordering for an explicit multi-file Open. T1001 covers Table availability.
+- 2026-12-23T19:47Z T1002 covers one document invoked while selection changes. Keep the existing preview untouched until review.
+- 2026-12-23T20:06Z T1002 passed its controlled selection checks. After Kit T1001 lands, pair onOpen with isOpenable from the row and chooser capabilities. A selectable row can still lack Open. The keyboard command uses the current selection.
+- 2026-12-23T21:06Z Kit T625 now has a candidate preference writer. In T1044 check the two actions from Set Default and Open separately. A delayed write must leave the explicit Open free to proceed. The registered design is unchanged.
+- 2026-12-23T21:11Z T1044 reproduced an extra preference write after a double press and a write from an obsolete chooser, both in a trial that saved from the view. T1050 puts the explicit choice behind the controller check that already protects Open. Keep a fresh lookup when the chooser opens again.
+- 2026-12-23T21:21Z Kit T1051 now reports whether another file type’s default changed during a save. T1050 will retain this alongside the outcome of opening the file. Keep a fresh chooser read. Do not try to undo another preference change.
+- 2026-12-23T21:50Z Kit T625 identified the overlap with its Open With window. Proposed one design round here, preserving the existing examples and comparing radio buttons with a longer list. The current preview remains available. The Store has no link for a file type yet.
+- 2026-12-23T21:57Z Kit agreed to one design review in this thread. Keep all six examples and wait for the T625 pictures before changing Open Preview.
+  - Include one policy question with the comparison. May someone open a file once in an app that does not list the file type? Keep that feature and Find Apps in Store as proposals until answered.
+- 2026-12-23T22:05Z Reviewed the interactive example and the light and dark comparison pictures from Kit T625. At 680 by 360, Always falls below the visible choices. Asked for a compact example and to keep that choice reachable.
+  - Kit confirms delivery only. Use Sent to Preview and avoid promising that the previous default survived a failed write. Asked for the prototype on the main runtime before changing the preview.
+- 2026-12-23T22:17Z Reviewed the updated Open With example at 113948fd6. The new wording distinguishes delivery from starting an app. Asked Kit to bind Always to the exact app selected even if a second press arrives on another row before a render. Hosted input checks are underway.
+- 2026-12-23T22:21Z Reviewed c41184fb4. The double press now checks that the app matches the one chosen for Always, and the app row reads the current selection. Keep the existing preview until the pointer and keyboard trial is complete.
+- 2026-12-23T22:23Z preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
+- 2026-12-23T22:23Z Reviewed the eight entries for c41184fb4 against the hosted result gh-51451603249. The logs show 19 structural checks, 45 input checks and all eight drawings in both themes. I inspected the comparison, the normal chooser and the small window, including the two separate answers when the default cannot be saved.
+  - At 680 by 360 the old Files prototype behind the dialog hides Name. The actual application, the no-reply case and the order where a double press overtakes a render remain unverified. The preview stays in the existing T644 thread.
+- 2026-12-23T23:02Z Kit T1001 has landed. T1054 reproduced and corrected four skipped Open actions when a previous viewer or default was still pending. Keep the T1001 edit and eligibility guard at integration. The live document action is still disconnected.

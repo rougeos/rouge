@@ -6,7 +6,8 @@
 // lines (a paragraph that wraps, a blank line, a last line) for the selection over several lines,
 // and one whose first line mixes directions (several boxes on one line); the same text area of
 // several lines at the small and large control sizes, whose caret, line highlight and line box
-// must be one height on every line (T207).
+// must be one height on every line (T207). And a field whose text is longer than it, where the text
+// is cut at the padding and the caret at either end must not be (T821).
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -15,6 +16,8 @@ import { TextArea, TextInput } from "../../src/index.ts";
 //
 // Constants.
 //
+
+const LONG = "H a line that is longer than the field it is typed in H";
 
 // A paragraph that wraps onto a second line, a blank line, and a last line.
 const MULTI = "H the first line wraps onto a second\n\nH last";
@@ -90,6 +93,7 @@ const App: FC = () => {
       </Stack>
       <Stack>
         <Area id="f-multi" text={MULTI} lines={4} />
+        <Field id="f-long" size="regular" text={LONG} />
         <Area id="f-bidi" text={"H ab \u05d0\u05d1\u05d2 \u05d3\u05d4 cd wraps onto a second line"} lines={2} />
       </Stack>
       <Stack>

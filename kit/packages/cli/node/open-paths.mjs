@@ -15,23 +15,26 @@
 // - `--open` with no path after it, an empty path, and a path after `--open` that begins with
 //   `--` (a flag taken for a path) are refused, each with its own line. After `--files` a name
 //   that begins with `--` is a path like any other.
-// - A path holding U+FFFD is refused. An app is given names as text, so a name that is not valid
-//   UTF-8 is refused on every route (on the bus, `NotText`), and Node decodes the command line
-//   with U+FFFD where a byte does not decode: such a path may stand for a name that is not text,
-//   or not be the name on disk at all. That refuses on this route the rare real U+FFFD in a name,
-//   which an open on the bus, whose URIs escape every byte, delivers as it is. Node decodes the
-//   current folder's name the same way, so a relative path from a folder whose name holds U+FFFD
-//   is refused too; an absolute one is taken from there. `--app`'s folder follows both rules.
+// - A name that is not UTF-8 is a path like any other, and is passed on as its bytes (T663). Node
+//   decodes the command line, and the current folder's name, with U+FFFD where a byte does not
+//   decode: a path that holds one, or a relative one from a folder whose name does, is read again
+//   from the system as bytes (startBytes). It is a string when they are UTF-8 (the rare real U+FFFD
+//   in a name), a Buffer when they are not, and refused where they cannot be read: it may not be
+//   the name on disk. `--app`'s folder is refused in both cases, because Node changes folder by a
+//   name that is text alone.
 //
 // What kinds the app opens, and whether each path is one, the native module checks next, with the
 // rules an open on the bus is checked by (kit_core::opens).
+
+import { isUtf8 } from "node:buffer";
+import { readFileSync, readlinkSync } from "node:fs";
 
 const REPLACEMENT = "\uFFFD";
 
 /** The options of kit-react's commands that take a value. The argument after one is its value,
  *  whatever it looks like, never an option of its own (`--bundle --new-instance` names a bundle,
  *  and starts no instance of its own). Every reader of a command line goes through this table
- *  (readArgs): the split at `--files` and `--`, the paths, the start again's rewrite, and
+ *  (readArgs): the split at `--files` and `--`, the paths, the app's folder, and
  *  cli.mjs's `opt` and `flag`. */
 export const VALUE_OPTIONS = new Set(["--app", "--bundle", "--size", "--title-bar", "--open", "--entry", "--css", "--out", "--id", "--name", "--installed", "--launcher", "--order", "--framework", "--arch"]);
 
@@ -65,27 +68,11 @@ export function splitStart(argv) {
 /** A path made absolute against `cwd` as an open passes it on: nothing folded. */
 const absolute = (p, cwd) => (p.startsWith("/") ? p : `${cwd.endsWith("/") ? cwd : `${cwd}/`}${p}`);
 
-/** A start's arguments with what names a place made absolute against `cwd`, the folder the
- *  person started from, nothing folded (a `..` after a link is the system's to follow, as the
- *  first process's change of folder follows it): each `--open` path, each after `--files`, and
- *  `--app`'s folder. The start changes folder to `--app`'s, and an app that runs
- *  without a window starts itself again (launch.mjs, keptArenas): that second process is handed
- *  these, so that it opens what the first was asked to. Call it after openPaths has checked them. */
-export function absoluteStart(argv, cwd) {
-  const { items, end, files } = readArgs(argv);
-  const out = [...argv];
-  for (const { name, value, at } of items) {
-    if ((name !== "--open" && name !== "--app") || value === undefined) continue;
-    if (name === "--app") appFolder(value, cwd);
-    out[at + 1] = absolute(value, cwd);
-  }
-  files.forEach((p, i) => (out[end + 1 + i] = absolute(p, cwd)));
-  return out;
-}
-
-/** `--app`'s folder, refused by the rule a path is (openPaths): one that holds U+FFFD may be
- *  another folder than the one meant, and so may a relative one from a folder whose name does. */
-function appFolder(v, cwd) {
+/** Refuses `--app`'s folder by the rule a path is refused by (openPaths): one that holds U+FFFD may
+ *  be another folder than the one meant, and so may a relative one from a folder whose name does. */
+export function checkAppFolder(own, cwd) {
+  const v = readArgs(own).items.find(({ name }) => name === "--app")?.value;
+  if (v === undefined) return;
   if (v.includes(REPLACEMENT)) {
     throw new Error(`--app: the folder's name holds U+FFFD, which stands for bytes of the command line that are not UTF-8, so it may be another folder than the one meant: give the app's folder by a name that is text`);
   }
@@ -94,32 +81,52 @@ function appFolder(v, cwd) {
   }
 }
 
+/** What Linux keeps of this process's start as bytes: its last arguments, those `argv` was decoded
+ *  from, and the folder it was made in. Undefined where that cannot be read, or is not what `argv`
+ *  says (macOS, whose names are always UTF-8). */
+export function startBytes(argv) {
+  try {
+    const line = readFileSync("/proc/self/cmdline");
+    const all = [];
+    for (let at = 0, end; (end = line.indexOf(0, at)) >= 0; at = end + 1) all.push(line.subarray(at, end));
+    const args = all.slice(all.length - argv.length);
+    if (args.length !== argv.length || args.some((arg, i) => arg.toString() !== argv[i])) return undefined;
+    return { args, cwd: readlinkSync("/proc/self/cwd", { encoding: "buffer" }) };
+  } catch {
+    return undefined;
+  }
+}
+
 /** The paths the `--open` flags of `own` (the start's own flags) and then `files` (after
- *  `--files`) name, made absolute against `cwd`. Throws, naming the flag, on one that names no
- *  path. */
-export function openPaths(own, cwd, files = []) {
+ *  `--files`) name, made absolute against `cwd`: each a string, or a Buffer when it is not UTF-8.
+ *  `bytes`: the start's (startBytes), asked for only when a name may not be text. Throws, naming the
+ *  flag, on one that names no path. */
+export function openPaths(own, cwd, files = [], bytes = () => undefined) {
   const named = [];
-  for (const { name, value } of readArgs(own).items) {
+  for (const { name, value, at } of readArgs(own).items) {
     if (name !== "--open") continue;
     if (value === undefined) throw new Error("--open needs a path after it");
-    named.push(["--open", value]);
+    named.push(["--open", value, at + 1]);
   }
-  for (const p of files) named.push(["--files", p]);
-  return named.map(([flag, p]) => {
+  files.forEach((p, i) => named.push(["--files", p, own.length + 1 + i]));
+  let read;
+  return named.map(([flag, p, at]) => {
     if (p === "") throw new Error(`${flag} "": an empty path names nothing`);
     // After --open, a path that begins with -- is more likely a flag; after --files every
     // argument is a path, by its contract.
     if (flag === "--open" && p.startsWith("--")) throw new Error(`${flag} ${p}: a flag, not a path; for a name that begins with --, write ./${p}`);
+    // An absolute path is not read against the current folder, whatever that one's name.
+    const full = absolute(p, cwd);
+    if (!full.includes(REPLACEMENT)) return full;
+    read ??= bytes();
+    if (read) {
+      const slash = read.cwd.at(-1) === 47 ? "" : "/";
+      const exact = p.startsWith("/") ? read.args[at] : Buffer.concat([read.cwd, Buffer.from(slash), read.args[at]]);
+      return isUtf8(exact) ? exact.toString() : Buffer.from(exact);
+    }
     if (p.includes(REPLACEMENT)) {
       throw new Error(`${flag}: the path holds U+FFFD, which stands for bytes of the command line that are not UTF-8, so it may not be the name on disk: open it from Files, or by its file: URI`);
     }
-    // Node gives the current folder's name decoded the same way: a relative path from a folder
-    // whose name is not UTF-8 may not name what was meant either. An absolute one is not read
-    // against it.
-    const full = absolute(p, cwd);
-    if (full.includes(REPLACEMENT)) {
-      throw new Error(`${flag} ${p}: the name of the folder this start was made in may not be text (it reads with U+FFFD, which stands for bytes that are not UTF-8), so it cannot be told from another folder: give the path in full`);
-    }
-    return full;
+    throw new Error(`${flag} ${p}: the name of the folder this start was made in may not be text (it reads with U+FFFD, which stands for bytes that are not UTF-8), so it cannot be told from another folder: give the path in full`);
   });
 }

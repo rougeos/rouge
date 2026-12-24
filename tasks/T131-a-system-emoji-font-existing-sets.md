@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T14:04Z
+updated: 2026-12-23T14:51Z
 waiting: the owner
 preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
 ---
@@ -248,3 +248,19 @@ Lean: 1
   - The native build has run. The renderer's own sharper shrinking equals the reference exactly: 14 emoji at 13, 14 and 16 pt, in light and dark. It is again level with the exact-size line (100 to 101%, today's shrinking 88 to 90%).
   - Its cost, the first time an emoji is drawn, on the Mac while busy with other work: about 170 microseconds at text sizes against 110 today. 125 emoji at 20 pt: about 26 ms in all against 13, once. After that the drawn emoji is kept.
   - Next: the renderer change as a proposed patch, for the coordinator.
+- 2026-12-23T14:07Z The renderer change is a proposed patch, and the font's build script is ready (commit 276a58778 on the work branch, no workflow run).
+  - The patch: kit/patches/rune/proposed/emoji-sharper-downscale.patch, against the pin 0a1cf38f. Only emoji pictures that are scaled down use the sharper filter; images and video keep theirs.
+  - It applies cleanly to an untouched copy of the pin. Its four small tests pass on their own; the renderer's own tests were not run, and there is no Linux build with it yet.
+  - Its cost at 28 pt: about 630 microseconds for an emoji's first draw against 330 today, so a picker page of 125 drawn at once would take about 80 ms against 40, by arithmetic. Whether it goes in as it is, is the coordinator's call.
+  - The font: the published file in, 58 MB out, the same bytes each time. Left for the base system: the element, and checks on an image (fontconfig's rule for scaling bitmap fonts, GTK 4, Qt, the web view, our renderer).
+  - The branch is not merged with main yet, so that Open Preview keeps its ready native module.
+- 2026-12-23T14:10Z The corrected font is in the emoji picker too (T616): a standard face is 26 x 25 pt there at 28 pt text, against 26 x 26 for the Mac's.
+  - It stands 0.5 pt left of the cell's middle. Tried a pixel of offset in the font: our renderer draws the same picture, because it drops the fraction of the offset. The font stays as it is; rounding in the renderer would be a separate change.
+  - The sharper filter's cost in the picker, by arithmetic: at most 66 emoji in view, about 42 ms for the first page against 22 today, and about 5 ms a new row against 2.6, on first draw only.
+  - Recommended to the coordinator: take the patch as it is.
+- 2026-12-23T14:13Z The coordinator's decisions on the renderer patch and the font.
+  - The sharper filter goes to our fork as it is. It enters a pin after the owner has said in this thread that the size is right.
+  - Patch note, not part of the patch: the renderer drops the fraction of a color bitmap glyph's offset, so an emoji stands 0.5 pt left of its cell's middle at 28 pt. Left as it is; rounding it would be a change of its own.
+  - The coordinator opens the base system's task for the font.
+  - The branch stays unmerged until the owner has answered, so that Open Preview keeps its ready module.
+- 2026-12-23T14:51Z On it again after the stop; it waits for the owner's word on the size. Meanwhile the same agent works on T861.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T08:09Z
+updated: 2026-12-23T23:31Z
 ---
 
 ## Goal
@@ -151,3 +151,7 @@ Lean: 1
   - The owner's question in the same answer ('Why can't flatpaks create the device in a virtual overlay file system that only them see?') is answered in the record and to the owner: a folder is data and can be overlaid; a device file is a door to the kernel, and the device made behind it is real for the whole machine, so what can be controlled is who may use it.
   - What the first form costs is said there too: a controller turned into key presses no longer reaches a game, unless the compositor delivers an app's virtual keyboard to that app's own windows only (open).
   - The compositor's rule is the desktop coordinator's; told
+- 2026-12-23T23:31Z For the capture monitor's design (D173), asked by the desktop for T606:
+  - for each capture, what the device's own capture_privacy_indicator says: kernel, none, no such file or not read, and again when it changes
+  - for a device made by software, the real devices upstream of it in PipeWire's graph; a program that hands out a new stream of its own breaks the chain, and the answer is then "not known"
+  - the memory guard tells the compositor before it pauses apps, or paused apps would look hung (T662)

@@ -3,6 +3,7 @@
 # installed under /usr/lib/rouge/apps, as the user who runs it.
 #
 #   kit-react start --app /usr/lib/rouge/apps/NAME [--bundle FILE] [options] [-- backend flags]
+#   kit-react did-not-start ID      (an app's own unit, as it stops)
 #
 # What runs is read from /usr only: node, the launcher (kit-react.mjs, the
 # framework's command line bundled into one file), the native module, the
@@ -27,6 +28,18 @@ die() { echo "kit-react: $*" >&2; exit 2; }
 for v in $(compgen -e); do
   case "$v" in NODE_*|LD_*|KIT_SYSTEM_HELPER|KIT_SYSTEM_TOOLS) unset "$v" ;; esac
 done
+
+# Run by an app's unit each time it stops (kit-react service-files; T714): a
+# start that ended before it took its name is told to the launches that wait for
+# it. An end with status 0 that the manager calls a success is none, and needs no
+# Node: this is what each quit of an app costs. It takes the app's id, no path;
+# the native module does nothing unless it runs inside that app's own unit.
+if [ "${1:-}" = did-not-start ]; then
+  [ $# -eq 2 ] || die "did-not-start takes the app's id"
+  [ "${SERVICE_RESULT:-}:${EXIT_CODE:-}:${EXIT_STATUS:-}" != success:exited:0 ] || exit 0
+  export KIT_ADDON="$KIT/kit_node_host.node"
+  exec /usr/bin/node "$KIT/kit-react.mjs" did-not-start "$2"
+fi
 
 [ "${1:-}" = start ] || die "only 'start --app $APPS/NAME' runs on the image (got '${1:-}')"
 
@@ -68,5 +81,11 @@ fi
 export KIT_ADDON="$KIT/kit_node_host.node"
 export KIT_FONT_INTERFACE="$KIT/fonts/InterVariable.ttf:$KIT/fonts/InterVariable-Italic.ttf"
 export KIT_FONT_CODE="$KIT/fonts/FiraCode-VF.ttf"
+
+# At most two of the C library's memory pools, where it would keep one for each thread: 34 to 42 MB
+# less an app on arm64 and 1 to 4 on x86_64, with frames as quick (T522; kit/docs/environment.md). The
+# library reads it as Node starts, so it is set here, and the launcher takes it from the app's
+# environment, so that no program the app starts has it. A value someone has set stays.
+[ -n "${MALLOC_ARENA_MAX+set}" ] || export MALLOC_ARENA_MAX=2
 
 exec /usr/bin/node "$KIT/kit-react.mjs" "$@"

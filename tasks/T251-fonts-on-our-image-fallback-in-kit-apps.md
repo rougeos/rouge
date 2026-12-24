@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T13:29Z
+updated: 2026-12-23T15:53Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page Thai letters: with loops or without
@@ -314,3 +314,25 @@ Lean: 1
   - A fault found in them: system-ui in Japanese and Chinese gives the Korean Han forms, today and with the first patch. Corrected in the patch; its check is in the build machine's line.
 - 2026-12-23T13:28Z asked: Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph. Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart. - With loops: the usual choice for running text. - Without: closer to Inter, and common in headings and advertising. For long text it is disputed. We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer. This only changes what people who read Thai see. (1: With loops; 2: Without loops)
 - 2026-12-23T13:29Z preview: page Thai letters: with loops or without
+- 2026-12-23T14:16Z The image's rules are checked over its full set of fonts, with the correction.
+  - system-ui and Rouge System give Inter, our Thai and Korean, then Noto. Japanese and Chinese get their own Han forms; Arabic, Hebrew and Devanagari get Noto Sans. The other families are unchanged.
+  - Checked with fontconfig 2.17.0; the image has 2.18.4. The image's own font test was not run.
+  - The patch is with the coordinator. It waits for the owner's choice of the Thai letters.
+  - With Korean on screen, the renderer still opens the system's Han fonts (38.6 MB read) though ours are drawn. It did so before this change. Proposed as a task of its own.
+- 2026-12-23T14:51Z On it again after the stop. Meanwhile: main merged into kit/t251-rouge-system, and both Thai files prepared, untracked, so that the landing is short once the owner has chosen.
+- 2026-12-23T14:59Z The landing is prepared for either answer.
+  - Main is merged into kit/t251-rouge-system (e88ddb84d, [skip ci]). One conflict, in the list of changes; both sides kept. The type check passes. The merged native code is not built yet.
+  - Each form of the Thai letters is a patch, untracked, with the font, its license text, its hash in the README, the launcher's table, the font probe's expected face and the note for app authors. Both apply to that commit.
+  - With loops: 61,600 bytes, df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d. Without: 41,476 bytes, 2f846cfdd58a9f066a76889489886035fb82b650e892d767621aed83cd25ca2a; it is cut again, so that it too is named Rouge System Thai.
+  - Each was cut twice with the same bytes, and checked against the release character by character.
+  - No Thai file is committed or pushed.
+- 2026-12-23T15:01Z One hosted run started on e88ddb84d, the branch with main merged in, on the coordinator's word: the arm64 jobs and macOS (run 51362938180). It is the first build of the merge. x86_64 comes with the final head, after the owner's answer.
+- 2026-12-23T15:28Z The hosted run on e88ddb84d passed: arm64 and macOS (run 51362938180). It is the first build with main merged in.
+  - Read in its logs, not only its total: Korean is drawn in Rouge System Korean, pixel for pixel, at 400, 500 and 600, with the image's own fonts; the other scripts are in their Noto faces as before; 12 starts with Korean, none with another font first.
+  - No font check is unjudged. The four unjudged lines are about launches in a sandbox, and the one known line is T577.
+  - Both landing patches also bring the description of the font test up to date, and apply to that commit.
+  - Main has moved 53 commits since. Merging it gives one conflict again, in the list of changes; it is merged at the landing, so that the head that was tested stays.
+  - Waiting for the owner's answer on the Thai letters.
+- 2026-12-23T15:48Z T857 has a fix for the extra memory of the first Korean line, one commit on this branch's head (8497f89e3). It is not taken in yet: the Kit coordinator was asked, and I propose to take it at the landing, before the final run.
+  - Both prepared Thai files' patches apply on top of it.
+- 2026-12-23T15:53Z The Kit coordinator settled when T857's fix goes in: at the landing, in the push with the Thai file, before the last run with x86_64, with its check run for Thai too.

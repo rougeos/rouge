@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:03Z
+updated: 2026-12-23T23:06Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -26,6 +26,10 @@ Compare a compact summary, a window with all transfers and a separate window for
   - Collapse keeps the total speed in Files. Review Conflict opens the two file sizes and offers Skip or Keep Both.
   - Show Stall pauses the archive while the movie keeps copying. Restart Sample shows preparation and a move on the same disk with no byte rate.
   - your turn: Should transfers start together or collapsed in Files? What would you change?
+- 2026-12-23T14:43Z agent, iteration 2: Try Collapse, then Close Browser. Unfinished transfers reappear in a dedicated window. Reopen Browser brings the strip back. Pop Out keeps a copy separate without starting it again.
+  - Six sample transfers now show two conflicts. Next switches between them. Details shows both names and sizes. Skip and Keep Both stay visible while the other rows scroll.
+  - Quit Files offers to finish or stop safely. This is a simulation. The locked window still draws active-looking buttons while Kit works on T858. No files change.
+  - Is it clear how to get back to all transfers and deal with each conflict?
 
 ## Done when
 
@@ -62,3 +66,18 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T12:39Z Confirmed D236 from T323. Files hosts its copy windows, native file dialogs and Quick Look. T814 holds one operation across presentations. The explicit quit question remains in T799.
 - 2026-12-23T12:51Z Kit confirmed that the app can currently draw one window. T820 follows T808 and covers separate windows with their own saved places. The preview simulates pop-outs inside a single canvas. Transfer state stays with the queue when a view is moved or closed.
 - 2026-12-23T14:03Z Kit confirmed that the byte count is what was written. A slow volume may be finishing for minutes after the last write. Show an indeterminate finalizing step with no speed or remaining time, and remove that transfer from the combined rate. Keep the rate visible for other active copies.
+- 2026-12-23T14:16Z Owner, 2026-12-23, T799
+  - “We will not kill the Files app on last window close, it's a special app. So it keeps on running. But we need the transfers to be visible somehwhere. So I think if the user collapsed the transfer into the standard window, and the last window gets closed, it restored the dedicated, unclosable transfer window.”
+  - Use the same queue across the handoff. An explicit Quit offers to finish before quitting or stop safely.
+- 2026-12-23T14:25Z With six example operations at 980 × 600, conflict actions go below the window. T856 must keep all choices reachable while the list scrolls.
+- 2026-12-23T14:43Z Reviewed e4f621713 and the compact and long-name drawings in both appearances. At 680 × 360, Trip itinerary 2.pdf and both conflict actions are visible. Details shows the full alternative for a long name. Posted iteration 2 in the existing preview.
+- 2026-12-23T15:03Z One shared queue and the speed calculation landed in 201994363. The window design still awaits feedback. The producer and continuity when closing the last browser have separate checks.
+- 2026-12-23T16:06Z Kit T847 is testing a progress counter that follows bytes reaching the destination disk. Finalizing can still take time on some volumes. Keep that wait separate from active copy speeds and never show an ETA based on a finished byte count.
+- 2026-12-23T19:03Z Kit T847 reached main with progress tied to writes reaching disk. T962 replayed the T914 timings in Files. On the revised slow-disk traces a rate appeared after 1.1 to 1.2 seconds. A simulated pause showed zero. A same-disk rename shows no speed.
+  - The adaptive write interval is still in Kit review. These are queue measurements. The live dialogs and physical removable drive remain unverified.
+- 2026-12-23T19:45Z T997 confirmed the design still uses the T804 progress bar candidate. Keep the exact source and destination details in conflict rows when shortening ordinary filenames.
+- 2026-12-23T20:18Z T1018 found two calculations in the design branch that must stay out of production. Keep the T962 meter on main. Use the queue total across all jobs and combinedRate for just the rows shown together, excluding separate windows. A zero-byte copy must neither hide another job’s speed nor show Measuring on its own. The canvas still uses sample jobs.
+- 2026-12-23T20:30Z The T1024 trial exercised the real copy and move operations. When the proposed alternative was already taken, the queue returned a fresh conflict. Keep the source name separate from targetName when showing the attempted and completed destination. The sample changes the original name.
+- 2026-12-23T20:33Z In T1024 the exact byte name and the escaped text both named legal, different files. The same question could also offer two names before a queue retry. T1027 will share one current proposal across windows and ignore answers withdrawn before a retry.
+- 2026-12-23T23:06Z T1096 verified the shared meter in four runs. Use the all-job reading for the total. For a group, exclude the jobs in separate windows. Each separate window reads only its own job.
+  - Closing the browser preserved the displayed group rates in the headless trial. Slow writes were paced. Real window handoff and a slow device remain open.

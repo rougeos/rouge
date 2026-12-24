@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:48Z
+updated: 2026-12-23T15:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page GTK apps at our size
@@ -99,3 +99,11 @@ Lean: 1
 - 2026-12-23T13:48Z The owner has the question and the pictures. The hosted run on the merge with main (51344875729, 89385d7c6) compiled and passed but for one line.
   - That line is T683's, not this task's: the event loop warns of an event for a source that is gone. Its fix (ea410c610) passed its own run and is not on main yet.
   - When it is on main: merge main, tell the coordinator, who starts the run again.
+- 2026-12-23T14:13Z Main is merged again, with T683's fix (f79bc5280, pushed without a run). One conflict, the list of the check's steps, kept from both sides. Not compiled yet: the coordinator starts the hosted run.
+- 2026-12-23T14:21Z For the merge with T755 (one scroll for every toolkit), whichever lands second:
+  - GTK 3's scroll factor is worked out from the window's height, which GTK counts in its own points. For a window drawn at three quarters the height must be the app's own, or it scrolls about 20% too far.
+  - The scale itself needs no change: it is applied below the call that both of T755's senders use.
+  - The two branches conflict in README.md, state.rs and headless-check.py (tried in memory).
+- 2026-12-23T14:31Z Read by the coordinator: desktop run 51354148838 on f79bc5280, 3,235 lines, 0 failed. It waits for the owner's answer alone.
+- 2026-12-23T15:41Z Settled by reading for the merge with T755: the window height that GTK 3's scroll factor uses is still in the app's own points on this branch (only shape.rs turns it into ours), so nothing has to be converted there.
+  - T755 is not on main yet. The branch conflicts with main in the compositor's README and three places of the code and check. That merge is done after the owner's answer, so that it is done once.

@@ -69,6 +69,26 @@ The desktop entry, user unit and manual start all read those defaults.
 - Closing the window retires only its key. The process keeps the watched
   listing cache alive. Session end preserves any open window’s state.
 
+## Restoring a selection
+
+The v2 window store keeps the exact selected keys, folder and sort order.
+A saved name can only become a highlight after checking the identity of
+its parent and the entry in that folder. An unavailable folder retains its
+saved state. An unavailable entry or a replacement stays unselected.
+Linux startup uses Kit’s `identifyEntries` to capture and compare opaque
+identities in one batch per selection. If the volume cannot supply them,
+or the app quits before capture finishes, the folder and sort order can
+still return without a highlight. Only a supplied window key restores a
+window. Ordinary activation starts fresh until the desktop can supply one
+(T423, T426).
+
+The upgrade adds a nullable proof column and a trigger in one transaction.
+Older rows retain their keys without proof. An existing v1 connection can
+still update a row. Changing the folder or ordered keys clears any proof
+or pending capture, even if the old values later return. Sorting alone
+preserves it. A positional v1 insert fails after upgrade. New inserts name
+their columns, and v2 writers check the schema in each write transaction.
+
 ## Session activation
 
 From the prepared `apps/files` directory, generate the three files for

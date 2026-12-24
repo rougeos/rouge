@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:34Z
+updated: 2026-12-23T16:18Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -141,6 +141,26 @@ Lean: 1
   - Nothing else changed. If the preview is open, close it and open it again.
   - Your turn: open and close it with the clock. Is the design right as it is, speed included? 'Yes' settles it; otherwise, what should change?
 - 2026-12-23T13:34Z agent: One small change since the eighth iteration, in the same two entries: when the column closes, its content now leaves in 0.2 s instead of 0.25. That is the standard motion's own value, which it could not use before. The column's 40 ms delay is measured too: 36 and 38 ms. Nothing else looks different. If the preview is open, close it and open it again. The question above stands.
+- 2026-12-23T14:27Z owner: 1. Can we have a softer blur for the notification hover state.
+  - 2. The enter exit animations in the black panel are not the standard animations.
+  - 3. The notifcation entrance on desktop is not the standard entrance/exit animation.
+- 2026-12-23T14:27Z agent, state: seen
+- 2026-12-23T14:27Z agent, state: working on it: the softer fade under a notice's buttons, and the standard motion inside the panel and on the banners
+- 2026-12-23T14:35Z agent, iteration 9: Your three remarks, in the entry "Desktop: notifications and controls on black (compare)".
+  - 1. The text beside a notice's buttons now fades out over 72 pt instead of 24, in the panel and on banners. The Fade switch also has 120 and the old 24.
+  - 2. In the panel, notices came and went with no animation at all. They now use the standard: a fade with a small growth or shrink, and the rest slides to close the gap. Try Clear, Clear All and "2 more from Messages".
+  - The panel's own content also blurred as it faded, which the standard's preview does not. The blur is gone; the Motion switch brings it back to compare.
+  - 3. Banners on the desktop use the same standard animation. Close the panel, then press Message or Event next to Post.
+  - I have looked at still pictures only. The new animations are not measured yet, so tell me if one looks wrong.
+  - Close the preview and open it again to get this version.
+  - Your turn: is the fade soft enough at 72 pt, and are the animations now the standard ones you expected?
+- 2026-12-23T15:00Z agent: Good morning. This replaces the ninth iteration's text: your three remarks, and what changed for each.
+  - 1. "A softer blur for the notification hover state": the text beside the buttons now fades out over 72 pt; it was 24. The Fade switch also has 120.
+  - 2. "The enter exit animations in the black panel are not the standard animations": notices had no animation; they now fade and grow or shrink a little, as the standard does, and the others slide to close the gap. The extra blur when the panel opens is gone.
+  - 3. "The notification entrance on desktop is not the standard": banners had no animation either, and now have the same one.
+  - Measured: the notices in the panel move as the standard asks. For banners I corrected a fault since (the first one slid in from the edge of the screen); that correction is not measured yet.
+  - To see it: Open Preview again. Clear a notice in the panel, then close the panel and press Message, next to Post.
+  - Your turn: is the design right now? 'Yes' settles it; otherwise, which of the three is still off?
 
 ## Done when
 
@@ -431,3 +451,46 @@ Lean: 1
   - The native module came from main's workflow; nothing compiled on the Mac.
   - Rendered: 10 entries and the Control Center's, 0 failed. Nine are byte for byte the pictures already looked at, so the set's Wi-Fi is the same drawing as the copy; the tenth differs in its corrected caption only.
   - The measurement with the two missing checks is in the remote machine's line, thirteenth.
+- 2026-12-23T14:26Z The column on the framework's defaults, measured on the remote machine (c24093ad9, run passed), two openings and two closings. The two missing checks are done.
+  - Reopened partway through closing: no jump. The desktop's edge had come back to 1381 of 1440 and turned around from there. The content had faded to 0.05 and rose again from there, its size with it (0.96 back to 1). It did not wait the 40 ms again.
+  - The column stays under the desktop as it leaves: two pictures partway, looked at. The desktop's edge, at 1091 and 1098, cuts across the tiles, and nothing of the column is drawn over it.
+  - The content's first frame: 31 and 32 ms after the edge's, for 40 asked (36 and 38 in the run before): within a frame.
+  - 98% of the way, opening: edge 435 and 424 ms, content 262 and 290. Closing: edge 328 and 326, content 248 and 251 (338 and 326 before the 0.2 s exit).
+  - Press to the edge's first moved frame: 123 and 104 ms opening, 134 and 125 closing. As before.
+  - The edge's last steps are 0.016 to 0.047 pt: no visible stop.
+  - For the checks, when they are rewritten: the test app shows every notice's controls all the time (noticeControls "always"); the design, and the owner's entries, show them on hover. The test app should follow the design.
+- 2026-12-23T14:27Z The owner in the thread, 2026-12-23, 14:27Z:
+  - "Can we have a softer blur for the notification hover state."
+  - "The enter exit animations in the black panel are not the standard animations."
+  - "The notifcation entrance on desktop is not the standard entrance/exit animation."
+  - Ninth iteration started.
+- 2026-12-23T14:35Z Ninth iteration posted (1f9337afe, pushed, no run).
+  - The text's fade beside the actions: 72 pt, it was 24 (the header's, under the close control: 48, it was 24). The older color ramp is removed.
+  - Notices in the column: enter-scale and exit-scale on the framework's defaults; what they push follows on motion-resize. What is there when the panel opens has no entrance of its own; it comes in with the panel.
+  - The panel's content: blur-fade removed from the default, kept on the Motion switch.
+  - Banners: the same, growing from their top end corner.
+  - Type-check clean; 10 entries rendered, 0 failed. At rest nothing moved: only the hover pictures and the switches differ from before.
+  - Not measured: the remote machine refuses new runs, 14 GB free where a run needs 15. To be tried again.
+  - Known limit: with notifications first (not the default), the controls under the list jump instead of following, so that the level bars do not trail the pointer.
+- 2026-12-23T14:51Z On it again after the sessions were stopped. The branch is as it was: 1f9337afe, pushed, nothing uncommitted.
+  - The measurement of the notices and banners is started on the build machine, which has room again; third in line.
+  - The coordinator, on the two open points: Appear has no blur, as in this iteration, and kit/design/motion.md follows; a cleared notification leaves in place. With notifications first, the controls that jump stay as they are.
+  - No checks, workflow run or records before the owner says the design is right.
+- 2026-12-23T15:00Z The notices and banners of the ninth iteration, measured frame by frame on the build machine (1f9337afe, run passed).
+  - In the panel, right: a notice comes in 0.2 s and leaves in 0.18 (95% of the way), from or to 96% of its size; what it pushes follows in 0.25 s; nothing passes its end. When the panel opens, its notices come in with it and have no second entrance. Looked at partway: the cleared one fades under the next.
+  - Clear All: "No Notifications" comes in over the notices as they fade, for under a fifth of a second. Left so.
+  - Banners, a fault found in a picture taken partway: the first banner came in from the edge of the screen (at x 1325 after 50 ms; its place is 1072). My numbers had read only the vertical place. Their area had no width while empty, and its width grew on the motion.
+  - Fixed: the area keeps the width of a banner. Pictures at rest unchanged. Being measured on the entry itself, with and without the fix.
+- 2026-12-23T15:24Z The banners, measured on the entry itself with and without the fix (6520b100d, build machine, run passed).
+  - Without it: the first banner came in from x 1441 to its place at 1072, and the last one left to 1432. The cause was the one supposed: the empty area's width.
+  - With it: both stay in place. The 14 pt left are the 4% of growth, from the top end corner.
+  - A banner comes in 0.2 s and leaves in 0.19 (95% of the way); a second one pushes the first down in 0.26 s; nothing passes its end.
+  - Nothing is left to do before the owner answers in the thread.
+- 2026-12-23T15:26Z For the landing, asked by T291's agent: one line on motion in the commit that lands the banners' fix.
+  - The rule: a container sized by its content, on motion-resize, grows its width from 0 when it was empty, and carries its first child in with it. Give it a width of its own.
+  - Asked for in kit/design/motion.md. An app's author reads kit/docs/motion.md ("Writing it"), so it goes there too, in one sentence.
+  - Not written yet: it waits, with the checks and the records, for the owner's answer.
+- 2026-12-23T16:18Z For the landing: main has a check that no motion of its own is left in the product (46d500b7d, packages/components/test/motion-one-offs.test.mjs).
+  - Its row for desktop.tsx still names the two springs this branch removed. In the merge it becomes "enter-delay-40" alone, with the reason: the owner, 2026-12-23: "Let's move the delay to 40ms."
+  - Read against the branch's files: nothing else in them counts as one; the rest is motion-move, motion-resize and the default entrance and exit.
+  - Main is not merged now: the owner's preview stays as it is until they answer.

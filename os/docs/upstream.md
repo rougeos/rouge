@@ -35,6 +35,7 @@ Behaviour we work around without changing the project's source. Each could be re
 | --- | --- | --- |
 | xdg-desktop-portal | It translates an app's `/var/data` and `/var/config` to `~/.var/app/<id>`, a path written into it (`src/xdp-app-info-flatpak.c`), whatever Flatpak's data directory is. With ours that path does not exist. | Nothing. It matters only to an app that hands a portal one of those two paths; the paths in its variables are right. |
 | bootc (1.17.6), composefs backend | Its check of free space before an update asks for the sum of the compressed sizes of all the target's layers (2.1 GB on 2026-12-21), whatever the update will fetch or write: an update that fetched 214 MB and wrote 485 MB was held to 2.1 GB, and one that changed most of the image wrote 4.4 GB after passing the same check. The number is too large for a small update and too small for a large one. | `rouge-update` asks the account service for the room before it starts the updater (task T262; `specs/31-folders-and-free-space.md`). |
+| ICU4X, `icu_experimental` (0.7.0) | It writes a percent in Arabic and Persian digits with the sign `%`, where Unicode's data has `٪` for those digits. | Nothing: the percent is readable. `kit-intl` shows it so (`kit/crates/intl/README.md`, "The checks"; task T171). |
 
 ## Ours to carry
 
@@ -44,6 +45,7 @@ Changes that are a design of ours and not a fault of the project. Each could be 
 | --- | --- | --- |
 | Flatpak (1.18.6) | `os/patches/flatpak/0003-permission-ceiling.patch` | The ceiling on what an app may be granted, read from a list in the image (D190; `os/docs/flatpak-ceiling.md`). |
 | Flatpak (1.18.6) | `os/patches/flatpak/0004-no-start-without-a-scope.patch` | An app that got no scope of its own does not start (T686; `os/docs/service.md`); upstream starts it all the same, by design. About 90 changed lines, since 2026-12-23. One part is a fault that could be offered alone: the scope's job is waited for without an end and without a look at its result. Not reported; the owner has not been asked. |
+| Flatpak (1.18.6) | `os/patches/flatpak/0006-permissions-before-the-install.patch` | What an app would get on this machine, told before it is installed, and what is refused: `remote-info --show-permissions`, `--show-refused` and a library call (T782; `os/docs/flatpak-ceiling.md`). Builds on 0001 and 0003. 326 changed lines, since 2026-12-23. Without the ceiling it would hold as a general feature. Not reported; the owner has not been asked. |
 | Smithay's example compositor (the test compositor of the TEST image only) | `os/graphics-test/patches/0001` to `0003` | Three conveniences for our tests: the output's scale from a variable, software drawing allowed by a variable, and a build without a library the image does not have. |
 
 ## Dropped

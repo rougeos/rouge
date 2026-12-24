@@ -5,7 +5,8 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:44Z
+updated: 2026-12-23T20:14Z
+blocked: the measurements on an image that holds it (the base system's side); the code is on main and nothing is left to write
 ---
 
 ## Goal
@@ -104,3 +105,38 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - A failed import is told to the backend before its message is written, so a write that throws loses nothing.
   - A terminal's ten seconds count only the wait for a name; an unknown unit result is an error; a unit whose program could not begin is a failure, by its state.
   - The hosted run at the head before it, a554fa714, passed on both architectures and macOS.
+- 2026-12-23T14:32Z The hosted run at 3f070156b passed (arm64 and macOS; x86_64 was not asked for): launches 189 passed, lifetime 57 passed, none failed, 4 not judged (the runner refuses what they need).
+  - The new checks are among them: a failed import whose message cannot be written, a start with no serving thread, answers held in another thread, and three of a start from a terminal.
+  - The build machine's job is running: ten repeats, and seven rules taken out.
+- 2026-12-23T14:50Z The head to land is e3e53bb17, with the coordinator: 3f070156b, one comment, and main merged in.
+  - The build machine's job passed: launches and lifetime 246 passed, none failed, 4 not judged; the two changed parts ten times more, 220 passed, none failed.
+  - Seven rules taken out: exactly the seven checks written for them failed.
+  - Not shown: anything against the real user manager; a start by the bus whose request for its name fails.
+- 2026-12-23T15:01Z T625's repaired head and main are merged into the branch, and a hosted run with x86_64 is on it.
+  - A file opened in an app that does not start now answers startFailed, and at once: when the app says so, and when its unit's run ends before it has its name. Before, the first was a refusal and the second took 10 s.
+  - One new check holds both (launches.not-started.opened-from-another); its rules are still to be seen to fail.
+  - An open can now take about 45 s at worst, 35 before, because the answer waits for the app's code; the documents say so.
+- 2026-12-23T15:24Z The hosted run at 8e38ba4a2 failed in one test, so that head is not one to land: a file opened in an app that already runs and hangs was said to have no answer after 22 s. The test, from T625, wants under 16.
+  - The fault is T714's, met in the merge: the wait for an open's answer had grown from 12 to 22 s for every app. The longer wait is only needed when the app is started for that file.
+  - Fixed on the branch, not yet compiled: 12 s again for an app that already runs, 22 s for one being started. The test's limit is unchanged.
+  - x86_64 did not run, since an arm64 test failed. A new run follows.
+- 2026-12-23T15:25Z Main is merged on the branch with the fix. The push and the new run wait until the last part of the failed run has ended.
+  - The job that takes the two new rules out waits for room on the build machine.
+- 2026-12-23T15:26Z The fix is pushed with main and T625's last commit merged (abeac1ee7), and its run is started with x86_64 and macOS. In the failed run every other part had passed.
+- 2026-12-23T15:27Z The failed run has ended. All its other arm64 parts passed: 190 launch checks and 59 lifetime checks, none failed.
+  - The new check passed there: a file opened in an app that does not start is told startFailed after 24 ms when its unit fails, and after 4 ms when the app itself says so.
+  - Five launch checks were not judged, four of them because the hosted machine lets no process make a namespace or a root of its own.
+- 2026-12-23T15:27Z Correction to the entry before: four launch checks were not judged, not five, and all four for that one reason (private-tmp.real, serving.chroot, serving.chroot-sandbox, serving.own-namespace).
+- 2026-12-23T15:28Z To settle before or with T850: the comment of openFile still says 35 s in all and 12 for the answer. For an app started for the file it is now 45 and 22. T850's branch has the corrected text.
+- 2026-12-23T15:30Z The build machine has room again: the job that takes the two new rules out is started, on abeac1ee7.
+  - The kit coordinator has settled two points: a start from a terminal may take 12 s to say that a running app hangs, and the comment of openFile comes with T850 unless this branch is pushed again.
+- 2026-12-23T15:52Z The two new rules have each been seen to fail, on the build machine at abeac1ee7. As it is, all 12 checks of the part pass.
+  - Without the app's own word that it did not start: the file's opener is told canceled, not startFailed.
+  - Without the look at the unit's failed run: it is told only after 10 s, and the unit is started six times in place of once.
+- 2026-12-23T15:54Z All of arm64 and macOS has passed at abeac1ee7, the hung-app test with it. x86_64 is building. The kit coordinator has the head and what is not shown.
+- 2026-12-23T16:14Z The whole run has passed at abeac1ee7, x86_64 included: 190 launch checks there, none failed, and the hung-app test at 12.1 s. The kit coordinator has it in the next landing tree.
+  - Still not shown: anything against the real user manager, the image script, and a start by the bus whose request for its name fails.
+- 2026-12-23T16:54Z On main at a94452441. The apps coordinator is told of the revision, of openFile's startFailed and of com.rougeos.Launch.DidNotStart.
+  - Still not shown: the real user manager and the image. That is the image's check.
+- 2026-12-23T18:34Z Nothing is left to do here: it is on main, and the apps' coordinator was told. Closing it is the coordinator's. What no run of ours can show, the real user manager and the image, comes with the image's own checks.
+- 2026-12-23T20:14Z blocked: the measurements on an image that holds it (the base system's side); the code is on main and nothing is left to write

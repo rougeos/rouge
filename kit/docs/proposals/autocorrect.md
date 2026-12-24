@@ -1,5 +1,8 @@
 # Autocorrect in text fields (a proposal)
 
+**State: built** (T343; decided in D216). How it works now is in [the crate's
+README](../../crates/autocorrect/README.md).
+
 > Decided on 2026-12-21 ([D216](../../../decisions/D216-autocorrect-for-typing-slips-with-one-spelling-prop.md)): the owner took the recommendation on each of the five points of section 8, with a permissive source for the frequency data tried first.
 
 Task T314. The owner, 2026-12-21:
@@ -12,8 +15,6 @@ This note says what exists, proposes a rule for "high confidence" and measures i
 misspellings and on ordinary text, proposes how a correction is shown and taken back, the prop a
 developer writes and the user's setting, weighs Apple's engine against ours on macOS, and lists
 the data, the licenses and the stages. The choices at the end are the owner's.
-
-Status: research and proposal only. Nothing in the product changes with this note.
 
 ## Short answers
 

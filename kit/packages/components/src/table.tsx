@@ -83,13 +83,23 @@
 // no frame with neither. Both are parts of the row's template, one shown by the record's `p0`, so a
 // picture that arrives sends its own row's record and no other. A corner or a hairline is the
 // owner's to choose (`pictureLook`, for the compare entry); the default has neither.
+//
+// Editing (T754; owner, 2026-12-23, on renaming in Files: "Could we do inline rename rather than a
+// dialog?"): a column's cell becomes a text field while the app gives `edit`, one at a time
+// (cellField.tsx). A template row cannot hold a field, so React draws that one row
+// (`TemplateList`'s `reactRow`) with the function the template is made from, so the two cannot
+// drift apart. The edit is a row's key and a column's id, never an index: a sort or a new row
+// moves the field, and no other row takes it. The app has the last word on when it ends, so a
+// refused name costs nothing: the field keeps its draft, its caret and the focus.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import {
   axis, Image, native, step, TemplateList, when, within, type AdjustEvent, type DecodedImage, type DragEvent, type HostNode, type KeyDownEvent,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { CellField } from "./cellField.tsx";
+import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { Draggable } from "./draggable.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -97,6 +107,7 @@ import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
+import { FocusReturnContext } from "./usePressable.ts";
 import { useInWindowCard } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
@@ -115,6 +126,9 @@ export interface TableColumn<T> {
   readonly flex?: number;
   /** Numbers: aligned to the end, with digits of equal width. */
   readonly isNumeric?: boolean;
+  /** Where a text too long for the column is cut: at its `end` (default), or in its `middle`, for
+   *  a file's name, whose end tells two revisions apart. Not for numbers. */
+  readonly cut?: "end" | "middle";
   /** A click on the header asks to sort by this column (`onSort`). */
   readonly isSortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
@@ -154,6 +168,29 @@ export interface TableSort {
   readonly direction: SortDirection;
 }
 
+/** One cell being edited in its row, for as long as the app gives it (`TableProps.edit`). */
+export interface TableEdit {
+  /** The row's key and the column's id. The edit belongs to that row: it moves with it when the rows
+   *  are sorted, and no other row ever takes it. A row that is not among `rows` has no field. */
+  readonly row: string;
+  readonly column: string;
+  /** The field's accessible name. */
+  readonly label: Text;
+  /** What the field opens with, whatever the cell shows (a file's full name). Read as the edit
+   *  starts, with `initialSelection`; the field keeps the draft from there. */
+  readonly text: string;
+  /** The part of the text selected as the field opens, as a text field's `initialSelection`. */
+  readonly initialSelection?: { readonly start: number; readonly end: number };
+  /** The draft cannot be used: the field's border says so. The words are the app's. */
+  readonly isInvalid?: boolean;
+  readonly onChange?: (text: string) => void;
+  /** Return, or the focus left the field (a press elsewhere, Tab). The app ends the edit by giving
+   *  none; while it gives it, the field keeps its draft, its caret and the focus. */
+  readonly onCommit: (text: string) => void;
+  /** Escape. */
+  readonly onCancel: () => void;
+}
+
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 // An icon's ink: its tone at rest and on the neutral selection, the accent's ink over its tone on
 // a selection in the accent, primary over it on the tint (its tone again in an inactive window).
@@ -180,7 +217,20 @@ interface Rec {
   gi: GlyphInk;
   /** Its picture, which takes the icon's place. */
   p0: DecodedImage | null;
+  /** The row opens nothing (`isOpenable`). Left out of a row that opens, which is most of them. */
+  cannotOpen: true | undefined;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
+}
+
+// What a row draws: a record's own values (the row being edited, which React draws), or the
+// template's placeholders for them (every other row).
+interface RowValues {
+  readonly record: Rec;
+  readonly sel: Sel;
+  readonly band: Rec["band"];
+  readonly gi: GlyphInk;
+  readonly hasNoPicture: boolean;
+  readonly isDisabled: boolean;
 }
 
 //
@@ -241,6 +291,13 @@ export interface TableProps<T> {
   readonly look?: SelectionLook;
   /** Shown when there are no rows. */
   readonly emptyText?: Text;
+  /** Shown in the place of `emptyText` when there are no rows, for a table that can say more than a
+   *  text: what went wrong and a button that tries again, or that clears a search. It is centered
+   *  under the header, which stays with its columns' widths. Tab goes from the table to its
+   *  controls, and their keys are theirs: while it is shown the table claims none, so `onKeyDown`
+   *  hears none. When a button in it has the focus and goes or is disabled (a second try begins,
+   *  rows arrive), the table takes the focus, so that the arrows work at once. */
+  readonly emptyContent?: ReactNode;
   /** Its own edge, for a table set in a page rather than filling its area: the surface inside a
    *  0.5 pt line-1 hairline with 10 pt corners, which clip the header's press. Off by default: the
    *  table fills its area edge to edge (a window's content card), the area's edge its own. */
@@ -258,6 +315,10 @@ export interface TableProps<T> {
    *  panel a window starts in (docs/commands.md, "Focus scopes"). */
   readonly shouldAutoFocus?: boolean;
 
+  /** One cell edited in its row (a file's name), for as long as this is given. Until it is given no
+   *  more, the table takes no key and a press on a row selects nothing; then the table has the focus
+   *  again, if the field had it. */
+  readonly edit?: TableEdit;
   /** Keep this row in view: the table is built showing it (its first frame is already there),
    *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
    *  or came back to). Centred unless it is already in view. */
@@ -279,11 +340,17 @@ export interface TableProps<T> {
    *  on every move, in whole points. The app stores it and gives it back as the column's
    *  `width`; a width it does not give back is not drawn. */
   readonly onColumnResize?: (column: string, width: number) => void;
-  /** The selected rows were opened: a double press on a row (AppKit's double action). */
+  /** Rows that `onOpen` can do something with; every row, when left out. A double press on another row
+   *  only selects it, and assistive technology is not offered the action Open there. */
+  readonly isOpenable?: (row: T) => boolean;
+  /** The selected rows were opened: a double press on a row (AppKit's double action), or a row's
+   *  action Open, which assistive technology is offered when this is given as the table appears.
+   *  Neither opens while a cell is edited, and `isOpenable` says which rows have it. Return is the
+   *  window's (its default button, or a command), as is a key with the shortcut modifier. */
   readonly onOpen?: (keys: string[]) => void;
   /** A key the table takes while it has the focus, before the table acts on it; return true to
-   *  say the app used it (the shortcut modifier with an arrow: Finder's open and enclosing
-   *  folder). */
+   *  say the app used it. A key with the shortcut modifier does not come here, but for Select All:
+   *  it goes to the window's commands. */
   readonly onKeyDown?: (e: KeyDownEvent) => boolean | void;
   /** The rows in view changed: their keys, in the order shown, for an app that does work only
    *  for them (a thumbnail). Every row at least partly in view is there, and at most two more
@@ -492,6 +559,13 @@ const Empty = tiwi.text`
   text-tertiary
 `;
 
+// Around the rows, whose scroll view fills the room.
+const CutNames = tiwi(CutTextTooltip)`
+  grow
+  min-h-0
+  w-full
+`;
+
 // The rows' inset (ROW_INSET), a content inset: the rows scroll through it, under the header. The
 // scroll bar's ends are written, so the inset does not move them: from the header's line, and to
 // the list's bottom, or clear of the rounded corners there in a window's card or framed
@@ -698,6 +772,10 @@ const CellText = tiwi.text`
   truncate
 `;
 
+const CellTextWithEnds = tiwi(CellText)`
+  truncate-middle
+`;
+
 const CellNumber = tiwi.text`
   grow
   min-w-0
@@ -712,9 +790,9 @@ const CellNumber = tiwi.text`
 
 export function Table<T>(props: TableProps<T>) {
   const {
-    label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
-    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`,
-    isFramed = false, shouldBounce = false, shouldAutoFocus, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
+    label, rows, rowKey, columns, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`, emptyContent,
+    isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
   const forced = useForced(forceState);
@@ -730,6 +808,7 @@ export function Table<T>(props: TableProps<T>) {
   const cols = useMemo(() => columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[], [columns]);
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
+  const shut = useMemo(() => new Set(isOpenable ? rows.filter((r) => !isOpenable(r)).map(rowKey) : []), [rows, rowKey, isOpenable]);
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
   const first = cols[0];
   const s = useSelectable({
@@ -737,7 +816,13 @@ export function Table<T>(props: TableProps<T>) {
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
   const isPreview = useFocusPreview();
-  const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
+  // An edit of a row and a column that are here. The table looks as focused while it lasts: the focus
+  // is in it, and the selection must not change color.
+  const editIndex = useMemo(() => (edit ? order.indexOf(edit.row) : -1), [order, edit?.row]);
+  const editing = editIndex >= 0 && cols.some((c) => c.id === edit!.column) ? edit : undefined;
+  const isEditing = useRef(false);
+  isEditing.current = !!editing;
+  const isFocused = s.focused || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
   const iconOf = cols[0]?.icon;
@@ -755,14 +840,25 @@ export function Table<T>(props: TableProps<T>) {
   const pictures = kept.current;
 
   // The template's handlers are captured once: they reach the current props through this.
-  const open = useRef(onOpen);
-  open.current = onOpen;
+  const open = useRef((_: string) => {});
+  open.current = (key) => {
+    if (!shut.has(key)) {
+      onOpen?.([key]);
+    }
+  };
   const onKey = (e: KeyDownEvent) => {
     if (onKeyDown?.(e) === true) {
       return;
     }
     s.onKey(e);
   };
+  const hasEmptyContent = rows.length === 0 && emptyContent != null && emptyContent !== false;
+  const takeFocus = useCallback(() => {
+    if (s.wrapRef.current) {
+      native.focus(s.wrapRef.current);
+    }
+  }, []);
+
   // The row to show: given to the list when it is built (`initialScroll`, before its first frame),
   // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
   // batch), so no frame shows the list elsewhere first.
@@ -817,6 +913,12 @@ export function Table<T>(props: TableProps<T>) {
       native.show(list, { row: shown });
     }
   }, [shown, contentKey, rows.length === 0]);
+  // The row being edited is in view as its field opens.
+  useLayoutEffect(() => {
+    if (editing && s.listRef.current) {
+      native.show(s.listRef.current, { visible: editing.row });
+    }
+  }, [editing?.row, editing?.column]);
   // A table with no rows has no list: the next one's range is its own.
   useLayoutEffect(() => {
     if (order.length === 0) {
@@ -825,8 +927,9 @@ export function Table<T>(props: TableProps<T>) {
     reportInView();
   }, [order, reportInView, !onRowsInView]);
 
-  // A record keeps its identity while its row, its picture and its selection are unchanged, so a
-  // change of selection, or a picture that arrives, sends only the records that changed.
+  // A record keeps its identity while what it holds is unchanged, so a change of selection, a picture
+  // that arrives, or rows made anew by the app at each render send only the records that changed. It
+  // is not even made again while its row, its picture and its selection are the same.
   const cache = useRef(new Map<string, { row: T; sig: string; rec: Rec }>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, { row: T; sig: string; rec: Rec }>();
@@ -837,7 +940,8 @@ export function Table<T>(props: TableProps<T>) {
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
-      const sig = `${sel}${band}${isCursor ? "c" : ""}`;
+      const cannotOpen = shut.has(key) || undefined;
+      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}`;
       const picture = pictures?.[i] ?? null;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
@@ -845,17 +949,18 @@ export function Table<T>(props: TableProps<T>) {
         return old.rec;
       }
       const c = cols.map((col) => col.value(row));
-      const rec: Rec = {
+      const made: Rec = {
         key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
-        p0: picture,
+        p0: picture, cannotOpen,
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
+      const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
       next.set(key, { row, sig, rec });
       return rec;
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols, pictures]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, shut, family, look, isAlternating, cols, pictures]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
@@ -947,6 +1052,95 @@ export function Table<T>(props: TableProps<T>) {
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
   const lower = labelStyle(m);
 
+  // A row, written once for the template and for the one row React draws (`editing`).
+  const drawRow = (v: RowValues, field?: { readonly column: string; readonly content: ReactNode }) => {
+    const r = v.record;
+    return (
+      <RowFrame role="none" style={{ h: rowHeight }}>
+        <Outer role="none">
+          <Band role="none" $band={v.band}>
+            <Line
+              $sel={v.sel}
+              role="row"
+              testID={`${testID}-${r.key}`}
+              aria-selected={r.isSelected}
+              aria-disabled={v.isDisabled}
+              // A row is named by the texts in it; the one with a field keeps the name it had.
+              aria-label={field ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
+              focusable={false}
+              style={text}
+              pressSelects
+              onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
+                // The press that left the field, where the app kept the edit.
+                if (isEditing.current) {
+                  return;
+                }
+                s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                // The second press of a double press opens what the first selected.
+                if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
+                  open.current(String(r.key));
+                }
+              }}
+              accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r.cannotOpen, onInvoke: () => {
+                // Asked while a cell is edited: the draft, the field and the selection stay.
+                if (isEditing.current) {
+                  return;
+                }
+                s.live.current(String(r.key), { shift: false, cmd: false, alt: false });
+                open.current(String(r.key));
+              } }] : undefined}
+            >
+              {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
+              {cols.map((c, i) => {
+                const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
+                const icon = <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />;
+                return (
+                  <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
+                    {i === 0 && iconOf ? (
+                      <CellIcon role="none" $ink={v.gi}>
+                        {pictureOf ? when(v.hasNoPicture, icon) : icon}
+                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                      </CellIcon>
+                    ) : undefined}
+                    {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}
+                  </Cell>
+                );
+              })}
+            </Line>
+          </Band>
+        </Outer>
+      </RowFrame>
+    );
+  };
+  const edited = editing ? records[editIndex] : undefined;
+  const editedRow = editing && edited ? {
+    key: editing.row,
+    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null, isDisabled: edited.sel === "off" }, {
+      column: editing.column,
+      content: (
+        <CellField
+          key={editing.column}
+          label={editing.label}
+          text={editing.text}
+          initialSelection={editing.initialSelection}
+          isInvalid={editing.isInvalid}
+          isPreview={!!forced.forceState?.includes("focus")}
+          metrics={m}
+          height={rowHeight - 4}
+          testID={`${testID}-edit`}
+          onChange={editing.onChange}
+          onCommit={editing.onCommit}
+          onCancel={editing.onCancel}
+          onFocusLost={() => {
+            if (s.wrapRef.current) {
+              native.focus(s.wrapRef.current);
+            }
+          }}
+        />
+      ),
+    }),
+  } : undefined;
+
   return (
     <Rows
       ref={s.wrapRef}
@@ -962,7 +1156,9 @@ export function Table<T>(props: TableProps<T>) {
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
-      keys={SELECTABLE_KEYS}
+      // While a cell is edited its field has the keys: a letter typed there selects no row. The same
+      // for the controls of an empty table: it would take their Space.
+      keys={editing || hasEmptyContent ? undefined : SELECTABLE_KEYS}
       onKeyDown={onKey}
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
@@ -1040,60 +1236,30 @@ export function Table<T>(props: TableProps<T>) {
         })}
       </Header>
       <Body ref={s.bodyRef} measure role="none">
-        {rows.length === 0 ? (
+        {hasEmptyContent ? (
+          <FocusReturnContext.Provider value={takeFocus}>
+            <EmptyLayout role="none">{emptyContent}</EmptyLayout>
+          </FocusReturnContext.Provider>
+        ) : rows.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
-          <Scroller
-            items={records}
-            keyField="key"
-            rowHeight={rowHeight}
-            listRef={s.listRef}
-            initialScroll={shown !== undefined ? { row: shown } : undefined}
-            onVisibleRange={onVisibleRange}
-            $bar={isRounded ? "rounded" : "square"}
-            $bounce={shouldBounce}
-            testID={`${testID}-list`}
-            row={(r) => (
-              <RowFrame role="none" style={{ h: rowHeight }}>
-                <Outer role="none">
-                  <Band role="none" $band={r.band.is("even", "odd")}>
-                    <Line
-                      $sel={r.sel.is(...SELS)}
-                      role="row"
-                      testID={`${testID}-${r.key}`}
-                      aria-selected={r.isSelected}
-                      focusable={false}
-                      style={text}
-                      onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
-                        s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
-                        // The second press of a double press opens what the first selected.
-                        if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
-                          open.current?.([String(r.key)]);
-                        }
-                      }}
-                    >
-                      <Cursor role="none" $cur={r.isCursor} />
-                      {cols.map((c, i) => {
-                        const T = c.isNumeric ? CellNumber : CellText;
-                        const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} />;
-                        return (
-                          <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
-                            {i === 0 && iconOf ? (
-                              <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)}>
-                                {pictureOf ? when(r.p0.not(), icon) : icon}
-                                {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0 }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
-                              </CellIcon>
-                            ) : undefined}
-                            <T style={lower}>{(r as any)[CELLS[i]!]}</T>
-                          </Cell>
-                        );
-                      })}
-                    </Line>
-                  </Band>
-                </Outer>
-              </RowFrame>
-            )}
-          />
+          <CutNames isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
+            <Scroller
+              items={records}
+              keyField="key"
+              rowHeight={rowHeight}
+              listRef={s.listRef}
+              initialScroll={shown !== undefined ? { row: shown } : undefined}
+              onVisibleRange={onVisibleRange}
+              $bar={isRounded ? "rounded" : "square"}
+              $bounce={shouldBounce}
+              testID={`${testID}-list`}
+              reactRow={editedRow}
+              row={(r) => drawRow({
+                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"),
+              })}
+            />
+          </CutNames>
         )}
       </Body>
     </Rows>

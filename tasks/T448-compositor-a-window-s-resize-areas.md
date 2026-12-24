@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:31Z
+updated: 2026-12-23T14:52Z
 waiting: the owner
 preview: canvas kit/t448-preview: Window resize areas: try and tune
 ---
@@ -210,3 +210,9 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 - 2026-12-23T11:31Z Preview branch: the canvas's panning fix taken from main (T674), head 25965f87.
   - The type check is clean and the canvas's and prototypes' node tests pass.
   - No preview window was open to reload; the next Open Preview starts with it.
+- 2026-12-23T14:52Z Preview agent back on it after the stop. The owner has not answered iteration 2 yet; the thread is watched again.
+  - The preview still opens from a clean state without a build, read step by step, no window opened.
+  - Target: the entry 'Window resize areas: try and tune' on kit/t448-preview, checked out at the pushed head 25965f87, nothing uncommitted.
+  - Native module: the branch's own, already built; all its recorded Rust inputs match the branch, and it loads in Node. The installed packages match the lock file. So the start neither compiles, nor installs, nor waits for another build.
+  - The last window's process is gone, so Open Preview starts a new one. The canvas's own source is the same as main's, the panning fix (T674) included.
+  - Not seen: the entry drawn since the panning fix came in; the type check and the node tests passed with it.

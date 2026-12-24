@@ -1,9 +1,11 @@
 # What an app opens: an open launch the app does not declare is refused before it runs
 
-T558, 2026-12-22. It follows the launches of [app-lifetime.md](app-lifetime.md), section 4, as
+**State: built** (T558). How it works now is in [app-structure.md](../app-structure.md), "Launches".
+
+It follows the launches of [app-lifetime.md](app-lifetime.md), section 4, as
 built in T486's step 2 ([app-structure.md](../app-structure.md), "Launches"). The coordinator chose
-option C below, and ruled on the points marked with its date; this is the design to build, with
-what is still to be measured marked so.
+option C below, and ruled on the points marked with its date. What was still to be
+measured then is marked so.
 
 ## The problem
 
@@ -74,7 +76,7 @@ package file, before the app's bundle is evaluated.
 - A path that cannot be `stat`ed is refused, with its own name.
 - An open of several paths is refused whole if any one is not of a declared kind: the error names
   the first path refused, and the app is given nothing (the coordinator, 2026-12-22).
-- An open is judged path by path, in the order given: each path its name (`BadPath`, `NotText`)
+- An open is judged path by path, in the order given: each path its name (`BadPath`)
   and then its kind. The refusal is the first path's that fails, so a kind refused at the first
   path is reported before a name refused at the second.
 - `OpensNothing` names no path, on purpose: it is about the app, not the path, and it is answered
@@ -87,6 +89,10 @@ path itself and handles what it finds.
 Subclasses (`text/x-python` is a `text/plain`) follow the database's `subclasses` file, in the
 first build (the coordinator, 2026-12-22): an editor that declares `text/plain` takes a script.
 The chain is followed to a fixed depth, so that a loop in the file ends, with a test for one.
+
+Every file counts as an `application/octet-stream` in the end, and an app that declares that kind opens any file.
+`application/*` does not follow that last step (T942): it stands for the kinds that are applications, as `image/*`
+does for images, and for a file of no known kind.
 
 ## The place
 
@@ -163,7 +169,7 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
   not begun.
 - `Busy` (T584): the open came while another open's paths are still being judged off the serving
   thread. Nothing of it was read or taken; our launcher sends it again every 250 ms, within its
-  12 s.
+  22 s.
 
 ## Where the check runs, and what has run before it
 
@@ -177,7 +183,8 @@ coordinator, 2026-12-22). A folder on a disk that has spun down, or on a network
 and not dead, answers its first `stat` after seconds, and the person gets the folder. The bound is
 for the mount that never answers: refused then, `Stalled`. 10 s is well under the bus's default
 call timeout (25 s), so the caller gets the app's answer and not the bus's; a second start that
-hands an open over waits 12 s for it.
+hands an open over waits 22 s for it: those 10, then the 10 that the app's code may take to load
+(below), and room.
 
 The serving thread waits for the verdict at most `JUDGE_INLINE`, 20 ms (T584): a `stat` from a
 disk that is awake answers well inside it. Past it, the call's reply is deferred (the bus
@@ -188,12 +195,12 @@ a time: while it is, another open is answered `Busy` before anything of it is de
 thread is begun for it. A judging begun for each `Busy` and let go would hold a place in the count
 of reads below, and a launcher sending its open again would soon fill it with its own retries.
 Before a judging's thread is begun, the open's count of URIs and each one's length are checked:
-a judging holds at most 64 URIs of at most 12,304 bytes (a path of 4 KiB with every byte escaped),
+a judging holds at most 256 URIs of at most 12,304 bytes (a path of 4 KiB with every byte escaped),
 however long it is stuck. An open of no URI is an activate, and begins none. The
 cost: while one open waits on a slow folder, another waits too, even one on a disk that answers,
 for up to 10 s. A written limit (the kit coordinator, 2026-12-23): a caller that keeps sending
 opens of a folder that answers in a few seconds (slow, not dead) can hold the one slot most of the
-time, so that other callers' opens are answered `Busy` until our launcher's 12 s run out. The
+time, so that other callers' opens are answered `Busy` until our launcher's 22 s run out. The
 per-caller rate does not stop it, since one open at a time is enough. It takes a process of the
 same person, which can do worse to them elsewhere; no fairness rule is built. At `closing`, the gate shuts and a pending open is answered `Ending` before
 the name goes. A reply that the thread holding it drops unsent (a panic, an early return) is
@@ -219,7 +226,7 @@ started either by the bus, for a call it holds, or by a start through the unit, 
 launch to the app once its name is owned (step 2). A process started with `--from-bus`:
 
 1. Runs the launcher: `cli.mjs` and `launch.mjs`. These read the declaration, set the
-   environment, give a kept app its second start with the two pools (`keptArenas`), load the
+   environment, load the
    native module, and set the default fonts and autocorrect.
 2. Claims its name (`claimInstance`, `bus.rs`), serving its object before it asks for the name, as
    today.
@@ -302,6 +309,40 @@ after the name was owned over 100 starts by the bus at 2 CPUs, 0.62 ms over 100 
 over 50 at 2 CPUs with the machine loaded. Through the 20 ms polling of a unit's start it was
 26.6 ms over 50. The bound, `FIRST_CALL_WITHIN` in `crates/backend-rune/src/bus.rs`, is 250 ms:
 about ten times the worst figure.
+
+#### When its launches are answered
+
+Once the app's code has loaded, and not as they are taken (T714). They are taken before any of that
+code runs, so a caller was told that all was well when the code then failed, and nothing opened.
+
+- The code loads: answered as taken. It fails: `com.rougeos.Launch.DidNotStart`, with the app's id,
+  and the start ends with status 1. The process dies: the bus ends the call.
+  - A part of the app may have run before its code failed, and been handed the launch.
+    `DidNotStart` says that the start failed, not that nothing was done; nobody sends again by itself.
+- It still loads 10 s after the first launch that waits (`LOADED_WITHIN`): answered as taken, which
+  it was. An app that hangs is the desktop's to show.
+- The process is told to end meanwhile (a stop signal: the end of the session, an update): a launch
+  the app was not handed yet is taken back and answered `Ending`, so the caller sends it again to the
+  next process and it is acted on once. One the app was handed is answered as taken. So is every one
+  when the person closes or quits the app: sent again, it would open what they just closed.
+- The process has no thread to serve its name with: it does not start, and those that wait are told
+  `DidNotStart`.
+- The first of these to happen decides, for every launch that waits, and nothing after it changes
+  that (`Gate::settle`, `bus.rs`).
+- An answer is sent within 50 ms of the last thing the process does on the bus, or lost. The bus then
+  tells the caller `NoReply`, as when the process dies: that is "not known", never "it did not reach
+  the app".
+- What waits is bounded by the rate every launch passes, 50 a second from all callers: some 550
+  answers of under 100 bytes.
+
+The price is an answer that comes later by the time the code takes to load. The window does not wait
+for it. Measured in the workflow's container, medians of 12 starts, against the same build answering
+at once:
+
+| | Files | A small app |
+| --- | --- | --- |
+| The call's answer, from the call | 55 ms, was 22 | 46 ms, was 22 |
+| The first frame, from the start | 64 ms, was 65 | 34 ms, was 34 |
 
 #### Its limits
 
@@ -446,8 +487,8 @@ same path as given. So, in this build:
 - A relative one is the start's folder, a `/`, and the path as written, with nothing folded.
 - An empty `--open ""`, and an `--open` with no value, are refused with a line saying so.
 - One table of the options that take a value (`VALUE_OPTIONS`, `open-paths.mjs`) is read by every
-  reader of the command line: the split at `--files` and `--`, the paths, the start again's
-  rewrite, and `cli.mjs`'s own. A value is never read as an option: `--app --open` is the folder
+  reader of the command line: the split at `--files` and `--`, the paths, and `cli.mjs`'s
+  own. A value is never read as an option: `--app --open` is the folder
   `--open`, `--app --files /dir` the folder `--files`, and `--bundle --new-instance` a bundle,
   with no instance of its own. A test checks that every option `cli.mjs` reads a value of is in
   the table.
@@ -455,19 +496,14 @@ same path as given. So, in this build:
   value is refused as a flag taken for a path.
 - `--app`'s folder follows the rules a path does: holding U+FFFD, or relative from a folder whose
   name does, it is refused.
-- A name that is not valid UTF-8 is refused on every route, the bus included. The bus carries a
-  `file:` URI of any bytes, but what an app is given (`onLaunch`'s paths) is text, so such a name
-  is refused there with its own error, `com.rougeos.Launch.NotText`, and a line in the app's log;
-  a call that holds one opens nothing, none of its other paths either. A name that holds a real
-  U+FFFD is valid UTF-8, and the bus delivers it exactly (the kit coordinator, 2026-12-22).
-- On the command line, Node decodes the arguments and puts U+FFFD where a byte does not decode,
-  so a name that is not UTF-8 cannot reach the launcher intact. A path holding U+FFFD is refused
-  by name, and the line tells the person to open it from Files or by a `file:` URI. On this route
-  that refuses the rare real U+FFFD too, the cost of never opening a mangled path; the bus
-  delivers it. The bytes are not read back from `/proc/self/cmdline` (the coordinator,
-  2026-12-22).
-- Giving an app a name's bytes, not text, would be a change to what `onLaunch` gives, and is not
-  built now.
+- A name that is not valid UTF-8 is given to the app as its bytes, a `Buffer` among `onLaunch`'s paths,
+  on every route (T663, the kit coordinator, 2026-12-23). Before, it was refused on every route
+  (`NotText`), and so was all that came with it. A name that holds a real U+FFFD is valid UTF-8, and
+  is given as text.
+- On the command line, Node decodes the arguments and puts U+FFFD where a byte does not decode. A
+  path that holds one, or a relative one from a folder whose name does, is read again as bytes from
+  `/proc/self/cmdline` and `/proc/self/cwd` (this replaces the coordinator's word of 2026-12-22). Where
+  they cannot be read it is refused by name, so that a mangled path is never opened.
 - A check opens the same folder through a link by both routes, and the kind is read from the same
   path text on both. The rules are written once, in Rust (`kit_core::launch`). The launcher reaches them
 through the native module, which it loads before it claims the name anyway; loading it starts
@@ -513,8 +549,8 @@ nothing.
   purpose (T557; confirmed by the apps coordinator, 2026-12-23): a path in Home with a `..` in it, a
   folder reached through a link in Home, and an open of more than one folder. The way back is a reply that waits for the app's handler, bounded in time, with the window
   brought forward only once the handler has taken the launch. It needs a
-  reply that the bus thread can send later, and whether `rune-dbus` allows that has not been
-  read. It is its own task, not part of this one.
+  reply that is sent later, which there is since T584. For an ordinary open it is not built;
+  [show-in-files.md](show-in-files.md) proposes it for a request of its own (T1041).
 - **Defaults by kind of file:** which app opens a kind by default, and how the person changes it.
   That is a separate design with the apps coordinator (Files, Settings) and the base system's
   coordinator (what a sandboxed app may ask to have opened). Not built here.
@@ -532,9 +568,9 @@ nothing.
    - one that declares folders takes a folder and refuses a file;
    - a folder reached through a link and `..` (`/a/link/../x`), by the command line and by the
      bus, names the same path to the app, before its kind is read;
-   - an empty `--open`, one with no value, and a name holding U+FFFD are refused by name;
-   - on the bus, a name that is not UTF-8 (`%FF`) is refused as `NotText`, with nothing else of
-     the call opened, and a real U+FFFD (`%EF%BF%BD`) is delivered to the folder of that name;
+   - an empty `--open` and one with no value are refused by name;
+   - a name that is not UTF-8 is given as its bytes, by the command line and on the bus (`%FF`), with
+     the other paths of the call as text, and a real U+FFFD (`%EF%BF%BD`) is delivered to the folder of that name;
    - the app started by its desktop entry's Exec line, as a launcher that does not use the bus
      runs it, with no path, one and two: an activate, then an open of each path given; and with a
      kind it does not declare: the refusal, no plain window;

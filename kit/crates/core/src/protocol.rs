@@ -5,11 +5,15 @@
 //! Decoding runs on the caller's thread (for React, the JavaScript thread), so the thread that
 //! draws never parses anything.
 
-use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::NodeId;
-use crate::styles::StyleTable;
+use crate::styles::{Drawing, StyleTable};
+use crate::system_menu::SystemMenu;
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
 /// text instance).
@@ -36,6 +40,9 @@ pub enum Kind {
     /// ([`crate::shell::ShellSurface`]) says where. Only at the top of the tree; laid out as a
     /// view inside it (`docs/shell-surfaces.md`).
     ShellSurface,
+    /// A window of the app, with what it shows inside: only at the top of the tree. An app that
+    /// sends none has one window all the same, which draws what is at the top.
+    Window,
     /// A picture from a file or from bytes, fitted to its box: its `image` prop
     /// ([`crate::image::Image`]). Laid out as a view; its children are drawn over the picture
     /// (`docs/images.md`).
@@ -56,6 +63,7 @@ impl Kind {
             "scene" => Kind::Scene,
             "icon" => Kind::Icon,
             "shell_surface" => Kind::ShellSurface,
+            "window" => Kind::Window,
             "image" => Kind::Image,
             _ => return None,
         })
@@ -74,8 +82,15 @@ impl Kind {
             Kind::Scene => "scene",
             Kind::Icon => "icon",
             Kind::ShellSurface => "shell_surface",
+            Kind::Window => "window",
             Kind::Image => "image",
         }
+    }
+
+    /// Whether a node of this kind is a root: at the top of the tree only, and drawn on its own,
+    /// in a surface or a window ([`crate::tree::Tree::roots`]).
+    pub fn is_root(self) -> bool {
+        matches!(self, Kind::ShellSurface | Kind::Window)
     }
 }
 
@@ -104,8 +119,23 @@ pub enum Op {
     /// Show a place in a list or scroll area (its start, its end, a template list's row), at
     /// once, in the frame that draws this batch.
     Show { id: NodeId, place: crate::props::ScrollPlace },
-    /// Replace `delete` records of a template list from `start` with `records` (a splice).
-    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value> },
+    /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
+    /// undo step, and an [`Event::Input`] to the interface.
+    InsertText { id: NodeId, text: String },
+    /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
+    /// up and down, one sideways), at once, in the frame that draws this batch.
+    Reveal { id: NodeId },
+    /// Give the keyboard's focus to a node, or to the first thing inside it that can take it, and
+    /// bring the node into view (as [`Op::Reveal`]). Judged on the tree as the whole batch leaves
+    /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
+    /// focus, neither the focus nor any scroll moves.
+    FocusFirst { id: NodeId, ask: u64 },
+    /// Ask where what has the keyboard's focus inside a node is, in the frame now on screen,
+    /// answered by [`Event::FocusPlace`] with the same `ask`.
+    FocusPlace { id: NodeId, ask: u64 },
+    /// Replace `delete` records of a template list from `start` with `records` (a splice), which
+    /// name their icons among `drawings` ([`StyleTable::expand_records`]).
+    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value>, drawings: Vec<Arc<Drawing>> },
     /// Set a named shared value (the source of `bind`s) from the interface: what is bound to it
     /// follows in the frame that draws this batch, with no element rebuilt (a table's column
     /// widths, bound by every row).
@@ -142,8 +172,51 @@ pub struct Batch {
     /// changes: the window's first present waits a little more for its content while it does
     /// (docs/proposals/first-content.md).
     pub loading: Option<bool>,
+    /// What the person may do with the app's open window (`<Window isClosable isMinimizable>`),
+    /// sent when it changes; both, until then.
+    pub controls: Option<WindowControls>,
+    /// The size the app's open window is to be first shown at (`<Window initialContentSize>`),
+    /// sent when it changes; `Some(None)`: it gives none. The last one before the window is shown
+    /// counts (docs/proposals/window-content-size.md).
+    pub content_size: Option<Option<crate::backend::ContentSize>>,
+    /// The smallest the app's open window may be made (`<Window minSize>`), in points, sent when it
+    /// changes; `Some(None)`: the app gives none, and the one it declares counts
+    /// ([`crate::backend::window_min_size`]).
+    pub min_size: Option<Option<(f32, f32)>>,
+    /// The size the app's open window is to be first shown at (`<Window initialSize>`), in points,
+    /// sent when it changes; `Some(None)`: the app gives none. It goes over `content_size`, and the
+    /// last one before the window is shown counts.
+    pub first_size: Option<Option<(f32, f32)>>,
+    /// The interface runs in development: a `content_size` that comes too late to be used, or one
+    /// used while the window's layout was still changing, is said in the app's log.
+    pub tells_late_size: bool,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
-    pub pixels: Vec<std::sync::Arc<crate::image::Pixels>>,
+    pub pixels: Vec<Arc<crate::image::Pixels>>,
+}
+
+/// What the person may do with a window: close it, minimize it. The app says so for a window that
+/// has to stay (docs/app-structure.md, "A window that stays").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowControls {
+    pub closable: bool,
+    pub minimizable: bool,
+}
+
+/// `{"width": W, "height": H}`, both finite and above zero.
+fn size(v: &Value) -> Option<(f32, f32)> {
+    let side = |k: &str| v.get(k).and_then(Value::as_f64).map(|s| s as f32).filter(|s| s.is_finite() && *s > 0.0);
+    Some((side("width")?, side("height")?))
+}
+
+/// `{"width": W, "height": H, "is_proportional": bool}`, the last left out when false; anything
+/// that is not a size counts as none (the interface has said so already).
+fn content_size(v: &Value) -> Option<crate::backend::ContentSize> {
+    let (width, height) = size(v)?;
+    Some(crate::backend::ContentSize {
+        width,
+        height,
+        is_proportional: v.get("is_proportional").and_then(Value::as_bool).unwrap_or(false),
+    })
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -192,6 +265,10 @@ pub mod listen {
     pub const LOAD_FAILED: u32 = 65536;
     /// The focus entering or leaving the node's subtree ([`super::Event::FocusWithin`]).
     pub const FOCUS_WITHIN: u32 = 131072;
+    /// The caret or the selection of a text input ([`super::Event::Selection`]).
+    pub const SELECTION: u32 = 262144;
+    /// A press of the pointer held still on the node ([`super::Event::LongPress`]).
+    pub const LONG_PRESS: u32 = 524288;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -228,21 +305,26 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
 /// `gl` ops define them there, and the `tws` and `gls` ids of its elements are replaced by what
 /// they name ([`crate::styles`]).
 pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, String> {
-    let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+    let mut v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
     let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
     let answers = v.get("answers").and_then(Value::as_u64);
     let loading = v.get("loading").and_then(Value::as_bool);
+    let controls = v.get("controls").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| format!("controls: {e}"))?;
+    let content_size = v.get("content_size").map(content_size);
+    let min_size = v.get("min_size").map(size);
+    let first_size = v.get("first_size").map(size);
+    let tells_late_size = v.get("tells_late_size").and_then(Value::as_bool).unwrap_or(false);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         Some(InputAnswer { n: i.get("n")?.as_u64()?, received: f("received"), handled: f("handled"), committing: f("committing"), sent: f("sent") })
     });
-    let Some(list) = v.get("ops").and_then(Value::as_array) else { return Err("no ops".into()) };
+    let Some(list) = v.get_mut("ops").and_then(Value::as_array_mut) else { return Err("no ops".into()) };
     let mut ops = Vec::with_capacity(list.len());
     for op in list {
-        let a = op.as_array().ok_or("op is not an array")?;
+        let a = op.as_array_mut().ok_or("op is not an array")?;
         let tag = a.first().and_then(Value::as_str).ok_or("op without tag")?;
         ops.push(match tag {
             "st" => {
@@ -277,26 +359,31 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
-            "rd" => Op::Records {
-                id: id_at(a, 1)?,
-                start: u64_at(a, 2) as usize,
-                delete: u64_at(a, 3) as usize,
-                records: match a.get(4) {
-                    Some(Value::Array(r)) => r.clone(),
+            "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
+            "rv" => Op::Reveal { id: id_at(a, 1)? },
+            "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
+            "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
+            "rd" => {
+                // Taken, not copied: a folder's records are nearly all of its batch.
+                let mut records = match a.get_mut(4).map(Value::take) {
+                    Some(Value::Array(r)) => r,
                     _ => return Err("rd: records must be an array".into()),
-                },
-            },
+                };
+                let drawings = styles.expand_records(&mut records);
+                Op::Records { id: id_at(a, 1)?, start: u64_at(a, 2) as usize, delete: u64_at(a, 3) as usize, records, drawings }
+            }
             "sv" => Op::SetValue { name: str_at(a, 1), value: f32_at(a, 2) },
             "cm" => Op::Commands { doc: a.get(1).cloned().unwrap_or(Value::Null) },
             t => return Err(format!("unknown op {t}")),
         });
     }
     let pixels = crate::image::named_in(&ops);
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, pixels })
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, controls, content_size, min_size, first_size, tells_late_size, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
-/// interface will apply ops in process. Used by tests and tools.
+/// interface will apply ops in process. Used by tests and tools. The drawings that records name are
+/// not written.
 pub fn encode_batch(b: &Batch) -> String {
     use serde_json::json;
     let ops: Vec<Value> = b
@@ -313,7 +400,11 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
-            Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
+            Op::InsertText { id, text } => json!(["it", id, text]),
+            Op::Reveal { id } => json!(["rv", id]),
+            Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
+            Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
+            Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { doc } => json!(["cm", doc]),
         })
@@ -327,6 +418,26 @@ pub fn encode_batch(b: &Batch) -> String {
     }
     if let Some(l) = b.loading {
         v["loading"] = json!(l);
+    }
+    if let Some(c) = b.controls {
+        v["controls"] = json!(c);
+    }
+    if let Some(size) = b.content_size {
+        v["content_size"] = match size {
+            Some(s) if s.is_proportional => json!({"width": s.width, "height": s.height, "is_proportional": true}),
+            Some(s) => json!({"width": s.width, "height": s.height}),
+            None => Value::Null,
+        };
+    }
+    let size = |size: Option<(f32, f32)>| size.map_or(Value::Null, |(width, height)| json!({"width": width, "height": height}));
+    if let Some(s) = b.min_size {
+        v["min_size"] = size(s);
+    }
+    if let Some(s) = b.first_size {
+        v["first_size"] = size(s);
+    }
+    if b.tells_late_size {
+        v["tells_late_size"] = json!(true);
     }
     if let Some(i) = &b.input {
         v["input"] = json!({"n": i.n, "received": i.received, "handled": i.handled, "committing": i.committing, "sent": i.sent});
@@ -369,6 +480,18 @@ pub enum Event {
     },
     #[serde(rename = "dpress")]
     DoublePress { id: NodeId },
+    /// The pointer held still on the node for half a second, sent while it is still down. The
+    /// press ends with it: no `press` follows when it lifts. Never from a key or assistive
+    /// technology ([`listen::LONG_PRESS`]).
+    #[serde(rename = "longpress")]
+    LongPress {
+        id: NodeId,
+        #[serde(flatten)]
+        mods: PressMods,
+    },
+    /// Assistive technology asked for the node's action at place `n` of `Props::actions`.
+    #[serde(rename = "action")]
+    Action { id: NodeId, n: usize },
     /// The user edited a text input. `seq` counts the user's edits of this field.
     #[serde(rename = "input")]
     Input { id: NodeId, v: String, seq: u64 },
@@ -382,6 +505,12 @@ pub enum Event {
     /// it is in the window) ([`listen::FOCUS_WITHIN`]).
     #[serde(rename = "focuswithin")]
     FocusWithin { id: NodeId, on: bool },
+    /// The caret of a text input moved, or its selection changed, however it did: typing, a key, a
+    /// press, undo, a text the interface gave ([`listen::SELECTION`]). In UTF-16 code units of its
+    /// text, the ends in order; equal for a caret. At most one a frame, and none for a secure
+    /// input.
+    #[serde(rename = "selection")]
+    Selection { id: NodeId, start: usize, end: usize },
     #[serde(rename = "hover")]
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
@@ -413,6 +542,21 @@ pub enum Event {
         #[serde(flatten)]
         mods: PressMods,
     },
+    /// The answer to [`Op::FocusFirst`] `ask`: whether something in the node can take the focus,
+    /// and so was given it.
+    #[serde(rename = "focusedfirst")]
+    FocusedFirst { ask: u64, found: bool },
+    /// The answer to [`Op::FocusPlace`] `ask`: `x`, `y`, width and height of what has the focus,
+    /// in window points, whole (`rect`) and what the areas around it leave of it in view
+    /// (`visible`); both absent when nothing in the node has the focus.
+    #[serde(rename = "focusplace")]
+    FocusPlace {
+        ask: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rect: Option<[f32; 4]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        visible: Option<[f32; 4]>,
+    },
     /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
     #[serde(rename = "presented")]
     Presented { seq: u64, ms: f64 },
@@ -429,8 +573,23 @@ pub enum Event {
     /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
     /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
     /// on macOS, Control elsewhere). `repeat`: the key was held down and came again by itself.
+    /// `root`: the surface that had the keyboard, by its node, as for [`Event::DisplayScale`].
     #[serde(rename = "key")]
-    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
+    Key {
+        key: String,
+        shift: bool,
+        cmd: bool,
+        alt: bool,
+        ctrl: bool,
+        repeat: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
+    /// The person asked for the place before (`back`) or after (`forward`) with something other
+    /// than a key: a mouse's back or forward button, as it goes down. Not sent while another
+    /// button's press is held, nor while a menu or a popover is open.
+    #[serde(rename = "navigate")]
+    Navigate { to: &'static str },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
@@ -441,8 +600,19 @@ pub enum Event {
     /// The person closed the window of an app that runs without one (`kit.runsWithoutWindow`;
     /// docs/app-structure.md, "An app that runs without a window"): the window is gone and the
     /// process goes on. Never sent to any other app, whose window's close ends its process.
+    ///
+    /// While the app has work under way the window is still there (`hold: "asked"`): it stays until
+    /// the app has answered with [`Request::Window`], or a bound has passed (`hold: "over"`: it is
+    /// gone after all).
     #[serde(rename = "windowclosed")]
-    WindowClosed,
+    WindowClosed {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hold: Option<Hold>,
+    },
+    /// The person asked the app to quit, and it has work under way ([`Request::Unfinished`]): it
+    /// goes on, and quits when it says so itself ([`Request::Quit`]).
+    #[serde(rename = "quitrequest")]
+    QuitRequest,
     /// A launch reached the app (docs/app-structure.md, "Launches"): its own start, or a later
     /// one handed to it on the session bus, accepted by [`crate::launch`]'s rules:
     /// `{"t":"launch","kind":"open","paths":[…]}`.
@@ -456,6 +626,16 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         token: Option<String>,
     },
+    /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
+    /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.
+    #[serde(rename = "cuttext")]
+    CutText {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rect: Option<[f32; 4]>,
+    },
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -463,6 +643,25 @@ pub enum Event {
     /// start or a power cut.
     #[serde(rename = "closing")]
     Closing { reason: ClosingReason },
+    /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
+    /// 1.5 included: sent when it changes, and as the app connects when it is known already and
+    /// not 1, which is what an app takes it to be until told. `root`: the surface it is of, by its
+    /// node; none for the one window of an app that has no node for it.
+    #[serde(rename = "displayscale")]
+    DisplayScale {
+        scale: f64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
+    /// The person resized the window by an edge or a corner, and has let go: its size now, in
+    /// points. Never for a size the app, the framework or the display server chose, nor for a
+    /// window that is maximized, tiled or full screen.
+    #[serde(rename = "windowresized")]
+    WindowResized { width: f32, height: f32 },
+    /// The laid-out size of a node with the `follows_size` prop, in points: after its first layout,
+    /// then when it changes. A move is no change, nor is hiding it.
+    #[serde(rename = "size")]
+    Size { id: NodeId, w: f32, h: f32 },
     /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
     /// removing it; nothing closes by itself.
     #[serde(rename = "dismiss")]
@@ -516,6 +715,10 @@ pub enum Event {
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
     Pointer { id: NodeId, x: f32, y: f32 },
+    /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
+    /// is the chosen item's, or null when nothing was chosen. Sent once for each such request.
+    #[serde(rename = "system-menu-closed")]
+    SystemMenuClosed { id: u64, value: Option<String> },
 }
 
 impl Event {
@@ -534,13 +737,19 @@ pub enum Request {
     Rect { id: NodeId },
     /// A scroll area's offset `[x, y]`, or null.
     Scroll { id: NodeId },
+    /// A text input's selection as last drawn, `{"start", "end"}` as [`Event::Selection`] gives it,
+    /// and `"rect"`, where its caret's line is in the window; null for a secure input, one not
+    /// drawn yet, and any other node.
+    Caret { id: NodeId },
     /// A named shared value (a scroll offset or a drag), or null.
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
     Appearance { dark: Option<bool> },
     /// The app's language as a BCP 47 tag (D217), for the whole process: the text engine shapes
     /// and falls back in it (Han's regional forms, a script's own font). `None`: no language.
-    Language { tag: Option<String> },
+    /// `words` are that language's, by name, for the menus we do not draw (a text field's own, on
+    /// macOS): `cut`, `copy`, `paste`, `learnSpelling`, `noGuesses`. One left out stays English.
+    Language { tag: Option<String>, words: HashMap<String, String> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
@@ -553,10 +762,31 @@ pub enum Request {
     /// batches sent before this request are applied, so that the window's first frame draws
     /// them: `{"op":"window","open":true}`. An error for any other app.
     Window { open: bool },
+    /// Whether the system shows this app's menus: when it does, the interface asks for each with
+    /// `SystemMenu` instead of drawing it. The same for the life of the process.
+    SystemMenus,
+    /// Opens a menu shown by the system, numbered `id` by the interface; answered by one
+    /// [`Event::SystemMenuClosed`]. An error where the system shows none.
+    SystemMenu { id: u64, menu: SystemMenu },
     /// A token that lets a program the app starts now bring its window forward, for the person's
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
     /// [`Event::ActivationToken`] with the same number.
     ActivationToken { req: u64 },
+    /// Whether the text under `at` (window points), inside the node `id`, is drawn cut (one line or
+    /// a clamp that does not hold it all): `{"op":"cutText","req":1,"id":7,"at":[120,48]}`. Read
+    /// from the last frame, so it is for a pointer at rest, not for every move. Answered by one
+    /// [`Event::CutText`] with the same number.
+    CutText { req: u64, id: NodeId, at: [f32; 2] },
+    /// What the app is doing that a quit would cut short, in one line, or nothing any more
+    /// (`setUnfinishedWork`): `{"op":"unfinished","summary":"Copying 214 photos"}`. Answers whether
+    /// it may start: false once the app is quitting, and then nothing is kept.
+    Unfinished { summary: Option<String> },
+    /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
+    /// way is asked first ([`Event::QuitRequest`]).
+    Quit { asks: bool },
+    /// The app's Close Window command: the window closes as if the person had pressed its close
+    /// control, or stays if that would do nothing: `{"op":"closeWindow"}`.
+    CloseWindow,
 }
 
 impl Request {
@@ -567,17 +797,37 @@ impl Request {
             "stats" => Request::Stats,
             "rect" => Request::Rect { id },
             "scroll" => Request::Scroll { id },
+            "caret" => Request::Caret { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
-            "language" => Request::Language { tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) },
+            "language" => Request::Language {
+                tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string),
+                words: v.get("words").and_then(Value::as_object).into_iter().flatten().filter_map(|(k, w)| Some((k.clone(), w.as_str()?.to_string()))).collect(),
+            },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
             },
+            "cutText" => Request::CutText {
+                req: v.get("req").and_then(Value::as_u64).ok_or("cutText: `req` must be a number")?,
+                id,
+                at: v
+                    .get("at")
+                    .and_then(|at| serde_json::from_value(at.clone()).ok())
+                    .ok_or("cutText: `at` must be a point")?,
+            },
+            "system-menus" => Request::SystemMenus,
+            "system-menu" => Request::SystemMenu {
+                id: v.get("id").and_then(Value::as_u64).ok_or("system-menu: `id` must be a number")?,
+                menu: SystemMenu::decode(&v)?,
+            },
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
             },
+            "unfinished" => Request::Unfinished { summary: v.get("summary").and_then(Value::as_str).map(str::to_string) },
+            "quit" => Request::Quit { asks: v.get("asks").and_then(Value::as_bool).unwrap_or(false) },
+            "closeWindow" => Request::CloseWindow,
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
@@ -585,6 +835,16 @@ impl Request {
             o => return Err(format!("unknown request {o}")),
         })
     }
+}
+
+/// Where the held close of a window is ([`Event::WindowClosed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Hold {
+    /// The window stays on screen, for the app to answer.
+    Asked,
+    /// The app did not answer in time: the window is gone.
+    Over,
 }
 
 /// Why the app's process is about to end ([`Event::Closing`]), the same on every platform.
