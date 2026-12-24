@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:48Z
-blocked: Awaiting Kit jobs on 1bd7fb761 and comparison with main. Desktop check 10:26 UTC, framework check 11:04 UTC.
+updated: 2026-12-24T10:59Z
+blocked: Both builds passed. Awaiting the Kit landing of 1bd7fb761 and comparison with main.
 parent: T118
 ---
 
@@ -42,3 +42,7 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
 - 2026-12-24T10:32Z Read arm64 unit job 159365726283 at 1bd7fb761. All 808 applicable app tests passed including 21 new ones and the prior 51. Two checks that need a missing decoder skipped. The final name in a directory of 69,579 entries arrived after 2.2 seconds. Waiting for the window checks and x86_64.
 - 2026-12-24T10:45Z The Files guide changed in 0ff6925d3 after the build started. Compare that exact documentation change separately if main includes it. No application code changed in it.
 - 2026-12-24T10:48Z The shared status at 10:45 UTC reported all arm64 and macOS checks complete. The x86_64 build passed in 10 minutes 32 seconds. Its unit and behavior checks were running. No change to the 11:04 follow-up.
+- 2026-12-24T10:49Z Read arm64 behavior job 159365726432 at 1bd7fb761. All 65 Files Home and lifetime cases passed. Twenty rows were visible. The three competing first frames each showed the right folder, with no empty or previous listing. No skipped or unjudged Files cases.
+- 2026-12-24T10:59Z The Kit workflow 51562471688 finished successfully on 1bd7fb761. Read both unit logs and both Files window logs. Each architecture passed 808 app tests, including all 72 additions from these two builds, with only the two no-helper examples skipped. Each passed the same 65 window checks.
+  - All three competing first-folder requests per target showed the correct listing, with none empty or from the previous folder. Desktop 51562476324 passed as well. The main checkout does not yet contain the five code changes.
+- 2026-12-24T10:59Z blocked: Both builds passed. Awaiting the Kit landing of 1bd7fb761 and comparison with main.

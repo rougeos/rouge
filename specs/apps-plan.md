@@ -29,6 +29,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Navigate and edit.** Follow standard folders (T658), preserve sidebar width (T875), recover from a failed listing (T866) and check the installed assistive reader (T1105). Review creating and renaming folders (T634) and Open With (T644). T1207 covers a window whose position in Home cannot be saved.
 - **Manage apps.** Before moving an app to Trash, offer to keep or delete its data (T771). The current service keeps data. Require OS T770 and Kit T1331 before offering deletion. Check an interrupted recovery copy (T1155).
 - **Copy and move.** Show measured speeds in collapsed, grouped and separate views (T797, T1153). Keep unfinished work reachable after the last browser closes (T856, Kit T820). Review interrupted copies (T881), folder publication (T1163), stopping partway (T1170) and the original after moving across disks (T1297).
+  - T1410 shows a completed move whose destination has changed or could not be confirmed. Preserve the speed of the other transfers.
 - **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and settle opening size (T685). Verify the installed viewer grant (T844), runtime (T1017) and PDF delivery (T701).
 
 ## Shared checks
