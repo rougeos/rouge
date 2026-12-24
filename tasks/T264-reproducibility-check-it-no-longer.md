@@ -5,7 +5,7 @@ status: in-progress
 owner: t264-repro
 area: os
 created: 2026-12-21
-updated: 2026-12-24T10:08Z
+updated: 2026-12-24T20:25Z
 ---
 
 ## Goal
@@ -105,3 +105,6 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - A saved entry with a missing piece is mended when the element is built again; before, the old one was kept.
   - Until then the daily check names one element as not compared.
 - 2026-12-24T10:08Z On main's full run 51550102608 the change of the cache tool behaves: every image job green. Left: one daily check on main that is green with Node and the module in it.
+- 2026-12-24T20:25Z The daily run has not started by its clock: the first turn was 18:17Z today, and at 20:25Z GitHub had started none (it has never started any run of this repository by a clock). GitHub reports no trouble.
+  - Today's check is started by hand as soon as main's run 51640776557 has ended, on what main then ships.
+  - If tomorrow's turn passes as well, the cause is looked for, or main's own run starts the check once a day.

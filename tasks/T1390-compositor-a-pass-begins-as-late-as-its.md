@@ -5,7 +5,7 @@ status: in-progress
 owner: t1390-late-pass
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:41Z
+updated: 2026-12-24T19:31Z
 parent: T820
 ---
 
@@ -43,3 +43,5 @@ The ideas come from public documentation and our own measurements; no code of an
 - 2026-12-24T18:33Z assigned: t1390-late-pass
 - 2026-12-24T18:35Z started
 - 2026-12-24T18:41Z Red seen: a headless screen with refreshes of its own, a client answering in 4 ms beside a moving window, shown 33.3 ms after its callback (180 of 180 frames), both renderers (gh-51645499608).
+- 2026-12-24T19:24Z Kit coordinator: read the code and the last job. The pass's wait goes by the longest pass of ten seconds, and a program's first passes are long: on gles the wait is then shorter than the 4 ms the app needs. Sent to the agent as a guess to check with one number, with the question whether ten seconds is too long a memory on a real card.
+- 2026-12-24T19:31Z Why the check stayed red with the pace in: the first passes of a program are long and were remembered for 10 s, so passes waited too short (gles: 8.7 ms remembered, 4.2 ms wait). Now the longest of the last 120 passes is not counted; spikes and the T609 table are being measured.

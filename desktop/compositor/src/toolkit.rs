@@ -60,6 +60,9 @@ pub enum Toolkit {
     Gtk3,
     QtWidgets,
     QtQuick,
+    /// Qt Quick's controls drawn by KDE's desktop style: its scroll views go
+    /// by a wheel's angle, its bare lists by the distance.
+    QtKde,
     Firefox,
     /// And Electron, which is Chromium's engine.
     Chromium,
@@ -73,6 +76,7 @@ impl Toolkit {
             Toolkit::Gtk3 => "gtk3",
             Toolkit::QtWidgets => "qt-widgets",
             Toolkit::QtQuick => "qt-quick",
+            Toolkit::QtKde => "qt-kde",
             Toolkit::Firefox => "firefox",
             Toolkit::Chromium => "chromium",
         }
@@ -84,7 +88,7 @@ impl Toolkit {
     /// as far.
     pub fn points(self, height: f64) -> f64 {
         match self {
-            Toolkit::Unknown | Toolkit::QtQuick => 1.0,
+            Toolkit::Unknown | Toolkit::QtQuick | Toolkit::QtKde => 1.0,
             Toolkit::Gtk4 => 2.5,
             // Its step follows the size of what scrolls, which only the app
             // knows: the window's height is close where the page fills it.
@@ -94,6 +98,15 @@ impl Toolkit {
             Toolkit::Firefox => 4.0,
             Toolkit::Chromium => 12.0,
         }
+    }
+
+    /// For a toolkit that reads a wheel's angle beside a finger's distance:
+    /// the units sent for each point (a wheel's click is 120), as
+    /// `axis_value120` in the same frame. Without it Qt works out 12 a point,
+    /// which KDE's scroll views and Qt's widgets turn into 6 points; with 2
+    /// they move 1 (docs/toolkits.md, "KDE's apps").
+    pub fn wheel_units(self) -> Option<f64> {
+        (self == Toolkit::QtKde).then_some(2.0)
     }
 }
 
@@ -106,8 +119,10 @@ struct Marks {
     quick: bool,
     /// Quick's own controls, which a program written in QML draws with.
     controls: bool,
-    /// Qt's web engine, which shows its pages through Quick.
+    /// Qt's web engine.
     web_engine: bool,
+    /// KDE's desktop style for Quick's controls.
+    kde_style: bool,
     firefox: bool,
     chromium: bool,
     embedded: bool,
@@ -128,6 +143,7 @@ impl Marks {
             n if n.starts_with("libQt6Quick.so") => self.quick = true,
             n if n.starts_with("libQt6QuickControls2.so") => self.controls = true,
             n if n.starts_with("libQt6WebEngineCore.so") => self.web_engine = true,
+            n if n.starts_with("libqqc2desktopstyleplugin.so") => self.kde_style = true,
             n if n.starts_with("libxul.so") => self.firefox = true,
             n if n.starts_with("chrome_100_percent.pak") => self.chromium = true,
             n if n.starts_with("libcef.so") => self.embedded = true,
@@ -151,10 +167,20 @@ impl Marks {
         if self.chromium {
             return Toolkit::Chromium;
         }
+        // Before the web engine and the widgets: the angle it is sent moves
+        // those 1 for 1 too, and leaves a bare list what it is.
+        if self.kde_style {
+            return Toolkit::QtKde;
+        }
+        // Qt's web engine takes the wheel's angle as widgets do, 6 points
+        // for one, and has no glide of its own (docs/toolkits.md).
+        if self.web_engine {
+            return Toolkit::QtWidgets;
+        }
         match (self.widgets, self.quick) {
             // Which of the two draws what is under the pointer cannot be
             // told, and a wrong division makes a page six times too slow.
-            (true, true) if self.controls || self.web_engine => return Toolkit::Unknown,
+            (true, true) if self.controls => return Toolkit::Unknown,
             // Quick's library beside widgets is mostly KDE's style for them
             // (Breeze), which asks for it: every app of widgets that wears
             // it maps both. The programs in QML that were looked at map
@@ -362,11 +388,17 @@ mod tests {
         const CONTROLS: &str = "/usr/lib/libQt6QuickControls2.so.6.11.3";
         const QUICK_WIDGETS: &str = "/usr/lib/libQt6QuickWidgets.so.6.11.3";
         const WEB_ENGINE: &str = "/usr/lib/libQt6WebEngineCore.so.6.11.3";
+        const KIRIGAMI: &str = "/usr/lib/libKirigami.so.6.33.0";
+        const KDE_STYLE: &str = "/usr/lib/qml/org/kde/desktop/private/libqqc2desktopstyleplugin.so";
         for (apps, files, toolkit) in [
             ("KCalc, Kate, Okular, Gwenview", &[WIDGETS, QUICK, QML, BREEZE][..], Toolkit::QtWidgets),
             ("Ark, qBittorrent", &[WIDGETS], Toolkit::QtWidgets),
             ("Dolphin", &[WIDGETS, QUICK, QML, BREEZE, QUICK_WIDGETS], Toolkit::QtWidgets),
-            ("Falkon", &[WIDGETS, QUICK, QUICK_WIDGETS, WEB_ENGINE], Toolkit::Unknown),
+            ("Falkon", &[WIDGETS, QUICK, QUICK_WIDGETS, WEB_ENGINE], Toolkit::QtWidgets),
+            ("Angelfish", &[WIDGETS, QUICK, QML, BREEZE, CONTROLS, KIRIGAMI, WEB_ENGINE, KDE_STYLE], Toolkit::QtKde),
+            ("A program in QML with web pages, its controls not KDE's", &[WIDGETS, QUICK, QML, CONTROLS, WEB_ENGINE], Toolkit::QtWidgets),
+            ("Koko, Marknote, Kongress, Elisa", &[WIDGETS, QUICK, QML, CONTROLS, KIRIGAMI, KDE_STYLE], Toolkit::QtKde),
+            ("Kirigami without KDE's style", &[WIDGETS, QUICK, QML, CONTROLS, KIRIGAMI], Toolkit::Unknown),
             ("KClock", &[WIDGETS, QUICK, QML, BREEZE, CONTROLS], Toolkit::Unknown),
             ("Filelight, Elisa", &[WIDGETS, QUICK, QML, CONTROLS], Toolkit::Unknown),
         ] {

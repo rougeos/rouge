@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:46Z
+updated: 2026-12-24T20:05Z
 parent: T114
 ---
 
@@ -58,3 +58,18 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
   - Recorded traces: the four bad loads are caught, the three healthy ones left alone. Part B begun.
 - 2026-12-24T18:37Z Part B written: service, unit, element, pausing files, README; 31 unit tests pass. Next: MG1.
 - 2026-12-24T18:46Z Pushed base/memory-guard (service, MG1) for a full run. Stall reading seen on a hosted runner with PSI; the trigger is refused in its container, MG1 checks it on our kernel. The account service's Release call waits for T1305 and T1317 on main.
+- 2026-12-24T19:39Z Waiting for base run 51646749465 (every image builds the new kernel today: tests about 2 h 15 after its start).
+- 2026-12-24T19:47Z The coordinator's own reading of the whole service, its units and its test is done: accepted, with one small thing for the next push.
+  - If the list of paused units cannot be written, the line that says so would be written ten times a second for as long as memory is short. Once a shortage is enough.
+  - The first outside reading runs. The second waits for T1487.
+- 2026-12-24T19:57Z The first outside reading is in and judged; what holds goes to the builder in one round, all of it small:
+  - After the person has answered, the guard could pause again on figures from before the answer.
+  - Room counted memory that can never move to compressed swap, so a computer whose memory is held by devices would be paused too late.
+  - One person's service manager that does not answer held up the word to everybody else's.
+  - What could not be thawed at once was forgotten; it is kept and tried again.
+  - Several steps of the test could be green or red by accident.
+  - Two findings do not hold: the kernel refuses a control group's name with a line break in it, and refuses to rename one (tried on the test PC).
+- 2026-12-24T20:04Z Repairs 1-14 committed, not pushed: cargo test 42 pass; tests for 1, 4, 6, 8 each seen failing without the repair. Push waits for run 51646749465 and main's image jobs.
+- 2026-12-24T20:05Z The round of repairs is written (fa83ad16e, not pushed yet), read in full by the OS coordinator and accepted. 42 unit tests are green; those of the main repairs were each seen red without their repair.
+  - The test on the image has not run with them yet. The push waits for the first run's result, and for main to have saved the new kernel.
+  - After that: the second outside reading (T1487), then Kit's dialog (T1485).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:08Z
+updated: 2026-12-24T19:48Z
 ---
 
 ## Goal
@@ -64,3 +64,4 @@ It brings the Store's and Settings' first real installs and removals (T1254, T12
 - 2026-12-24T18:08Z checked: The image is built at the commit Kit landed, with all suites green
 - 2026-12-24T18:08Z checked: The Store installs, opens and removes a test app in the image's own test, through the apps service
 - 2026-12-24T18:08Z checked: The compositor's folder for its state exists with mode 0700 and nothing else of a person is written there
+- 2026-12-24T19:48Z Its last item waits for main's run 51640776557, which builds the new kernel; its image is expected at about 20:00Z and its tests half an hour later.
