@@ -2550,7 +2550,9 @@ size.
 - **Partial redraws**: a change elsewhere in the window still draws only its own part again. One
   within the blur's reach, on the screen, draws the blur again with it.
 - **Tests**: none in the renderer. Behaviour `blur-layers`, on Linux and on the macOS job, and the
-  `blurred-*` checks of `apps/prototypes/test/window-motion.mjs` on a GPU painter.
+  `blurred-*` checks of `apps/prototypes/test/window-motion.mjs` on a GPU painter. `blur-layers` comes to
+  `main` with the pin that carries this patch, since it fails without; until then it is on
+  `kit/t1123-blur-through`.
 - **Upstream**: changes what a blur inside such a layer reads, which upstream has by design (CSS's
   Backdrop Root); ours only, unless they want it as a choice.
 
