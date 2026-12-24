@@ -39,6 +39,18 @@ wait(10, lambda: list(runtime.glob("sway-ipc.*")) and list(runtime.glob("wayland
 os.environ.update(SWAYSOCK=str(next(runtime.glob("sway-ipc.*"))), WAYLAND_DISPLAY=next(runtime.glob("wayland-?")).name)
 print(f"\n######## {mode}. In the place of the desktop:", ", ".join(WORDS) or "nothing", "| the stand-in:", wait(10, lambda: "ready" in log.read_text()))
 
+# A keyboard and a pointer that stay: without them no window is the focused one, and a browser may ask only for that one.
+fifo = work / "input"
+fifo.unlink(missing_ok=True)
+os.mkfifo(fifo)
+subprocess.Popen([str(here.parents[1] / "target/release/vinput"), str(fifo), "1200", "800"], stdout=subprocess.DEVNULL, stderr=open(work / "vinput.log", "w"))
+hands = open(fifo, "w")
+for line in ("move 600 790", "key 42 down", "key 42 up"):
+    hands.write(line + "\n")
+    hands.flush()
+    time.sleep(0.2)
+print("the seat:", [(one["name"], one["capabilities"]) for one in json.loads(run("swaymsg", "-r", "-t", "get_seats"))])
+
 command = {"now": "stop"}
 
 
