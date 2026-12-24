@@ -2248,7 +2248,8 @@ def t_session():
             "ID (and not as root), in user@UID.service/session.slice/rouge-compositor.service, with "
             "XDG_SESSION_ID naming that session, holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
-            "WAYLAND_DISPLAY; seatd is not running. The menu bar's piece (/usr/share/rouge/shell.d/"
+            "WAYLAND_DISPLAY; seatd is not running. Ours says that READY=1 was sent, and not at the bound of 2 s: the shell's pieces "
+            "that show something were in (rouge-power says `shows = no`, T1505). The menu bar's piece (/usr/share/rouge/shell.d/"
             "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
@@ -2484,6 +2485,13 @@ except (ValueError, KeyError, TypeError):
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
         ev.append(f"--- the session (rc {rc})\n{out}")
+        # READY=1 is sent once the shell's pieces that show something are in
+        # (T1505); at the bound of 2 s it is a fault.
+        _, ready = v.run("journalctl -b _SYSTEMD_USER_UNIT=rouge-compositor.service --no-pager -o cat | "
+                         "grep -a 'session: READY=1' | cut -c1-300 | head -5", timeout=60)
+        checks["the session is ready once its shell is in, not at the bound"] = (
+            "READY=1 sent" in ready and "at the bound" not in ready and "(the bound)" not in ready)
+        ev.append(f"--- what the compositor says of its READY=1\n{ready}")
         _, stage = v.run(f"{lock_stage} /run/user/{uid}; tr '\\0' ' ' < /proc/$(pgrep -u {uid} -f '^{ours}')/cmdline", timeout=60)
         checks["the test image's session starts open, by its option"] = (
             stage.split()[:1] == ["open"] and "--start open" in stage)

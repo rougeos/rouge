@@ -33,8 +33,8 @@ merges. So it keeps what a service may install small, and reads little.
         three calls. A service that the registry says runs as
         the person has no system unit and no sysusers.d file; only a service
         that runs as the person may install a shell piece
-        (usr/share/rouge/shell.d/NAME.shell, a regular file with only command
-        and optional order 0 to 999, whose program is under /usr/libexec/NAME/
+        (usr/share/rouge/shell.d/NAME.shell, a regular file with only command,
+        optional order 0 to 999 and optional shows yes or no, whose program is under /usr/libexec/NAME/
         and installed in the checkout). rouge-portal
         alone may also install its bus file and the portal front end's two
         files, whose content is read: the bus file starts only its own unit,
@@ -165,7 +165,7 @@ NOT_AS_PERSON = ("usr/lib/systemd/system/", "usr/lib/sysusers.d/")
 SHELL_DIR = "usr/share/rouge/shell.d/"
 SHELL_MAX = 4096
 SHELL_ORDER_MAX = 999
-SHELL_KEYS = ("command", "order")
+SHELL_KEYS = ("command", "order", "shows")
 # A service's folder in the machine area, and where its size limit is declared
 # (os/files/machine-area, task T916). check_area reads both.
 AREA_STATE = "rouge/area"
@@ -647,8 +647,10 @@ def check_shell_piece(p, full, name, files, bad):
     """A person service's compositor shell piece (desktop/compositor/README.md,
     'The shell's pieces from folders'): regular file, UTF-8, <= 4 KiB, only
     `command` (required, program under /usr/libexec/{name}/ and installed in
-    the checkout) and optional `order` (digits 0..999). No reserves/feed/keys/
-    awake/launcher or any other key."""
+    the checkout), optional `order` (digits 0..999) and optional `shows` (`yes`
+    or `no`: `no` says it makes no surface, so the session's start does not
+    wait for it, T1505). No reserves/feed/keys/awake/launcher or any other
+    key."""
     try:
         raw = open(full, "rb").read(SHELL_MAX + 1)
     except OSError as e:
@@ -699,6 +701,8 @@ def check_shell_piece(p, full, name, files, bad):
         val = number(o)
         if val is None or len(o) > 3 or val > SHELL_ORDER_MAX:
             bad.append(f"{p}: order must be digits, 0 to {SHELL_ORDER_MAX}, not {o!r}")
+    if "shows" in got and got["shows"] not in ("yes", "no"):
+        bad.append(f"{p}: shows must be yes or no, not {got['shows']!r}")
 
 
 def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
