@@ -27,8 +27,9 @@
 //! whatever time passed since them, and ignore the hold event: a cut glide
 //! runs on 800 points. Without a stop a bare list of theirs stays moving, and
 //! takes the next click to stop. So their stop, whatever it is for, follows
-//! `SLOW_FRAMES` of one unit each, stamped `SLOW_APART_US` apart and sent
-//! together with it.
+//! `SLOW_FRAMES` of one unit each, forward and back in turn so that the
+//! content ends where it was, stamped `SLOW_APART_US` apart and sent together
+//! with it.
 //!
 //! One finger that rests, or moves the pointer over the same window, ends
 //! nothing, nor does a mouse: as in our own apps.
@@ -58,10 +59,12 @@ use crate::{
 /// (200 ms was too short for Chromium, 3 tries of 8).
 const QUIET_US: u64 = 300_000;
 
-/// What goes before a stop to KDE's views (measured, docs/toolkits.md): six
-/// frames of half a point. Three left one view running on 86 points; 8 ms
-/// apart did as well as 16; with one time on all of them it ran on 2,800.
-const SLOW_FRAMES: u64 = 6;
+/// What goes before a stop to KDE's views (measured, docs/toolkits.md): four
+/// pairs of half a point forward and back. Three pairs left a view running on
+/// 11 points; six frames one way moved a bare list 3 at every lift; with one
+/// time on all of them a view ran on 2,800. Their stamps, and the stop's, are
+/// up to 128 ms ahead: a stroke that begins 20 ms later moves as it should.
+const SLOW_FRAMES: u64 = 8;
 const SLOW_APART_US: u64 = 16_000;
 
 /// The hold that `glide_leave` says: how long it lasts, and whose it is among
@@ -370,10 +373,11 @@ impl Comp {
             if say == Say::Stop
                 && let Some(units) = self.glide_toolkit().wheel_units()
             {
-                for _ in 0..SLOW_FRAMES {
+                for n in 0..SLOW_FRAMES {
+                    let turn = if n % 2 == 0 { 1.0 } else { -1.0 };
                     let mut frame = AxisFrame::new(InputTime::from_micros(t)).source(AxisSource::Finger);
                     for (i, axis) in [Axis::Horizontal, Axis::Vertical].into_iter().enumerate() {
-                        let way = self.glide_of.heading[i];
+                        let way = self.glide_of.heading[i] * turn;
                         if way != 0.0 {
                             frame = frame.value(axis, way / units).v120(axis, way as i32);
                         }

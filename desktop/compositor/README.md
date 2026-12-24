@@ -103,8 +103,8 @@ shares no build with the renderer.
       Okular and Gwenview twice it (4, 8, 12 and 13 times without).
     - KDE's scroll views in QML read the wheel's angle and bare lists the distance, so both are sent
       ([docs/toolkits.md](docs/toolkits.md), "Programs in QML"). Each stop to such a client follows
-      six frames of half a point, 16 ms apart in their stamps: without them a cut glide runs on by
-      800 points.
+      eight frames of half a point, forward and back in turn, 16 ms apart in their stamps:
+      without them a cut glide runs on by 800 points.
     - GTK 3 does not count beside `libdecor*` or `libSDL*`: libdecor maps it to draw a title bar for a
       program that draws its own content (SDL's do). That program is unknown.
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,

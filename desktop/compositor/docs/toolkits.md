@@ -423,17 +423,23 @@ style has it and moves 88.
 scroll views ran on by about 800 points from any stop: sent at once, 100 or 300 ms later, or stamped
 ahead. They do not heed the hold event. They go by the speed of the last frames, whatever time passed
 since them. With no stop they stood still, but a bare list then stayed "moving" and took the next
-click to stop. So each stop to such a client follows six frames of half a point, stamped 16 ms apart
-and sent with it. After a cut at 1,400 points a second:
+click to stop. So each stop to such a client follows eight frames of half a point, forward and back
+in turn, stamped 16 ms apart and sent with it. After a cut at 1,400 points a second:
 
-| Before the stop | A scroll view runs on | A click 1 s later |
+| Before the stop | A scroll view runs on | A bare list moves at a lift |
 | --- | --- | --- |
-| nothing | 805 | reaches the list |
-| nothing, and no stop either | 24 to 34 | a bare list takes it |
-| 6 frames, sent together, all with one time | 2,812 | reaches the list |
-| 3 frames, stamped 16 ms apart | 69 to 86 | reaches the list |
-| 6 frames, stamped 8 ms apart | 2 | reaches the list |
-| **6 frames, stamped 16 ms apart** | **0** | reaches the list |
+| nothing | 805 | 0 |
+| nothing, and no stop either | 24 to 34 | 0, and it takes the next click |
+| 6 frames one way, sent with one time | 2,812 | |
+| 3 frames one way, stamped 16 ms apart | 69 to 86 | |
+| 6 frames one way, stamped 16 ms apart | 0 to 38 | 3 |
+| 3 pairs, forward and back | 0 to 11 | 0 |
+| **4 pairs, forward and back** | **0** | **0** |
+
+- With the 4 pairs a scroll view moves 1 or 2 points at a lift of fingers at rest, and 25 with
+  nothing before the stop: that is the view's own.
+- The last stamp, and the stop's, lie 128 ms ahead. A stroke that began 20 ms after such a stop, up or
+  down, moved as far as after a plain stop, with no step back; a click sent at once reached the list.
 
 **With it, as built**, for 100 points of a finger: Koko, Marknote, Kongress and Elisa's list of radio
 stations move 100 (600 before), our scroll views 100, our bare list 88 as before. A wheel's click is
