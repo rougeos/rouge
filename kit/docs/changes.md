@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The battery drawn to its level: `batteryLevel(82, isCharging)`** of `@rouge-kit/icons` (T619): the
+  menu bar's own drawing, for an `Icon` or anything that takes one.
+  - It is only filled, so it needs no `isFilled`. Name the level in the icon's `label`.
+  - An app that kept its own copy of the bar's battery should use this one.
+
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

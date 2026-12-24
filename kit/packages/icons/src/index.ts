@@ -2584,3 +2584,6 @@ export { textWrap as wrapText };
 export { circleX as xCircle };
 export { octagonX as xOctagon };
 export { squareX as xSquare };
+
+// Drawn to a value, by hand-written code beside this file.
+export { batteryLevel } from "./batteryLevel.ts";
