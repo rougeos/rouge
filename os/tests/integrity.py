@@ -6376,6 +6376,27 @@ LAUNCHER_REFUSALS = {"not_start": "only 'start", "no_app": "is required", "app_o
                      "bundle_absolute": "without '..'", "bundle_dotdot": "without '..'"}
 
 
+def check_attach(v):
+    """AT1, in N1's machine: only a parent may attach to a running program
+    (files/hardening/60-rouge-ptrace.conf), tried as a user that is not root."""
+    title = "Only a parent may attach to a running program"
+    if A.kernel != "rouge":
+        record("AT1", title, "Not judged on freedesktop-sdk's kernel, which is built without Yama", "recorded", A.kernel)
+        return
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "attach-guest.py"), "/run/attach-guest.py")
+    _, sysctl = v.run("echo scope=$(cat /proc/sys/kernel/yama/ptrace_scope); "
+                      "echo \"set_by=$(grep -l '^kernel.yama.ptrace_scope' /usr/lib/sysctl.d/*.conf /etc/sysctl.d/*.conf 2>/dev/null | tr '\\n' ' ')\"")
+    _, out = v.run("setpriv --reuid=65534 --regid=65534 --clear-groups python3 -I /run/attach-guest.py", timeout=90)
+    s, k = kv(sysctl), kv(out)
+    ok = (s.get("scope") == "1" and s.get("set_by", "").split() == ["/usr/lib/sysctl.d/60-rouge-ptrace.conf"]
+          and k.get("uid") == "65534" and k.get("other") == "EPERM" and k.get("parent") == "ok" and k.get("traced") == "ok")
+    record("AT1", title,
+           "kernel.yama.ptrace_scope reads 1, set by our file under /usr/lib/sysctl.d alone; as a user that is not root, a "
+           "program attaching to another running program of the same user, not its child, is refused (EPERM); that "
+           "program's parent attaches to it; a program started under a tracer stops for it and runs to its end",
+           ok, f"{sysctl}\n{out}")
+
+
 def t_node():
     """N1 (task T231): Node in the TEST image, built from source
     (rouge/nodejs.bst), runs what the desktop's shell and apps use; and
@@ -6435,6 +6456,7 @@ def t_node():
                          "echo \"he=$(fc-match sans:lang=he)\"; echo \"emoji=$(fc-match emoji)\"; "
                          "echo \"emoji_char=$(fc-match ':charset=1f600')\"; du -sh /usr/share/fonts/* 2>/dev/null", timeout=120)
         ev.append(f"-- fonts (recorded)\n{fonts}")
+        check_attach(v)
         v.poweroff()
     record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module; the framework's launcher refuses what it must",
            crit, ok, "\n".join(ev))
@@ -7239,7 +7261,7 @@ TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its 
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
-TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
+TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records N1 and AT1 (only a parent may attach to a running program)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
