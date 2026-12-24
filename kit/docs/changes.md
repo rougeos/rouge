@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. An install says which other source it waits for** (T1309). In `appsService.watch`, a job that is
+  `preparing` has `waitsFor`: the name of the source that is asked for the framework the app needs, as the
+  app's own does not have it; `undefined` while no other is asked. Its name as a person reads it is in
+  `appsService.list`'s `sources`, as for `source`.
 - **New. A window that is opened again is where it was** (T426, T423; [app-structure.md](app-structure.md), "A
   window that is opened again is where it was"). The desktop keeps its place, its size, and whether it was
   maximized, over a restart too. An app with one window has it with nothing to write.
