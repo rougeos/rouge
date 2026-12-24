@@ -932,7 +932,9 @@ export class FolderCache {
     this.trim();
     if (folder.pending) {
       await folder.pending.promise;
-      if (!folder.watcher) {
+      // A failed read drops the watch. The folder may already have
+      // returned before this visit, so check again even without a watch.
+      if (!folder.watcher && !folder.snapshot?.error) {
         return;
       }
     }
