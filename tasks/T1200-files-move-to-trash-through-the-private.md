@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:18Z
+updated: 2026-12-24T03:21Z
 parent: T723
 ---
 
@@ -30,3 +30,4 @@ Check what remains on disk across the account migration. Adapt the existing File
 - 2026-12-24T03:18Z checked: Trace saved identities across the app sources and report any migration needs to OS. Keep the layout and D516 consequences in sync with T783.
 - 2026-12-24T03:18Z Updated the implementation consequences in D516 and the Files spec without changing the owner’s choice. The earlier T724 comparison remains identified as a trial.
   - The OS image check will use a generated account. For the Files check, bind the files directory separately as Home, then compare the two views before a move.
+- 2026-12-24T03:21Z The T819 operation currently pins Home and invalidates a guessed Trash path within that cache. Kit reports otherVolume when given two different mounts. I will acquire the OS volume without creating anything, compare it to the Home view, pass both handles through the private mount and refresh only Home and moved descendants.
