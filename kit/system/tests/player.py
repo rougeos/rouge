@@ -739,7 +739,11 @@ try:
     for f in many[3:] + fast:
         f.proc.kill()
         f.proc.wait()
+    # The helper may still be working through what they said, which on a slow computer takes seconds.
+    # What beta says now comes after all that on the bus: the rest begins once it is shown. The time
+    # given is only what ends a helper that never gets there.
     beta.tell({"status": "Paused"})
+    until_value(out, lambda v: v["appId"] == "org.example.beta" and v["state"] == "paused", 60.0)
     out.drain(1.0)
 
     # At rest: two players, one of them playing a track; nothing changing. No line, and no wakeup
