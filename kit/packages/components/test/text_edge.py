@@ -104,7 +104,9 @@ def main():
         for kind in ("end", "fade"):
             one, other_end, other_start = (picture(a, f"te-cut-{kind}-{x}") for x in ("one", "end", "start"))
             seen = {"other end": differing(one, other_end), "other start": differing(one, other_start)}
-            check(f"text-edge.cut.{kind}", seen["other end"] == 0 and seen["other start"] > 0, seen)
+            # A cut line stands by its width, which the other end changes by a fraction of a pixel:
+            # a few pixels of its edges' smoothing, against hundreds for another start.
+            check(f"text-edge.cut.{kind}", seen["other end"] * 10 < seen["other start"], seen)
         for id in ("te-cut-end-one", "te-cut-middle"):
             got = ink(picture(a, id))
             check(f"text-edge.cut.begins.{id}", got and got[0] <= near, got)

@@ -104,8 +104,10 @@ const Lines = tiwi.text`
   text-primary
 `;
 
+// Room of its own at both ends, so that a drag begins and ends on the text beside its letters.
 const Read = tiwi(Name)`
   select-text
+  px-4
 `;
 
 const Sized = tiwi.view`
