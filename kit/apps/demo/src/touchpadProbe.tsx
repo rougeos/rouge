@@ -12,7 +12,7 @@ import { Column } from "./column";
 // Constants.
 //
 
-const ROWS = Array.from({ length: 300 }, (_, i) => i);
+const ROWS = Array.from({ length: 300 }, (_, i) => i + 1);
 
 //
 // Style.
@@ -60,12 +60,16 @@ export const TouchpadProbe: FC = () => {
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [presses, setPresses] = useState(0);
+  const scrolled = Math.round(offset);
+  const x = Math.round(pointer.x);
+  const y = Math.round(pointer.y);
+  const scale = zoom.toFixed(2);
   return (
     <Page>
       <Readout>{t`Scroll the list, pinch, move the pointer or click here. This window shows what the app gets.`}</Readout>
-      <Readout testID="probe-offset">{t`Scrolled to ${Math.round(offset)}`}</Readout>
-      <Readout testID="probe-pointer">{t`Pointer at ${Math.round(pointer.x)}, ${Math.round(pointer.y)}`}</Readout>
-      <Readout testID="probe-zoom">{t`Zoom ${zoom.toFixed(2)}`}</Readout>
+      <Readout testID="probe-offset">{t`Scrolled to ${scrolled}`}</Readout>
+      <Readout testID="probe-pointer">{t`Pointer at ${x}, ${y}`}</Readout>
+      <Readout testID="probe-zoom">{t`Zoom ${scale}`}</Readout>
       <Readout testID="probe-presses">{t`Presses: ${presses}`}</Readout>
       <Pad
         testID="probe-pad"
@@ -74,7 +78,7 @@ export const TouchpadProbe: FC = () => {
         onZoom={e => setZoom(z => (e.phase === "begin" ? e.scale : z * e.scale))}
       >
         <List testID="probe-list" onScroll={pos => setOffset(pos.y)}>
-          {ROWS.map(i => <ItemText key={i}>{t`Row ${i + 1}`}</ItemText>)}
+          {ROWS.map(row => <ItemText key={row}>{t`Row ${row}`}</ItemText>)}
         </List>
       </Pad>
     </Page>
