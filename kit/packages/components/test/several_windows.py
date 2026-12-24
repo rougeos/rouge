@@ -81,6 +81,16 @@ The material of each (ours; T1068), whose frame has it behind its chrome:
   compositor's answer change with nothing to draw. `.material.again`: a window opened then has it.
   All of it by one connection of the app's, with one thread that reads it.
 
+What is typed and dragged in one of two windows, with fields and a knob of the same names in both:
+
+- `.spelling.marks`: a misspelled word is marked in the window it was typed in alone; `.spelling.frames`:
+  the other draws nothing for it. `.spelling.corrects`: a slip is corrected in the field it was typed in.
+  `.spelling.other-closed`: both go on in the window that stays when the other closes.
+- `.drag.own`: a drag moves the knob of its own window, tells that one alone and has the other draw nothing,
+  and a change in the other leaves it. `.drag.other-closes`: it goes on when the other window closes.
+  `.drag.its-own-goes`: when its own window goes in the middle of it, the knob of the other is dragged as
+  before.
+
 `several.sway.cost`: what a second and a third window take, in private memory and in time from the
 command to their first frame, and what is kept of a first window that closed. `.sway.come-and-go`: what
 each of 120 windows leaves that opened in the place of the one before, by what the allocator has in use.
@@ -105,6 +115,7 @@ from overlay_surfaces import assistive  # noqa: E402
 from lifetime import activate, folder  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import png_rows  # noqa: E402
+from reading import walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
 KEPT = {"id": "com.rougeos.test.Several", "runsWithoutWindow": True, "opens": ["inode/directory"], "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
@@ -113,7 +124,14 @@ ASKER = {**KEPT, "id": "com.rougeos.test.SeveralAsker"}
 # As the app has them (severalWindows.tsx).
 SIZES = {"a": [420, 300], "b": [520, 360], "c": [460, 330]}
 MINIMUMS = {"a": [300, 200], "b": [340, 240]}
-KEY = {"z": 44, "k": 37, "Escape": 1}
+KEY = {"z": 44, "k": 37, "Escape": 1, "a": 30, "b": 48, "c": 46, "e": 18, "g": 34, "h": 35, "i": 23, "n": 49, "o": 24, "r": 19, "s": 31, "t": 20, "u": 22, "w": 17, " ": 57}
+# The dictionary of the spelling check, of eight words, and the shipped lists that corrections come from
+# (autocorrect.py has them too): the test container has none.
+SPELLING = {
+    "DICPATH": os.path.join(HERE, "fixtures", "hunspell"),
+    "KIT_AUTOCORRECT_DIR": os.path.join(KIT, "crates", "autocorrect", "data"),
+    "LANGUAGE": "en_US", "LANG": "en_US.UTF-8", "LC_ALL": "", "LC_MESSAGES": "",
+}
 # The window's trace in the log, for a line that fails.
 TRACED = {"KIT_TRACE_WINDOW": "1"}
 # How long something that must not happen is waited for.
@@ -166,6 +184,16 @@ class Sway:
         pointer("move", int(x), int(y))
         pointer("click")
 
+    def press(self, x, y):
+        pointer("move", int(x), int(y))
+        pointer("down")
+
+    def move(self, x, y):
+        pointer("move", int(x), int(y))
+
+    def release(self, x, y):
+        pointer("up")
+
     def end(self):
         pass
 
@@ -199,12 +227,21 @@ class Ours:
 
     def pull(self, x, y, by):
         """A drag in steps, as a hand makes it: an app is told that its edge is held before it is let go."""
-        at = lambda part: {"x": x + by[0] * part, "y": y + by[1] * part}
-        ask(self.ctl, {"cmd": "test_button", "state": "press", **at(0)})
+        at = lambda part: (x + by[0] * part, y + by[1] * part)
+        self.press(*at(0))
         for i in range(1, 6):
-            ask(self.ctl, {"cmd": "test_motion", **at(i / 5)})
+            self.move(*at(i / 5))
             time.sleep(0.05)
-        ask(self.ctl, {"cmd": "test_button", "state": "release", **at(1)})
+        self.release(*at(1))
+
+    def press(self, x, y):
+        ask(self.ctl, {"cmd": "test_button", "state": "press", "x": x, "y": y})
+
+    def move(self, x, y):
+        ask(self.ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+    def release(self, x, y):
+        ask(self.ctl, {"cmd": "test_button", "state": "release", "x": x, "y": y})
 
     def apart(self, s):
         """`b`, which opened over `a`, and then `a`, each to a place where the other does not cover it."""
@@ -929,6 +966,152 @@ def material(work, side):
         s.stop()
 
 
+def spelling(work, side):
+    """The same two fields in each of two windows: a word is marked, and one is corrected, where it was
+    typed."""
+    at = f"several.{side.name}.spelling"
+    s = Several(work, side, "spelling", env={**SPELLING, "SEVERAL_OWN": "1"})
+
+    def types(id, field, text, every=0):
+        s.focus(id)
+        s.click(id, field)
+        for c in text:
+            s.side.key(c)
+            time.sleep(every)
+
+    # As a person types: the lists are loaded from the first focus of a field that corrects, and a word that
+    # ends before they are there stays as it is (autocorrect.rs).
+    slips = lambda id: types(id, "prose", "becasue ", every=0.06)
+
+    marks = lambda id: [w for n in walk(find(s.tree(id), "field") or {}) for w in n.get("misspelled", [])]
+    marked = lambda want: bool(wait_for(lambda: {i: marks(i) for i in want} == want, 10, 0.05))
+    texts = lambda: {i: [s.said(i, "field"), s.said(i, "prose")] for i in "ab"}
+    try:
+        s.set("a", "b")
+        if side.name == "ours":
+            side.apart(s)
+        s.rest("a", "b")
+        types("b", "field", "wrnog ")
+        first = marked({"a": [], "b": ["wrnog"]})
+        types("a", "field", "right ")
+        time.sleep(QUIET_S)
+        second = {i: marks(i) for i in "ab"}
+        judge(f"{at}.marks", first and second == {"a": [], "b": ["wrnog"]}, {"in b alone": first, "then": second, "texts": texts()}, s)
+
+        s.focus("b")
+        s.click("b", "field")
+        s.rest("a", "b")
+        time.sleep(QUIET_S)
+        before = {i: s.frames(i) for i in "ab"}
+        for c in "wrnog ":
+            side.key(c)
+        both = marked({"b": ["wrnog", "wrnog"]})
+        drawn = {i: s.frames(i) - before[i] for i in "ab"}
+        judge(f"{at}.frames", both and drawn["a"] == 0 and drawn["b"] > 0, {"drawn": drawn, "marked": marks("b")}, s)
+
+        slips("b")
+        in_b = wait_for(lambda: s.said("b", "prose") == "because ", 3, 0.05)
+        after_b = texts()
+        slips("a")
+        in_a = wait_for(lambda: s.said("a", "prose") == "because ", 3, 0.05)
+        judge(f"{at}.corrects", in_b and in_a and after_b["a"][1] != "because " and texts()["b"][1] == "because ", {"after b": after_b, "after a": texts()}, s)
+
+        side.close(s.window("b"))
+        s.opened("a")
+        slips("a")
+        types("a", "field", "wrnog ")
+        goes_on = marked({"a": ["wrnog"]})
+        judge(f"{at}.other-closed", goes_on and s.said("a", "prose") == "because because ", {"prose": s.said("a", "prose"), "marked": marks("a")}, s)
+    except (InspectError, TypeError) as e:
+        judge(f"{at}.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
+    finally:
+        s.stop()
+
+
+def drags(work, side):
+    """A knob of the same name in each of two windows, dragged in one."""
+    at = f"several.{side.name}.drag"
+    s = Several(work, side, "drag", env={"SEVERAL_OWN": "1"})
+    knob = lambda id: s.a.inspect.drawn("knob", surface=id)
+    left = lambda id: round(knob(id)["bounds"][0])
+    held = lambda id: knob(id).get("dragging", {}).get("held")
+
+    def takes(id):
+        """Holds the knob of that window; what moves it on by so many points, and what lets it go."""
+        s.focus(id)
+        w, b = s.window(id), knob(id)["bounds"]
+        x, y = w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2
+        now = [x]
+        side.press(x, y)
+
+        def on(by):
+            for _ in range(by // 6):
+                now[0] += 6
+                side.move(now[0], y)
+                time.sleep(0.02)
+        return on, lambda: side.release(now[0], y)
+
+    told = lambda since: s.events("drag")[since:]
+    ended = lambda id, since: wait_for(lambda: [e for e in told(since) if e["id"] == id and e["phase"] == "up"], 3, 0.02)
+    try:
+        s.set("a", "b")
+        if side.name == "ours":
+            side.apart(s)
+        s.rest("a", "b")
+        start = {i: left(i) for i in "ab"}
+        on, let_go = takes("b")
+        time.sleep(QUIET_S)
+        drawn = s.frames("a")
+        on(30)
+        time.sleep(0.1)
+        drawn = s.frames("a") - drawn
+        s.cmd("tick", id="a")
+        on(30)
+        time.sleep(0.1)
+        during = {i: [left(i) - start[i], held(i)] for i in "ab"}
+        let_go()
+        up = ended("b", 0)
+        s.rest("a", "b")
+        after = {i: [left(i) - start[i], held(i)] for i in "ab"}
+        seen = {"a drew": drawn, "during": during, "after": after, "told": sorted({(e["id"], e["phase"]) for e in told(0)}), "up": up}
+        judge(f"{at}.own", drawn == 0 and during == {"a": [0, False], "b": [60, True]} and after == {"a": [0, False], "b": [60, False]}
+              and {e["id"] for e in told(0)} == {"b"} and up and up[0]["x"] == 60 and not up[0]["isCanceled"] and s.said("a", "line-a") == "a at 1", seen, s)
+
+        n = len(told(0))
+        on, let_go = takes("b")
+        on(12)
+        side.close(s.window("a"))
+        gone = s.opened("b")
+        on(24)
+        let_go()
+        up = ended("b", n)
+        s.rest("b")
+        judge(f"{at}.other-closes", gone and up and up[0]["x"] == 96 and not up[0]["isCanceled"] and left("b") - start["b"] == 96 and not held("b"),
+              {"up": up, "left": left("b") - start["b"], "held": held("b")}, s)
+
+        s.set("a", "b")
+        if side.name == "ours":
+            side.apart(s)
+        s.rest("a", "b")
+        on, let_go = takes("b")
+        on(12)
+        s.set("a")
+        on(12)
+        let_go()
+        n = len(told(0))
+        on, let_go = takes("a")
+        on(48)
+        let_go()
+        up = ended("a", n)
+        s.rest("a")
+        judge(f"{at}.its-own-goes", up and up[0]["x"] == 48 and not up[0]["isCanceled"] and {e["id"] for e in told(n)} == {"a"} and left("a") - start["a"] == 48 and not held("a"),
+              {"up": up, "told": told(n)[-3:], "left": left("a") - start["a"]}, s)
+    except (InspectError, TypeError, KeyError) as e:
+        judge(f"{at}.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
+    finally:
+        s.stop()
+
+
 def plain(work, side):
     """An app that ends with its last window."""
     at = f"several.{side.name}.plain"
@@ -959,7 +1142,7 @@ def plain(work, side):
 
 def come_and_go(s):
     """190 windows, each in the place of the one before: nothing is kept of them. By what the allocator has in
-    use, as what the process holds moves by whole pools. The first reading is at the 70th, as some 5 MB fill
+    use, as what the process holds moves by whole pools. The first reading is at the 70th, as 3 to 5 MB fill
     once until then and no more after; the second 120 later, as one alone is up to 0.4 MB off."""
     after = []
     for n in range(1, 191):
@@ -1006,6 +1189,8 @@ def run(work, side):
     handover(work, side)
     comes_forward(work, side)
     dialog(work, side)
+    spelling(work, side)
+    drags(work, side)
     plain(work, side)
 
 

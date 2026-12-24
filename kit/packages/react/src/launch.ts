@@ -19,7 +19,8 @@ export type Launch =
 
 /** Which window comes forward for a launch, with the keyboard: the one with this `id`, at once when it
  *  is open, else as the app opens it; `false`: none, as the app refused what was asked; nothing: the
- *  one that the handler's own changes opened, or else the one the person used last. */
+ *  one that the handler's own changes opened, or else the one the person used last. A window that belongs
+ *  to another (`<Window parent>`) comes forward only by its `id`. */
 export type LaunchAnswer = string | false | void;
 
 /** What an app does with a launch, and its answer. A handler that has to look first (is that folder
