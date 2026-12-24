@@ -188,6 +188,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1258 binds the removal choice to every installed branch. If one changes before Files gets the answer, ask again. Keep erasure off until OS T770.
    - In T1263 match the selected desktop app to the account inventory before asking about removal. Check that an outdated answer or a second app with the same name cannot open the question.
    - T1265 retires a removal question as soon as the selected app disappears, even if it returns before the next render. Ignore replies from the previous selection.
+   - T1329 distinguishes a selection on the list still in view from a delayed callback after the next list is drawn. Keep the newer question open in the second case.
    - T1299 follows Remove App Only from the Files confirmation through the job result. Check a reinstall before the job runs, a second window and a lost reply without removing a real app.
    - T1301 retires other windows’ old confirmations once one window submits a choice. Wait for the outcome and a fresh inventory for that app. Keep other apps independent.
    - T1302 connects that session to a test recipient using Kit’s job and inventory calls. An answer can arrive after the job ends. Check the exact job, report a lost reply as unknown and never send Remove for an erase choice.

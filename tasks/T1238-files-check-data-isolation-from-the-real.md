@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:51Z
+updated: 2026-12-24T08:05Z
 blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.
 parent: T891
 ---
@@ -58,3 +58,4 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T07:33Z blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.
 - 2026-12-24T07:35Z The installed test waits for activation to finish. On a separate test PC, the earlier desktop refused two launches when the caller exited immediately. Kit T1315 is following that launch path. The passing seven steps do not cover callers that exit early.
 - 2026-12-24T07:51Z The initial T1313 driver awaits a free virtual machine for its own first trial. At 07:51 UTC, 21 minutes after handoff was agreed, there is no matching run and tested driver pair from OS yet. In the meantime I checked the Store restart and the combined app controllers.
+- 2026-12-24T08:05Z At 08:05 UTC the new driver had been waiting 27 minutes for a VM. I asked OS once for the current constraint and the expected run. No guest started here.
