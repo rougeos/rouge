@@ -56,6 +56,10 @@ pub fn run(outside: Outside) -> ExitCode {
         eprintln!("kit-system: usage: kit-system power|sound|player|apps|units");
         return ExitCode::from(2);
     }
+    // An app that somebody said to end is ended, though who asked has gone.
+    if family == "units" {
+        lines::outlive_reader();
+    }
     lines::send(&serde_json::json!({ "protocol": PROTOCOL, "family": family }));
     if family == "sound" {
         sound::run();
