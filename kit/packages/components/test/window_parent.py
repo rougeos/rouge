@@ -414,16 +414,20 @@ def beside_its_own(work, session, asker):
         def forward():
             return [w["title"] for w in dialogs(session) if w["attention"] or w["focused"]]
 
-        # Another app's window takes the keyboard, so that the ordinary one is not forward already. No press of
-        # the person's leads to the launch: the window that comes for it asks for attention.
-        three = asker.window("three")
-        behind = wait_for(lambda: "Ordinary" not in forward(), 5)
-        code = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", KIT_SECTION["id"], "--object-path", "/" + KIT_SECTION["id"].replace(".", "/"),
-                               "--method", "org.freedesktop.Application.Activate", "{}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        came = wait_for(lambda: "Ordinary" in forward(), 5)
-        check("window-parent.beside-its-own.launch", bool(behind) and code.returncode == 0 and bool(came) and pairs(session) == BOTH,
-              {"behind_before": bool(behind), "status": code.returncode, "forward": forward(), "dialogs": pairs(session), "error": code.stderr[-200:]})
-        asker.close_window(three)
+        # A launch that shows the app, and one with a folder, which waits for the app's word; this app says none.
+        # Another app's window takes the keyboard before each, so that the ordinary one is not forward already. No
+        # press of the person's leads to the launch: the window that comes for it asks for attention.
+        for name, method, args in (("launch", "Activate", ()), ("launch-with-a-folder", "Open", (f"['file://{work}']",))):
+            ask(session.ctl, {"cmd": "test_focus", "id": by_title(session, "Ordinary")["id"]})
+            three = asker.window("three")
+            behind = wait_for(lambda: "Ordinary" not in forward(), 5)
+            code = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", KIT_SECTION["id"], "--object-path", "/" + KIT_SECTION["id"].replace(".", "/"),
+                                   "--method", f"org.freedesktop.Application.{method}", *args, "{}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            came = wait_for(lambda: "Ordinary" in forward(), 5)
+            check(f"window-parent.beside-its-own.{name}", bool(behind) and code.returncode == 0 and bool(came) and pairs(session) == BOTH,
+                  {"behind_before": bool(behind), "status": code.returncode, "forward": forward(), "dialogs": pairs(session), "error": code.stderr[-200:]})
+            asker.close_window(three)
+            wait_for(lambda: not by_title(session, "three"), 5)
         own("wp-done")
         left = becomes_pairs([("two", True)])
         first, stays = by_title(session, "one"), ordinary()
