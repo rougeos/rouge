@@ -2496,15 +2496,20 @@ size.
 ### Motion: what leaves is let go as unseen only if it has no ink by now (T442)
 
 - **What**: `unseen-exit-has-ink-by-now.patch`, proposed, against `5a8a5e42`. An element that leaves is
-  let go at once when the last frame drew nothing of it (`end_unseen_exits`). It now stays when only
-  its own fade hid it there and it has ink at the pose it is at now (`Scene::exit_shows_now`).
+  let go at once when the last frame drew nothing of it. It now plays its exit when only its own fade
+  hid it there and it has ink at the pose it is at now (`shows_by_now`, `Scene::shows_now`).
+
+  Two places ask this. The commit that removes an element asks first (`collect_unseen_gone_cold`, for
+  `retire_removed_nodes`), and the step after it asks again of all that is leaving
+  (`end_unseen_exits`). With only the second repaired, nothing changes: the commit has let it go.
 - **Why**: a frame that comes late carries an entrance on by the whole wait, and a removal applied in
   that frame leaves from the pose it has reached. A rolling digit has no ink for its first 30%. After
   a stall of over about 100 ms the next digit replaced it while it was nearly whole by the clock, and
   it was let go by the frame before the stall: its place was blank for 5 or 6 frames, 82 ms.
 - **What still goes at once**: what is out of view, what has no opacity of its own or stands in
   something that has none, and what is removed before its entrance has any ink.
-- **Cost**: for an element that is leaving and had no ink in the last frame, one reading of its motion.
+- **Cost**: in a commit that removes something, one look at each element that drew nothing; for those
+  that only their own fade hid, one reading of their motion.
 - **Tests**: none in the renderer. Behaviour `unseen-exit`, and `animated-number.burst.never-blank` and
   `.every-frame.never-blank`, which judge their stalled repetitions too.
 - **Upstream**: a candidate.
