@@ -22,6 +22,8 @@ await build({
       export { useAppAccess } from "./src/useAppAccess.ts";
       export { useStoreIcons } from "./src/useStoreIcons.ts";
       export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
+      export { storeJobs } from "./src/useStoreJobs.ts";
+      export { useStoreInstall } from "./src/useStoreInstall.ts";
       export { useStoreInventory } from "./src/useStoreInventory.ts";
     `,
     resolveDir: app,
@@ -33,7 +35,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { appsService, prepareListings, prepareSearch, unreadableImage, useAppAccess, useStoreCatalogs, useStoreIcons, useStoreInventory } = await import(pathToFileURL(bundle).href);
+const { appsService, prepareListings, prepareSearch, storeJobs, unreadableImage, useAppAccess, useStoreCatalogs, useStoreIcons, useStoreInstall, useStoreInventory } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
@@ -47,11 +49,16 @@ const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", ca
 async function session(t, useController = useAppAccess) {
   const calls = [];
   function call(method, parameters, { signal, onProgress }) {
-    if (onProgress) assert.equal(method, appsService.refresh);
+    if (method === appsService.watch || method === appsService.install) {
+      assert.equal(useController, useStoreInstall);
+      if (method === appsService.install) assert.equal(onProgress, undefined);
+      else assert.deepEqual(parameters, {});
+    } else if (onProgress) assert.equal(method, appsService.refresh);
     else assert.ok(method === appsService.list || method === appsService.look || method === appsService.access);
     const { promise, resolve } = Promise.withResolvers();
     calls.push({
       method: method.method, parameters, signal,
+      deliver: fields => onProgress(method.read(fields)),
       progress: async fields => act(() => onProgress(method.read(fields))),
       finish: async result => act(async () => resolve(result)),
       answer: async fields => act(async () => resolve({ kind: "done", value: method.read(fields) })),
@@ -59,14 +66,19 @@ async function session(t, useController = useAppAccess) {
     return promise;
   }
   const views = [];
+  const jobs = storeJobs(call);
   function Probe({ selection }) {
-    views.push(useController(selection, call, call));
+    if (useController === useStoreInstall) {
+      const store = useStoreInventory(selection, call, call);
+      views.push({ store, ...useStoreInstall(store, jobs, call) });
+    } else views.push(useController(selection, call, call));
     return null;
   }
   let root;
   await act(() => { root = create(createElement(Probe)); });
   t.after(() => act(() => root.unmount()));
-  assert.deepEqual(calls.map(c => c.method), useController === useStoreInventory ? ["List"] : []);
+  assert.deepEqual(calls.map(c => c.method), useController === useStoreInstall ? ["List", "Watch"] :
+    useController === useStoreInventory ? ["List"] : []);
   return {
     calls,
     unmount: () => act(() => root.unmount()),
@@ -269,6 +281,286 @@ const active = { id, source: "previous", commit: "old", place: "account", disk: 
 const inventory = { apps: [active], sources: [source], shared_disk_missing: "not-measured" };
 const page = { id, offer };
 const offline = { kind: "failed", error: "io.rouge.Apps.Offline", parameters: {} };
+
+const available = { apps: [], image_apps: "known", sources: [source, { ...source, name: "second" }] };
+const offered = { ...listing, can: "yes" };
+const selectedJob = { id, source: "store", kind: "install", job: "ours", by: "person", step: "waiting" };
+const completed = { ...selectedJob, step: "done", changed: true, restart: false };
+const snapshot = (...jobs) => ({ jobs, updates: "on" });
+
+async function installing(t) {
+  const s = await session(t, useStoreInstall);
+  await s.select(page);
+  await s.calls[0].answer(available);
+  await s.calls[2].answer(offered);
+  assert.equal(s.current.install, undefined);
+  await s.calls[1].progress(snapshot());
+  assert.equal(typeof s.current.install, "function");
+  return s;
+}
+
+test("Install requires known absence, a matching offer, and no work on this app from either source", async t => {
+  const s = await installing(t);
+  const former = s.current.install;
+  await act(() => {
+    s.calls[1].deliver(snapshot({ ...selectedJob, source: "second", step: "future" }));
+    former();
+  });
+  assert.equal(s.current.install, undefined);
+  await s.calls[1].progress(snapshot());
+  const eligible = s.current.install;
+  await act(() => { s.current.store.reload(); eligible(); });
+  for (const partial of [{ ...available, image_apps: undefined }, { ...available, image_apps: "not-known" }]) {
+    await s.calls.at(-1).answer(partial);
+    await s.calls.at(-1).answer(offered);
+    assert.equal(s.current.store.page.offered.value.can, "yes");
+    assert.equal(s.current.install, undefined);
+    await act(() => s.current.store.reload());
+  }
+  await s.calls.at(-1).answer({ ...available, apps: [active] });
+  await s.calls.at(-2).answer(offered);
+  assert.equal(s.current.store.page.installed.source, "previous");
+  assert.equal(s.current.install, undefined);
+  await act(() => s.current.store.reload());
+  await s.calls.at(-1).answer(available);
+  await s.calls.at(-1).answer({ ...offered, commit: "changed" });
+  assert.equal(s.current.store.page.offered.kind, "changed");
+  assert.equal(s.current.install, undefined);
+  assert.ok(!s.calls.some(c => c.method === "Install"));
+});
+
+test("Install belongs to one visit and one build, including a press during Refresh", async t => {
+  const s = await installing(t);
+  const first = s.current.install;
+  const other = { id, offer: { source: "second" } };
+  await s.select(other);
+  await s.calls.at(-1).answer({ ...offered, source: "second" });
+  const second = s.current.install;
+  await s.select(page);
+  await s.calls.at(-1).answer(offered);
+  const again = s.current.install;
+  await act(() => { first(); second(); s.current.store.refresh("store"); again(); });
+  assert.equal(s.current.install, undefined);
+  await s.calls.at(-1).answer({ step: "done", changed: true });
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  await s.select(other);
+  await s.calls.at(-1).answer({ ...offered, source: "second", commit: "other-build" });
+  const submit = s.current.install;
+  await act(() => { second(); submit(); submit(); });
+  assert.deepEqual(s.calls.filter(c => c.method === "Install").map(c => c.parameters),
+    [{ id, source: "second", commit: "other-build" }]);
+  assert.equal(s.current.request.reply.kind, "sending");
+  const write = s.calls.at(-1);
+  await s.unmount();
+  assert.ok(write.signal.aborted && s.calls[1].signal.aborted);
+  await write.answer({ job: "late" });
+  submit();
+  assert.equal(s.calls.at(-1), write);
+});
+
+test("the exact Install job finishes on either side of the reply, then only List and Access run", async t => {
+  for (const before of [false, true]) {
+    const s = await installing(t);
+    await act(s.current.install);
+    const write = s.calls.at(-1);
+    assert.deepEqual(write.parameters, { id, ...offer });
+    const live = s.calls[1];
+    const unrelated = { ...completed, job: "another" };
+    if (before) await live.progress(snapshot(unrelated, completed));
+    else await live.progress(snapshot(unrelated));
+    assert.equal(s.current.job, undefined);
+    assert.equal(s.calls.at(-1), write);
+    await write.answer({ job: "ours" });
+    if (!before) {
+      assert.equal(s.current.install, undefined);
+      assert.equal(s.current.job, undefined);
+      await live.progress(snapshot(unrelated, selectedJob));
+      assert.equal(s.current.job.step, "waiting");
+      assert.equal(s.calls.at(-1), write);
+      await live.progress(snapshot(unrelated, completed));
+    }
+    const copy = { ...active, branch: "stable", source: offer.source, commit: offer.commit };
+    await s.calls.at(-1).answer({ ...available, apps: [copy] });
+    await s.calls.at(-1).answer({ ...copy, access: empty });
+    assert.equal(s.current.job.job, "ours");
+    assert.equal(s.current.request.isPending, false);
+    await live.progress(snapshot(completed));
+    assert.equal(s.current.install, undefined);
+    assert.equal(s.current.store.page.installed.commit, "new");
+    assert.equal(s.current.store.page.isLookDeferred, true);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "List", "Access"]);
+    await s.unmount();
+  }
+});
+
+test("a Changed reply or early Changed job requires a new Look and deliberate press", async t => {
+  for (const early of [false, true]) {
+    const s = await installing(t);
+    const press = s.current.install;
+    await act(press);
+    const write = s.calls.at(-1);
+    if (early) {
+      await s.calls[1].progress(snapshot({ ...selectedJob, step: "failed", error: "Changed" }));
+      await write.answer({ job: selectedJob.job });
+    } else {
+      await write.finish({ kind: "failed", error: "com.rougeos.Apps.Changed", parameters: {} });
+    }
+    await s.calls.at(-1).answer(available);
+    if (early) assert.equal(s.current.job.error, "Changed");
+    assert.equal(s.current.store.page.offered, undefined);
+    assert.equal(s.current.install, undefined);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "List"]);
+    await s.select({ id, offer: { source: offer.source } });
+    await act(() => s.current.store.reload());
+    await s.calls.at(-1).answer(available);
+    await s.calls.at(-1).answer({ ...offered, commit: "next" });
+    await act(() => { press(); s.current.install(); });
+    assert.deepEqual(s.calls.filter(c => c.method === "Install").map(c => c.parameters.commit), ["new", "next"]);
+    await s.unmount();
+  }
+});
+
+test("a refusal stays visible without a reload or automatic resubmission", async t => {
+  const s = await installing(t);
+  const press = s.current.install;
+  await act(press);
+  const refusal = { kind: "failed", error: "com.rougeos.Apps.NotAllowed", parameters: {} };
+  await s.calls.at(-1).finish(refusal);
+  assert.deepEqual(s.current.request.reply, refusal);
+  assert.equal(s.current.request.isPending, false);
+  await act(press);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install"]);
+});
+
+test("a lost reply needs a fresh Watch even with identical heartbeats, then a local List", async t => {
+  const s = await installing(t);
+  const press = s.current.install;
+  await act(press);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "timeout" });
+  const one = s.calls.at(-1);
+  assert.equal(one.method, "Watch");
+  assert.equal(s.current.request.reply.kind, "unknown");
+  assert.equal(s.current.install, undefined);
+  await s.calls[1].progress(snapshot());
+  await one.answer(snapshot());
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.current.install, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "Watch", "List"]);
+  await act(() => s.current.store.reload());
+  await s.calls.at(-1).answer(available);
+  await s.calls.at(-1).answer(offered);
+  await act(() => { press(); s.current.install(); });
+  assert.equal(s.calls.filter(c => c.method === "Install").length, 2);
+});
+
+test("a one-time Watch after a lost reply cannot overrule a live job or survive close", async t => {
+  const s = await installing(t);
+  await act(s.current.install);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  const one = s.calls.at(-1);
+  await s.calls[1].progress(snapshot(selectedJob));
+  await one.answer(snapshot());
+  assert.ok(one.signal.aborted);
+  assert.equal(s.current.job, undefined);
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.install, undefined);
+  assert.equal(s.calls.at(-1), one);
+  await s.calls[1].progress(snapshot(completed));
+  const retry = s.calls.at(-1);
+  await s.unmount();
+  assert.ok(retry.signal.aborted);
+  await retry.answer(snapshot());
+  assert.equal(s.calls.at(-1), retry);
+});
+
+test("an accepted job that expired during disconnect needs a fresh local reading", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = await installing(t);
+  await act(s.current.install);
+  await s.calls.at(-1).answer({ job: "ours" });
+  await s.calls[1].progress(snapshot(selectedJob));
+  await s.calls[1].finish({ kind: "unknown", reason: "closed" });
+  await act(() => t.mock.timers.tick(601_000));
+  const reconnect = s.calls.at(-1);
+  await reconnect.progress(snapshot());
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.job, undefined);
+  await s.calls.at(-1).answer(snapshot());
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.job, undefined);
+  assert.equal(s.current.install, undefined);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "Watch", "Watch", "List"]);
+});
+
+test("an unavailable one-time Watch stays uncertain until a deliberate reload", async t => {
+  const s = await installing(t);
+  await act(s.current.install);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  await s.calls.at(-1).finish({ kind: "notSent", reason: "noService" });
+  await s.calls[1].progress(snapshot({ ...completed, id: "other" }));
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "Watch"]);
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.install, undefined);
+  await act(() => s.current.store.reload());
+  await s.calls.at(-1).answer(available);
+  const retry = s.calls.findLast(c => c.method === "Watch");
+  const look = s.calls.findLast(c => c.method === "Look");
+  await look.answer(offered);
+  assert.equal(s.current.install, undefined);
+  await retry.answer(snapshot());
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(s.calls.filter(c => c.method === "Install").length, 1);
+});
+
+test("a long download neither holds another app nor changes its page when it finishes", async t => {
+  const s = await installing(t);
+  await act(s.current.install);
+  await s.calls.at(-1).answer({ job: "ours" });
+  const live = s.calls[1];
+  await live.progress(snapshot({ ...selectedJob, step: "downloading", percent: 1 }));
+  const other = "org.example.Second";
+  await s.select({ id: other, offer });
+  await s.calls.at(-1).answer({ ...offered, id: other });
+  assert.equal(s.current.request, undefined);
+  await act(s.current.install);
+  const write = s.calls.at(-1);
+  assert.deepEqual(write.parameters, { id: other, ...offer });
+  await live.progress(snapshot(completed));
+  assert.equal(s.calls.at(-1), write);
+  assert.equal(s.current.request.build.id, other);
+  assert.equal(s.current.store.page.offered.value.id, other);
+  await write.answer({ job: "second" });
+  await s.select(page);
+  assert.equal(s.current.install, undefined);
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.current.job.job, "ours");
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(s.calls.filter(c => c.method === "Install").length, 2);
+});
+
+test("a delayed recovery read retires with its page, even at the same app from a second source", async t => {
+  const s = await installing(t);
+  await act(s.current.install);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  const previous = s.calls.at(-1);
+  await s.select({ id, offer: { source: "second" } });
+  assert.ok(previous.signal.aborted);
+  const next = s.calls.at(-1);
+  assert.equal(next.method, "Watch");
+  await previous.answer(snapshot());
+  assert.equal(s.calls.at(-1), next);
+  await next.answer(snapshot(selectedJob));
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.install, undefined);
+  assert.equal(s.calls.at(-1), next);
+});
 
 test("an empty inventory distinguishes known absence, incomplete coverage and a failed reread", async t => {
   const s = await session(t, useStoreInventory);
