@@ -394,6 +394,16 @@ What is typed meanwhile is dropped. It has gone nowhere, so it does not end the 
 counts, gives the keyboard back. A window that nobody asked for takes it only if nobody had it. Holding those
 keys for the new window is the second landing ([type-ahead.md](proposals/type-ahead.md)).
 
+## The app that a token names (T662)
+
+A token that opens something may name the app it is for, with the protocol's `set_app_id`. The shell's piece that shows
+the apps is then told that this one is opening, until a window of its shows, for 10 s at most (`src/apps.rs`; README,
+"How each app is"). An app that runs is asked whether it answers.
+
+- **It gives the token nothing.** Which window comes forward is judged as above, whatever the token names.
+- **Nobody in a sandbox names an app.** What it says there is left aside, and the token is as good as without it.
+- Our own launches do not name it yet: that is the framework's, a step later.
+
 ## The checks
 
 Unit tests on the pure function, one for each line below. The same under the headless compositor, with two
