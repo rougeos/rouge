@@ -270,10 +270,11 @@ Preview and Photos will be Flatpaks (D402). There `/usr` is the runtime's, so th
 
 **So each file gets a sub-sandbox of Flatpak's.** The framework's extension carries the helper, built from the same source. The framework's one call asks Flatpak's portal (`org.freedesktop.portal.Flatpak`, `Spawn`) to start it, so an app is written the same in both places.
 
-- **What the call asks for:** a sandbox (flag 4), **no network (flag 8), which must be asked for explicitly: without it the sub-sandbox has the app's own network,** and its end when the app leaves the bus (flag 16).
+- **What the call asks for:** a sandbox (flag 4) and **no network (flag 8), which must be asked for explicitly: without it the sub-sandbox has the app's own network.** The framework makes the call with the platform's own `flatpak-spawn --sandbox --no-network`.
+- **What it does not ask for:** an end when the app leaves the bus (flag 16, `--watch-bus`). The signal that the portal then sends can come while the sandbox is being made, and one of 800 stayed behind for good (T1016). It is not needed: an app that dies closes the output, and the helper ends itself.
 - **`--in-flatpak` tells the helper where it is.** It then starts no `bwrap`. Instead it puts its own Landlock rules, its system-call filter and its limits on the decoder. It refuses with `cannotConfine` in the app's own sandbox, in a plain start by the portal, in a sub-sandbox that has a network, and when the kernel's Landlock is missing or older than version 6 (Linux 6.12).
 - **It is never a fallback.** Without the option, a helper that cannot use `bwrap` refuses.
-- **To cancel,** close your end of the output, or use the portal's `SpawnSignal`. The process you would end is not your child there.
+- **To cancel,** close your end of the output. The process you would end is not your child there. If it must be a signal, `SIGINT` is the one that reaches every program in the sandbox; `SIGTERM` leaves the rest running.
 - **The cost** (x86_64 test machine, in a tiny runtime): 20 to 37 ms for the smallest picture (48 ms for the first of all), **102 to 120 ms for the 24-megapixel JPEG at 975 × 650, over the bar of 100**, and 426 ms for the AVIF. It is the portal's start that is added. The full platform may start slower: not measured.
 - **Tried with the program** (a tiny runtime, 2026-12-23): in the aarch64 VM of our image and on the x86_64 test machine JPEG, PNG, AVIF, WebP, JPEG XL and SVG decode. GIF, TIFF and BMP were not tried there. A probe in the picture library's decoder's place reached none of the app's data, a file to write, a network port, a bus, another process. Started by the portal without the helper, it could write files; in the app itself it reached all of them. No image test holds this yet.
 

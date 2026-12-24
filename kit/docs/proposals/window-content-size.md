@@ -1,9 +1,10 @@
 # A window whose first size comes from its document
 
-**Status: the design for T668, 2026-12-23.** The kit coordinator has ruled on it and the apps side
-agrees (section 9). The prop is written, with the renderer's patch and the compositor's 8 points
-(section 8); `useDisplayScale` is a task of its own (T762). What an app's author needs is in
+**State: built** (T668, 2026-12-23). How it works now is in
 [app-structure.md](../app-structure.md#a-window-that-opens-at-its-documents-size).
+
+The kit coordinator has ruled on it and the apps side agrees (section 9). `useDisplayScale` is a task
+of its own (T762).
 
 **How claims are marked.** **(R)** read in our code, on main or on T590's branch, and not run.
 **(P)** proposed here. **(C)** conjecture, as the design was written.

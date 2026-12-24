@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:36Z
+updated: 2026-12-24T00:16Z
 ---
 
 ## Goal
@@ -64,3 +64,4 @@ Nobody works on it yet.
   - Core's tests and the check on the merged build are running: gh-51453684281.
 - 2026-12-23T22:36Z The merged head 1f4107a7f is checked (gh-51453684281, arm64 Linux): 581 tests of the core and backend crates pass, and the clipped boxes' check passes 70 of 70 at scales 1 and 2. Quick Look's picture has its shadow.
   - Ready for the sixth tree. Left for that tree's full run: x86_64, macOS and everything else.
+- 2026-12-24T00:16Z Accepted by the coordinator and in the sixth joint tree, which is in its last two test jobs. Closed when that tree is on main.

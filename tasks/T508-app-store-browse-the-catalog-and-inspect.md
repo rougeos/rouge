@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T23:52Z
+updated: 2026-12-24T01:09Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -179,3 +179,4 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Dropping the source chose a different publisher in the trial. Retaining an old catalog also kept obsolete art and text after reader replacement.
 - 2026-12-23T23:14Z Correction to the T1099 note above. The trial proved a different source was chosen for the same app ID. The generated listings did not include a publisher.
 - 2026-12-23T23:52Z OS is changing the apps service name to com.rougeos.Apps. Only two generated Offline replies in the Store tests use the earlier name. The app keeps the service reply intact. Follow the Kit change before the earlier name is retired.
+- 2026-12-24T01:09Z OS T1142 found a fresh boot issue on the lab machine. Listing installed apps failed before the Store could read permissions. After OS removed the cause for one trial, the reader matched four installed apps and the six granted and ten refused permissions. A fresh boot with the repair is pending.

@@ -1,7 +1,10 @@
 # Several surfaces, or windows, in one program (T808, T820)
 
-**Status: a design, 2026-12-23, approved by the kit coordinator. Steps 1 to 3 (section 7) are
-built; what a developer reads is in [shell-surfaces.md](../shell-surfaces.md), "Several surfaces".**
+**State: built** but for its memory on the test PC (T808; section 7). How it works now is in
+[shell-surfaces.md](../shell-surfaces.md), "Several surfaces". Several windows are
+[several-windows.md](several-windows.md).
+
+Approved by the kit coordinator on 2026-12-23.
 Where it was built another way than proposed, "Built" says so. The parts of the desktop run as one
 program (D236), so one program must show several surfaces at once: the bar, the dock, the
 notifications, the overlays, the launcher. Files wants several windows in one program (T820). Both

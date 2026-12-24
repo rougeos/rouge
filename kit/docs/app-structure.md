@@ -465,6 +465,29 @@ A window has the app's name until its `<Window>` says another:
 - A `<Window>` is at the top of the app's tree, under components and contexts only. Inside a `<Column>` or
   any other element it is refused: nothing of it is drawn, and a line in the log says why.
 
+## A dialog that another app asked for
+
+An app that shows Open and Save dialogs for others (`serveFileRequests`, `@rouge-kit/apps`) opens an
+ordinary window for each, over the window that asked:
+
+```tsx
+<Window key={request.id} id={`dialog:${request.id}`} title={request.title ?? t`Open`} parent={request.parent} isModal={request.isModal} onClose={cancel}>
+```
+
+- `id` is one of its own for each request, so that two dialogs at once are two windows.
+- `parent` is the window that asked, as the request gives it: the dialog opens over it and stays over it.
+  It is handed on and nothing else, never shown or logged.
+- `isModal` holds that window while the dialog is open: it takes no press and no key. It is let go when the
+  dialog closes, when the app ends, and while the app has answered nothing for 3 seconds.
+- The app does not ask whether it worked. Without a parent, with one that has gone, from an X11 app, or on
+  a desktop that cannot do it, the window is an ordinary one and holds nothing, and a line in the log says
+  which. On a Mac both are left alone.
+- The window has a size of its own and content like any other: it is not a `<Dialog>`, which is for a
+  question. Give the focus to the list (`shouldAutoFocus`), and make Cancel a `<Button isCancel>`: Escape
+  goes to what is open in the window first, a Quick Look panel or a menu, and to Cancel after that.
+
+A whole one, with a list and Quick Look, is `packages/components/test/app/fileDialog.tsx`.
+
 ## The window's first size and its title bar
 
 An app states them in its declaration, beside its minimum size (T561;
@@ -656,11 +679,9 @@ What changes for an app that declares it:
 - **Its JavaScript runs in a worker** (the default, [threads.md](threads.md)): the interface
   thread runs Node's loop through the window's state, which the app gives up while it has none.
   The launcher refuses the other models for it.
-- **Its memory with no window.** The window's drawing parts are given back when it closes. On
-  Linux the launcher starts itself once again as it starts (the same process, `execve`) with the
-  allocator's pools set to two (`MALLOC_ARENA_MAX=2`), unless the environment sets them already:
-  without it the pools of the process's threads held most of what a kept process held (T486's
-  figures, in the proposal, section 2). And 50 ms after the window's tree is released, the
+- **Its memory with no window.** The window's drawing parts are given back when it closes. As every
+  installed app, it runs with two of the C library's memory pools
+  ([environment.md](environment.md), "The memory pools"). And 50 ms after the window's tree is released, the
   framework asks the worker's JavaScript heap for one collection that gives its pages back (V8's
   last resort), unless a launch, a window or the process's end comes first (T541;
   `packages/react/src/release.ts`): Files held 40 to 43 MB at rest after 60 closes with it, flat,
@@ -673,7 +694,7 @@ What changes for an app that declares it:
   what is dead, not what the app holds: a cache kept in the worker across the close costs its size
   for as long as the app is kept, so keep there only what makes the next window fast.
 
-- **What a program it starts inherits.** `MALLOC_ARENA_MAX=2` and the `KIT_` variables
+- **What a program it starts inherits.** The `KIT_` variables
   (`KIT_APP_ID`, `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS`), as any app's child inherits
   `KIT_APP_ID`: an app that starts others' programs clears from their environment what it does
   not mean to pass.

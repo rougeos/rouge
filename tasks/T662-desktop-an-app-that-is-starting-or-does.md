@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:44Z
+updated: 2026-12-24T01:52Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -68,3 +68,35 @@ What exists: the launch knows when it was asked and when the first window came, 
 - 2026-12-23T23:37Z The other desktop entries are unchanged by the round's branch (eb11b30c1): 170 of 172 pictures are the same bytes as main's.
   - The other two are the launcher's, and differ only in the blinking text cursor of its search field. Two renders of main differ in the same 52 pixels.
 - 2026-12-23T23:44Z Step 1 is on kit/t662-ping (bd05da157, no run started by the push). The module compiles with the proposed renderer patch. Two hosted jobs run now: the compositor's step stuck on both painters, and the framework's part answering, each also with the change taken out.
+- 2026-12-23T23:52Z Step 1, the compositor's half (hosted job, arm64): built, 297 unit tests, the steps stuck, shapes and shape_review pass on both painters (227 checks).
+  - With the word counting for nothing, 6 of the 8 new checks fail on each painter. The other two say what must not change, and still pass.
+- 2026-12-24T00:10Z Step 1, the framework's half (hosted job, arm64, with the proposed renderer patch): the part answering passes, 9 checks in 28 s; lifetime and shape pass.
+  - Seen to fail: with the ping answered by the drawing thread (7 of 9), with loading counted as hanging (loading), with the app's turns not counted (slow, and coming back), with the window's own mark not told (6 of 9).
+  - Three checks of several-windows failed. They are the check's own faults, repaired since on kit/t820-several, which is merged in now.
+  - Going at f43b764f1: a job on arm64 and one on x86_64, and the compositor's workflow.
+- 2026-12-24T00:23Z The compositor's workflow is green at f43b764f1 (run 51470407670): all four parts, the touchpad and the portal. Two pages follow on the branch: app-states.md with step 1 built, the base system's two trials and the bar's item for an app with no window.
+- 2026-12-24T00:24Z Step 1 on x86_64 (hosted job, at f43b764f1): the framework and the compositor built, the backend's own tests 53 of 53, and answering, lifetime, several-windows and shape pass, 218 checks, none fails.
+- 2026-12-24T00:32Z Step 1 on arm64 (hosted job, at f43b764f1): the backend's own tests 53 of 53. answering, lifetime, several-windows, shape, closing, first-content, compositor-gone, held-bar and launches: 479 checks pass, none fails, 4 of launches are unjudged on that runner, as before. The busy group of the conformance suite passes.
+  - The ninth check of answering was seen to fail too, with the ping lost in an app whose JavaScript is on the interface thread.
+  - Going: the type check and the unit stage.
+- 2026-12-24T00:48Z Step 1 is ready to be read. For landing it stands on the later steps of several windows (T820): kit/t662-on-later, 3a32b7977. The code is line for line what was checked on kit/t662-ping (5e41a4140); a job repeats the checks there (gh-51476436186).
+  - The type check and the unit stage: one failure is not this step's, the structure of a test app of T820's, told to its agent. Four tests of Files need a built module, which that runner had not.
+  - Not checked: the macOS build, and an app with no window, which no compositor asks before step 2.
+- 2026-12-24T01:08Z Step 2 (the compositor) is begun, on kit/t662-apps, from step 1's head 3a32b7977. First the interface: the apps on the shell's feed, the words back, a launch's app from its token, the lateness rule. Then the code and its checks.
+- 2026-12-24T01:11Z Step 1 read again on the head for landing, 3a32b7977 (gh-51476436186): builds, backend 57/57, stuck and shapes 159, parts 495 pass and 4 unjudged.
+  - One fails, several.ours.signals.focus: T820's own check (a window that lies under the other is pressed), told to its agent.
+- 2026-12-24T01:20Z Step 2 written on kit/t662-apps (2738717a1), first compile and checks in gh-51481454336.
+  - The interface: a piece whose file says `apps = yes` has two lists in its state line, `apps` (id, windows, answers, opening since when and whether late) and `programs` (what is in no app's unit), and three words back: ask an app, ask all, end a program.
+- 2026-12-24T01:29Z Step 1, the readers' remarks (both read the compositor's half, no fault found): on kit/t662-on-later 09b7aeb83, being checked in gh-51482757454.
+  - A ping's timer is there before the ping is sent, so that a failed timer leaves nothing waiting.
+  - A press on the close button that began under the window's own mark is sent, also if the mark goes before the button is let go; a check does just that.
+  - The third needs nothing: every commit of a shown window asks for a pass already, and a pass with nothing new draws no frame, which a check holds (20 commits, no frame).
+- 2026-12-24T01:32Z Step 2, first job (gh-51481454336 on 2738717a1): it builds; the new step `app_states` 44 of 48 pass on the two painters, and its ten neighbours 821 of 821 (stuck, activation, opening, launcher, kept_awake, connections and others).
+  - The four that fail are the check's own: its client waited for a second first configure to show its window. Repaired, with the documents and step 1's repairs merged in: b028c2628, in gh-51483350826, which also puts five sets of faults in to see the checks fail.
+- 2026-12-24T01:38Z Step 1, the readers' remarks: checked at 09b7aeb83 (gh-51482757454). The compositor's 299 unit tests pass, and stuck, window_frames and server_frames 169 of 169 on the two painters.
+  - With the held button's memory of the mark taken out, the new check fails on both, and nothing else does.
+- 2026-12-24T01:45Z Step 2 with faults put in (gh-51483350826 on b028c2628). As it is, 46 of 48 of the new step's checks pass, with stuck beside it; the two that fail are again the check's own: the word it used does not show a waiting window.
+  - Each of the first four sets of faults is caught: a sandboxed app that names one, a token with no press, what hangs unseen, an app asked while it loads, our own lateness, no kill, a program always its unit's app, what goes not looked at. The fifth, a window that ends no launch, is not caught yet: the two checks that would see it are the ones that failed.
+  - The unit tests had not compiled in either job, and my job body did not say so. Repaired, and it says so now: c5d91f518, in gh-51485313355.
+- 2026-12-24T01:52Z Step 2: its check passes whole, 48 of 48 on the two painters in 24 s each, and every fault put in is caught now, a window that ends no launch among them (gh-51485313355 on c5d91f518).
+  - The unit tests still did not compile there: older ones call a function that takes the process's descriptor now. Repaired at 646686930. The compositor's own workflow runs on it, with its lint and all its steps: 51486315528.

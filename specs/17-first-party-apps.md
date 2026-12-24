@@ -8,7 +8,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | --- | --- | --- |
 | Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. [Files ships Quick Look and the native Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T650, T659). Preview is a separate app (D168, T103). |
 | Preview | The built-in viewer for images and PDFs (D168, T103). | [Viewing first](../decisions/D510-preview-starts-with-viewing.md), with zoom, fit and PDF page navigation. Declare Preview as a [read-only viewer](../decisions/D239-a-file-given-to-an-app.md) for documents opened from Files and through Open. Share rendering with Quick Look. Offer it as the default for supported formats, respecting the person’s choice. Editing is deferred. |
-| Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | Added on 2026-12-22 (T461). The screens and timing relative to sign-in remain open (Q502). |
+| Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | [First setup](#first-setup) hands off to personal choices at first sign-in (D528). |
 | Settings | “An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another).” Settings also includes a comprehensive battery and power panel (T498, T607) and [storage management](#storage-in-settings) (T802). | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
 | Web browser | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Built on the framework's Chromium web view, for this OS, macOS and Windows (D69). |
 | Mail and Calendar | "With an adapter model so that we can then support many providers, including IMAP/JMAP, iCloud, Gmail, etc." | |
@@ -35,6 +35,18 @@ Across the apps:
 - **Our own services.** "We will offer our own services for email/calendar/files/notes sync, with a self-hosted server option" (with D149, D150).
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
+
+## First setup
+
+The first person sees one continuous flow ([D528](../decisions/D528-first-setup-handoff.md), T864).
+
+1. The system starts at Welcome with accessibility controls. It asks for language and keyboard, offers a network with an equally visible offline choice, then asks for the time zone and computer name.
+2. The system creates the first administrator account and shows the recovery key once. Only the system handles the password and recovery key.
+3. At first sign-in the desktop opens personal setup in Onboarding. Appearance, apps, accounts and backup belong to that person. Later users start here.
+
+On restart, the system resumes unfinished computer setup from confirmed answers and the actual account state. If the administrator already exists, setup must not create another one. After sign-in Onboarding resumes at the [first applicable unanswered question](10-reactive-data.md#onboarding-without-a-step-counter) for that account, restoring unfinished choices and respecting explicit skips. Personal setup never replays the recovery key.
+
+Which language, keyboard and time zone choices the computer keeps after sign-in remains open in OS T863.
 
 ## Image size in Preview
 
@@ -80,6 +92,8 @@ T1000 compared the same reader over three rounds per catalog on one arm64 Mac. L
 The reader output and both the first page and complete listings matched. Six worker stops during parsing took at most 0.89 ms. Truncated input never published a partial listing. The module used 1.25 MiB of a 32 MiB limit on its linear memory. That limit excludes the worker’s input, output and JavaScript heap. In separate runs the Node process peaked at 144–150 MB with a fresh module and 127–131 MB with the native helper, whose own peak was under 4 MB.
 
 ## Installing and updating apps
+
+If the system cannot read its bundled apps, keep showing the apps it found in the account. Mark the list as incomplete even if it contains no rows. The computer may already have an app missing from the list, and a different catalog build might be older than the installed one. Wait for the service to confirm eligibility before offering an update or installation (T1158, T1159, T1162).
 
 [The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
 
