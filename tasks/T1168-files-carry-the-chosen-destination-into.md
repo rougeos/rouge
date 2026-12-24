@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:57Z
+updated: 2026-12-24T01:58Z
 parent: T797
 ---
 
@@ -23,3 +23,4 @@ Use generated regular files in an isolated Home. Keep the browser read-only, the
 ## Log
 
 - 2026-12-24T01:57Z started
+- 2026-12-24T01:58Z A folder entry can be chosen in its parent. An empty selection keeps the folder chooser open, so the current folder needs a separate local action if desired. The queue already requires the exact source and destination snapshots. I will compare preparing that destination after receiving a path with preparing it while the chooser can still recheck its parent.

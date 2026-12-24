@@ -55,6 +55,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1166 measures how soon Quick Look can open another file while Files counts a large folder. Check cancellation and how many directories stay open.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
+   - T1170 asks what to do with files that already arrived when a person stops a folder copy (Q533). The destination may also contain files from another app.
    - In T1024 try Keep Both with two views and a change in the destination folder. A name in the confirmation may already be taken by the time someone answers. Keep existing files intact and check what happens to a second answer.
    - In T1027 keep one proposed destination for the same conflict across all views. Retire the old proposal when it changes. A displayed filename can contain escapes, so carry the original bytes through confirmation.
    - T927 found that the first copy could change the destination before the rest were checked. In T930 validate the original selection together, then queue one job per file before dispatch.

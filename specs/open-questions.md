@@ -134,6 +134,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q530 | Who can edit their own app data after an administrator enables writing, and for how long? | owner | [Apps in Files](16-files-app.md#apps-location-under-review) (T1115) | D525 sets the read-only default and warning. Apps and OS recommend limiting the exception to the administrator’s own account. |
 | Q531 | Should removing or reinstalling an app interrupt a copy already in progress from its saved data? | owner | [Apps in Files](16-files-app.md#apps-location-under-review) (T1155) | D525 allows recovery after confirmation. Stopping a copy before it appears would require coordination with the app service (T1154). |
 | Q532 | When should a copied folder get its final name? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T1163) | A folder can fill under its requested name or keep a clearly unfinished name until the last item arrives. D90 makes both visible. |
+| Q533 | What should Stop do with a partly copied folder? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T1170) | The folder can hold completed files and work from other apps. Keeping it, offering to move it to Trash and asking each time have different consequences for that work. |
 
 ## Resolved without a decision
 
