@@ -5,7 +5,7 @@ status: in-progress
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-24T10:05Z
+updated: 2026-12-24T10:53Z
 blocked: It waits for T1305, which changes the same part of the account service.
 parent: T498
 ---
@@ -86,3 +86,4 @@ Start with what the current platform can measure. Never expose another accountâ€
 - 2026-12-24T10:02Z Apps accepts the design, with three clarifications taken into it: when a figure is zero and when it is missing, that shared unused space is an upper bound, and what a reader does when the file is gone or renewed. The reader in the framework is a task of area kit, filed by Apps. Built after T1305.
 - 2026-12-24T10:02Z blocked: It waits for T1305, which changes the same part of the account service.
 - 2026-12-24T10:05Z Apps accepted the proposal with the distinctions in section 9. Kit T1379 covers reopening, watching and expiring the report. T1380 checks generated examples for Settings.
+- 2026-12-24T10:53Z T1404 replayed a 25-byte named row after keeping an appâ€™s data and after erasing it and recreating a folder. Missing programs alone cannot tell the cases apart. Name data only on positive association from this reading. Known unrelated bytes can go to unmatched. Withhold an incomplete split if the association read failed. A native app on the image also needs separate evidence of current membership.

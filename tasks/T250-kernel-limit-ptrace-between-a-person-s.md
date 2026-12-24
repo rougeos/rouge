@@ -1,11 +1,11 @@
 ---
 id: T250
 title: Kernel: limit ptrace between a person's own programs (Yama)
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T08:15Z
+updated: 2026-12-24T18:08Z
 ---
 
 ## Goal
@@ -16,4 +16,13 @@ Decide whether the kernel gets Yama with ptrace limited to a program's own child
 
 ## Done when
 
-- [ ] A measurement of what the default does on our image and a proposal; if taken, the kernel option and the setting are in the image and a test shows one program of a user cannot trace another
+- [x] A measurement of what the default does on our image and a proposal; if taken, the kernel option and the setting are in the image and a test shows one program of a user cannot trace another
+
+## Log
+
+- 2026-12-24T18:08Z checked: A measurement of what the default does on our image and a proposal; if taken, the kernel option and the setting are in the image and a test shows one program of a user cannot trace another
+- 2026-12-24T18:08Z done
+
+## Result
+
+On main, with T905. Only a parent may attach to a running program; test AT1 shows that one program of a person cannot attach to another, and that a debugger that starts its program still works.
