@@ -337,7 +337,7 @@ fn op_signin(req: &Value) -> R {
             // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
             drop(steps::authenticate(&rec, &*keys, pw.as_bytes())?);
-            folder::ensure_locked(&home)?;
+            folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
             // Left open and unwatched (a sign-out that failed after its
             // shrink): every block allocated and watched again, or
             // it is not handed over (review 2, finding 2).
@@ -379,7 +379,7 @@ fn op_signin(req: &Value) -> R {
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
             // A failure goes straight to the close protocol, which unmounts
             // the stage too, after its checks (review 6, item 8).
-            let size = sized.and_then(|s| folder::attach(name).map(|_| s))?;
+            let size = sized.and_then(|s| folder::attach(name, Some((rec.uid, rec.gid))).map(|_| s))?;
             folder::unmount_top(name)?;
             // Watched before the folder is handed over; a folder that cannot
             // be is not (review 5, F6).
@@ -863,7 +863,8 @@ fn reconcile() -> R {
         }
         let home = folder::home_of(name);
         if mounts::is_mounted(&home) && !mounts::locked(&home) {
-            match folder::ensure_locked(&home) {
+            let person = record(name).ok().map(|r| (r.uid, r.gid));
+            match folder::ensure_locked(&home, person) {
                 Ok(()) => done.push(format!("{name}: locked")),
                 Err(e) => return done.push(format!("{name}: could not lock: {e}")),
             }

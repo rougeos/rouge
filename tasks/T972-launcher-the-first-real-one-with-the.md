@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T07:20Z
+updated: 2026-12-24T08:17Z
 ---
 
 ## Goal
@@ -170,3 +170,32 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - The store reads them while nothing shown waits, two at a time, each once, and stops at 16 MB. 19 unit tests pass; each of 13 rules taken away makes one fail.
   - The base's picture helper cannot run on a hosted runner: user namespaces are refused there (gh-51533687913). The launcher's check has a stand-in in its place. The real one's processor time becomes a row of the lab script's table.
   - Two hosted jobs run now: the launcher's check with five faults put in, and the lab script with a search for the cause of the late single times.
+- 2026-12-24T07:23Z What reading all icons ahead costs, with the base's own picture helper: one run on the test PC (24 processors, idle), by the OS coordinator.
+  - 40 apps: 0.28 s of one processor for PNGs, 0.45 s for SVGs. The limit set for this was 2 s.
+  - 500 apps: 4.4 s, over 2.0 s by the clock.
+  - Not measured on the laptop, whose processor is slower.
+- 2026-12-24T07:35Z The launcher's check of its icons, on a hosted runner (gh-51534890473, arm64): it passes, four times of four, with 60 apps and a stand-in for the picture helper that takes 100 ms.
+  - At rest each icon is read once, the shown page's first, two at a time; then nothing runs.
+  - The first picture of a letter's results has every icon, for 22 results that no page had shown.
+  - A new app has only its own icon read. While the panel is open nothing is read for what it does not show.
+  - With the reading ahead taken out it fails: none of the 22 has its icon. Three other faults are seen too.
+  - The run ended as failed because one fault of mine was not put in (its text is there twice). That one runs again now, with a sixth.
+- 2026-12-24T07:46Z A gap in the launcher's check, found by the fault that was put in a second time (gh-51537257908): it did not see icons being read for apps that are not shown while the panel is open.
+  - The cause: the panel was opened before that reading had begun, so there was nothing to stop. The product's own code was right.
+  - Repaired (9a3d36e5f): the panel is opened twice, before the reading and in the middle of it. It runs now with three faults.
+  - The lab script's own trial passes whole (gh-51534908206). The search for the late single times did not run in that job, by a mistake in my script; it runs again in two jobs.
+- 2026-12-24T07:59Z The launcher's check, sharper by one more step (9957484ed).
+  - It now sees icons read for apps that are not shown while the panel is open (gh-51538963683; four of four pass without the fault).
+  - A second fault there, the reading that begins although the panel was opened, was missed: the check pressed the key before the program knew of the new scale. Repaired, and running again.
+  - The late single times, at scale 2: one of 217 ms fell 0.13 s after a minute's start, which is the bar's clock. One of 384 ms did not. What I think of that one, not shown yet: at scale 2 only some 455 icons fit in the 16 MB, so with 500 apps the last ones by name are read when they are first found. A job that notes each reading runs now.
+- 2026-12-24T08:08Z Two results, both on hosted runners.
+  - The launcher's check of its icons is whole (gh-51540955091, at 9957484ed): four of four pass, and all three faults of the panel being open are seen. With the four of the first run, seven faults in all.
+  - The bar's clock does make a letter look late (gh-51538178710, scale 1): typed 50 ms before a minute's start, its last change comes after 104 to 108 ms, four of four, against 57. Beside that no letter was late, of more than a thousand, with 40 and with 500 apps.
+  - Still open: the one of 384 ms at scale 2 with 500 apps. The job that notes each reading is running.
+- 2026-12-24T08:12Z The late times are explained, and the full run is started (kit run 51543074606, on 750536f49, with the base merged in).
+  - Two causes are shown: the bar's clock at a minute's start, and the 16 MB limit. At scale 2 with 500 apps 455 icons fit; the first letter that found eight of the others ended at 454 ms, against 133 at the median, once (gh-51540827245). With 440 apps none is left out.
+  - Not explained: four letters of 166 to 182 ms within 3 s of each other, in one pass of seven at scale 2 with 500 apps.
+  - Which cause made the two single times of the earlier trial cannot be said: it kept no time of day.
+  - Next: read the run, then hand the branch over.
+- 2026-12-24T08:17Z The icons read ahead are read by the coordinator at 750536f49 and accepted, and merged into the ninth build. The limit of 16 MB stays: more than 455 apps at scale 2 is rare, and only the first look at the last ones is late.
+  - Lands when the branch's own run and the build's run are read.

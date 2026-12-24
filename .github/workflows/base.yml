@@ -527,7 +527,9 @@ jobs:
           sudo -E os/tools/own-cache export-keys fdsdk-new /tmp/built-keys | tail -1 | tee -a "$f"
           echo "raw_bytes=$(sudo du -sb fdsdk-new | cut -f1)" | tee -a "$f"
           mkdir -p fdsdk-cache/buildstream
-          sudo cp -an fdsdk-new/buildstream/. fdsdk-cache/buildstream/
+          # Over what is there: a ref that was saved without one of its objects
+          # is mended by the element's new artifact (T264).
+          sudo cp -a fdsdk-new/buildstream/. fdsdk-cache/buildstream/
           sudo rm -rf fdsdk-new
           echo "raw_bytes_with_restored=$(sudo du -sb fdsdk-cache | cut -f1)" | tee -a "$f"
           awk '{ print "ref", $2 }' /tmp/built-refs >> "$f"

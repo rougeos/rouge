@@ -5,7 +5,7 @@ status: in-progress
 owner: t1254-app-jobs
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:47Z
+updated: 2026-12-24T08:07Z
 parent: T851
 ---
 
@@ -35,3 +35,8 @@ For example, a stable and a beta installation share one app ID. List currently d
 - 2026-12-24T05:45Z checked: Check the actual service examples and prior readers on both Linux targets. Give Apps the revisions for early integration. Keep the signed Store connection and service delivery with OS.
 - 2026-12-24T05:47Z Handed in at 58dc1475c: the reader, the jobs, the switch and the errors; 109 of 111 tests pass on both processors (2 skipped), types clean. The coordinator reads it next. It lands after the service (T516).
 - 2026-12-24T05:47Z Read whole and accepted by the coordinator at 58dc1475c. One change when it goes into the tree: a job of UpdateAll reads as kind `updateAll`, as the method is called, not the wire's `update_all`. It waits for the service (T516) to be on main.
+- 2026-12-24T07:32Z blocked: Waits for the apps service (T516) on main; the code is ready at 58dc1475c and goes in right after it.
+- 2026-12-24T08:07Z unblocked
+- 2026-12-24T08:07Z In the ninth build's tree (5710bff08), on top of the service that is on main now. The contract is the one it was written against.
+  - Added as it went in: the kind of a job for all updates reads updateAll, as its method; the docs say that Offline, SourceDown and BadSignature can be about another source than the app's own, so no source is named with them.
+  - The 13 commits of Apps that waited for it follow it in the same tree. Not proven yet: against the real service in an image.
