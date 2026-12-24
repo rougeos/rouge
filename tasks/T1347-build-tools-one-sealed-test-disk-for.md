@@ -5,7 +5,7 @@ status: in-progress
 owner: t1347-waits
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:50Z
+updated: 2026-12-24T09:32Z
 parent: T1342
 ---
 
@@ -26,3 +26,8 @@ Two waits that slow every agent down, cut in the build tools. From tonight's mea
 
 - 2026-12-24T08:50Z assigned: t1347-waits
 - 2026-12-24T08:50Z started
+- 2026-12-24T08:56Z A written (sealed disk per image in build/mac-vm-disks, APFS clone, keys written into the clone with qemu-io; no private key shared). Trial running: first make sealing, second waiting on it.
+  - B written: service-check sources + job 'lint (sources)' (the lint job waits for the image, so a job of its own); 187 tests pass, main passes; machine-limits' new rule is picked up unchanged.
+- 2026-12-24T09:03Z Measured on the Mac (loaded): first make from a downloaded artifact 369 s (load 80, seal 155, install 122); next machine of the same image 1 s. A second make started during the first waited and got its clone. vm2 started, SSH with its own key, the other machine's key refused.
+  - Run 51550907663: job 'lint (sources)' green in 18 s, started 4 s after the push. Waiting for the run's image and lint ([lint]), which check the refactored 'users' code in the image.
+- 2026-12-24T09:32Z Run 51550907663 green (31.9 min): lint (sources) 0.3 min, image lint (x86_64) green. base/build-waits at 6bdfcd58e, ready for the coordinator's review. Not run: test-delivery with the new code. At merge: drop the branch name added to base.yml's push branches.

@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:37Z
+updated: 2026-12-24T08:56Z
 ---
 
 ## Goal
@@ -34,3 +34,5 @@ Already measured and waiting for it:
   - The accounts part O takes 30 to 40 minutes against 21 to 28 before.
   - A branch's run beside a run of main with a new desktop pin compiles everything again by itself.
   - One password change after an update, from the start to being back: to be read on the test PC at its next update.
+- 2026-12-24T08:56Z The Mac again, 08:56Z: 30 GB of swap in use of 32, 200 MB of memory unused, 7.6 GB compressed; one test machine of 4 GB runs and a second would not fit. The build machine there and the machines for tests share 32 GB with everything else, so agents take turns: at 08:56Z three wait for one machine (T1321, T1308, and T1347 after them).
+  - To look at: which of these trials a hosted arm64 runner could do without a virtual machine, and what the lab PC could take over at night.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T08:52Z
+updated: 2026-12-24T09:34Z
 parent: T1107
 ---
 
@@ -121,3 +121,8 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
   - On the merged code 146 unit tests and 123 harness tests pass here. The full run and the root tests are on hosted machines.
 - 2026-12-24T08:37Z Accepted as it is: a shutdown that comes while somebody is already signing out waits for that sign-out's own limit, 10 s at most, and by the test PC's figures 8.5 s for a 100 GB folder. It is rare and bounded, so nothing is built for it.
 - 2026-12-24T08:52Z The root tests on hosted machines are green on bdf82abcc (run 51547028689). The full run 51547028745 goes on.
+- 2026-12-24T09:34Z The full run 51547028745 on bdf82abcc is green, every job (56 min).
+  - On the booted image the journal names the slow requests: CT7's wipe (5.4 s, limit 3 s, 5.3 s of it ending the programs) and CT6's sign-out. In every part the journal and the service's log agree.
+  - GB7: the wipe gives nothing back and takes 0.15 s; the second mount is gone with it. GB6: the machine was off 4.4 s after the order, now judged (limit 10 s).
+  - signout-all: 3.1 s at the slowest, 4.6 s on main's run 51525138749.
+  - Ready for the coordinator; the item about the journal is left for the landing.

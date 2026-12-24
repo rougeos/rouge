@@ -839,7 +839,8 @@ def record_times(part):
         json.dump(TIMES, f)
     record(f"RT-{part}", f"No request to the account service was slow in part {part}",
            "the slowest request of each kind is within its limit (os/tests/request_times.py, LIMITS), by the service's own "
-           "log; what the test held, killed or cut is left out and counted; every other request that began also ended",
+           "log; what the test held, killed or cut is left out and counted; every other request that began also ended; "
+           "the service's journal names each request over the service's own limit, and no other",
            not bad, "\n".join(bad + lines))
 
 
@@ -1643,8 +1644,9 @@ CT_TITLES = {
             "user inside and ignores SIGTERM, one as root inside); the sign-out succeeds, no process of the account's "
             "ID or range is left, the folder is closed"),
     "CT7": ("An account with container storage is wiped, and its range given to no one this boot", "with an image "
-            "and a running container, the wipe succeeds and leaves no process of its ID or range; its lines leave "
-            "both files; after a restart of the service, an account created gets neither its ID nor its range"),
+            "and a running container, the wipe succeeds and leaves no process of its ID or range, and the journal "
+            "names it as slow (its programs have 5 s to end); its lines leave both files; after a restart of the "
+            "service, an account created gets neither its ID nor its range"),
     "CT8": ("The service's own operations on a folder holding subordinate IDs' files", "a sign-out (its shrink) and a "
             "sign-in (its space steps) succeed; the layer's file keeps its IDs; the image still runs"),
     "CT9": ("The service fails closed on its two files and its list of given IDs", "at a creation's first step "
@@ -1687,8 +1689,14 @@ def gb_after_ok(r):
     return gb_in(r.get("signin") or {}) and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
 
 
+def gb_wipe_ok(r):
+    s = r.get("shrink") or {}
+    return r.get("open") is True and len(r.get("accounts", [])) > 1 and r.get("ok") is True \
+        and bool(s.get("skipped")) and "cut" not in s and "moved" not in s and r.get("second mount") == [True, False]
+
+
 def part_gb():
-    """GB1 to GB5: what a sign-out gives back of an emptied folder (T617,
+    """GB1 to GB7: what a sign-out gives back of an emptied folder (T617,
     D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
     that a folder of 4 GiB can be emptied beside the reserve."""
     b = Box("GB")
@@ -1755,6 +1763,11 @@ def part_gb():
            "`systemctl poweroff` while a resize runs: the machine is off within 180 s; at the next start the sign-in works, every file has its checksum, "
            "the file in the Trash is whole, a scrub of the file system finds nothing, and the kernel reports no error",
            offs[-1]["running"] and all(o["off"] and gb_after_ok(o["after"]) for o in offs), json.dumps(offs, indent=1))
+    r = b.ag("gb-wipe", "g2", timeout=300)["result"]
+    record("GB7", "A wipe of a signed-in person gives nothing back first",
+           "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
+           "the folder is one of the second layout, whose second mount is gone with it",
+           gb_wipe_ok(r), json.dumps(r, indent=1))
     b.crashscan("0")
     crashes = b.crash_hits + b.console_crashes()
     evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]

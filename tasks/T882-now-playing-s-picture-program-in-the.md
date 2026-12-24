@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T08:48Z
+updated: 2026-12-24T09:31Z
 ---
 
 ## Goal
@@ -103,3 +103,8 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
   - Left: the picture seen on the lab PC with two real players, once an image with it is on the machine.
 - 2026-12-24T08:48Z No agent is at work on it: it waits for main's run 51541895231 and then the picture of a song on the test PC with two real players, which is the coordinator's.
 - 2026-12-24T08:48Z assigned: os-coordinator
+- 2026-12-24T09:31Z Seen on the test PC (image 1.20261224.4875) with a real player, mpv from Flathub:
+  - A song with its cover inside: the helper gives the picture (128 by 128, the right colors), the title, the artist and the app's id.
+  - A cover that lies beside the song in Downloads is not shown, as designed: it is in none of the player's own folders.
+  - The menu bar of this image has no item for it yet (T555), so the helper was asked directly.
+  - Left: Firefox, which keeps its picture in its data folder. That works from the desktop's next pin on (T1277, T1321).

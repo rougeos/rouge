@@ -446,6 +446,11 @@ def ct7(u2, uid_gid, u3, pw3):
     # The list of given IDs outlives a restart of the service.
     ev["restart"] = restart_service()
     checks["the service restarted"] = ev["restart"] is True
+    # Its programs have 5 s to end, and a wipe's limit is 3 s: it is slow in
+    # every run, so the service must say so (os/accounts/src/slow.rs).
+    _, said = sh("journalctl --sync && journalctl -b -u rouge-accounts -p warning -o cat --no-pager")
+    ev["the journal"] = [l for l in said.splitlines() if ": slow, " in l]
+    checks["the journal names the slow wipe"] = any(l.startswith(f'"wipe" "{u2}": slow, ') for l in ev["the journal"])
     ok, reply = fe("create", u3, "--size", "1G", env={"NEWPASSWORD": pw3})
     ev["create u3"] = {k: reply.get(k) for k in ("uid", "error")}
     uid3 = reply.get("uid")
