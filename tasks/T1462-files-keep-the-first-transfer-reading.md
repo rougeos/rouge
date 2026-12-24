@@ -5,7 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T13:12Z
+updated: 2026-12-24T13:17Z
+blocked: Run 51592918330 on kit/t1462-apps at 2c5582502 requested both Linux architectures together. Check by 13:57 UTC. Compare the Apps tree after T1446.
 parent: T797
 ---
 
@@ -15,10 +16,19 @@ T1461 reproduced a rate of 99 B/s after at least 1,000 bytes arrived in a two-se
 
 ## Done when
 
-- [ ] Cover the old failure at 99 ms and adjacent times in the same and neighboring sampling intervals. Preserve the startup baseline, idle decay, reporting limits, renames, cancellation, aggregate rate and bounded memory.
+- [x] Cover the old failure at 99 ms and adjacent times in the same and neighboring sampling intervals. Preserve the startup baseline, idle decay, reporting limits, renames, cancellation, aggregate rate and bounded memory.
 - [ ] Check the landed meter and queue through the existing tests and the independent replay. Submit the minimal nonvisual patch for review and verify it on both Linux architectures before landing.
 
 ## Log
 
 - 2026-12-24T13:11Z started
 - 2026-12-24T13:12Z Using kit/t1462-files-speed from origin/main at 819a9d8d8. The queue, meter and reader are identical to T1461. I will run a new regression against that baseline first, then retain the first and last timed sample per interval and check the memory bound separately.
+- 2026-12-24T13:14Z The new regression failed on 819a9d8d8. Keeping the first and last reading in each interval and merging duplicate timestamps gave 63 passes in the meter, queue and reader tests.
+  - Across 10,000 controlled recoveries, 3,334 old rates fell outside the possible two-second byte range and zero revised rates did. The first sparse estimate was unchanged in every trial. A 200,000-report burst reached 43 retained samples, previously 22.
+- 2026-12-24T13:15Z Independent replay from Apps review used 15,600 readings after three different stalls, including fractional times. Of those, 6,024 readings on main fell outside the possible byte range and none on the proposed patch. A separate 120,000-report burst kept 42 samples at most and held the steady rate.
+- 2026-12-24T13:16Z Signed 3be00e0ce locally on kit/t1462-files-speed. The branch contains only the meter and focused regression. The patch matched the signed diff. Git has no configured SSH signer list here. Both signatures verified with ssh-keygen and the signer matched the parent.
+  - Strict types passed on the meter, queue and reader. All six T1461 scenarios and 800 alignment cases replayed with the original inputs. The 99 ms rate was 500.09505 B/s. A cached view can still show the prior rate until a report or timer tick. No scheduling or preview change.
+- 2026-12-24T13:16Z checked: Cover the old failure at 99 ms and adjacent times in the same and neighboring sampling intervals. Preserve the startup baseline, idle decay, reporting limits, renames, cancellation, aggregate rate and bounded memory.
+- 2026-12-24T13:16Z Reviewed the signed patch 3be00e0ce and applied just those two files to the removal candidate 54f07c753. I verified both signatures and repeated the independent ledger. Sent 2c5582502 on kit/t1462-apps with both Linux targets explicitly selected.
+- 2026-12-24T13:16Z blocked: Local tests, review patch and offline replay are ready. Awaiting the coordinator’s combined checks on Linux arm64 and x86_64 before landing.
+- 2026-12-24T13:17Z blocked: Run 51592918330 on kit/t1462-apps at 2c5582502 requested both Linux architectures together. Check by 13:57 UTC. Compare the Apps tree after T1446.

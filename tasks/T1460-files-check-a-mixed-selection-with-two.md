@@ -1,12 +1,11 @@
 ---
 id: T1460
 title: Files — Check a mixed selection with two viewer defaults
-status: in-progress
+status: done
 owner: Files Open agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T13:10Z
-blocked: The chosen viewers received all three documents in order. The private preference was restored. A wider account metadata comparison failed without retaining the changed field. Keeping the result open for T1464.
+updated: 2026-12-24T13:18Z
 parent: T644
 ---
 
@@ -32,3 +31,10 @@ T1458 established delivery to one viewer. Follow the same Files request when the
 - 2026-12-24T13:09Z checked: Use existing installed interfaces in a bounded isolated TEST guest only if supported. No visible windows, real preferences, real viewers, network or changes to permissions. Keep an offline replay.
 - 2026-12-24T13:10Z Partial result. Delivery and private preference restoration passed. The wider account metadata check failed. Its original result, strict expected failure and guard controls remain in build/t1460. No repeat is planned.
 - 2026-12-24T13:10Z blocked: The chosen viewers received all three documents in order. The private preference was restored. A wider account metadata comparison failed without retaining the changed field. Keeping the result open for T1464.
+- 2026-12-24T13:18Z Independent T1464 reproduced a difference before a viewer was selected, during background setup alone. All 14 observations after that point stayed unchanged. The original run did not record a category and its broader comparison remains failed.
+- 2026-12-24T13:18Z unblocked
+- 2026-12-24T13:18Z done
+
+## Result
+
+Partial result. The selected handlers received the right three documents once in order within each group and the private preference returned to the same bytes. The wider account check failed. T1464 explains a separate startup change but cannot identify this run’s changed field.
