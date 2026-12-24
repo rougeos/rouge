@@ -67,7 +67,7 @@ def uid_of(user):
 
 
 def second(user):
-    return f"/run/rouge/volume/{uid_of(user)}"
+    return f"/home/.volume/{uid_of(user)}"
 
 
 def mounts(user):
@@ -162,13 +162,32 @@ def wait_service():
     return False
 
 
+def hardened(name):
+    rc, out = sh(f"systemd-run --quiet --collect --unit=tr-{name} -p ProtectHome=yes sleep 900")
+    assert rc == 0, out
+    time.sleep(1)
+
+
+def hidden(name, at, seen):
+    """Whether the running unit, as root, sees nothing at `at`."""
+    pid = sh(f"systemctl show -P MainPID tr-{name}.service")[1]
+    rc, out = seen[f"unit {name}"] = sh(f"nsenter -t {pid} -m -- sh -c 'echo home=$(ls -A /home); ls -d {at}'")
+    return pid != "0" and rc != 0 and out.startswith("home=\n")
+
+
 def new_layout(seen):
     create("u2")
     uid = uid_of("u2")
+    assert signout("u2").get("ok")
+    # A hardened unit as root, one started before the sign-in that mounts the
+    # Trash and one after: neither is to see it, or to hold the folder open.
+    hardened("before")
+    assert signin("u2").get("ok")
     person("u2", "open(home + '/note', 'w').write('kept')")
     reshape("u2")
     assert signout("u2").get("ok")
     r = signin("u2")
+    hardened("after")
     m = seen["mounts"] = mounts("u2")
     at = second("u2")
     c = {
@@ -181,6 +200,13 @@ def new_layout(seen):
         "another person cannot enter": sh(drop("u1") + ["ls", at])[0] != 0 and sh(drop("u1") + ["ls", f"{at}/files"])[0] != 0,
         "nothing beside the two": person("u2", "try:\n    os.mkdir(second + '/x')\nexcept PermissionError:\n    print('refused')") == ["refused"],
     }
+    for unit in ("before", "after"):
+        c[f"a unit with ProtectHome started {unit} the sign-in sees nothing there"] = hidden(unit, at, seen)
+    r = seen["sign-out, units"] = signout("u2")
+    c["and the sign-out with them running is ordinary"] = (r.get("ok") is True and r.get("shut_down") is False
+                                                           and r.get("retired") is None and r.get("detached") == [] and closed("u2"))
+    sh("systemctl stop tr-before.service tr-after.service")
+    signin("u2")
     seen["moves"] = person("u2", "move(second + '/files/note', second + '/trash/files/note')\n"
                                  "print('note' in os.listdir(home))\n"
                                  "move(second + '/trash/files/note', second + '/files/note')\n"
@@ -190,18 +216,24 @@ def new_layout(seen):
     c["to the Trash and back, never onto another"] = seen["moves"] == ["0", "False", "0", "kept", "EEXIST"]
     # The service killed and started again: the mounts stay, and are still its
     # to take down.
+    pid = "systemctl show -P MainPID rouge-accounts.service"
+    before = sh(pid)[1]
     sh("systemctl kill -s KILL rouge-accounts.service")
     time.sleep(2)
     c["the service is back"] = wait_service()
+    after = seen["pids"] = [before, sh(pid)[1]]
+    c["as another process"] = "0" not in after and after[0] != after[1]
     c["a restart of a killed service changes no mount"] = mounts("u2") == m
     # A repair cut short: ~/user not bound.
-    sh("umount /home/u2/user")
+    rc, seen["unbind"] = sh("umount /home/u2/user")
+    c["~/user was unbound"] = rc == 0 and "/user" not in mounts("u2")
     r = signin("u2")
     c["~/user is bound again"] = r.get("already") is True and mounts("u2") == m
     # A program of the person's, its directory a folder in the Trash.
     person("u2", "os.mkdir(second + '/trash/files/held')")
     holder = subprocess.Popen(drop("u2") + ["sh", "-c", f"cd {at}/trash/files/held && exec sleep 600"])
     time.sleep(1)
+    c["the program holds the folder"] = holder.poll() is None
     r = seen["sign-out, held"] = signout("u2")
     c["closed with a program in the Trash"] = r.get("ok") is True and closed("u2") and holder.wait(timeout=30) != 0
     # An orderly restart signs everyone out.
@@ -227,7 +259,7 @@ def sandbox(seen):
                  "open(second + '/trash/info/CANARY-RECORD', 'w').close()")
     # Every grant the TEST image's ceiling gives, and the ones it does not.
     grants = ("--share=network --socket=wayland --socket=pulseaudio --device=dri --allow=per-app-dev-shm "
-              "--filesystem=~/user --filesystem=home --filesystem=host --filesystem=/run/rouge")
+              "--filesystem=~/user --filesystem=home --filesystem=host --filesystem=/home --filesystem=/run/rouge")
     # The runtime has bash and little else: the shell's own globs look, and
     # its standard input says when the folder has been moved.
     probe = ('shopt -s nullglob dotglob globstar; view=(/**/CANARY*); echo "view=${view[*]}"; '

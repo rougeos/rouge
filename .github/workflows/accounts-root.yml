@@ -1,9 +1,10 @@
-# The account service's root tests (os/accounts, spec 26): the tests of
-# src/space.rs that need root, loop devices, dm-crypt and btrfs, and that
-# `cargo test` leaves out ("ignored"), so that the image's build
+# The account service's root tests (os/accounts, spec 26): every test that
+# needs root, loop devices, dm-crypt or btrfs, and that `cargo test` leaves
+# out ("ignored"), so that the image's build
 # (os/elements/rouge/accounts.bst) runs none of them. Here they run on a
-# hosted runner, one at a time, in a private mount namespace. The longest
-# (ALONE below) have a job each, side by side with a job for all the others.
+# hosted runner, one at a time, in a private mount namespace. The space
+# manager's longest (ALONE below) have a job each, side by side with a job
+# for all the others.
 #
 # The kernel, btrfs-progs and libcryptsetup are the runner's, not the
 # image's: the booted machines of accounts.yml test the service on ours. A
@@ -31,8 +32,9 @@ defaults:
   run:
     shell: bash
 
-# The tests with a job of their own, by name. Every other one, a new one too,
-# is in the part `others`; a name here that is no test fails every part.
+# The space manager's tests with a job of their own, by name. Every other
+# ignored test, a new one too, is in the part `others`; a name here that is no
+# test fails every part.
 env:
   ALONE: two_folders_share_and_hand_back a_full_partition_cannot_reach_an_open_folder
 
@@ -49,7 +51,7 @@ jobs:
 
   space:
     needs: parts
-    name: space, as root, ${{ matrix.part }} (x86_64)
+    name: as root, ${{ matrix.part }} (x86_64)
     runs-on: ubuntu-24.04
     # More than twice the longest part, 14 min with its setup.
     timeout-minutes: 36
@@ -90,22 +92,39 @@ jobs:
         PART: ${{ matrix.part }}
       run: |
         cd /var/tmp/accounts-root
-        ./this --list --ignored space:: | sed -n 's/: test$//p' | sort > all
+        ./this --list --ignored | sed -n 's/: test$//p' | sort > all
         for t in $ALONE; do
           grep -qx "space::root::$t" all || { echo "::error::no root test is named $t (ALONE in accounts-root.yml)" >&2; exit 1; }
           echo "space::root::$t"
         done | sort > alone
         if [ "$PART" = others ]; then comm -23 all alone > mine; else echo "space::root::$PART" > mine; fi
-        echo "$(wc -l < all) root tests of the space manager, $(wc -l < mine) in this part:"; cat mine
+        echo "$(wc -l < all) root tests, $(wc -l < mine) in this part:"; cat mine
         [ -s mine ]
     - name: Run them
       run: |
         cd /var/tmp/accounts-root
-        mapfile -t mine < mine
-        t=$(date +%s); rc=0
-        sudo env TMPDIR=/var/tmp/accounts-root/tmp unshare -m --propagation private \
-          ./this --ignored --exact --test-threads=1 --nocapture "${mine[@]}" 2>&1 | tee suite.log || rc=$?
-        { echo "### $(( $(date +%s) - t )) s"; echo '```'; grep -E '^test result|^    space::|panicked|^held sign-out|^taken back, attempt' suite.log | sort -u; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-        # Each was run, not only none failed.
-        grep -q "^test result: ok. ${#mine[@]} passed; 0 failed" suite.log || { echo "::error::not every one of the ${#mine[@]} tests passed"; exit 1; }
+        # The space manager's tests make the file systems they need. The
+        # others make folder images and subvolumes where TMPDIR and
+        # ROUGE_TEST_BTRFS say, which must be btrfs: one of their own.
+        truncate -s 8G btrfs.img && mkfs.btrfs -q -f btrfs.img
+        mkdir -p btrfs && sudo mount -o loop btrfs.img btrfs
+        grep '^space::' mine > space || true
+        grep -v '^space::' mine > rest || true
+        # And a user list with only root and nobody: the records they read
+        # must not collide with a user the runner happens to have.
+        grep -E '^(root|nobody):' /etc/passwd > passwd
+        grep -E '^(root|nogroup|nobody):' /etc/group > group
+        t=$(date +%s); rc=0; : > suite.log
+        run() { # list, TMPDIR, what to do in the namespace first
+          local names; mapfile -t names < "$1"
+          [ "${#names[@]}" -gt 0 ] || return 0
+          sudo env TMPDIR="$2" ROUGE_TEST_BTRFS="$2" unshare -m --propagation private \
+            sh -c "$3"' exec ./this "$@"' sh --ignored --exact --test-threads=1 --nocapture "${names[@]}" 2>&1 | tee one.log || rc=$?
+          cat one.log >> suite.log
+          # Each was run, not only none failed.
+          grep -q "^test result: ok. ${#names[@]} passed; 0 failed" one.log || { echo "::error::not every one of the ${#names[@]} tests of $1 passed"; rc=1; }
+        }
+        run space /var/tmp/accounts-root/tmp ""
+        run rest /var/tmp/accounts-root/btrfs "mount --bind passwd /etc/passwd && mount --bind group /etc/group &&"
+        { echo "### $(( $(date +%s) - t )) s"; echo '```'; grep -E '^test result|^    [a-z_]+::|panicked|^held sign-out|^taken back, attempt' suite.log | sort -u; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
         exit "$rc"

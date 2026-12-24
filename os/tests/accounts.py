@@ -2537,7 +2537,7 @@ TR_TITLES = {
     "TR1": ("A folder of the first layout opens as before", "~/user is the volume, the person's, 0700; no mount but the "
             "folder's four; a second sign-in changes nothing; closed at sign-out"),
     "TR2": ("A folder of the second layout opens with its Trash", "~/user is `files`; the whole volume is at "
-            "/run/rouge/volume/<uid>, root's, 0750, which another person cannot enter; one rename without replacing moves a "
+            "/home/.volume/<uid>, root's, 0750, which another person cannot enter and a unit with ProtectHome= does not see; one rename without replacing moves a "
             "file to the Trash and back; kept through a killed service and a repair; closed at sign-out with a program in "
             "the Trash, at an orderly restart and by a wipe"),
     "TR3": ("A folder of the second layout that is not whole", "a missing Trash is made again, with a line in the journal; a "

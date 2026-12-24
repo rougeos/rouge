@@ -4,25 +4,31 @@
 //! - The first: the volume is what `~/user` shows.
 //! - The second, marked on the volume's top: the volume holds `files/`
 //!   (what `~/user` shows) beside `trash/{files,info}`, and is mounted a
-//!   second time at /run/rouge/volume/<uid>, so that a move to the Trash is
-//!   one rename. No app is given that place: it is in no folder.
+//!   second time at /home/.volume/<uid>, so that a move to the Trash is
+//!   one rename. No app is given that place: it is in no folder. It is under
+//!   /home, so that a unit whose `ProtectHome=` hides the folders hides it
+//!   too; the dot keeps it out of `/home/*`, and no user name begins with one.
 //!
 //! The volume's top is root's (group the person, 0750): the person can put
 //! nothing beside the two. A missing Trash never keeps anyone out.
+//!
+//! A Trash that could not be mounted comes back at the next sign-in after a
+//! sign-out, not during the session. A program takes the Trash to be there
+//! when `trash/files` and `trash/info` in the second mount are directories.
 
 use crate::mounts;
 use crate::session::{self, Act};
 use crate::steps::Res;
 use crate::sys::{self, Beneath};
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 
 /// The extended attribute on the volume's top that says which layout it has.
 /// Only root can read or write it. Absent: the first.
 pub const MARK: &std::ffi::CStr = c"trusted.rouge.layout";
 const SECOND: &[u8] = b"2";
 /// Where the second mounts are, one a signed-in person, by user ID.
-pub const VOLUMES: &str = "/run/rouge/volume";
+pub const VOLUMES: &str = "/home/.volume";
 
 pub fn point(uid: u32) -> String {
     format!("{VOLUMES}/{uid}")
@@ -41,7 +47,7 @@ fn is_second_layout(volume: &OwnedFd, home: &str) -> Res<bool> {
         let e = std::io::Error::last_os_error();
         return match e.raw_os_error() {
             Some(libc::ENODATA) => Ok(false),
-            // Longer than any mark this version writes.
+            // Longer than any mark this version knows.
             Some(libc::ERANGE) => Err(newer(home, "longer than 16 bytes")),
             _ => Err(format!("{home}/user: the folder's layout: {e}")),
         };
@@ -71,8 +77,8 @@ pub fn shown(volume: &OwnedFd, home: &str, person: Option<(u32, u32)>) -> Res<Op
         "this account cannot be opened: the folder that holds its files is missing from it (`files`); nothing was changed".to_string()
     })?;
     match person {
-        Some((uid, _)) => {
-            if let Err(e) = mount_second(volume, &point(uid)) {
+        Some((uid, gid)) => {
+            if let Err(e) = mount_second(volume, home, uid, gid) {
                 eprintln!("{home}: signed in without the Trash: {e}");
             }
         }
@@ -81,29 +87,55 @@ pub fn shown(volume: &OwnedFd, home: &str, person: Option<(u32, u32)>) -> Res<Op
     Ok(Some(files))
 }
 
-fn mount_second(volume: &OwnedFd, at: &str) -> Res<()> {
-    if mounts::is_mounted(at) {
-        return Ok(());
+/// Whether what is mounted at `at` is of the folder's own file system. One
+/// left by a close that did not finish, or by an earlier account with the
+/// same user ID, is not: it is never taken for this person's Trash.
+fn is_ours(home: &str, at: &str) -> bool {
+    mounted_of(home).iter().any(|p| p == at)
+}
+
+fn mount_second(volume: &OwnedFd, home: &str, uid: u32, gid: u32) -> Res<()> {
+    let at = point(uid);
+    if mounts::is_mounted(&at) {
+        return if is_ours(home, &at) { Ok(()) } else { Err(format!("another file system is mounted at {at}")) };
     }
-    std::fs::create_dir_all(at).map_err(|e| format!("mkdir {at}: {e}"))?;
-    // Anyone may pass; what is mounted below says who may enter it.
-    std::fs::set_permissions(VOLUMES, std::fs::Permissions::from_mode(0o755)).map_err(|e| format!("chmod {VOLUMES}: {e}"))?;
+    // The top is what keeps others out of the second mount, and the person
+    // from putting anything beside `files` and `trash`.
+    let top = sys::fstat(volume.as_raw_fd()).map_err(|e| format!("the volume's top: {e}"))?;
+    let (owner, group, mode) = (top.st_uid, top.st_gid, top.st_mode & 0o7777);
+    if (owner, group, mode) != (0, gid, 0o750) {
+        return Err(format!("the volume's top is {owner}:{group}, mode {mode:o}, not 0:{gid}, 750"));
+    }
     let tree = sys::clone_tree(volume.as_raw_fd())?;
     // Private before it is attached: a clone is a peer of the mount it is
     // of, and `files`, bound onto the volume there next, would be mounted
     // over this one too.
     sys::set_private(tree.as_raw_fd())?;
     sys::set_attr(tree.as_raw_fd(), sys::MOUNT_ATTR_NOSUID | sys::MOUNT_ATTR_NODEV, sys::MOUNT_ATTR_RDONLY)?;
+    attach_at(&tree, &at).inspect_err(|_| {
+        let _ = std::fs::remove_dir(&at);
+    })
+}
+
+/// `tree` attached at `at`, its directory made first.
+fn attach_at(tree: &OwnedFd, at: &str) -> Res<()> {
+    let dir = |path: &str, mode: u32| {
+        std::fs::DirBuilder::new().recursive(true).mode(mode).create(path).map_err(|e| format!("mkdir {path}: {e}"))
+    };
+    dir(VOLUMES, 0o755)?;
+    // Anyone may pass; what is mounted below says who may enter it.
+    std::fs::set_permissions(VOLUMES, std::fs::Permissions::from_mode(0o755)).map_err(|e| format!("chmod {VOLUMES}: {e}"))?;
+    dir(at, 0o700)?;
     let onto = sys::open_dir(at)?;
     sys::attach_onto(tree.as_raw_fd(), onto.as_raw_fd())
 }
 
 /// A missing `trash`, `trash/files` or `trash/info` made again, through the
-/// second mount, if there is one.
+/// folder's own second mount, if there is one.
 pub fn restore_trash(home: &str, person: Option<(u32, u32)>) {
     let Some((uid, gid)) = person else { return };
     let at = point(uid);
-    if !mounts::is_mounted(&at) {
+    if !is_ours(home, &at) {
         return;
     }
     if let Err(e) = make_missing(home, &at, uid, gid) {

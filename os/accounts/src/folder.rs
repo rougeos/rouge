@@ -213,7 +213,7 @@ pub fn unmount_stage_left(user: &str) -> Res<bool> {
 }
 
 /// With the top level mounted: `home` onto /home/<user>, read-only, then
-/// each of the three folders bound onto itself read-write. Everything is
+/// each of the three folders bound read-write (`ensure_locked`). Everything is
 /// done on descriptors: the mount point is made here, on /home (memory), and
 /// `home` is reached beneath the top level without following a link.
 pub fn attach(user: &str, person: Option<(u32, u32)>) -> Res<()> {
@@ -240,8 +240,9 @@ pub fn attach(user: &str, person: Option<(u32, u32)>) -> Res<()> {
     ensure_locked(&home, person)
 }
 
-/// The lock of spec 26 section 2: every folder bound read-write onto itself,
-/// the root's mount read-only. Also used at start-up on folders that were
+/// The lock of spec 26 section 2: every folder bound read-write onto itself
+/// (in the second layout of volume.rs, `files` of the `user` volume onto
+/// `user`), the root's mount read-only. Also used at start-up on folders that were
 /// open when the service stopped, so every step is repeatable. A folder that
 /// is missing, a link or not a directory is refused (the owner can make it
 /// so offline): nothing is bound for it, and the sign-in fails. `person` is
@@ -395,7 +396,11 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
     // the file is gone at the next mount. So that is reported, not hidden.
     // A flush that did not run, failed or was given up is never a clean
     // close (review 5, F3).
-    let flush_at = [format!("{home}/user"), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p));
+    // The second mounts of this file system (volume.rs), found while the
+    // folder's root is still mounted to say which it is. After a repair cut
+    // short one may be the only place left to write through.
+    let seconds = volume::mounted_of(&home);
+    let flush_at = [format!("{home}/user"), stage_of(user)].into_iter().chain(seconds.first().cloned()).find(|p| mounts::is_mounted(p));
     if let Some(at) = &flush_at {
         let tf = Instant::now();
         let r = flush_check(user, at, deadline);
@@ -465,9 +470,6 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
         }
     }
     // (and any shutdown point a close cut short left mounted)
-    // The second mounts of this file system (volume.rs), found while the
-    // folder's root is still mounted to say which it is.
-    let seconds = volume::mounted_of(&home);
     let mut points = seconds.clone();
     points.extend([format!("{home}/user"), format!("{home}/config"), format!("{home}/apps"), home.clone(), stage_of(user)]);
     let leftovers = shut_points(user);
@@ -1629,11 +1631,25 @@ mod tests {
         home
     }
 
+    /// Memory on /home, where the second mounts are, shared as the OS's own
+    /// is; taken away when dropped, so that no later test's /home is shared.
+    struct Homes;
+
+    impl Drop for Homes {
+        fn drop(&mut self) {
+            // SAFETY: a valid path.
+            unsafe { libc::umount2(c"/home".as_ptr(), libc::MNT_DETACH) };
+        }
+    }
+
     /// A folder's root on a shared mount (as /run and /home are), with `user`
     /// in the second layout (volume.rs) under the mark `mark`.
-    fn second(s: &Scratch, mark: &[u8], uid: u32) -> String {
+    fn second(s: &Scratch, mark: &[u8], uid: u32) -> (String, Homes) {
+        std::fs::create_dir_all(HOMES).unwrap();
+        mount(Some("tmpfs"), HOMES, Some("tmpfs"), 0, None).unwrap();
+        mount(None, HOMES, None, libc::MS_SHARED, None).unwrap();
         mount(None, &s.p(""), None, libc::MS_SHARED, None).unwrap();
-        root_with(s, |u| {
+        let home = root_with(s, |u| {
             for d in ["", "/files", "/trash", "/trash/files", "/trash/info"] {
                 std::fs::create_dir(format!("{u}{d}")).unwrap();
                 if !d.is_empty() {
@@ -1641,11 +1657,14 @@ mod tests {
                 }
             }
             std::fs::write(format!("{u}/files/x"), b"x").unwrap();
+            std::os::unix::fs::chown(u, Some(0), Some(uid)).unwrap();
+            std::fs::set_permissions(u, std::fs::Permissions::from_mode(0o750)).unwrap();
             let c = CString::new(u).unwrap();
             // SAFETY: a valid path and name, a value of the length given.
             let r = unsafe { libc::setxattr(c.as_ptr(), crate::volume::MARK.as_ptr(), mark.as_ptr().cast(), mark.len(), 0) };
             assert_eq!(r, 0, "{}", std::io::Error::last_os_error());
-        })
+        });
+        (home, Homes)
     }
 
     fn end(home: &str) {
@@ -1663,7 +1682,7 @@ mod tests {
         use std::os::unix::fs::MetadataExt;
         let uid = 4242;
         let s = Scratch::new("second");
-        let home = second(&s, b"2", uid);
+        let (home, _homes) = second(&s, b"2", uid);
         let at = crate::volume::point(uid);
         ensure_locked(&home, Some((uid, uid))).unwrap();
         ensure_locked(&home, Some((uid, uid))).unwrap();
@@ -1685,18 +1704,53 @@ mod tests {
         assert!(!mounts::is_mounted(&at));
     }
 
+    // A top that is not root's, the person's group, 0750, would not keep
+    // others out, or the person from putting things beside the two: no Trash.
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_volume_top_open_to_others_gets_no_trash() {
+        let uid = 4245;
+        let s = Scratch::new("top");
+        let (home, _homes) = second(&s, b"2", uid);
+        std::fs::set_permissions(format!("{home}/user"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_locked(&home, Some((uid, uid))).unwrap();
+        assert!(Path::new(&format!("{home}/user/x")).exists());
+        assert!(!Path::new(&crate::volume::point(uid)).exists());
+        end(&home);
+    }
+
+    // A mount left at the person's place by an earlier folder is not taken
+    // for this one's Trash: nothing is made in it, and the sign-in goes on.
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn another_file_system_at_the_trash_is_left_alone() {
+        let uid = 4244;
+        let s = Scratch::new("stale");
+        let (home, _homes) = second(&s, b"2", uid);
+        let at = crate::volume::point(uid);
+        std::fs::create_dir_all(&at).unwrap();
+        mount(Some("tmpfs"), &at, Some("tmpfs"), 0, None).unwrap();
+        ensure_locked(&home, Some((uid, uid))).unwrap();
+        assert!(Path::new(&format!("{home}/user/x")).exists());
+        assert_eq!(std::fs::read_dir(&at).unwrap().count(), 0, "something was made in another file system");
+        assert!(crate::volume::mounted_of(&home).is_empty());
+        end(&home);
+        assert!(mounts::is_mounted(&at), "another file system was unmounted");
+        umount_all(&at, Duration::from_secs(5)).unwrap();
+    }
+
     #[test]
     #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
     fn a_second_layout_that_cannot_be_opened_is_refused() {
         let uid = 4243;
         let s = Scratch::new("newer");
-        let home = second(&s, b"3", uid);
+        let (home, _homes) = second(&s, b"3", uid);
         let e = ensure_locked(&home, Some((uid, uid))).unwrap_err();
         assert!(e.contains("newer version") && !e.contains('3'), "{e}");
         assert!(!mounts::is_mounted(&format!("{home}/user")) && !mounts::is_mounted(&crate::volume::point(uid)));
         end(&home);
         let s = Scratch::new("nofiles");
-        let home = second(&s, b"2", uid);
+        let (home, _homes) = second(&s, b"2", uid);
         std::fs::remove_file(format!("{home}/user/files/x")).unwrap();
         std::fs::remove_dir(format!("{home}/user/files")).unwrap();
         let e = ensure_locked(&home, Some((uid, uid))).unwrap_err();
@@ -1879,18 +1933,24 @@ mod tests {
         }
     }
 
-    /// After a retirement: no key in a kernel keyring under libcryptsetup's
-    /// description (review L-f), and no loop device left on the image.
+    /// After a retirement: no key of this image in a kernel keyring under
+    /// libcryptsetup's description (review L-f), and no loop device left on
+    /// the image. (The keys of the whole machine are listed: others may be
+    /// there.)
     fn no_key_left(images: &std::path::Path, user: &str) {
         // The kernel frees an unlinked key asynchronously: given 5 s.
+        let img = images.join(format!("{user}.home"));
+        // The UUID in the LUKS2 header, which the key's description holds.
+        let mut header = [0u8; 208];
+        std::io::Read::read_exact(&mut std::fs::File::open(&img).unwrap(), &mut header).unwrap();
+        let key = format!("cryptsetup:{}", std::str::from_utf8(&header[168..204]).unwrap());
         let t0 = Instant::now();
-        let left = || std::fs::read_to_string("/proc/keys").unwrap_or_default().lines().any(|l| l.contains("cryptsetup:"));
+        let left = || std::fs::read_to_string("/proc/keys").unwrap_or_default().lines().any(|l| l.contains(&key));
         while left() && t0.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(100));
         }
         let keys = std::fs::read_to_string("/proc/keys").unwrap_or_default();
-        assert!(!keys.lines().any(|l| l.contains("cryptsetup:")), "a keyring entry is left: {keys}");
-        let img = images.join(format!("{user}.home"));
+        assert!(!keys.lines().any(|l| l.contains(&key)), "a keyring entry is left: {keys}");
         for e in std::fs::read_dir("/sys/block").unwrap().flatten() {
             let bf = e.path().join("loop/backing_file");
             if let Ok(b) = std::fs::read_to_string(&bf) {
