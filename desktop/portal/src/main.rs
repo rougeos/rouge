@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
-use zbus::fdo::{RequestNameFlags, RequestNameReply};
+use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
 
 use crate::appearance::Appearance;
@@ -100,9 +100,8 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Fail
         let (awake, told) = (tokio::spawn(awake.run()), tokio::spawn(told));
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell).await?.run());
         let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told)];
-        if connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await? != RequestNameReply::PrimaryOwner {
-            return Err(format!("another program has the name {NAME}").into());
-        }
+        // (Another program that has it is an error of this call's.)
+        connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
         let emitter = SignalEmitter::new(&connection, PATH)?;
         let mut announcer = pin!(settings::announce(&emitter, file, show));
         let why: String = poll_fn(|context| match first_end(&mut tasks, context) {

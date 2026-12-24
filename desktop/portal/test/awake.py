@@ -437,7 +437,7 @@ def ends(desk):
     desk.bus.read_all()
     check("started again, it takes the first that asks", desk.ask(desk.app.path()) and desk.are(FILM), desk.compositor.apps())
     second = subprocess.run([desk.program, "--folder", desk.bus.folder], env={"DBUS_SESSION_BUS_ADDRESS": desk.bus.address}, capture_output=True, text=True, timeout=10)
-    check("a second copy says that the name is another's, and ends", second.returncode == 1 and "another program has the name" in second.stderr, (second.returncode, second.stderr))
+    check("a second copy says that the name is another's, and ends", second.returncode == 1 and "name already taken" in second.stderr, (second.returncode, second.stderr))
 
     os.kill(desk.between.pid(), signal.SIGKILL)
     until(lambda: not desk.bus.is_running(), WITHIN)
