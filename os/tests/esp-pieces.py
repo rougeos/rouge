@@ -323,7 +323,9 @@ def t_bundle():
             return v.run("od -An -tu1 /run/rouge-test-chosen/rouge,stage2-seq")[1].split()[-1:]
 
         def rouge_update(arg):
-            rc, out = v.run(f"rouge-update {arg} 2>&1", timeout=900)
+            # The stand-in's /chosen for the tool rouge-update calls, as the units
+            # have it: without it the tool sees no selector here.
+            rc, out = v.run(f"ROUGE_ESP_PIECES_CHOSEN=/run/rouge-test-chosen rouge-update {arg} 2>&1", timeout=900)
             return rc == 0, out
 
         went, out = rouge_update("back")
