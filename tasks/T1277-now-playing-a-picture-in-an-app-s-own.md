@@ -1,12 +1,11 @@
 ---
 id: T1277
 title: Now playing: a picture in an app's own data, cache or temporary folder is not shown
-status: in-progress
+status: done
 owner: t1277-artwork-home
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T09:29Z
-blocked: On main. Its test in the image waits for the image that takes the eighth desktop build (T1321).
+updated: 2026-12-24T18:18Z
 parent: T882
 ---
 
@@ -24,7 +23,7 @@ The start may be root's or the account's; each folder below it stays the account
 
 - [x] The start of the walk may be root's or the account's; every step below it is the account's, as now
 - [x] The program's own check has a home whose top is not the account's
-- [ ] The image's test shows the three pictures, with the pin that brings it
+- [x] The image's test shows the three pictures, with the pin that brings it
 
 ## Log
 
@@ -44,3 +43,11 @@ The start may be root's or the account's; each folder below it stays the account
   - The last item is the image's test of the three pictures, once the pin has this tree.
 - 2026-12-24T07:44Z On main in 5b137ca60; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the image's test shows the three pictures, with the pin that brings it.
 - 2026-12-24T09:29Z blocked: On main. Its test in the image waits for the image that takes the eighth desktop build (T1321).
+- 2026-12-24T18:16Z Seen on the test PC with the desktop's eighth build: Chromium from Flathub plays a web page with a picture of its own, and the helper gives title, artist, app id and the picture (128 by 128, the right colours).
+- 2026-12-24T18:18Z unblocked
+- 2026-12-24T18:18Z checked: The image's test shows the three pictures, with the pin that brings it
+- 2026-12-24T18:18Z done
+
+## Result
+
+A picture in a player's own folders is shown: G14 in the image's test has no exception for it any more (T1321, full run 51550371743). On a real machine Chromium from Flathub gives title, artist, app and the picture in its right colors.

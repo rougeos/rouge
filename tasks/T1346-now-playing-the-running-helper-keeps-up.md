@@ -1,11 +1,11 @@
 ---
 id: T1346
 title: Now playing: the running helper keeps up when many players change at once on a slow computer
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T09:50Z
+updated: 2026-12-24T18:27Z
 parent: T1287
 ---
 
@@ -37,3 +37,9 @@ No real person has 31 players. But one app that misbehaves must not make the men
 - 2026-12-24T09:50Z checked: What waits for the helper on its way stays small and does not grow with time, measured over 60 s on two and on four processors
 - 2026-12-24T09:50Z checked: A player that changes as often as a real one does is shown as quickly as before, and at rest nothing wakes the helper
 - 2026-12-24T09:50Z Sent the report to kit-coordinator. Waiting to be read and landed.
+- 2026-12-24T18:27Z done
+
+## Result
+
+On main in 7969241bc: the helper has one rule on the session bus for each player it follows. One that changes without end is muted and read twice a second; the others are heard as before; kit run 51562471688 and desktop run 51562476324, both processors and macOS, and kit run 51640088752 on the tree that landed, read job by job.
+Item 1 stays open on purpose: the running helper showed the new player in 40 rounds of 40, but the old one was not shown to fail there within the 2 s on that runner.
